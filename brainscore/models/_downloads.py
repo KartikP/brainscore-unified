@@ -55,7 +55,8 @@ def _require_download(identifier, source, destination, approximate_gb, relocate)
     ]))
 
 
-def hf_preflight(identifier: str, repo_id: str, approximate_gb: float) -> dict:
+def hf_preflight(identifier: str, repo_id: str, approximate_gb: float,
+                 *, revision: str | None = None) -> dict:
     """Check local weights and return kwargs for every checkpoint loader.
 
     Fully cached weights load with ``local_files_only=True``: a new upstream
@@ -76,7 +77,7 @@ def hf_preflight(identifier: str, repo_id: str, approximate_gb: float) -> dict:
         return kwargs
 
     def cached(filename):
-        return try_to_load_from_cache(repo_id, filename, cache_dir=cache)
+        return try_to_load_from_cache(repo_id, filename, cache_dir=cache, revision=revision)
 
     complete = False
     if _present(cached('config.json')):

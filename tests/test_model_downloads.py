@@ -75,6 +75,15 @@ def test_complete_weights_load_locally_without_disk_budget(cache, weights):
     downloads.shutil.disk_usage.assert_not_called()
 
 
+def test_pinned_preflight_does_not_require_or_accept_main_revision(cache):
+    write_snapshot(cache, {'config.json': '{}', 'model.safetensors': 'weights'})
+    (cache / 'models--example--large/refs/main').unlink()
+    assert downloads.hf_preflight('large', 'example/large', 15.5,
+                                  revision='test-commit')['local_files_only']
+    with pytest.raises(downloads.ModelDownloadRequired):
+        downloads.hf_preflight('large', 'example/large', 15.5, revision='different-commit')
+
+
 @pytest.mark.parametrize('state', ['config_only', 'missing', 'empty', 'broken_link',
                                   'bad_index', 'complete'])
 def test_sharded_cache_requires_every_weight_file(cache, state):
