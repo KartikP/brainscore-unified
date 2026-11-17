@@ -51,9 +51,9 @@ A processor that needs a package beyond the reference environment: state it as a
 `brainscore/models/qwen3_vl_2b/test.py`. Sizes of one family that share their code go in one
 folder with one registry line each, as `qwen25_vl_3b` does; other code gets its own folder.
 
-Checks: offline on a stand-in (no download), then on a GPU machine with the weights:
+Checks: offline on a stand-in (no download), then on a GPU machine (the first run downloads):
 
 ```bash
 pytest tests/test_vlm_builder.py -m "not slow"
-pytest brainscore/models/<name>/test.py -m slow
+BRAINSCORE_SKIP_MODEL_DOWNLOAD_CHECK=1 pytest brainscore/models/<name>/test.py -m slow
 ```

@@ -337,8 +337,9 @@ import torch
 import transformers
 
 config = transformers.AutoConfig.from_pretrained('Qwen/Qwen3-VL-4B-Instruct')   # config.json only
+network_class = transformers.Qwen3VLForConditionalGeneration     # imported here, not on the meta device
 with torch.device('meta'):
-    network = transformers.Qwen3VLForConditionalGeneration(config)
+    network = network_class(config)
 print(network.get_submodule('model.visual.blocks')[0])          # one vision block
 print(len(network.get_submodule('model.language_model.layers')))  # the number of decoder layers
 ```
