@@ -1,9 +1,12 @@
 from brainscore import model_registry
 
 
-def _load():  # defer heavy imports to load time (keep `import brainscore` light)
-    from .model import get_model
-    return get_model('smolvlm2-256m')
+def _loader(identifier):
+    def load():  # defer heavy imports to load time (keep `import brainscore` light)
+        from .model import get_model
+        return get_model(identifier)
+    return load
 
 
-model_registry['smolvlm2-256m'] = _load
+for _identifier in ('smolvlm2-256m', 'smolvlm2-2.2b'):
+    model_registry[_identifier] = _loader(_identifier)

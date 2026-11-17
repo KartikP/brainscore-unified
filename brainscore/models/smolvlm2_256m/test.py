@@ -1,8 +1,11 @@
 """smolvlm2-256m with its real weights (a download): run on a GPU machine with ``-m slow``.
+Another size of the folder: ``UMI_MODEL=<identifier>``.
 
 The pixel-input vision part of a model with ``image_processor_kwargs`` reduces each layer with
 ``LayerPCA(1000)``, which fits on ImageNet validation images the first time (``MT_IMAGENET_PATH``).
 """
+import os
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -14,12 +17,13 @@ from brainscore_core.streaming_helpers import stimulus_session
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 pytestmark = pytest.mark.slow
+IDENTIFIER = os.environ.get('UMI_MODEL', 'smolvlm2-256m')
 
 
 @pytest.fixture(scope='module')
 def model():
     from .model import get_model
-    return get_model('smolvlm2-256m')
+    return get_model(IDENTIFIER)
 
 
 def _images(folder, n, labels=None):
@@ -31,7 +35,7 @@ def _images(folder, n, labels=None):
     if labels:
         table['image_label'] = labels
     stimuli = StimulusSet(pd.DataFrame(table))
-    stimuli.identifier = f'smolvlm2-256m-test-images-{n}-{bool(labels)}'
+    stimuli.identifier = f'{IDENTIFIER}-test-images-{n}-{bool(labels)}'
     stimuli.stimulus_paths = paths     # the legacy image extractor reads the paths from here
     return stimuli
 
@@ -43,7 +47,7 @@ def _collect(model, stimuli, outputs, task):
 
 
 def test_declarations(model):
-    assert isinstance(model, Subject) and model.identifier == 'smolvlm2-256m'
+    assert isinstance(model, Subject) and model.identifier == IDENTIFIER
     assert {'vision:image', 'text'} <= model.in_channels
     assert {'neural:V1', 'neural:IT', 'neural:VWFA', 'neural:language_system', 'behavior:choice',
             'behavior:probabilities', 'motor'} <= model.out_channels
