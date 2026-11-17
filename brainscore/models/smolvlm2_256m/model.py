@@ -21,5 +21,6 @@ def get_model(identifier: str):
         dtype='bfloat16',
         download_gb=1.0,                                  # the Hub files are float32
         image_processor_kwargs={'do_image_splitting': False},  # one whole image per picture
+        requires={'num2words': 'smolvlm'},                # its processor imports num2words
         probabilities='readout',                          # fitted on the task's fitting stimuli
     )

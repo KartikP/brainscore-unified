@@ -149,6 +149,7 @@ def install_stand_ins():
         vlm._load = lambda *a: (network(skeleton=[f'{part[0]}.{part[1]}' for part in parts]), network())
         return build(*args, **kwargs)
     vlm.build_vlm_subject = on_stated_paths
+    vlm._refuse_missing = lambda identifier, requires: None     # stand-ins need no extra package
 
 
 def _row(subject):

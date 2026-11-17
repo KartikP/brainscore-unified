@@ -113,6 +113,17 @@ def _reply_client(reply):
     return local_model
 
 
+def _refuse_missing(identifier, requires):
+    """The loader's message for a stated package that is not installed, before any download."""
+    import importlib.util
+    from brainscore import LoadError
+    for package, extra in requires.items():
+        if importlib.util.find_spec(package) is None:
+            raise LoadError(f"'{identifier}' needs the package '{package}', which is not installed. Next "
+                            f"step: install the extra of its plugin, pip install -c install/v2-constraints.txt "
+                            f"-e '.[{extra}]' in the folder unified, or install '{package}' yourself.")
+
+
 def _refuse_offload(identifier, model):
     """Refuse weights a device map left on the CPU or the disk next to accelerators (offloaded):
     their parameters are on meta between calls, so the extractors could not tell where an input
@@ -192,7 +203,7 @@ def build_vlm_subject(identifier: str, hf_id: str, model_class: str, *,
                       probabilities: Union[str, Tuple[str, str]] = 'readout',
                       device_map: Optional[Union[str, dict]] = None, revision: Optional[str] = None,
                       chat_template_kwargs: Optional[Mapping] = None, intervention: bool = True,
-                      policy: bool = True,
+                      policy: bool = True, requires: Optional[Mapping[str, str]] = None,
                       provenance: Optional[Mapping[str, Any]] = None):
     """A subject for the vision-language checkpoint ``hf_id``, loaded as ``transformers.<model_class>``.
 
@@ -221,6 +232,9 @@ def build_vlm_subject(identifier: str, hf_id: str, model_class: str, *,
     :param policy: wire ``api_policy`` with the model's own reply as its client, so the subject
         acts on ``motor`` from ``observation``, ``instruction`` and ``reward`` (a grid game), asked
         exactly as an API model is (the defaults of ``api_policy``). ``False`` leaves it out.
+    :param requires: the packages beyond the reference environment that the processor or the
+        model imports, each with the extra of ``pyproject.toml`` that installs it (``{'num2words':
+        'smolvlm'}``); a missing one is named before any download.
     :param provenance: the registration's own facts, added to the score's provenance.
     """
     if image_processor_kwargs is not None and video:
@@ -231,6 +245,7 @@ def build_vlm_subject(identifier: str, hf_id: str, model_class: str, *,
     from brainscore.model_helpers.text_wrapper import TextWrapper
     from brainscore.selection import LayerSelector
 
+    _refuse_missing(identifier, requires or {})
     model, processor = _load(identifier, hf_id, model_class, dtype, download_gb, revision, device_map)
     _refuse_offload(identifier, model)
     vision_module, vision_blocks = _blocks(model, vision)

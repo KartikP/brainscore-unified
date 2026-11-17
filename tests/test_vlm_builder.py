@@ -334,6 +334,24 @@ def test_a_pixel_part_recorded_through_pca_takes_no_lesion():
     assert _build()._provenance['intervention'] == 'on'
 
 
+def test_a_stated_package_that_is_missing_is_named_before_any_load(monkeypatch):
+    """A processor that imports a package beyond the reference environment: the registration
+    states it with its extra, and a load without it says what to install, before any download."""
+    import importlib.util
+    from brainscore import LoadError, model_registry
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, 'find_spec',
+                        lambda name, *a, **k: None if name == 'num2words' else real(name, *a, **k))
+    with pytest.raises(LoadError, match=r"'smolvlm2-256m' needs the package 'num2words', which is not "
+                                        r"installed\. Next step: .*\[smolvlm\]"):
+        model_registry['smolvlm2-256m']()
+    assert TinyVLM.loads == []
+    import tomllib
+    from pathlib import Path
+    extras = tomllib.loads((Path(__file__).parents[1] / 'pyproject.toml').read_text())['project']['optional-dependencies']
+    assert any(requirement.startswith('num2words') for requirement in extras['smolvlm'])
+
+
 def test_a_missing_class_is_named_before_the_download_check(monkeypatch):
     import brainscore.models._downloads as downloads
 
@@ -621,6 +639,7 @@ def _on_stand_ins(monkeypatch, folder):
     monkeypatch.setattr(pca.LayerPCA, 'hook', classmethod(
         lambda cls, extractor, n_components: hook(cls, extractor, n_components=2)))
     real = vlm.build_vlm_subject
+    monkeypatch.setattr(vlm, '_refuse_missing', lambda identifier, requires: None)  # the stand-in has them
 
     def on_stand_in(*args, **kwargs):
         layout = _StatedLayout(kwargs['vision'], kwargs['language']).to(getattr(torch, kwargs['dtype']))

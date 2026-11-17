@@ -44,6 +44,8 @@ def get_model(identifier: str):
 A vision part that takes `(B, C, H, W)` states its whole-image settings instead of `video`,
 for example `image_processor_kwargs={'do_image_splitting': False}` (SmolVLM). A large model
 adds `device_map='auto'`. `intervention=False` and `policy=False` leave a part out.
+A processor that needs a package beyond the reference environment: state it as an extra in
+`pyproject.toml` and pass it, for example `requires={'num2words': 'smolvlm'}` (SmolVLM).
 
 `test.py`, the plugin's own test with the real weights, marked `slow`: copy
 `brainscore/models/qwen3_vl_2b/test.py`. Sizes of one family that share their code go in one
