@@ -204,6 +204,7 @@ def build_vlm_subject(identifier: str, hf_id: str, model_class: str, *,
                       device_map: Optional[Union[str, dict]] = None, revision: Optional[str] = None,
                       chat_template_kwargs: Optional[Mapping] = None, intervention: bool = True,
                       policy: bool = True, requires: Optional[Mapping[str, str]] = None,
+                      position_masks: Tuple[str, ...] = (),
                       provenance: Optional[Mapping[str, Any]] = None):
     """A subject for the vision-language checkpoint ``hf_id``, loaded as ``transformers.<model_class>``.
 
@@ -235,6 +236,10 @@ def build_vlm_subject(identifier: str, hf_id: str, model_class: str, *,
     :param requires: the packages beyond the reference environment that the processor or the
         model imports, each with the extra of ``pyproject.toml`` that installs it (``{'num2words':
         'smolvlm'}``); a missing one is named before any download.
+    :param position_masks: the forward inputs of the language model that mark token positions and
+        mask no token; a recording of the language layer
+        during an answer accepts a pass that gives them. The registration states why each masks
+        no token; any other mask than ``attention_mask`` is refused.
     :param provenance: the registration's own facts, added to the score's provenance.
     """
     if image_processor_kwargs is not None and video:
@@ -277,7 +282,7 @@ def build_vlm_subject(identifier: str, hf_id: str, model_class: str, *,
         LayerPCA.hook(image, n_components=1000)
     extractor = {'vision': image, 'text': TextWrapper(
         model=language_module, tokenizer=processor.tokenizer, identifier=f'{identifier}-text',
-        device=_placed(language_module))}
+        device=_placed(language_module), position_masks=position_masks)}
     if video:
         from brainscore.model_helpers.vlm_video_wrapper import VLMVideoWrapper
         extractor['video'] = VLMVideoWrapper(vision_module, processor, identifier=f'{identifier}-video')

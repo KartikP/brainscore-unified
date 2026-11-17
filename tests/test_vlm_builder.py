@@ -573,9 +573,10 @@ class _StatedLayout(torch.nn.Module):
     """A stand-in with its parts at the paths a registration states (a typo in a path fails
     here, as it would on the real class); it shows pictures to its vision part and writes 'dog'."""
 
-    def __init__(self, vision, language):
+    def __init__(self, vision, language, position_masks=()):
         super().__init__()
         torch.manual_seed(0)
+        self._position_masks = tuple(position_masks)
         for (root, blocks), words in ((vision, False), (language, True)):
             *names, last = root.split('.')
             parent = self
@@ -593,15 +594,17 @@ class _StatedLayout(torch.nn.Module):
 
     def forward(self, input_ids, attention_mask=None, pixel_values=None, image_grid_thw=None,
                 pixel_values_videos=None, video_grid_thw=None, **_):
-        # As Qwen3-VL does: the pictures and clips go through the vision part, and the language
-        # part also gets the positions of their tokens (visual_pos_masks).
+        # The pictures and clips go through the vision part. A model whose registration states
+        # position masks (Qwen3-VL: visual_pos_masks) also gives its language part the positions
+        # of their tokens under those names, as Qwen3VLModel.forward does.
         visual = None
         for shown, grid in ((pixel_values, image_grid_thw), (pixel_values_videos, video_grid_thw)):
             if shown is not None:
                 self.get_submodule(self._vision)(pixel_values=shown, grid_thw=grid)
                 visual = input_ids == WORDS.index('<image>')
+        positions = {name: visual for name in self._position_masks} if visual is not None else {}
         hidden = self.get_submodule(self._language)(
-            input_ids=input_ids, attention_mask=attention_mask, visual_pos_masks=visual).last_hidden_state
+            input_ids=input_ids, attention_mask=attention_mask, **positions).last_hidden_state
         return SimpleNamespace(logits=self.head(hidden))
 
     def generate(self, input_ids, **inputs):
@@ -642,7 +645,8 @@ def _on_stand_ins(monkeypatch, folder):
     monkeypatch.setattr(vlm, '_refuse_missing', lambda identifier, requires: None)  # the stand-in has them
 
     def on_stand_in(*args, **kwargs):
-        layout = _StatedLayout(kwargs['vision'], kwargs['language']).to(getattr(torch, kwargs['dtype']))
+        layout = _StatedLayout(kwargs['vision'], kwargs['language'],
+                               kwargs.get('position_masks', ())).to(getattr(torch, kwargs['dtype']))
         monkeypatch.setattr(vlm, '_load', lambda *a: (layout, FakeProcessor()))
         return real(*args, **kwargs)
     identifiers = _builder_registrations()
@@ -896,3 +900,24 @@ def test_a_pass_with_causal_masks_built_by_the_parent_is_recorded_at_its_last_to
     with torch.no_grad():
         expected = network.layers[1](torch.tanh(network.layers[0](embeds)))[0, -1].numpy()
     assert np.allclose(recorded[0], expected, atol=1e-6)
+
+
+@pytest.mark.parametrize('stated', [True, False])
+def test_a_position_mask_is_recorded_only_when_the_registration_states_it(monkeypatch, tmp_path, stated):
+    """A language part that also gets the positions of the visual tokens: with the mask stated the
+    answering pass is recorded; without it the same pass is refused, as every unnamed mask is."""
+    from brainscore_core.responses import Text
+    layout = _StatedLayout(('model.visual', 'blocks'), ('model.language_model', 'layers'), ('visual_pos_masks',))
+    monkeypatch.setattr(vlm, '_load', lambda *a: (layout, FakeProcessor()))
+    subject = vlm.build_vlm_subject('tiny-vlm', 'Org/Tiny-VLM', 'TinyVLMForConditionalGeneration',
+                                    vision=('model.visual', 'blocks'), language=('model.language_model', 'layers'),
+                                    dtype='float32', download_gb=0.1,
+                                    position_masks=('visual_pos_masks',) if stated else ())
+    session = stimulus_session(_pictures(tmp_path), ['behavior:text', 'neural:language_system'],
+                               TaskContext(response=Text(max_tokens=2)))
+    if stated:
+        subject.participate(session)
+        assert session.collect('neural:language_system').shape[0] == 2
+    else:
+        with pytest.raises(ValueError, match="visual_pos_masks"):
+            subject.participate(session)

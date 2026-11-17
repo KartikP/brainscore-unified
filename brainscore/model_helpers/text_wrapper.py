@@ -143,6 +143,10 @@ class TextWrapper(CachingExtractor):
             activation-cache fingerprint (``CACHE_FIELDS``), so registrations
             with different provenance never share a cache entry. Default
             (None): no attr is added.
+        position_masks: the names of forward inputs of the model that mark token positions
+            and mask no token. A recording during an answer
+            refuses a pass with any other mask than ``attention_mask``; the registration states
+            these, and carries the responsibility that each masks no token.
     """
 
     # The version of what this class extracts: a part of the activation cache key
@@ -159,7 +163,7 @@ class TextWrapper(CachingExtractor):
 
     def __init__(self, model, tokenizer, identifier=None,
                  layer_aggregation='last', max_length=512,
-                 batch_size=32, provenance=None, device=None):
+                 batch_size=32, provenance=None, device=None, position_masks=()):
         import torch
         checked_aggregation(layer_aggregation, self.VALID_AGGREGATIONS)
         self._model = model
@@ -192,6 +196,7 @@ class TextWrapper(CachingExtractor):
 
         self._identifier = identifier or model.__class__.__name__
         self._provenance = None if provenance is None else deepcopy(dict(provenance))
+        self._position_masks = tuple(position_masks)
 
     _INPUTS = 'texts'
 
@@ -463,7 +468,8 @@ class TextWrapper(CachingExtractor):
             return attention_mask(args, kwargs)
 
         return LiveRecording(self._model, self._model, layers, as_array, lambda activity, mask, _row:
-                             self._layers(self._reduce(activity, mask), [None]), inputs)
+                             self._layers(self._reduce(activity, mask), [None]), inputs,
+                             position_masks=self._position_masks)
 
     def layer_names(self):
         """Layer paths this extractor can record, relative to the module it wraps."""

@@ -20,5 +20,8 @@ def get_model(identifier: str):
         dtype='bfloat16',
         download_gb=4.3,
         video=True,                                       # the processor takes clips natively
+        # Qwen3VLModel.forward gives its language model visual_pos_masks, the positions of the
+        # picture and clip tokens where it adds deepstack vision features: it masks no token.
+        position_masks=('visual_pos_masks',),
         probabilities='readout',                          # fitted on the task's fitting stimuli
     )

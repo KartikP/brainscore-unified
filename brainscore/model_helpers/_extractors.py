@@ -18,7 +18,7 @@ under an unchanged ``_VERSION``.
 import inspect
 import warnings
 from collections import OrderedDict
-from typing import Callable, List
+from typing import Callable, List, Tuple
 
 import numpy as np
 from result_caching import is_enabled
@@ -118,7 +118,8 @@ class LiveRecording:
     ``kwargs`` also holds the positional arguments, named by ``forward``. Its
     pass may give a positional argument after the first only where ``forward``
     names it with one of ``_INPUTS``, and no keyword naming another mask than
-    ``attention_mask`` (a mask of positions in ``_POSITION_MASKS`` masks no token); another pass is refused before it computes, since the
+    ``attention_mask`` (a registration states the masks of positions that mask no token in
+    ``position_masks``); another pass is refused before it computes, since the
     mask of the recorded tokens would be unknown. It returns, as values, what packaging reads from the inputs (an attention mask,
     patch counts), or raises for a pass the extractor cannot package as
     ``__call__`` would, before the pass computes. With ``one_input``, a later
@@ -137,8 +138,9 @@ class LiveRecording:
     """
 
     def __init__(self, model, root, layers: List[str], convert: Callable, package: Callable = None,
-                 inputs: Callable = None, one_input: bool = False):
+                 inputs: Callable = None, one_input: bool = False, position_masks: Tuple[str, ...] = ()):
         self.layers, self._model, self._convert = list(layers), model, convert
+        self._position_masks = tuple(position_masks)
         self._package = package or (lambda activity, read, _row: (activity, read))
         self._inputs, self._one_input, self._reads = inputs or (lambda args, kwargs: None), one_input, bool(inputs)
         self._modules = {layer: get_layer(root, layer) for layer in self.layers}
@@ -172,7 +174,7 @@ class LiveRecording:
             unknown = [f'positional argument {i}' for i, arg in enumerate(args[1:], 1) if arg is not None
                        and (i >= len(self._names) or self._names[i] not in _INPUTS)]
             unknown += [key for key, arg in named.items() if 'mask' in key and key != 'attention_mask'
-                        and key not in _POSITION_MASKS and arg is not None]
+                        and key not in self._position_masks and arg is not None]
             if self._reads and unknown:
                 raise ValueError(f'A recording reads the inputs {_INPUTS} of a pass, and this pass also '
                                  f'gives {unknown}, which may hold a mask of the recorded tokens; give '
@@ -244,10 +246,6 @@ def value(tensor):
 # The inputs an extractor reads from a pass (``LiveRecording(inputs=...)``): the
 # token or sample input of text and sound, and the one mask read.
 _INPUTS = ('input_ids', 'inputs_embeds', 'input_values', 'input_features', 'attention_mask')
-# Masks of token positions that mask no token: the recorded tokens stay those of attention_mask.
-# Qwen3-VL's visual_pos_masks marks the picture and clip tokens where it adds its deepstack
-# vision features (transformers.models.qwen3_vl, _deepstack_process).
-_POSITION_MASKS = ('visual_pos_masks',)
 
 
 def attention_mask(args, kwargs):
