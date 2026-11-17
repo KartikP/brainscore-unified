@@ -189,9 +189,22 @@ def test_a_wrong_statement_fails_at_the_first_pass():
 
 @pytest.mark.parametrize('modality, message', [
     (('text', 'audio'), "references modalities with no extractor: 'audio'"),
-    (('text', 'text'), 'a tuple modality names distinct input families'),
-    ((), 'a tuple modality names distinct input families'),
+    (('text', 'text'), 'a tuple modality names the recording extractor first'),
+    (('text', 'vision', 'vision'), 'then other distinct inputs of other families'),
+    (('vision', 'video'), 'then other distinct inputs of other families'),
+    ((), 'a tuple modality names the recording extractor first'),
 ])
 def test_a_malformed_statement_is_refused_when_the_model_is_built(modality, message):
     with pytest.raises(ValueError, match=message):
         _subject([], language=modality, reply=lambda prompt: 'yes')
+
+
+def test_a_picture_and_a_clip_are_two_inputs_of_one_region():
+    """Stills and clips are two forms of one family that a model declares apart (``vision:image``, ``vision:video``)."""
+    model = BrainScoreModel(
+        'reads-pictures-and-clips',
+        extractor={'vision': Tower('vision', ['blocks.28'], []), 'video': Tower('video', ['blocks.28'], []),
+                   'text': Tower('text', ['layers.18'], [])},
+        region_layer_map={'language_system': LayerSelector(name='layers.18', modality=('text', 'vision', 'video'))},
+        reply=lambda prompt: 'yes')
+    assert {'text', 'vision:image', 'vision:video'} <= model.output_inputs['neural:language_system']
