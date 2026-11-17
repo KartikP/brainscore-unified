@@ -865,3 +865,34 @@ def test_one_whole_image_per_picture_or_a_refusal(tmp_path, processor, whole, ti
     assert pixels.shape == (2, 3, 32, 32)
     with pytest.raises(ValueError, match='not one whole image'):
         vlm._whole_images(paths, image_processor, tiled)
+
+
+class _BuiltMasks(torch.nn.Module):
+    """A language part that receives the causal masks its parent built, as Gemma 3's does: a
+    mapping of 4-D masks under ``attention_mask``, with the prompt as ``inputs_embeds``."""
+
+    def __init__(self):
+        super().__init__()
+        torch.manual_seed(0)
+        self.layers = torch.nn.ModuleList(torch.nn.Linear(4, 4) for _ in range(2))
+
+    def forward(self, input_ids=None, inputs_embeds=None, attention_mask=None, **_):
+        x = inputs_embeds
+        for layer in self.layers:
+            x = torch.tanh(layer(x))
+        return SimpleNamespace(last_hidden_state=x)
+
+
+def test_a_pass_with_causal_masks_built_by_the_parent_is_recorded_at_its_last_token():
+    """One prompt, so the 4-D causal masks hold no padding: the recorded token is the last one."""
+    from brainscore.model_helpers.text_wrapper import TextWrapper
+    network = _BuiltMasks()
+    wrapper = TextWrapper(network, None, identifier='built-masks', device='cpu')
+    embeds = torch.randn(1, 5, 4)
+    masks = {'full_attention': torch.zeros(1, 1, 5, 5), 'sliding_attention': torch.zeros(1, 1, 5, 5)}
+    with wrapper.record(['layers.1']) as recording:
+        network(inputs_embeds=embeds, attention_mask=masks)
+        recorded = recording.take()['layers.1'].values
+    with torch.no_grad():
+        expected = network.layers[1](torch.tanh(network.layers[0](embeds)))[0, -1].numpy()
+    assert np.allclose(recorded[0], expected, atol=1e-6)

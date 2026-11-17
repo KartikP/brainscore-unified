@@ -18,6 +18,7 @@ Usage:
 import logging
 from collections import OrderedDict
 from copy import deepcopy
+from typing import Mapping
 
 import numpy as np
 from tqdm.auto import tqdm
@@ -455,6 +456,10 @@ class TextWrapper(CachingExtractor):
             if shown is not None and shown.shape[0] != 1:
                 raise ValueError(f'A recording during a task keeps one prompt per pass; this pass '
                                  f'shows {shown.shape[0]}.')
+            if isinstance(kwargs.get('attention_mask'), Mapping):
+                # The causal masks the parent built from the prompt's own mask (Gemma 3: one 4-D mask
+                # per attention kind). One prompt has no padding, so every position is a token.
+                return None
             return attention_mask(args, kwargs)
 
         return LiveRecording(self._model, self._model, layers, as_array, lambda activity, mask, _row:
