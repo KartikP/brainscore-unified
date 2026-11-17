@@ -133,12 +133,16 @@ class FakeProcessor:
     def apply_chat_template(self, messages, add_generation_prompt=False, **_):
         def words(content):
             return content if isinstance(content, str) else ' '.join(
-                '<image>' if part['type'] == 'image' else part.get('text', '') for part in content)
+                '<image>' if part['type'] in ('image', 'video') else part.get('text', '') for part in content)
         return ' '.join(f"{m['role']} : {words(m['content'])}" for m in messages) + (
             ' assistant :' if add_generation_prompt else '')
 
-    def __call__(self, text, images=None, return_tensors='pt', padding=True, **_):
+    def __call__(self, text, images=None, videos=None, return_tensors='pt', padding=True, **_):
+        # The keys of the Qwen3-VL processor: input_ids and attention_mask; with pictures also
+        # pixel_values and image_grid_thw; with clips pixel_values_videos and video_grid_thw.
         inputs = dict(self.tokenizer(text, return_tensors='pt', padding=True, add_special_tokens=False))
+        if videos:
+            inputs.update(_clip_patches(videos))
         if images:
             inputs['pixel_values'] = torch.tensor(          # one flattened patch for each picture
                 [[*(np.asarray(image, np.float32).mean((0, 1)) / 255), 1.0] for image in images])
@@ -538,7 +542,8 @@ class _Part(torch.nn.Module):
     def embed_dtype(self):
         return next(self.parameters()).dtype
 
-    def forward(self, pixel_values=None, input_ids=None, attention_mask=None, grid_thw=None, **_):
+    def forward(self, pixel_values=None, input_ids=None, attention_mask=None, grid_thw=None,
+                visual_pos_masks=None, **_):
         x = self.embed(input_ids) if self.embed is not None else (
             pixel_values.reshape(len(pixel_values), -1)[:, :4].to(self.embed_dtype()))
         for block in self.get_submodule(self._path):
@@ -568,15 +573,21 @@ class _StatedLayout(torch.nn.Module):
     def device(self):
         return self.head.weight.device
 
-    def forward(self, input_ids, attention_mask=None, pixel_values=None, image_grid_thw=None, **_):
-        if pixel_values is not None:
-            self.get_submodule(self._vision)(pixel_values=pixel_values, grid_thw=image_grid_thw)
-        hidden = self.get_submodule(self._language)(input_ids=input_ids).last_hidden_state
+    def forward(self, input_ids, attention_mask=None, pixel_values=None, image_grid_thw=None,
+                pixel_values_videos=None, video_grid_thw=None, **_):
+        # As Qwen3-VL does: the pictures and clips go through the vision part, and the language
+        # part also gets the positions of their tokens (visual_pos_masks).
+        visual = None
+        for shown, grid in ((pixel_values, image_grid_thw), (pixel_values_videos, video_grid_thw)):
+            if shown is not None:
+                self.get_submodule(self._vision)(pixel_values=shown, grid_thw=grid)
+                visual = input_ids == WORDS.index('<image>')
+        hidden = self.get_submodule(self._language)(
+            input_ids=input_ids, attention_mask=attention_mask, visual_pos_masks=visual).last_hidden_state
         return SimpleNamespace(logits=self.head(hidden))
 
-    def generate(self, input_ids, attention_mask=None, pixel_values=None, image_grid_thw=None, **_):
-        self(input_ids=input_ids, attention_mask=attention_mask, pixel_values=pixel_values,
-             image_grid_thw=image_grid_thw)
+    def generate(self, input_ids, **inputs):
+        self(input_ids=input_ids, **inputs)
         return torch.cat([input_ids, torch.tensor([[WORDS.index(word) for word in REPLY]])], dim=1)
 
 
@@ -704,6 +715,16 @@ def _given(subject, channel, folder):
         return len(_one_game(subject)['actions'])
     if channel == 'vision:video':
         stimuli, task, channel = _clip(folder), TaskContext(task_type='passive'), 'neural:IT'
+    elif channel == 'neural:language_system':
+        # Passive on text, then recorded during written answers to what else reaches the layer.
+        answered = {'vision:image': pictures, 'vision:video': _clip(folder)}
+        for shown in sorted(set(subject.output_inputs[channel]) & set(answered)):
+            session = stimulus_session(answered[shown], ['behavior:text', channel],
+                                       TaskContext(response=Text(max_tokens=2)))
+            subject.participate(session)
+            recorded = session.collect(channel)
+            assert recorded.shape[0] == len(answered[shown]) and np.isfinite(recorded.values).all(), shown
+        stimuli, task = sentences, TaskContext(task_type='passive')
     elif channel.startswith('neural:'):
         # A passive session presents what the recording extractor takes: text for the language layer.
         stimuli = sentences if 'text' in subject.output_inputs[channel] else pictures
