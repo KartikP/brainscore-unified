@@ -16,10 +16,10 @@ from brainscore import model_registry
 
 def _load():  # defer heavy imports to load time (keep `import brainscore` light)
     from .model import get_model
-    return get_model('qwen3-vl-4b')
+    return get_model('qwen3-vl-4b-thinking')
 
 
-model_registry['qwen3-vl-4b'] = _load
+model_registry['qwen3-vl-4b-thinking'] = _load
 ```
 
 `model.py`, `get_model(identifier)` with the values:
@@ -29,9 +29,9 @@ from brainscore.model_helpers.vlm import build_vlm_subject
 
 
 def get_model(identifier: str):
-    assert identifier == 'qwen3-vl-4b'
+    assert identifier == 'qwen3-vl-4b-thinking'
     return build_vlm_subject(
-        identifier, 'Qwen/Qwen3-VL-4B-Instruct', 'Qwen3VLForConditionalGeneration',
+        identifier, 'Qwen/Qwen3-VL-4B-Thinking', 'Qwen3VLForConditionalGeneration',
         vision=('model.visual', 'blocks'),               # module, then its block list
         language=('model.language_model', 'layers'),
         dtype='bfloat16',                                # every new model
