@@ -22,9 +22,11 @@ from unittest import mock
 
 REGENERATE = 'python -m tests.ways_to_answer docs/reference/ways_to_answer.md'
 WAYS = {'generation': 'writing', 'likelihood': 'likelihood', 'readout': 'readout'}
-# The towers whose layer names decide which extractor records a region: a registration whose
-# regions span two input families without naming the family needs the real layer names.
-# Depth 64 covers every registered layer; depth is not a declared fact.
+# The towers of registrations that reach their parts by attribute: their regions span two input
+# families without naming the family, so the extractors must list the real layer names. A
+# registration that asks for its paths through get_submodule needs no entry: each path exists,
+# its modules list their names, and it ends in a list of blocks. Depth 64 covers every registered layer;
+# depth is not a declared fact.
 SKELETONS = {
     'Qwen2_5_VLForConditionalGeneration': ('model.visual.blocks', 'model.language_model.layers'),
     'Qwen3_5ForConditionalGeneration': ('model.visual.blocks', 'model.language_model.layers'),
@@ -61,6 +63,20 @@ def _network_class():
         @classmethod
         def from_pretrained(cls, *args, **kwargs):
             return cls()
+
+        def get_submodule(self, target):
+            """Any path a registration asks for: its modules are real (an extractor lists their
+            layer names) and its last module is a list of 64 blocks."""
+            module = self
+            self._listed = True
+            for name in target.split('.'):
+                module = getattr(module, name)
+                if isinstance(module, Network):
+                    module._listed = True
+            if isinstance(module, Network) and not module._modules:
+                for index in range(64):
+                    module._modules[str(index)] = torch.nn.Identity()
+            return module
 
         def __getattr__(self, name):
             try:

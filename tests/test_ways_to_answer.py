@@ -44,3 +44,44 @@ def test_clip_answers_by_its_readout(rows):
     assert 'readout' in row['ways']
     assert row['answers']['choice'] == 'readout'
     assert {'V1', 'IT', 'language_system'} <= set(row['regions'])
+
+
+MADE_UP = '''
+import json
+import tests.ways_to_answer as table
+
+install = table.install_stand_ins
+
+
+def install_and_register():
+    install()
+    from brainscore import model_registry
+
+    def made_up():
+        import transformers                 # the stand-in: any class name is a stand-in network
+        from brainscore import BrainScoreModel
+        from brainscore.model_helpers.text_wrapper import TextWrapper
+        from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
+        network = transformers.MadeUpForConditionalGeneration.from_pretrained('made-up/model')
+        # Regions in two input families, named by layer only: the extractors must list real names.
+        seen = len(list(network.get_submodule('eye.blocks').children()))
+        read = len(list(network.get_submodule('decoder.stack').children()))
+        return BrainScoreModel('made-up-model', network, {'IT': f'blocks.{seen - 2}', 'language_system': f'stack.{read // 2}'},
+                               extractor={'vision': VLMVisionWrapper(network.get_submodule('eye'), None, identifier='eye'),
+                                          'text': TextWrapper(network.get_submodule('decoder'), None, identifier='made-up-model')})
+    model_registry['made-up-model'] = made_up
+
+
+table.install_stand_ins = install_and_register
+print(json.dumps(table.build_rows()['made-up-model']))
+'''
+
+
+def test_a_model_of_any_class_gets_its_row():
+    """A registration of a class no table names, which reads the blocks of the paths it states,
+    builds with the stand-ins: a new model family needs no entry in shared code."""
+    result = subprocess.run([sys.executable, '-c', MADE_UP], cwd=UNIFIED, capture_output=True, text=True,
+                            timeout=300)
+    assert result.returncode == 0, result.stderr[-2000:]
+    row = json.loads(result.stdout.strip().splitlines()[-1])
+    assert 'error' not in row and row['regions'] == ['IT', 'language_system'] and {'text', 'vision:image'} <= set(row['inputs'])
