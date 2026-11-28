@@ -21,7 +21,7 @@ The model's forward is called as its own code calls it (``forward(data)``), one 
 ``stream_input``, which allows one row with sound per pass; and with that switch off, its code fills the sound of
 the last row of a batch only. So rows never run in batches here.
 
-Written answers (``reply``, ``likelihood``): the model's own input path (``answer_parts``), greedy, with thinking
+Written answers (``reply``, ``likelihood``): the model's own input path (``reply_and_likelihood``), greedy, with thinking
 off, with the task's instruction as the system turn.
 
 Environment: the model code runs on transformers 4.51.0 (``TRANSFORMERS``), the version its card pins, in a
@@ -241,7 +241,7 @@ class MiniCPMOExtractor:
                              dims=['presentation', 'neuroid'])
 
 
-def answer_parts(model, processor, *, max_new_tokens: int = 64):
+def reply_and_likelihood(model, processor, *, max_new_tokens: int = 64):
     """``reply`` and ``likelihood`` on the model's own input path (its processor, its picture and sound
     embedding), as ``chat_parts`` gives them for a standard chat model.
 
@@ -338,7 +338,7 @@ def build_model(identifier: str, extractor: MiniCPMOExtractor, reply, likelihood
     Limit: no speech output: the speech part is not loaded (``init_tts=False``), and the catalog has no speech
     output channel.
     Not wired yet: a written answer with sound, earlier trials as earlier turns, and a ``Segments`` task
-    (``answer_parts``). A benchmark that sends only sound and asks for an answer is N/A.
+    (``reply_and_likelihood``). A benchmark that sends only sound and asks for an answer is N/A.
     Not wired yet: a picture alone to the regions. The layers are chosen on films; a picture map needs its own
     selection. A benchmark that sends only text or pictures and asks for a region is N/A.
     Not wired yet: the ``language_system`` region. No layer was chosen on language data.
@@ -376,7 +376,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     if torch.cuda.is_available():
         model = model.cuda()
     subject = build_model(identifier, MiniCPMOExtractor(identifier, model, processor),
-                          *answer_parts(model, processor))
+                          *reply_and_likelihood(model, processor))
     return ProvenanceSubject(subject, {
         'identifier': identifier, 'checkpoint': WEIGHTS, 'revision': REVISION, 'licence': 'Apache-2.0',
         'remote_code': f'{WEIGHTS}@{REVISION} (modeling, processing, configuration)', 'init_tts': False,

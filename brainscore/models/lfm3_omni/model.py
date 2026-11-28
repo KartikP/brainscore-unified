@@ -197,7 +197,7 @@ class Lfm3OmniExtractor:
                              dims=['presentation', 'neuroid'])
 
 
-def answer_parts(model, processor, *, max_new_tokens: int = 64):
+def reply_and_likelihood(model, processor, *, max_new_tokens: int = 64):
     """``reply`` and ``likelihood``: the likelihood of the shared chat parts, and a reply on the same inputs
     (``chat_inputs``) through the model's own ``generate``, which returns its sequences with their lengths."""
     from brainscore_core.responses import Text
@@ -261,7 +261,7 @@ def get_model(identifier: str) -> BrainScoreModel:
         WEIGHTS, revision=REVISION, trust_remote_code=True, dtype=torch.bfloat16,
         device_map='cuda' if torch.cuda.is_available() else 'cpu').eval()
     subject = build_model(identifier, Lfm3OmniExtractor(identifier, model, processor),
-                          *answer_parts(model, processor))
+                          *reply_and_likelihood(model, processor))
     return ProvenanceSubject(subject, {
         'identifier': identifier, 'checkpoint': WEIGHTS, 'revision': REVISION,
         'licence': 'LFM Open License v1.0 (research use)',

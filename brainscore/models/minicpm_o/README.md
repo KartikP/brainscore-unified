@@ -50,7 +50,7 @@ PYTHONPATH=<core>:<unified>:<vision>:<language> python <run script>
 - Regions: `V1`, `V4`, `IT` and `A1` are all language-model layers after the point where the clip and the sound
   meet, so each states both inputs (rule 2.5). `A1` reads the sound tokens: a request for `A1` without sound is
   refused before any pass. A session with a sound alone that asks for a region is refused when it starts.
-- Written answers (`answer_parts`, the model's own input path): `behavior:choice`, `behavior:rating`,
+- Written answers (`reply_and_likelihood`, the model's own input path): `behavior:choice`, `behavior:rating`,
   `behavior:text` from the reply (greedy unless the task states settings, thinking off); the log probability of
   each option, `behavior:probabilities` (softmax) and `behavior:rt` from the likelihood. The task's instruction is
   the system turn. A clip in an answer is 8 frames taken evenly, each one slice. Under a `verbatim` choice the
@@ -87,7 +87,7 @@ is registered yet.
 
 ## Not wired yet
 
-- A written answer with sound, earlier trials as earlier turns, and a `Segments` task (`answer_parts`).
+- A written answer with sound, earlier trials as earlier turns, and a `Segments` task (`reply_and_likelihood`).
 - A picture alone to the regions: the layers are chosen on films; a picture map needs its own selection.
 - The `language_system` region: no layer was chosen on language data.
 - The intervention part: the pooled names are not module addresses.
