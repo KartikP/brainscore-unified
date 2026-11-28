@@ -256,6 +256,21 @@ def build_model(identifier: str, extractor: OmniThinkerExtractor, reply, likelih
             'behavior:probabilities', 'behavior:rt')})
 
 
+END_OF_TURN = ('<|im_end|>', '<|endoftext|>')
+
+
+def stop_at_end_of_turn(thinker, tokenizer) -> None:
+    """Make the thinker's ``generate`` stop at the end of its turn.
+
+    The checkpoint's generation config names no end token, so a reply ran to the token cap: after the answer the
+    thinker writes an invented next turn ("Human: ...") and a reasoning block (measured 2026-11-28: 17 to 20 s a
+    Geirhos answer, all 64 tokens; the answer itself is the first token)."""
+    ids = [tokenizer.convert_tokens_to_ids(token) for token in END_OF_TURN]
+    thinker.generation_config.eos_token_id = ids
+    if thinker.generation_config.pad_token_id is None:
+        thinker.generation_config.pad_token_id = ids[-1]
+
+
 def get_model(identifier: str) -> BrainScoreModel:
     if identifier != IDENTIFIER:
         raise ValueError(f'{identifier!r} is not registered here; this folder registers {IDENTIFIER!r}.')
@@ -267,6 +282,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     processor = AutoProcessor.from_pretrained(WEIGHTS, revision=REVISION)
     model = Qwen3OmniMoeForConditionalGeneration.from_pretrained(
         WEIGHTS, revision=REVISION, dtype=torch.bfloat16, device_map='auto').eval()
+    stop_at_end_of_turn(model.thinker, processor.tokenizer)
     subject = build_model(identifier, OmniThinkerExtractor(identifier, model, processor),
                           *chat_parts(model.thinker, processor, chat_template_kwargs=CHAT_TEMPLATE))
     return ProvenanceSubject(subject, {
@@ -274,4 +290,5 @@ def get_model(identifier: str) -> BrainScoreModel:
         'dtype': 'bfloat16', 'device_map': 'auto', 'torch': torch.__version__,
         'transformers': transformers.__version__, 'frames_per_clip': FRAMES, 'template': TEMPLATE,
         'use_audio_in_video': 'when the row has a clip and a sound', 'pools': list(POOLS),
-        'answers': f'chat template with {CHAT_TEMPLATE}, greedy unless the task states settings'})
+        'answers': f'chat template with {CHAT_TEMPLATE}, greedy unless the task states settings; generation stops '
+                   f'at {list(END_OF_TURN)}'})
