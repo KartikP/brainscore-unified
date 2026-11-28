@@ -112,11 +112,11 @@ def test_four_regions_come_from_one_pass_per_row_with_the_pools_kept_apart(tmp_p
     subject, extractor, thinker, processor = _subject(identifier)
     session = stimulus_session(_rows(tmp_path), [f'neural:{r}' for r in ('V1', 'V4', 'IT', 'A1')], None)
     subject.participate(session)
-    assert thinker.calls == 1 and processor.calls[0]['rows'] == 2   # one batched pass for four regions
+    assert thinker.calls == 2 and processor.calls[0]['rows'] == 1   # one pass a row for four regions
     assert processor.calls[0]['together'] and processor.calls[0]['frames'] == 8
     layers = _map(identifier)
     state = {region: int(layer.split('/')[0].split('.')[1]) + 1 for region, layer in layers.items()}
-    rows = 1000 * np.arange(2)[:, None]
+    rows = 0          # one row a pass: each row is the first of its pass
     # picture tokens at positions 1 to 4, sound tokens at 5 and 6, the last token at 8
     assert np.allclose(session.collect('neural:A1').transpose('presentation', 'neuroid').values,
                        rows + 100 * state['A1'] + 5.5)
@@ -138,10 +138,10 @@ def test_without_sound_the_clip_regions_run_and_a1_is_refused_before_any_pass(tm
     assert subject.output_inputs['neural:IT'] == {'vision:video', 'audio'}
     session = stimulus_session(_rows(tmp_path, sound=False), ['neural:IT'], None)
     subject.participate(session)
-    assert not processor.calls[0]['together'] and thinker.calls == 1
+    assert not processor.calls[0]['together'] and thinker.calls == 2
     with pytest.raises(Exception, match='audio_path'):
         subject.participate(stimulus_session(_rows(tmp_path, sound=False), ['neural:A1'], None))
-    assert thinker.calls == 1
+    assert thinker.calls == 2
 
 
 def test_a_sound_alone_runs_with_the_sound_template_or_is_refused_before_any_pass(tmp_path):
@@ -156,7 +156,7 @@ def test_a_sound_alone_runs_with_the_sound_template_or_is_refused_before_any_pas
     from .model import SOUND_TEMPLATE
     records = extractor.pooled([(None, a) for a in _rows(tmp_path, clip=False)['audio_path']])
     assert processor.calls[0]['template'] == SOUND_TEMPLATE and not processor.calls[0]['together']
-    assert float(records[1]['layers.14/sound'][0]) == 1000 + 100 * 15 + 1.5
+    assert float(records[1]['layers.14/sound'][0]) == 100 * 15 + 1.5
 
 
 def test_the_friends_benchmarks_with_and_without_sound_accept_it():
@@ -193,7 +193,7 @@ def test_a_layer_that_is_not_recorded_and_a_sound_at_another_rate_are_refused(tm
 def test_the_encoder_means_are_kept_per_row_in_a_batch(tmp_path):
     subject, extractor, thinker, processor = _subject()
     rows = _rows(tmp_path, n=3)
-    records = extractor.pooled(list(zip(rows['video_path'], rows['audio_path'])))
+    records = extractor._batch(list(zip(rows['video_path'], rows['audio_path'])))     # a batch, if one is set
     assert [float(r['visual.blocks.10/mean'][0]) for r in records] == [0.0, 1.0, 2.0]
     assert [float(r['tokens/sound'][0]) for r in records] == [SOUND_TOKENS] * 3
 
