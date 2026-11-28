@@ -76,6 +76,12 @@ Selection result (2026-11-28; median r, one band each; `embed/last` is constant 
 language-model layer, so `A1` states both inputs). The best encoder blocks: `vpm.encoder.layers.17/mean` 0.105,
 `apm.layers.23/mean` 0.120.
 
+## Scores (2026-11-28; one participant, 10 films, raw median r, exploratory)
+
+- Algonauts2025-friends-sub01-video-audio 0.14353; Algonauts2025-friends-sub01-video 0.10227. The bands from the saved
+  layers through `score_banded` equal both values bit for bit.
+- Geirhos2021edge-top1 0.9063 (chance-baseline 0.0625). Futrell2018-pearsonr: N/A (no `Segments` layout).
+
 ## Limits
 
 - A session with a sound alone that asks for a region is refused when it starts, before any pass: an error, not N/A. Every region states the clip and the sound (rule 2.5), so pre-flight lets it through.
