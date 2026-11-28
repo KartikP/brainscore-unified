@@ -24,8 +24,8 @@ clone of the coordinated environment (README, "Environment"). The load refuses a
 Written answers: the shared chat parts for the likelihood; the reply on the same inputs through the model's own
 ``generate`` (``generation_mode='text'``), greedy unless the task states its settings.
 
-The region map (``REGION_LAYER_MAP``) is a placeholder until the layer rule of the README runs on the selection
-films; nothing is searched at run time.
+The region map (``REGION_LAYER_MAP``) is committed. It was chosen by the rule in the README on Friends films that
+the Friends score does not use; nothing is searched at run time.
 """
 import numpy as np
 
@@ -47,17 +47,17 @@ TAIL = '<|im_end|>\n<|im_start|>assistant\n<think></think>'
 CLIP, SOUND = '<|video|>', '<|audio|>'
 ANSWER_INPUTS = ('text', 'vision:image', 'vision:video')
 
-# Placeholder map: the middle layer of each band of the rule (README, "Layer rule"), until the rule runs on the
-# selection films friends_s01e06a to s01e10b. Every region is a layer of the language model, after the point
-# where the inputs meet, so it states both inputs (rule 2.5). A1 reads the sound tokens: a request for A1
-# without sound is refused before any pass. The regions of the clip come first, so the memory probe (a clip
-# without sound) records one of them.
+# The committed map (README, "Layer rule"), chosen on the selection films friends_s01e06a to s01e10b (median r,
+# one band each: layers.5/last 0.163, layers.12/last 0.166, layers.16/last 0.163, layers.8/sound 0.145). Every
+# region is a layer of the language model, after the point where the inputs meet, so it states both inputs (rule
+# 2.5). A1 reads the sound tokens: a request for A1 without sound is refused before any pass. The regions of the
+# clip come first, so the memory probe (a clip without sound) records one of them.
 _BOTH = ('video', 'audio')
 REGION_LAYER_MAP = {
-    'V1': LayerSelector('layers.4/last', modality=_BOTH),
+    'V1': LayerSelector('layers.5/last', modality=_BOTH),
     'V4': LayerSelector('layers.12/last', modality=_BOTH),
-    'IT': LayerSelector('layers.20/last', modality=_BOTH),
-    'A1': LayerSelector('layers.12/sound', modality=_BOTH),
+    'IT': LayerSelector('layers.16/last', modality=_BOTH),
+    'A1': LayerSelector('layers.8/sound', modality=_BOTH),
 }
 
 

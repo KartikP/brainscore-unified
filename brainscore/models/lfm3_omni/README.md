@@ -26,9 +26,10 @@ PYTHONPATH=<core>:<unified>:<vision>:<language> python <run script>
 - The load refuses a transformers version below 5.20.2, with this remedy.
 - If transformers 5.20.2 needs a newer torch than the clone has, the run stops and asks: that is a larger change.
 - Each score stamps its environment. Scores from this environment sit outside the bit-for-bit reference table.
-- Not run yet: the model code needs transformers 5.20.2, which is not on the development machine. The offline
-  tests use a stand-in model and processor; the real load, the token counts and the frame clock are checked in the
-  first cloud probe.
+- Run on 2026-11-28 in such a venv on top of `bsu` (transformers 5.20.2, torchcodec 0.2.1, and torchaudio
+  2.6.0+cu124, because `bsu`'s own torchaudio does not load with its torch); `bsu` unchanged. torchcodec finds no
+  FFmpeg libraries there; the plugin passes decoded frames, so it is not used. A scan gives 196 picture tokens (4
+  groups of 2 frames) and 19 sound tokens; 0.095 s a scan at batch 1 on an L40S, peak 4.5 GB.
 
 ## Inputs and declarations
 
@@ -63,8 +64,10 @@ The rule of `qwen2_5_omni` (README there), with N=24: `V1` the 4 vision-encoder 
 `V4` 8-15; `IT` 16-23; `A1` the 4 audio-encoder layers, `embed` and all layers (sound pool). If the rule picks an
 encoder layer for `A1`, `A1` states `audio` alone.
 
-**State: the map is a placeholder** (the middle layer of each band) until the rule runs. No score of this folder
-is registered yet.
+Selection result (2026-11-28; median r, one band each; `embed/last` and `layers.0/last` are constant and were
+skipped): `V1` `layers.5/last` 0.163, `V4` `layers.12/last` 0.166, `IT` `layers.16/last` 0.163, `A1`
+`layers.8/sound` 0.145 (a language-model layer, so `A1` states both inputs). The best encoder layers:
+`vision_tower.layers.9/mean` 0.121, `audio_encoder.lfm.layers.11/mean` 0.114.
 
 ## Limits
 
