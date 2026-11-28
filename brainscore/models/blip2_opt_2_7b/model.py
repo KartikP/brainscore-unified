@@ -239,18 +239,27 @@ def picture_extractor(blip_model, blip_processor, identifier: str, backbone_id=N
     return vision_wrapper
 
 
+def text_extractor(blip_model, blip_processor, identifier: str) -> TextWrapper:
+    """The text extractor of every BLIP-2 registration: the OPT decoder (causal, the last token), so layer paths
+    are ``layers.{N}``; ``<identifier>-text``."""
+    return TextWrapper(model=blip_model.language_model.model.decoder, tokenizer=blip_processor.tokenizer,
+                       identifier=f'{identifier}-text')
+
+
+def answer_parts(blip_model, blip_processor) -> dict:
+    """The answering parts of every BLIP-2 registration: ``answer`` (the OPT decoder completes a plain choice),
+    ``reply`` (choices with task settings, written answers) and ``likelihood`` (the options' log probabilities), in
+    BLIP-2's own prompt form. Build them after the model is on one device (``generate()`` runs end to end)."""
+    reply, likelihood = _make_parts(blip_model, blip_processor)
+    return {'answer': _make_answer(blip_model, blip_processor), 'reply': reply, 'likelihood': likelihood}
+
+
 def get_model(identifier: str) -> BrainScoreModel:
     assert identifier == 'blip2-opt-2.7b'
     blip_model, blip_processor = load_blip2(identifier)
     vision_wrapper = picture_extractor(blip_model, blip_processor, identifier)
 
-    # Text: TextWrapper wraps the OPT decoder. Causal LM → last aggregation.
-    # Wrap language_model.model.decoder so layer paths are 'layers.{N}'.
-    text_wrapper = TextWrapper(
-        model=blip_model.language_model.model.decoder,
-        tokenizer=blip_processor.tokenizer,
-        identifier=f'{identifier}-text',
-    )
+    text_wrapper = text_extractor(blip_model, blip_processor, identifier)
 
     # BLIP-2 is composed of vision_model + qformer + language_projection +
     # language_model. Each wrapper moves only its sub-module to device, so
@@ -260,11 +269,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     from brainscore.model_helpers.device import select_device
     blip_model = blip_model.to(select_device())
 
-    # The answer part: BLIP-2's OPT decoder completes a plain choice.
-    answer = _make_answer(blip_model, blip_processor)
-    # Writing for choices with task settings and for written answers, and the likelihood of
-    # the options, in BLIP-2's own prompt form.
-    reply, likelihood = _make_parts(blip_model, blip_processor)
+    answering = answer_parts(blip_model, blip_processor)
 
     return BrainScoreModel(
         identifier=identifier,
@@ -274,9 +279,9 @@ def get_model(identifier: str) -> BrainScoreModel:
             'vision': vision_wrapper,
             'text': text_wrapper,
         },
-        answer=answer,
-        reply=reply,
-        likelihood=likelihood,
+        answer=answering['answer'],
+        reply=answering['reply'],
+        likelihood=answering['likelihood'],
         # Readout path also available — PCA-1000 features from 'IT' layer.
         behavioral_readout_layer='encoder.layers.34',
         # The reply and the readout both give the rating natively; the registration keeps ratings

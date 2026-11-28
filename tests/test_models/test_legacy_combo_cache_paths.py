@@ -115,6 +115,8 @@ def test_blip2_combination_keeps_its_legacy_cache_path(tmp_path, monkeypatch):
             patch('brainscore.models.blip2_opt_2_7b.model.pin_image_processor',
                   side_effect=lambda p, *a, **k: p), \
             patch.object(registration, 'build_audio_wrapper', side_effect=lambda *a, **k: _audio()), \
+            patch('brainscore.models.blip2_opt_2_7b.model.text_extractor', return_value=_text('layers.28')), \
+            patch('brainscore.models.blip2_opt_2_7b.model.answer_parts', side_effect=_answering), \
             patch('brainscore.model_helpers.device.select_device', return_value=torch.device('cpu')):
         model = registration.get_model('blip2-wav2vec2')
     path = _stored_identifier(model.extractor['vision'], tmp_path, monkeypatch)

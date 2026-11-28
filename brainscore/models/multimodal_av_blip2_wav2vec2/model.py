@@ -1,4 +1,4 @@
-"""BLIP-2 OPT-2.7B (vision tower) + Wav2Vec2-base (audio tower).
+"""BLIP-2 OPT-2.7B (vision tower, language model and its answering parts) + Wav2Vec2-base (audio tower).
 
 BLIP-2's vision_model is a frozen ViT-G/14 (~1B params). The
 multimodal benchmark routes its 'vision' modality through frame-
@@ -26,6 +26,8 @@ REGION_LAYER_MAP = {
     'V2': 'encoder.layers.10',
     'V4': 'encoder.layers.20',
     'IT': 'encoder.layers.34',
+    # Language region: relative to the OPT decoder (the standalone entry's layer).
+    'language_system': 'layers.28',
     'A1': 'encoder.layers.6',
 }
 
@@ -34,13 +36,18 @@ REGION_MODALITY_MAP = {
     'V2': 'vision',
     'V4': 'vision',
     'IT': 'vision',
+    'language_system': 'text',
     'A1': 'audio',
 }
 
 
+# The behavior outputs that the answering parts give.
+ANSWERED = ('behavior', 'behavior:choice', 'behavior:rating', 'behavior:text', 'behavior:probabilities',
+            'behavior:log_probabilities', 'behavior:rt')
+
 def get_model(identifier: str) -> BrainScoreModel:
     assert identifier == 'blip2-wav2vec2'
-    from brainscore.models.blip2_opt_2_7b.model import load_blip2, picture_extractor
+    from brainscore.models.blip2_opt_2_7b.model import answer_parts, load_blip2, picture_extractor, text_extractor
     from brainscore.model_helpers.device import select_device
 
     blip_model, blip_processor = load_blip2(identifier)
@@ -48,9 +55,11 @@ def get_model(identifier: str) -> BrainScoreModel:
     vision_wrapper = picture_extractor(blip_model, blip_processor, 'blip2-vision-pca1000',
                                    backbone_id=f'{identifier}-vision')
 
+    text_wrapper = text_extractor(blip_model, blip_processor, identifier)
     audio_wrapper, _ = build_audio_wrapper(identifier, random_init=False)
 
     blip_model = blip_model.to(select_device())
+    answering = answer_parts(blip_model, blip_processor)
 
     return BrainScoreModel(
         identifier=identifier,
@@ -61,6 +70,15 @@ def get_model(identifier: str) -> BrainScoreModel:
         },
         extractor={
             'vision': vision_wrapper,
+            'text': text_wrapper,
             'audio': audio_wrapper,
         },
+        # The answering parts of blip2-opt-2.7b. Limit: no fitted readout (a Brain-Score tool, not a part of the
+        # network), so the rating comes from the reply and the probabilities from the likelihood's softmax.
+        answer=answering['answer'],
+        reply=answering['reply'],
+        likelihood=answering['likelihood'],
+        answer_owners={'behavior:probabilities': ('likelihood', 'softmax')},
+        # The answering parts read the picture, the text and the instruction, not the sound.
+        output_inputs={output: {'vision:image', 'text', 'instruction'} for output in ANSWERED},
     )

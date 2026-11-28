@@ -222,3 +222,70 @@ def test_a_text_model_refuses_a_task_on_a_screen_before_any_request(monkeypatch)
         check_compatibility(subject, Screen())
     assert asked == []
 
+
+# --- A6: the two pairs with a language model answer and record the language system --------------------------------
+
+def _language_pair(identifier, monkeypatch, answered):
+    """The pair with stand-in towers and answering parts; ``answered`` logs each answer's row columns."""
+    import brainscore
+    from brainscore.model_helpers import device
+    from brainscore.models import _shared
+    log = []
+
+    def answer(stimulus_row, instruction, label_set):
+        answered.append(stimulus_row['stimulus_id'])
+        return label_set[0]
+    parts = {'answer': answer, 'reply': lambda prompt: 'x', 'likelihood': lambda prompt, candidates: {}}
+    vision_layers = ([f'blocks.{i}' for i in range(32)] if 'qwen' in identifier
+                     else [f'encoder.layers.{i}' for i in range(40)])
+    if 'qwen' in identifier:
+        from brainscore.models.qwen25_vl_3b import model as family
+        monkeypatch.setattr(family, 'load_qwen', lambda identifier, size: (MagicMock(), MagicMock(), {}))
+    else:
+        from brainscore.models.blip2_opt_2_7b import model as family
+        monkeypatch.setattr(family, 'load_blip2', lambda identifier: (MagicMock(), MagicMock()))
+        monkeypatch.setattr(device, 'select_device', lambda *a, **k: 'cpu')
+    monkeypatch.setattr(family, 'picture_extractor', lambda *a, **k: Tower('vision', vision_layers, log))
+    monkeypatch.setattr(family, 'text_extractor', lambda *a, **k: Tower('text', [f'layers.{i}' for i in range(36)], log))
+    monkeypatch.setattr(family, 'answer_parts', lambda *a, **k: dict(parts))
+    audio = lambda *a, **k: (Tower('audio', [f'encoder.layers.{i}' for i in range(12)], log), None)
+    monkeypatch.setattr(_shared, 'build_audio_wrapper', audio)
+    if 'blip2' in identifier:
+        from brainscore.models.multimodal_av_blip2_wav2vec2 import model as registration
+        monkeypatch.setattr(registration, 'build_audio_wrapper', audio)
+    return brainscore.model_registry[identifier](), log
+
+
+@pytest.mark.parametrize('identifier', ['blip2-wav2vec2', 'qwen2.5-vl-wav2vec2'])
+def test_a_language_pair_answers_from_the_picture_and_records_the_language_system(identifier, monkeypatch, tmp_path):
+    from brainscore_core.contract import TaskContext
+    from brainscore_core.responses import Choice
+    from brainscore_core.streaming_helpers import behavioral_response
+    answered = []
+    subject, log = _language_pair(identifier, monkeypatch, answered)
+    assert {'text', 'instruction'} <= subject.in_channels
+    assert {'behavior:choice', 'behavior:text', 'neural:language_system'} <= subject.out_channels
+    neural_response(subject, sentences(), ['neural:language_system'])
+    assert log == [('text', ('layers.28',))]
+    log.clear()
+    neural_response(subject, pictures(tmp_path), ['neural:IT'])        # a picture region still sees only the picture
+    assert [tower for tower, _ in log] == ['vision']
+    choices = behavioral_response(subject, pictures(tmp_path), TaskContext(
+        instruction='Is it a word?', response=Choice(['yes', 'no'])))
+    assert np.asarray(choices.values).ravel().tolist() == [1.0, 0.0, 1.0, 0.0]     # 'yes' (the first label) twice
+    assert answered == ['p0', 'p1']
+
+
+@pytest.mark.parametrize('identifier', ['blip2-wav2vec2', 'qwen2.5-vl-wav2vec2'])
+def test_a_language_pair_refuses_an_answer_from_sound_alone_before_any_part(identifier, monkeypatch):
+    from brainscore_core.compatibility import CompatibilityError, check_compatibility
+    answered = []
+    subject, log = _language_pair(identifier, monkeypatch, answered)
+
+    class Sounds:
+        identifier, trial_memory = 'made-up-sound-choice', 'none'
+        required_input_channels = frozenset({'audio'})
+        requested_output_channels = frozenset({'behavior:choice'})
+    with pytest.raises(CompatibilityError):
+        check_compatibility(subject, Sounds())
+    assert answered == [] and log == []

@@ -37,11 +37,12 @@ PARTS = {'answer': lambda stimulus_row, instruction, label_set: label_set[0], 'r
 B, CH, P, RA, RT, TE = ('behavior', 'behavior:choice', 'behavior:probabilities',
                         'behavior:rating', 'behavior:rt', 'behavior:text')
 LP = 'behavior:log_probabilities'
-NEURAL_ONLY = ('benchmarks/grid_game/benchmark.py', 'models/multimodal_av_blip2_wav2vec2/model.py',
-               'models/multimodal_av_clip_wav2vec2/model.py', 'models/multimodal_av_qwen_wav2vec2/model.py',
+NEURAL_ONLY = ('benchmarks/grid_game/benchmark.py',
+               'models/multimodal_av_clip_wav2vec2/model.py',
                'models/multimodal_av_vjepa_wav2vec2/model.py', 'models/random_wav2vec2/model.py',
                'models/videomae_base/model.py', 'models/vjepa/model.py', 'models/vjepa_v1/model.py',
                'tools/auto_register.py', 'validation/benchmark_parity.py')
+LANGUAGE_PAIRS = ('models/multimodal_av_blip2_wav2vec2/model.py', 'models/multimodal_av_qwen_wav2vec2/model.py')
 # Declared behavior formats per library call, before the owner statements and now (a
 # likelihood part now also gives behavior:log_probabilities natively).
 # The Qwen2.5-VL builder states the probabilities part of each registration (not a literal
@@ -52,6 +53,8 @@ DECLARED = {
     'models/blip2_opt_2_7b/model.py': ({B, CH, P, RA, RT}, {B, CH, P, LP, RA, RT, TE}),   # + reply, likelihood
     'models/clip_vit_b_32/model.py': ({B, CH, P, RA, RT}, {B, CH, P, RA, RT}),
     'models/gpt2_small/model.py': ({B, CH, P, RA, RT}, {B, CH, P, LP, RA, RT}),
+    # The picture-and-sound pairs with a language model later gained its answering parts (no readout).
+    **{where: (set(), {B, CH, P, LP, RA, RT, TE}) for where in LANGUAGE_PAIRS},
     'models/qwen36_27b/model.py': ({B, CH, P, RA, RT, TE}, {B, CH, P, LP, RA, RT, TE}),
     'models/random_vit_b_32/model.py': ({B, CH, P, RA, RT}, {B, CH, P, RA, RT}),
     'tools/rajalingham2018_2afc/score_2afc.py': ({B, CH}, {B, CH}),
@@ -77,6 +80,7 @@ COMPATIBLE = {
     'models/blip2_opt_2_7b/model.py': (ALL - {'CogGym'}, ALL),   # its reply and likelihood parts
     'models/clip_vit_b_32/model.py': (ALL - {'CogGym'}, ALL - {'CogGym', 'EWoK logprobs'}),
     'models/gpt2_small/model.py': (ALL - {'CogGym'}, ALL - {'CogGym'}),
+    **{where: (set(), ALL) for where in LANGUAGE_PAIRS},
     'models/qwen36_27b/model.py': (ALL, ALL),
     'models/random_vit_b_32/model.py': (ALL - {'CogGym'}, ALL - {'CogGym', 'EWoK logprobs'}),
     'tools/rajalingham2018_2afc/score_2afc.py': (ALL - {'EWoK logprobs', 'CogGym'},
@@ -158,12 +162,15 @@ def test_the_matrix_changes_only_where_the_declarations_change():
     gives, so the readout-only registrations are N/A there (before, the run raised:
     raw scores came only from a likelihood). gpt2-small later gained a likelihood part and stays
     applicable; blip2-opt-2.7b later gained a reply and a likelihood part, so it is applicable to
-    CogGym and keeps EWoK logprobs."""
+    CogGym and keeps EWoK logprobs. The two picture-and-sound pairs with a language model later gained
+    its answering parts, so every cell of theirs became applicable."""
     changed = {(where, name) for where, (before, after) in COMPATIBLE.items() for name in before ^ after}
     blip2 = 'models/blip2_opt_2_7b/model.py'
     assert changed == {('model_helpers/causal_lm.py', 'facade'), (blip2, 'CogGym')} | {
-        (where, 'EWoK logprobs') for where in ('models/clip_vit_b_32/model.py', 'models/random_vit_b_32/model.py')}
-    assert all(after <= before for where, (before, after) in COMPATIBLE.items() if where != blip2)
+        (where, 'EWoK logprobs') for where in ('models/clip_vit_b_32/model.py', 'models/random_vit_b_32/model.py')} | {
+        (where, name) for where in LANGUAGE_PAIRS for name in ALL}
+    assert all(after <= before for where, (before, after) in COMPATIBLE.items()
+               if where != blip2 and where not in LANGUAGE_PAIRS)
 
 
 def test_no_pair_that_answers_today_becomes_not_applicable():
