@@ -41,6 +41,17 @@ class _Processor:
         return {'pixel_values': torch.zeros(len(images), 2)}
 
 
+def _text(layer):
+    """A stand-in text tower with the one layer the region names."""
+    text = MagicMock()
+    text.layer_names.return_value = [layer]
+    return text
+
+
+def _answering(*args, **kwargs):
+    return {'answer': lambda *a, **k: None, 'reply': lambda prompt: '', 'likelihood': lambda *a, **k: {}}
+
+
 def _audio():
     audio = MagicMock()
     audio.layer_names.return_value = ['encoder.layers.6']
@@ -87,6 +98,7 @@ def test_clip_combination_keeps_its_legacy_cache_path(identifier, tmp_path, monk
             patch.object(family, 'CLIPConfig', MagicMock()), \
             patch.object(family.CLIPProcessor, 'from_pretrained', return_value=_Processor()), \
             patch.object(family, 'pin_image_processor', side_effect=lambda p, *a, **k: p), \
+            patch.object(family, 'text_extractor', return_value=_text('encoder.layers.10')), \
             patch.object(registration, 'build_audio_wrapper', side_effect=lambda *a, **k: _audio()):
         model = registration.get_model(identifier)
     path = _stored_identifier(model.extractor['vision'], tmp_path, monkeypatch)

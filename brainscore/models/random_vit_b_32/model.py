@@ -12,9 +12,8 @@ or the logistic readout alone is over-expressive on the training set.
 Deterministic seed so re-runs are reproducible.
 """
 
-from brainscore.model_helpers.text_wrapper import TextWrapper
 from brainscore import BrainScoreModel
-from brainscore.models.clip_vit_b_32.model import load_clip, picture_extractor, region_layers
+from brainscore.models.clip_vit_b_32.model import load_clip, picture_extractor, region_layers, text_extractor
 
 
 def get_model(identifier: str) -> BrainScoreModel:
@@ -25,13 +24,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     clip_model, clip_processor = load_clip(random_init=True)
     vision_wrapper = picture_extractor(clip_model, clip_processor, identifier)
 
-    text_wrapper = TextWrapper(
-        model=clip_model.text_model,
-        tokenizer=clip_processor.tokenizer,
-        identifier=f'{identifier}-text',
-        layer_aggregation='mean',
-        max_length=77,
-    )
+    text_wrapper = text_extractor(clip_model, clip_processor, f'{identifier}-text')
 
     return BrainScoreModel(
         identifier=identifier,

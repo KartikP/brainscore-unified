@@ -1,4 +1,4 @@
-"""CLIP ViT-B/32 (vision tower) + Wav2Vec2-base (audio tower).
+"""CLIP ViT-B/32 (vision and text towers) + Wav2Vec2-base (audio tower).
 
 CLIP is a still-image VLM, so the multimodal benchmark routes through
 the frame-aggregation path: extract N frames per clip, run CLIP on
@@ -12,9 +12,9 @@ the same audio extractor.
 
 Four signal/null permutations registered:
 - clip-wav2vec2                  signal vision + signal audio
-- random-clip-wav2vec2           null vision   + signal audio
+- random-clip-wav2vec2           null CLIP (picture and text) + signal audio
 - clip-random-wav2vec2           signal vision + null audio
-- random-clip-random-wav2vec2    null vision   + null audio
+- random-clip-random-wav2vec2    null CLIP (picture and text) + null audio
 """
 
 import re
@@ -32,6 +32,8 @@ REGION_LAYER_MAP = {
     'V2': 'encoder.layers.3',
     'V4': 'encoder.layers.6',
     'IT': 'encoder.layers.10',
+    # Text tower (CLIP text_model), as in the standalone entry.
+    'language_system': 'encoder.layers.10',
     # Audio tower
     'A1': 'encoder.layers.6',
 }
@@ -41,6 +43,7 @@ REGION_MODALITY_MAP = {
     'V2': 'vision',
     'V4': 'vision',
     'IT': 'vision',
+    'language_system': 'text',
     'A1': 'audio',
 }
 
@@ -161,15 +164,16 @@ def fused_model(identifier: str, video, audio) -> BrainScoreModel:
     )
 
 
-def _build_vision_wrapper(combo_identifier: str, random_init: bool = False):
-    """The picture extractor of ``clip-vit-b-32`` (or of ``random-vit-b-32`` with ``random_init``)."""
-    from brainscore.models.clip_vit_b_32.model import load_clip, picture_extractor
+def _build_clip_towers(combo_identifier: str, random_init: bool = False):
+    """The picture and text extractors of ``clip-vit-b-32`` (or of ``random-vit-b-32`` with ``random_init``),
+    from one load."""
+    from brainscore.models.clip_vit_b_32.model import load_clip, picture_extractor, text_extractor
     clip_model, processor = load_clip(random_init=random_init)
     # The activations carry the backbone's name; the cache key is the combo's.
     vision_wrapper = picture_extractor(clip_model, processor,
                                    'random-clip-vit-b-32' if random_init else 'clip-vit-b-32',
                                    backbone_id=f'{combo_identifier}-vision')
-    return vision_wrapper
+    return vision_wrapper, text_extractor(clip_model, processor, f'{combo_identifier}-text')
 
 
 def get_model(identifier: str) -> BrainScoreModel:
@@ -183,7 +187,7 @@ def get_model(identifier: str) -> BrainScoreModel:
             f"Next step: load an identifier that brainscore.list_models() lists.")
     random_vision, random_audio = bool(parts.group(1)), bool(parts.group(2))
 
-    vision_wrapper = _build_vision_wrapper(
+    vision_wrapper, text_wrapper = _build_clip_towers(
         identifier, random_init=random_vision)
     audio_wrapper, _ = build_audio_wrapper(
         identifier, random_init=random_audio)
@@ -196,6 +200,7 @@ def get_model(identifier: str) -> BrainScoreModel:
         },
         extractor={
             'vision': vision_wrapper,
+            'text': text_wrapper,
             'audio': audio_wrapper,
         },
     )
