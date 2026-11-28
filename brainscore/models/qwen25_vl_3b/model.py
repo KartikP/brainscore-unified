@@ -173,6 +173,22 @@ def picture_extractor(qwen_model, qwen_processor, identifier: str):
                             identifier=f'{identifier}-vision')
 
 
+def text_extractor(qwen_model, qwen_processor, identifier: str):
+    """The text extractor of every Qwen2.5-VL registration: the language model (causal; the last token, with the
+    attention mask for padded batches), ``<identifier>-text``."""
+    from brainscore.model_helpers.text_wrapper import TextWrapper
+    return TextWrapper(model=qwen_model.model.language_model, tokenizer=qwen_processor.tokenizer,
+                       identifier=f'{identifier}-text')
+
+
+def answer_parts(qwen_model, qwen_processor) -> dict:
+    """The answering parts of every Qwen2.5-VL registration: ``answer`` (its generate() for a plain Choice, as
+    for ROAR), ``reply`` and ``likelihood`` (ratings, written answers, implied probabilities)."""
+    from brainscore.model_helpers.replies import chat_parts
+    reply, likelihood = chat_parts(qwen_model, qwen_processor)
+    return {'answer': _make_answer(qwen_model, qwen_processor), 'reply': reply, 'likelihood': likelihood}
+
+
 def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subject:
     """The registration ``identifier``. ``probabilities`` is the part that gives
     ``behavior:probabilities`` (and, by the link, ``behavior:rt``): ``'readout'`` (fitted on
@@ -185,27 +201,20 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
     size = 'qwen2.5-vl-3b' if bf16 else VARIANTS.get(identifier, identifier)
     assert size in SIZES, identifier
     language_layer = SIZES[size][2]
-    from brainscore.model_helpers.text_wrapper import TextWrapper
 
     qwen_model, qwen_processor, download = load_qwen(identifier, size)
     vision_wrapper = picture_extractor(qwen_model, qwen_processor, identifier)
 
-    # Text: TextWrapper wraps model.language_model (causal decoder).
-    # last aggregation with attention_mask handles padded batches.
-    text_wrapper = TextWrapper(
-        model=qwen_model.model.language_model,
-        tokenizer=qwen_processor.tokenizer,
-        identifier=f'{identifier}-text',
-    )
-
-    # Qwen-VL is instruction-following, so its generate() is the answer part: it answers a
-    # plain Choice (e.g., ROAR). The format a session requests selects the part that answers
-    # it (the statement below); there is no fallback to another part.
-    answer = _make_answer(qwen_model, qwen_processor)
-    # Raw replies and candidate likelihoods for TaskContext(response=...) tasks:
-    # ratings, written answers and implied probabilities.
-    from brainscore.model_helpers.replies import chat_parts
-    reply, likelihood = chat_parts(qwen_model, qwen_processor)
+    text_wrapper = text_extractor(qwen_model, qwen_processor, identifier)
+    # The format a session requests selects the part that answers it (the statement below); there is no
+    # fallback to another part.
+    answering = answer_parts(qwen_model, qwen_processor)
+    # Acts: a task on a screen through NodeKit's act policy, the grid game through api_policy, both by the reply.
+    # The model takes no clips (above), so a screen task gives it the last screen only.
+    from brainscore.harnesses.nodekit.policy import act_policy, screen_and_grid_parts
+    from brainscore.model_helpers.api_behavioral import api_policy, reply_client
+    reply = answering['reply']
+    acts = screen_and_grid_parts(act_policy(reply), api_policy(reply_client(reply), identifier), clips=False)
 
     # The picture tokens enter the language model, so its layer is reached from text and from a
     # picture in an answering pass (rule 2.5); the text extractor records it.
@@ -230,9 +239,9 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
             'vision': vision_wrapper,
             'text': text_wrapper,
         },
-        answer=answer,
-        reply=reply,
-        likelihood=likelihood,
+        answer=answering['answer'],
+        reply=answering['reply'],
+        likelihood=answering['likelihood'],
         # Also enable the readout path so Qwen can be compared on the same
         # behavioral benchmark both ways. Uses the same vision layer as 'IT'.
         behavioral_readout_layer='blocks.28',
@@ -242,6 +251,7 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
         answer_owners={
             'behavior:rating': 'generation',
             'behavior:probabilities': PROBABILITY_PARTS[probabilities]},
+        **acts,
         **variant_kwargs,
     )
     if not bf16:

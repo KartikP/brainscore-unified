@@ -93,3 +93,132 @@ def test_a_clip_pair_refuses_a_picture_region_on_sentences_before_any_tower(monk
         neural_response(subject, sentences(), ['neural:IT'])
     assert log == []
 
+
+# --- A1 acts, A2, A3, A4: the grid game (and a task on a screen) through the shared policy parts -------------------
+
+def play_grid(subject):
+    """One grid episode through ``participate``; returns the first move the environment got."""
+    from brainscore.harnesses.grid_game import GridGameEnv, GridGameEnvironment
+    from brainscore_core.streaming_helpers import environment_session
+    session = environment_session(GridGameEnvironment(GridGameEnv(size=3, seed=0)), require_specs=True)
+    subject.participate(session)
+    assert session.complete
+    return session.source.action_events[0]
+
+
+class Reply:
+    """A stand-in ``reply`` part: logs the parts of each prompt and answers the action 1."""
+
+    def __init__(self):
+        self.prompts = []
+
+    def __call__(self, prompt):
+        self.prompts.append(tuple(prompt.names))
+        return 'Action: 1'
+
+
+QWEN25_VL = ['qwen2.5-vl-3b', 'qwen2.5-vl-3b-bf16', 'qwen2.5-vl-3b-vwfa', 'qwen2.5-vl-7b', 'qwen2.5-vl-7b-vwfa']
+
+
+def _qwen25_vl(identifier, monkeypatch, reply):
+    import brainscore
+    from brainscore.model_helpers import replies, text_wrapper, vlm_vision_wrapper, intervention, provenance
+    from brainscore.models.qwen25_vl_3b import model as registration
+    log = []
+    monkeypatch.setattr(registration, 'load_qwen', lambda identifier, size: (MagicMock(), MagicMock(), {}))
+    monkeypatch.setattr(registration, '_bf16_provenance', lambda *a: {})
+    monkeypatch.setattr(vlm_vision_wrapper, 'VLMVisionWrapper',
+                        lambda **k: Tower('vision', [f'blocks.{i}' for i in range(32)], log))
+    monkeypatch.setattr(text_wrapper, 'TextWrapper', lambda **k: Tower('text', [f'layers.{i}' for i in range(36)], log))
+    monkeypatch.setattr(replies, 'chat_parts', lambda *a, **k: (reply, lambda *a, **k: None))
+    monkeypatch.setattr(intervention, 'pytorch_intervention', lambda module: (lambda change: None))
+    return brainscore.model_registry[identifier]()
+
+
+@pytest.mark.parametrize('identifier', QWEN25_VL)
+def test_a_qwen25_vl_model_plays_the_grid_game_and_acts_on_a_screen_by_its_reply(identifier, monkeypatch):
+    reply = Reply()
+    subject = _qwen25_vl(identifier, monkeypatch, reply)
+    assert {'motor', 'motor:key', 'motor:pointer'} <= subject.out_channels
+    assert 'vision:video' not in subject.in_channels           # no clips: the screen task's last screen only
+    assert play_grid(subject).payload == 1
+    assert reply.prompts and all('image' in names for names in reply.prompts)    # the frame is shown
+
+
+def test_qwen36_plays_the_grid_game_and_keeps_its_clips(monkeypatch):
+    import sys
+    import transformers  # noqa: F401  (the stand-in class goes into the loaded package)
+    import brainscore
+    from brainscore.model_helpers import replies, text_wrapper, vlm_vision_wrapper, vlm_video_wrapper, intervention
+    from brainscore.models import _downloads
+    from brainscore.models.qwen36_27b import model as registration
+    reply, log, blocks = Reply(), [], [f'blocks.{i}' for i in range(27)]
+    monkeypatch.setattr(_downloads, 'hf_preflight', lambda *a, **k: {})
+    monkeypatch.setitem(sys.modules['transformers'].__dict__, 'Qwen3_5ForConditionalGeneration', MagicMock())
+    monkeypatch.setattr(sys.modules['transformers'], 'AutoProcessor', MagicMock())
+    monkeypatch.setattr('brainscore_core.hf_compat.pin_image_processor', lambda p, *a, **k: p)
+    monkeypatch.setattr(vlm_vision_wrapper, 'VLMVisionWrapper', lambda **k: Tower('vision', blocks, log))
+    monkeypatch.setattr(vlm_video_wrapper, 'VLMVideoWrapper', lambda *a, **k: Tower('video', blocks, log))
+    monkeypatch.setattr(text_wrapper, 'TextWrapper', lambda **k: Tower('text', ['layers.40'], log))
+    monkeypatch.setattr(replies, 'chat_parts', lambda *a, **k: (reply, lambda *a, **k: None))
+    monkeypatch.setattr(intervention, 'pytorch_intervention', lambda module: (lambda change: None))
+    monkeypatch.setattr(registration, '_tower_root', lambda *a: None)
+    subject = brainscore.model_registry['qwen3.6-27b']()
+    assert {'motor', 'motor:key', 'motor:pointer'} <= subject.out_channels and 'vision:video' in subject.in_channels
+    assert play_grid(subject).payload == 1 and reply.prompts
+
+
+def _api(identifier, monkeypatch):
+    import brainscore
+    from brainscore.model_helpers import api_behavioral
+    from brainscore.models.api_closed.model import REGISTRY
+    asked = []
+
+    def call(model, system, messages, settings):
+        asked.append([part['type'] for part in messages[0]['content']])
+        return 'Action: 1'
+    monkeypatch.setitem(api_behavioral.PROVIDERS, REGISTRY[identifier]['provider'], call)
+    return brainscore.model_registry[identifier](), asked
+
+
+@pytest.mark.parametrize('identifier', ['deepseek-chat-behavioral', 'deepseek-r1-behavioral',
+                                        'llama-3.3-70b-behavioral'])
+def test_a_text_api_model_plays_the_grid_game_from_the_text_board(identifier, monkeypatch):
+    subject, asked = _api(identifier, monkeypatch)
+    assert 'motor' in subject.out_channels and 'observation' in subject.in_channels
+    assert play_grid(subject).payload == 1
+    assert asked and all(parts == ['text'] for parts in asked)             # the board, no picture
+
+
+@pytest.mark.parametrize('identifier', ['claude-opus-5-5-bedrock', 'gpt-4o-behavioral', 'qwen3-vl-235b-a22b-bedrock'])
+def test_a_picture_api_model_plays_the_grid_game_from_the_frame(identifier, monkeypatch):
+    subject, asked = _api(identifier, monkeypatch)
+    assert {'motor', 'motor:key', 'motor:pointer'} <= subject.out_channels
+    assert play_grid(subject).payload == 1
+    assert asked and all('image' in parts for parts in asked)
+
+
+def test_a_causal_lm_subject_plays_the_grid_game_from_the_text_board(monkeypatch):
+    from brainscore.model_helpers import causal_lm
+    reply = Reply()
+    monkeypatch.setattr(causal_lm, 'CausalLMParts', lambda *a, **k: MagicMock(reply=reply))
+    monkeypatch.setattr(causal_lm, 'TextWrapper', lambda *a, **k: Tower('text', ['model.layers.23'], []))
+    monkeypatch.setattr(causal_lm, 'pytorch_intervention', lambda module: (lambda change: None))
+    subject = causal_lm.build_causal_lm_subject('made-up-lm', MagicMock(), MagicMock(),
+                                                region_layer_map={'language_system': 'model.layers.23'})
+    assert 'motor' in subject.out_channels
+    assert play_grid(subject).payload == 1 and reply.prompts and all('image' not in p for p in reply.prompts)
+
+
+def test_a_text_model_refuses_a_task_on_a_screen_before_any_request(monkeypatch):
+    from brainscore_core.compatibility import CompatibilityError, check_compatibility
+    subject, asked = _api('deepseek-chat-behavioral', monkeypatch)
+
+    class Screen:
+        identifier, trial_memory = 'made-up-screen-task', 'none'
+        required_input_channels = frozenset({'instruction', 'observation', 'vision:image'})
+        requested_output_channels = frozenset({'motor:key'})
+    with pytest.raises(CompatibilityError):
+        check_compatibility(subject, Screen())
+    assert asked == []
+

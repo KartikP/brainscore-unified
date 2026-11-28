@@ -600,6 +600,24 @@ def _parse_action_index(response: str, n_actions: int, legal=None) -> Optional[i
     return None
 
 
+def reply_client(reply: Callable) -> Callable:
+    """A model's own ``reply`` part as an ``api_policy`` client: ``(model, system, messages, settings)`` -> text,
+    so it is asked as an API model is. A picture arrives as base64 data."""
+    import base64
+    import io
+    from brainscore_core.responses import Prompt, Text
+
+    def local_model(model, system, messages, settings):
+        parts, names = ([('text', system)], ['instruction']) if system else ([], [])
+        for part in messages[0]['content']:
+            parts.append(('image', io.BytesIO(base64.b64decode(part['data']))) if part['type'] == 'image'
+                         else ('text', part['text']))
+            names.append(part['type'])
+        return reply(Prompt(parts=tuple(parts), names=tuple(names), response=Text(
+            max_tokens=settings.get('max_tokens'), temperature=settings.get('temperature') or 0)))
+    return local_model
+
+
 def api_policy(
     provider: Union[str, Callable],
     model: str,

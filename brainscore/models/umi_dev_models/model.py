@@ -287,24 +287,6 @@ def _one_layer_pca():
     return OneLayerPCA
 
 
-def _reply_client(reply):
-    """The model's own ``reply`` as an ``api_policy`` client: ``(model, system, messages, settings)`` -> text,
-    so it is asked as an API model is. A picture arrives as base64 data."""
-    import base64
-    import io
-    from brainscore_core.responses import Prompt, Text
-
-    def local_model(model, system, messages, settings):
-        parts, names = ([('text', system)], ['instruction']) if system else ([], [])
-        for part in messages[0]['content']:
-            parts.append(('image', io.BytesIO(base64.b64decode(part['data']))) if part['type'] == 'image'
-                         else ('text', part['text']))
-            names.append(part['type'])
-        return reply(Prompt(parts=tuple(parts), names=tuple(names), response=Text(
-            max_tokens=settings.get('max_tokens'), temperature=settings.get('temperature') or 0)))
-    return local_model
-
-
 # How a model writes positions in its answers, when not in pixels (its own convention; the act policy scales them
 # to the pixels of the picture, Contract Rules 5.15, and states the grid on the score). Qwen3-VL: a 0-1000 grid of
 # the picture, measured on 2026-11-25 (NodeKit faces, the Next button at about (754, 528) of 1024 x 768 pixels):
@@ -318,13 +300,12 @@ def _position_settings(identifier: str) -> dict:
     return {'position_grid': grid} if grid else {}
 
 
-def _policy(reply, identifier, turn_settings):
-    """One policy for the study's two closed loops, chosen by the row's inputs: a screen (``vision:image``, a
-    task on a screen) goes to NodeKit's act policy with ``turn_settings`` (or, with ``action_format:
-    'computer_use'``, to Qwen3-VL's own trained interface, ``computer_use.py``); the grid game's ``observation``
-    frame goes to ``api_policy`` as before. ``reset()`` and ``close()`` reach both."""
-    from brainscore.harnesses.nodekit.policy import act_policy
-    from brainscore.model_helpers.api_behavioral import api_policy
+def _policy(reply, identifier, turn_settings, clips):
+    """The policy parts for the study's two closed loops (``screen_and_grid_parts``): a screen goes to NodeKit's act
+    policy with ``turn_settings`` (or, with ``action_format: 'computer_use'``, to Qwen3-VL's own trained interface,
+    ``computer_use.py``); the grid game's ``observation`` frame goes to ``api_policy`` through the model's reply."""
+    from brainscore.harnesses.nodekit.policy import act_policy, screen_and_grid_parts
+    from brainscore.model_helpers.api_behavioral import api_policy, reply_client
     turn_settings = dict(turn_settings)
     if turn_settings.pop('action_format', None) == 'computer_use':    # the model's own trained interface
         from .computer_use import computer_use_policy
@@ -332,16 +313,7 @@ def _policy(reply, identifier, turn_settings):
         screen = computer_use_policy(reply, **turn_settings)
     else:
         screen = act_policy(reply, **turn_settings)
-    grid = api_policy(_reply_client(reply), identifier)
-
-    def policy(row):
-        return (screen if 'vision:image' in row else grid)(row)
-
-    def reset():
-        screen.reset()
-        grid.reset()
-    policy.reset, policy.close = reset, screen.close
-    return policy
+    return screen_and_grid_parts(screen, api_policy(reply_client(reply), identifier), clips=clips)
 
 
 def _intervention(model, vision, language):
@@ -412,9 +384,7 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
         identifier, model, region_layer_map, extractor=extractor, reply=reply, likelihood=likelihood,
         behavioral_readout_layer=region_layer_map['IT'],
         # A model without video takes the screen task's last screen only (no vision:video).
-        policy=_policy(reply, identifier, {**_position_settings(identifier), **(turn_settings or {})}),
-        policy_in_channels=('reward', *(c for c in SCREEN_INPUTS if config['video'] or c != 'vision:video')),
-        policy_out_channels=('motor', *SCREEN_FORMS),
+        **_policy(reply, identifier, {**_position_settings(identifier), **(turn_settings or {})}, config['video']),
         answer_owners={'behavior:rating': 'generation', 'behavior:probabilities': 'readout'},
         **parts)
     depths = ', '.join(f'{region} {f:.2f}' for table in DEPTH_TABLE.values() for region, f in table.items())

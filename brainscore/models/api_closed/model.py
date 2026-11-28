@@ -8,11 +8,11 @@ encoding. Scoring requires the provider's API key in the environment
 (``ANTHROPIC_API_KEY`` / ``OPENAI_API_KEY``), or, for the ``bedrock`` provider, the
 user's AWS credentials with access to the model; registration + load do not. A model
 that takes pictures also has the NodeKit act policy (``brainscore.harnesses.nodekit.policy``),
-so it takes part in a task on a screen with the keyboard or the pointer.
+so it takes part in a task on a screen with the keyboard or the pointer. Every model plays the grid game
+through ``api_policy``: from the frame when it takes pictures, from the text board otherwise.
 """
 from brainscore import BrainScoreModel
-from brainscore.harnesses.nodekit import SCREEN_FORMS, SCREEN_INPUTS
-from brainscore.model_helpers.api_behavioral import api_answer, build_api_reply
+from brainscore.model_helpers.api_behavioral import api_answer, api_policy, build_api_reply
 
 # identifier -> (provider, model id, declared input channels). Pin dated snapshots
 # where the provider offers them (OpenAI) so behavioral scores reproduce. Claude
@@ -111,16 +111,21 @@ def get_model(identifier: str) -> BrainScoreModel:
                             request_fields=cfg.get('request_fields'),
                             temperature=cfg.get('temperature', None if cfg.get('request_fields') else 0))
     screen = 'vision:image' in cfg['in_channels']
+    # The grid game: the frame for a model that takes pictures, the text board for a text model.
+    # Limit: the grid policy asks the provider with its own settings (no temperature for Claude, else 0); it sends
+    # no request fields and no position grid of the registration.
+    grid = api_policy(cfg['provider'], cfg['model'], obs_mode='vision' if screen else 'ascii')
     if screen:
-        from brainscore.harnesses.nodekit.policy import act_policy
+        from brainscore.harnesses.nodekit.policy import act_policy, screen_and_grid_parts
+        acts = screen_and_grid_parts(act_policy(reply, position_grid=cfg.get('position_grid')), grid)
+    else:
+        acts = {'policy': grid, 'policy_in_channels': ('observation',), 'policy_out_channels': ('motor',)}
     return BrainScoreModel(
         identifier=identifier,
         in_channels=set(cfg['in_channels']),
         answer=answer,
         reply=reply,
-        policy=act_policy(reply, position_grid=cfg.get('position_grid')) if screen else None,
-        policy_in_channels=SCREEN_INPUTS if screen else ('observation',),
-        policy_out_channels=SCREEN_FORMS if screen else ('motor',),
+        **acts,
         # The frames of a screen task (vision:video) reach the act policy only: the answer and reply parts
         # answer from the model's own inputs (the reply refuses a video part).
         output_inputs={output: set(cfg['in_channels']) for output in ANSWERED} if screen else None,

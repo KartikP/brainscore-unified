@@ -148,6 +148,10 @@ def get_model(identifier: str) -> BrainScoreModel:
     from brainscore.model_helpers.replies import chat_parts
     video = VLMVideoWrapper(visual, processor, identifier=f'{identifier}-video')
     reply, likelihood = chat_parts(full, processor, chat_template_kwargs={'enable_thinking': False})
+    # Acts: a task on a screen through NodeKit's act policy, the grid game through api_policy, both by the reply.
+    from brainscore.harnesses.nodekit.policy import act_policy, screen_and_grid_parts
+    from brainscore.model_helpers.api_behavioral import api_policy, reply_client
+    acts = screen_and_grid_parts(act_policy(reply), api_policy(reply_client(reply), identifier))
 
     return BrainScoreModel(
         identifier=identifier,
@@ -168,4 +172,5 @@ def get_model(identifier: str) -> BrainScoreModel:
             'behavior:rating': 'generation',
             'behavior:probabilities': 'readout'},
         intervention=pytorch_intervention(_tower_root(visual, language_model)),
+        **acts,
     )

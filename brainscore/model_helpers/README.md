@@ -14,8 +14,8 @@ The reader is a person who registers a model.
 | Record a layer from sound | `audio_wrapper.py`: `AudioWrapper` | An extractor for an audio backbone; `mean` or `sequence` aggregation. |
 | Record with a plain PyTorch vision module | `PytorchWrapper`, in `brainscore_vision.model_helpers.activations.pytorch` | An extractor for still images; it lives in the vision package, not here. |
 | Let a chat model write an answer and give likelihoods | `replies.py`: `chat_parts` | A `reply` part and a `likelihood` part for a Hugging Face chat model. |
-| Build a text-only causal language model in one call | `causal_lm.py`: `build_causal_lm_subject` | A `BrainScoreModel` that records, takes interventions, replies and scores options. |
-| Use a model behind a web service | `api_behavioral.py`: `api_answer`, `build_api_reply`, `api_policy` | An `answer` part, a `reply` part or a `policy` that calls a provider API, with a response cache. |
+| Build a text-only causal language model in one call | `causal_lm.py`: `build_causal_lm_subject` | A `BrainScoreModel` that records, takes interventions, replies, scores options and plays the grid game from the text board. |
+| Use a model behind a web service | `api_behavioral.py`: `api_answer`, `build_api_reply`, `api_policy`, `reply_client` | An `answer` part, a `reply` part or a `policy` that calls a provider API, with a response cache; `reply_client` lets `api_policy` ask a model's own `reply` part. |
 | Lesion or stimulate units | `intervention.py`: `pytorch_intervention` | An `intervention` part that installs and removes forward hooks on a torch model. |
 | Choose units or a layer for a region | `brainscore/selection.py` (outside this folder): `UnitSelector`, `LayerSelector`, `CompositeSelector` | Unit selection for a region; the `region_layer_map` of the model names the layers. |
 | Add facts to a score's provenance | `provenance.py`: `ProvenanceSubject` | A wrapper that puts your registration facts on every response of a subject. |

@@ -211,3 +211,23 @@ def act_policy(reply: Callable, *, frames: int = FRAMES_SHOWN, turns_kept: int =
     policy.reset, policy.trace, policy.close = reset, trace, close
     weakref.finalize(policy, close)       # the reader child and the pictures go with the policy
     return policy
+
+
+def screen_and_grid_parts(screen: Callable, grid: Callable, *, clips: bool = True) -> dict:
+    """The policy parts of a model that acts on a screen and plays the grid game, as ``BrainScoreModel`` takes
+    them (``policy``, ``policy_in_channels``, ``policy_out_channels``). The one policy is chosen by the row's
+    inputs: a row with a screen (``vision:image``, a task on a screen) goes to ``screen`` (``act_policy``); the grid
+    game's ``observation`` goes to ``grid`` (``api_policy``). ``reset()`` reaches both; ``close()`` is the screen
+    policy's. ``clips`` False: the model takes the screen task's last screen only (no ``vision:video``)."""
+    from . import SCREEN_FORMS, SCREEN_INPUTS
+
+    def policy(row):
+        return (screen if 'vision:image' in row else grid)(row)
+
+    def reset():
+        screen.reset()
+        grid.reset()
+    policy.reset, policy.close = reset, screen.close
+    return {'policy': policy,
+            'policy_in_channels': ('reward', *(c for c in SCREEN_INPUTS if clips or c != 'vision:video')),
+            'policy_out_channels': ('motor', *SCREEN_FORMS)}
