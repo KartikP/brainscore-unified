@@ -30,7 +30,7 @@ from brainscore import BrainScoreModel
 from brainscore.selection import LayerSelector
 
 FRAMES = 8                    # frames taken evenly from a clip; 2 temporal patches each give 4 picture groups
-BATCH = 8                     # rows per forward pass
+BATCH = 1                     # rows per forward pass; batch 8 was no faster (0.22 s a scan) and not equal (Limit)
 SOUND_RATE_HZ = 16000
 POOLS = ('picture', 'sound', 'last')
 VISUAL_BLOCKS = (0, 10, 21, 31)       # 4 evenly spaced of the 32 vision-encoder blocks (both sizes), first and last
@@ -101,9 +101,10 @@ class OmniThinkerExtractor:
     Limit: a pooled layer name (``layers.<i>/picture``) is a recording address only; an intervention cannot
     address it.
     Limit: a row has no context from the rows before it.
-    Limit: rows run in batches of ``BATCH`` in table order (a batch needs rows with one token count; otherwise its
-    rows run one by one). The thinker values of a row can differ slightly with its batch (bf16 kernels); the
-    difference is measured before a scored pass and stated in the README.
+    Limit: one row a pass (``BATCH = 1``). Measured on the 7B and the 3B (2026-11-28, L40S): batch 8 was no faster
+    than batch 1 (0.22 s a scan) and its values differed slightly from batch 1, the encoders too (bf16 kernels;
+    per-unit r 0.9996 to 1.0 over 24 Friends scans); a row was equal bit for bit with any companions in a batch of
+    the same shape, so the difference is the batch shape, not a leak. Batch 1 run twice is identical.
     """
 
     independent_layers = True         # one pass gives every layer; a layer depends on that layer alone

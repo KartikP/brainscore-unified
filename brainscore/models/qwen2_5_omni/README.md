@@ -64,8 +64,10 @@ is registered yet.
 ## Limits
 
 - A session with a sound alone that asks for a region is refused when it starts, before any pass: an error, not N/A. Every region states the clip and the sound (rule 2.5), so pre-flight lets it through.
-- Batches: rows run in batches of 8, in table order. The batch-8 difference of the thinker (bf16) is measured
-  before a scored pass and stated here.
+- One row a pass. Measured (2026-11-28, L40S, 24 Friends scans): batch 8 was no faster than batch 1 (0.22 s a
+  scan for the 7B, 0.24 s for the 3B), and its values differed slightly from batch 1, the encoders too (bf16
+  kernels; per-unit r 0.9996 to 1.0). A row was equal bit for bit with any companions in a batch of the same shape:
+  the difference is the batch shape, not a leak. Batch 1 run twice is identical.
 - No context: a row has no context from the rows before it.
 - Pooled layer names are recording addresses only.
 - No speech output: the thinker class has no talker, and the catalog has no speech output channel.
