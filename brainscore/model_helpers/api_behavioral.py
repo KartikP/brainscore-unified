@@ -579,25 +579,35 @@ def _encode_frame(frame, resize: int = 384) -> Tuple[str, str]:
     return 'image/png', base64.standard_b64encode(buf.getvalue()).decode('utf-8')
 
 
-def _parse_action_index(response: str, n_actions: int, legal=None) -> Optional[int]:
-    """Parse an action index from the response. A reply that is exactly the name of one
-    legal action gives that action. Else the ``Action: <n>`` line decides (a number
-    outside the range is no move); with no such line, the last in-range integer; else
-    None (the reply cannot be read: the caller marks the move invalid). A sign is part
-    of a number: ``-1`` is not ``1``."""
-    if not response:
+def read_action(answer: str, n_actions: int, legal=None) -> Optional[int]:
+    """The one reader of a grid act from a written answer. It returns the act's number, or None when the
+    answer has no stated form (the caller marks the move invalid).
+
+    The forms, with case and surrounding whitespace or punctuation ignored: an act name (``right``),
+    ``Action: <name>`` (``Action: right``), ``Action: <number>`` (``Action: 3``) and a number from 0 to
+    ``n_actions - 1`` (``3``). The names are the values of ``legal`` (act number -> name). When an answer
+    holds more than one act, the last ``Action:`` line wins; with no such line, the last act named. A
+    number on the ``Action:`` line outside the range is no move, and a sign is part of a number (``-1``
+    is not ``1``). No other form is read: no synonym, no near match."""
+    if not answer:
         return None
-    names = [str(name).strip().lower() for name in (legal or {}).values()]
-    word = response.strip().strip('.').lower()
-    if names.count(word) == 1:
-        return list(legal)[names.index(word)]
-    m = re.search(r'action\s*[:\-]\s*(-?\d+)', response, re.IGNORECASE)
-    if m:
-        return int(m.group(1)) if 0 <= int(m.group(1)) < n_actions else None
-    for tok in reversed(re.findall(r'-?\d+', response)):
-        if 0 <= int(tok) < n_actions:
-            return int(tok)
-    return None
+    names = [' '.join(str(name).lower().split()) for name in (legal or {}).values()]
+    acts = {name: index for name, index in zip(names, legal or {}) if names.count(name) == 1}
+    spelled = '|'.join(re.escape(name).replace(r'\ ', r'\s+') for name in sorted(acts, key=len, reverse=True))
+    act = rf'(\b(?:{spelled})\b|-?\d+)' if spelled else r'(-?\d+)'
+
+    def index(token: str) -> Optional[int]:
+        name = ' '.join(token.lower().split())
+        if name in acts:
+            return acts[name]
+        return int(token) if 0 <= int(token) < n_actions else None
+
+    lines = re.findall(rf'action\s*[:\-]\s*{act}', answer, re.IGNORECASE)
+    if lines:
+        return index(lines[-1])
+    named = [index(token) for token in re.findall(act, answer, re.IGNORECASE)]
+    named = [move for move in named if move is not None]
+    return named[-1] if named else None
 
 
 def reply_client(reply: Callable) -> Callable:
@@ -769,14 +779,15 @@ def api_policy(
             if use_cache:
                 cache.set(key, response)
 
-        parsed = _parse_action_index(response, n, legal)
+        parsed = read_action(response, n, legal)
         valid = parsed is not None
         trace.append({'step': len(trace),
                       'response': response, 'action': parsed, 'valid': valid,
                       'payload': payload})
         return {'motor': StreamEvent('motor', parsed, None, {
             'answer': response, 'valid': valid,
-            'parse_error': None if valid else f'no action number from 0 to {n - 1} and no action name in the reply',
+            'parse_error': None if valid else f'the reply states no act in a read form (an act name, Action: <name>, '
+                                            f'Action: <number> or a number from 0 to {n - 1})',
             'provenance': {'provider': provider_name, 'model': model},
         })}
 

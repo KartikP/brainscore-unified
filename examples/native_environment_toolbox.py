@@ -26,7 +26,6 @@ Every policy response carries the run's provenance in its metadata, and the
 SmolVLM policy also keeps its generated answer and whether it parsed.
 """
 import argparse
-import re
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
@@ -39,7 +38,8 @@ from brainscore.experiments import (
     Ablate, Experiment, RecordActivity, RecordInputsOutputs, SessionProtocol,
     TorchInstrumentation,
 )
-from brainscore.harnesses.grid_game import GridGameEnv, GridGameEnvironment
+from brainscore.harnesses.grid_game import ACTIONS, GridGameEnv, GridGameEnvironment
+from brainscore.model_helpers.api_behavioral import read_action
 from brainscore_core.events import Selection
 from brainscore import BrainScoreModel
 from brainscore_core.streaming import Session, StreamEvent
@@ -62,8 +62,6 @@ LAYER = 'model.text_model.layers.0.mlp.up_proj'
 UNPARSED_ACTION = 0
 
 
-WORD_TO_ACTION = {'up': 0, 'down': 1, 'left': 2, 'right': 3}
-
 VISUAL_PROMPT = (
     "This is a grid game. The BLUE square is the player; the GREEN square is the "
     "goal. Row 0 is the top row; column 0 is the left column.\n"
@@ -77,22 +75,9 @@ VISUAL_PROMPT = (
 )
 
 
-def parse_directional_action(text, prefer_last=False):
-    """Extract a directional action (0..3) from model output. Prefer an
-    explicit 'Action: <word>'; else the first (or last) direction word.
-    Returns -1 if none found."""
-    m = re.search(r'action\s*[:\-]\s*(up|down|left|right)', text, re.IGNORECASE)
-    if m:
-        return WORD_TO_ACTION[m.group(1).lower()]
-    words = re.findall(r'\b(up|down|left|right)\b', text, re.IGNORECASE)
-    if words:
-        return WORD_TO_ACTION[(words[-1] if prefer_last else words[0]).lower()]
-    return -1
-
-
 def response_for_answer(answer, action, fallback, stats=None):
-    """Keep the answer and whether it parsed; a parser miss (-1) plays fallback()."""
-    valid = action >= 0
+    """Keep the answer and whether it was read; an answer with no read form (None) plays fallback()."""
+    valid = action is not None
     if not valid:
         action = fallback()
         if stats is not None:
@@ -125,7 +110,7 @@ def visual_policy(model, processor, *, fallback, prompt=VISUAL_PROMPT, max_new_t
             out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
         ans = processor.decode(out[0][inputs['input_ids'].shape[1]:],
                                skip_special_tokens=True)
-        return {'motor': response_for_answer(ans, parse_directional_action(ans, prefer_last=True),
+        return {'motor': response_for_answer(ans, read_action(ans, len(ACTIONS), ACTIONS),
                                              fallback, stats)}
 
     return policy, stats
@@ -133,7 +118,7 @@ def visual_policy(model, processor, *, fallback, prompt=VISUAL_PROMPT, max_new_t
 
 def answer_response(answer: str) -> StreamEvent:
     """Turn a generated answer into an action, keeping the answer and the parse result."""
-    return response_for_answer(answer, parse_directional_action(answer, prefer_last=True),
+    return response_for_answer(answer, read_action(answer, len(ACTIONS), ACTIONS),
                                lambda: UNPARSED_ACTION)
 
 

@@ -141,11 +141,10 @@ def test_native_tiny_fixture_passes_and_restores(tmp_path):
 ])
 def test_answer_response_keeps_answer_and_fallback(answer, action, valid):
     """The applied action is unchanged; the answer and the parse result are kept."""
-    from native_environment_toolbox import UNPARSED_ACTION, answer_response, parse_directional_action
+    from native_environment_toolbox import UNPARSED_ACTION, answer_response
 
     response = answer_response(answer)
-    parsed = parse_directional_action(answer, prefer_last=True)
-    assert response.payload == action == (parsed if parsed >= 0 else UNPARSED_ACTION)
+    assert response.payload == (action if valid else UNPARSED_ACTION)
     assert response.meta['answer'] == answer
     assert response.meta['valid'] is valid
     assert (response.meta['parse_error'] is None) is valid
@@ -413,16 +412,6 @@ def test_coggym_unverified_model_fails_under_optimize(tmp_path):
     assert report['error'].startswith('RuntimeError: Qualification check failed: model file')
     assert 'model_identity' not in report['provenance']
     assert 'model_sha256' not in report['provenance'] and 'coggym_source' not in report['provenance']
-
-
-@pytest.mark.parametrize('text, prefer_last, action', [
-    ('reasoning...\nAction: up', False, 0), ('Action: DOWN', False, 1), ('action - left', False, 2),
-    ('maybe up, but actually go right', False, 0), ('maybe up, but actually go right', True, 3),
-    ('could be left or up. Action: down', False, 1), ('no direction here', False, -1), ('', False, -1),
-])
-def test_directional_parser(text, prefer_last, action):
-    from native_environment_toolbox import parse_directional_action
-    assert parse_directional_action(text, prefer_last=prefer_last) == action
 
 
 def test_visual_policy_runs_a_loaded_model_and_plays_the_fallback_for_an_unparsed_answer():

@@ -145,6 +145,13 @@ def test_a_qwen25_vl_model_plays_the_grid_game_and_acts_on_a_screen_by_its_reply
     assert reply.prompts and all('image' in names for names in reply.prompts)    # the frame is shown
 
 
+def test_an_act_named_on_the_action_line_is_a_move(monkeypatch):
+    """The answer form of qwen2.5-vl-3b, ``Action: right``, reaches the grid game as the move right."""
+    subject = _qwen25_vl('qwen2.5-vl-3b', monkeypatch, lambda prompt: 'Action: right')
+    move = play_grid(subject)
+    assert move.payload == 3 and move.meta['valid']
+
+
 def test_qwen36_plays_the_grid_game_and_keeps_its_clips(monkeypatch):
     import sys
     import transformers  # noqa: F401  (the stand-in class goes into the loaded package)

@@ -187,15 +187,27 @@ class TestGameActionFn:
         assert int(resp.payload) == 2
 
     @pytest.mark.parametrize('reply, move', [
-        ('Action: -1', None),        # a sign is part of the number: not move 1
-        ('Action: 7', None),         # a stated number outside the range is no move
-        ('move 2', 2),               # exactly the name of one legal action
-        ('Move 2.', 2),
+        # the forms: an act name, Action: <name>, Action: <number>, a number in range
+        ('right', 3), ('Action: right', 3), ('Action: 3', 3), ('3', 3),
+        ('  RIGHT!  ', 3), ('action:left.', 2),         # case, whitespace and punctuation ignored
+        ('Up, then left. Action: down', 1),             # an Action: line wins
+        ('Action: 0 ... Action: right', 3),             # the last Action: line
+        ('up, then right', 3),                          # no Action: line: the last act named
+        # the non-forms: an invalid move
+        ('', None), ('go north', None), ('brightly', None), ('rightward', None),
+        ('Action: 7', None),                            # a stated number outside the range
+        ('Action: -1', None),                           # a sign is part of the number: not move 1
+        ('Action: 7, I mean right', None),
     ])
-    def test_a_reply_is_read_as_stated(self, reply, move):
+    def test_a_reply_is_read_in_the_stated_forms(self, reply, move):
+        from brainscore.harnesses.grid_game import ACTIONS
+        from brainscore.model_helpers.api_behavioral import read_action
+        assert read_action(reply, len(ACTIONS), ACTIONS) == move
+
+    def test_a_multi_word_act_name_is_one_act(self):
         from brainscore.model_helpers.api_behavioral import api_policy
-        resp = api_policy(self._mock(reply), 'mock')(self._env_step(n_actions=3))['motor']
-        assert resp.payload == move and resp.meta['valid'] is (move is not None)
+        resp = api_policy(self._mock('Move 2.'), 'mock')(self._env_step(n_actions=3))['motor']
+        assert resp.payload == 2 and resp.meta['valid']
 
     def test_frame_sent_as_image(self):
         from brainscore.model_helpers.api_behavioral import api_policy
