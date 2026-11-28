@@ -83,6 +83,10 @@ class _StudySubject(ProvenanceSubject):
             raise ExecutionNotFeasibleError(
                 f"'{self.identifier}' answers {sorted(outputs & set(self.READOUT))} from a readout of its vision "
                 f"part, fitted on pictures; these trials show {sorted(shown)}, no picture. Give pictures.")
+        # Limit: the language layer is not recorded during an answer, for every family (the study's rule). For
+        # Qwen3-VL and Gemma 3 it also needs a change of shared code: Qwen3-VL's language model gets
+        # visual_pos_masks, which the recording refuses, and Gemma 3's attention mask is a mapping of causal
+        # masks, which the text recording cannot read (README, "Needs a general change").
         if 'neural:language_system' in outputs and answering:
             from brainscore_core.compatibility import ExecutionNotFeasibleError
             raise ExecutionNotFeasibleError(
@@ -372,6 +376,8 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
     region_layer_map['cortex'] = CompositeSelector(tuple((block, None) for block in cortex_layers(vision_blocks)))
     language_layer = depth_layers(language_blocks, DEPTH_TABLE['language'])['language_system']
     # Recorded from text, in a session without an answer (README: one session for regions, one for an answer).
+    # Limit: pictures and clips also reach the language layer in a Qwen3-VL pass, but a region's input tuple cannot
+    # name two forms of one input family (vision:image and vision:video), so the region states text only.
     region_layer_map['language_system'] = LayerSelector(name=language_layer, modality='text')
     pixels = config['image_processor_kwargs']
     if pixels is None:          # the processor's flattened patches (Qwen-VL layout)
@@ -389,6 +395,8 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
     extractor = {'vision': image, 'text': TextWrapper(
         model=language_module, tokenizer=processor.tokenizer, identifier=f'{identifier}-text',
         device=_part_device(identifier, language_module, 'language'))}
+    # Limit: clips (vision:video) are wired for Qwen3-VL and Qwen2.5-VL only. SmolVLM2, Gemma 3 and InternVL3 are
+    # left out: their processors give no flattened clip patches, which the clip extractor reads.
     if config['video']:
         from brainscore.model_helpers.vlm_video_wrapper import VLMVideoWrapper
         # The stated frame sampling (the Qwen authors' tool), on the processor, so a recording and an
@@ -397,7 +405,8 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
             setattr(processor.video_processor, key, config['video_sampling'][key])
         extractor['video'] = VLMVideoWrapper(vision_module, processor, identifier=f'{identifier}-video')
     reply, likelihood = chat_parts(model, processor if pixels is None else _StatedProcessor(processor, pixels))
-    # A lesion addresses module units; a layer recorded as PCA components cannot select them.
+    # Limit: interventions (lesion, stimulation, pharmacological) are left out for SmolVLM2, InternVL3, Gemma 3 and
+    # Janus-Pro: a lesion addresses module units, and a layer recorded as PCA components cannot select them.
     parts = {} if pixels is not None else {'intervention': _intervention(model, config['vision'], config['language'])}
     subject = BrainScoreModel(
         identifier, model, region_layer_map, extractor=extractor, reply=reply, likelihood=likelihood,

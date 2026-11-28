@@ -222,6 +222,10 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
         identifier=identifier,
         model=qwen_model,
         region_layer_map=layers,
+        # Limit: clips (vision:video) are left out, though the network takes them (the study registrations
+        # qwen2.5-vl-*_UMI-dev wire them). A clip extractor is chosen before the picture extractor when a table
+        # brings both, so wiring it would change what IT records on benchmarks that offer pictures and clips
+        # (Lahner2024-fMRI-naturalistic); the owner decides that change.
         extractor={
             'vision': vision_wrapper,
             'text': text_wrapper,
