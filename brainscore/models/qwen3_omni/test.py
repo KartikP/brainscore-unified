@@ -277,3 +277,13 @@ def test_a_request_it_cannot_serve_is_refused_before_any_pass(tmp_path):
     with pytest.raises(Exception, match="'audio' part"):
         subject.participate(stimulus_session(table, ['behavior:choice'], task))
     assert thinker.calls == 0 and not processor.calls
+
+
+def test_a_reply_stops_at_the_end_of_its_turn():
+    from types import SimpleNamespace
+    from .model import END_OF_TURN, stop_at_end_of_turn
+    thinker = SimpleNamespace(generation_config=SimpleNamespace(eos_token_id=None, pad_token_id=None))
+    ids = {token: i for i, token in enumerate(END_OF_TURN, start=151645)}
+    stop_at_end_of_turn(thinker, SimpleNamespace(convert_tokens_to_ids=ids.__getitem__))
+    assert thinker.generation_config.eos_token_id == list(ids.values())
+    assert thinker.generation_config.pad_token_id is not None
