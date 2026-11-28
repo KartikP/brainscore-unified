@@ -206,14 +206,14 @@ def test_each_declared_answer_is_produced(tmp_path, output):
     assert not model.calls             # the answer parts ran; no recording pass
 
 
-def test_the_answer_parts_refuse_a_sound_part_before_any_pass(tmp_path):
+def test_the_reply_and_likelihood_refuse_a_sound_part_before_any_pass(tmp_path):
     from types import SimpleNamespace
     from brainscore_core.compatibility import ExecutionNotFeasibleError
     from brainscore_core.responses import Choice, Prompt
-    from .model import answer_parts
+    from .model import reply_and_likelihood
     model, processor = _Model(), _Processor()
     processor.tokenizer = SimpleNamespace()
-    reply, likelihood = answer_parts(model, processor)
+    reply, likelihood = reply_and_likelihood(model, processor)
     prompt = Prompt(parts=(('audio', 'x.wav'), ('text', 'A or B?')), names=(None, None), response=Choice(['A', 'B']))
     with pytest.raises(ExecutionNotFeasibleError, match="'audio' part"):
         reply(prompt)
