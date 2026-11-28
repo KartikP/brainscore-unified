@@ -69,6 +69,12 @@ skipped): `V1` `layers.5/last` 0.163, `V4` `layers.12/last` 0.166, `IT` `layers.
 `layers.8/sound` 0.145 (a language-model layer, so `A1` states both inputs). The best encoder layers:
 `vision_tower.layers.9/mean` 0.121, `audio_encoder.lfm.layers.11/mean` 0.114.
 
+## Scores (2026-11-28; one participant, 10 films, raw median r, exploratory)
+
+- Algonauts2025-friends-sub01-video-audio 0.14261; Algonauts2025-friends-sub01-video 0.12476. The bands from the saved
+  layers through `score_banded` equal both values bit for bit.
+- Geirhos2021edge-top1 0.8563 (chance-baseline 0.0625); Futrell2018-pearsonr 0.3013.
+
 ## Limits
 
 - A session with a sound alone that asks for a region is refused when it starts, before any pass: an error, not N/A. Every region states the clip and the sound (rule 2.5), so pre-flight lets it through.
