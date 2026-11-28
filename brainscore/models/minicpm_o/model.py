@@ -28,8 +28,8 @@ Environment: the model code runs on transformers 4.51.0 (``TRANSFORMERS``), the 
 clone of the coordinated environment (README, "Environment"); on 4.57 its sound path and its generation step
 fail. The load refuses another version.
 
-The region map (``REGION_LAYER_MAP``) is a placeholder until the layer rule of the README runs on the selection
-films; nothing is searched at run time.
+The region map (``REGION_LAYER_MAP``) is committed. It was chosen by the rule in the README on Friends films that
+the Friends score does not use; nothing is searched at run time.
 """
 import math
 
@@ -56,17 +56,17 @@ TAIL = '<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n'     # thinki
 TERMINATORS = ('<|im_end|>', '<|endoftext|>')
 ANSWER_INPUTS = ('text', 'vision:image', 'vision:video')
 
-# Placeholder map: the middle layer of each band of the rule (README, "Layer rule"), until the rule runs on the
-# selection films friends_s01e06a to s01e10b. Every region is a layer of the language model, after the point
-# where the inputs meet, so it states both inputs (rule 2.5). A1 reads the sound tokens: a request for A1
-# without sound is refused before any pass. The regions of the clip come first, so the memory probe (a clip
-# without sound) records one of them.
+# The committed map (README, "Layer rule"), chosen on the selection films friends_s01e06a to s01e10b (median r,
+# one band each: layers.11/last 0.154, layers.18/last 0.160, layers.28/last 0.158, layers.15/sound 0.153). Every
+# region is a layer of the language model, after the point where the inputs meet, so it states both inputs (rule
+# 2.5). A1 reads the sound tokens: a request for A1 without sound is refused before any pass. The regions of the
+# clip come first, so the memory probe (a clip without sound) records one of them.
 _BOTH = ('video', 'audio')
 REGION_LAYER_MAP = {
-    'V1': LayerSelector('layers.6/last', modality=_BOTH),
+    'V1': LayerSelector('layers.11/last', modality=_BOTH),
     'V4': LayerSelector('layers.18/last', modality=_BOTH),
-    'IT': LayerSelector('layers.30/last', modality=_BOTH),
-    'A1': LayerSelector('layers.18/sound', modality=_BOTH),
+    'IT': LayerSelector('layers.28/last', modality=_BOTH),
+    'A1': LayerSelector('layers.15/sound', modality=_BOTH),
 }
 
 

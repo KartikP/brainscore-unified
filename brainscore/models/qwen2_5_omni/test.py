@@ -124,11 +124,13 @@ def test_four_regions_come_from_one_pass_per_row_with_the_pools_kept_apart(tmp_p
                        rows + 100 * state['V1'] + 8)
 
 
-def test_the_placeholder_maps_follow_the_depth_partition_of_the_rule():
-    assert _map('qwen2.5-omni-7b') == {'V1': 'layers.5/last', 'V4': 'layers.14/last', 'IT': 'layers.23/last',
-                                       'A1': 'layers.14/sound'}
-    assert _map('qwen2.5-omni-3b') == {'V1': 'layers.6/last', 'V4': 'layers.18/last', 'IT': 'layers.30/last',
-                                       'A1': 'layers.18/sound'}
+def test_each_region_is_in_its_band_of_the_rule():
+    from .model import MODELS
+    for identifier, spec in MODELS.items():
+        n, layers = spec['layers'], _map(identifier)
+        depth = {r: int(l.split('/')[0].split('.')[1]) for r, l in layers.items()}
+        assert depth['V1'] < -(-n // 3) <= depth['V4'] < -(-2 * n // 3) <= depth['IT'] < n
+        assert layers['A1'].endswith('/sound')
 
 
 def test_without_sound_the_clip_regions_run_and_a1_is_refused_before_any_pass(tmp_path):
@@ -156,7 +158,7 @@ def test_a_sound_alone_runs_with_the_sound_template_or_is_refused_before_any_pas
     from .model import SOUND_TEMPLATE
     records = extractor.pooled([(None, a) for a in _rows(tmp_path, clip=False)['audio_path']])
     assert processor.calls[0]['template'] == SOUND_TEMPLATE and not processor.calls[0]['together']
-    assert float(records[1]['layers.14/sound'][0]) == 100 * 15 + 1.5
+    assert float(records[1]['layers.13/sound'][0]) == 100 * 14 + 1.5
 
 
 def test_the_friends_benchmarks_with_and_without_sound_accept_it():

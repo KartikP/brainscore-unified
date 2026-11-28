@@ -122,11 +122,13 @@ def test_four_regions_come_from_one_pass_per_row_with_the_pools_kept_apart(tmp_p
     session = stimulus_session(_rows(tmp_path), [f'neural:{r}' for r in ('V1', 'V4', 'IT', 'A1')], None)
     subject.participate(session)
     assert len(model.calls) == 2                   # one pass a row for four regions
-    # positions: 2-4 picture, 5-6 sound, 7-9 picture, 10-11 sound, last 13; layers.18 is state 19
+    # positions: 2-4 picture, 5-6 sound, 7-9 picture, 10-11 sound, last 13; layers.<i> is state i + 1
+    from .model import REGION_LAYER_MAP
+    state = {r: int(s.name.split('/')[0].split('.')[1]) + 1 for r, s in REGION_LAYER_MAP.items()}
     sound = session.collect('neural:A1').transpose('presentation', 'neuroid').values
-    assert np.allclose(sound, 100 * 19 + np.mean([5, 6, 10, 11]))
+    assert np.allclose(sound, 100 * state['A1'] + np.mean([5, 6, 10, 11]))
     picture = session.collect('neural:V1').transpose('presentation', 'neuroid').values
-    assert np.allclose(picture, 100 * 7 + 13)
+    assert np.allclose(picture, 100 * state['V1'] + 13)
 
 
 def test_without_sound_the_clip_regions_run_and_a1_is_refused_before_any_pass(tmp_path):
