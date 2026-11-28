@@ -58,8 +58,17 @@ For a thinker of N layers:
 
 If the rule picks an encoder layer for `A1`, `A1` states `audio` alone (no picture reaches it).
 
-**State: the map is a placeholder** (the middle layer of each band) until the rule runs. No score of this folder
-is registered yet.
+Selection result (2026-11-28; median r, one band each; `embed/last` is constant and was skipped):
+
+| Region | 7B | 3B |
+|---|---|---|
+| `V1` | `layers.4/last` 0.163 | `layers.3/last` 0.154 |
+| `V4` | `layers.13/last` 0.173 | `layers.21/last` 0.173 |
+| `IT` | `layers.19/last` 0.172 | `layers.24/last` 0.170 |
+| `A1` | `layers.13/sound` 0.167 | `layers.20/sound` 0.160 |
+
+The rule picked a thinker layer for `A1` in both, so `A1` states both inputs. The best encoder blocks: 7B
+`visual.blocks.31/mean` 0.115, `audio_tower.layers.31/mean` 0.131; 3B 0.115 and 0.129.
 
 ## Limits
 

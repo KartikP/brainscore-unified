@@ -71,8 +71,10 @@ The rule of `qwen2_5_omni` (README there), with N=36: `V1` the 4 vision-encoder 
 `V4` 12-23; `IT` 24-35; `A1` the 4 audio-encoder layers, `embed` and all layers (sound pool). If the rule picks an
 encoder layer for `A1`, `A1` states `audio` alone.
 
-**State: the map is a placeholder** (the middle layer of each band) until the rule runs. No score of this folder
-is registered yet.
+Selection result (2026-11-28; median r, one band each; `embed/last` is constant and was skipped): `V1`
+`layers.11/last` 0.154, `V4` `layers.18/last` 0.160, `IT` `layers.28/last` 0.158, `A1` `layers.15/sound` 0.153 (a
+language-model layer, so `A1` states both inputs). The best encoder blocks: `vpm.encoder.layers.17/mean` 0.105,
+`apm.layers.23/mean` 0.120.
 
 ## Limits
 

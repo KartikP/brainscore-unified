@@ -21,8 +21,8 @@ processor's own limit (``PICTURE_LIMIT``).
 
 Written answers (``reply``, ``likelihood``): the shared chat parts on the thinker. This model has no thinking mode.
 
-The region map of each identifier (``MODELS``) is a placeholder until the layer rule of the README runs on the selection
-films; nothing is searched at run time.
+The region map of each identifier (``MODELS``) is committed. It was chosen by the rule in the README on Friends
+films that the Friends score does not use; nothing is searched at run time.
 """
 import numpy as np
 
@@ -45,33 +45,31 @@ ANSWER_INPUTS = ('text', 'vision:image', 'vision:video')
 
 
 
-def _placeholder_map(layers: int) -> dict:
-    """The middle layer of each band of the rule (README, "Layer rule"), until the rule runs on the selection
-    films friends_s01e06a to s01e10b.
+def _region_map(v1: str, v4: str, it: str, a1: str) -> dict:
+    """The committed map (README, "Layer rule"), chosen on the selection films friends_s01e06a to s01e10b.
 
     V1, V4 and IT are recorded from the clip; with sound, the sound reaches their tokens too (the last token
-    follows both), so they state both inputs (tuple modality). A1 is a thinker layer after the point where the
-    inputs meet, so it states both inputs too (rule 2.5); its layer reads the sound tokens, so a request for A1
-    without sound is refused before any pass. The regions of the clip come first, so the memory probe (a clip
-    without sound) records one of them."""
-    third = -(-layers // 3)                       # V1: 0 .. ceil(N/3)-1, V4: .. ceil(2N/3)-1, IT: the rest
-    two_thirds = -(-2 * layers // 3)
+    follows both), so they state both inputs (tuple modality). The rule picked a thinker layer for A1, after the
+    point where the inputs meet, so A1 states both inputs too (rule 2.5); its layer reads the sound tokens, so a
+    request for A1 without sound is refused before any pass. The regions of the clip come first, so the memory
+    probe (a clip without sound) records one of them."""
     both = ('video', 'audio')
-    return {
-        'V1': LayerSelector(f'layers.{third // 2}/last', modality=both),
-        'V4': LayerSelector(f'layers.{(third + two_thirds) // 2}/last', modality=both),
-        'IT': LayerSelector(f'layers.{(two_thirds + layers) // 2}/last', modality=both),
-        'A1': LayerSelector(f'layers.{layers // 2}/sound', modality=both),
-    }
+    return {'V1': LayerSelector(v1, modality=both), 'V4': LayerSelector(v4, modality=both),
+            'IT': LayerSelector(it, modality=both), 'A1': LayerSelector(a1, modality=both)}
 
 
 # Each identifier: weights, the pinned revision, the licence, the thinker depth and the region map.
 MODELS = {
     'qwen2.5-omni-7b': {'weights': 'Qwen/Qwen2.5-Omni-7B', 'revision': 'ae9e1690543ffd5c0221dc27f79834d0294cba00',
-                        'licence': 'Apache-2.0', 'layers': 28, 'region_layer_map': _placeholder_map(28)},
+                        'licence': 'Apache-2.0', 'layers': 28,
+                        # median r, one band each: 0.163, 0.173, 0.172, 0.167
+                        'region_layer_map': _region_map('layers.4/last', 'layers.13/last', 'layers.19/last',
+                                                        'layers.13/sound')},
     'qwen2.5-omni-3b': {'weights': 'Qwen/Qwen2.5-Omni-3B', 'revision': 'f75b40e3da2003cdd6e1829b1f420ca70797c34e',
                         'licence': 'Qwen Research License (research use; not for commercial use)', 'layers': 36,
-                        'region_layer_map': _placeholder_map(36)},
+                        # median r, one band each: 0.154, 0.173, 0.170, 0.160
+                        'region_layer_map': _region_map('layers.3/last', 'layers.21/last', 'layers.24/last',
+                                                        'layers.20/sound')},
 }
 
 
