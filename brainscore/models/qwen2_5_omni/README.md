@@ -70,6 +70,17 @@ Selection result (2026-11-28; median r, one band each; `embed/last` is constant 
 The rule picked a thinker layer for `A1` in both, so `A1` states both inputs. The best encoder blocks: 7B
 `visual.blocks.31/mean` 0.115, `audio_tower.layers.31/mean` 0.131; 3B 0.115 and 0.129.
 
+## Scores (2026-11-28; one participant, 10 films, raw median r, exploratory)
+
+| Benchmark | 7B | 3B |
+|---|---|---|
+| Algonauts2025-friends-sub01-video-audio | 0.15091 | 0.14905 |
+| Algonauts2025-friends-sub01-video | 0.11409 | 0.10984 |
+| Geirhos2021edge-top1 (chance-baseline 0.0625) | 0.8875 | 0.7938 |
+| Futrell2018-pearsonr | 0.2718 | 0.2790 |
+
+The bands from the saved layers through `score_banded` equal the two Friends values of each model bit for bit.
+
 ## Limits
 
 - A session with a sound alone that asks for a region is refused when it starts, before any pass: an error, not N/A. Every region states the clip and the sound (rule 2.5), so pre-flight lets it through.
