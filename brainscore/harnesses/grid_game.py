@@ -1,7 +1,7 @@
 """Grid navigation environment and policy examples.
 
-GridGameEnvironment declares observations/actions for an EnvironmentSource.
-The oracle reads privileged _state; visual policies use the rendered frame.
+GridGameEnvironment declares observations/actions for an EnvironmentSource. A row holds the board in one
+form: the rendered frame on ``vision:image`` or the text board on ``text``. The oracle reads privileged _state.
 """
 import zlib
 from types import SimpleNamespace
@@ -9,8 +9,8 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
-from brainscore_core.environment import ArraySpec, DiscreteSpec, MappingSpec, TextSpec
-from brainscore_core.streaming_helpers import run_environment
+from brainscore_core.environment import DiscreteSpec, MappingSpec, TextSpec
+from brainscore_core.streaming_helpers import environment_session
 
 # Discrete action space. Row 0 is the top of the grid, so "up" decreases row.
 ACTIONS: Dict[int, str] = {0: 'up', 1: 'down', 2: 'left', 3: 'right'}
@@ -94,23 +94,11 @@ class GridGameEnv:
 
     def render(self) -> np.ndarray:
         """Render the board to an ``(H, W, 3) uint8`` RGB array."""
-        k, n = self.cell_px, self.size
-        img = np.zeros((n * k, n * k, 3), dtype=np.uint8)
-        img[:, :] = _BG
-        # grid lines
-        for i in range(n + 1):
-            img[min(i * k, n * k - 1), :] = _GRID
-            img[:, min(i * k, n * k - 1)] = _GRID
+        return _render(self._state())
 
-        def fill(cell, color, pad=4):
-            r, c = cell
-            img[r * k + pad:(r + 1) * k - pad, c * k + pad:(c + 1) * k - pad] = color
-
-        for w in self.walls:
-            fill(w, _WALL, pad=1)
-        fill(self.goal_pos, _GOAL)
-        fill(self.agent_pos, _AGENT)
-        return img
+    def _state(self) -> Dict[str, Any]:
+        return {'agent': self.agent_pos, 'goal': self.goal_pos, 'size': self.size,
+                'walls': list(self.walls), 'cell_px': self.cell_px}
 
     def ascii_board(self) -> str:
         """Text rendering of the board: ``P`` player, ``G`` goal, ``#`` wall,
@@ -143,41 +131,72 @@ class GridGameEnv:
             'ascii': self.ascii_board(),
             'instruction': self.instruction,
             'legal_actions': dict(ACTIONS),
-            # Privileged ground truth — oracle only; visual policies must ignore
+            # Privileged ground truth — oracle only; policies must ignore
             # keys beginning with '_'.
-            '_state': {'agent': self.agent_pos, 'goal': self.goal_pos,
-                       'size': self.size, 'walls': list(self.walls)},
+            '_state': self._state(),
         }
+
+
+def _render(state: Mapping[str, Any]) -> np.ndarray:
+    """The frame of a board state (``GridGameEnv._state``): an ``(H, W, 3) uint8`` RGB array."""
+    k, n = state['cell_px'], state['size']
+    img = np.zeros((n * k, n * k, 3), dtype=np.uint8)
+    img[:, :] = _BG
+    # grid lines
+    for i in range(n + 1):
+        img[min(i * k, n * k - 1), :] = _GRID
+        img[:, min(i * k, n * k - 1)] = _GRID
+
+    def fill(cell, color, pad=4):
+        r, c = cell
+        img[r * k + pad:(r + 1) * k - pad, c * k + pad:(c + 1) * k - pad] = color
+
+    for w in state['walls']:
+        fill(w, _WALL, pad=1)
+    fill(state['goal'], _GOAL)
+    fill(state['agent'], _AGENT)
+    return img
+
+
+# The two forms of the board a row can hold: the channel and the observation entry it carries.
+_BOARDS: Dict[str, str] = {'vision:image': 'frame', 'text': 'ascii'}
 
 
 class GridGameEnvironment:
     """Wrap grid observations and actions for one turn-based environment session.
 
-    The rendered view and privileged oracle state are unchanged. There is no
-    physical clock: steps count decisions and t_ms is unknown.
+    A row holds the board in the one form of ``channels``: ``('vision:image',)`` (the rendered frame) or
+    ``('text',)`` (the text board). ``observation`` holds the instruction, the legal acts and the privileged
+    oracle state, never the board itself. There is no physical clock: steps count decisions and t_ms is unknown.
     """
 
-    def __init__(self, env: GridGameEnv, *, max_steps=None):
+    def __init__(self, env: GridGameEnv, *, max_steps=None, channels=('vision:image',)):
         self.env = env
         self.max_steps = env.max_steps if max_steps is None else max_steps
         if type(self.max_steps) is not int or self.max_steps < 1:
             raise ValueError('max_steps must be a positive integer')
+        self.channels = tuple(channels)
+        if len(self.channels) != 1 or self.channels[0] not in _BOARDS:
+            raise ValueError(f'A grid row holds the board in one form: pass channels=(form,) with form one of '
+                             f'{sorted(_BOARDS)}, not {channels!r}.')
         self._step_num = 0
         self.total_reward = 0.
         self.solved = False
         self.optimal_steps = None
 
     def observation_spec(self):
-        pixels = self.env.size * self.env.cell_px
         return MappingSpec({
-            'frame': ArraySpec((pixels, pixels, 3), 'uint8'),
             'instruction': TextSpec(),
-            'ascii': TextSpec(),
             'legal_actions': MappingSpec({key: TextSpec() for key in ACTIONS}),
         }, allow_extra=True)  # _state is privileged input for the oracle demo.
 
     def action_spec(self):
         return _or_invalid_move(DiscreteSpec(len(ACTIONS)))
+
+    def _row(self, obs) -> Dict[str, Any]:
+        board = {channel: obs[_BOARDS[channel]] for channel in self.channels}
+        observation = {key: value for key, value in obs.items() if key not in _BOARDS.values()}
+        return {'observation': observation, 'instruction': obs['instruction'], **board}
 
     def reset(self, *, seed=None, options=None) -> Dict[str, Any]:
         if options:
@@ -187,7 +206,7 @@ class GridGameEnvironment:
         self.total_reward = 0.
         self.solved = False
         self.optimal_steps = self.env._manhattan()
-        return {'observation': obs, 'instruction': obs['instruction']}
+        return self._row(obs)
 
     def step(self, outputs) -> Tuple[Dict[str, Any], Optional[str]]:
         action = self.action_spec().validate(outputs['motor'])
@@ -195,7 +214,7 @@ class GridGameEnvironment:
         self._step_num += 1
         self.total_reward += reward
         self.solved = bool(info['reached_goal'])
-        row = {'observation': obs, 'instruction': obs['instruction'], 'reward': reward}
+        row = {**self._row(obs), 'reward': reward}
         if self.solved:
             return row, 'terminal'
         return row, 'truncated' if (done or self._step_num >= self.max_steps) else None
@@ -222,13 +241,14 @@ def greedy_oracle_policy(row: Mapping[str, Any]) -> Dict[str, int]:
 
 def random_action_policy(seed: int = 0) -> Callable:
     """Return a uniform-random discrete policy (``row -> {'motor': action}``), the closed-loop null floor."""
-    return _seeded_random_policy(seed, lambda row: len(ACTIONS))
+    # Seeded by the frame of the first board, drawn from the oracle state: the same draws on both board forms.
+    return _seeded_random_policy(seed, lambda row: len(ACTIONS), lambda row: _render(row['observation']['_state']))
 
 
-def _seeded_random_policy(seed: int, n_actions: Callable) -> Callable:
+def _seeded_random_policy(seed: int, n_actions: Callable, view: Callable) -> Callable:
     """A uniform-random policy whose draws depend only on the seed and the episode.
 
-    ``reset()`` runs when an episode begins. The first view of the episode then
+    ``reset()`` runs when an episode begins. The first view of the episode (``view(row)``, an array) then
     seeds a new generator from ``seed`` and a checksum of that view; the
     generator draws every action of the episode. An episode therefore gets the
     same actions alone, after other episodes, or after a full subject reset.
@@ -238,8 +258,8 @@ def _seeded_random_policy(seed: int, n_actions: Callable) -> Callable:
     def policy(row) -> Dict[str, int]:
         if state['begun']:
             state['begun'] = False
-            view = np.ascontiguousarray(row['observation']['frame']).tobytes()
-            state['rng'] = np.random.RandomState([seed, zlib.crc32(view)])
+            first = np.ascontiguousarray(view(row)).tobytes()
+            state['rng'] = np.random.RandomState([seed, zlib.crc32(first)])
         return {'motor': int(state['rng'].randint(0, n_actions(row)))}
 
     policy.reset = lambda: state.__setitem__('begun', True)
@@ -247,19 +267,27 @@ def _seeded_random_policy(seed: int, n_actions: Callable) -> Callable:
 
 
 def play_game(subject, env: GridGameEnv, max_steps: Optional[int] = None,
-              *, seed=None) -> Dict[str, Any]:
-    """Run one grid episode through an EnvironmentSource; return the usual score.
+              *, seed=None, channels=('vision:image',)) -> Dict[str, Any]:
+    """Run one grid episode through an EnvironmentSource; return the usual score and, for each step, the raw
+    reply of the policy (``meta['answer']`` of its motor event; None for a policy that writes none).
 
-    The caller owns subject reset. SessionProtocol provides isolated trials when
-    using tools or comparing conditions.
+    ``channels`` is the one form of the board the rows hold (``GridGameEnvironment``). The caller owns subject
+    reset. SessionProtocol provides isolated trials when using tools or comparing conditions.
 
     Limit: a step is invalid only when the action is None; a legal integer sent with
     ``valid=False`` counts as a valid step. A policy marks an unreadable reply by sending None.
     """
-    wrapper = GridGameEnvironment(env, max_steps=max_steps)
-    responses = run_environment(subject, wrapper, seed=seed, require_specs=True)
+    wrapper = GridGameEnvironment(env, max_steps=max_steps, channels=channels)
+    session = environment_session(wrapper, seed=seed, require_specs=True)
+    applied = []    # the motor receipts: the applied action and the policy's meta, its reply too
+    with session:
+        with session.observe(on_output=lambda event: applied.append(event)
+                             if event.channel == 'motor' and not event.meta.get('missing') else None):
+            subject.participate(session)
+        if not session.complete:
+            raise RuntimeError('The grid episode ended before it was complete.')
     # None is an invalid move: the agent stayed for that step (rule 4.12).
-    actions = [None if action is None else int(np.asarray(action).item()) for action in responses]
+    actions = [None if event.payload is None else int(np.asarray(event.payload).item()) for event in applied]
     taken = len(actions)
     return {
         'solved': wrapper.solved,
@@ -269,6 +297,7 @@ def play_game(subject, env: GridGameEnv, max_steps: Optional[int] = None,
         'efficiency': round(wrapper.optimal_steps / taken, 3) if (wrapper.solved and taken) else 0.0,
         'actions': actions,
         'step_states': ['invalid' if action is None else 'valid' for action in actions],
+        'replies': [event.meta.get('answer') for event in applied],
     }
 
 

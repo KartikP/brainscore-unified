@@ -9,7 +9,7 @@ encoding. Scoring requires the provider's API key in the environment
 user's AWS credentials with access to the model; registration + load do not. A model
 that takes pictures also has the NodeKit act policy (``brainscore.harnesses.nodekit.policy``),
 so it takes part in a task on a screen with the keyboard or the pointer. Every model plays the grid game
-through ``api_policy``: from the frame when it takes pictures, from the text board otherwise.
+through ``api_policy``, in the form of the board the benchmark sends: a text model plays only the text board.
 """
 from brainscore import BrainScoreModel
 from brainscore.model_helpers.api_behavioral import api_answer, api_policy, build_api_reply
@@ -111,15 +111,15 @@ def get_model(identifier: str) -> BrainScoreModel:
                             request_fields=cfg.get('request_fields'),
                             temperature=cfg.get('temperature', None if cfg.get('request_fields') else 0))
     screen = 'vision:image' in cfg['in_channels']
-    # The grid game: the frame for a model that takes pictures, the text board for a text model.
-    # Limit: the grid policy asks the provider with its own settings (no temperature for Claude, else 0); it sends
-    # no request fields and no position grid of the registration.
-    grid = api_policy(cfg['provider'], cfg['model'], obs_mode='vision' if screen else 'ascii')
+    # The grid game: the policy reads the board in the form the benchmark sends (a text model is N/A on the
+    # picture board). Limit: the grid policy asks the provider with its own settings (no temperature for Claude,
+    # else 0); it sends no request fields and no position grid of the registration.
+    grid = api_policy(cfg['provider'], cfg['model'])
     if screen:
         from brainscore.harnesses.nodekit.policy import act_policy, screen_and_grid_parts
         acts = screen_and_grid_parts(act_policy(reply, position_grid=cfg.get('position_grid')), grid)
     else:
-        acts = {'policy': grid, 'policy_in_channels': ('observation',), 'policy_out_channels': ('motor',)}
+        acts = {'policy': grid, 'policy_in_channels': ('observation', 'text'), 'policy_out_channels': ('motor',)}
     return BrainScoreModel(
         identifier=identifier,
         in_channels=set(cfg['in_channels']),

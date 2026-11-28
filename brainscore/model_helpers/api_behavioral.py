@@ -193,8 +193,8 @@ def _make_openai_compatible(base_url=None, api_key_env='OPENAI_API_KEY', label='
                 raise RuntimeError(
                     f"{label} model '{model}' has no image-input endpoint — it is "
                     f"text-only, so it can't take an image. Register it with text "
-                    f"inputs only, show it a text observation (obs_mode='ascii' on "
-                    f"GridGameEnv; MiniGrid is frame-only), or use a vision-capable "
+                    f"inputs only, run the text board of a grid game (GridGame-reach-5x5-text; "
+                    f"MiniGrid is frame-only), or use a vision-capable "
                     f"model (e.g. anthropic/claude-3.5-sonnet, openai/gpt-4o, "
                     f"google/gemini-2.0-flash-001).") from e
             raise
@@ -632,7 +632,6 @@ def api_policy(
     provider: Union[str, Callable],
     model: str,
     *,
-    obs_mode: str = 'vision',
     max_tokens: int = 512,
     system_prompt: Optional[str] = None,
     cache_dir: Optional[Union[str, Path]] = None,
@@ -641,15 +640,11 @@ def api_policy(
 ) -> Callable:
     """Build a ``policy(row) -> {'motor': StreamEvent}`` that plays a grid
     episode (GridGameEnv or Gymnasium/MiniGrid) via a closed-weight API model.
-    It reads ``observation`` and ``instruction``: build the model with
-    ``policy_in_channels=('observation', 'instruction')``. It keeps its own
-    history (``.trace``) and clears it in ``reset()``.
+    It reads the board in the form the row holds (the frame on ``vision:image``, sent as a picture, or the
+    text board on ``text``), ``observation`` (the legal acts) and ``instruction``; the benchmark decides the
+    form. It keeps its own history (``.trace``) and clears it in ``reset()``. The two prompts differ only in
+    the sentence that names the form; the text board stands where the picture is.
 
-    :param obs_mode: ``'vision'`` (default) sends the rendered RGB frame as an
-        image; ``'ascii'`` sends the text board (``observation['ascii']``) — text
-        models can play, and even vision models reason better on the ASCII grid
-        (DeepSeek-R1 reading ASCII beat the VLMs in the original game). Either way
-        the env still renders frames you can animate to watch.
     :param history_window: if > 0, the prompt includes the model's last
         ``history_window`` actions plus two derived signals: a no-op flag when the
         most recent action left the observation unchanged (blocked), and a
@@ -675,8 +670,6 @@ def api_policy(
     for no-op detection). Read it to watch *why* the model moved;
     ``.trace.clear()`` to reset between rollouts.
     """
-    if obs_mode not in ('vision', 'ascii'):
-        raise ValueError(f"obs_mode must be 'vision' or 'ascii'; got {obs_mode!r}")
     from brainscore_core.streaming import StreamEvent
 
     call = provider if callable(provider) else PROVIDERS[provider]
@@ -728,24 +721,23 @@ def api_policy(
         tail = ("Reason briefly, then end your reply with a line exactly:\n"
                 "Action: <number>")
 
-        if obs_mode == 'ascii':
-            board = obs.get('ascii')
-            if board is None:
-                raise ValueError("api_policy(obs_mode='ascii'): "
-                                 "the row's observation has no 'ascii'.")
+        forms = [channel for channel in ('vision:image', 'text') if row.get(channel) is not None]
+        if len(forms) != 1:
+            raise ValueError(f"api_policy reads the board in one form, a frame on 'vision:image' or a text board "
+                             f"on 'text'; the row holds {forms or 'neither'}. Declare the form the benchmark sends "
+                             f"in the model's inputs, and run a benchmark that sends one form.")
+        if forms == ['text']:
+            board = row['text']
             image = None
             payload = hashlib.sha256(str(board).encode('utf-8')).hexdigest()[:16]
             prompt = (
-                "You control an agent on a grid (text view below).\n"
+                "You control an agent in a grid world. Read the text board below (P is the player, G the goal, "
+                "# a wall, . an empty cell) and choose the single best next action.\n"
                 f"Mission: {instruction}\n\n{board}\n\n"
                 f"Available actions (reply with the NUMBER):\n{menu}"
                 f"{_history_block(legal, payload)}\n\n{tail}")
-        else:  # vision
-            frame = obs.get('frame')
-            if frame is None:
-                raise ValueError("api_policy(obs_mode='vision'): "
-                                 "the row's observation has no 'frame'.")
-            media, b64 = _encode_frame(frame, frame_resize)
+        else:
+            media, b64 = _encode_frame(row['vision:image'], frame_resize)
             image = (media, b64)
             payload = hashlib.sha256(b64.encode('utf-8')).hexdigest()[:16]
             prompt = (

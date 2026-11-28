@@ -57,14 +57,14 @@ def _tiny_fixture(drift_after: int | None = None, *, answers: bool = False):
     def policy(row):
         observation = row['observation']
         calls.append(1)
-        x = torch.from_numpy(observation['frame'].mean(axis=(0, 1)) / 255).float()
+        x = torch.from_numpy(row['vision:image'].mean(axis=(0, 1)) / 255).float()
         with torch.no_grad():
             scores = model(x)[:4]
         drifted = drift_after is not None and len(calls) > drift_after
         choice = int(scores.argmin() if drifted else scores.argmax())
         if answers:
             from native_environment_toolbox import answer_response
-            unsure = any(row.startswith('P') for row in observation['ascii'].splitlines())
+            unsure = observation['_state']['agent'][1] == 0       # the player in the left column
             return {'motor': answer_response(UNSURE_ANSWER if unsure else FIXTURE_ANSWERS[choice])}
         return {'motor': choice}
 
@@ -438,7 +438,7 @@ def test_visual_policy_runs_a_loaded_model_and_plays_the_fallback_for_an_unparse
             return torch.zeros(1, 3, dtype=torch.long)
 
     policy, stats = visual_policy(Model(), Processor(), fallback=lambda: 3)
-    row = {'observation': {'frame': np.zeros((8, 8, 3), np.uint8)}}
+    row = {'observation': {}, 'vision:image': np.zeros((8, 8, 3), np.uint8)}
     first, second = policy(row)['motor'], policy(row)['motor']
     assert first.payload == 2 and first.meta['valid']
     assert second.payload == 3 and second.meta == {

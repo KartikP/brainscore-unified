@@ -54,7 +54,8 @@ def cortex_layers(block_paths, n_max=CORTEX_BANDS):
 
 class _StudySubject(ProvenanceSubject):
     """The study's provenance on every response, and the inputs the policy acts on: on the grid game it
-    reads the observation's frame, so ``motor`` is answered from an observation only; on a task on a
+    reads the board in the form the benchmark sends (the frame or the text board) and the legal acts of the
+    observation; on a task on a
     screen (``motor:key``, ``motor:pointer``) it reads the screen, its frames, the briefing and the turn. The study records the
     language layer in a passive session only: a session that asks for it under a task (the planner runs
     the task even when only neural outputs are requested) or together with an answer is refused before
@@ -67,7 +68,7 @@ class _StudySubject(ProvenanceSubject):
     def output_inputs(self):
         inputs = dict(self._subject.output_inputs)
         if 'motor' in self._subject.out_channels:
-            inputs['motor'] = frozenset({'observation'})
+            inputs['motor'] = frozenset({'observation', 'vision:image', 'text'}) & self.in_channels
         inputs.update({form: frozenset(SCREEN_INPUTS) & self.in_channels
                        for form in SCREEN_FORMS if form in self._subject.out_channels})
         inputs.update({output: frozenset({'vision:image'}) for output in self.READOUT if output in self._subject.out_channels})
@@ -303,7 +304,7 @@ def _position_settings(identifier: str) -> dict:
 def _policy(reply, identifier, turn_settings, clips):
     """The policy parts for the study's two closed loops (``screen_and_grid_parts``): a screen goes to NodeKit's act
     policy with ``turn_settings`` (or, with ``action_format: 'computer_use'``, to Qwen3-VL's own trained interface,
-    ``computer_use.py``); the grid game's ``observation`` frame goes to ``api_policy`` through the model's reply."""
+    ``computer_use.py``); the grid game's board (frame or text) goes to ``api_policy`` through the model's reply."""
     from brainscore.harnesses.nodekit.policy import act_policy, screen_and_grid_parts
     from brainscore.model_helpers.api_behavioral import api_policy, reply_client
     turn_settings = dict(turn_settings)

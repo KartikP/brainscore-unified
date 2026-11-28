@@ -96,11 +96,13 @@ def test_a_clip_pair_refuses_a_picture_region_on_sentences_before_any_tower(monk
 
 # --- A1 acts, A2, A3, A4: the grid game (and a task on a screen) through the shared policy parts -------------------
 
-def play_grid(subject):
-    """One grid episode through ``participate``; returns the first move the environment got."""
+def play_grid(subject, channels=('vision:image',)):
+    """One grid episode through ``participate`` on the board form ``channels``; returns the first move the
+    environment got."""
     from brainscore.harnesses.grid_game import GridGameEnv, GridGameEnvironment
     from brainscore_core.streaming_helpers import environment_session
-    session = environment_session(GridGameEnvironment(GridGameEnv(size=3, seed=0)), require_specs=True)
+    session = environment_session(GridGameEnvironment(GridGameEnv(size=3, seed=0), channels=channels),
+                                  require_specs=True)
     subject.participate(session)
     assert session.complete
     return session.source.action_events[0]
@@ -191,9 +193,14 @@ def _api(identifier, monkeypatch):
 @pytest.mark.parametrize('identifier', ['deepseek-chat-behavioral', 'deepseek-r1-behavioral',
                                         'llama-3.3-70b-behavioral'])
 def test_a_text_api_model_plays_the_grid_game_from_the_text_board(identifier, monkeypatch):
+    import brainscore
     subject, asked = _api(identifier, monkeypatch)
     assert 'motor' in subject.out_channels and 'observation' in subject.in_channels
-    assert play_grid(subject).payload == 1
+    # The picture board: N/A before any request.
+    assert np.isnan(float(brainscore.score(subject, brainscore.load_benchmark('GridGame-reach-5x5'),
+                                           check_mem=False)))
+    assert not asked
+    assert play_grid(subject, channels=('text',)).payload == 1
     assert asked and all(parts == ['text'] for parts in asked)             # the board, no picture
 
 
@@ -203,6 +210,9 @@ def test_a_picture_api_model_plays_the_grid_game_from_the_frame(identifier, monk
     assert {'motor', 'motor:key', 'motor:pointer'} <= subject.out_channels
     assert play_grid(subject).payload == 1
     assert asked and all('image' in parts for parts in asked)
+    asked.clear()                                                          # the same model on the text board
+    assert play_grid(subject, channels=('text',)).payload == 1
+    assert asked and all(parts == ['text'] for parts in asked)
 
 
 def test_a_causal_lm_subject_plays_the_grid_game_from_the_text_board(monkeypatch):
@@ -214,7 +224,8 @@ def test_a_causal_lm_subject_plays_the_grid_game_from_the_text_board(monkeypatch
     subject = causal_lm.build_causal_lm_subject('made-up-lm', MagicMock(), MagicMock(),
                                                 region_layer_map={'language_system': 'model.layers.23'})
     assert 'motor' in subject.out_channels
-    assert play_grid(subject).payload == 1 and reply.prompts and all('image' not in p for p in reply.prompts)
+    assert play_grid(subject, channels=('text',)).payload == 1
+    assert reply.prompts and all('image' not in p for p in reply.prompts)
 
 
 def test_a_text_model_refuses_a_task_on_a_screen_before_any_request(monkeypatch):

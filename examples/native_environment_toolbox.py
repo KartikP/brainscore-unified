@@ -100,7 +100,7 @@ def visual_policy(model, processor, *, fallback, prompt=VISUAL_PROMPT, max_new_t
 
     def policy(row):
         stats['calls'] += 1
-        img = Image.fromarray(row['observation']['frame']).resize((320, 320), Image.NEAREST)
+        img = Image.fromarray(row['vision:image']).resize((320, 320), Image.NEAREST)
         messages = [{'role': 'user', 'content': [
             {'type': 'image'}, {'type': 'text', 'text': prompt}]}]
         text = processor.apply_chat_template(messages, tokenize=False,
@@ -178,7 +178,7 @@ def direct_episode(policy: Callable, seed: int, *, size: int, max_steps: int) ->
     observation = env.reset(seed=seed)
     actions, total = [], 0.
     for _ in range(max_steps):
-        result = policy({'observation': observation})['motor']
+        result = policy({'observation': observation, 'vision:image': observation['frame']})['motor']
         action = int(result.payload if isinstance(result, StreamEvent) else result)
         observation, reward, done, _ = env.step(action)
         actions.append(action)
@@ -237,10 +237,11 @@ def qualify(output_dir: Path, load: Callable[[], tuple], *, asset_dir: Path | No
                     yield session
 
             result = Experiment(
-                subject=BrainScoreModel(identifier=identifier, policy=policy),
+                subject=BrainScoreModel(identifier=identifier, policy=policy,
+                                        policy_in_channels=('observation', 'vision:image')),
                 protocol=SessionProtocol(
                     identifier='grid-game', session_factory=factory, repetitions=seeds,
-                    required_input_channels={'observation'}, requested_output_channels={'motor'},
+                    required_input_channels={'observation', 'vision:image'}, requested_output_channels={'motor'},
                     collect_outputs=False,
                 ),
                 tools=tools,
