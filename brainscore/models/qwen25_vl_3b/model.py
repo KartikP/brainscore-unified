@@ -181,7 +181,7 @@ def text_extractor(qwen_model, qwen_processor, identifier: str):
                        identifier=f'{identifier}-text')
 
 
-def answer_parts(qwen_model, qwen_processor) -> dict:
+def answering_parts(qwen_model, qwen_processor) -> dict:
     """The answering parts of every Qwen2.5-VL registration: ``answer`` (its generate() for a plain Choice, as
     for ROAR), ``reply`` and ``likelihood`` (ratings, written answers, implied probabilities)."""
     from brainscore.model_helpers.replies import chat_parts
@@ -208,7 +208,7 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
     text_wrapper = text_extractor(qwen_model, qwen_processor, identifier)
     # The format a session requests selects the part that answers it (the statement below); there is no
     # fallback to another part.
-    answering = answer_parts(qwen_model, qwen_processor)
+    answering = answering_parts(qwen_model, qwen_processor)
     # Acts: a task on a screen through NodeKit's act policy, the grid game through api_policy, both by the reply.
     # The model takes no clips (above), so a screen task gives it the last screen only.
     from brainscore.harnesses.nodekit.policy import act_policy, screen_and_grid_parts

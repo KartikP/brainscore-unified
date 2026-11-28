@@ -29,7 +29,7 @@ def test_qwen_av_registration_builds_its_vision_tower():
             patch('brainscore.models._shared.build_audio_wrapper',
                   return_value=(audio, None)), \
             patch('brainscore.models.qwen25_vl_3b.model.text_extractor', return_value=text), \
-            patch('brainscore.models.qwen25_vl_3b.model.answer_parts',
+            patch('brainscore.models.qwen25_vl_3b.model.answering_parts',
                   return_value={'answer': lambda *a, **k: None, 'reply': lambda prompt: '',
                                 'likelihood': lambda *a, **k: {}}):
         model = reg.get_model('qwen2.5-vl-wav2vec2')

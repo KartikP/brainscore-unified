@@ -247,7 +247,7 @@ def _language_pair(identifier, monkeypatch, answered):
         monkeypatch.setattr(device, 'select_device', lambda *a, **k: 'cpu')
     monkeypatch.setattr(family, 'picture_extractor', lambda *a, **k: Tower('vision', vision_layers, log))
     monkeypatch.setattr(family, 'text_extractor', lambda *a, **k: Tower('text', [f'layers.{i}' for i in range(36)], log))
-    monkeypatch.setattr(family, 'answer_parts', lambda *a, **k: dict(parts))
+    monkeypatch.setattr(family, 'answering_parts', lambda *a, **k: dict(parts))
     audio = lambda *a, **k: (Tower('audio', [f'encoder.layers.{i}' for i in range(12)], log), None)
     monkeypatch.setattr(_shared, 'build_audio_wrapper', audio)
     if 'blip2' in identifier:

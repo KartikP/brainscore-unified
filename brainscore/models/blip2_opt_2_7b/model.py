@@ -246,7 +246,7 @@ def text_extractor(blip_model, blip_processor, identifier: str) -> TextWrapper:
                        identifier=f'{identifier}-text')
 
 
-def answer_parts(blip_model, blip_processor) -> dict:
+def answering_parts(blip_model, blip_processor) -> dict:
     """The answering parts of every BLIP-2 registration: ``answer`` (the OPT decoder completes a plain choice),
     ``reply`` (choices with task settings, written answers) and ``likelihood`` (the options' log probabilities), in
     BLIP-2's own prompt form. Build them after the model is on one device (``generate()`` runs end to end)."""
@@ -269,7 +269,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     from brainscore.model_helpers.device import select_device
     blip_model = blip_model.to(select_device())
 
-    answering = answer_parts(blip_model, blip_processor)
+    answering = answering_parts(blip_model, blip_processor)
 
     return BrainScoreModel(
         identifier=identifier,

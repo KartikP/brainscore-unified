@@ -47,7 +47,7 @@ ANSWERED = ('behavior', 'behavior:choice', 'behavior:rating', 'behavior:text', '
 
 def get_model(identifier: str) -> BrainScoreModel:
     assert identifier == 'blip2-wav2vec2'
-    from brainscore.models.blip2_opt_2_7b.model import answer_parts, load_blip2, picture_extractor, text_extractor
+    from brainscore.models.blip2_opt_2_7b.model import answering_parts, load_blip2, picture_extractor, text_extractor
     from brainscore.model_helpers.device import select_device
 
     blip_model, blip_processor = load_blip2(identifier)
@@ -59,7 +59,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     audio_wrapper, _ = build_audio_wrapper(identifier, random_init=False)
 
     blip_model = blip_model.to(select_device())
-    answering = answer_parts(blip_model, blip_processor)
+    answering = answering_parts(blip_model, blip_processor)
 
     return BrainScoreModel(
         identifier=identifier,
