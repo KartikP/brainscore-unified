@@ -6,35 +6,36 @@ encoder (27 blocks) with a resampler, a Whisper audio encoder (24 layers) and a 
 layers, width 4096). The speech part is not loaded (`init_tts=False`). `USE_FLAGOS` must be unset: with it, the
 model code replaces the RMSNorm of transformers for every model in the process; the load refuses it.
 
-## Environment (separate from `bsu`)
+## Environment (its own; the install guide, "A model with its own environment")
 
 The model code needs transformers 4.51.0, the version its card pins. It does not run on transformers 4.57.6 (the
-version of `bsu`), checked on 2026-11-28 with a small random configuration and the real processor:
+coordinated version), checked on 2026-11-28 with a small random configuration and the real processor:
 
 - Its Whisper layer (`modeling_minicpmo.py:3848`) unpacks three values from `WhisperAttention`; 4.57.6 returns
   two (`modeling_whisper.py:368`). A row with sound fails.
 - Its generation step (`modeling_minicpmo.py:5025`) reads `DynamicCache.seen_tokens`, which 4.57.6 does not have.
   A written reply fails.
 - The picture path, the language model and the likelihood run on 4.57.6.
-- The load refuses a transformers version other than 4.51.0, with this remedy.
 
-The packages are not changed. The plugin runs in a clone of `bsu` that differs only in transformers, with the four
-code copies on `PYTHONPATH`, as a proof run uses them:
+`requirements.txt` states what the model code needs (transformers 4.51.0, and `minicpmo-utils`, which its code
+imports); the load checks these lines and refuses another version before any download, with the command below.
+`requirements.lock` holds the rest of the environment it ran in (tokenizers 0.21.4), each version with the sha256
+of every file PyPI holds for it. From the coordinated environment, one command makes the environment on top of it:
 
 ```bash
-conda create -y --clone bsu -p <fast disk>/envs/minicpmo     # bsu itself is not changed
-conda activate <fast disk>/envs/minicpmo
-pip install transformers==4.51.0                              # pip states the packages' bound >=4.57 as a conflict
-conda list --explicit > minicpmo-conda.txt
-pip freeze --all > minicpmo-pip.txt
-sha256sum minicpmo-conda.txt minicpmo-pip.txt                 # recorded in the run's provenance
-PYTHONPATH=<core>:<unified>:<vision>:<language> python <run script>
+python -m venv --system-site-packages ~/.brain-score/environments/minicpm_o && \
+  ~/.brain-score/environments/minicpm_o/bin/python -m pip install --no-deps --require-hashes -r brainscore/models/minicpm_o/requirements.lock && \
+  ~/.brain-score/environments/minicpm_o/bin/python -m pip install --no-deps -r brainscore/models/minicpm_o/requirements.txt
+~/.brain-score/environments/minicpm_o/bin/python <your script>      # the coordinated environment is not changed
 ```
 
-- The packages' bound (`transformers>=4.57,<6`) is declared metadata. At import, core warns that the environment
-  is outside the bound (`environment_check.warn_on_drift`); it does not stop.
-- Each score stamps its environment. Scores from this environment sit outside the bit-for-bit reference table.
-- `librosa` and `soundfile`, which the model code imports, are in `bsu`, so they are in the clone.
+- pip states the packages' bound (`transformers>=4.57,<6`) as a conflict, and at import core warns that the
+  environment is outside the bound (`environment_check.warn_on_drift`); neither stops.
+- Each score states the installed versions in its registration (`environment`: every line of the two files, and
+  torch, torchaudio, tokenizers, transformers) and the environment fingerprint in `software`. Scores from this
+  environment sit outside the bit-for-bit reference table.
+- Run on 2026-11-28 in such an environment on top of the reference environment (`minicpmo-utils` 1.0.7,
+  tokenizers 0.21.4, transformers 4.51.0); the reference environment was not changed.
 
 ## Inputs and declarations
 
@@ -84,6 +85,8 @@ language-model layer, so `A1` states both inputs). The best encoder blocks: `vpm
 
 ## Limits
 
+- Its scores come from its own environment, so they are outside the bit-for-bit reference table (the `Limit:`
+  sentence of `stated_environment`, `brainscore/model_helpers/provenance.py`).
 - A session with a sound alone that asks for a region is refused when it starts, before any pass: an error, not N/A. Every region states the clip and the sound (rule 2.5), so pre-flight lets it through.
 - One row a pass. The model's config sets `stream_input`, which allows one row with sound a pass
   (`modeling_minicpmo.py:748-749`); with that switch off, its code fills the sound of the last row of a batch only
