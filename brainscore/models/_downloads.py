@@ -68,11 +68,8 @@ def hf_preflight(identifier: str, repo_id: str, approximate_gb: float, *, revisi
     and is returned unchanged in the loader kwargs.
     """
     from huggingface_hub import constants, try_to_load_from_cache
-    from transformers.utils import hub
 
-    # Transformers 4 honours legacy overrides; 5 uses the Hub cache directly.
-    cache = Path(getattr(hub, 'TRANSFORMERS_CACHE', constants.HF_HUB_CACHE))
-    cache = cache.expanduser().absolute()
+    cache = Path(constants.HF_HUB_CACHE).expanduser().absolute()
     kwargs = {'cache_dir': str(cache)}
     if revision is not None:
         kwargs['revision'] = revision
@@ -104,7 +101,7 @@ def hf_preflight(identifier: str, repo_id: str, approximate_gb: float, *, revisi
     _require_download(
         identifier, f'https://huggingface.co/{repo_id}' + (f'/tree/{revision}' if revision else ''),
         cache / ('models--' + repo_id.replace('/', '--')), approximate_gb,
-        'set HF_HUB_CACHE before starting Python (or TRANSFORMERS_CACHE if already set).',
+        'set HF_HUB_CACHE before starting Python.',
     )
     return kwargs
 

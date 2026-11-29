@@ -242,7 +242,6 @@ def qualify(root, out, *, mode='source', wheels=None):
                                BRAINIO_HOME=str(home / 'brainio'), HF_HOME=str(home / 'huggingface'),
                                HF_HUB_CACHE=str(home / 'huggingface/hub'),
                                HUGGINGFACE_HUB_CACHE=str(home / 'huggingface/hub'),
-                               TRANSFORMERS_CACHE=str(home / 'huggingface/transformers'),
                                TORCH_HOME=str(home / 'torch'),
                                XDG_CACHE_HOME=str(home / 'cache'), MPLCONFIGDIR=str(home / 'matplotlib'))
                 # The plugin also runs inside xdist workers, which import the
