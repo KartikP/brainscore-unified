@@ -236,15 +236,11 @@ def test_a_request_it_cannot_serve_is_refused_before_any_pass():
     assert not model.calls and not processor.calls
 
 
-def test_a_wrong_identifier_the_global_norm_switch_and_another_transformers_are_refused(monkeypatch):
-    import transformers
+def test_a_wrong_identifier_and_the_global_norm_switch_are_refused(monkeypatch):
+    """Another transformers is refused by the stated environment (tests/test_models/test_stated_environments.py)."""
     from .model import get_model
     with pytest.raises(ValueError, match='registers'):
         get_model('minicpm-o-made-up')
     monkeypatch.setenv('USE_FLAGOS', '1')
     with pytest.raises(ValueError, match='USE_FLAGOS'):
-        get_model('minicpm-o-4.5')
-    monkeypatch.delenv('USE_FLAGOS')
-    monkeypatch.setattr(transformers, '__version__', '4.57.6')
-    with pytest.raises(ValueError, match='4.51.0'):
         get_model('minicpm-o-4.5')
