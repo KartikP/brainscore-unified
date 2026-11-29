@@ -4,6 +4,7 @@ The network is a tiny vision transformer built from a config: no weights are dow
 """
 import numpy as np
 import pytest
+import torch
 from PIL import Image
 
 from brainscore import BrainScoreModel
@@ -21,8 +22,10 @@ def test_a_plain_vision_transformer_records_one_layer_through_participate(tmp_pa
     network = ViTModel(config).eval()
     processor = ViTImageProcessor(size={'height': 32, 'width': 32})
     wrapper = VLMVisionWrapper(model=network, processor=processor, identifier='tiny-vit', device='cpu')
+    # The second block, by the name the installed transformers gives it (5.x moved the blocks).
+    blocks = next(name for name, module in network.named_modules() if isinstance(module, torch.nn.ModuleList))
     model = BrainScoreModel('tiny-vit', extractor={'vision': wrapper},
-                            region_layer_map={'IT': 'encoder.layer.1'})
+                            region_layer_map={'IT': f'{blocks}.1'})
     ids = ['a', 'b', 'c']
     paths = []
     for value, stimulus_id in enumerate(ids):
