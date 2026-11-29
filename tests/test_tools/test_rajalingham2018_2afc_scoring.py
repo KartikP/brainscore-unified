@@ -114,7 +114,7 @@ def test_similarity_chooser_picks_the_token_that_is_the_sample(monkeypatch, tmp_
 
     class _Pixels(dict):
         def to(self, device):
-            return self
+            return _Pixels({key: value.to(device) for key, value in self.items()})
 
     class _Processor:
         def __call__(self, images, return_tensors):
