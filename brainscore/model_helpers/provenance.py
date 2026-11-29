@@ -196,3 +196,57 @@ def session_entry(model, session, log) -> dict:
                       'conversion': {}, **_facts(None, None)})
     items.sort(key=lambda item: (item['serves'], item['part'], item['kind'], item['layers']))
     return {'subject': model.identifier, 'parts': items}
+
+
+# The packages whose installed versions every stated environment records, whatever its files list.
+_ENVIRONMENT_LIBRARIES = ('torch', 'torchaudio', 'tokenizers', 'transformers')
+
+
+def _requirement_lines(path) -> list:
+    """The requirement lines of a pip file: continuations joined; comments and options (``--hash``) dropped."""
+    from pathlib import Path
+    path = Path(path)
+    if not path.is_file():
+        return []
+    lines = (line.split('#')[0].split(' --')[0].strip() for line in path.read_text().replace('\\\n', ' ').splitlines())
+    return [line for line in lines if line]
+
+
+def stated_environment(folder) -> dict:
+    """Check the environment a model plugin states, before any download, and return what is installed.
+
+    A plugin folder states its environment in two pip files. ``requirements.txt`` names what the model code
+    needs, each with a version (a platform build such as torchaudio by version only); the load is refused
+    when an installed version does not match. ``requirements.lock`` holds the rest of the environment the
+    model ran in, each version with the sha256 of its files; it is installed, not checked, so a patch
+    difference of a dependency does not refuse a load. Returns ``{package: installed version}`` for every
+    line of the two files and for torch, torchaudio, tokenizers and transformers (``'not installed'`` when
+    absent); the plugin states it in its registration, so every score records it.
+
+    Limit: a score from a stated environment is outside the bit-for-bit reference table, which holds the
+    coordinated environment only.
+    """
+    from importlib.metadata import PackageNotFoundError, version
+    from pathlib import Path
+    from packaging.requirements import Requirement
+    from brainscore import LoadError
+    folder = Path(folder)
+    needed = [Requirement(line) for line in _requirement_lines(folder / 'requirements.txt')]
+    locked = [Requirement(line) for line in _requirement_lines(folder / 'requirements.lock')]
+    installed = {}
+    for name in [r.name for r in needed + locked] + list(_ENVIRONMENT_LIBRARIES):
+        try:
+            installed.setdefault(name, version(name))
+        except PackageNotFoundError:
+            installed.setdefault(name, 'not installed')
+    wrong = [f'{r} (installed: {installed[r.name]})' for r in needed
+             if installed[r.name] == 'not installed' or not r.specifier.contains(installed[r.name], prereleases=True)]
+    if wrong:
+        place = f'~/.brain-score/environments/{folder.name}'
+        raise LoadError(
+            f"The model of {folder.name} needs {', '.join(wrong)}. Next step: from the coordinated environment, "
+            f"make its environment with one command: python -m venv --system-site-packages {place} && "
+            f"{place}/bin/python -m pip install --no-deps --require-hashes -r '{folder / 'requirements.lock'}' && "
+            f"{place}/bin/python -m pip install --no-deps -r '{folder / 'requirements.txt'}'; then run with "
+            f"{place}/bin/python (the README of the plugin, \"Environment\", names the build of each platform package).")
+    return installed

@@ -18,8 +18,9 @@ Without a sound column, the row is the clip alone; without a clip column, the so
 user turn that holds the clip (and its sound), with no system turn, then the start of the assistant turn with an
 empty thinking block (``<think></think>``, as the model's template writes it); ``/last`` is its last token.
 
-Environment: the model code needs transformers ``TRANSFORMERS`` or later (5.x, inside the packages' bound), in a
-clone of the coordinated environment (README, "Environment"). The load refuses an older version.
+Environment: the model code needs transformers 5.20.2 or later (5.x, inside the packages' bound), in the
+environment this folder states (``requirements.txt``, ``requirements.lock``; README, "Environment"). The load
+refuses an older version.
 
 Written answers: the shared chat parts for the likelihood; the reply on the same inputs through the model's own
 ``generate`` (``generation_mode='text'``), greedy unless the task states its settings.
@@ -35,7 +36,6 @@ from brainscore.selection import LayerSelector
 IDENTIFIER = 'lfm3-omni-2b'
 WEIGHTS = 'LiquidAI/LFM3-Omni-2B'
 REVISION = 'c01718a568e53ae936e6b5e1ff5ab2de7d7f388b'   # LFM Open License v1.0, not gated; its own code
-TRANSFORMERS = (5, 20, 2)     # the lowest version the model card names
 FRAMES = 8                    # frames taken evenly from a clip; groups of 2 give 4 time-stamped picture groups
 SOUND_RATE_HZ = 16000
 LAYERS = 24
@@ -247,15 +247,11 @@ def build_model(identifier: str, extractor: Lfm3OmniExtractor, reply, likelihood
 def get_model(identifier: str) -> BrainScoreModel:
     if identifier != IDENTIFIER:
         raise ValueError(f'{identifier!r} is not registered here; this folder registers {IDENTIFIER!r}.')
+    from pathlib import Path
+    from brainscore.model_helpers.provenance import ProvenanceSubject, stated_environment
+    environment = stated_environment(Path(__file__).parent)
     import torch
-    import transformers
-    version = tuple(int(part) for part in transformers.__version__.split('.')[:3] if part.isdigit())
-    if version < TRANSFORMERS:
-        raise ValueError(f'{IDENTIFIER} needs transformers {".".join(map(str, TRANSFORMERS))} or later, and this '
-                         f'environment has {transformers.__version__}: the model code uses its newer processor '
-                         'parts (README, "Environment"). Run it in the clone with the newer transformers.')
     from transformers import AutoModelForMultimodalLM, AutoProcessor
-    from brainscore.model_helpers.provenance import ProvenanceSubject
     processor = AutoProcessor.from_pretrained(WEIGHTS, revision=REVISION, trust_remote_code=True)
     model = AutoModelForMultimodalLM.from_pretrained(
         WEIGHTS, revision=REVISION, trust_remote_code=True, dtype=torch.bfloat16,
@@ -266,7 +262,7 @@ def get_model(identifier: str) -> BrainScoreModel:
         'identifier': identifier, 'checkpoint': WEIGHTS, 'revision': REVISION,
         'licence': 'LFM Open License v1.0 (research use)',
         'remote_code': f'{WEIGHTS}@{REVISION} (modeling, processing, configuration, codec)',
-        'dtype': 'bfloat16', 'torch': torch.__version__, 'transformers': transformers.__version__,
+        'dtype': 'bfloat16', 'environment': environment,
         'frames_per_clip': FRAMES, 'frame_sampling': 'decoded frames with metadata, no sampling in the processor',
         'batch': 1, 'template': HEAD + CLIP + SOUND + TAIL, 'use_audio_in_video': 'when the row has both',
         'pools': list(POOLS), 'encoder_layers': {'vision': list(VISUAL_LAYERS), 'audio': list(AUDIO_LAYERS)},

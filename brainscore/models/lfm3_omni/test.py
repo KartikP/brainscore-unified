@@ -220,11 +220,8 @@ def test_a_request_it_cannot_serve_is_refused_before_any_pass():
     assert not model.calls and not processor.calls
 
 
-def test_a_wrong_identifier_and_an_older_transformers_are_refused(monkeypatch):
-    import transformers
+def test_a_wrong_identifier_is_refused():
+    """Another transformers is refused by the stated environment (tests/test_models/test_stated_environments.py)."""
     from .model import get_model
     with pytest.raises(ValueError, match='registers'):
         get_model('lfm3-omni-made-up')
-    monkeypatch.setattr(transformers, '__version__', '4.57.6')
-    with pytest.raises(ValueError, match='5.20.2'):
-        get_model('lfm3-omni-2b')

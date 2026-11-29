@@ -24,9 +24,9 @@ the last row of a batch only. So rows never run in batches here.
 Written answers (``reply``, ``likelihood``): the model's own input path (``reply_and_likelihood``), greedy, with thinking
 off, with the task's instruction as the system turn.
 
-Environment: the model code runs on transformers 4.51.0 (``TRANSFORMERS``), the version its card pins, in a
-clone of the coordinated environment (README, "Environment"); on 4.57 its sound path and its generation step
-fail. The load refuses another version.
+Environment: the model code runs on transformers 4.51.0, the version its card pins, in the environment this
+folder states (``requirements.txt``, ``requirements.lock``; README, "Environment"); on 4.57 its sound path and
+its generation step fail. The load refuses another version.
 
 The region map (``REGION_LAYER_MAP``) is committed. It was chosen by the rule in the README on Friends films that
 the Friends score does not use; nothing is searched at run time.
@@ -41,7 +41,6 @@ from brainscore.selection import LayerSelector
 IDENTIFIER = 'minicpm-o-4.5'
 WEIGHTS = 'openbmb/MiniCPM-o-4_5'
 REVISION = 'fb09628e98b1f55d8d5b863e0eccfcdd11bff499'   # Apache-2.0, not gated; its own code at this revision
-TRANSFORMERS = '4.51.0'        # the version the model code runs on (README, "Environment")
 SOUND_RATE_HZ = 16000
 UNIT_SECONDS = 1.0            # the model's unit: one frame, then the sound of that second
 LAYERS = 36
@@ -361,14 +360,11 @@ def get_model(identifier: str) -> BrainScoreModel:
     if os.environ.get('USE_FLAGOS'):
         raise ValueError('USE_FLAGOS is set: the model code of MiniCPM-o would then replace the RMSNorm of '
                          'transformers for every model in this process. Unset it, then load the model.')
+    from pathlib import Path
+    from brainscore.model_helpers.provenance import ProvenanceSubject, stated_environment
+    environment = stated_environment(Path(__file__).parent)
     import torch
-    import transformers
-    if transformers.__version__ != TRANSFORMERS:
-        raise ValueError(f'{IDENTIFIER} runs on transformers {TRANSFORMERS}, and this environment has '
-                         f'{transformers.__version__}: the model code fails on another version (README, '
-                         '"Environment"). Run it in the clone with transformers ' + TRANSFORMERS + '.')
     from transformers import AutoModel, AutoProcessor
-    from brainscore.model_helpers.provenance import ProvenanceSubject
     processor = AutoProcessor.from_pretrained(WEIGHTS, revision=REVISION, trust_remote_code=True)
     model = AutoModel.from_pretrained(WEIGHTS, revision=REVISION, trust_remote_code=True,
                                       torch_dtype=torch.bfloat16, attn_implementation='sdpa', init_vision=True,
@@ -380,8 +376,8 @@ def get_model(identifier: str) -> BrainScoreModel:
     return ProvenanceSubject(subject, {
         'identifier': identifier, 'checkpoint': WEIGHTS, 'revision': REVISION, 'licence': 'Apache-2.0',
         'remote_code': f'{WEIGHTS}@{REVISION} (modeling, processing, configuration)', 'init_tts': False,
-        'dtype': 'bfloat16', 'attention': 'sdpa', 'torch': torch.__version__,
-        'transformers': transformers.__version__, 'unit_seconds': UNIT_SECONDS, 'max_slice_nums': 1,
+        'dtype': 'bfloat16', 'attention': 'sdpa', 'environment': environment, 'unit_seconds': UNIT_SECONDS,
+        'max_slice_nums': 1,
         'batch': 1, 'template': HEAD + '<units>' + TAIL, 'thinking': 'off', 'pools': list(POOLS),
         'encoder_blocks': {'vision': list(VISUAL_BLOCKS), 'audio': list(AUDIO_LAYERS)},
         'answers': f'own input path, greedy unless the task states settings, a clip as {ANSWER_FRAMES} frames'})
