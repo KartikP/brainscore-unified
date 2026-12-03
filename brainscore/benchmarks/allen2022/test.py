@@ -102,6 +102,7 @@ def test_only_vertices_above_the_noise_ceiling_limit_are_scored_and_each_keeps_i
     assert kept['r'].shape == kept['ceiling'].shape == (60,) and float(np.median(kept['r'])) > 0.6
     assert kept['prediction'].shape == kept['target'].shape == (15, 60) and len(kept['stimulus_id']) == 15
     assert list(kept['hemisphere'][:2]) == ['lh', 'lh'] and list(kept['vertex_index'][:3]) == [0, 1, 2]
+    assert all(np.asarray(value).dtype != object for value in kept.values())      # each array saves with no pickle
     again = [np.corrcoef(kept['prediction'][:, v], kept['target'][:, v])[0, 1] for v in range(60)]
     assert np.allclose(again, kept['r'], atol=1e-5)            # the kept values give the same r again
 

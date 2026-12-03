@@ -182,7 +182,7 @@ def _stated(layers, fitted) -> dict:
     per_vertex = {participant: {'vertex': part['vertex'], 'hemisphere': part['hemisphere'],
                                 'vertex_index': part['vertex_index'],      # the vertex of its fsaverage hemisphere
                                 'r': r, 'ceiling': part['ceiling'],
-                                'stimulus_id': np.asarray(part['stimulus_id'])[part['test']],   # rows of the next two
+                                'stimulus_id': np.asarray(part['stimulus_id']).astype(str)[part['test']],   # rows of the next two
                                 'prediction': part['prediction'],                  # test images x vertices
                                 'target': part['target'][part['test']].astype(np.float32)}
                   for participant, (part, r) in fitted.items()}
