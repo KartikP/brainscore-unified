@@ -371,3 +371,100 @@ def test_a_pair_that_is_not_compatible_is_not_applicable_before_any_pass(package
     finally:
         _Extractor.__call__ = original
     assert np.isnan(float(score)) and calls == []
+
+
+# The form with each participant's own images (stand-in data: 20 shared images, 40 own per participant).
+
+N_SHARED = 20
+
+
+@pytest.fixture
+def packaged_own(tmp_path, monkeypatch):
+    root = tmp_path / 'packaged-own'
+    tables = {}
+    for seed, name in enumerate(('subj01', 'subj02')):
+        rng = np.random.default_rng(10 + seed)
+        own = IMAGES[N_SHARED:] if seed == 0 else IMAGES[N_SHARED:][::-1]
+        images = IMAGES[:N_SHARED] + list(own)
+        weights = rng.standard_normal((N_LATENT, N_VERTICES))
+        signal = np.array([LATENT[i] for i in images]) @ weights
+        by_repetition = signal[:, None, :] + 0.6 * rng.standard_normal((len(images), 3, N_VERTICES))
+        folder = root / name
+        folder.mkdir(parents=True)
+        np.save(folder / 'shared_per_rep.npy', by_repetition[:N_SHARED].astype(np.float32))
+        np.save(folder / 'betas_mean.npy', by_repetition.mean(axis=1).astype(np.float32))
+        np.save(folder / 'n_reps.npy', np.full(len(images), 3, dtype=np.int8))
+        np.save(folder / 'ncsnr.npy', np.where(RELIABLE, 1.0, 0.1).astype(np.float32))
+        np.save(folder / 'nsd_id.npy', np.array([NSD_IDS[IMAGES.index(i)] for i in images], dtype=np.int32))
+        (folder / 'done.json').write_text(json.dumps({'subject': name}))
+        table = pd.DataFrame({'stimulus_id': images, 'nsd_id': [NSD_IDS[IMAGES.index(i)] for i in images],
+                              'image_path': [str(tmp_path / f'{i}.png') for i in images],
+                              'split': ['test'] * N_SHARED + ['train'] * len(own)})
+        stimuli = StimulusSet(table)
+        stimuli.identifier = f'made-up-own-{name}'
+        stimuli.stimulus_paths = dict(zip(table['stimulus_id'], table['image_path']))
+        tables[name] = stimuli
+    np.savez(root / 'vertices.npz', hemisphere=np.repeat(['lh', 'rh'], N_VERTICES // 2),
+             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2))
+    monkeypatch.setattr(nsd_benchmark, 'load_stimulus_set', lambda name, participant, root=None: tables[participant])
+    return root
+
+
+def _own(root, **options):
+    return nsd_benchmark.Allen2022CortexOwnImages(('subj01', 'subj02'), identifier='Allen2022-fMRI-nsd-cortex-own-images',
+                                                  root=root, **options)
+
+
+def test_the_own_images_form_fits_on_own_images_and_scores_the_shared_ones(packaged_own):
+    score = brainscore.score(_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
+    facts = score.attrs['per_participant']
+    assert score.attrs['participants'] == ['subj01', 'subj02'] and 0.8 < float(score) < 1.2
+    assert facts['subj01']['n_images_fitted'] == 40 and facts['subj01']['n_images_scored'] == N_SHARED
+    kept = facts['subj02']['per_vertex']
+    assert kept['prediction'].shape == (N_SHARED, 60) and list(kept['stimulus_id']) == IMAGES[:N_SHARED]
+    assert 'own images' in score.attrs['split'] and 'per_vertex' not in score.attrs
+    assert 'blocks of units' in score.attrs['differs_from_the_shared_forms']
+
+
+def test_the_own_images_form_gives_the_same_values_in_parts_and_whole(packaged_own):
+    model = lambda: _model(cortex=('early', 'middle', 'late'))
+    scores = [brainscore.score(model(), _own(packaged_own, layers_per_pass=per_pass), check_mem=False)
+              for per_pass in (None, 1, 'memory')]
+    for other in scores[1:]:
+        assert float(other).hex() == float(scores[0]).hex()
+        for name in ('subj01', 'subj02'):
+            first, second = (s.attrs['per_participant'][name]['per_vertex'] for s in (scores[0], other))
+            assert np.array_equal(first['r'], second['r']) and np.array_equal(first['prediction'], second['prediction'])
+    assert scores[1].attrs['neuroid_parts'] == 3
+
+
+def test_the_layers_per_pass_come_from_the_host_memory(packaged_own, monkeypatch):
+    import brainscore_core.memory as memory
+    model = lambda: _model(cortex=('early', 'middle', 'late'))
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 1)
+    small = brainscore.score(model(), _own(packaged_own), check_mem=False)
+    assert small.attrs['layers_per_pass'] == 1 and small.attrs['neuroid_parts'] == 3
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 10 ** 12)
+    large = brainscore.score(model(), _own(packaged_own), check_mem=False)
+    chosen = large.attrs['layers_per_pass']       # the probe of one picture asks 1; the run as many as fit
+    assert chosen[0] == 1 and chosen[1] >= 3 and large.attrs['neuroid_parts'] == (1, 3)
+    assert float(small).hex() == float(large).hex()
+
+
+def test_the_band_in_blocks_agrees_with_the_band_to_rounding(monkeypatch):
+    rng = np.random.default_rng(0)
+    features, layers = rng.standard_normal((30, 50)), np.repeat(['a', 'b'], [20, 30])
+    train = np.arange(30) < 24
+    whole = nsd_benchmark._band(train)
+    monkeypatch.setattr(nsd_benchmark, 'COLUMN_BLOCK', 7)
+    blocked = nsd_benchmark._one_band_in_blocks({'test': ~train})
+    for add, _ in (whole, blocked):
+        add(features, layers, np.arange(30))
+    (band, names), (in_blocks, same) = whole[1](), blocked[1]()
+    assert list(names) == list(same) and np.allclose(band @ band.T, in_blocks @ in_blocks.T, atol=1e-10)
+
+
+def test_the_own_images_form_states_its_plan_and_reads_no_response_for_it(packaged_own):
+    benchmark = _own(packaged_own)
+    plan = benchmark.execution_plan
+    assert plan.layers_per_pass == 1 and plan.metric_feature_width == 10_000 and benchmark.n_targets == 60

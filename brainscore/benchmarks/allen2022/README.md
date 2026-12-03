@@ -54,6 +54,15 @@ the score) of participants 1, 2, 5 and 7, who saw each of them three times. The 
 those of the brainscore_vision `Allen2022_fmri_surface_4subj` benchmarks, which is where the word `4subj`
 comes from.
 
+## The form with each participant's own images
+
+`Allen2022-fMRI-nsd-cortex-own-images` (a proposed identifier, not approved yet) fits on the about 9,000 images
+that only one participant saw and scores on the 1,000 shared images, for participants 1, 2, 5 and 7, with the
+same target, vertex rule, ceiling and value. The images come from the NSD image file
+(`package_data('allen2022-nsd-images', part='subj01')`). The response of about 10,000 images is asked in parts
+of as many layers as the host memory holds, and each layer is multiplied in blocks: the values agree with a
+whole response to rounding. Each participant's per-vertex values are in `per_participant`.
+
 ## A map of the whole surface
 
 `Allen2022Cortex(..., all_vertices=True)` keeps a prediction, an r and a ceiling for every surface vertex in

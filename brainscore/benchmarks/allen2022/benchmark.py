@@ -62,6 +62,18 @@ penalty and the score are those of the reliable vertices (step 3), equal to the 
 the other vertices are then predicted with the penalty chosen there, and ``per_vertex`` holds every vertex, with
 ``selected`` true for the reliable ones. A vertex below the limit has a ceiling near 0: read its r, not a
 normalized value.
+
+The form with own images (``Allen2022CortexOwnImages``; proposed identifier
+``Allen2022-fMRI-nsd-cortex-own-images``, not approved yet): participants 1, 2, 5 and 7 saw each of their 10,000
+images three times, the 1,000 shared and about 9,000 that no other participant saw. The fit is on a participant's
+own images, the score on the 1,000 shared images; the target, the vertex rule, the ceiling (the internal
+consistency of the shared images' repetitions) and the value are those of steps 2 to 6. The images come from the
+NSD image file (``package_data('allen2022-nsd-images')``), the responses of the own images from
+``allen2022-nsd-means``. With about 10,000 images, the response of the cortex selector of a large model does not
+fit in memory, so this form asks it in parts (``layers_per_pass='memory'``: as many layers per pass as the host
+memory holds) and multiplies each layer in blocks of ``COLUMN_BLOCK`` units; the sums of the band then run in
+another order than in the other forms, which agree with it to rounding. The score states what differs
+(``differs_from_the_shared_forms``) and holds the per-vertex values in ``per_participant``.
 """
 import warnings
 from typing import Optional
@@ -96,6 +108,9 @@ REPETITIONS = 3
 WITH_EVERY_IMAGE = {515: PARTICIPANTS, 1000: ('subj01', 'subj02', 'subj05', 'subj07')}
 NC_THRESHOLD = 30.0                 # percent, as the brainscore_vision Allen2022 benchmarks
 MAP_BLOCK = 50_000                  # vertices of one solve outside the selected ones (all_vertices)
+COLUMN_BLOCK = 16_384               # units of one product in the form with own images (10,000 x 16,384 x 8 B = 1.3 GB)
+OWN_IMAGES_PARTICIPANTS = ('subj01', 'subj02', 'subj05', 'subj07')     # each saw its 10,000 images three times
+OWN_IMAGES = 10_000
 ALPHA_GRID = tuple(float(10.0 ** (e / 2)) for e in range(-8, 9))    # the response has unit mean variance
 STATED = {
     'responses': 'NSD single-trial responses on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), '
@@ -159,6 +174,67 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
                           stated=partial(_stated, n_images=n_images, all_vertices=all_vertices))
 
 
+def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier: str, root=None, images_root=None,
+                             all_vertices: bool = False, layers_per_pass='memory') -> VoxelBenchmark:
+    """The cortex form with each participant's own images: fit on the about 9,000 images that only that
+    participant saw, score on the 1,000 shared images (module docstring, "The form with own images").
+
+    Args:
+        participants: participants 1, 2, 5 and 7, who saw each of their 10,000 images three times.
+        identifier: the registry key.
+        root: the packaged responses (``package_data('allen2022-nsd')``).
+        images_root: the packaged images (``package_data('allen2022-nsd-images')``).
+        all_vertices: as ``Allen2022Cortex``.
+        layers_per_pass: ``'memory'`` (the default): as many layers per pass as the host memory holds, from a
+            probe of the widest layer on one image; or a number; or None (the whole response).
+    """
+    return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
+                          participant_stimuli=partial(load_stimulus_set, f'{DATA}-own', root=images_root),
+                          data=partial(_data, root=root, all_vertices=all_vertices, own=True),
+                          consume=_one_band_in_blocks, layers_per_pass=layers_per_pass,
+                          # The fit sees at most one column per image; the run holds one part in float32 (the
+                          # float64 copy is one block of COLUMN_BLOCK units).
+                          execution_plan={'metric_feature_width': OWN_IMAGES},
+                          n_targets=partial(_n_targets, participants, root, all_vertices),
+                          fit=_fit, value=_value_with_vertices,
+                          stated=partial(_stated_own_images, all_vertices=all_vertices))
+
+
+def _with_own_images(shared, participant, stimuli, test, root, all_vertices: bool) -> np.ndarray:
+    """The target before its z-score, in stimulus-set order: the shared (test) images from their repetitions
+    (``shared``), each own image its mean over its repetitions."""
+    means = load_dataset(f'{DATA}-means', participant, -1.0 if all_vertices else NC_THRESHOLD, root=root)
+    target = np.empty((len(stimuli), shared.shape[1]), dtype=shared.dtype)
+    target[test] = shared
+    target[~test] = means.values[_rows(means['stimulus_id'].values.astype(str), stimuli['stimulus_id'][~test],
+                                       participant)]
+    return target
+
+
+def _value_with_vertices(benchmark, r, part) -> tuple:
+    """``_signed_r_squared_over_ceiling``, and the per-vertex values among the facts of the participant: with
+    each participant's own images the part is freed after its value, so ``stated`` does not see it."""
+    value, median_r, ceiling, facts = _signed_r_squared_over_ceiling(benchmark, r, part)
+    return value, median_r, ceiling, {**facts, 'per_vertex': _per_vertex(part, r)}
+
+
+def _stated_own_images(layers, fitted, *, all_vertices: bool = False) -> dict:
+    stated = _stated(layers, {}, all_vertices=all_vertices)
+    del stated['per_vertex']                      # per participant: per_participant[<participant>]['per_vertex']
+    stated.update(
+        split='each participant\'s own images (about 9,000, seen by that participant only) for the fit, the 1,000 '
+              'shared images for the score; penalties on one held-out fold of training images',
+        subset=f'{len(fitted)} of the 8 participants (those who saw each of their 10,000 images three times); every '
+               'image of each',
+        target=STATED['target'] + '; the mean and standard deviation are over the participant\'s own images',
+        differs_from_the_shared_forms='the images of the fit are those of one participant, not shared images; the '
+                                      'fit images and the score images differ in kind (own and shared); each layer '
+                                      'is centred and multiplied in blocks of units, so the sums of the band run in '
+                                      'another order (values agree to rounding); the per-vertex values are in '
+                                      'per_participant')
+    return stated
+
+
 def _n_targets(participants, root, all_vertices: bool) -> int:
     """The most vertices one participant has in the fit, from the noise ceiling files alone (the memory check)."""
     return max(int(ceiling.size if all_vertices else (ceiling > NC_THRESHOLD).sum())
@@ -166,29 +242,35 @@ def _n_targets(participants, root, all_vertices: bool) -> int:
                                for participant in participants))
 
 
-def _data(participant: str, stimuli, *, root, all_vertices: bool = False) -> dict:
-    """The target, the test rows and the ceilings of one participant (steps 1-3); rows in stimulus-set order."""
+def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: bool = False) -> dict:
+    """The target, the test rows and the ceilings of one participant (steps 1-3); rows in stimulus-set order.
+    ``own``: the stimuli are the participant's own images (``train``) and the shared ones (``test``); the
+    repetitions are those of the shared images, and the target of an own image is its mean over its repetitions
+    (``allen2022-nsd-means``), as the target of a shared image is."""
     trials = load_dataset(DATA, participant, -1.0 if all_vertices else NC_THRESHOLD, root=root)
+    test = stimuli['split'].values == 'test'
+    shown = stimuli[test] if own else stimuli           # the images whose repetitions are read
     selected = trials['noise_ceiling'].values > NC_THRESHOLD        # the vertices of the fit's penalty and the score
     if not selected.any():
         raise ValueError(f'{participant} has no vertex with a noise ceiling above {NC_THRESHOLD:g} percent: '
                          'nothing to score.')
     image = trials['stimulus_id'].values.astype(str)
     cube = np.stack([trials.values[trials['repetition'].values == repetition][
-        _rows(image[trials['repetition'].values == repetition], stimuli['stimulus_id'], participant)]
+        _rows(image[trials['repetition'].values == repetition], shown['stimulus_id'], participant)]
         for repetition in range(1, REPETITIONS + 1)], axis=1)                # images x repetitions x vertices
     place = {key: trials[key].values for key in ('hemisphere', 'vertex_index', 'vertex')}
     del trials                                                  # every shared image by repetition: not needed again
     of_selected = cube if selected.all() else cube[:, :, selected]
     if np.isnan(of_selected).all(axis=2).any():
         reason = ('the participant did not see each of them three times (the 1,000 images are for participants 1, 2, '
-                  '5 and 7), or ' if len(stimuli) == 1000 else '')
-        raise ValueError(f'{participant} lacks a repetition of one of the {len(stimuli)} images: {reason}the packaged '
+                  '5 and 7), or ' if len(shown) == 1000 and not own else '')
+        raise ValueError(f'{participant} lacks a repetition of one of the {len(shown)} images: {reason}the packaged '
                          'files are not those of the NSD experiment.')
-    test = stimuli['split'].values == 'test'
     with np.errstate(invalid='ignore'), warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)     # a vertex without data: its mean is NaN
         target = np.nanmean(cube, axis=1)
+        if own:
+            target = _with_own_images(target, participant, stimuli, test, root, all_vertices)
         spread = np.nanstd(target[~test], axis=0)
         target = (target - np.nanmean(target[~test], axis=0)) / np.where(spread > 0, spread, 1)
     with_data = np.isfinite(target[~test]).any(axis=0)      # false: a vertex with no response (the medial wall)
@@ -196,7 +278,7 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False) -> dic
     # stays missing: it is left out of the r of that vertex, so no made-up value is scored.
     target[~test] = np.nan_to_num(target[~test])
     return {'stimulus_id': stimuli['stimulus_id'], 'target': target, 'test': test,
-            'ceiling': _internal_consistency(cube[test]),          # per vertex
+            'ceiling': _internal_consistency(cube if own else cube[test]),          # per vertex
             **place, 'selected': selected, 'with_data': with_data,
             'facts': {'n_vertices_selected': int(selected.sum()), 'n_images_fitted': int((~test).sum()),
                       'n_images_scored': int(test.sum()),
@@ -258,14 +340,17 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
         'n_vertices_with_own_ceiling': int(own.sum())}
 
 
+def _per_vertex(part, r) -> dict:
+    return {'vertex': part['vertex'], 'hemisphere': part['hemisphere'],
+            'vertex_index': part['vertex_index'],      # the vertex of its fsaverage hemisphere
+            'r': r, 'ceiling': part['ceiling'], 'selected': part['selected'],
+            'stimulus_id': np.asarray(part['stimulus_id']).astype(str)[part['test']],   # rows of the next two
+            'prediction': part['prediction'],                  # test images x vertices
+            'target': part['target']}
+
+
 def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False) -> dict:
-    per_vertex = {participant: {'vertex': part['vertex'], 'hemisphere': part['hemisphere'],
-                                'vertex_index': part['vertex_index'],      # the vertex of its fsaverage hemisphere
-                                'r': r, 'ceiling': part['ceiling'], 'selected': part['selected'],
-                                'stimulus_id': np.asarray(part['stimulus_id']).astype(str)[part['test']],   # rows of the next two
-                                'prediction': part['prediction'],                  # test images x vertices
-                                'target': part['target']}
-                  for participant, (part, r) in fitted.items()}
+    per_vertex = {participant: _per_vertex(part, r) for participant, (part, r) in fitted.items()}
     stated = dict(STATED)
     if n_images == 1000:
         stated.update(
@@ -294,21 +379,40 @@ def _one_band(stimuli) -> tuple:
     returns columns that have the summed products, and the layer names. So no layer is cut, and neither the
     fit nor the memory grows with the count of layers.
     """
-    train = stimuli['split'].values != 'test'
-    products = np.zeros((len(stimuli), len(stimuli)))
+    return _band(stimuli['split'].values != 'test')
+
+
+def _one_band_in_blocks(part) -> tuple:
+    """``_one_band`` for each participant's own images (``consume(part)``), with each layer centred and multiplied
+    in blocks of ``COLUMN_BLOCK`` units: the run holds one layer in float32 and one block in float64, not the layer
+    in float64. The sums of a product run in another order than in ``_one_band``: the values agree to rounding."""
+    return _band(~part['test'], COLUMN_BLOCK)
+
+
+def _band(train, block=None) -> tuple:
+    """``(add, finish)`` of ``_one_band`` for the training rows ``train``; ``block``: the units of one product."""
+    rows = len(train)
+    products = np.zeros((rows, rows))
     names = []
 
     def add(features, layers, positions):
-        if len(positions) != len(stimuli):
-            raise ValueError(f'the products of rows need the response of all {len(stimuli)} images at once; '
+        if len(positions) != rows:
+            raise ValueError(f'the products of rows need the response of all {rows} images at once; '
                              f'got {len(positions)}.')
         for name in dict.fromkeys(layers):
             if name in names:
                 raise ValueError(f'the response gave layer {name!r} twice.')
             names.append(name)
-            layer = np.asarray(features[:, layers == name], dtype=np.float64)
-            layer -= layer[train].mean(axis=0)
-            of_layer = layer @ layer.T
+            if block is None:
+                layer = np.asarray(features[:, layers == name], dtype=np.float64)
+                layer -= layer[train].mean(axis=0)
+                of_layer = layer @ layer.T
+            else:
+                columns, of_layer = np.flatnonzero(layers == name), np.zeros((rows, rows))
+                for first in range(0, len(columns), block):
+                    layer = np.asarray(features[:, columns[first:first + block]], dtype=np.float64)
+                    layer -= layer[train].mean(axis=0)
+                    of_layer += layer @ layer.T
             spread = np.trace(of_layer[np.ix_(train, train)]) / train.sum()
             if spread > 0:                                  # a layer that is constant over the images adds nothing
                 products[...] += of_layer / spread
