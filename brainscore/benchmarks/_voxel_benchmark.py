@@ -11,8 +11,8 @@ every such benchmark; the parts do the steps that belong to one data set:
    object, and the part has ``stimulus_id`` (the stimulus of each target row, in row order); each run gets its
    own copy of the kept part. With each participant's own stimuli (``participant_stimuli(participant)``, for
    example the scans of a time series) one participant is read, recorded, fitted and freed before the next:
-   ``stated`` then gets ``(None, r)`` for each participant, and a plugin that needs a fact of the part in
-   ``stated`` returns it among the facts of ``value``.
+   ``stated`` then gets ``(None, r)`` for each participant. A fact of one participant goes on the score through
+   the facts that ``fit`` and ``value`` return (they are written in ``per_participant``), not through ``stated``.
 2. The class asks the subject for ``neural:<region>`` on the inputs the plugin states (``inputs``: image,
    video, sound), in one session over the stimuli, or one session per ``rows_per_session`` rows; it averages
    the time bins and puts each session's rows in table order. ``consume(part)`` (optional) returns
