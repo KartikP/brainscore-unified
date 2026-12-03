@@ -48,6 +48,12 @@ counts are on the score. ``per_vertex`` holds, for each participant, the r and t
 selected vertex with its hemisphere and its vertex number on the fsaverage surface (for a brain map), and for
 the test images the model's prediction and the measured response of each vertex
 (test images x vertices), so that a score of any set of vertices can be computed later with no model run.
+
+``Allen2022Cortex(..., all_vertices=True)`` is the same benchmark with a map of the whole surface: the fit, the
+penalty and the score are those of the reliable vertices (step 3), equal to the benchmark without the option;
+the other vertices are then predicted with the penalty chosen there, and ``per_vertex`` holds every vertex, with
+``selected`` true for the reliable ones. A vertex below the limit has a ceiling near 0: read its r, not a
+normalized value.
 """
 import warnings
 from functools import partial
@@ -107,22 +113,27 @@ STATED = {
 }
 
 
-def Allen2022Cortex(participants=PARTICIPANTS, *, identifier: str, root=None) -> VoxelBenchmark:
+def Allen2022Cortex(participants=PARTICIPANTS, *, identifier: str, root=None,
+                    all_vertices: bool = False) -> VoxelBenchmark:
     """Predict the responses of the reliable cortex vertices to natural scenes (module docstring).
 
     Args:
         participants: the participants scored.
         identifier: the registry key.
         root: the packaged folder (default: the place ``package_data`` writes).
+        all_vertices: also predict the vertices below the noise ceiling limit, for a map of the whole
+            surface. The score does not change (module docstring).
     """
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
-                          stimuli=partial(load_stimulus_set, DATA), data=partial(_data, root=root),
+                          stimuli=partial(load_stimulus_set, DATA),
+                          data=partial(_data, root=root, all_vertices=all_vertices),
                           features=_features, fit=_fit, value=_signed_r_squared_over_ceiling, stated=_stated)
 
 
-def _data(participant: str, stimuli, *, root) -> dict:
+def _data(participant: str, stimuli, *, root, all_vertices: bool = False) -> dict:
     """The target, the test rows and the ceilings of one participant (steps 1-3); rows in stimulus-set order."""
-    trials = load_dataset(DATA, participant, NC_THRESHOLD, root=root)
+    trials = load_dataset(DATA, participant, -1.0 if all_vertices else NC_THRESHOLD, root=root)
+    selected = trials['noise_ceiling'].values > NC_THRESHOLD        # the vertices of the fit's penalty and the score
     image = trials['stimulus_id'].values.astype(str)
     cube = np.stack([trials.values[trials['repetition'].values == repetition][
         _rows(image[trials['repetition'].values == repetition], stimuli['stimulus_id'], participant)]
@@ -142,8 +153,9 @@ def _data(participant: str, stimuli, *, root) -> dict:
     return {'stimulus_id': stimuli['stimulus_id'], 'target': target, 'test': test,
             'ceiling': _internal_consistency(cube[test]),          # per vertex
             'hemisphere': trials['hemisphere'].values, 'vertex_index': trials['vertex_index'].values,
-            'vertex': trials['vertex'].values,
-            'facts': {'n_vertices_selected': int(target.shape[1]), 'n_images_fitted': int((~test).sum()),
+            'vertex': trials['vertex'].values, 'selected': selected,
+            'facts': {'n_vertices_selected': int(selected.sum()), **(
+                          {'n_vertices_mapped': int(target.shape[1])} if all_vertices else {}), 'n_images_fitted': int((~test).sum()),
                       'n_images_scored': int(test.sum()),
                       'n_vertices_without_data_in_a_repetition': int(np.isnan(cube).any(axis=(0, 1)).sum())}}
 
@@ -160,8 +172,15 @@ def _fit(response, layers, part) -> tuple:
     fit = ridge(grid_search([(alpha,) for alpha in ALPHA_GRID], partial(group_kfold, n_splits=5, n_used=1)),
                 NormalEquations())
     held = np.full_like(part['target'], np.nan)
-    held[test], _ = fit([response[train]], part['target'][train], [response[test]],
-                        np.arange(len(train))[train])               # each image is its own group
+    selected, groups = part['selected'], np.arange(len(train))[train]      # each image is its own group
+    if selected.all():
+        held[test], _ = fit([response[train]], part['target'][train], [response[test]], groups)
+    else:       # a map of the whole surface: the other vertices take the penalty chosen on the selected ones
+        target = part['target'][train]          # a selection of columns is copied in row order, as the fit above reads it
+        held[np.ix_(test, selected)], chosen = fit(
+            [response[train]], np.ascontiguousarray(target[:, selected]), [response[test]], groups)
+        held[np.ix_(test, ~selected)], _ = ridge(float(chosen.shared[0]), NormalEquations())(
+            [response[train]], np.ascontiguousarray(target[:, ~selected]), [response[test]], groups)
     if not np.isfinite(held[test]).all():       # a prediction without a value is a fault of the run, not data
         raise ValueError('the fit gave a prediction that is not a number: the response of the subject or the fit '
                          'is not usable.')
@@ -172,7 +191,7 @@ def _fit(response, layers, part) -> tuple:
 def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
     """(median over the vertices of r) squared, with its sign, over the ceiling (steps 5 and 6). The two
     medians are over the same vertices: those with an r and an internal consistency."""
-    kept = np.isfinite(r) & np.isfinite(part['ceiling'])
+    kept = np.isfinite(r) & np.isfinite(part['ceiling']) & part['selected']
     if not kept.any():
         raise ValueError('no vertex has both an r and an internal consistency: nothing to score.')
     score = voxel_score(benchmark, np.where(kept, r, np.nan))           # the median r and the counts
@@ -186,7 +205,7 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
 def _stated(layers, fitted) -> dict:
     per_vertex = {participant: {'vertex': part['vertex'], 'hemisphere': part['hemisphere'],
                                 'vertex_index': part['vertex_index'],      # the vertex of its fsaverage hemisphere
-                                'r': r, 'ceiling': part['ceiling'],
+                                'r': r, 'ceiling': part['ceiling'], 'selected': part['selected'],
                                 'stimulus_id': np.asarray(part['stimulus_id']).astype(str)[part['test']],   # rows of the next two
                                 'prediction': part['prediction'],                  # test images x vertices
                                 'target': part['target'][part['test']].astype(np.float32)}
