@@ -394,7 +394,9 @@ def package_data(name: str, source: str | Path | None = None,
     a part folder that is not listed (a stopped move) is replaced.
 
     A build that takes parts continues where a stopped run of the same command ended: its files
-    are kept in the private folder beside the output until the build passes its check.
+    are kept in the private folder beside the output until the build passes its check. One run
+    builds into an output at a time, and one run that fetches its source at a time (the scripts
+    share download folders under ``$BRAINSCORE_DATA_HOME/sources``); a second run is refused.
 
     Returns the output folder, or ``None`` when there is nothing to package.
     Raises ``LocalDataMissing`` with what to get and where to put it when the source
@@ -423,11 +425,17 @@ def package_data(name: str, source: str | Path | None = None,
             raise LocalDataMissing(_missing(name, builder, native, lacks))
     read_place = _read_place(name, builder).absolute()
     destination = Path(output).expanduser().absolute() if output is not None else read_place
-    lock = _lock(destination) if '{part}' in builder.build else None
+    # One build into an output at a time; one build that fetches its source at a time (the scripts
+    # share download folders under the data home, such as sources/cneuromod).
+    locks = []
     try:
+        if '{part}' in builder.build:
+            locks.append(_lock(destination.with_name(f'.brainscore-build-{destination.name}.lock'), destination))
+        if builder.fetches:
+            locks.append(_lock(data_home() / 'sources' / '.brainscore-fetch.lock', data_home() / 'sources'))
         return _package(name, builder, native, destination, read_place, part)
     finally:
-        if lock is not None:
+        for lock in locks:
             lock.unlink(missing_ok=True)
 
 
@@ -505,7 +513,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
         if record is not None:
             for entry in [staging, *staging.rglob('*')]:    # private, as the whole output below
                 entry.chmod(0o700 if entry.is_dir() else 0o600)
-            _add_part(name, builder, staging, destination, part, files, record)
+            _add_part(name, builder, staging, destination, part, files, record, work)
         else:
             (staging / 'build.json').write_text(json.dumps(
                 {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files,
@@ -540,15 +548,13 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
     return destination
 
 
-def _lock(destination: Path) -> Path:
-    """The one lock of an output for a build in parts: a second run into the same output (any part)
-    is refused while one runs, so the record and the downloads of one output have one writer."""
-    lock = destination.with_name(f'.brainscore-build-{destination.name}.lock')
-    destination.parent.mkdir(parents=True, exist_ok=True)
+def _lock(lock: Path, place: Path) -> Path:
+    """Take the lock file ``lock`` of ``place``: a second run that needs it is refused while one runs."""
+    lock.parent.mkdir(parents=True, exist_ok=True)
     try:
         os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
     except FileExistsError:
-        raise FileExistsError(f'another run packages into {destination} now, or a run was killed: when no other '
+        raise FileExistsError(f'another run packages into {place} now, or a run was killed: when no other '
                               f'run is active, delete {lock} and run again') from None
     return lock
 
@@ -621,7 +627,7 @@ def _same_file(built: Path, existing: Path) -> bool:
 
 
 def _add_part(name: str, builder: DataBuilder, staging: Path, destination: Path, part: str,
-              files: dict, record: dict) -> None:
+              files: dict, record: dict, work: Path) -> None:
     """Move the built part into the existing output and list it in its ``build.json``.
 
     A file outside the part folder (shared by the parts, such as an atlas) must equal the one in the
@@ -645,13 +651,14 @@ def _add_part(name: str, builder: DataBuilder, staging: Path, destination: Path,
     merged = {relative: entry for relative, entry in record['files'].items() if not inside(relative)}
     merged.update({relative: entry for relative, entry in files.items() if inside(relative) or relative not in merged})
     parts = [done for done in record['parts'] if not done.startswith(part + '/')] + [part]
-    written = staging / '.build.json.part'
+    written = work / 'build.json'
     written.write_text(json.dumps({**record, 'source': builder.source, 'files': merged, 'parts': parts},
                                   indent=2, allow_nan=False) + '\n')
     written.chmod(0o600)
     # An existing part folder (not listed, or a parent's finished child parts) is moved aside into the
-    # staging folder, not deleted, until the record names the new part: a stop before that restores it.
-    aside = staging / '.replaced'
+    # work folder (deleted after the call), not deleted, until the record names the new part: a stop
+    # before that restores it, and the kept staging folder holds only the built files.
+    aside = work / 'replaced'
     if (destination / part).exists():
         os.rename(destination / part, aside)
     try:
@@ -659,7 +666,9 @@ def _add_part(name: str, builder: DataBuilder, staging: Path, destination: Path,
         os.rename(staging / part, destination / part)
         os.replace(written, destination / 'build.json')
     except BaseException:
-        if aside.exists() and not (destination / part).exists():
+        if aside.exists():
+            if (destination / part).exists():       # the new part moved in: back to the kept build
+                os.rename(destination / part, staging / part)
             os.rename(aside, destination / part)
         raise
     shutil.rmtree(staging)

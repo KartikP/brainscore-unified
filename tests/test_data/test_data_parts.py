@@ -215,3 +215,37 @@ def test_a_damaged_record_and_parts_that_differ_by_a_slash(source, tmp_path):
     with pytest.raises(FileExistsError, match='build.json'):
         package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
     assert _staging(tmp_path / 'out', 'a/b') != _staging(tmp_path / 'out', 'a-b')
+
+
+def test_a_stop_at_the_record_of_a_parent_part_leaves_a_folder_the_next_run_completes(source, tmp_path, monkeypatch):
+    out = tmp_path / 'out'
+    package_data('made-up-parts', source=source, output=out, part='a/x')
+    replace = os.replace
+
+    def stop(src, dst):
+        if str(dst) == str(out / 'build.json'):
+            raise OSError('stopped at the record')
+        return replace(src, dst)
+    monkeypatch.setattr(os, 'replace', stop)
+    with pytest.raises(OSError, match='stopped at the record'):
+        package_data('made-up-parts', source=source, output=out, part='a')
+    monkeypatch.setattr(os, 'replace', replace)
+    assert (out / 'a' / 'x' / 'values.csv').is_file()                     # the child is back
+    package_data('made-up-parts', source=source, output=out, part='a')    # the kept build completes
+    assert json.loads((out / 'build.json').read_text())['parts'] == ['a']
+    assert not [p for p in out.rglob('*') if p.name.startswith(('.replaced', '.build.json'))]
+
+
+def test_two_builds_that_fetch_their_source_take_turns(source, tmp_path, monkeypatch):
+    import dataclasses
+    builder = data_builder_registry['made-up-parts']()
+    monkeypatch.delitem(data_builder_registry, 'made-up-parts')
+    monkeypatch.setitem(data_builder_registry, 'made-up-parts', lambda: dataclasses.replace(builder, fetches=True))
+    lock = tmp_path / 'home' / 'sources' / '.brainscore-fetch.lock'
+    lock.parent.mkdir(parents=True)
+    lock.write_text('')
+    with pytest.raises(FileExistsError, match='another run'):
+        package_data('made-up-parts', source=source, output=tmp_path / 'one', part='a')
+    lock.unlink()
+    package_data('made-up-parts', source=source, output=tmp_path / 'one', part='a')
+    assert not lock.exists()
