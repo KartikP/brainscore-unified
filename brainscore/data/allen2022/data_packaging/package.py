@@ -26,6 +26,8 @@ Output, per participant ``subjAA/``:
 And ``vertices.npz``: hemisphere, vertex index, the atlas labels and a mask for each of V1, V2, V4, IT.
 """
 import argparse
+import functools
+import hashlib
 import shutil
 import json
 import urllib.request
@@ -37,6 +39,7 @@ STORE = 'https://natural-scenes-dataset.s3.amazonaws.com/'
 SESSIONS = {1: 40, 2: 40, 3: 32, 4: 30, 5: 40, 6: 32, 7: 40, 8: 30}     # the sessions of the NSD store
 BETAS = 'nsddata_betas/ppdata/subj{subject:02d}/fsaverage/betas_fithrf_GLMdenoise_RR/'
 DESIGN = 'nsddata/experiments/nsd/nsd_expdesign.mat'
+RECORD = Path(__file__).parents[1] / 'nsd_source_sha1.csv'      # the sha1 of each file this script reads
 LABELS = 'nsddata/freesurfer/fsaverage/label/'
 ATLASES = ('Kastner2015', 'streams', 'nsdgeneral', 'HCP_MMP1', 'corticalsulc')
 
@@ -54,8 +57,28 @@ def fetch(root: Path, key: str) -> Path:
     with urllib.request.urlopen(request) as response, open(part, 'ab' if response.status == 206 else 'wb') as file:
         while block := response.read(1 << 22):
             file.write(block)
+    recorded = _recorded().get(key)
+    if recorded is not None and _sha1(part) != recorded:
+        part.unlink()
+        raise OSError(f'{STORE + key}: the downloaded file does not have the sha1 recorded in {RECORD.name} '
+                      f'({recorded}). The download is removed; run the command again. If it fails again, the file '
+                      f'of the NSD store changed.')
     part.rename(path)
     return path
+
+
+def _sha1(path: Path) -> str:
+    digest = hashlib.sha1()
+    with open(path, 'rb') as file:
+        while block := file.read(1 << 22):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+@functools.cache
+def _recorded() -> dict:
+    """``{file of the NSD store: sha1}``, as downloaded on 2026-12-02 (``nsd_source_sha1.csv``)."""
+    return {line.split(',')[0]: line.split(',')[1] for line in RECORD.read_text().splitlines()[1:]}
 
 
 def zscored(path: Path) -> np.ndarray:
