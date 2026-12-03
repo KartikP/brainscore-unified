@@ -24,7 +24,7 @@ REGION_LAYER_MAP = {
 def get_model(identifier: str) -> BrainScoreModel:
     assert identifier == 'qwen2.5-vl-wav2vec2'
     from brainscore.models._shared import build_audio_wrapper
-    from brainscore.models.qwen25_vl_3b.model import load_qwen, picture_extractor
+    from brainscore.models.qwen25_vl_3b.model import CORTEX, load_qwen, picture_extractor
 
     # The picture extractor of qwen2.5-vl-3b: the same load and the same wrapper.
     qwen_model, qwen_processor, _ = load_qwen(identifier, 'qwen2.5-vl-3b')
@@ -34,7 +34,8 @@ def get_model(identifier: str) -> BrainScoreModel:
     return BrainScoreModel(
         identifier=identifier,
         model=qwen_model,
-        region_layer_map=REGION_LAYER_MAP,
+        # cortex: the vision blocks of ``qwen2.5-vl-3b``, no audio layer (the same layers, the same values).
+        region_layer_map={**REGION_LAYER_MAP, 'cortex': CORTEX},
         extractor={
             'vision': vision_wrapper,
             'audio': audio_wrapper,
