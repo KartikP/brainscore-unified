@@ -158,3 +158,42 @@ def test_reading_the_local_assets_imports_every_data_folder(monkeypatch):
     monkeypatch.undo()
     assert 'things-images' in local.REGISTRY      # declared by brainscore/data/cneuromod/__init__.py
 
+
+class _Stated(brainscore.Subject):
+    identifier = 'stated-model'
+    in_channels = {'text'}
+    out_channels = set()
+
+    def participate(self, session):
+        pass
+
+
+class _Benchmark:
+    identifier = 'stated-benchmark'
+    required_input_channels = {'text'}
+    requested_output_channels = set()
+
+    def __call__(self, subject):
+        return type('Result', (), {'attrs': {}})()
+
+
+def test_a_score_states_the_plain_identifier_and_the_registry_however_the_model_is_given(monkeypatch):
+    import brainscore_language
+    import brainscore_vision
+    from brainscore_core.plugin_management.import_plugin import PluginNotFoundError
+
+    def unknown(identifier):
+        raise PluginNotFoundError(identifier)
+    monkeypatch.setattr(brainscore_vision, 'load_model', unknown)
+    monkeypatch.setattr(brainscore_language, 'load_model', lambda identifier: _Stated())
+    monkeypatch.setitem(brainscore.model_registry, 'stated-model', _Stated)
+    monkeypatch.setattr(brainscore, 'load_benchmark', lambda identifier: _Benchmark())
+    stated = {}
+    for given in ('stated-model', 'unified/stated-model', 'legacy/stated-model'):
+        for model in (given, brainscore.load_model(given)):
+            result = brainscore.score(model, 'stated-benchmark', check_mem=False)
+            stated.setdefault(given, set()).add((result.attrs['model_identifier'], result.attrs['model_source']))
+    assert stated == {'stated-model': {('stated-model', 'unified')},
+                      'unified/stated-model': {('stated-model', 'unified')},
+                      'legacy/stated-model': {('stated-model', 'language')}}
+    assert brainscore.score(_Stated(), 'stated-benchmark', check_mem=False).attrs['model_source'] is None

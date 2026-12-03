@@ -11,7 +11,7 @@ registry lookup.
 import logging
 from pathlib import Path
 from brainscore_core.plugin_management.import_plugin import PluginNotFoundError
-from typing import Dict, Any, Callable
+from typing import Dict, Any, Callable, Optional
 
 from .brainscore_model import BrainScoreModel
 from .selection import (
@@ -350,18 +350,19 @@ def load_model(identifier: str) -> Subject:
     if registry == 'unified':
         if name not in model_registry:
             raise _not_found('Model', name, 'the unified', 'models', 'brainscore.list_models()')
-        return model_registry[name]()
+        return _loaded_from(model_registry[name](), 'unified')
     if registry == 'legacy':
         identifier = name
     else:
         if identifier in model_registry:
-            return model_registry[identifier]()
+            return _loaded_from(model_registry[identifier](), 'unified')
     for domain in ('vision', 'language'):
         try:
             with _explained(identifier, domain, 'weights'):
-                return __import__(f'brainscore_{domain}', fromlist=['load_model']).load_model(identifier)
+                subject = __import__(f'brainscore_{domain}', fromlist=['load_model']).load_model(identifier)
         except PluginNotFoundError:
             continue
+        return _loaded_from(subject, domain)
     raise _not_found('Model', identifier, 'unified, vision, or language', 'models',
                      'brainscore.list_models()')
 
@@ -457,6 +458,26 @@ def load_stimulus_set(identifier: str, *args, **kwargs):
     raise _not_found('StimulusSet', identifier, 'unified or vision', 'data')
 
 
+# The registry ``load_model`` took each subject from ('unified', 'vision' or 'language', the
+# sources of ``list_models()``), so that a score states it also when it is given the object.
+_MODEL_SOURCES = __import__('weakref').WeakKeyDictionary()
+
+
+def _loaded_from(subject: Subject, source: str) -> Subject:
+    try:
+        _MODEL_SOURCES[subject] = source
+    except TypeError:
+        pass        # a subject that takes no weak reference states no source on its score
+    return subject
+
+
+def _model_source(subject) -> Optional[str]:
+    try:
+        return _MODEL_SOURCES.get(subject)
+    except TypeError:
+        return None
+
+
 def _resolve_identifier(obj, default: str) -> str:
     """Best-effort identifier for a model/benchmark object (property or method)."""
     ident = getattr(obj, 'identifier', None)
@@ -481,6 +502,12 @@ def score(model_identifier, benchmark_identifier,
         score(subject, 'MajajHong2015public.IT-pls')
 
     then runs the benchmark on the subject.
+
+    The score states the plain identifier of the model (``model_identifier``: ``alexnet`` for
+    ``'alexnet'``, ``'unified/alexnet'``, ``'legacy/alexnet'`` and the object of each) and the
+    registry ``load_model`` took it from (``model_source``: ``'unified'``, ``'vision'`` or
+    ``'language'``, as ``list_models()`` names them; ``None`` for a subject no ``load_model``
+    made).
 
     An incompatible pair, known from the declarations, returns the N/A result
     before any compute (``brainscore_core.score_status.na_score``: NaN,
@@ -519,8 +546,12 @@ def score(model_identifier, benchmark_identifier,
                  if isinstance(benchmark_identifier, str) else benchmark_identifier)
     subject = (load_model(model_identifier)
                if isinstance(model_identifier, str) else model_identifier)
-    model_id = (model_identifier if isinstance(model_identifier, str)
-                else _resolve_identifier(subject, 'custom-model'))
+    # The plain identifier, however the model was given: `legacy/alexnet`, `alexnet` and the
+    # object of either state `alexnet`; `model_source` states the registry it came from.
+    model_id = (model_identifier.split('/', 1)[1] if isinstance(model_identifier, str)
+                and model_identifier.startswith(('unified/', 'legacy/')) else model_identifier
+                if isinstance(model_identifier, str) else _resolve_identifier(subject, 'custom-model'))
+    model_source = _model_source(subject)
     benchmark_id = (benchmark_identifier if isinstance(benchmark_identifier, str)
                     else _resolve_identifier(benchmark, 'custom-benchmark'))
     requested_channels = requested_output_channels_for_score(benchmark)
@@ -537,7 +568,8 @@ def score(model_identifier, benchmark_identifier,
             # (the text of the session refusal; read from the wiring, nothing runs).
             from ._model.owners import statement_hint
             result.attrs['reason'] += statement_hint(subject, result.attrs['missing_channels'])
-        result.attrs.update(model_identifier=model_id, benchmark_identifier=benchmark_id)
+        result.attrs.update(model_identifier=model_id, model_source=model_source,
+                            benchmark_identifier=benchmark_id)
         return result
     memory_check = 'not run: check_mem=False'     # recorded on the score: no silent fallback
     if check_mem:
@@ -562,13 +594,14 @@ def score(model_identifier, benchmark_identifier,
         # An old benchmark's task or recording that the subject refused before any input
         # of the benchmark reached it (the legacy facade): N/A, as at the declaration check.
         result = na_score(error)
-        result.attrs.update(model_identifier=model_id, benchmark_identifier=benchmark_id)
+        result.attrs.update(model_identifier=model_id, model_source=model_source,
+                            benchmark_identifier=benchmark_id)
         return result
     # The run must leave the subject as it found it: every intervention a session
     # of the benchmark applied is undone. Interventions the caller applied stay.
     measures.check_released(benchmark_id, model_id)
     result.attrs['runtime_sec'] = round(_time.time() - _t0, 2)
-    result.attrs['model_identifier'] = model_id
+    result.attrs.update(model_identifier=model_id, model_source=model_source)
     # A benchmark can supply a qualified identity for settings or data subsets.
     stamp_score_metadata(
         result,
