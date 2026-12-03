@@ -19,7 +19,8 @@ def test_says_a_plugin_folder_registers_by_its_presence(load, folder):
         load('no-such-plugin-x7')
     message = str(raised.value)
     assert "'no-such-plugin-x7' not found" in message
-    assert f'a folder brainscore/{folder}/<name>/ with an __init__.py is imported with brainscore' in message
+    assert (f'a folder brainscore/{folder}/<name>/ is imported when an identifier on a registry line '
+            'of its __init__.py is asked for') in message
     assert 'a plugin in another package registers when you import that package' in message
 
 

@@ -1,12 +1,11 @@
-"""A plugin folder registers by its presence: the kind folders import every plugin sub-package.
+"""A plugin folder registers on request: the folder whose ``__init__.py`` has the registry line of
+an identifier is imported when that identifier is asked for, and no other.
 
-A synthetic kind folder in a temporary directory holds a good plugin, a broken one, a
-folder whose name starts with ``_`` and a plain helper module. Only the good plugin and
-the broken one are imported; the broken one is named with its cause and hides nothing.
+A synthetic package in a temporary directory holds a kind folder ``models`` with a good plugin, a
+broken one, a folder whose name starts with ``_`` and a plain helper module. The model registry
+reads that package for the time of a test.
 """
-import logging
 import sys
-import types
 
 import pytest
 
@@ -14,83 +13,95 @@ import brainscore
 
 pytestmark = pytest.mark.unit
 
-KIND = 'plugindiscoveryfake'
+PACKAGE = 'pluginrequestfake'
 
 
 @pytest.fixture
-def kind_folder(tmp_path, monkeypatch):
-    def package(name, body):
-        folder = tmp_path / name
-        folder.mkdir()
+def fake_package(tmp_path, monkeypatch):
+    def plugin(name, body):
+        folder = tmp_path / PACKAGE / 'models' / name
+        folder.mkdir(parents=True)
         (folder / '__init__.py').write_text(body)
-    package('good', 'import brainscore\nbrainscore._fake_registered = True\n')
-    package('broken', "import brainscore\n"
-                      "def build():\n    return 'partial'\n"
-                      "brainscore.model_registry['discovery-partial'] = build\n"
-                      "brainscore.model_registry['discovery-partial-lambda'] = lambda: 'partial'\n"
-                      "import a_module_that_does_not_exist_here\n")
-    package('_private', 'raise RuntimeError("a folder starting with _ is not a plugin")\n')
-    (tmp_path / 'helper.py').write_text('raise RuntimeError("a module is not a plugin")\n')
-    name = f'brainscore.{KIND}'
-    module = types.ModuleType(name)
-    module.__path__ = [str(tmp_path)]
-    monkeypatch.setitem(sys.modules, name, module)
-    monkeypatch.setattr(brainscore, '_plugin_import_failures', {})
-    monkeypatch.setattr(brainscore, '_plugin_failed_files', {})
-    yield name
-    _forget(name)
-    if hasattr(brainscore, '_fake_registered'):
-        del brainscore._fake_registered
+    (tmp_path / PACKAGE).mkdir()
+    (tmp_path / PACKAGE / '__init__.py').write_text('')
+    plugin('good', "from brainscore import model_registry\n"
+                   "model_registry['discovery-good'] = lambda: 'good'\n")
+    plugin('broken', "from brainscore import model_registry\n"
+                     "def build():\n    return 'partial'\n"
+                     "model_registry['discovery-partial'] = build\n"
+                     "model_registry['discovery-partial-lambda'] = lambda: 'partial'\n"
+                     "import a_module_that_does_not_exist_here\n")
+    plugin('_private', 'raise RuntimeError("a folder starting with _ is not a plugin")\n')
+    (tmp_path / PACKAGE / 'models' / '__init__.py').write_text('')
+    (tmp_path / PACKAGE / 'models' / 'helper.py').write_text('raise RuntimeError("a module is not a plugin")\n')
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(brainscore.model_registry, '_package', PACKAGE)
+    monkeypatch.setattr(brainscore.model_registry, '_complete', False)
+    yield tmp_path / PACKAGE / 'models'
+    for name in [name for name in sys.modules if name.startswith(PACKAGE)]:
+        del sys.modules[name]
+    for key in ('discovery-good', 'discovery-twice'):
+        if dict.__contains__(brainscore.model_registry, key):
+            del brainscore.model_registry[key]
 
 
-def _forget(kind):
-    """Remove the synthetic plugins from ``sys.modules``. A test calls this before it
-    ends: the installed-package check accepts, under ``brainscore``, only modules of the
-    installed package, and it looks after each test."""
-    for plugin in ('good', 'broken'):
-        sys.modules.pop(f'{kind}.{plugin}', None)
+def _imported():
+    return sorted(name for name in sys.modules if name.startswith(f'{PACKAGE}.models.'))
 
 
-def test_every_plugin_folder_is_imported_and_a_broken_one_is_named(kind_folder, caplog):
-    with caplog.at_level(logging.WARNING, logger='brainscore'):
-        brainscore._import_plugins(kind_folder)
-    assert brainscore._fake_registered is True                    # the good plugin registered
-    assert f'{kind_folder}.good' in sys.modules
-    assert f'{kind_folder}._private' not in sys.modules
-    assert f'{kind_folder}.helper' not in sys.modules
-    failures = brainscore._plugin_import_failures
-    assert list(failures) == [f'{kind_folder}.broken']
-    assert 'a_module_that_does_not_exist_here' in failures[f'{kind_folder}.broken']
-    assert f'plugin {kind_folder}.broken failed to import' in caplog.text
-    message = str(brainscore._not_found('Thing', 'x', 'unified', KIND))
-    assert f'{kind_folder}.broken (ModuleNotFoundError' in message
-    assert 'failed to import' in message
-    _forget(kind_folder)
+def test_asking_for_an_identifier_imports_only_its_folder(fake_package):
+    assert _imported() == []
+    assert 'discovery-good' in brainscore.model_registry
+    assert brainscore.model_registry['discovery-good']() == 'good'
+    assert _imported() == [f'{PACKAGE}.models.good']
+    assert 'discovery-absent' not in brainscore.model_registry      # on no line: nothing imported
+    assert _imported() == [f'{PACKAGE}.models.good']
+
+
+def test_a_broken_folder_raises_with_its_cause_when_asked_and_leaves_no_entry(fake_package):
+    with pytest.raises(brainscore.LoadError, match=rf'{PACKAGE}\.models\.broken.*a_module_that_does_not_exist_here'):
+        brainscore.model_registry['discovery-partial']
+    assert not dict.__contains__(brainscore.model_registry, 'discovery-partial')          # a factory of the folder
+    assert not dict.__contains__(brainscore.model_registry, 'discovery-partial-lambda')   # a statement in it
+    assert 'discovery-good' in brainscore.model_registry                                 # other plugins still load
+
+
+def test_a_listing_shows_the_identifiers_of_a_broken_folder(fake_package):
+    listed = set(brainscore._listing(brainscore.model_registry).identifier)
+    assert {'discovery-good', 'discovery-partial', 'discovery-partial-lambda'} <= listed
+    assert _imported() == []                                         # a listing imports nothing
+
+
+def test_importing_every_plugin_skips_private_folders_and_modules_and_names_a_broken_one(fake_package):
+    with pytest.raises(brainscore.LoadError, match=rf'{PACKAGE}\.models\.broken'):
+        brainscore._import_plugins('models', package=PACKAGE)
+    assert f'{PACKAGE}.models.good' in sys.modules
+    assert f'{PACKAGE}.models._private' not in sys.modules
+    assert f'{PACKAGE}.models.helper' not in sys.modules
+
+
+def test_an_identifier_on_lines_of_two_folders_is_refused(fake_package):
+    for name in ('one', 'two'):
+        (fake_package / name).mkdir()
+        (fake_package / name / '__init__.py').write_text(
+            "from brainscore import model_registry\nmodel_registry['discovery-twice'] = lambda: 1\n")
+    with pytest.raises(brainscore.LoadError, match='more than one plugin folder.*one, two'):
+        brainscore.model_registry['discovery-twice']
+
+
+def test_a_line_that_its_import_does_not_register_is_refused(fake_package):
+    (fake_package / 'hidden').mkdir()
+    (fake_package / 'hidden' / '__init__.py').write_text(
+        "from brainscore import model_registry\nif False:\n    model_registry['discovery-hidden'] = 1\n")
+    with pytest.raises(brainscore.LoadError, match='registered no'):
+        brainscore.model_registry['discovery-hidden']
 
 
 def test_the_not_found_message_needs_no_parent_edit():
     message = str(brainscore._not_found('Model', 'x', 'unified', 'models'))
-    assert 'with an __init__.py is imported with brainscore' in message
+    assert 'is imported when an identifier on a registry line of its __init__.py is asked for' in message
     assert 'add' not in message.split('registries.')[1].split('A plugin')[0]
     assert "from . import" not in message
-
-
-def test_a_failed_plugin_leaves_no_entry_it_registered_before_its_error(kind_folder):
-    brainscore._import_plugins(kind_folder)
-    assert 'discovery-partial' not in brainscore.model_registry          # a factory of the package
-    assert 'discovery-partial-lambda' not in brainscore.model_registry   # a statement in its folder
-    assert 'chance-baseline' in brainscore.model_registry                # other plugins stay
-    _forget(kind_folder)
-
-
-def test_a_failed_plugin_that_names_the_identifier_refuses_its_load(kind_folder):
-    brainscore._import_plugins(kind_folder)
-    with pytest.raises(brainscore.LoadError) as refused:
-        brainscore._refuse_failed_owner('Model', 'discovery-partial', KIND)
-    message = str(refused.value)
-    assert f'{kind_folder}.broken' in message and 'a_module_that_does_not_exist_here' in message
-    brainscore._refuse_failed_owner('Model', 'another-identifier', KIND)   # not named: no refusal
-    _forget(kind_folder)
 
 
 @pytest.fixture
@@ -106,21 +117,12 @@ def old_registries(monkeypatch):
     monkeypatch.setattr(brainscore_language, 'load_model', lambda identifier: f'old {identifier}')
 
 
-def test_load_model_does_not_fall_back_past_a_failed_unified_owner(tmp_path, monkeypatch, old_registries):
-    init = tmp_path / '__init__.py'
-    init.write_text("model_registry['overlap-id'] = build\n")
-    monkeypatch.setattr(brainscore, '_plugin_import_failures',
-                        {'brainscore.models.standin': 'ImportError: no module named x'})
-    monkeypatch.setattr(brainscore, '_plugin_failed_files', {'brainscore.models.standin': init})
-    with pytest.raises(brainscore.LoadError, match=r'brainscore\.models\.standin.*no module named x'):
-        brainscore.load_model('overlap-id')
-    assert brainscore.load_model('other-id') == 'old other-id'          # not named: the fallback
-
-
-def test_with_no_failed_plugin_the_fallback_is_unchanged(monkeypatch, old_registries):
-    monkeypatch.setattr(brainscore, '_plugin_import_failures', {})
-    monkeypatch.setattr(brainscore, '_plugin_failed_files', {})
-    assert brainscore.load_model('overlap-id') == 'old overlap-id'
+def test_load_model_does_not_fall_back_past_a_broken_unified_folder(fake_package, old_registries):
+    for identifier in ('discovery-partial', 'unified/discovery-partial'):
+        with pytest.raises(brainscore.LoadError, match='a_module_that_does_not_exist_here'):
+            brainscore.load_model(identifier)
+    assert brainscore.load_model('legacy/discovery-partial') == 'old discovery-partial'
+    assert brainscore.load_model('other-id') == 'old other-id'          # on no unified line: the fallback
 
 
 def test_a_name_in_both_registries_loads_unified_unless_legacy_is_asked(monkeypatch, old_registries):
@@ -130,3 +132,9 @@ def test_a_name_in_both_registries_loads_unified_unless_legacy_is_asked(monkeypa
     assert brainscore.load_model('legacy/overlap-id') == 'old overlap-id'
     with pytest.raises(KeyError, match="'other-id' not found in the unified"):
         brainscore.load_model('unified/other-id')          # no fallback to an old registry
+
+
+def test_a_registration_from_another_package_loads(monkeypatch):
+    monkeypatch.setitem(brainscore.model_registry, 'from-another-package', lambda: 'theirs')
+    assert brainscore.load_model('from-another-package') == 'theirs'
+    assert 'from-another-package' in set(brainscore.list_models().identifier)

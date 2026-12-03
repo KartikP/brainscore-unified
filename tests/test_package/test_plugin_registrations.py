@@ -2,8 +2,9 @@
 a new plugin is checked when its folder exists.
 
 - Each registered identifier is on a literal line. Every identifier that this package
-  registers (the model and benchmark registries of a fresh process that imports only
-  ``brainscore``, so a registration that a test or another package adds is not judged) is
+  registers (the whole model and benchmark registries of a fresh process that imports only
+  ``brainscore``; reading a whole registry imports every plugin folder of its kind, and a
+  registration that a test or another package adds is not judged) is
   found by core's static reader (``get_plugin_ids``, the reader of the plugin runner) in the
   ``__init__.py`` of some plugin folder of the same kind, and every identifier that the reader
   finds in a folder that imported is registered. A key made in a loop or a function is not
