@@ -135,7 +135,7 @@ class PytorchWrapper:
                     new_weights = new_weights.reshape(new_weights.shape[0],1,1,new_weights.shape[1])
                 else:
                     raise ValueError(f"Unexpected shape {new_weights.shape}")
-                return new_weights
+                return new_weights.cpu().data.numpy()
             else:
                 length = len(zero.shape)
                 shape = np.full(length, 10000)
@@ -151,7 +151,7 @@ class PytorchWrapper:
                     new_weights = new_weights.reshape(new_weights.shape[0],1,new_weights.shape[1],new_weights.shape[2])
                 if len(new_weights.shape) == 2:
                     new_weights = new_weights.reshape(new_weights.shape[0],1,1,new_weights.shape[1])
-            return new_weights
+            return new_weights.cpu().data.numpy()  # a list output (an S2 unit) goes to the CPU like a single one
         return output.cpu().data.numpy()
 
     def register_hook(self, layer, layer_name, target_dict):
