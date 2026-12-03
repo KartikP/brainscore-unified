@@ -2,9 +2,11 @@
 
 The network's output (the ``logits`` layer of its picture extractor, 1000 ImageNet classes)
 answers a choice among labels, as brainscore_vision's ``LabelBehavior`` does for a Brain-Score 2.0
-model: for the 1000 ImageNet synsets, the synset of the largest logit; for other labels, the mean
-softmax probability of the ImageNet classes of each label (``LabelToImagenetIndices``, from
-Geirhos et al. 2021), then the label of the largest mean.
+model: for ImageNet synsets (all 1000 or some, in any order), the synset of the largest logit among
+them; for other labels, the mean softmax probability of the ImageNet classes of each label
+(``LabelToImagenetIndices``, from Geirhos et al. 2021), then the label of the largest mean. The
+softmax is shifted by the largest logit (``LabelBehavior`` is not: a logit above 88 in float32, or
+above 11 in float16, gives it NaN and the first label); a logit that is not a number is refused.
 """
 from pathlib import Path
 from typing import Callable, List
@@ -30,23 +32,26 @@ def imagenet_answer(extractor) -> Callable:
     from brainscore_vision.model_helpers.brain_transformation.behavior import LabelToImagenetIndices
     from brainscore.model_helpers.api_behavioral import row_parts
 
-    synsets = _synsets()
+    from brainscore_core.compatibility import ExecutionNotFeasibleError
+
+    synset_index = {synset: index for index, synset in enumerate(_synsets())}
 
     def classes_of(label_set: List[str]):
-        """The ImageNet classes of each label; ``None`` for the 1000 synsets themselves."""
-        if list(label_set) == synsets:
-            return None
+        """``(synset logits, None)`` for labels that are all synsets, else ``(None, classes of each label)``."""
+        if all(str(label) in synset_index for label in label_set):
+            return [synset_index[str(label)] for label in label_set], None
         classes = []
         for label in label_set:
             try:
                 classes.append(LabelToImagenetIndices.label_to_indices(str(label)))
             except AttributeError:
-                raise ValueError(f'imagenet_answer: the label {label!r} has no ImageNet classes; the classifier '
-                                 f'answers the 1000 ImageNet synsets or the labels of LabelToImagenetIndices.') from None
-        return classes
+                raise ExecutionNotFeasibleError(
+                    f'imagenet_answer: the label {label!r} has no ImageNet classes; the classifier answers '
+                    f'ImageNet synsets or the labels of LabelToImagenetIndices.', channels={'behavior:choice'}) from None
+        return None, classes
 
     def answer(stimulus_row, instruction, label_set: List[str]) -> str:
-        classes = classes_of(label_set)
+        synsets, classes = classes_of(label_set)
         image_column, _ = row_parts(stimulus_row, 'imagenet_answer')
         if image_column is None:
             raise ValueError('imagenet_answer: the stimulus row has no image.')
@@ -55,9 +60,13 @@ def imagenet_answer(extractor) -> Callable:
         if logits.shape[1] != _CLASSES:
             raise ValueError(f'imagenet_answer: the output of {extractor.identifier} has {logits.shape[1]} values, '
                              f'not the {_CLASSES} ImageNet classes; this network has no ImageNet classifier.')
-        if classes is None:
-            return label_set[int(logits[0].argmax())]
-        probabilities = np.exp(logits) / np.exp(logits).sum(axis=1, keepdims=True)    # as LabelBehavior
+        if not np.isfinite(logits).all():
+            raise ValueError(f'imagenet_answer: the output of {extractor.identifier} has a value that is not a '
+                             'number; no label can be read from it.')
+        if synsets is not None:
+            return label_set[int(np.argmax(logits[0, synsets]))]
+        shifted = np.exp(logits - logits.max(axis=1, keepdims=True))
+        probabilities = shifted / shifted.sum(axis=1, keepdims=True)
         means = [np.mean(np.take(probabilities[0], indices)) for indices in classes]
         return label_set[int(np.argmax(means))]
 

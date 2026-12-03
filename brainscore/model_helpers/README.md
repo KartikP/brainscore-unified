@@ -15,6 +15,7 @@ The reader is a person who registers a model.
 | Record with a plain PyTorch vision module | `PytorchWrapper`, in `brainscore_vision.model_helpers.activations.pytorch` | An extractor for still images; it lives in the vision package, not here. |
 | Let a chat model write an answer and give likelihoods | `replies.py`: `chat_parts` | A `reply` part and a `likelihood` part for a Hugging Face chat model. |
 | Build a text-only causal language model in one call | `causal_lm.py`: `build_causal_lm_subject` | A `BrainScoreModel` that records, takes interventions, replies and scores options. |
+| Answer a choice with the network's own ImageNet classifier | `classifier.py`: `imagenet_answer` | An `answer` part: the largest logit among ImageNet synsets, or the label of the largest mean class probability (as `LabelBehavior` of brainscore_vision). |
 | Use a model behind a web service | `api_behavioral.py`: `api_answer`, `build_api_reply`, `api_policy` | An `answer` part, a `reply` part or a `policy` that calls a provider API, with a response cache. |
 | Lesion or stimulate units | `intervention.py`: `pytorch_intervention` | An `intervention` part that installs and removes forward hooks on a torch model. |
 | Choose units or a layer for a region | `brainscore/selection.py` (outside this folder): `UnitSelector`, `LayerSelector`, `CompositeSelector` | Unit selection for a region; the `region_layer_map` of the model names the layers. |
@@ -34,6 +35,7 @@ The reader is a person who registers a model.
 - `replies.py`: the reply and likelihood parts of a chat model, and the prompt-to-input step they use.
 - `causal_lm.py`: the one-call registration of a causal language model.
 - `api_behavioral.py`: the parts that use a closed-weight model behind a web service.
+- `classifier.py`: the answer part of a picture network with an ImageNet classifier.
 - `intervention.py`: the intervention part for a PyTorch model.
 - `selection.py`: the tensor coordinates and layer-site names that recording and intervention share.
 - `provenance.py`: the response wrapper for provenance and the per-session note of the parts used.
