@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
         package_data(args.name, source=args.source, output=args.output, part=args.part)
     except (ValueError, FileNotFoundError, FileExistsError, PermissionError, ImportError,
             NotImplementedError, RuntimeError) as error:
-        parser.exit(2, f'{error}\n')
+        parser.exit(2, '\n'.join([str(error), *getattr(error, '__notes__', ())]) + '\n')
     return 0
 
 
