@@ -528,3 +528,14 @@ def test_the_plan_states_the_data_of_the_participants(packaged):
 def test_the_own_images_plan_states_one_participant_and_the_work_block(packaged_own):
     own = _own(packaged_own).execution_plan                  # one participant at a time, 10,000 images
     assert own.data_bytes == 10_000 * (60 * 4 + nsd_benchmark.COLUMN_BLOCK * 8) and own.part_copy_bytes is None
+
+
+def test_the_plan_reads_the_noise_ceiling_files_once(packaged, monkeypatch):
+    reads = []
+    original = nsd_benchmark.load_dataset
+    monkeypatch.setattr(nsd_benchmark, 'load_dataset', lambda name, *args, **kwargs: (
+        reads.append(name), original(name, *args, **kwargs))[1])
+    benchmark = _benchmark(packaged)
+    benchmark.execution_plan
+    benchmark.execution_plan
+    assert reads.count('allen2022-nsd-noise-ceiling') == 2           # one per participant, for both plan reads

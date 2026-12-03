@@ -75,6 +75,7 @@ memory holds) and multiplies each layer in blocks of ``COLUMN_BLOCK`` units; the
 another order than in the other forms, which agree with it to rounding. The score states what differs
 (``differs_from_the_shared_forms``) and holds the per-vertex values in ``per_participant``.
 """
+import functools
 import warnings
 from typing import Optional
 from functools import partial
@@ -166,8 +167,8 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
                           stimuli=partial(load_stimulus_set, DATA, n_images),
                           data=partial(_data, root=root, all_vertices=all_vertices),
                           consume=_one_band, layers_per_pass=layers_per_pass,
-                          # The fit sees at most one column per image; with parts the run holds one part in
-                          # float32 and its float64 copy (_one_band), 12 bytes per value.
+                          # The fit sees at most one column per image; the band makes a float64 copy of one layer
+                          # (or one part) at a time (part_copy_bytes); the plan states the participants' data.
                           execution_plan={'metric_feature_width': n_images, 'part_copy_bytes': 8,
                                           **_data_plan(participants, root, all_vertices, n_images)},
                           n_targets=partial(_n_targets, participants, root, all_vertices),
@@ -258,7 +259,7 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
     participant at a time: its target (images x T) and the float64 block of the band (images x COLUMN_BLOCK);
     the reading adds the means of all its images, the repetitions and the cube of the shared images.
     The float64 copy of one layer in the band of the shared forms is ``part_copy_bytes`` (8)."""
-    vertices = partial(_n_targets, participants, root, all_vertices)
+    vertices = functools.lru_cache(maxsize=1)(partial(_n_targets, participants, root, all_vertices))   # ncsnr read once
     shared_reads = lambda: (3 * SHARED_IMAGES + 3 * SHARED_IMAGES) * vertices() * 4
     if own:
         return {'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 8),
