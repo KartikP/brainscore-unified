@@ -5,8 +5,9 @@
 The source is a folder with the layout of the NSD store (``nsddata_betas/ppdata/subjAA/fsaverage/
 betas_fithrf_GLMdenoise_RR/``, ``nsddata/experiments/nsd/nsd_expdesign.mat``, ``nsddata/freesurfer/
 fsaverage/label/``), read where it is. When it does not exist, the needed files are downloaded from the
-public NSD store into ``$BRAINSCORE_DATA_HOME/sources/nsd`` and kept there, so that a stopped run resumes.
-A source folder gives the participants and sessions it holds.
+public NSD store into ``$BRAINSCORE_DATA_HOME/sources/nsd``, each checked against its recorded sha1; a stopped
+run resumes with the files that are there, and the session files of a participant are deleted when that
+participant is packaged. A source folder gives the participants and sessions it holds.
 
 Steps, as the Allen2022 surface assemblies of brainscore_vision were made, without a region mask: each
 vertex is z-scored within its session (750 trials; the NSD noise ceilings assume this), then the trials of
@@ -30,6 +31,7 @@ import functools
 import hashlib
 import shutil
 import json
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -45,24 +47,30 @@ ATLASES = ('Kastner2015', 'streams', 'nsdgeneral', 'HCP_MMP1', 'corticalsulc')
 
 
 def fetch(root: Path, key: str) -> Path:
-    """The file ``key`` of the NSD store under ``root``; a file that is there is not downloaded again."""
+    """The file ``key`` of the NSD store under ``root``; a file that is there is not downloaded again. A
+    download is checked against its recorded sha1 before it gets its name."""
     path = root / key
     if path.is_file():
         return path
+    if key not in _recorded():
+        raise KeyError(f'{key} has no sha1 in {RECORD.name}: add the file to the record before the script reads it.')
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + '.part')
     request = urllib.request.Request(STORE + key)
     if part.is_file():      # continue a stopped download
         request.add_header('Range', f'bytes={part.stat().st_size}-')
-    with urllib.request.urlopen(request) as response, open(part, 'ab' if response.status == 206 else 'wb') as file:
-        while block := response.read(1 << 22):
-            file.write(block)
-    recorded = _recorded().get(key)
-    if recorded is not None and _sha1(part) != recorded:
+    try:
+        with urllib.request.urlopen(request) as response, open(part, 'ab' if response.status == 206 else 'wb') as file:
+            while block := response.read(1 << 22):
+                file.write(block)
+    except urllib.error.HTTPError as error:
+        if error.code != 416:       # 416: the part file already holds every byte; the sha1 decides
+            raise
+    if _sha1(part) != _recorded()[key]:
         part.unlink()
         raise OSError(f'{STORE + key}: the downloaded file does not have the sha1 recorded in {RECORD.name} '
-                      f'({recorded}). The download is removed; run the command again. If it fails again, the file '
-                      f'of the NSD store changed.')
+                      f'({_recorded()[key]}). The download is removed; run the command again. If it fails again, '
+                      f'the file of the NSD store changed.')
     part.rename(path)
     return path
 
@@ -193,6 +201,7 @@ def main(argv=None) -> None:
     parser.add_argument('--part', default='', help='one participant, subj01 to subj08')
     args = parser.parse_args(argv)
     subjects = [int(args.part.removeprefix('subj'))] if args.part else list(SESSIONS)
+    downloads = not Path(args.source).exists()       # decided once: a download makes folders
     if Path(args.source).exists():      # read where it is: the participants and sessions that are there
         source = Path(args.source)
         get = lambda key: source / key
@@ -212,7 +221,7 @@ def main(argv=None) -> None:
     vertices(out, get)
     for subject, n_sessions in sessions.items():
         participant(subject, n_sessions, out, get)
-        if not Path(args.source).exists():      # the session files this script downloaded: 28 to 37 GB
+        if downloads:                            # the session files this script downloaded: 28 to 37 GB
             shutil.rmtree(root / BETAS.format(subject=subject), ignore_errors=True)
 
 

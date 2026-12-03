@@ -87,6 +87,8 @@ def test_a_model_whose_layers_carry_the_signal_scores_near_its_ceiling(packaged)
     assert float(score.attrs['raw']) > 0.6 and 0.5 < float(score.attrs['ceiling']) < 1.0
     facts = score.attrs['per_participant']
     assert float(score) == pytest.approx(np.mean([f['median_r'] ** 2 / f['ceiling'] for f in facts.values()]))
+    kept = score.attrs['per_vertex']['subj01']
+    assert facts['subj01']['median_r'] == pytest.approx(float(np.median(kept['r'])))     # the same vertices
     facts = score.attrs['per_participant']['subj01']
     assert facts['n_images_fitted'] == 45 and facts['n_images_scored'] == 15
     assert facts['n_vertices_selected'] == 60 and 'part of the data set' in score.attrs['subset']
@@ -185,7 +187,9 @@ def test_the_ceiling_is_the_consistency_of_the_repetitions_and_uses_the_images_a
     signal = rng.standard_normal((200, 1, 3))
     by_repetition = signal + np.array([0.0, 1.0, 1.0]) * rng.standard_normal((200, 3, 3))    # vertex 0: no noise
     by_repetition[:50, 1, 2] = np.nan
-    consistency = nsd_benchmark._internal_consistency(by_repetition)
+    by_split = nsd_benchmark._internal_consistency(by_repetition)
+    consistency = by_split.mean(axis=0)
+    assert by_split.shape == (3, 3)                                         # one row per split
     assert consistency[0] == pytest.approx(1.0) and 0.5 < consistency[1] < 0.9 and 0.4 < consistency[2] < 0.9
 
 
@@ -200,3 +204,5 @@ def test_a_download_with_another_sha1_than_recorded_is_removed_and_refused(tmp_p
     with pytest.raises(OSError, match='does not have the sha1 recorded'):
         package.fetch(tmp_path, key)
     assert not list(tmp_path.rglob('*.mgh*'))
+    with pytest.raises(KeyError, match='has no sha1'):
+        package.fetch(tmp_path, 'nsddata/a_file_that_is_not_recorded')
