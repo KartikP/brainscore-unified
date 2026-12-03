@@ -138,6 +138,8 @@ class CompositeSelector(UnitSelector):
                 keep_positions.extend(layer_positions.tolist())
             else:
                 keep_positions.extend(layer_positions[list(indices)].tolist())
+        if np.array_equal(keep_positions, np.arange(assembly.sizes['neuroid'])):
+            return assembly             # every unit, in order: the same values without a copy of the response
         return assembly.isel(neuroid=keep_positions)
 
 

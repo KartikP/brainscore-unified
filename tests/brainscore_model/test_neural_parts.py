@@ -125,3 +125,27 @@ def test_parts_of_different_dtypes_are_refused():
                             extractor={'vision': extract})
     with pytest.raises(ValueError, match='one dtype'):
         model.participate(stimulus_session(STIMULI, ['neural:cortex'], layers_per_pass=1))
+
+
+# The part is the extractor's own array: no copy of the response between the extractor and the observer.
+
+def test_a_part_reaches_the_observer_without_a_copy():
+    returned, seen = [], []
+
+    def extract(stimuli, layers):
+        returned.append(_extractor([])(stimuli, layers))
+        return returned[-1]
+    model = BrainScoreModel('parts', region_layer_map={'cortex': CompositeSelector((('a', None), ('b', None)))},
+                            extractor={'vision': extract})
+    session = stimulus_session(STIMULI, ['neural:cortex'], layers_per_pass=1)
+    session.source.history_limit = 0
+    with session.observe(on_output=lambda event: seen.append(event.payload)):
+        model.participate(session)
+    assert [np.shares_memory(part.values, out.values) for part, out in zip(seen, returned)] == [True, True]
+
+
+def test_gather_units_of_every_unit_in_order_returns_the_assembly_itself():
+    assembly = _extractor([])(STIMULI, ['a', 'b'])
+    assert CompositeSelector((('a', None), ('b', None))).gather_units(assembly) is assembly
+    subset = CompositeSelector((('a', (0, 2)), ('b', None))).gather_units(assembly)
+    assert subset.sizes['neuroid'] == 2 + WIDTH['b'] and not np.shares_memory(subset.values, assembly.values)

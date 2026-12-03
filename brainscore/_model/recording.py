@@ -646,7 +646,8 @@ class RecordingRequest:
         from brainscore_core.time_axis import require_one_time_axis
         require_one_time_axis(blocks, sources=[str(b['region'].values[0]) if b.sizes['neuroid'] else '?'
                                                for b in blocks])
-        return xr.concat(blocks, dim='neuroid')
+        # One region: its block as it is (a concatenation of one block would copy the whole response).
+        return blocks[0] if len(blocks) == 1 else xr.concat(blocks, dim='neuroid')
 
     @staticmethod
     def ensure_unit_indices(assembly):
