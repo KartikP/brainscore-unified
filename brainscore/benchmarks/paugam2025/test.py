@@ -8,7 +8,7 @@ import pytest
 import brainscore
 from brainscore import BrainScoreModel
 from brainscore.benchmarks.paugam2025 import benchmark as mario_benchmark
-from brainscore.benchmarks.paugam2025.benchmark import TEST_RUNS, Paugam2025MarioButtons, mario_cortex
+from brainscore.benchmarks.paugam2025.benchmark import TEST_RUNS, Paugam2025Mario, Paugam2025MarioButtons
 from brainscore.data.cneuromod.data_packaging import mario, shared
 from brainscore.temporal import hrf_convolve
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
@@ -85,7 +85,7 @@ def _model(key='vision', cortex=('early', 'late')):
 
 
 def _benchmark(root):
-    return mario_cortex(('sub-01', 'sub-02'), identifier='Paugam2025-fMRI-mario-cortex', root=root)
+    return Paugam2025Mario(('sub-01', 'sub-02'), identifier='Paugam2025-fMRI-mario-cortex', root=root)
 
 
 @pytest.mark.parametrize('key', ['vision', 'video'])
@@ -171,13 +171,24 @@ def test_the_registered_buttons_benchmark_asks_a_choice_on_the_play():
     assert 'vision:video' in benchmark.required_input_channels
 
 
-def test_sessions_of_fewer_rows_give_the_same_score_and_the_data_is_read_once(packaged, monkeypatch):
+def test_sessions_of_fewer_rows_give_the_same_score_and_one_participant_is_read_at_a_time(packaged, monkeypatch):
     whole = float(brainscore.score(_model(), _benchmark(packaged), check_mem=False))
     monkeypatch.setattr(mario_benchmark, 'CHUNK_ROWS', 150)          # 400 rows per participant: 3 sessions
     reads = []
     real = mario_benchmark.load_dataset
-    monkeypatch.setattr(mario_benchmark, 'load_dataset', lambda *a, **k: reads.append(a) or real(*a, **k))
+    monkeypatch.setattr(mario_benchmark, 'load_dataset', lambda *a, **k: reads.append(a[1]) or real(*a, **k))
     benchmark = _benchmark(packaged)
     for _ in range(2):
         assert float(brainscore.score(_model(), benchmark, check_mem=False)) == pytest.approx(whole, abs=1e-6)
-    assert len(reads) == 2                                            # two participants, read once
+    assert reads == ['sub-01', 'sub-02'] * 2                        # read when scored, not kept on the benchmark
+
+
+def test_more_than_12_layers_are_refused_at_the_first_session(packaged, monkeypatch):
+    from brainscore_core import streaming_helpers
+    monkeypatch.setattr(mario_benchmark, 'CHUNK_ROWS', 150)
+    sessions = []
+    real = streaming_helpers.neural_response
+    monkeypatch.setattr(streaming_helpers, 'neural_response', lambda *a, **k: sessions.append(1) or real(*a, **k))
+    with pytest.raises(ValueError, match='at most 12'):
+        brainscore.score(_model(cortex=tuple(f'layer{i}' for i in range(13))), _benchmark(packaged), check_mem=False)
+    assert len(sessions) == 1

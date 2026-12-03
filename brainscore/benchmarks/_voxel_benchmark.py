@@ -4,25 +4,27 @@ A benchmark plugin builds it by a constructor call and gives it its parts, as th
 brainscore_vision (``benchmark_helpers/neural_common.py``). The class does the steps that are the same for
 every such benchmark; the parts do the steps that belong to one data set:
 
-1. ``data(participant, stimuli)`` reads one participant, once for the benchmark object, before the first
-   run. It returns a mapping with ``facts`` (what the score states for the participant), the rows of its
-   target, and what the fit and the value read (for example ``target``, ``test``, ``ceiling``). The rows are
-   ``stimulus_id`` (the stimulus of each target row, in row order, from the shared stimuli), or, for a
-   participant with its own stimuli (a time series: one row per scan), ``stimuli`` (its table), ``rows`` (the
-   target row of each stimulus row) and ``n_rows``; a target row with no stimulus (a scan with nothing shown)
-   gets features 0. A participant that does not count returns ``facts`` and ``excluded`` (the reason) instead.
+1. ``data(participant, stimuli)`` reads one participant. It returns a mapping with ``facts`` (what the score
+   states for the participant) and what the fit and the value read (for example ``target``, ``test``,
+   ``ceiling``). A participant that does not count returns ``facts`` and ``excluded`` (the reason) instead.
+   With shared stimuli (``stimuli``) every participant is read before the first run and kept on the benchmark
+   object, and the part has ``stimulus_id`` (the stimulus of each target row, in row order); each run gets its
+   own copy of the kept part. With each participant's own stimuli (``participant_stimuli(participant)``, for
+   example the scans of a time series) one participant is read, recorded, fitted and freed before the next.
 2. The class asks the subject for ``neural:<region>`` on the inputs the plugin states (``inputs``: image,
    video, sound), in one session over the stimuli, or one session per ``rows_per_session`` rows; it averages
-   the time bins and puts the rows in table order. ``reduce(values)`` (optional) reduces each layer of each
-   session before the next session runs. A response without a ``layer`` coordinate is one layer, named
-   ``response``.
-3. ``features(values, layers, stimuli)`` (optional) turns the response into the features of the fit, once for
-   the shared stimuli and once for each participant's own; without it the features are the response.
+   the time bins and puts each session's rows in table order. ``consume(part)`` (optional) returns
+   ``(add, finish)``: ``add(values, layers, positions)`` takes each session's response (``positions``: its rows
+   in the table) and keeps what the fit needs, so a long session is not held whole; ``finish()`` returns
+   ``(features, layers)``. Without it the sessions are joined. A response without a ``layer`` coordinate is
+   one layer, named ``response``.
+3. ``features(values, layers, stimuli)`` (optional, shared stimuli) turns the joined response into the
+   features of the fit once for all participants; without it the features are the response.
 4. ``fit(features, layers, part)`` gets the rows of the participant's target and returns
    ``(held-out r per voxel, facts)``. The time steps of a time series (the response delay, the split by runs)
    are the plugin's parts, built from ``brainscore.temporal``.
 5. ``value(benchmark, r, part)`` returns ``(value, median r, ceiling, facts)`` of the participant; ``value``
-   and ``ceiling`` are ``None`` when the benchmark measures no ceiling.
+   and ``ceiling`` are both ``None`` when the benchmark measures no ceiling, else both numbers.
 6. The benchmark value is the mean of the values of the participants that count (the mean of their median r
    with no ceiling); ``raw`` and ``ceiling`` are the means of their median r and ceiling. ``stated(layers,
    fitted)`` gives the attributes the score states beside the common ones; ``fitted`` maps each participant
@@ -39,15 +41,16 @@ from brainscore.benchmarks._score import benchmark_score, not_estimated
 
 
 class VoxelBenchmark(BenchmarkBase):
-    """A region's responses to images, predicted per participant (module docstring).
+    """A region's responses to stimuli, predicted per participant (module docstring).
 
     Args:
         identifier: the registry key.
         region: the requested region (``neural:<region>``).
         participants: the participants scored.
-        stimuli: returns the shared stimulus set (with participants' own stimuli: a table whose first row is
-            the probe of the memory check); called at first use, so construction reads no data.
-        data, features, fit, value, stated, reduce: the parts (module docstring).
+        stimuli: returns the stimulus set every participant saw; called at first use, so construction reads
+            no data. Give this or ``participant_stimuli``.
+        participant_stimuli: returns the stimulus table of one participant.
+        data, features, consume, fit, value, stated: the parts (module docstring).
         bibtex: the reference of the data.
         inputs: the input channels the benchmark sends.
         rows_per_session: the rows of one session; ``None``: one session over all rows.
@@ -56,39 +59,46 @@ class VoxelBenchmark(BenchmarkBase):
 
     trial_memory = 'none'
 
-    def __init__(self, identifier: str, *, region: str, participants: Iterable[str], stimuli: Callable,
-                 data: Callable, fit: Callable, value: Callable, stated: Callable, bibtex: str,
-                 features: Optional[Callable] = None, inputs: Iterable[str] = ('vision:image',),
-                 rows_per_session: Optional[int] = None, reduce: Optional[Callable] = None, version: int = 1,
+    def __init__(self, identifier: str, *, region: str, participants: Iterable[str], data: Callable,
+                 fit: Callable, value: Callable, stated: Callable, bibtex: str, stimuli: Optional[Callable] = None,
+                 participant_stimuli: Optional[Callable] = None, features: Optional[Callable] = None,
+                 consume: Optional[Callable] = None, inputs: Iterable[str] = ('vision:image',),
+                 rows_per_session: Optional[int] = None, version: int = 1,
                  metric: str = 'median_per_voxel_pearson_r'):
+        if (stimuli is None) == (participant_stimuli is None):
+            raise ValueError('give the stimuli every participant saw (stimuli) or each participant\'s own '
+                             '(participant_stimuli), one of the two')
         self._region = region
         self.required_input_channels = frozenset(inputs)
         self.requested_output_channels = frozenset({f'neural:{region}'})
         self._participants = tuple(participants)
-        self._stimuli, self._stimulus_set, self._parts = stimuli, None, None
-        self._data, self._features, self._fit, self._value, self._stated = data, features, fit, value, stated
-        self._rows_per_session, self._reduce, self._metric = rows_per_session, reduce, metric
+        self._stimuli, self._participant_stimuli, self._stimulus_set, self._parts = (
+            stimuli, participant_stimuli, None, None)
+        self._data, self._features, self._consume = data, features, consume
+        self._fit, self._value, self._stated = fit, value, stated
+        self._rows_per_session, self._metric = rows_per_session, metric
         super().__init__(identifier=identifier, version=version, parent='neural', ceiling=not_estimated(),
                          bibtex=bibtex)
 
     @property
     def stimulus_set(self):
+        """The shared stimulus set, or the first participant's own table."""
         if self._stimulus_set is None:
-            self._stimulus_set = self._stimuli()
+            self._stimulus_set = (self._stimuli() if self._stimuli is not None
+                                  else self._participant_stimuli(self._participants[0]))
         return self._stimulus_set
 
     @property
     def execution_plan(self) -> ExecutionPlan:
         stimuli = self.stimulus_set
-        return ExecutionPlan(n_extraction_presentations=self._rows_per_session or len(stimuli), metric_category='ridge',
-                             runs_ceiling_metric=False, probe_stimuli=stimuli.iloc[:1])
+        return ExecutionPlan(n_extraction_presentations=self._rows_per_session or len(stimuli),
+                             metric_category='ridge', runs_ceiling_metric=False, probe_stimuli=stimuli.iloc[:1])
 
-    def _response(self, subject, stimuli) -> tuple:
-        """``(response in the table order of ``stimuli``, layer of each column)``: one session over every row, or
-        one per ``rows_per_session`` rows with each layer reduced (``reduce``) before the next session."""
+    def _record(self, subject, stimuli, add) -> None:
+        """One session over every row of ``stimuli``, or one per ``rows_per_session`` rows; each session's
+        response, time-averaged and in table order, goes to ``add(values, layers, positions)``."""
         from brainscore_core.streaming_helpers import neural_response
         step = self._rows_per_session or len(stimuli)
-        blocks, layers = [], None
         for start in range(0, len(stimuli), step):
             chunk = stimuli
             if step < len(stimuli):
@@ -104,42 +114,53 @@ class VoxelBenchmark(BenchmarkBase):
                 layers = np.full(response.sizes['neuroid'], 'response')
             rows = _rows(np.asarray(response['stimulus_id'].values).astype(str), chunk['stimulus_id'],
                          'the response (a response answers every stimulus shown)')
-            values = np.asarray(response.values)[rows]
-            if self._reduce is not None:
-                reduced = {layer: self._reduce(values[:, layers == layer]) for layer in dict.fromkeys(layers)}
-                values = np.concatenate(list(reduced.values()), axis=1)
-                layers = np.concatenate([np.full(block.shape[1], layer) for layer, block in reduced.items()])
-            blocks.append(values)
-        return (blocks[0] if len(blocks) == 1 else np.concatenate(blocks)), layers
+            add(np.asarray(response.values)[rows], layers, np.arange(start, start + len(chunk)))
 
-    def _features_of(self, subject, stimuli) -> tuple:
-        features, layers = self._response(subject, stimuli)
-        if self._features is not None:
-            features = self._features(features, layers, stimuli)
-        return features, layers
+    def _features_of(self, subject, stimuli, part) -> tuple:
+        add, finish = (self._consume or _joined)(part)
+        self._record(subject, stimuli, add)
+        return finish()
 
-    def __call__(self, subject) -> Score:
+    def _parts_of(self, subject):
+        """``(participant, part, features, layers)`` of each participant, in order (module docstring, step 1)."""
+        if self._stimuli is None:           # each participant's own stimuli: one at a time, not kept
+            for participant in self._participants:
+                stimuli = self._participant_stimuli(participant)
+                part = self._data(participant, stimuli)
+                if 'excluded' in part:
+                    yield participant, part, None, None
+                    continue
+                yield participant, part, *self._features_of(subject, stimuli, part)
+            return
         stimuli = self.stimulus_set
         if self._parts is None:      # read once, before the first run
             self._parts = {participant: self._data(participant, stimuli) for participant in self._participants}
-        parts = self._parts
         shared = None
-        by_participant, fitted, values, raws, ceilings = {}, {}, [], [], []
-        for participant, part in parts.items():
+        order = np.asarray(stimuli['stimulus_id']).astype(str)
+        for participant, kept in self._parts.items():
+            part = dict(kept)               # a part a run writes on is not the kept one
+            if 'excluded' in part:
+                yield participant, part, None, None
+                continue
+            if shared is None:
+                features, layers = self._features_of(subject, stimuli, None)
+                shared = (self._features(features, layers, stimuli) if self._features is not None else features,
+                          layers)
+            yield participant, part, shared[0][_rows(order, part['stimulus_id'], 'the stimulus set')], shared[1]
+
+    def __call__(self, subject) -> Score:
+        by_participant, fitted, values, raws, ceilings, layers = {}, {}, [], [], [], None
+        for participant, part, features, part_layers in self._parts_of(subject):
             if 'excluded' in part:
                 by_participant[participant] = dict(part['facts'], excluded=part['excluded'])
                 continue
-            if 'rows' in part:          # the participant's own stimuli, placed on its target rows
-                own, layers = self._features_of(subject, part['stimuli'])
-                features = np.zeros((part['n_rows'], own.shape[1]), own.dtype)
-                features[part['rows']] = own
-            else:
-                if shared is None:
-                    shared = self._features_of(subject, stimuli)
-                order = np.asarray(stimuli['stimulus_id']).astype(str)
-                features, layers = shared[0][_rows(order, part['stimulus_id'], 'the stimulus set')], shared[1]
+            layers = part_layers
             r, fit_facts = self._fit(features, layers, part)
+            del features
             value, median_r, ceiling, facts = self._value(self, r, part)
+            if (value is None) != (ceiling is None):
+                raise ValueError(f'{self.identifier}, {participant}: a value and a ceiling are both given or both '
+                                 f'absent; got value {value} and ceiling {ceiling}.')
             entry = {**part['facts'], **fit_facts}
             if value is not None:
                 entry['value'] = value
@@ -162,10 +183,20 @@ class VoxelBenchmark(BenchmarkBase):
             **self._stated(list(dict.fromkeys(layers)), fitted))
 
 
+def _joined(part):
+    """The default ``consume``: the sessions' responses joined in table order."""
+    blocks, kept = [], {}
+
+    def add(values, layers, positions):
+        blocks.append(values)
+        kept['layers'] = layers
+    return add, lambda: (blocks[0] if len(blocks) == 1 else np.concatenate(blocks), kept['layers'])
+
+
 def _rows(have, wanted, who: str) -> np.ndarray:
     """The row of each wanted stimulus identifier in ``have``."""
     place = {stimulus_id: row for row, stimulus_id in enumerate(have)}
     missing = [stimulus_id for stimulus_id in wanted if stimulus_id not in place]
     if missing:
-        raise ValueError(f'{who} has no row for {len(missing)} images (for example {missing[0]}).')
+        raise ValueError(f'{who} has no row for {len(missing)} stimuli (for example {missing[0]}).')
     return np.array([place[stimulus_id] for stimulus_id in wanted])

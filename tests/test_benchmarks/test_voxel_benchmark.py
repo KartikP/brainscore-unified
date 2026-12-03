@@ -86,3 +86,99 @@ def test_a_model_without_a_layer_for_the_region_is_not_applicable_before_any_dat
         raise AssertionError('data read for a pair that does not fit')
     score = brainscore.score(_model(region='V1'), _benchmark(data=unread), check_mem=False)
     assert np.isnan(float(score)) and 'neural:IT' in str(score.attrs)
+
+
+def _counting_model(calls):
+    class Counting(_Extractor):
+        def __call__(self, stimuli, layers):
+            calls.append(len(stimuli))
+            return super().__call__(stimuli, layers)
+    return BrainScoreModel('made-up-voxel', region_layer_map={'IT': 'early'}, extractor={'vision': Counting()})
+
+
+def test_inputs_version_and_metric_are_stated_by_the_plugin():
+    benchmark = VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data,
+                               fit=_fit, value=_value, stated=lambda layers, fitted: {}, bibtex='',
+                               inputs=('vision:image', 'vision:video'), version=3, metric='made-up-metric')
+    assert benchmark.required_input_channels == {'vision:image', 'vision:video'}
+    assert benchmark.version == 3 and benchmark.requested_output_channels == {'neural:IT'}
+    score = brainscore.score(_model(), benchmark, check_mem=False)
+    assert score.attrs['metric'] == 'made-up-metric' and score.attrs['benchmark_version'] == 3
+
+
+def test_sessions_of_fewer_rows_give_the_same_values_and_shared_data_is_read_once():
+    whole = brainscore.score(_model(), _benchmark(), check_mem=False)
+    reads, calls = [], []
+
+    def counted(participant, stimuli):
+        reads.append(participant)
+        return _data(participant, stimuli)
+    benchmark = VoxelBenchmark('made-up-voxel', region='IT', participants=('p1', 'p2', 'p3'), stimuli=_stimuli,
+                               data=counted, fit=_fit, value=_value, stated=lambda layers, fitted: {'layers': layers},
+                               bibtex='', rows_per_session=15)
+    for _ in range(2):
+        assert float(brainscore.score(_counting_model(calls), benchmark, check_mem=False)) == pytest.approx(
+            float(whole), abs=1e-12)
+    assert reads == ['p1', 'p2', 'p3'] and calls == [15, 15, 10] * 2
+
+
+def test_a_fit_that_writes_on_its_part_leaves_the_kept_part_unchanged():
+    def writing(features, layers, part):
+        part['prediction'] = 'written'
+        return _fit(features, layers, part)
+    benchmark = VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data,
+                               fit=writing, value=_value, stated=lambda layers, fitted: {}, bibtex='')
+    brainscore.score(_model(), benchmark, check_mem=False)
+    brainscore.score(_model(), benchmark, check_mem=False)
+    assert all('prediction' not in part for part in benchmark._parts.values())
+
+
+@pytest.mark.parametrize('stated', [(0.5, 0.5, None), (None, 0.5, 0.8)])
+def test_a_value_without_its_ceiling_or_a_ceiling_without_its_value_is_refused(stated):
+    benchmark = VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data,
+                               fit=_fit, value=lambda benchmark, r, part: (*stated, {}),
+                               stated=lambda layers, fitted: {}, bibtex='')
+    with pytest.raises(ValueError, match='value and a ceiling'):
+        brainscore.score(_model(), benchmark, check_mem=False)
+
+
+def test_no_ceiling_gives_the_raw_score():
+    benchmark = VoxelBenchmark('made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data,
+                               fit=_fit, value=lambda benchmark, r, part: (None, float(np.nanmedian(r)), None, {}),
+                               stated=lambda layers, fitted: {}, bibtex='')
+    score = brainscore.score(_model(), benchmark, check_mem=False)
+    assert not score.attrs['normalized'] and float(score) == pytest.approx(
+        np.mean([score.attrs['per_participant'][p]['median_r'] for p in ('p1', 'p2')]))
+    assert 'value' not in score.attrs['per_participant']['p1']
+
+
+def test_own_stimuli_are_recorded_one_participant_at_a_time_into_what_consume_builds():
+    events = []
+
+    def own(participant):
+        events.append(f'stimuli {participant}')
+        return _stimuli()
+
+    def data(participant, stimuli):
+        events.append(f'data {participant}')
+        return _data(participant, stimuli)
+
+    def consume(part):
+        built = {}
+
+        def add(values, layers, positions):
+            events.append(f'add {len(positions)}')
+            built.setdefault('rows', []).append(values[:, :4])
+            built['layers'] = layers[:4]
+        return add, lambda: (np.concatenate(built['rows']), built['layers'])
+
+    def fit(features, layers, part):
+        order = {stimulus_id: row for row, stimulus_id in enumerate(_stimuli()['stimulus_id'])}
+        return _fit(features[[order[i] for i in part['stimulus_id']]], layers, part)
+    benchmark = VoxelBenchmark('made-up-voxel', region='IT', participants=('p1', 'p2'), participant_stimuli=own,
+                               data=data, consume=consume, rows_per_session=25, fit=fit, value=_value,
+                               stated=lambda layers, fitted: {'layers': layers}, bibtex='')
+    score = brainscore.score(_model(), benchmark, check_mem=False)
+    assert events[-8:] == ['stimuli p1', 'data p1', 'add 25', 'add 15', 'stimuli p2', 'data p2', 'add 25', 'add 15']
+    assert score.attrs['layers'] == ['early'] and benchmark._parts is None
+    assert benchmark.execution_plan.n_extraction_presentations == 25

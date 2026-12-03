@@ -4,8 +4,8 @@ from brainscore import benchmark_registry
 
 
 def _load(**configuration):
-    from .benchmark import mario_cortex
-    return mario_cortex(**configuration)
+    from .benchmark import Paugam2025Mario
+    return Paugam2025Mario(**configuration)
 
 
 def _load_buttons(**configuration):
