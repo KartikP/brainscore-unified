@@ -438,17 +438,59 @@ def test_the_own_images_form_gives_the_same_values_in_parts_and_whole(packaged_o
     assert scores[1].attrs['neuroid_parts'] == 3
 
 
-def test_the_layers_per_pass_come_from_the_host_memory(packaged_own, monkeypatch):
+def _judged(monkeypatch, available, refuse_above=None):
+    """The host memory set to ``available`` bytes; the memory check of core records each count it judges."""
     import brainscore_core.memory as memory
-    model = lambda: _model(cortex=('early', 'middle', 'late'))
-    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 1)
-    small = brainscore.score(model(), _own(packaged_own), check_mem=False)
-    assert small.attrs['layers_per_pass'] == 1 and small.attrs['neuroid_parts'] == 3
-    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 10 ** 12)
-    large = brainscore.score(model(), _own(packaged_own), check_mem=False)
-    chosen = large.attrs['layers_per_pass']       # the probe of one picture asks 1; the run as many as fit
-    assert chosen[0] == 1 and chosen[1] >= 3 and large.attrs['neuroid_parts'] == (1, 3)
-    assert float(small).hex() == float(large).hex()
+    judged = []
+
+    def check(subject, benchmark, feature_dim=None):
+        judged.append((benchmark.execution_plan.layers_per_pass, feature_dim))
+        if refuse_above is not None and benchmark.execution_plan.layers_per_pass > refuse_above:
+            raise MemoryError('made-up refusal')
+        return 'estimated'
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: available)
+    monkeypatch.setattr(memory, 'check_memory', check)
+    return judged
+
+
+def test_the_count_keeps_a_reserve_and_the_memory_check_judges_it(packaged_own, monkeypatch):
+    # 60 rows x 12 units x 4 B: a layer held twice is 5,760 B; with 9,072 B free, 70 percent holds one layer
+    # (a choice with no reserve and a factor 1.5 took two).
+    judged = _judged(monkeypatch, 9_072)
+    score = brainscore.score(_model(cortex=('early', 'middle', 'late')), _own(packaged_own), check_mem=False)
+    assert judged == [(1, 12)] and score.attrs['layers_per_pass'] == 1 and score.attrs['neuroid_parts'] == 3
+
+
+def test_the_count_is_chosen_once_and_the_score_states_only_the_run(packaged_own, monkeypatch):
+    judged = _judged(monkeypatch, 10 ** 12)
+    score = brainscore.score(_model(cortex=('early', 'middle', 'late')), _own(packaged_own), check_mem=False)
+    (count, width), = judged                       # one choice for the two participants
+    assert count == 3 and width == 12 * count         # at most the three layers
+    assert score.attrs['layers_per_pass'] == count and score.attrs['neuroid_parts'] == 1     # no probe session
+
+
+def test_a_count_the_memory_check_refuses_is_lowered(packaged_own, monkeypatch):
+    judged = _judged(monkeypatch, 10 ** 12, refuse_above=1)
+    score = brainscore.score(_model(cortex=('early', 'middle', 'late')), _own(packaged_own), check_mem=False)
+    assert judged[-1] == (1, 12) and len(judged) > 1 and score.attrs['layers_per_pass'] == 1
+
+
+@pytest.mark.parametrize('fault', ['two repetitions', 'no response', 'shared and own'])
+def test_an_own_image_without_its_responses_is_refused(packaged_own, monkeypatch, fault):
+    folder = packaged_own / 'subj01'
+    if fault == 'two repetitions':
+        repetitions = np.load(folder / 'n_reps.npy')
+        repetitions[N_SHARED + 3] = 2
+        np.save(folder / 'n_reps.npy', repetitions)
+    elif fault == 'no response':
+        means = np.load(folder / 'betas_mean.npy')
+        means[N_SHARED + 3] = np.nan
+        np.save(folder / 'betas_mean.npy', means)
+    else:
+        table = nsd_benchmark.load_stimulus_set('allen2022-nsd-images', 'subj01')
+        table.loc[N_SHARED + 3, 'stimulus_id'] = table.loc[0, 'stimulus_id']
+    with pytest.raises(ValueError, match='three times with a response|both an own'):
+        brainscore.score(_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
 
 
 def test_the_band_in_blocks_agrees_with_the_band_to_rounding(monkeypatch):
@@ -468,3 +510,10 @@ def test_the_own_images_form_states_its_plan_and_reads_no_response_for_it(packag
     benchmark = _own(packaged_own)
     plan = benchmark.execution_plan
     assert plan.layers_per_pass == 1 and plan.metric_feature_width == 10_000 and benchmark.n_targets == 60
+
+
+def test_the_image_means_name_each_vertex_as_the_trials_do(packaged_own):
+    from brainscore import load_dataset
+    means = load_dataset('allen2022-nsd-means', 'subj01', 30.0, root=packaged_own)
+    trials = load_dataset('allen2022-nsd', 'subj01', 30.0, root=packaged_own)
+    assert list(means['neuroid_id'].values) == list(trials['neuroid_id'].values)

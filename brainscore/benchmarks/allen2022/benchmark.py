@@ -189,7 +189,7 @@ def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier
             probe of the widest layer on one image; or a number; or None (the whole response).
     """
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
-                          participant_stimuli=partial(load_stimulus_set, f'{DATA}-own', root=images_root),
+                          participant_stimuli=partial(load_stimulus_set, f'{DATA}-images', root=images_root),
                           data=partial(_data, root=root, all_vertices=all_vertices, own=True),
                           consume=_one_band_in_blocks, layers_per_pass=layers_per_pass,
                           # The fit sees at most one column per image; the run holds one part in float32 (the
@@ -203,11 +203,20 @@ def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier
 def _with_own_images(shared, participant, stimuli, test, root, all_vertices: bool) -> np.ndarray:
     """The target before its z-score, in stimulus-set order: the shared (test) images from their repetitions
     (``shared``), each own image its mean over its repetitions."""
+    own = np.asarray(stimuli['stimulus_id'][~test]).astype(str)
+    if set(own) & set(np.asarray(stimuli['stimulus_id'][test]).astype(str)):
+        raise ValueError(f'{participant}: an image is both an own (fit) and a shared (score) image.')
     means = load_dataset(f'{DATA}-means', participant, -1.0 if all_vertices else NC_THRESHOLD, root=root)
+    rows = _rows(means['stimulus_id'].values.astype(str), own, participant)
+    # As every shared image (each of its repetitions has data): each own image seen three times and with a response.
+    lacking = (means['n_repetitions'].values[rows] < REPETITIONS) | np.isnan(means.values[rows]).all(axis=1)
+    if lacking.any():
+        raise ValueError(f'{participant} did not see {int(lacking.sum())} of its {len(own)} own images three times '
+                         f'with a response (for example {own[np.flatnonzero(lacking)[0]]}): the own images are for '
+                         'participants 1, 2, 5 and 7, or the packaged files are not those of the NSD experiment.')
     target = np.empty((len(stimuli), shared.shape[1]), dtype=shared.dtype)
     target[test] = shared
-    target[~test] = means.values[_rows(means['stimulus_id'].values.astype(str), stimuli['stimulus_id'][~test],
-                                       participant)]
+    target[~test] = means.values[rows]
     return target
 
 
@@ -221,6 +230,9 @@ def _value_with_vertices(benchmark, r, part) -> tuple:
 def _stated_own_images(layers, fitted, *, all_vertices: bool = False) -> dict:
     stated = _stated(layers, {}, all_vertices=all_vertices)
     del stated['per_vertex']                      # per participant: per_participant[<participant>]['per_vertex']
+    if 'surface_map' in stated:
+        stated['surface_map'] = stated['surface_map'].replace(
+            'per_vertex holds', "per_participant[<participant>]['per_vertex'] holds")
     stated.update(
         split='each participant\'s own images (about 9,000, seen by that participant only) for the fit, the 1,000 '
               'shared images for the score; penalties on one held-out fold of training images',
@@ -413,7 +425,7 @@ def _band(train, block=None) -> tuple:
                     layer = np.asarray(features[:, columns[first:first + block]], dtype=np.float64)
                     layer -= layer[train].mean(axis=0)
                     of_layer += layer @ layer.T
-            spread = np.trace(of_layer[np.ix_(train, train)]) / train.sum()
+            spread = of_layer.diagonal()[train].sum() / train.sum()    # the trace of the training block, no copy
             if spread > 0:                                  # a layer that is constant over the images adds nothing
                 products[...] += of_layer / spread
             del layer, of_layer
