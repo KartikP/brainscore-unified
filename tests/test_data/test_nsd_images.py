@@ -35,3 +35,15 @@ def test_a_participant_without_its_images_is_told_how_to_package_them(tmp_path):
     (tmp_path / 'out').mkdir()
     with pytest.raises(FileNotFoundError, match="package_data\\('allen2022-nsd-images', part='subj05'\\)"):
         load_own_stimulus_set('subj05', root=tmp_path / 'out')
+
+
+def test_the_images_have_one_name_in_both_registries():
+    from brainscore import data_builder_registry, stimulus_set_registry
+    assert 'allen2022-nsd-images' in data_builder_registry and 'allen2022-nsd-images' in stimulus_set_registry
+    assert 'allen2022-nsd-own' not in stimulus_set_registry
+
+
+def test_the_noise_ceiling_of_a_participant_not_packaged_says_how_to_package_it(tmp_path):
+    from brainscore.data.allen2022.data import noise_ceilings
+    with pytest.raises(FileNotFoundError, match="package_data\\('allen2022-nsd', part='subj02'\\)"):
+        noise_ceilings('subj02', root=tmp_path)

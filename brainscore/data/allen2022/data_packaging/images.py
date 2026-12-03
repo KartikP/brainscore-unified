@@ -20,6 +20,7 @@ on the PNG encoder) and ``subjAA.done.json``, written last.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -47,7 +48,7 @@ def participant(subject: int, out: Path, get) -> None:
             stimulus_id = f'nsd_{int(nsd_id):05d}'
             path = out / 'images' / f'{stimulus_id}.png'
             if not path.is_file():
-                part = path.with_name(path.name + '.part')
+                part = path.with_name(f'{path.name}.{os.getpid()}.part')     # two participants at once: no clash
                 Image.fromarray(pixels).save(part, format='PNG')
                 part.rename(path)
             rows.append((stimulus_id, int(nsd_id), f'images/{stimulus_id}.png',

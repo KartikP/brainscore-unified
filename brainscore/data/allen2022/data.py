@@ -53,7 +53,10 @@ def load_trials(participant: str, noise_ceiling: float = 0.0, root=None):
 def noise_ceilings(participant: str, root=None) -> np.ndarray:
     """The released noise ceiling of each vertex of ``participant`` (percent, for the mean of 3 repetitions;
     0 for a vertex without one), from ``ncsnr.npy`` alone: no response is read."""
-    ncsnr = np.load(packaged(root) / participant / 'ncsnr.npy')
+    folder = packaged(root) / participant
+    if not (folder / 'done.json').is_file():
+        raise FileNotFoundError(f"{folder} is not a packaged participant: `package_data('{NAME}', part='{participant}')`.")
+    ncsnr = np.load(folder / 'ncsnr.npy')
     return np.nan_to_num(100 * ncsnr ** 2 / (ncsnr ** 2 + 1 / REPETITIONS))
 
 
@@ -76,6 +79,8 @@ def load_image_means(participant: str, noise_ceiling: float = 0.0, root=None):
     return xr.DataArray(values, dims=['presentation', 'neuroid'], coords={
         'stimulus_id': ('presentation', [stimulus_id(i) for i in np.load(folder / 'nsd_id.npy')]),
         'n_repetitions': ('presentation', np.load(folder / 'n_reps.npy')),
+        'neuroid_id': ('neuroid', [f'{participant}_{h}_{v}' for h, v in
+                                   zip(vertices['hemisphere'][kept], vertices['vertex_index'][kept])]),
         'vertex': ('neuroid', kept), 'hemisphere': ('neuroid', vertices['hemisphere'][kept]),
         'vertex_index': ('neuroid', vertices['vertex_index'][kept]), 'noise_ceiling': ('neuroid', ceiling[kept])})
 
@@ -84,7 +89,8 @@ IMAGES = f'{NAME}-images'
 
 
 def load_own_stimulus_set(participant: str, root=None):
-    """The images of ``participant`` (``package_data('allen2022-nsd-images', part=...)``): its own images
+    """``load_stimulus_set('allen2022-nsd-images', participant)``, the images of ``participant``
+    (``package_data('allen2022-nsd-images', part=...)``): its own images
     (``split`` ``train``) and the 1,000 shared (``test``), in the order of the experiment design;
     ``stimulus_id``, ``nsd_id``, ``image_path``, ``split``."""
     import pandas as pd
