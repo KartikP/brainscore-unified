@@ -32,8 +32,7 @@ def load_trials(participant: str, noise_ceiling: float = 0.0, root=None):
     folder = packaged(root) / participant
     if not (folder / 'done.json').is_file():
         raise FileNotFoundError(f"{folder} is not a packaged participant: `package_data('{NAME}', part='{participant}')`.")
-    ncsnr = np.load(folder / 'ncsnr.npy')
-    ceiling = np.nan_to_num(100 * ncsnr ** 2 / (ncsnr ** 2 + 1 / REPETITIONS))
+    ceiling = noise_ceilings(participant, root)
     kept = np.flatnonzero(ceiling > noise_ceiling)
     by_repetition = np.load(folder / 'shared_per_rep.npy', mmap_mode='r')
     images, repetitions = by_repetition.shape[:2]
@@ -49,6 +48,13 @@ def load_trials(participant: str, noise_ceiling: float = 0.0, root=None):
         'hemisphere': ('neuroid', vertices['hemisphere'][kept]),
         'vertex_index': ('neuroid', vertices['vertex_index'][kept]),
         'noise_ceiling': ('neuroid', ceiling[kept])})
+
+
+def noise_ceilings(participant: str, root=None) -> np.ndarray:
+    """The released noise ceiling of each vertex of ``participant`` (percent, for the mean of 3 repetitions;
+    0 for a vertex without one), from ``ncsnr.npy`` alone: no response is read."""
+    ncsnr = np.load(packaged(root) / participant / 'ncsnr.npy')
+    return np.nan_to_num(100 * ncsnr ** 2 / (ncsnr ** 2 + 1 / REPETITIONS))
 
 
 STIMULUS_SETS = {515: 'Allen2022_fmri_stim', 1000: 'Allen2022_fmri_4subj_stim'}

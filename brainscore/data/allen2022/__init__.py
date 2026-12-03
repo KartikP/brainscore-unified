@@ -46,6 +46,12 @@ def _stimuli(n_images=515):
     return load_stimulus_set(n_images)
 
 
+def _noise_ceilings(participant, root=None):
+    from .data import noise_ceilings
+    return noise_ceilings(participant, root)
+
+
 data_registry['allen2022-nsd'] = _trials
+data_registry['allen2022-nsd-noise-ceiling'] = _noise_ceilings     # per vertex, from ncsnr.npy alone
 stimulus_set_registry['allen2022-nsd'] = _stimuli
 stimulus_set_registry['allen2022-nsd-1000'] = partial(_stimuli, 1000)      # every shared image (4 participants)

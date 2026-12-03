@@ -154,8 +154,16 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
                           # float32 and its float64 copy (_one_band), 12 bytes per value.
                           execution_plan={'metric_feature_width': n_images,
                                           **({'activation_dtype_bytes': 12} if layers_per_pass else {})},
+                          n_targets=partial(_n_targets, participants, root, all_vertices),
                           fit=_fit, value=_signed_r_squared_over_ceiling,
                           stated=partial(_stated, n_images=n_images, all_vertices=all_vertices))
+
+
+def _n_targets(participants, root, all_vertices: bool) -> int:
+    """The most vertices one participant has in the fit, from the noise ceiling files alone (the memory check)."""
+    return max(int(ceiling.size if all_vertices else (ceiling > NC_THRESHOLD).sum())
+               for ceiling in (load_dataset(f'{DATA}-noise-ceiling', participant, root=root)
+                               for participant in participants))
 
 
 def _data(participant: str, stimuli, *, root, all_vertices: bool = False) -> dict:

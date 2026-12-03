@@ -346,7 +346,16 @@ def test_the_memory_check_takes_the_largest_part(packaged):
     benchmark = _parts_benchmark(packaged)
     plan = benchmark.execution_plan
     assert plan.layers_per_pass == 1 and plan.activation_dtype_bytes == 12 and plan.metric_feature_width == 515
-    assert benchmark.n_targets == 60                                         # the reliable vertices
+    original = nsd_benchmark.load_dataset
+    nsd_benchmark.load_dataset = lambda name, *args, **kwargs: (
+        original(name, *args, **kwargs) if name == 'allen2022-nsd-noise-ceiling'
+        else pytest.fail('the memory check read the responses'))
+    try:
+        assert benchmark.n_targets == 60                                     # the reliable vertices
+        assert Allen2022Cortex(identifier='x', root=packaged, all_vertices=True,
+                               participants=('subj01',)).n_targets == N_VERTICES
+    finally:
+        nsd_benchmark.load_dataset = original
     probe = lambda per_pass: _probe_feature_dim(_model(), benchmark, None, probe_stimuli=plan.probe_stimuli,
                                                 layers_per_pass=per_pass)
     assert probe(1) == (12, 'cortex') and probe(None) == (24, 'cortex')
