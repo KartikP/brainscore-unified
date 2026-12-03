@@ -101,6 +101,8 @@ STATED = {
                       'three repetitions; the median over the vertices',
     'normalization': 'per participant sign(m) * m ** 2 / ceiling, m the median over vertices of r: the ceiling is '
                      'a reliability, a share of variance (explained_variance of brainscore_vision, with the sign kept)',
+    'median_of_vertex_values': 'per participant, beside the value: the median over vertices of sign(r) * r ** 2 / '
+                               'the internal consistency of that vertex (vertices with one above 0)',
     'differs_from_brainscore_vision': 'the Spearman-Brown step is for three repetitions (there: for two halves, on '
                                       'one repetition against two); the sign of a negative median r is kept; a '
                                       'test image without data is left out, not scored as 0',
@@ -198,8 +200,16 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
     median_r, ceiling = float(score.attrs['raw']), float(np.median(part['ceiling'][kept]))
     if not ceiling > 0:
         raise ValueError(f'the internal consistency of the test repetitions is {ceiling}: no ceiling to divide by.')
+    # The other order, stated beside the value: each vertex normalized by its own internal consistency, then
+    # the median. A vertex with an internal consistency of 0 has no such value. The ceiling of one vertex comes
+    # from the test images only, so this number has more noise and a bias upward.
+    own = kept & (part['ceiling'] > 0)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        of_vertex = np.sign(r[own]) * r[own] ** 2 / part['ceiling'][own]
     return float(np.sign(median_r)) * median_r ** 2 / ceiling, median_r, ceiling, {
-        'ceiling': ceiling, 'n_vertices_scored': score.attrs['n_voxels_scored']}
+        'ceiling': ceiling, 'n_vertices_scored': score.attrs['n_voxels_scored'],
+        'median_of_vertex_values': float(np.median(of_vertex)) if own.any() else float('nan'),
+        'n_vertices_with_own_ceiling': int(own.sum())}
 
 
 def _stated(layers, fitted) -> dict:

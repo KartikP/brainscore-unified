@@ -221,9 +221,12 @@ def test_a_negative_median_r_gives_a_negative_value_and_a_missing_test_response_
         from brainscore.benchmarks._score import not_estimated
         ceiling, version = not_estimated(), 1
     r = np.array([-0.3, -0.2, -0.4, np.nan])
-    value, median_r, ceiling, _ = nsd_benchmark._signed_r_squared_over_ceiling(
-        Stand(), r, {'ceiling': np.array([0.5, 0.5, 0.5, 0.5]), 'selected': np.ones(4, dtype=bool)})
+    value, median_r, ceiling, facts = nsd_benchmark._signed_r_squared_over_ceiling(
+        Stand(), r, {'ceiling': np.array([0.5, 0.0, 0.5, 0.5]), 'selected': np.ones(4, dtype=bool)})
     assert median_r == pytest.approx(-0.3) and value == pytest.approx(-0.09 / 0.5)
+    # each vertex by its own ceiling: the vertex with a ceiling of 0 has no value
+    assert facts['median_of_vertex_values'] == pytest.approx(np.median([-0.09 / 0.5, -0.16 / 0.5]))
+    assert facts['n_vertices_with_own_ceiling'] == 2
     a, b = np.arange(10.0)[:, None] * np.ones((1, 2)), np.arange(10.0)[:, None] * np.array([[1.0, -1.0]])
     a[:4, 1] = np.nan
     assert list(nsd_benchmark._pearson_over_rows_with_data(a, b)) == pytest.approx([1.0, -1.0])
