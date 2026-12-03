@@ -68,7 +68,8 @@ def replay_sessions(directory):
         saved = deepcopy(inputs[key])
         context = deepcopy(settings[key])
         # The source decides the delivery: a recorded stream replays as one.
-        session = Session(iter(saved) if context.pop('streaming', False) else saved)
+        session = Session(iter(saved) if context.pop('streaming', False) else saved,
+                          layers_per_pass=context.pop('layers_per_pass', None))     # checked as when it was made
         for name, value in context.items():
             setattr(session, name, value)
         if 'outputs' not in settings[key] and trial_outputs[key]:

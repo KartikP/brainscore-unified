@@ -702,6 +702,14 @@ class ExperimentResult:
                  and env['condition'] == condition and (repetition is None or env['repetition_id'] == repetition)]
         if not found:
             raise LookupError(f'No saved {channel!r} output for condition={condition!r}, repetition={repetition!r}.')
+        if (len({env['repetition_id'] for env in found}) == 1
+                and all('neuroid_part' in (env['payload'].meta or {}) for env in found)):
+            # One answer in parts: joined as its session joined it.
+            from brainscore_core.streaming import Session
+            session = Session([], [channel])
+            for env in found:
+                session.respond(env['payload'])
+            return session.collect(channel)
         if len(found) != 1:
             raise LookupError(f'{len(found)} saved {channel!r} outputs for condition={condition!r}, '
                               f'repetition={repetition!r}; pass condition= and repetition= to pick one.')
