@@ -285,3 +285,59 @@ def test_parts_go_to_consume_one_at_a_time_with_shared_stimuli():
     whole = brainscore.score(model(), VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), **joined),
                              check_mem=False)
     assert float(parts).hex() == float(whole).hex() and parts.attrs['layers'] == whole.attrs['layers'] == ['early', 'late']
+
+
+# Repairs of the outside review of stage 1 (F5, F6, F15).
+
+def _row_subject(raw=False, silent=False):
+    from brainscore_core import Subject
+    from brainscore_core.streaming import StreamEvent
+
+    class RowByRow(Subject):
+        identifier = 'row-by-row'
+        in_channels, out_channels, required_channels = {'vision:image'}, {'neural:IT'}, set()
+
+        def participate(self, session):
+            while (event := session.next_input()) is not None:
+                if event.channel != 'vision:image' or silent:
+                    continue
+                row = _stimuli().set_index('stimulus_id', drop=False).loc[[event.meta['stimulus_id']]]
+                answer = _Extractor()(row, ['early'])
+                payload = np.asarray(answer.values[0]) if raw else answer
+                session.respond(StreamEvent('neural:IT', payload, None, dict(event.meta)))
+
+        def reset(self):
+            pass
+    return RowByRow()
+
+
+def _consumer():
+    def consume(stimuli):
+        kept = {}
+        return (lambda values, layers, positions: kept.update(values=values, layers=layers),
+                lambda: (kept['values'], kept['layers']))
+    return consume
+
+
+def _row_benchmark(**options):
+    return VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data,
+                          fit=_fit, value=_value, stated=lambda layers, fitted: {'layers': layers}, bibtex='',
+                          consume=_consumer(), **options)
+
+
+@pytest.mark.parametrize('raw', [False, True])
+def test_a_subject_that_answers_one_row_per_event_is_joined_as_without_parts(raw):
+    parts = brainscore.score(_row_subject(raw), _row_benchmark(layers_per_pass=1), check_mem=False)
+    whole = brainscore.score(_row_subject(raw), _row_benchmark(), check_mem=False)
+    assert float(parts).hex() == float(whole).hex()
+
+
+def test_no_answer_with_parts_asked_is_an_error():
+    with pytest.raises(ValueError, match="No emitted events for channel 'neural:IT'"):
+        brainscore.score(_row_subject(silent=True), _row_benchmark(layers_per_pass=1), check_mem=False)
+
+
+@pytest.mark.parametrize('wrong', [0, -1, 1.5, True, '1'])
+def test_layers_per_pass_of_a_voxel_benchmark_is_a_positive_int(wrong):
+    with pytest.raises(ValueError, match='positive int'):
+        _row_benchmark(layers_per_pass=wrong)
