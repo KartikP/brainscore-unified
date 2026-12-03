@@ -26,10 +26,11 @@ Allen2022 surface benchmarks. Per participant: the 515 shared images that all 8 
 times, 412 for the fit and 103 for the score; the target is the mean of the repetitions; the vertices
 with a released NSD noise ceiling above 30 percent; one ridge on the model's whole response for
 `cortex`, each layer scaled to the same total variance on the training images, no layer reduced, one
-penalty for all vertices, one fit on the training images; Pearson r per vertex on the test images. The score of a participant is the median over the vertices of r / c.
-c is the square root of the internal consistency of the vertex over the same test images: each repetition
-against the mean of the other two, Pearson r, Spearman-Brown corrected, the mean of the three splits (the
-ceiling of the brainscore_vision Allen2022 benchmarks, per vertex). The benchmark value is the mean over the participants.
+penalty for all vertices, one fit on the training images; Pearson r per vertex on the test images. The score of a participant is the squared median r over the vertices, divided by the ceiling.
+The ceiling is the internal consistency of the same test images: per vertex, each repetition against the
+mean of the other two, Pearson r, Spearman-Brown corrected, the mean of the three splits; then the median
+over the vertices. It is a reliability (a share of variance), so the squared r is divided by it, as in
+brainscore_vision. The benchmark value is the mean over the participants.
 
 The score states each participant's value, raw median r, median c and counts, and `per_vertex` holds
 the r and c of each scored vertex with its place on the surface.
@@ -37,9 +38,8 @@ the r and c of each scored vertex with its place on the surface.
 ## Not the same as the region benchmarks
 
 The brainscore_vision benchmarks `Allen2022_fmri_surface.<region>-ridge` fit one layer to one region
-with one penalty and divide the squared median r by one internal-consistency value for the region. This
-benchmark fits the model's layers for `cortex` to all reliable vertices and divides the r of each vertex by
-the square root of its own internal consistency.
+with one penalty. This benchmark fits the model's layers for `cortex` to all reliable vertices of the
+cortex. The ceiling method and the division are the same; the ceiling is taken for each participant.
 
 The benchmark uses a part of the data set: 515 of the 1,000 shared images, and none of the images that
 only one participant saw.

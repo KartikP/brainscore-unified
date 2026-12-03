@@ -28,16 +28,17 @@ Allen2022 surface benchmarks. For each participant:
 3. Vertices: those whose released NSD noise ceiling, for the mean of 3 repetitions, is above 30 percent.
 4. Fit: the model's features for ``cortex`` (one ``participate`` session over the 515 images), one fit on the
    training images; Pearson r per vertex on the test images.
-5. Ceiling: per vertex, the internal consistency of the responses to the test images, as the ceiling of the
-   brainscore_vision Allen2022 benchmarks computes it: each repetition against the mean of the other two,
-   Pearson r over the 103 test images, Spearman-Brown corrected for two halves, the mean of the three
-   splits. So the ceiling comes from the same images, the same vertices and the same correlation as the
-   model's r. c is its square root, the ceiling of a correlation.
-6. Score: the median over the vertices of r / c (``voxel_score``); a vertex with a consistency at or below
-   zero has no ceiling and is left out and counted.
+5. Ceiling: the internal consistency of the responses to the test images, as the ceiling of the
+   brainscore_vision Allen2022 benchmarks computes it: per vertex, each repetition against the mean of the
+   other two, Pearson r over the 103 test images, Spearman-Brown corrected for two halves, the mean of the
+   three splits; then the median over the vertices. So the ceiling comes from the same images, the same
+   vertices, the same correlation and the same median as the model's r.
+6. Score: (median over the vertices of r) squared, divided by the ceiling. The internal consistency is a
+   reliability, a share of variance, so the squared r is divided by it: the form of brainscore_vision
+   (``explained_variance``, brainscore_vision pull request 2169).
 
-The benchmark value is the mean over the participants; each participant's value, raw median r, median c and
-counts are on the score, and ``per_vertex`` holds the r and c of each scored vertex.
+The benchmark value is the mean over the participants; each participant's value, raw median r, ceiling and
+counts are on the score, and ``per_vertex`` holds the r and the internal consistency of each selected vertex.
 """
 import warnings
 from functools import partial
@@ -80,10 +81,12 @@ STATED = {
     'split': 'the 515 shared images that all 8 participants saw three times: 412 for the fit, 103 for the score '
              '(the split of the brainscore_vision Allen2022 benchmarks); penalties on one held-out fold of '
              'training images',
-    'ceiling_method': 'per vertex c = sqrt(internal consistency): each repetition against the mean of the other '
-                      'two over the test images, Pearson r, Spearman-Brown corrected, the mean of the three splits '
-                      '(the internal_consistency ceiling of the brainscore_vision Allen2022 benchmarks, per '
-                      'vertex); score = median over vertices of r / c',
+    'ceiling_method': 'internal consistency of the test repetitions: per vertex, each repetition against the mean '
+                      'of the other two over the test images, Pearson r, Spearman-Brown corrected, the mean of the '
+                      'three splits; the median over the vertices (the internal_consistency ceiling of the '
+                      'brainscore_vision Allen2022 benchmarks)',
+    'normalization': 'per participant (median over vertices of r) ** 2 / ceiling: the ceiling is a reliability, a '
+                     'share of variance (explained_variance of brainscore_vision)',
     'fit': 'one ridge on the whole response for cortex, each layer scaled to the same total variance on the '
            'training images, no reduction; one penalty for all vertices of a participant',
     'subset': 'a part of the data set: 515 of the 1,000 shared images, none of the images of one participant only',
@@ -140,7 +143,7 @@ class Allen2022Cortex(BenchmarkBase):
             spread = np.nanstd(target[~test], axis=0)
             target = np.nan_to_num((target - np.nanmean(target[~test], axis=0)) / np.where(spread > 0, spread, 1))
         return {'target': target, 'test': test,
-                'ceiling': np.sqrt(np.clip(_internal_consistency(cube[test]), 0, None)),
+                'ceiling': _internal_consistency(cube[test]),
                 'vertex': trials['vertex'].values,
                 'facts': {'n_vertices_selected': int(target.shape[1]), 'n_images_fitted': int((~test).sum()),
                           'n_images_scored': int(test.sum()),
@@ -175,22 +178,22 @@ class Allen2022Cortex(BenchmarkBase):
         parts = {participant: self._target(participant) for participant in self._participants}  # data before the run
         features, layers = self._features(subject)
         response = _one_band(features, layers, ~next(iter(parts.values()))['test'])
-        scores, by_participant, per_vertex = {}, {}, {}
+        values, by_participant, per_vertex = {}, {}, {}
         for participant, part in parts.items():
-            r = self._fit(response, part)
-            score = voxel_score(self, r, part['ceiling'])
-            scores[participant] = score
-            per_vertex[participant] = {'vertex': part['vertex'], 'r': np.asarray(r), 'ceiling': part['ceiling']}
+            score = voxel_score(self, self._fit(response, part))           # the median r and the counts
+            median_r, ceiling = float(score.attrs['raw']), float(np.nanmedian(part['ceiling']))
+            values[participant] = median_r ** 2 / ceiling
+            per_vertex[participant] = {'vertex': part['vertex'], 'r': score.attrs['per_voxel_r'],
+                                       'ceiling': part['ceiling']}
             by_participant[participant] = dict(
-                part['facts'], value=float(score),
-                median_r=float(score.attrs['raw']), median_ceiling=float(score.attrs['ceiling']),
+                part['facts'], value=values[participant], median_r=median_r, ceiling=ceiling,
                 n_vertices_scored=score.attrs['n_voxels_scored'])
         return benchmark_score(
-            self, value=float(np.mean([float(s) for s in scores.values()])),
-            raw=float(np.mean([float(s.attrs['raw']) for s in scores.values()])),
-            ceiling=Score(float(np.mean([float(s.attrs['ceiling']) for s in scores.values()]))),
-            metric='median_per_voxel_pearson_r', ceiling_aggregation='per_voxel',
-            participants=sorted(scores), per_participant=by_participant, per_vertex=per_vertex, region='cortex',
+            self, value=float(np.mean(list(values.values()))),
+            raw=float(np.mean([facts['median_r'] for facts in by_participant.values()])),
+            ceiling=Score(float(np.mean([facts['ceiling'] for facts in by_participant.values()]))),
+            metric='median_per_voxel_pearson_r', ceiling_aggregation='median_over_vertices',
+            participants=sorted(values), per_participant=by_participant, per_vertex=per_vertex, region='cortex',
             layers=list(dict.fromkeys(layers)), **STATED)
 
 

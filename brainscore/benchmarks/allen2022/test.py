@@ -84,7 +84,9 @@ def test_a_model_whose_layers_carry_the_signal_scores_near_its_ceiling(packaged)
     score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
     assert score.attrs['participants'] == ['subj01', 'subj02'] and score.attrs['layers'] == ['early', 'late']
     assert 0.8 < float(score) < 1.2 and score.attrs['normalized']
-    assert float(score.attrs['raw']) > 0.6 and 0.7 < float(score.attrs['ceiling']) < 1.0
+    assert float(score.attrs['raw']) > 0.6 and 0.5 < float(score.attrs['ceiling']) < 1.0
+    facts = score.attrs['per_participant']
+    assert float(score) == pytest.approx(np.mean([f['median_r'] ** 2 / f['ceiling'] for f in facts.values()]))
     facts = score.attrs['per_participant']['subj01']
     assert facts['n_images_fitted'] == 45 and facts['n_images_scored'] == 15
     assert facts['n_vertices_selected'] == 60 and 'part of the data set' in score.attrs['subset']
