@@ -156,7 +156,7 @@ class MiniCPMOExtractor:
         self.identifier = identifier
         self._model = model
         self._processor = processor
-        self._hooked = {}
+        self._hooked, self._recording = {}, False    # the hooks keep values only in this extractor's pass
         from brainscore.model_helpers.extractors import get_layer, hook
         for path in ([f'vpm.encoder.layers.{i}' for i in VISUAL_BLOCKS]
                      + [f'apm.layers.{i}' for i in AUDIO_LAYERS]):
@@ -164,6 +164,8 @@ class MiniCPMOExtractor:
 
     def _keep(self, name):
         def keep(output):
+            if not self._recording:    # a written answer runs the same encoders: keep nothing
+                return
             hidden = output[0] if isinstance(output, tuple) else output
             self._hooked.setdefault(name, []).append(hidden.reshape(-1, hidden.shape[-1]).float())
         return keep
@@ -194,8 +196,12 @@ class MiniCPMOExtractor:
         data = inputs.to(device=device)
         data['position_ids'] = torch.arange(length, device=device)[None]
         self._hooked.clear()
-        with torch.no_grad():
-            out = self._model(data, output_hidden_states=True)
+        self._recording = True
+        try:
+            with torch.no_grad():
+                out = self._model(data, output_hidden_states=True)
+        finally:
+            self._recording = False
         states = out.hidden_states
         if len(states) != LAYERS + 1:
             raise ValueError(f'the language model gave {len(states)} hidden states; expected {LAYERS + 1}.')

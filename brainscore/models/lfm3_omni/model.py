@@ -107,7 +107,7 @@ class Lfm3OmniExtractor:
         self._clip_seconds = clip_seconds
         config = model.config
         self._video_token, self._audio_token = config.video_token_id, config.audio_token_id
-        self._hooked = {}
+        self._hooked, self._recording = {}, False    # the hooks keep values only in this extractor's pass
         from brainscore.model_helpers.extractors import get_layer, hook
         for path in ([f'vision_tower.layers.{i}' for i in VISUAL_LAYERS]
                      + [f'audio_encoder.lfm.layers.{i}' for i in AUDIO_LAYERS]):
@@ -115,6 +115,8 @@ class Lfm3OmniExtractor:
 
     def _keep(self, name):
         def keep(output):
+            if not self._recording:    # a written answer runs the same encoders: keep nothing
+                return
             hidden = output[0] if isinstance(output, tuple) else output
             self._hooked.setdefault(name, []).append(hidden.reshape(-1, hidden.shape[-1]).float())
         return keep
@@ -151,8 +153,12 @@ class Lfm3OmniExtractor:
         inputs = {key: value.to(device) if hasattr(value, 'to') else value for key, value in inputs.items()
                   if key != 'video_metadata'}
         self._hooked.clear()
-        with torch.no_grad():
-            out = self._model(**inputs, output_hidden_states=True)
+        self._recording = True
+        try:
+            with torch.no_grad():
+                out = self._model(**inputs, output_hidden_states=True)
+        finally:
+            self._recording = False
         states = out.hidden_states
         if len(states) != LAYERS + 1:
             raise ValueError(f'the language model gave {len(states)} hidden states; expected {LAYERS + 1}.')

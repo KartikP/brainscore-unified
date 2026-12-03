@@ -225,3 +225,12 @@ def test_a_wrong_identifier_is_refused():
     from .model import get_model
     with pytest.raises(ValueError, match='registers'):
         get_model('lfm3-omni-made-up')
+
+
+def test_a_written_answer_keeps_nothing_in_the_encoder_hooks(tmp_path):
+    """A written answer runs the same encoders; their hooks keep values only in the extractor's own pass."""
+    import torch
+    from brainscore.model_helpers.extractors import get_layer
+    _, extractor, model, _ = _subject()
+    get_layer(model.model, 'vision_tower.layers.0')(torch.zeros(5, 8))
+    assert extractor._hooked == {} and not extractor._recording

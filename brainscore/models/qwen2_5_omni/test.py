@@ -277,3 +277,12 @@ def test_a_request_it_cannot_serve_is_refused_before_any_pass():
             check_channel_compatibility(subject, SimpleNamespace(
                 identifier='made-up', required_input_channels=inputs, requested_output_channels={output}))
     assert thinker.calls == 0 and not processor.calls
+
+
+def test_a_written_answer_keeps_nothing_in_the_encoder_hooks(tmp_path):
+    """A written answer runs the same encoders; their hooks keep values only in the extractor's own pass."""
+    import torch
+    from brainscore.model_helpers.extractors import get_layer
+    _, extractor, thinker, _ = _subject()
+    get_layer(thinker, 'visual.blocks.0')(torch.zeros(5, 8))
+    assert extractor._hooked == {} and not extractor._recording

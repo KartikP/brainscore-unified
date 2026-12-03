@@ -115,13 +115,15 @@ class OmniThinkerExtractor:
         config = model.config.thinker_config
         self._layers = config.text_config.num_hidden_layers
         self._video_token, self._audio_token = config.video_token_index, config.audio_token_index
-        self._hooked = {}
+        self._hooked, self._recording = {}, False    # the hooks keep values only in this extractor's pass
         from brainscore.model_helpers.extractors import get_layer, hook
         for path in [f'visual.blocks.{i}' for i in VISUAL_BLOCKS] + [f'audio_tower.layers.{i}' for i in AUDIO_LAYERS]:
             hook(get_layer(model.thinker, path), path, self._keep(f'{path}/mean'))
 
     def _keep(self, name):
         def keep(output):
+            if not self._recording:    # a written answer runs the same encoders: keep nothing
+                return
             hidden = output[0] if isinstance(output, tuple) else output
             self._hooked.setdefault(name, []).append(hidden.reshape(-1, hidden.shape[-1]).float())
         return keep
@@ -163,8 +165,12 @@ class OmniThinkerExtractor:
         device = self._model.thinker.get_input_embeddings().weight.device
         inputs = {key: value.to(device) if hasattr(value, 'to') else value for key, value in inputs.items()}
         self._hooked.clear()
-        with torch.no_grad(), torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == 'cuda'):
-            out = self._model.thinker(**inputs, output_hidden_states=True, use_audio_in_video=together)
+        self._recording = True
+        try:
+            with torch.no_grad(), torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == 'cuda'):
+                out = self._model.thinker(**inputs, output_hidden_states=True, use_audio_in_video=together)
+        finally:
+            self._recording = False
         states = out.hidden_states
         if len(states) != self._layers + 1:
             raise ValueError(f'the thinker gave {len(states)} hidden states; expected {self._layers + 1}.')

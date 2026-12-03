@@ -287,3 +287,12 @@ def test_a_reply_stops_at_the_end_of_its_turn():
     stop_at_end_of_turn(thinker, SimpleNamespace(convert_tokens_to_ids=ids.__getitem__))
     assert thinker.generation_config.eos_token_id == list(ids.values())
     assert thinker.generation_config.pad_token_id is not None
+
+
+def test_a_written_answer_keeps_nothing_in_the_encoder_hooks(tmp_path):
+    """A written answer runs the same encoders; their hooks keep values only in the extractor's own pass."""
+    import torch
+    from brainscore.model_helpers.extractors import get_layer
+    _, extractor, thinker, _ = _subject()
+    get_layer(thinker, 'visual.blocks.0')(torch.zeros(5, 8))
+    assert extractor._hooked == {} and not extractor._recording
