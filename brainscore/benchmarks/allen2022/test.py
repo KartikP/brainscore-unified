@@ -455,10 +455,10 @@ def _judged(monkeypatch, available, refuse_above=None):
 
 def test_the_count_keeps_a_reserve_and_the_memory_check_judges_it(packaged_own, monkeypatch):
     # 60 rows x 12 units x 4 B: a layer held twice is 5,760 B; with 9,072 B free, 70 percent holds one layer
-    # (a choice with no reserve and a factor 1.5 took two).
+    # (a choice with no reserve and a factor 1.5 took two). One layer is the plan score() judges before the run.
     judged = _judged(monkeypatch, 9_072)
     score = brainscore.score(_model(cortex=('early', 'middle', 'late')), _own(packaged_own), check_mem=False)
-    assert judged == [(1, 12)] and score.attrs['layers_per_pass'] == 1 and score.attrs['neuroid_parts'] == 3
+    assert judged == [] and score.attrs['layers_per_pass'] == 1 and score.attrs['neuroid_parts'] == 3     # 1: judged by score()
 
 
 def test_the_count_is_chosen_once_and_the_score_states_only_the_run(packaged_own, monkeypatch):
@@ -472,7 +472,7 @@ def test_the_count_is_chosen_once_and_the_score_states_only_the_run(packaged_own
 def test_a_count_the_memory_check_refuses_is_lowered(packaged_own, monkeypatch):
     judged = _judged(monkeypatch, 10 ** 12, refuse_above=1)
     score = brainscore.score(_model(cortex=('early', 'middle', 'late')), _own(packaged_own), check_mem=False)
-    assert judged[-1] == (1, 12) and len(judged) > 1 and score.attrs['layers_per_pass'] == 1
+    assert judged == [(3, 36), (2, 24)] and score.attrs['layers_per_pass'] == 1
 
 
 @pytest.mark.parametrize('fault', ['two repetitions', 'no response', 'shared and own'])

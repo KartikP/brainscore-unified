@@ -34,8 +34,8 @@ every such benchmark; the parts do the steps that belong to one data set:
    (a part held twice while the extractor joins its batches) within 70 percent of the available host memory
    (30 percent kept for the band, the fit and the rest of the process), and at most the count of layers. Then
    the memory check of core judges that count (``check_memory`` with the plan's ``layers_per_pass = k`` and the
-   width ``k * w``); a count it
-   refuses is lowered, and a refusal of one layer is the check's ``MemoryError``. The values do not depend on
+   width ``k * w``) when it is above 1; a count it refuses is lowered. One layer per pass is the plan that
+   ``score(..., check_mem=True)`` judges before the run, so ``check_mem=False`` still overrides the check. The values do not depend on
    ``k``; the score states it once (``layers_per_pass``) and the part count.
    ``execution_plan`` (optional): fields of the ``ExecutionPlan`` that the plugin knows (for example the
    width the fit sees, ``metric_feature_width``); the fields the class sets itself are refused.
@@ -203,7 +203,11 @@ class VoxelBenchmark(BenchmarkBase):
                     event.payload.sizes['neuroid'] if 'neuroid' in getattr(event.payload, 'sizes', {})
                     else np.shape(event.payload)[-1])):
                 subject.participate(session)
-        contextvars.Context().run(probe)            # outside the score's record: the probe is not a measurement
+        # Outside the score's record (the probe is not a measurement); every other context value is kept.
+        context = contextvars.copy_context()
+        context.run(lambda: [variable.set(None) for variable in list(context)
+                             if variable.name == 'measure_record'] and None)
+        context.run(probe)
         if not widths or not max(widths) > 0:
             raise ValueError(f'The probe of the layer width of neural:{self._region} gave no neuroid '
                              f'(widths {widths}).')
@@ -211,14 +215,15 @@ class VoxelBenchmark(BenchmarkBase):
         held = len(stimuli) * width * self._plan.get('activation_dtype_bytes', 4) * _TRANSIENT
         count = max(1, min(len(widths),           # no more than the layers there are (one width per layer)
                            int(memory.get_host_available_memory() * (1 - _RESERVE) // held)))
-        for count in range(count, 0, -1):           # the memory check of core judges the count the run uses
+        # The memory check of core judges a count above 1, and a refused count is lowered. One layer per pass is
+        # the plan score() judged before the run (check_mem=True), so check_mem=False still overrides it.
+        for count in range(count, 1, -1):
             self._chosen = count
             try:
                 memory.check_memory(subject, self, feature_dim=count * width)
                 return count
             except MemoryError:
-                if count == 1:
-                    raise
+                continue
         return 1
 
     def _features_of(self, subject, stimuli, part) -> tuple:
@@ -256,6 +261,12 @@ class VoxelBenchmark(BenchmarkBase):
 
     def __call__(self, subject) -> Score:
         self._chosen = None                         # layers_per_pass='memory': chosen once for this run
+        try:
+            return self._score(subject)
+        finally:
+            self._chosen = None                     # a benchmark used again starts from the plan of one layer
+
+    def _score(self, subject) -> Score:
         by_participant, fitted, values, raws, ceilings, layers = {}, {}, [], [], [], None
         own = self._stimuli is None         # a participant's own stimuli: its part is freed after its value
         for participant, part, features, part_layers in self._parts_of(subject):

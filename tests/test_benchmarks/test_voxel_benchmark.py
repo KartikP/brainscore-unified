@@ -408,3 +408,53 @@ def test_layers_per_pass_from_the_host_memory(monkeypatch):
     small = brainscore.score(model(), _row_benchmark(layers_per_pass='memory'), check_mem=False)
     assert small.attrs['layers_per_pass'] == 1 and small.attrs['neuroid_parts'] == 2
     assert _row_benchmark(layers_per_pass='memory').execution_plan.layers_per_pass == 1
+
+
+# Follow-ups of the fourth review (NF5, NF6, NF7).
+
+def _two_layer_model(extractor=None):
+    from brainscore.selection import CompositeSelector
+    return BrainScoreModel('made-up-voxel', extractor={'vision': extractor or _Extractor()},
+                           region_layer_map={'IT': CompositeSelector((('early', None), ('late', None)))})
+
+
+def _counts(monkeypatch, refuse=False):
+    import brainscore_core.memory as memory
+    judged = []
+
+    def check(subject, benchmark, feature_dim=None):
+        judged.append(benchmark.execution_plan.layers_per_pass)
+        if refuse:
+            raise MemoryError('made-up refusal')
+        return 'estimated'
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 10 ** 12)
+    monkeypatch.setattr(memory, 'check_memory', check)
+    return judged
+
+
+def test_a_benchmark_used_again_plans_one_layer_per_pass_before_its_run(monkeypatch):
+    judged = _counts(monkeypatch)
+    benchmark = _row_benchmark(layers_per_pass='memory')
+    assert brainscore.score(_two_layer_model(), benchmark, check_mem=False).attrs['layers_per_pass'] == 2
+    assert judged == [2] and benchmark.execution_plan.layers_per_pass == 1
+
+
+def test_a_refused_count_falls_to_one_layer_which_check_mem_false_overrides(monkeypatch):
+    judged = _counts(monkeypatch, refuse=True)
+    score = brainscore.score(_two_layer_model(), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert judged == [2] and score.attrs['layers_per_pass'] == 1
+
+
+def test_the_width_probe_keeps_the_context_of_the_caller(monkeypatch):
+    import contextvars
+    _counts(monkeypatch)
+    setting = contextvars.ContextVar('made-up-setting', default='unset')
+    seen = []
+
+    class Reading(_Extractor):
+        def __call__(self, stimuli, layers):
+            seen.append((len(stimuli), setting.get()))
+            return super().__call__(stimuli, layers)
+    setting.set('set by the caller')
+    brainscore.score(_two_layer_model(Reading()), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert (1, 'set by the caller') in seen and (1, 'unset') not in seen
