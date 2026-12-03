@@ -5,7 +5,7 @@ Eight participants saw natural scene images (COCO), each image up to three times
 fsaverage surface (version 3, betas_fithrf_GLMdenoise_RR), packaged locally with
 ``package_data('allen2022-nsd')``.
 
-``Allen2022-fMRI-nsd-cortex`` asks ``neural:cortex`` on ``vision:image``. The target is every cortex vertex
+``Allen2022-fMRI-nsd-cortex-shared515`` asks ``neural:cortex`` on ``vision:image``. The target is every cortex vertex
 of a participant with a reliable response, inside and outside the four regions of the brainscore_vision
 Allen2022 benchmarks. The model's ``cortex`` selector names its layers, as many as it wants. The region is
 one band (Contract Rule 5.1a): each layer is centred and scaled to the same total variance on the training
@@ -53,9 +53,9 @@ selected vertex with its hemisphere and its vertex number on the fsaverage surfa
 the test images the model's prediction and the measured response of each vertex
 (test images x vertices), so that a score of any set of vertices can be computed later with no model run.
 
-``Allen2022-fMRI-nsd-cortex-4subj`` (``n_images=1000``) has the same steps on more images and fewer participants,
-as the 4subj benchmarks of brainscore_vision: the 1,000 shared images (800 for the fit, 200 for the score, the
-split of the hosted sets) of participants 1, 2, 5 and 7, who saw each of them three times.
+``Allen2022-fMRI-nsd-cortex-shared1000`` (``n_images=1000``) has the same steps on more images and fewer
+participants: the 1,000 shared images (800 for the fit, 200 for the score, the split of the hosted sets of the
+brainscore_vision benchmarks on these images) of participants 1, 2, 5 and 7, who saw each of them three times.
 
 ``Allen2022Cortex(..., all_vertices=True)`` is the same benchmark with a map of the whole surface: the fit, the
 penalty and the score are those of the reliable vertices (step 3), equal to the benchmark without the option;
@@ -63,8 +63,8 @@ the other vertices are then predicted with the penalty chosen there, and ``per_v
 ``selected`` true for the reliable ones. A vertex below the limit has a ceiling near 0: read its r, not a
 normalized value.
 
-The form with own images (``Allen2022CortexOwnImages``; proposed identifier
-``Allen2022-fMRI-nsd-cortex-own-images``, not approved yet): participants 1, 2, 5 and 7 saw each of their 10,000
+The full form (``Allen2022CortexOwnImages``, ``Allen2022-fMRI-nsd-cortex-full``; reserved by the owner for gated
+scoring, which the code does not mark yet: no gate is built): participants 1, 2, 5 and 7 saw each of their 10,000
 images three times, the 1,000 shared and about 9,000 that no other participant saw. The fit is on a participant's
 own images, the score on the 1,000 shared images; the target, the vertex rule, the ceiling (the internal
 consistency of the shared images' repetitions) and the value are those of steps 2 to 6. The images come from the
@@ -178,8 +178,9 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
 
 def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier: str, root=None, images_root=None,
                              all_vertices: bool = False, layers_per_pass='memory') -> VoxelBenchmark:
-    """The cortex form with each participant's own images: fit on the about 9,000 images that only that
-    participant saw, score on the 1,000 shared images (module docstring, "The form with own images").
+    """The full form (``Allen2022-fMRI-nsd-cortex-full``): fit on the about 9,000 images that only that
+    participant saw, score on the 1,000 shared images (module docstring, "The full form"). Reserved by the owner
+    for gated scoring; the code has no mark for it yet.
 
     Args:
         participants: participants 1, 2, 5 and 7, who saw each of their 10,000 images three times.
@@ -389,7 +390,8 @@ def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False) 
     if n_images == 1000:
         stated.update(
             split='the 1,000 shared images, for the participants who saw each of them three times: 800 for the fit, '
-                  '200 for the score (the split of the brainscore_vision Allen2022 4subj benchmarks); penalties on '
+                  '200 for the score (the split of the brainscore_vision Allen2022 benchmarks on these images); '
+                  'penalties on '
                   'one held-out fold of training images',
             subset='a part of the data set: the 1,000 shared images, none of the images of one participant only; '
                    f'{len(fitted)} of the 8 participants')

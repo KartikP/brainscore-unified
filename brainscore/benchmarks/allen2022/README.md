@@ -1,6 +1,9 @@
 # Natural Scenes Dataset fMRI benchmark on the whole cortex (Allen et al. 2022)
 
-Registered identifier, version 1: `Allen2022-fMRI-nsd-cortex`.
+Registered identifiers, version 1: `Allen2022-fMRI-nsd-cortex-shared515` (8 participants, the 515 shared
+images), `Allen2022-fMRI-nsd-cortex-shared1000` (participants 1, 2, 5 and 7, the 1,000 shared images) and
+`Allen2022-fMRI-nsd-cortex-full` (participants 1, 2, 5 and 7, the fit on each one's own images). The name says
+what the model is fitted on.
 
 Eight participants saw natural scene images while they were scanned with 7T fMRI (Allen et al. 2022,
 Nature Neuroscience 25:116-126). The benchmark compares the model's response with the responses of
@@ -47,16 +50,16 @@ percent too low), squares a negative median r into a positive score, and scores 
 The benchmark uses a part of the data set: 515 of the 1,000 shared images, and none of the images that
 only one participant saw.
 
-## The form with more images
+## The form with the 1,000 shared images
 
-`Allen2022-fMRI-nsd-cortex-4subj` has the same steps on the 1,000 shared images (800 for the fit, 200 for
+`Allen2022-fMRI-nsd-cortex-shared1000` has the same steps on the 1,000 shared images (800 for the fit, 200 for
 the score) of participants 1, 2, 5 and 7, who saw each of them three times. The images and the split are
-those of the brainscore_vision `Allen2022_fmri_surface_4subj` benchmarks, which is where the word `4subj`
-comes from.
+those of the brainscore_vision `Allen2022_fmri_surface_4subj` benchmarks.
 
-## The form with each participant's own images
+## The full form: each participant's own images
 
-`Allen2022-fMRI-nsd-cortex-own-images` (a proposed identifier, not approved yet) fits on the about 9,000 images
+`Allen2022-fMRI-nsd-cortex-full` is reserved by the owner for gated scoring; the code has no mark for that yet
+(no gate is built), so it is registered as the other forms are. It fits on the about 9,000 images
 that only one participant saw and scores on the 1,000 shared images, for participants 1, 2, 5 and 7, with the
 same target, vertex rule, ceiling and value. The images come from the NSD image file
 (`package_data('allen2022-nsd-images', part='subj01')`). The response of about 10,000 images is asked in parts

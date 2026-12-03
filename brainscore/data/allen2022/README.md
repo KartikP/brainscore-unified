@@ -11,7 +11,7 @@ packaged files. Brain-Score hosts none of these files.
   with the split of the brainscore_vision Allen2022 benchmarks (412 `train`, 103 `test`). The images
   are the hosted stimulus sets of those benchmarks.
 - `load_stimulus_set('allen2022-nsd-1000')`: every shared image (800 `train`, 200 `test`), the hosted sets
-  of the brainscore_vision 4subj benchmarks. Only participants 1, 2, 5 and 7 saw each of them three times.
+  of the brainscore_vision Allen2022 benchmarks on these images. Only participants 1, 2, 5 and 7 saw each of them three times.
 - `load_dataset('allen2022-nsd-means', 'subj01', noise_ceiling)`: every image of a participant (the 1,000
   shared, then its own), the mean over its repetitions.
 - `load_dataset('allen2022-nsd-noise-ceiling', 'subj01')`: the noise ceiling of each vertex, from `ncsnr.npy` alone.

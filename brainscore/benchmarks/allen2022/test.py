@@ -78,7 +78,7 @@ def _model(cortex=('early', 'late')):
 
 
 def _benchmark(root, participants=('subj01', 'subj02')):
-    return Allen2022Cortex(participants, identifier='Allen2022-fMRI-nsd-cortex', root=root)
+    return Allen2022Cortex(participants, identifier='Allen2022-fMRI-nsd-cortex-shared515', root=root)
 
 
 def test_a_model_whose_layers_carry_the_signal_scores_near_its_ceiling(packaged):
@@ -116,7 +116,7 @@ def test_a_map_of_all_vertices_keeps_the_score_and_the_values_of_the_selected_ve
         by_repetition[2, 1, N_VERTICES - 2] = np.nan            # a vertex below the limit that lacks one repetition
         np.save(packaged / participant / 'shared_per_rep.npy', by_repetition)
     plain = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
-    mapped = brainscore.score(_model(), Allen2022Cortex(('subj01', 'subj02'), identifier='Allen2022-fMRI-nsd-cortex',
+    mapped = brainscore.score(_model(), Allen2022Cortex(('subj01', 'subj02'), identifier='Allen2022-fMRI-nsd-cortex-shared515',
                                                         root=packaged, all_vertices=True), check_mem=False)
     assert float(mapped) == float(plain)
     assert 'surface_map' not in plain.attrs and 'penalty chosen on the selected' in mapped.attrs['surface_map']
@@ -148,7 +148,7 @@ def test_a_vertex_without_data_in_one_repetition_uses_the_others_and_one_without
 
 
 def test_the_form_with_1000_images_states_its_split_and_a_participant_without_them_is_told_why(packaged):
-    benchmark = Allen2022Cortex(('subj01',), identifier='Allen2022-fMRI-nsd-cortex-4subj', root=packaged, n_images=1000)
+    benchmark = Allen2022Cortex(('subj01',), identifier='Allen2022-fMRI-nsd-cortex-shared1000', root=packaged, n_images=1000)
     score = brainscore.score(_model(), benchmark, check_mem=False)
     assert '800 for the fit' in score.attrs['split'] and '1 of the 8 participants' in score.attrs['subset']
     by_repetition = np.load(packaged / 'subj02' / 'shared_per_rep.npy')
@@ -299,7 +299,7 @@ class _OneEvent(Subject):
 
 
 def _parts_benchmark(root, participants=('subj01', 'subj02')):
-    return Allen2022Cortex(participants, identifier='Allen2022-fMRI-nsd-cortex', root=root, layers_per_pass=1)
+    return Allen2022Cortex(participants, identifier='Allen2022-fMRI-nsd-cortex-shared515', root=root, layers_per_pass=1)
 
 
 def _whole_and_parts(packaged, subject):
@@ -411,7 +411,7 @@ def packaged_own(tmp_path, monkeypatch):
 
 
 def _own(root, **options):
-    return nsd_benchmark.Allen2022CortexOwnImages(('subj01', 'subj02'), identifier='Allen2022-fMRI-nsd-cortex-own-images',
+    return nsd_benchmark.Allen2022CortexOwnImages(('subj01', 'subj02'), identifier='Allen2022-fMRI-nsd-cortex-full',
                                                   root=root, **options)
 
 
