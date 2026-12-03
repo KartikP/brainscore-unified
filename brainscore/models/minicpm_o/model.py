@@ -353,6 +353,12 @@ def build_model(identifier: str, extractor: MiniCPMOExtractor, reply, likelihood
     model answers, so such a session is refused before any pass. So its likelihood runs no pass of the prompt
     alone first (the shared chat parts do): that pass serves only a recording during an answer.
     Limit: not wired: screen acts. The coordinate grid of this model is not measured.
+    Limit: a ``verbatim`` choice is scored as plain text (the shared ``plain_text_scores``): it takes one text
+    part and refuses a picture or a clip at its first trial. A plain text has no chat template, so it has no
+    place for a picture; the chat form of a choice takes pictures and clips.
+    Limit: earlier trials as earlier turns are not declared (no ``memory='trial_history'``). The trait makes
+    every recording run row by row and changes how a choice is answered, so stored values could move; the
+    model itself takes earlier turns.
     """
     return BrainScoreModel(
         identifier=identifier, region_layer_map=REGION_LAYER_MAP, extractor={_BOTH: extractor},
