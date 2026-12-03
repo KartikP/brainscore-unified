@@ -345,7 +345,7 @@ def test_the_memory_check_takes_the_largest_part(packaged):
     assert _benchmark(packaged).execution_plan.layers_per_pass is None       # registered: the whole response
     benchmark = _parts_benchmark(packaged)
     plan = benchmark.execution_plan
-    assert plan.layers_per_pass == 1 and plan.activation_dtype_bytes == 12 and plan.metric_feature_width == 515
+    assert plan.layers_per_pass == 1 and plan.part_copy_bytes == 8 and plan.metric_feature_width == 515
     original = nsd_benchmark.load_dataset
     nsd_benchmark.load_dataset = lambda name, *args, **kwargs: (
         original(name, *args, **kwargs) if name == 'allen2022-nsd-noise-ceiling'
@@ -517,3 +517,14 @@ def test_the_image_means_name_each_vertex_as_the_trials_do(packaged_own):
     means = load_dataset('allen2022-nsd-means', 'subj01', 30.0, root=packaged_own)
     trials = load_dataset('allen2022-nsd', 'subj01', 30.0, root=packaged_own)
     assert list(means['neuroid_id'].values) == list(trials['neuroid_id'].values)
+
+
+def test_the_plan_states_the_data_of_the_participants(packaged):
+    plan = _benchmark(packaged).execution_plan               # 2 participants, the 515 images, 60 reliable vertices
+    assert plan.data_bytes == 2 * 515 * 60 * 4 and plan.part_copy_bytes == 8
+    assert plan.data_peak_bytes == plan.data_bytes + 3 * 1000 * 60 * 4 + 3 * 515 * 60 * 4
+
+
+def test_the_own_images_plan_states_one_participant_and_the_work_block(packaged_own):
+    own = _own(packaged_own).execution_plan                  # one participant at a time, 10,000 images
+    assert own.data_bytes == 10_000 * (60 * 4 + nsd_benchmark.COLUMN_BLOCK * 8) and own.part_copy_bytes is None

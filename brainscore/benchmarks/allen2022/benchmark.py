@@ -111,6 +111,7 @@ MAP_BLOCK = 50_000                  # vertices of one solve outside the selected
 COLUMN_BLOCK = 16_384               # units of one product in the form with own images (10,000 x 16,384 x 8 B = 1.3 GB)
 OWN_IMAGES_PARTICIPANTS = ('subj01', 'subj02', 'subj05', 'subj07')     # each saw its 10,000 images three times
 OWN_IMAGES = 10_000
+SHARED_IMAGES = 1_000               # the shared images of the packaged repetitions (shared_per_rep.npy)
 ALPHA_GRID = tuple(float(10.0 ** (e / 2)) for e in range(-8, 9))    # the response has unit mean variance
 STATED = {
     'responses': 'NSD single-trial responses on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), '
@@ -167,8 +168,8 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
                           consume=_one_band, layers_per_pass=layers_per_pass,
                           # The fit sees at most one column per image; with parts the run holds one part in
                           # float32 and its float64 copy (_one_band), 12 bytes per value.
-                          execution_plan={'metric_feature_width': n_images,
-                                          **({'activation_dtype_bytes': 12} if layers_per_pass else {})},
+                          execution_plan={'metric_feature_width': n_images, 'part_copy_bytes': 8,
+                                          **_data_plan(participants, root, all_vertices, n_images)},
                           n_targets=partial(_n_targets, participants, root, all_vertices),
                           fit=_fit, value=_signed_r_squared_over_ceiling,
                           stated=partial(_stated, n_images=n_images, all_vertices=all_vertices))
@@ -194,7 +195,8 @@ def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier
                           consume=_one_band_in_blocks, layers_per_pass=layers_per_pass,
                           # The fit sees at most one column per image; the run holds one part in float32 (the
                           # float64 copy is one block of COLUMN_BLOCK units).
-                          execution_plan={'metric_feature_width': OWN_IMAGES},
+                          execution_plan={'metric_feature_width': OWN_IMAGES,
+                                          **_data_plan(participants, root, all_vertices, OWN_IMAGES, own=True)},
                           n_targets=partial(_n_targets, participants, root, all_vertices),
                           fit=_fit, value=_value_with_vertices,
                           stated=partial(_stated_own_images, all_vertices=all_vertices))
@@ -245,6 +247,25 @@ def _stated_own_images(layers, fitted, *, all_vertices: bool = False) -> dict:
                                       'another order (values agree to rounding); the per-vertex values are in '
                                       'per_participant')
     return stated
+
+
+def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool = False) -> dict:
+    """The benchmark's own arrays for the memory check (``ExecutionPlan`` ``data_bytes`` and ``data_peak_bytes``),
+    as functions read with the plan; ``T`` is the most vertices of one participant (``_n_targets``), 4 bytes each.
+
+    Shared images: the target of every participant is kept (P x images x T); the reading of the last one adds
+    the repetitions of the 1,000 shared images (3,000 x T) and its cube (images x 3 x T). Own images: one
+    participant at a time: its target (images x T) and the float64 block of the band (images x COLUMN_BLOCK);
+    the reading adds the means of all its images, the repetitions and the cube of the shared images.
+    The float64 copy of one layer in the band of the shared forms is ``part_copy_bytes`` (8)."""
+    vertices = partial(_n_targets, participants, root, all_vertices)
+    shared_reads = lambda: (3 * SHARED_IMAGES + 3 * SHARED_IMAGES) * vertices() * 4
+    if own:
+        return {'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 8),
+                'data_peak_bytes': lambda: 2 * n_images * vertices() * 4 + shared_reads()}
+    kept = lambda: len(participants) * n_images * vertices() * 4
+    return {'data_bytes': kept,
+            'data_peak_bytes': lambda: kept() + 3 * SHARED_IMAGES * vertices() * 4 + 3 * n_images * vertices() * 4}
 
 
 def _n_targets(participants, root, all_vertices: bool) -> int:

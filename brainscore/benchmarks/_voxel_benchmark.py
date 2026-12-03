@@ -38,7 +38,9 @@ every such benchmark; the parts do the steps that belong to one data set:
    ``score(..., check_mem=True)`` judges before the run, so ``check_mem=False`` still overrides the check. The values do not depend on
    ``k``; the score states it once (``layers_per_pass``) and the part count.
    ``execution_plan`` (optional): fields of the ``ExecutionPlan`` that the plugin knows (for example the
-   width the fit sees, ``metric_feature_width``); the fields the class sets itself are refused.
+   width the fit sees, ``metric_feature_width``); the fields the class sets itself are refused. A value may be
+   a function with no argument, called when the plan is read (for example the bytes of the participants' data,
+   ``data_bytes``, from small files of the data).
    ``n_targets`` (optional): the largest target (voxels or vertices) of one participant, or a function that
    returns it from small files (no response is read), for the memory check.
 4. ``fit(features, layers, part)`` gets the rows of the participant's target and returns
@@ -132,7 +134,9 @@ class VoxelBenchmark(BenchmarkBase):
     def execution_plan(self) -> ExecutionPlan:
         stimuli = self.stimulus_set
         return ExecutionPlan(n_extraction_presentations=self._rows_per_session or len(stimuli),
-                             probe_stimuli=stimuli.iloc[:1], **self._plan,
+                             probe_stimuli=stimuli.iloc[:1],
+                             # a value given as a function is read now (it may read small files of the data)
+                             **{name: value() if callable(value) else value for name, value in self._plan.items()},
                              layers_per_pass=self._per_pass())
 
     @property
