@@ -289,3 +289,11 @@ def test_a_written_answer_keeps_nothing_in_the_encoder_hooks(tmp_path):
     _, extractor, thinker, _ = _subject()
     get_layer(thinker, 'visual.blocks.0')(torch.zeros(5, 8))
     assert extractor._hooked == {} and not extractor._recording
+
+
+def test_a_clip_is_placed_in_time_by_the_stated_clip_length(tmp_path):
+    from brainscore_core.streaming_helpers import stimulus_session
+    from .model import CLIP_SECONDS, FRAMES
+    subject, extractor, thinker, processor = _subject()
+    subject.participate(stimulus_session(_rows(tmp_path, n=1), ['neural:IT'], None))
+    assert CLIP_SECONDS == 1.49 and processor.calls[0]['fps'] == FRAMES / CLIP_SECONDS

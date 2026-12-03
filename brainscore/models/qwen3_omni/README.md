@@ -63,6 +63,8 @@ Selection result (median r, one band): `layers.14/last` 0.168, `layers.26/last` 
 
 ## Limits
 
+- The frames of every clip are placed in time as if the clip lasted 1.49 s (`CLIP_SECONDS`, one Friends scan, the
+  clips the region map was chosen on); a clip of another length gets the same time positions.
 - Batches:
   - Rows run in batches of 8, in table order.
   - A row's thinker values differ slightly from a run of that row alone. This is bf16 kernel rounding. Per-unit r

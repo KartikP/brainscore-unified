@@ -30,6 +30,7 @@ from brainscore import BrainScoreModel
 from brainscore.selection import LayerSelector
 
 FRAMES = 8                    # frames taken evenly from a clip; 2 temporal patches each give 4 picture groups
+CLIP_SECONDS = 1.49           # the time span of a clip's frames: one Friends scan (TR), the clips the map was chosen on
 BATCH = 1                     # rows per forward pass; batch 8 was no faster (0.22 s a scan) and not equal (Limit)
 SOUND_RATE_HZ = 16000
 POOLS = ('picture', 'sound', 'last')
@@ -99,6 +100,9 @@ class OmniThinkerExtractor:
     Limit: a pooled layer name (``layers.<i>/picture``) is a recording address only; an intervention cannot
     address it.
     Limit: a row has no context from the rows before it.
+    Limit: the frames of every clip are placed in time as if the clip lasted ``CLIP_SECONDS`` (1.49 s, one Friends
+    scan, the clips the region map was chosen on); a clip of another length gets the same time positions. The
+    extractor gets no clip length from a benchmark.
     Limit: one row a pass (``BATCH = 1``). Measured on the 7B and the 3B (2026-11-28, L40S): batch 8 was no faster
     than batch 1 (0.22 s a scan) and its values differed slightly from batch 1, the encoders too (bf16 kernels;
     per-unit r 0.9996 to 1.0 over 24 Friends scans); a row was equal bit for bit with any companions in a batch of
@@ -107,7 +111,7 @@ class OmniThinkerExtractor:
 
     independent_layers = True         # one pass gives every layer; a layer depends on that layer alone
 
-    def __init__(self, identifier: str, model, processor, clip_seconds: float = 1.49) -> None:
+    def __init__(self, identifier: str, model, processor, clip_seconds: float = CLIP_SECONDS) -> None:
         self.identifier = identifier
         self._model = model
         self._processor = processor
@@ -275,7 +279,7 @@ def get_model(identifier: str) -> BrainScoreModel:
         'licence': spec['licence'],
         'class': 'Qwen2_5OmniThinkerForConditionalGeneration (thinker only)',
         'dtype': 'bfloat16', 'device_map': 'auto', 'torch': torch.__version__,
-        'transformers': transformers.__version__, 'frames_per_clip': FRAMES, 'batch': BATCH,
+        'transformers': transformers.__version__, 'frames_per_clip': FRAMES, 'clip_seconds': CLIP_SECONDS, 'batch': BATCH,
         'picture_limit': PICTURE_LIMIT, 'template': TEMPLATE, 'sound_template': SOUND_TEMPLATE,
         'use_audio_in_video': 'when the row has a clip and a sound', 'pools': list(POOLS),
         'encoder_blocks': {'visual': list(VISUAL_BLOCKS), 'audio': list(AUDIO_LAYERS)},

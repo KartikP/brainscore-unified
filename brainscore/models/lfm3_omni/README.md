@@ -85,6 +85,8 @@ skipped): `V1` `layers.5/last` 0.163, `V4` `layers.12/last` 0.166, `IT` `layers.
 
 ## Limits
 
+- The frames of every clip are placed in time as if the clip lasted 1.49 s (`CLIP_SECONDS`, one Friends scan, the
+  clips the region map was chosen on); a clip of another length gets the same time positions.
 - Its scores come from its own environment, so they are outside the bit-for-bit reference table (the `Limit:`
   sentence of `stated_environment`, `brainscore/model_helpers/provenance.py`).
 - A session with a sound alone that asks for `V1`, `V4` or `IT` is refused when it starts, before any pass: an

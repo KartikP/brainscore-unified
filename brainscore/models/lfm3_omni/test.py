@@ -109,7 +109,8 @@ def test_a_scan_gives_8_frames_with_their_clock_and_the_sound_after_each_group(t
     record = extractor.pooled([(rows['video_path'][0], rows['audio_path'][0])])[0]
     call = processor.calls[0]
     assert call['frames'] == 8 and call['sample'] is False and call['together']
-    assert abs(call['fps'] - 8 / 1.49) < 1e-9
+    from .model import CLIP_SECONDS
+    assert CLIP_SECONDS == 1.49 and abs(call['fps'] - 8 / CLIP_SECONDS) < 1e-9
     assert CLIP + SOUND in call['text'] and 'system' not in call['text'] and call['text'].endswith('<think></think>')
     assert float(record['tokens/picture'][0]) == 4 * GROUP_PICTURE
     assert float(record['tokens/sound'][0]) == 4 * GROUP_SOUND

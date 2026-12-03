@@ -37,6 +37,7 @@ IDENTIFIER = 'lfm3-omni-2b'
 WEIGHTS = 'LiquidAI/LFM3-Omni-2B'
 REVISION = 'c01718a568e53ae936e6b5e1ff5ab2de7d7f388b'   # LFM Open License v1.0, not gated; its own code
 FRAMES = 8                    # frames taken evenly from a clip; groups of 2 give 4 time-stamped picture groups
+CLIP_SECONDS = 1.49           # the time span of a clip's frames: one Friends scan (TR), the clips the map was chosen on
 SOUND_RATE_HZ = 16000
 LAYERS = 24
 POOLS = ('picture', 'sound', 'last')
@@ -96,12 +97,15 @@ class Lfm3OmniExtractor:
     Limit: a pooled layer name (``layers.<i>/picture``) is a recording address only; an intervention cannot
     address it.
     Limit: a row has no context from the rows before it.
+    Limit: the frames of every clip are placed in time as if the clip lasted ``CLIP_SECONDS`` (1.49 s, one Friends
+    scan, the clips the region map was chosen on); a clip of another length gets the same time positions. The
+    extractor gets no clip length from a benchmark.
     Limit: one row a pass (the batch test of this model has not run).
     """
 
     independent_layers = True         # one pass gives every layer; a layer depends on that layer alone
 
-    def __init__(self, identifier: str, model, processor, clip_seconds: float = 1.49) -> None:
+    def __init__(self, identifier: str, model, processor, clip_seconds: float = CLIP_SECONDS) -> None:
         self.identifier = identifier
         self._model = model
         self._processor = processor
@@ -270,7 +274,8 @@ def get_model(identifier: str) -> BrainScoreModel:
         'licence': 'LFM Open License v1.0 (research use)',
         'remote_code': f'{WEIGHTS}@{REVISION} (modeling, processing, configuration, codec)',
         'dtype': 'bfloat16', 'environment': environment,
-        'frames_per_clip': FRAMES, 'frame_sampling': 'decoded frames with metadata, no sampling in the processor',
+        'frames_per_clip': FRAMES, 'clip_seconds': CLIP_SECONDS,
+        'frame_sampling': 'decoded frames with metadata, no sampling in the processor',
         'batch': 1, 'template': HEAD + CLIP + SOUND + TAIL, 'use_audio_in_video': 'when the row has both',
         'pools': list(POOLS), 'encoder_layers': {'vision': list(VISUAL_LAYERS), 'audio': list(AUDIO_LAYERS)},
         'answers': 'shared chat parts for the likelihood; own generate for the reply; greedy unless the task '

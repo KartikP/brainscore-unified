@@ -84,6 +84,8 @@ The bands from the saved layers through `score_banded` equal the two Friends val
 
 ## Limits
 
+- The frames of every clip are placed in time as if the clip lasted 1.49 s (`CLIP_SECONDS`, one Friends scan, the
+  clips the region map was chosen on); a clip of another length gets the same time positions.
 - A session with a sound alone that asks for `V1`, `V4` or `IT` is refused when it starts, before any pass: an
   error, not N/A. These regions state the clip and the sound (rule 2.5), so pre-flight lets it through.
 - One row a pass. Measured (2026-11-28, L40S, 24 Friends scans): batch 8 was no faster than batch 1 (0.22 s a

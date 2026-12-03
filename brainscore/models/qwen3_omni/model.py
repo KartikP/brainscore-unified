@@ -31,6 +31,7 @@ IDENTIFIER = 'qwen3-omni-30b-a3b-thinking'
 WEIGHTS = 'Qwen/Qwen3-Omni-30B-A3B-Thinking'
 REVISION = '2f443cfc4c54b14a815c0e2bb9a9d6cbcd9a748b'   # the commit of every recorded run (2026-11-27, -28)
 FRAMES = 8                    # frames taken evenly from a clip; 2 temporal patches each give 4 picture groups
+CLIP_SECONDS = 1.49           # the time span of a clip's frames: one Friends scan (TR), the clips the map was chosen on
 BATCH = 8                     # rows per forward pass (the expert layers run once per pass: 0.39 s a row, 2.6 alone)
 SOUND_RATE_HZ = 16000
 THINKER_LAYERS = 48
@@ -107,6 +108,9 @@ class OmniThinkerExtractor:
     Limit: a pooled layer name (``layers.<i>/picture``) is a recording address only; an intervention cannot
     address it.
     Limit: a row has no context from the rows before it.
+    Limit: the frames of every clip are placed in time as if the clip lasted ``CLIP_SECONDS`` (1.49 s, one Friends
+    scan, the clips the region map was chosen on); a clip of another length gets the same time positions. The
+    extractor gets no clip length from a benchmark.
     Limit: rows run in batches of ``BATCH`` in table order (a batch needs rows with one token count; otherwise its
     rows run one by one). The audio encoder runs one row at a time inside a batch (``_audio_per_row``): in
     transformers 4.57 its attention keeps the packed rows of a batch apart only under FlashAttention 2, so under the
@@ -118,7 +122,7 @@ class OmniThinkerExtractor:
 
     independent_layers = True         # one pass gives every layer; a layer depends on that layer alone
 
-    def __init__(self, identifier: str, model, processor, clip_seconds: float = 1.49) -> None:
+    def __init__(self, identifier: str, model, processor, clip_seconds: float = CLIP_SECONDS) -> None:
         self.identifier = identifier
         self._model = model
         self._processor = processor
@@ -296,7 +300,8 @@ def get_model(identifier: str) -> BrainScoreModel:
     return ProvenanceSubject(subject, {
         'identifier': identifier, 'checkpoint': WEIGHTS, 'revision': REVISION,
         'dtype': 'bfloat16', 'device_map': 'auto', 'torch': torch.__version__,
-        'transformers': transformers.__version__, 'frames_per_clip': FRAMES, 'template': TEMPLATE,
+        'transformers': transformers.__version__, 'frames_per_clip': FRAMES, 'clip_seconds': CLIP_SECONDS,
+        'template': TEMPLATE,
         'use_audio_in_video': 'when the row has a clip and a sound', 'pools': list(POOLS),
         'answers': f'chat template with {CHAT_TEMPLATE}, greedy unless the task states settings; generation stops '
                    f'at {list(END_OF_TURN)}'})

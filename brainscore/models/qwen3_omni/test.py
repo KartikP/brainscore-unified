@@ -303,3 +303,11 @@ def test_the_weights_are_pinned_at_the_recorded_revision():
     import re
     from .model import REVISION
     assert re.fullmatch('[0-9a-f]{40}', REVISION or '')
+
+
+def test_a_clip_is_placed_in_time_by_the_stated_clip_length(tmp_path):
+    from brainscore_core.streaming_helpers import stimulus_session
+    from .model import CLIP_SECONDS, FRAMES
+    subject, extractor, thinker, processor = _subject()
+    subject.participate(stimulus_session(_rows(tmp_path, n=1), ['neural:IT'], None))
+    assert CLIP_SECONDS == 1.49 and processor.calls[0]['fps'] == FRAMES / CLIP_SECONDS
