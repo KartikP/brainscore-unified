@@ -3,7 +3,8 @@
 The packaging keeps every fsaverage vertex and every image of a participant, so region forms and
 whole-cortex forms read the same files. Brain-Score hosts none of the response files: a user packages
 them locally from the NSD store. The images are the hosted stimulus sets of the brainscore_vision
-Allen2022 benchmarks. See ``README.md``.
+Allen2022 benchmarks: the 515 images of all 8 participants, or the 1,000 of participants 1, 2, 5 and 7.
+See ``README.md``.
 """
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
 from brainscore.data.packaging import DataBuilder
@@ -38,9 +39,9 @@ def _trials(participant, noise_ceiling=0.0, root=None):
     return load_trials(participant, noise_ceiling, root)
 
 
-def _stimuli():
+def _stimuli(images=515):
     from .data import load_stimulus_set
-    return load_stimulus_set()
+    return load_stimulus_set(images)
 
 
 data_registry['allen2022-nsd'] = _trials

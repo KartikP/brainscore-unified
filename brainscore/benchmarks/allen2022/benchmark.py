@@ -49,6 +49,10 @@ selected vertex with its hemisphere and its vertex number on the fsaverage surfa
 the test images the model's prediction and the measured response of each vertex
 (test images x vertices), so that a score of any set of vertices can be computed later with no model run.
 
+``Allen2022-fMRI-nsd-cortex-4subj`` (``images=1000``) has the same steps on more images and fewer participants,
+as the 4subj benchmarks of brainscore_vision: the 1,000 shared images (800 for the fit, 200 for the score, the
+split of the hosted sets) of participants 1, 2, 5 and 7, who saw each of them three times.
+
 ``Allen2022Cortex(..., all_vertices=True)`` is the same benchmark with a map of the whole surface: the fit, the
 penalty and the score are those of the reliable vertices (step 3), equal to the benchmark without the option;
 the other vertices are then predicted with the penalty chosen there, and ``per_vertex`` holds every vertex, with
@@ -116,7 +120,7 @@ STATED = {
 
 
 def Allen2022Cortex(participants=PARTICIPANTS, *, identifier: str, root=None,
-                    all_vertices: bool = False) -> VoxelBenchmark:
+                    all_vertices: bool = False, images: int = 515) -> VoxelBenchmark:
     """Predict the responses of the reliable cortex vertices to natural scenes (module docstring).
 
     Args:
@@ -125,11 +129,14 @@ def Allen2022Cortex(participants=PARTICIPANTS, *, identifier: str, root=None,
         root: the packaged folder (default: the place ``package_data`` writes).
         all_vertices: also predict the vertices below the noise ceiling limit, for a map of the whole
             surface. The score does not change (module docstring).
+        images: 515 (the shared images that all 8 participants saw three times) or 1000 (every shared image;
+            for participants 1, 2, 5 and 7).
     """
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
-                          stimuli=partial(load_stimulus_set, DATA),
+                          stimuli=partial(load_stimulus_set, DATA, images),
                           data=partial(_data, root=root, all_vertices=all_vertices),
-                          features=_features, fit=_fit, value=_signed_r_squared_over_ceiling, stated=_stated)
+                          features=_features, fit=_fit, value=_signed_r_squared_over_ceiling,
+                          stated=partial(_stated, images=images))
 
 
 def _data(participant: str, stimuli, *, root, all_vertices: bool = False) -> dict:
@@ -141,8 +148,9 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False) -> dic
         _rows(image[trials['repetition'].values == repetition], stimuli['stimulus_id'], participant)]
         for repetition in range(1, REPETITIONS + 1)], axis=1)                # images x repetitions x vertices
     if np.isnan(cube).all(axis=2).any():
-        raise ValueError(f'{participant} lacks a repetition of one of the {len(stimuli)} images: the packaged '
-                         'files are not those of the NSD experiment.')
+        raise ValueError(f'{participant} lacks a repetition of one of the {len(stimuli)} images: the participant '
+                         'did not see each of them three times (the 1,000 images are for participants 1, 2, 5 '
+                         'and 7), or the packaged files are not those of the NSD experiment.')
     test = stimuli['split'].values == 'test'
     with np.errstate(invalid='ignore'), warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)     # a vertex without data: its mean is NaN
@@ -212,7 +220,7 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
         'n_vertices_with_own_ceiling': int(own.sum())}
 
 
-def _stated(layers, fitted) -> dict:
+def _stated(layers, fitted, *, images: int = 515) -> dict:
     per_vertex = {participant: {'vertex': part['vertex'], 'hemisphere': part['hemisphere'],
                                 'vertex_index': part['vertex_index'],      # the vertex of its fsaverage hemisphere
                                 'r': r, 'ceiling': part['ceiling'], 'selected': part['selected'],
@@ -220,7 +228,15 @@ def _stated(layers, fitted) -> dict:
                                 'prediction': part['prediction'],                  # test images x vertices
                                 'target': part['target'][part['test']].astype(np.float32)}
                   for participant, (part, r) in fitted.items()}
-    return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **STATED)
+    stated = dict(STATED)
+    if images == 1000:
+        stated.update(
+            split='the 1,000 shared images, for the participants who saw each of them three times: 800 for the fit, '
+                  '200 for the score (the split of the brainscore_vision Allen2022 4subj benchmarks); penalties on '
+                  'one held-out fold of training images',
+            subset='a part of the data set: the 1,000 shared images, none of the images of one participant only; '
+                   '4 of the 8 participants')
+    return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **stated)
 
 
 def _one_band(features: np.ndarray, layers: np.ndarray, train: np.ndarray) -> np.ndarray:

@@ -66,7 +66,7 @@ def packaged(tmp_path, monkeypatch):
     stimuli = StimulusSet(table)
     stimuli.identifier = 'made-up-nsd'
     stimuli.stimulus_paths = dict(zip(table['stimulus_id'], table['image_path']))
-    monkeypatch.setattr(nsd_benchmark, 'load_stimulus_set', lambda name: stimuli)
+    monkeypatch.setattr(nsd_benchmark, 'load_stimulus_set', lambda name, images: stimuli)
     return root
 
 
@@ -133,6 +133,19 @@ def test_a_vertex_without_data_in_one_repetition_uses_the_others_and_one_without
     assert r[3] > 0.5 and np.isnan(r[5])
     facts = score.attrs['per_participant']['subj01']
     assert facts['n_vertices_scored'] == 59 and facts['n_vertices_without_data_in_a_repetition'] == 2
+
+
+def test_the_form_with_1000_images_states_its_split_and_a_participant_without_them_is_told_why(packaged):
+    benchmark = Allen2022Cortex(('subj01',), identifier='Allen2022-fMRI-nsd-cortex-4subj', root=packaged, images=1000)
+    score = brainscore.score(_model(), benchmark, check_mem=False)
+    assert '800 for the fit' in score.attrs['split'] and '4 of the 8 participants' in score.attrs['subset']
+    by_repetition = np.load(packaged / 'subj02' / 'shared_per_rep.npy')
+    by_repetition[3] = np.nan                                   # an image this participant did not see
+    np.save(packaged / 'subj02' / 'shared_per_rep.npy', by_repetition)
+    with pytest.raises(ValueError, match='participants 1, 2, 5'):
+        brainscore.score(_model(), _benchmark(packaged, ('subj02',)), check_mem=False)
+    with pytest.raises(ValueError, match='hosted sets'):
+        nsd_data.load_stimulus_set(700)
 
 
 def test_a_model_can_name_many_layers_and_a_wide_layer_does_not_outweigh_the_others(packaged):
