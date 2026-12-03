@@ -256,8 +256,32 @@ def test_the_execution_plan_keeps_no_participant_table():
     assert tables and all(reference() is None for reference in tables)
 
 
-def test_features_with_own_stimuli_are_refused():
-    with pytest.raises(ValueError, match='features'):
+def test_parts_without_consume_are_refused():
+    with pytest.raises(ValueError, match='layers_per_pass gives each part'):
         VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), participant_stimuli=lambda p: _stimuli(),
                        data=_data, fit=_fit, value=_value, stated=lambda layers, fitted: {}, bibtex='',
-                       features=lambda values, layers, stimuli: values)
+                       layers_per_pass=1)
+
+
+def test_parts_go_to_consume_one_at_a_time_with_shared_stimuli():
+    from brainscore.selection import CompositeSelector
+    given = []
+
+    def consume(stimuli):
+        blocks = {}
+
+        def add(values, layers, positions):
+            given.append((sorted(set(layers)), len(positions)))
+            for name in dict.fromkeys(layers):
+                blocks[name] = values[:, layers == name]
+        return add, lambda: (np.concatenate(list(blocks.values()), axis=1), np.repeat(list(blocks), 8))
+    joined = dict(stimuli=_stimuli, data=_data, fit=_fit, value=_value, bibtex='',
+                  stated=lambda layers, fitted: {'layers': layers})
+    model = lambda: BrainScoreModel('made-up-voxel', extractor={'vision': _Extractor()},
+                                    region_layer_map={'IT': CompositeSelector((('early', None), ('late', None)))})
+    parts = brainscore.score(model(), VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), consume=consume,
+                                                     layers_per_pass=1, **joined), check_mem=False)
+    assert given == [(['early'], 40), (['late'], 40)] and parts.attrs['neuroid_parts'] == 2
+    whole = brainscore.score(model(), VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), **joined),
+                             check_mem=False)
+    assert float(parts).hex() == float(whole).hex() and parts.attrs['layers'] == whole.attrs['layers'] == ['early', 'late']

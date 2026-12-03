@@ -158,7 +158,10 @@ def test_the_one_band_has_the_products_of_the_scaled_layers():
     rng = np.random.default_rng(0)
     narrow, wide = rng.standard_normal((20, 3)), 50 * rng.standard_normal((20, 40))
     train = np.arange(20) < 15
-    band = nsd_benchmark._one_band(np.concatenate([narrow, wide], axis=1), np.repeat(['a', 'b'], [3, 40]), train)
+    add, finish = nsd_benchmark._one_band(pd.DataFrame({'split': np.where(train, 'train', 'test')}))
+    add(np.concatenate([narrow, wide], axis=1), np.repeat(['a', 'b'], [3, 40]), np.arange(20))
+    band, names = finish()
+    assert list(names) == ['a', 'b']
     scaled = [(layer - layer[train].mean(0)) / np.sqrt(((layer - layer[train].mean(0))[train] ** 2).sum() / 15)
               for layer in (narrow, wide)]
     side_by_side = np.concatenate(scaled, axis=1) / np.sqrt(2)
@@ -258,3 +261,4 @@ def test_a_download_with_another_sha1_than_recorded_is_removed_and_refused(tmp_p
     assert not list(tmp_path.rglob('*.mgh*'))
     with pytest.raises(KeyError, match='has no sha1'):
         package.fetch(tmp_path, 'nsddata/a_file_that_is_not_recorded')
+

@@ -135,7 +135,7 @@ def Allen2022Cortex(participants=PARTICIPANTS, *, identifier: str, root=None,
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
                           stimuli=partial(load_stimulus_set, DATA, images),
                           data=partial(_data, root=root, all_vertices=all_vertices),
-                          features=_features, fit=_fit, value=_signed_r_squared_over_ceiling,
+                          consume=_one_band, fit=_fit, value=_signed_r_squared_over_ceiling,
                           stated=partial(_stated, images=images))
 
 
@@ -168,11 +168,6 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False) -> dic
                           {'n_vertices_mapped': int(target.shape[1])} if all_vertices else {}), 'n_images_fitted': int((~test).sum()),
                       'n_images_scored': int(test.sum()),
                       'n_vertices_without_data_in_a_repetition': int(np.isnan(cube).any(axis=(0, 1)).sum())}}
-
-
-def _features(response, layers, stimuli) -> np.ndarray:
-    """The response as one band, each layer scaled on the training images (``_one_band``)."""
-    return _one_band(response, layers, stimuli['split'].values != 'test')
 
 
 def _fit(response, layers, part) -> tuple:
@@ -239,30 +234,45 @@ def _stated(layers, fitted, *, images: int = 515) -> dict:
     return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **stated)
 
 
-def _one_band(features: np.ndarray, layers: np.ndarray, train: np.ndarray) -> np.ndarray:
-    """The response as one band of at most as many columns as images, equal for a ridge to the layers side by
-    side, each centred and scaled to unit mean variance on the training rows.
+def _one_band(stimuli) -> tuple:
+    """``(add, finish)`` (the benchmark's ``consume``): the response as one band of at most as many columns as
+    images, equal for a ridge to the layers side by side, each centred and scaled to unit mean variance on the
+    training rows.
 
-    A ridge reads its features only through the products of rows. The products of each layer are summed, and
-    the columns returned have those same products. So no layer is cut, and the fit does not grow with the
-    count of layers or units.
+    A ridge reads its features only through the products of rows. ``add`` takes the response of every image,
+    one or more layers at a time, and adds the products of each layer; the layer is then dropped. ``finish``
+    returns columns that have the summed products, and the layer names. So no layer is cut, and neither the
+    fit nor the memory grows with the count of layers.
     """
-    products = np.zeros((len(features), len(features)))
-    names = list(dict.fromkeys(layers))
-    for name in names:
-        layer = np.asarray(features[:, layers == name], dtype=np.float64)
-        layer -= layer[train].mean(axis=0)
-        of_layer = layer @ layer.T
-        spread = np.trace(of_layer[np.ix_(train, train)]) / train.sum()
-        if spread > 0:                                  # a layer that is constant over the images adds nothing
-            products += of_layer / spread
-    values, vectors = np.linalg.eigh(products / len(names))
-    if not values.max() > 0:
-        raise ValueError('every layer of the response is constant over the images: nothing to fit.')
-    # The columns keep each direction above a rounding cut. The cut reads all rows; it only drops directions
-    # that are zero to 12 digits, so it gives the fit no information about the test images.
-    keep = values > values.max() * 1e-12
-    return vectors[:, keep] * np.sqrt(values[keep])
+    train = stimuli['split'].values != 'test'
+    products = np.zeros((len(stimuli), len(stimuli)))
+    names = []
+
+    def add(features, layers, positions):
+        if len(positions) != len(stimuli):
+            raise ValueError(f'the products of rows need the response of all {len(stimuli)} images at once; '
+                             f'got {len(positions)}.')
+        for name in dict.fromkeys(layers):
+            if name in names:
+                raise ValueError(f'the response gave layer {name!r} twice.')
+            names.append(name)
+            layer = np.asarray(features[:, layers == name], dtype=np.float64)
+            layer -= layer[train].mean(axis=0)
+            of_layer = layer @ layer.T
+            spread = np.trace(of_layer[np.ix_(train, train)]) / train.sum()
+            if spread > 0:                                  # a layer that is constant over the images adds nothing
+                products[...] += of_layer / spread
+            del layer, of_layer
+
+    def finish():
+        values, vectors = np.linalg.eigh(products / len(names))
+        if not values.max() > 0:
+            raise ValueError('every layer of the response is constant over the images: nothing to fit.')
+        # The columns keep each direction above a rounding cut. The cut reads all rows; it only drops directions
+        # that are zero to 12 digits, so it gives the fit no information about the test images.
+        keep = values > values.max() * 1e-12
+        return vectors[:, keep] * np.sqrt(values[keep]), np.array(names)
+    return add, finish
 
 
 def _internal_consistency(by_repetition: np.ndarray) -> np.ndarray:

@@ -18,10 +18,15 @@ every such benchmark; the parts do the steps that belong to one data set:
    the time bins and puts each session's rows in table order. ``consume(part)`` (optional) returns
    ``(add, finish)``: ``add(values, layers, positions)`` takes each session's response (``positions``: its rows
    in the table) and keeps what the fit needs, so a long session is not held whole; ``finish()`` returns
-   ``(features, layers)``. Without it the sessions are joined. A response without a ``layer`` coordinate is
+   ``(features, layers)``, the features of the fit. With shared stimuli ``consume`` gets the stimulus set
+   (the features are made once for all participants), with own stimuli the participant's part. Without it
+   the sessions are joined and the features are the response. A response without a ``layer`` coordinate is
    one layer, named ``response``.
-3. ``features(values, layers, stimuli)`` (optional, shared stimuli) turns the joined response into the
-   features of the fit once for all participants; without it the features are the response.
+3. ``layers_per_pass`` (optional, with ``consume``): the class asks the response in parts of at most that
+   many layers (``Session(layers_per_pass=...)``) and gives each part to ``add`` as it comes, so one part is
+   held at a time, not the whole response. ``add`` then gets the same rows once per part, each time with
+   other layers; a subject that answers in one event gives it once with every layer. Limit: each answer
+   must hold every row of its session (a subject that answers one row per event is refused here).
 4. ``fit(features, layers, part)`` gets the rows of the participant's target and returns
    ``(held-out r per voxel, facts)``. The time steps of a time series (the response delay, the split by runs)
    are the plugin's parts, built from ``brainscore.temporal``.
@@ -52,10 +57,11 @@ class VoxelBenchmark(BenchmarkBase):
         stimuli: returns the stimulus set every participant saw; called at first use, so construction reads
             no data. Give this or ``participant_stimuli``.
         participant_stimuli: returns the stimulus table of one participant.
-        data, features, consume, fit, value, stated: the parts (module docstring).
+        data, consume, fit, value, stated: the parts (module docstring).
         bibtex: the reference of the data.
         inputs: the input channels the benchmark sends.
         rows_per_session: the rows of one session; ``None``: one session over all rows.
+        layers_per_pass: ask the response in parts of at most this many layers (module docstring, step 3).
         version, metric: the benchmark version and the name of the score's metric.
     """
 
@@ -63,23 +69,23 @@ class VoxelBenchmark(BenchmarkBase):
 
     def __init__(self, identifier: str, *, region: str, participants: Iterable[str], data: Callable,
                  fit: Callable, value: Callable, stated: Callable, bibtex: str, stimuli: Optional[Callable] = None,
-                 participant_stimuli: Optional[Callable] = None, features: Optional[Callable] = None,
-                 consume: Optional[Callable] = None, inputs: Iterable[str] = ('vision:image',),
-                 rows_per_session: Optional[int] = None, version: int = 1,
+                 participant_stimuli: Optional[Callable] = None, consume: Optional[Callable] = None,
+                 inputs: Iterable[str] = ('vision:image',), rows_per_session: Optional[int] = None,
+                 layers_per_pass: Optional[int] = None, version: int = 1,
                  metric: str = 'median_per_voxel_pearson_r'):
         if (stimuli is None) == (participant_stimuli is None):
             raise ValueError('give the stimuli every participant saw (stimuli) or each participant\'s own '
                              '(participant_stimuli), one of the two')
-        if participant_stimuli is not None and features is not None:
-            raise ValueError('features turns the response to the shared stimuli into features once; with each '
-                             'participant\'s own stimuli give consume(part) instead')
+        if layers_per_pass is not None and consume is None:
+            raise ValueError('layers_per_pass gives each part of the response to consume as it comes; '
+                             'give consume, which keeps what the fit needs of each part')
         self._region = region
         self.required_input_channels = frozenset(inputs)
         self.requested_output_channels = frozenset({f'neural:{region}'})
         self._participants = tuple(participants)
         self._stimuli, self._participant_stimuli, self._stimulus_set, self._parts = (
             stimuli, participant_stimuli, None, None)
-        self._data, self._features, self._consume = data, features, consume
+        self._data, self._consume, self._layers_per_pass = data, consume, layers_per_pass
         self._fit, self._value, self._stated = fit, value, stated
         self._rows_per_session, self._metric = rows_per_session, metric
         super().__init__(identifier=identifier, version=version, parent='neural', ceiling=not_estimated(),
@@ -99,35 +105,32 @@ class VoxelBenchmark(BenchmarkBase):
     def execution_plan(self) -> ExecutionPlan:
         stimuli = self.stimulus_set
         return ExecutionPlan(n_extraction_presentations=self._rows_per_session or len(stimuli),
-                             metric_category='ridge', runs_ceiling_metric=False, probe_stimuli=stimuli.iloc[:1])
+                             metric_category='ridge', runs_ceiling_metric=False, probe_stimuli=stimuli.iloc[:1],
+                             layers_per_pass=self._layers_per_pass)
 
     def _record(self, subject, stimuli, add) -> None:
         """One session over every row of ``stimuli``, or one per ``rows_per_session`` rows; each session's
         response, time-averaged and in table order, goes to ``add(values, layers, positions)``."""
-        from brainscore_core.streaming_helpers import neural_response
+        from brainscore_core.streaming_helpers import neural_response, stimulus_session
+        channel = f'neural:{self._region}'
         step = self._rows_per_session or len(stimuli)
         for start in range(0, len(stimuli), step):
             chunk = stimuli
             if step < len(stimuli):
                 chunk = stimuli.iloc[start:start + step]
                 chunk.identifier = f'{stimuli.identifier}-{start}'
-            response = neural_response(subject, chunk, [f'neural:{self._region}'])
-            if 'time_bin' in response.dims:
-                response = response.mean('time_bin')
-            response = response.transpose('presentation', 'neuroid')
-            try:                        # a coordinate, or a level of the neuroid index
-                layers = np.asarray(response['layer'].values).astype(str)
-            except KeyError:
-                layers = np.full(response.sizes['neuroid'], 'response')
-            rows = _rows(np.asarray(response['stimulus_id'].values).astype(str), chunk['stimulus_id'],
-                         'the response (a response answers every stimulus shown)')
-            values = np.asarray(response.values)
-            if not np.array_equal(rows, np.arange(len(rows))):      # rows in another order: put them in order
-                values = values[rows]
-            add(values, layers, np.arange(start, start + len(chunk)))
-            del response, values
+            positions = np.arange(start, start + len(chunk))
+            if self._layers_per_pass is None:
+                _add_response(neural_response(subject, chunk, [channel]), chunk, positions, add)
+                continue
+            session = stimulus_session(chunk, [channel], layers_per_pass=self._layers_per_pass)
+            session.source.history_limit = 0        # each part goes to add as it comes; the session keeps none
+            with session.observe(on_output=lambda event: _add_response(event.payload, chunk, positions, add)):
+                subject.participate(session)
 
     def _features_of(self, subject, stimuli, part) -> tuple:
+        """The features of the fit: of one participant (``part``), or, with shared stimuli, of all."""
+        part = stimuli if self._stimuli is not None else part
         add, finish = (self._consume or _joined)(part)
         self._record(subject, stimuli, add)
         return finish()
@@ -155,9 +158,7 @@ class VoxelBenchmark(BenchmarkBase):
                 yield participant, part, None, None
                 continue
             if shared is None:
-                features, layers = self._features_of(subject, stimuli, None)
-                shared = (self._features(features, layers, stimuli) if self._features is not None else features,
-                          layers)
+                shared = self._features_of(subject, stimuli, None)
             yield participant, part, shared[0][_rows(order, part['stimulus_id'], 'the stimulus set')], shared[1]
 
     def __call__(self, subject) -> Score:
@@ -195,6 +196,23 @@ class VoxelBenchmark(BenchmarkBase):
             participants=sorted(fitted),
             per_participant=by_participant, region=self._region,
             **self._stated(list(dict.fromkeys(layers)), fitted))
+
+
+def _add_response(response, stimuli, positions, add) -> None:
+    """Give one response (an assembly of every row of ``stimuli``, time bins averaged) to ``add`` in table order."""
+    if 'time_bin' in response.dims:
+        response = response.mean('time_bin')
+    response = response.transpose('presentation', 'neuroid')
+    try:                        # a coordinate, or a level of the neuroid index
+        layers = np.asarray(response['layer'].values).astype(str)
+    except KeyError:
+        layers = np.full(response.sizes['neuroid'], 'response')
+    rows = _rows(np.asarray(response['stimulus_id'].values).astype(str), stimuli['stimulus_id'],
+                 'the response (a response answers every stimulus shown)')
+    values = np.asarray(response.values)
+    if not np.array_equal(rows, np.arange(len(rows))):      # rows in another order: put them in order
+        values = values[rows]
+    add(values, layers, positions)
 
 
 def _joined(part):
