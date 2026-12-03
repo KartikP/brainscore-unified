@@ -138,3 +138,23 @@ def test_a_registration_from_another_package_loads(monkeypatch):
     monkeypatch.setitem(brainscore.model_registry, 'from-another-package', lambda: 'theirs')
     assert brainscore.load_model('from-another-package') == 'theirs'
     assert 'from-another-package' in set(brainscore.list_models().identifier)
+
+
+def test_a_deleted_entry_of_an_imported_folder_stays_absent_and_can_be_replaced(fake_package, monkeypatch):
+    assert 'discovery-good' in brainscore.model_registry                # imports the folder
+    del brainscore.model_registry['discovery-good']
+    assert 'discovery-good' not in brainscore.model_registry            # no import again, no error
+    monkeypatch.setitem(brainscore.model_registry, 'discovery-good', lambda: 'replaced')
+    assert brainscore.model_registry['discovery-good']() == 'replaced'
+
+
+def test_reading_the_local_assets_imports_every_data_folder(monkeypatch):
+    from brainscore.data import local
+    calls = []
+    monkeypatch.setattr(brainscore, '_import_plugins', lambda *folders, **kwargs: calls.append(folders))
+    monkeypatch.setattr(local._Assets, '_complete', False)
+    assert 'an-asset-no-folder-declares' not in local._Assets()
+    assert calls == [('data',)]
+    monkeypatch.undo()
+    assert 'things-images' in local.REGISTRY      # declared by brainscore/data/cneuromod/__init__.py
+

@@ -65,8 +65,10 @@ class _Registry(dict):
             raise LoadError(f"'{key}' is registered by more than one plugin folder of "
                             f"{self._package}/{self._folder}: {', '.join(owners)}. Use a new identifier "
                             f"in one of them.")
+        import sys
+        imported = f'{self._package}.{self._folder}.{owners[0]}' in sys.modules
         _import_plugin(self._package, self._folder, owners[0])
-        if not dict.__contains__(self, key):
+        if not dict.__contains__(self, key) and not imported:     # imported before: the key was deleted on purpose
             raise LoadError(f"{self._package}/{self._folder}/{owners[0]}/__init__.py has the line "
                             f"{self._name}['{key}'] but its import registered no '{key}'. Write the "
                             f"registry line at the top level of that file.")
