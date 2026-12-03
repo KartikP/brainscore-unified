@@ -29,6 +29,7 @@ python -m venv --system-site-packages ~/.brain-score/environments/minicpm_o && \
 ~/.brain-score/environments/minicpm_o/bin/python <your script>      # the coordinated environment is not changed
 ```
 
+- This environment is used only for this plugin: score other models from the coordinated environment.
 - pip states the packages' bound (`transformers>=4.57,<6`) as a conflict, and at import core warns that the
   environment is outside the bound (`environment_check.warn_on_drift`); neither stops.
 - Each score states the stated environment in its registration (`stated_environment`: the plugin, the lines of

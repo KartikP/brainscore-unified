@@ -87,6 +87,7 @@ HASH = ' --hash=sha256:' + '0' * 64
 
 
 @pytest.mark.parametrize('needed, locked, fault', [
+    (['transformers'], ['transformers==5.20.2' + HASH], 'version constraint'),
     (['transformers>=5.20.2,<6'], ['tokenizers==0.23.3' + HASH], 'the lock holds no version'),
     (['transformers>=5.20.2,<6'], ['transformers==5.19.0' + HASH], 'the lock holds no version'),
     (['transformers==5.20.2'], ['transformers==5.20.2'], 'sha256'),
@@ -154,8 +155,28 @@ def test_a_platform_build_of_another_torch_build_is_refused_with_the_index_of_th
         stated_environment(folder)
     message = str(refused.value)
     assert 'built for torch +cu124' in message
-    assert 'install --no-deps torchaudio==2.6.0 torchcodec==0.2.1 --index-url https://download.pytorch.org/whl/cu124' \
-        in message
+    index = '--index-url https://download.pytorch.org/whl/cu124'
+    assert f'install --no-deps torchaudio==2.6.0 {index}' in message           # each build in its own step
+    assert f'install --no-deps torchcodec==0.2.1 {index}' in message
+
+
+def test_a_load_with_the_wrong_version_is_refused_before_any_download(tmp_path, monkeypatch):
+    """The constraints of requirements.txt are checked at load: a version outside one is refused."""
+    folder = ROOT / 'models' / 'lfm3_omni'
+    _stand_in(tmp_path, monkeypatch, {'transformers': '6.0.0', 'torchaudio': '2.6.0',
+                                      'torchcodec': '0.2.1', 'torch': '2.6.0'})
+    with pytest.raises(LoadError, match=r'transformers<6,>=5.20.2 \(installed: 6.0.0\)') as refused:
+        stated_environment(folder)
+    assert '--index-url' not in str(refused.value)        # torch without a build tag: PyPI (macOS)
+
+
+def test_a_statement_the_coordinated_environment_satisfies_is_dropped():
+    """A plugin states its own environment only while the coordinated pins exclude something it needs: once
+    install/v2-constraints.txt satisfies requirements.txt, delete requirements.txt and requirements.lock."""
+    stating = sorted(folder.name for folder in (ROOT / 'models').iterdir() if (folder / 'requirements.lock').is_file())
+    assert set(stating) == set(STATED), (
+        f'{sorted(set(stating) - set(STATED))}: the coordinated environment satisfies requirements.txt; '
+        'drop the stated environment (requirements.txt, requirements.lock and the stated_environment call)')
 
 
 @pytest.mark.integration

@@ -111,12 +111,15 @@ command, run from this environment (`<plugin>` is the folder name, for example `
 ~~~bash
 python -m venv --system-site-packages ~/.brain-score/environments/<plugin> && \
   ~/.brain-score/environments/<plugin>/bin/python -m pip install --no-deps --require-hashes -r brainscore/models/<plugin>/requirements.lock
-# only when requirements.txt states platform builds (the refusal names them and the index of your torch):
-~/.brain-score/environments/<plugin>/bin/python -m pip install --no-deps <build>==<version> ... --index-url https://download.pytorch.org/whl/<torch build>
+# only when requirements.txt states platform builds: one step for each, as the refusal names them, from the
+# index of your torch's build (no --index-url when torch has no build tag, as on macOS):
+~/.brain-score/environments/<plugin>/bin/python -m pip install --no-deps <build>==<version> --index-url https://download.pytorch.org/whl/<torch build>
 ~~~
 
-The lock is installed with `--require-hashes`, and the last step installs only the platform builds, so nothing
-the lock holds is resolved again. Then run your script with `~/.brain-score/environments/<plugin>/bin/python`.
+The lock is installed with `--require-hashes`, and the last steps install only the platform builds, so nothing
+the lock holds is resolved again. A stated environment is used only for the plugin that states it: score every
+other model from this environment. A plugin drops its statement once this environment satisfies its
+`requirements.txt` (a test fails until it does). Then run your script with `~/.brain-score/environments/<plugin>/bin/python`.
 This environment is not changed. Every score of such a model states, in its registration, `stated_environment`:
 the plugin, the lines of `requirements.txt`, the installed version of every package of the two files and of the
 scoring stack, and `differs_from_lock` (each installed version that is not the locked one). In `software` it states

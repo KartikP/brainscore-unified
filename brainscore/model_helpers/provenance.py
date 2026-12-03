@@ -249,7 +249,9 @@ def _file_faults(needed, locked) -> list:
             faults.append(f'{r}: a lock line is one exact version (no build tag) with the sha256 of its files')
     for r, _ in needed:
         name = canonicalize_name(r.name)
-        if name in _PLATFORM_BUILDS:
+        if not r.specifier:
+            faults.append(f'{r}: requirements.txt states a version constraint for each package the model needs')
+        elif name in _PLATFORM_BUILDS:
             if not _exact(r):
                 faults.append(f'{r}: a platform build is stated with one exact version')
         elif name not in lock or not r.specifier.contains(_exact(lock[name][0]), prereleases=True):
@@ -270,7 +272,8 @@ def stated_environment(folder) -> dict:
     is refused, and so is a platform build of another torch build than the installed torch.
 
     The one command of the refusal installs the lock with ``--require-hashes`` and then only the platform
-    builds, so nothing the lock holds is resolved again.
+    builds, each in its own step from the package index of the installed torch's build, so nothing the lock
+    holds is resolved again. A stated environment is used only for the plugin that states it.
 
     Returns the record a registration states under ``stated_environment``: ``plugin``, ``requirements`` (the
     lines of requirements.txt), ``installed`` (the version of every package of the two files and of the
@@ -308,9 +311,11 @@ def stated_environment(folder) -> dict:
             wrong.append(f'{r} built for torch +{torch_build} (installed: {have})')
     if wrong:
         place = f'~/.brain-score/environments/{folder.name}'
-        builds = [str(r) for r, _ in needed if canonicalize_name(r.name) in _PLATFORM_BUILDS]
+        # Each platform build in its own step, from the index of the installed torch's build (PyPI when torch
+        # has no build tag, as on macOS), so a build that index lacks fails by its own name.
         index = f' --index-url https://download.pytorch.org/whl/{torch_build}' if torch_build else ''
-        last = f' && {place}/bin/python -m pip install --no-deps {" ".join(builds)}{index}' if builds else ''
+        last = ''.join(f' && {place}/bin/python -m pip install --no-deps {r}{index}'
+                       for r, _ in needed if canonicalize_name(r.name) in _PLATFORM_BUILDS)
         raise LoadError(
             f"The model of {folder.name} needs {', '.join(wrong)}. Next step: from the coordinated environment, "
             f"make its environment with one command: python -m venv --system-site-packages {place} && "

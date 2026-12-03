@@ -23,14 +23,23 @@ environment on top of it:
 ```bash
 python -m venv --system-site-packages ~/.brain-score/environments/lfm3_omni && \
   ~/.brain-score/environments/lfm3_omni/bin/python -m pip install --no-deps --require-hashes -r brainscore/models/lfm3_omni/requirements.lock && \
-  ~/.brain-score/environments/lfm3_omni/bin/python -m pip install --no-deps torchaudio==2.6.0 torchcodec==0.2.1 \
-    --index-url https://download.pytorch.org/whl/cu124      # the build of your torch: cu124, cpu, ...
+  ~/.brain-score/environments/lfm3_omni/bin/python -m pip install --no-deps torchaudio==2.6.0 \
+    --index-url https://download.pytorch.org/whl/cu124 && \
+  ~/.brain-score/environments/lfm3_omni/bin/python -m pip install --no-deps torchcodec==0.2.1 \
+    --index-url https://download.pytorch.org/whl/cu124     # cu124: the build of your torch (cu124, cpu, ...)
 ~/.brain-score/environments/lfm3_omni/bin/python <your script>      # the coordinated environment is not changed
 ```
 
-- The last step takes the builds from the PyTorch index of your torch's build (the load's refusal names it: the
+- The last two steps take the builds from the PyTorch index of your torch's build (the load's refusal names it: the
   tag after `+` of the installed torch, for example `cu124` or `cpu`); on macOS, where torch has no tag, leave out
   `--index-url` (PyPI). The load refuses a torchaudio of another build than torch.
+- Where each build is (the index listings, read on 2026-12-03, Python 3.11): `whl/cu124` holds torchaudio
+  2.6.0+cu124 (Linux x86_64, Windows) and torchcodec 0.2.1+cu124 (Linux x86_64 only); `whl/cpu` holds torchaudio
+  2.6.0+cpu (Linux x86_64, Windows) and torchcodec 0.2.1 (Linux x86_64, macOS arm64); PyPI holds torchaudio 2.6.0
+  and torchcodec 0.2.1 for macOS arm64 and Linux x86_64. So the command works on Linux with CUDA 12.4 or CPU and
+  on macOS; on Windows no torchcodec 0.2.1 build exists, and its step fails by name. The run of 2026-11-28 took
+  torchcodec 0.2.1 from PyPI (no build tag); the plugin passes decoded frames, so torchcodec decodes nothing.
+- This environment is used only for this plugin: score other models from the coordinated environment.
 - If transformers 5.x needs a newer torch than the environment has, stop: that is a larger change.
 - Each score states the stated environment in its registration (`stated_environment`: the plugin, the lines of
   `requirements.txt`, the installed version of every package of the two files and of the scoring stack, and
