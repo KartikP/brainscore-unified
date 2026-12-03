@@ -33,7 +33,8 @@ Both have a vision encoder of 32 blocks and an audio encoder of 32 layers. Neith
 - Written answers: `behavior:choice`, `behavior:rating`, `behavior:text` (from the reply), and
   `behavior:log_probabilities`, `behavior:probabilities` (softmax) and `behavior:rt` (from the likelihood). The
   shared chat parts (`chat_parts`) on the thinker; the task's instruction is the system turn. This model has no
-  thinking mode. Each answer lists text, pictures and clips as its inputs, so a sound-only request for an answer
+  thinking mode. A reply stops at the end of its turn (`<|im_end|>` or `<|endoftext|>`); the checkpoint's
+  generation config names no end token. Each answer lists text, pictures and clips as its inputs, so a sound-only request for an answer
   is N/A in pre-flight.
 
 ## Recorded layers (one pass)

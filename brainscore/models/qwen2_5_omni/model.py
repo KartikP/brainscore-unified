@@ -260,6 +260,21 @@ def build_model(identifier: str, extractor: OmniThinkerExtractor, reply, likelih
             'behavior:probabilities', 'behavior:rt')})
 
 
+END_OF_TURN = ('<|im_end|>', '<|endoftext|>')    # the tokens that end the assistant's turn
+
+
+def stop_at_end_of_turn(thinker, tokenizer) -> None:
+    """Make the thinker's ``generate`` stop at the end of its turn.
+
+    The thinker's generation config names no end token, so a reply ran to the token cap: after the answer the
+    thinker wrote an invented next turn ("Human: ..."). Measured on the cloud on 2026-12-03 (both sizes): a rating
+    could not be read on most trials, and a written reply held the run-on turn."""
+    ids = [tokenizer.convert_tokens_to_ids(token) for token in END_OF_TURN]
+    thinker.generation_config.eos_token_id = ids
+    if thinker.generation_config.pad_token_id is None:
+        thinker.generation_config.pad_token_id = ids[-1]
+
+
 def get_model(identifier: str) -> BrainScoreModel:
     if identifier not in MODELS:
         raise ValueError(f'{identifier!r} is not registered here; this folder registers {sorted(MODELS)}.')
@@ -273,6 +288,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     processor = AutoProcessor.from_pretrained(spec['weights'], revision=spec['revision'])
     thinker = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(
         spec['weights'], revision=spec['revision'], dtype=torch.bfloat16, device_map='auto').eval()
+    stop_at_end_of_turn(thinker, processor.tokenizer)
     model = SimpleNamespace(thinker=thinker, config=SimpleNamespace(thinker_config=thinker.config))
     subject = build_model(identifier, OmniThinkerExtractor(identifier, model, processor),
                           *chat_parts(thinker, processor))
@@ -286,4 +302,4 @@ def get_model(identifier: str) -> BrainScoreModel:
         'use_audio_in_video': 'when the row has a clip and a sound', 'pools': list(POOLS),
         'encoder_blocks': {'visual': list(VISUAL_BLOCKS), 'audio': list(AUDIO_LAYERS)},
         'answers': 'shared chat parts, model chat template (no thinking mode), greedy unless the task states '
-                   'settings'})
+                   'settings; generation stops at ' + str(list(END_OF_TURN))})

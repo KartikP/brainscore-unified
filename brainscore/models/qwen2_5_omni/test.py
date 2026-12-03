@@ -310,3 +310,28 @@ def test_a_region_and_a_written_answer_in_one_session_are_refused_before_any_pas
         subject.participate(stimulus_session(_rows(tmp_path, n=1), ['neural:IT', 'behavior:choice'],
                                              TaskContext(instruction='A or B?', response=Choice(['A', 'B']))))
     assert not prompts and not processor.calls
+
+
+def test_a_reply_stops_at_the_end_of_its_turn():
+    """A generation that would run past the end of the turn is cut there: the thinker's config names no end token."""
+    from types import SimpleNamespace
+    from .model import END_OF_TURN, stop_at_end_of_turn
+    ids = {token: i for i, token in enumerate(END_OF_TURN, start=151645)}
+    script = [7, 8, ids['<|im_end|>'], 9, 10, 11]      # the answer, the end of the turn, an invented next turn
+
+    class _Thinker:
+        def __init__(self):
+            self.generation_config = SimpleNamespace(eos_token_id=None, pad_token_id=None)
+
+        def generate(self, max_new_tokens):       # stops after a token of the config's eos_token_id, as transformers
+            out = []
+            for token in script[:max_new_tokens]:
+                out.append(token)
+                if token in (self.generation_config.eos_token_id or []):
+                    break
+            return out
+
+    thinker = _Thinker()
+    assert thinker.generate(64) == script                  # without the repair: the run-on turn
+    stop_at_end_of_turn(thinker, SimpleNamespace(convert_tokens_to_ids=ids.__getitem__))
+    assert thinker.generate(64) == script[:3] and thinker.generation_config.pad_token_id is not None
