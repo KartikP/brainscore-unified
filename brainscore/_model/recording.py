@@ -635,7 +635,8 @@ class RecordingRequest:
                     f"layer {list(needed)} (and none outside {layer_paths}); the "
                     f"extractor returned layers {sorted(labels)}.")
             assembly = self.ensure_unit_indices(assembly)
-            block = selector.gather_units(assembly)
+            block = (selector.gather_units(assembly) if self.part_layers is None
+                     else selector.gather_units(assembly, layers=self.part_layers))
             n = block.sizes['neuroid']
             block = block.assign_coords(
                 region=('neuroid', np.array([region] * n)))

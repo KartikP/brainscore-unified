@@ -104,7 +104,7 @@ def run_neural_channels(model, stimuli, channel_regions: Sequence[Tuple[str, str
     try:
         payloads = {}
         order, shared = list(planned[0]), list(planned[1])
-        split = {region: _part_layers(model, region, layers_per_pass) for region in order}
+        split = {region: _part_layers(model, stimuli, region, layers_per_pass) for region in order}
         if any(split.values()):
             shared = []         # a shared call would record every layer in one pass
         with one_call_per_extractor(model, stimuli, shared):
@@ -124,12 +124,23 @@ def run_neural_channels(model, stimuli, channel_regions: Sequence[Tuple[str, str
         model._recording_request.restore(state)
 
 
-def _part_layers(model, region: str, layers_per_pass) -> List[Tuple[str, ...]]:
-    """The layers of each part of ``region``, or ``[]`` when the region is answered in one event: no
-    setting, a selector that gathers no units, or no more layers than one part holds."""
+def _part_layers(model, stimuli, region: str, layers_per_pass) -> List[Tuple[str, ...]]:
+    """The layers of each part of ``region`` (its required layers, in order), or ``[]`` when the region is
+    answered in one event: no setting; a selector that does not choose units layer by layer
+    (``splits_by_layer``) or names a layer twice; an extractor that says its layers depend on each other
+    (``independent_layers = False``) or keeps a state between calls (``reset``); no more layers than one
+    part holds. The values are then the same as in one event, which holds the whole response."""
+    if layers_per_pass is None:
+        return []
     selector = region_selector(model, region)
-    layers = list(selector.layer_paths)
-    if layers_per_pass is None or not selector.gathers_units or len(layers) <= layers_per_pass:
+    paths = list(selector.layer_paths)
+    layers = list(dict.fromkeys(selector.required_layers))
+    if not selector.splits_by_layer or len(set(paths)) != len(paths) or len(layers) <= layers_per_pass:
+        return []
+    modality = region_modality(model, region)
+    extractor = None if modality is None else extractor_for(model, modality, stimuli, paths)
+    if (extractor is None or getattr(extractor, 'independent_layers', None) is False
+            or callable(getattr(extractor, 'reset', None))):
         return []
     return [tuple(layers[start:start + layers_per_pass]) for start in range(0, len(layers), layers_per_pass)]
 
@@ -137,6 +148,7 @@ def _part_layers(model, region: str, layers_per_pass) -> List[Tuple[str, ...]]:
 def _record_parts(model, stimuli, region, time_bins, multi_modality, part_layers, channels):
     """``(part, assembly)`` of each part of ``region``; a part is recorded only when it is read, so the
     caller holds one part at a time. The part is named by its layers, joined by ``+``."""
+    dtype = None
     for layers in part_layers:
         state = model._recording_request.snapshot()
         try:
@@ -147,6 +159,10 @@ def _record_parts(model, stimuli, region, time_bins, multi_modality, part_layers
         finally:
             model._recording_request.restore(state)
         check_layer_provenance(model, output, region, layers)
+        dtype = output.dtype if dtype is None else dtype
+        if output.dtype != dtype:       # one pass of every layer refuses this too (LayerDtypesDiffer)
+            raise ValueError(f'Region {region!r}: the part {"+".join(layers)!r} has dtype {output.dtype}, an '
+                             f'earlier part {dtype}. The layers of a region have one dtype.')
         yield '+'.join(layers), output
         del output
 
