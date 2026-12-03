@@ -66,7 +66,7 @@ def packaged(tmp_path, monkeypatch):
     stimuli = StimulusSet(table)
     stimuli.identifier = 'made-up-nsd'
     stimuli.stimulus_paths = dict(zip(table['stimulus_id'], table['image_path']))
-    monkeypatch.setattr(nsd_benchmark, 'load_stimulus_set', lambda name, images: stimuli)
+    monkeypatch.setattr(nsd_benchmark, 'load_stimulus_set', lambda name, n_images: stimuli)
     return root
 
 
@@ -108,19 +108,30 @@ def test_only_vertices_above_the_noise_ceiling_limit_are_scored_and_each_keeps_i
 
 
 def test_a_map_of_all_vertices_keeps_the_score_and_the_values_of_the_selected_vertices(packaged):
+    wall = N_VERTICES - 1                                       # a vertex with no response, as on the medial wall
+    for participant in ('subj01', 'subj02'):
+        by_repetition = np.load(packaged / participant / 'shared_per_rep.npy')
+        by_repetition[:, :, wall] = np.nan
+        by_repetition[2, 1, N_VERTICES - 2] = np.nan            # a vertex below the limit that lacks one repetition
+        np.save(packaged / participant / 'shared_per_rep.npy', by_repetition)
     plain = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
     mapped = brainscore.score(_model(), Allen2022Cortex(('subj01', 'subj02'), identifier='Allen2022-fMRI-nsd-cortex',
                                                         root=packaged, all_vertices=True), check_mem=False)
     assert float(mapped) == float(plain)
+    assert 'surface_map' not in plain.attrs and 'penalty chosen on the selected' in mapped.attrs['surface_map']
     for participant in ('subj01', 'subj02'):
         some, every = plain.attrs['per_vertex'][participant], mapped.attrs['per_vertex'][participant]
         assert some['selected'].all() and list(every['selected']) == list(RELIABLE)
-        assert every['prediction'].shape == (15, N_VERTICES) and np.isfinite(every['r']).all()
+        assert every['prediction'].shape == every['target'].shape == (15, N_VERTICES)
+        assert np.isfinite(every['r'][:wall]).all()
         for key in ('r', 'ceiling'):
-            assert np.array_equal(every[key][RELIABLE], some[key])
-        assert np.array_equal(every['prediction'][:, RELIABLE], some['prediction'])
-        facts = mapped.attrs['per_participant'][participant]
-        assert facts == dict(plain.attrs['per_participant'][participant], n_vertices_mapped=N_VERTICES)
+            assert np.array_equal(every[key][RELIABLE], some[key]) and np.isnan(every[key][wall])
+        for key in ('prediction', 'target'):
+            assert np.array_equal(every[key][:, RELIABLE], some[key]) and np.isnan(every[key][:, wall]).all()
+        facts, plain_facts = mapped.attrs['per_participant'][participant], plain.attrs['per_participant'][participant]
+        for key in ('value', 'median_r', 'ceiling', 'n_vertices_selected', 'n_vertices_scored',
+                    'n_vertices_without_data_in_a_repetition', 'median_of_vertex_values'):
+            assert facts[key] == plain_facts[key], key
 
 
 def test_a_vertex_without_data_in_one_repetition_uses_the_others_and_one_without_data_is_left_out(packaged):
@@ -136,14 +147,19 @@ def test_a_vertex_without_data_in_one_repetition_uses_the_others_and_one_without
 
 
 def test_the_form_with_1000_images_states_its_split_and_a_participant_without_them_is_told_why(packaged):
-    benchmark = Allen2022Cortex(('subj01',), identifier='Allen2022-fMRI-nsd-cortex-4subj', root=packaged, images=1000)
+    benchmark = Allen2022Cortex(('subj01',), identifier='Allen2022-fMRI-nsd-cortex-4subj', root=packaged, n_images=1000)
     score = brainscore.score(_model(), benchmark, check_mem=False)
-    assert '800 for the fit' in score.attrs['split'] and '4 of the 8 participants' in score.attrs['subset']
+    assert '800 for the fit' in score.attrs['split'] and '1 of the 8 participants' in score.attrs['subset']
     by_repetition = np.load(packaged / 'subj02' / 'shared_per_rep.npy')
     by_repetition[3] = np.nan                                   # an image this participant did not see
     np.save(packaged / 'subj02' / 'shared_per_rep.npy', by_repetition)
-    with pytest.raises(ValueError, match='participants 1, 2, 5'):
+    with pytest.raises(ValueError, match='subj02 lacks a repetition') as refusal:
         brainscore.score(_model(), _benchmark(packaged, ('subj02',)), check_mem=False)
+    assert 'participants 1, 2, 5' not in str(refusal.value)        # the hint is for the 1,000 images only
+    with pytest.raises(ValueError, match='the forms are'):
+        Allen2022Cortex(identifier='x', root=packaged, n_images=700)
+    assert Allen2022Cortex(identifier='x', root=packaged, n_images=1000)._participants == (
+        'subj01', 'subj02', 'subj05', 'subj07')
     with pytest.raises(ValueError, match='hosted sets'):
         nsd_data.load_stimulus_set(700)
 

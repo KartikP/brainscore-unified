@@ -10,6 +10,8 @@ packaged files. Brain-Score hosts none of these files.
 - `load_stimulus_set('allen2022-nsd')`: the 515 shared images that all 8 participants saw three times,
   with the split of the brainscore_vision Allen2022 benchmarks (412 `train`, 103 `test`). The images
   are the hosted stimulus sets of those benchmarks.
+- `load_stimulus_set('allen2022-nsd-1000')`: every shared image (800 `train`, 200 `test`), the hosted sets
+  of the brainscore_vision 4subj benchmarks. Only participants 1, 2, 5 and 7 saw each of them three times.
 
 The packaged values are those of the brainscore_vision Allen2022 surface assemblies on their four
 regions (V1, V2, V4, IT), before the second z-score: the same source files and the same steps, without
