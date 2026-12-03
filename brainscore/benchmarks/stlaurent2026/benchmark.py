@@ -44,11 +44,8 @@ from pathlib import Path
 
 import numpy as np
 
-from brainscore_core.benchmarks import BenchmarkBase
-from brainscore_core.execution_plan import ExecutionPlan
-from brainscore_core.metrics import Score
 from brainscore import load_dataset, load_stimulus_set
-from brainscore.benchmarks._score import benchmark_score, noise_ceiling, not_estimated, voxel_score
+from brainscore.benchmarks import VoxelBenchmark, noise_ceiling, voxel_score
 from brainscore.metrics.encoding import (
     NormalEquations, cross_validated_r, grid_search, group_kfold, penalty_grid, prepare_bands, ridge)
 
@@ -93,137 +90,89 @@ def category(stimulus_ids) -> np.ndarray:
     return np.array([str(stimulus_id).rsplit('_', 1)[0] for stimulus_id in stimulus_ids])
 
 
-class StLaurent2026Things(BenchmarkBase):
+def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identifier: str,
+                        root=None) -> VoxelBenchmark:
     """Predict the trial responses of one region to THINGS images (module docstring).
 
     Args:
-        region: the requested region (``neural:<region>``).
+        region: the requested region (``neural:<region>``); ``cortex`` is the cortex form (a banded ridge).
         participants: the participants scored.
         identifier: the registry key.
         root: the packaged folder (default: the place ``package_data`` writes).
     """
+    cortex = region == 'cortex'
+    return VoxelBenchmark(identifier, region=region, participants=participants, bibtex=BIBTEX,
+                          stimuli=partial(load_stimulus_set, DATA, root=root),
+                          data=partial(_data, region=region, root=root), fit=_banded_ridge if cortex else _ridge,
+                          value=_r_over_c, stated=_stated_banded if cortex else partial(_stated, region=region))
 
-    trial_memory = 'none'
-    required_input_channels = frozenset({'vision:image'})
 
-    def __init__(self, region: str, participants=REGION_PARTICIPANTS, *, identifier: str, root=None):
-        self._region = region
-        self.requested_output_channels = frozenset({f'neural:{region}'})
-        self._participants = tuple(participants)
-        self._root = root
-        self._stimulus_set = None
-        super().__init__(identifier=identifier, version=1, parent='neural', ceiling=not_estimated(),
-                         bibtex=BIBTEX)
+def _data(participant: str, stimuli, *, region: str, root) -> dict:
+    """The images, target, selected voxels and ceilings of one participant (steps 1-3)."""
+    trials = load_dataset(DATA, participant, PACKAGED_REGION.get(region, region), root=root)
+    image = trials['stimulus_id'].values.astype(str)
+    viewing = trials['viewing'].values
+    labels, counts = np.unique(image[viewing > 0], return_counts=True)
+    images = labels[counts == VIEWINGS]                                   # sorted
+    test = np.isin(category(images), list(TEST_CATEGORIES))
+    responses = trials.values
+    # An image outside a set is given viewing 0 (as a trial without response): noise_ceiling leaves it out.
+    on_train = viewing * np.isin(image, images[~test])
+    on_test = viewing * np.isin(image, images[test])
+    selected = noise_ceiling(responses, image, on_train, VIEWINGS)[0] >= NC_THRESHOLD
+    facts = {'atlas': str(trials['atlas'].values[0]), 'n_voxels_in_mask': int(responses.shape[1]),
+             'n_voxels_selected': int(selected.sum()), 'n_images': int(len(images)),
+             'n_images_fitted': int((~test).sum()), 'n_images_scored': int(test.sum())}
+    if selected.sum() < MIN_VOXELS:
+        return {'facts': facts, 'excluded': f'fewer than {MIN_VOXELS} voxels with a noise ceiling of at least '
+                                            f'{NC_THRESHOLD:g} percent'}
+    ceiling = np.sqrt(noise_ceiling(responses[:, selected], image, on_test, VIEWINGS)[0] / 100)
+    cube = np.stack([responses[(viewing == place) & np.isin(image, images)][:, selected][
+        np.argsort(image[(viewing == place) & np.isin(image, images)], kind='stable')]
+        for place in range(1, VIEWINGS + 1)], axis=1)                    # images x viewings x voxels
+    cube = (cube - cube[~test].mean(axis=0)) / cube[~test].std(axis=0)
+    return {'facts': facts, 'stimulus_id': images, 'test': test, 'target': cube.mean(axis=1), 'ceiling': ceiling}
 
-    @property
-    def stimulus_set(self):
-        if self._stimulus_set is None:
-            self._stimulus_set = load_stimulus_set(DATA, root=self._root)
-        return self._stimulus_set
 
-    @property
-    def execution_plan(self) -> ExecutionPlan:
-        stimuli = self.stimulus_set
-        return ExecutionPlan(n_extraction_presentations=len(stimuli), metric_category='ridge',
-                             runs_ceiling_metric=False, probe_stimuli=stimuli.iloc[:1])
+def _ridge(features, layers, part) -> tuple:
+    """Held-out r per selected voxel: one fit on the training images, r on the test images (step 4)."""
+    fit = ridge(grid_search([(alpha,) for alpha in ALPHA_GRID], partial(group_kfold, n_splits=5)),
+                NormalEquations(shape_aware=True))
+    groups = category(part['stimulus_id'])
+    return cross_validated_r(features, part['target'], [(~part['test'], part['test'])], fit, groups=groups)[0], {}
 
-    def _target(self, participant: str) -> dict:
-        """The images, target, selected voxels and ceilings of one participant (steps 1-3)."""
-        packaged = PACKAGED_REGION.get(self._region, self._region)
-        trials = load_dataset(DATA, participant, packaged, root=self._root)
-        image = trials['stimulus_id'].values.astype(str)
-        viewing = trials['viewing'].values
-        labels, counts = np.unique(image[viewing > 0], return_counts=True)
-        images = labels[counts == VIEWINGS]                                   # sorted
-        test = np.isin(category(images), list(TEST_CATEGORIES))
-        responses = trials.values
-        # An image outside a set is given viewing 0 (as a trial without response): noise_ceiling leaves it out.
-        on_train = viewing * np.isin(image, images[~test])
-        on_test = viewing * np.isin(image, images[test])
-        selected = noise_ceiling(responses, image, on_train, VIEWINGS)[0] >= NC_THRESHOLD
-        facts = {'atlas': str(trials['atlas'].values[0]), 'n_voxels_in_mask': int(responses.shape[1]),
-                 'n_voxels_selected': int(selected.sum()), 'n_images': int(len(images)),
-                 'n_images_fitted': int((~test).sum()), 'n_images_scored': int(test.sum())}
-        if selected.sum() < MIN_VOXELS:
-            return {'facts': facts, 'counts': False}
-        ceiling = np.sqrt(noise_ceiling(responses[:, selected], image, on_test, VIEWINGS)[0] / 100)
-        cube = np.stack([responses[(viewing == place) & np.isin(image, images)][:, selected][
-            np.argsort(image[(viewing == place) & np.isin(image, images)], kind='stable')]
-            for place in range(1, VIEWINGS + 1)], axis=1)                    # images x viewings x voxels
-        cube = (cube - cube[~test].mean(axis=0)) / cube[~test].std(axis=0)
-        return {'facts': facts, 'counts': True, 'images': images, 'test': test,
-                'target': cube.mean(axis=1), 'ceiling': ceiling}
 
-    def _features(self, subject) -> tuple:
-        """``(features, stimulus ids, layer of each feature)``: the model's response for the region, one
-        session over every image. A response without a ``layer`` coordinate is one layer."""
-        from brainscore_core.streaming_helpers import neural_response
-        response = neural_response(subject, self.stimulus_set, [f'neural:{self._region}'])
-        if 'time_bin' in response.dims:
-            response = response.mean('time_bin')
-        response = response.transpose('presentation', 'neuroid')
-        try:                        # a coordinate, or a level of the neuroid index
-            layers = np.asarray(response['layer'].values).astype(str)
-        except KeyError:
-            layers = np.full(response.sizes['neuroid'], 'response')
-        if self._region == 'cortex' and len(set(layers)) > MAX_BANDS:
-            raise ValueError(f'the response for neural:cortex comes from {len(set(layers))} layers; the benchmark '
-                             f'fits at most {MAX_BANDS} bands, one per layer. Map cortex to at most {MAX_BANDS} '
-                             f'layers (for example every k-th block).')
-        return np.asarray(response.values), np.asarray(response['stimulus_id'].values).astype(str), layers
+def _banded_ridge(features, layers, part) -> tuple:
+    """The cortex form: one band per layer, at most ``BAND_COMPONENTS`` components each; returns the held-out r
+    and the components per band."""
+    if len(set(layers)) > MAX_BANDS:
+        raise ValueError(f'the response for neural:cortex comes from {len(set(layers))} layers; the benchmark '
+                         f'fits at most {MAX_BANDS} bands, one per layer. Map cortex to at most {MAX_BANDS} '
+                         f'layers (for example every k-th block).')
+    bands = {layer: (features[:, layers == layer], np.flatnonzero(layers == layer))
+             for layer in dict.fromkeys(layers)}
+    prepared, _ = prepare_bands(bands, ~part['test'], BAND_COMPONENTS)
+    fit = ridge(grid_search(penalty_grid(ALPHA_GRID, len(prepared), BANDED_CANDIDATES),
+                            partial(group_kfold, n_splits=5, n_used=1)), NormalEquations())
+    r, _ = cross_validated_r(list(prepared.values()), part['target'], [(~part['test'], part['test'])], fit,
+                             groups=category(part['stimulus_id']))
+    return r, {'components_per_band': {layer: int(band.shape[1]) for layer, band in prepared.items()}}
 
-    def _fit(self, features, layers, part) -> tuple:
-        """``(held-out r per selected voxel, components per band)``: one fit on the training images, r on the
-        test images (step 4); the cortex form fits one band per layer."""
-        groups, train, test = category(part['images']), ~part['test'], part['test']
-        if self._region != 'cortex':
-            fit = ridge(grid_search([(alpha,) for alpha in ALPHA_GRID], partial(group_kfold, n_splits=5)),
-                        NormalEquations(shape_aware=True))
-            return cross_validated_r(features, part['target'], [(train, test)], fit, groups=groups)[0], None
-        bands = {layer: (features[:, layers == layer], np.flatnonzero(layers == layer))
-                 for layer in dict.fromkeys(layers)}
-        prepared, _ = prepare_bands(bands, train, BAND_COMPONENTS)
-        fit = ridge(grid_search(penalty_grid(ALPHA_GRID, len(prepared), BANDED_CANDIDATES),
-                                partial(group_kfold, n_splits=5, n_used=1)), NormalEquations())
-        r, _ = cross_validated_r(list(prepared.values()), part['target'], [(train, test)], fit, groups=groups)
-        return r, {layer: int(band.shape[1]) for layer, band in prepared.items()}
 
-    def __call__(self, subject) -> Score:
-        parts = {participant: self._target(participant) for participant in self._participants}  # data before the run
-        features, ids, layers = self._features(subject)
-        rows = {stimulus_id: row for row, stimulus_id in enumerate(ids)}
-        scores, by_participant = {}, {}
-        for participant, part in parts.items():
-            by_participant[participant] = dict(part['facts'])
-            if not part['counts']:
-                by_participant[participant]['excluded'] = (f'fewer than {MIN_VOXELS} voxels with a noise ceiling '
-                                                           f'of at least {NC_THRESHOLD:g} percent')
-                continue
-            missing = [image for image in part['images'] if image not in rows]
-            if missing:
-                raise ValueError(f'the response has no row for {len(missing)} images of {participant} '
-                                 f'(for example {missing[0]}); a response answers every image shown.')
-            r, components = self._fit(features[[rows[image] for image in part['images']]], layers, part)
-            score = voxel_score(self, r, part['ceiling'])
-            if components is not None:
-                by_participant[participant]['components_per_band'] = components
-            scores[participant] = score
-            by_participant[participant].update(
-                value=float(score), median_r=float(score.attrs['raw']), median_ceiling=float(score.attrs['ceiling']),
-                n_voxels_scored=score.attrs['n_voxels_scored'])
-        if not scores:
-            raise ValueError(f'no participant has {MIN_VOXELS} voxels in {self._region} with a noise ceiling of at '
-                             f'least {NC_THRESHOLD:g} percent: nothing to score ({by_participant}).')
-        result = benchmark_score(
-            self, value=float(np.mean([float(s) for s in scores.values()])),
-            raw=float(np.mean([float(s.attrs['raw']) for s in scores.values()])),
-            ceiling=Score(float(np.mean([float(s.attrs['ceiling']) for s in scores.values()]))),
-            metric='median_per_voxel_pearson_r', ceiling_aggregation='per_voxel',
-            participants=sorted(scores), per_participant=by_participant, region=self._region,
-            **STATED)
-        if self._region == 'cortex':
-            result.attrs.update(bands=list(dict.fromkeys(layers)), band_cap=MAX_BANDS, components_cap=BAND_COMPONENTS,
-                                fit='banded ridge, one band per layer, one penalty tuple for all voxels')
-        if self._region in PACKAGED_REGION:
-            result.attrs['region_note'] = f'{self._region} = {PACKAGED_REGION[self._region]}, the human homolog (pRF mask)'
-        return result
+def _r_over_c(benchmark, r, part) -> tuple:
+    """The median over the selected voxels of r / c (step 5)."""
+    score = voxel_score(benchmark, r, part['ceiling'])
+    ceiling = float(score.attrs['ceiling'])
+    return float(score), float(score.attrs['raw']), ceiling, {'median_ceiling': ceiling,
+                                                              'n_voxels_scored': score.attrs['n_voxels_scored']}
+
+
+def _stated(layers, fitted, *, region: str) -> dict:
+    note = {'region_note': f'{region} = {PACKAGED_REGION[region]}, the human homolog (pRF mask)'} \
+        if region in PACKAGED_REGION else {}
+    return dict(ceiling_aggregation='per_voxel', **STATED, **note)
+
+
+def _stated_banded(layers, fitted) -> dict:
+    return dict(_stated(layers, fitted, region='cortex'), bands=layers, band_cap=MAX_BANDS,
+                components_cap=BAND_COMPONENTS, fit='banded ridge, one band per layer, one penalty tuple for all voxels')
