@@ -1,0 +1,135 @@
+"""``package_data(name, part=...)``: a part is added to an existing output, and a stopped build in
+parts continues where it ended. A made-up plugin whose script writes one folder per part, and the
+NSD plugin on its made-up store."""
+import json
+import os
+import sys
+
+import numpy as np
+import pytest
+
+from brainscore import data_builder_registry
+from brainscore.data import DataBuilder, package_data
+
+pytestmark = pytest.mark.unit
+
+SCRIPT = '''
+import json, os, pathlib, sys
+source, out, part = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else ''
+log = source / 'built.txt'
+(out / 'shared.csv').write_text((source / 'shared.csv').read_text())
+for name in [part] if part else ['a', 'b']:
+    if (out / name / 'done.json').is_file():
+        continue
+    if name == os.environ.get('MADE_UP_STOP_AT'):
+        raise SystemExit('stopped')
+    (out / name).mkdir(parents=True, exist_ok=True)
+    (out / name / 'values.csv').write_text('x\\n' + (source / f'{name}.txt').read_text() + '\\n')
+    (out / name / 'done.json').write_text('{}')
+    log.write_text(log.read_text() + name if log.exists() else name)
+'''
+
+
+@pytest.fixture
+def source(tmp_path, monkeypatch):
+    from brainscore.data import packaging
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    monkeypatch.setattr(packaging, '_expected', lambda name, builder: {})
+    scripts = tmp_path / 'scripts'
+    scripts.mkdir()
+    (scripts / 'made_up_parts.py').write_text(SCRIPT)
+    monkeypatch.syspath_prepend(str(scripts))
+    monkeypatch.setitem(data_builder_registry, 'made-up-parts', lambda: DataBuilder(
+        source='made up', access='public', layout='any', needs='nothing', writes='a folder per part: a, b',
+        build='python -m made_up_parts {source} {output} {part}'))
+    folder = tmp_path / 'source'
+    folder.mkdir()
+    for file, text in (('shared.csv', 'y\n1\n'), ('a.txt', '1'), ('b.txt', '2')):
+        (folder / file).write_text(text)
+    return folder
+
+
+def _built(source):
+    return (source / 'built.txt').read_text() if (source / 'built.txt').exists() else ''
+
+
+def test_a_second_part_is_added_to_the_output_of_the_first(source, tmp_path):
+    out = tmp_path / 'out'
+    package_data('made-up-parts', source=source, output=out, part='a')
+    package_data('made-up-parts', source=source, output=out, part='b')
+    record = json.loads((out / 'build.json').read_text())
+    assert record['parts'] == ['a', 'b']
+    assert {'shared.csv', 'a/values.csv', 'b/values.csv'} <= set(record['files'])
+    assert (out / 'a' / 'values.csv').read_text() == 'x\n1\n' and (out / 'b' / 'values.csv').read_text() == 'x\n2\n'
+    assert not list(tmp_path.glob('.brainscore-*'))
+
+
+def test_a_listed_part_is_not_built_again_and_an_output_built_whole_holds_every_part(source, tmp_path, capsys):
+    package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
+    package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
+    assert 'packaged already' in capsys.readouterr().out and _built(source) == 'a'
+    package_data('made-up-parts', source=source, output=tmp_path / 'whole')
+    assert 'parts' not in json.loads((tmp_path / 'whole' / 'build.json').read_text())
+    package_data('made-up-parts', source=source, output=tmp_path / 'whole', part='b')
+    assert _built(source) == 'aab'
+
+
+def test_a_stopped_whole_run_leaves_no_output_and_the_next_run_continues(source, tmp_path, monkeypatch):
+    monkeypatch.setenv('MADE_UP_STOP_AT', 'b')
+    with pytest.raises(RuntimeError, match='stopped') as stopped:
+        package_data('made-up-parts', source=source, output=tmp_path / 'out')
+    assert not (tmp_path / 'out').exists()
+    assert 'continues' in '\n'.join(getattr(stopped.value, '__notes__', []))
+    monkeypatch.delenv('MADE_UP_STOP_AT')
+    package_data('made-up-parts', source=source, output=tmp_path / 'out')
+    assert _built(source) == 'ab'                              # a was not built again
+    assert {p.name for p in (tmp_path / 'out').iterdir()} == {'a', 'b', 'shared.csv', 'build.json'}
+    assert not list(tmp_path.glob('.brainscore-*'))
+
+
+def test_a_part_folder_that_is_not_listed_is_replaced(source, tmp_path):
+    out = tmp_path / 'out'
+    package_data('made-up-parts', source=source, output=out, part='a')
+    (out / 'b').mkdir()
+    (out / 'b' / 'half.csv').write_text('x\n')                # a move that stopped before the record
+    package_data('made-up-parts', source=source, output=out, part='b')
+    assert sorted(p.name for p in (out / 'b').iterdir()) == ['done.json', 'values.csv']
+
+
+def test_a_shared_file_that_differs_stops_the_part_and_changes_nothing(source, tmp_path):
+    out = tmp_path / 'out'
+    package_data('made-up-parts', source=source, output=out, part='a')
+    before = (out / 'build.json').read_text()
+    (source / 'shared.csv').write_text('y\n2\n')
+    with pytest.raises(ValueError, match='shared.csv'):
+        package_data('made-up-parts', source=source, output=out, part='b')
+    assert not (out / 'b').exists() and (out / 'build.json').read_text() == before
+
+
+def test_an_output_of_other_data_and_a_second_run_at_the_same_time_are_refused(source, tmp_path):
+    (tmp_path / 'other').mkdir()
+    with pytest.raises(FileExistsError, match='not a packaged output of made-up-parts'):
+        package_data('made-up-parts', source=source, output=tmp_path / 'other', part='a')
+    (tmp_path / '.brainscore-build-out-a.lock').write_text('')
+    with pytest.raises(FileExistsError, match='another run'):
+        package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
+
+
+def test_nsd_packages_one_participant_after_the_other(tmp_path, monkeypatch):
+    import nibabel
+    from brainscore.data import packaging
+    from tests.nsd_stand_in import make_source
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    monkeypatch.setattr(packaging, '_expected', lambda name, builder: {})
+    make_source(tmp_path / 'nsd', nibabel, participants=2)
+    out = tmp_path / 'out'
+    package_data('allen2022-nsd', source=tmp_path / 'nsd', output=out, part='subj01')
+    first = np.load(out / 'subj01' / 'betas_mean.npy')
+    package_data('allen2022-nsd', source=tmp_path / 'nsd', output=out, part='subj02')
+    assert json.loads((out / 'build.json').read_text())['parts'] == ['subj01', 'subj02']
+    assert (out / 'subj02' / 'done.json').is_file() and (out / 'vertices.npz').is_file()
+    np.testing.assert_array_equal(np.load(out / 'subj01' / 'betas_mean.npy'), first)
+    whole = package_data('allen2022-nsd', source=tmp_path / 'nsd', output=tmp_path / 'whole')
+    for participant in ('subj01', 'subj02'):
+        np.testing.assert_array_equal(np.load(whole / participant / 'betas_mean.npy'),
+                                      np.load(out / participant / 'betas_mean.npy'))
