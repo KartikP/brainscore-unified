@@ -13,9 +13,10 @@ the order of the rows of ``betas_mean.npy`` of ``allen2022-nsd``. Each image (42
 as ``images/nsd_XXXXX.png`` (its 0-indexed id among the 73,000), so the shared images of several participants are
 one file.
 
-Output: ``images/``; per participant ``subjAA.csv`` (``stimulus_id``, ``nsd_id``, ``image_file`` under the output
+Output: ``images/``; per participant the folder ``subjAA/`` (the part ``package_data`` adds) with ``stimuli.csv``
+(``stimulus_id``, ``nsd_id``, ``image_file`` under the output
 folder, ``split``, ``pixels_sha1``: the sha1 of the image's pixel bytes as in the source file, which does not depend
-on the PNG encoder) and ``subjAA.done.json``, written last.
+on the PNG encoder) and ``done.json``, written last.
 """
 import argparse
 import hashlib
@@ -34,7 +35,7 @@ def participant(subject: int, out: Path, get) -> None:
     import h5py
     from PIL import Image
     name = f'subj{subject:02d}'
-    if (out / f'{name}.done.json').is_file():
+    if (out / name / 'done.json').is_file():
         print(f'{name}: done, skipped', flush=True)
         return
     _, ids, n_shared = design(get(DESIGN))
@@ -56,9 +57,10 @@ def participant(subject: int, out: Path, get) -> None:
             if (position + 1) % 1000 == 0:
                 print(f'{name}: {position + 1}/{len(ids)} images', flush=True)
     import pandas as pd
+    (out / name).mkdir(exist_ok=True)
     pd.DataFrame(rows, columns=['stimulus_id', 'nsd_id', 'image_file', 'split', 'pixels_sha1']).to_csv(
-        out / f'{name}.csv', index=False)
-    (out / f'{name}.done.json').write_text(json.dumps({'subject': subject, 'images': len(ids), 'shared': int(n_shared),
+        out / name / 'stimuli.csv', index=False)
+    (out / name / 'done.json').write_text(json.dumps({'subject': subject, 'images': len(ids), 'shared': int(n_shared),
                                                        'source': IMAGES}))
     print(f'{name}: done', flush=True)
 

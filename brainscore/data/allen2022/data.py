@@ -96,9 +96,9 @@ def load_own_stimulus_set(participant: str, root=None):
     import pandas as pd
     from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
     folder = packaged(root, IMAGES)
-    if not (folder / f'{participant}.done.json').is_file():
+    if not (folder / participant / 'done.json').is_file():
         raise FileNotFoundError(f"{folder} has no images of {participant}: `package_data('{IMAGES}', part='{participant}')`.")
-    table = pd.read_csv(folder / f'{participant}.csv')
+    table = pd.read_csv(folder / participant / 'stimuli.csv')
     table['image_path'] = [str(folder / file) for file in table.pop('image_file')]
     stimuli = StimulusSet(table.drop(columns='pixels_sha1'))
     stimuli.identifier = f'{IMAGES}-{participant}'

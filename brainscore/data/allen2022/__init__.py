@@ -43,16 +43,16 @@ data_builder_registry['allen2022-nsd-images'] = lambda: DataBuilder(
     access='public store, after you agree to the NSD Terms and Conditions and fill out the NSD Data Access form '
            '(https://cvnlab.slite.page/p/dC~rBTjqjb/How-to-get-the-data). No account is needed for the download.',
     layout='none: the script downloads the image file and the experiment design from the public NSD store into '
-           '`$BRAINSCORE_DATA_HOME/sources/nsd`, each checked against its sha1 in `nsd_source_sha1.csv` (the '
-           'image file has no sha1 there yet: add it, or give a source folder). A folder with the layout of the NSD '
+           '`$BRAINSCORE_DATA_HOME/sources/nsd`, each checked against its sha1 in `nsd_source_sha1.csv`. A folder '
+           'with the layout of the NSD '
            'store (`nsddata_stimuli/`, `nsddata/`) given as the source is read where it is, and nothing in it is '
            'deleted. A downloaded image file stays in the sources folder for the next participant: delete it when '
            'every participant is packaged.',
     needs='h5py, Pillow; 37 GB to download once (kept on the disk until you delete it); about 3 GB of output per participant (1 GB for the shared images, '
           'written once). Not measured on the full file yet.',
     writes='`images/nsd_XXXXX.png` (each image of a participant, written once for all participants) and per '
-           'participant `subjAA.csv` (stimulus_id, nsd_id, image_file, split: `test` for the 1,000 shared images, '
-           '`train` for the own; pixels_sha1: the sha1 of the pixel bytes of the source) and `subjAA.done.json`. '
+           'participant `subjAA/`: `stimuli.csv` (stimulus_id, nsd_id, image_file, split: `test` for the 1,000 shared '
+           'images, `train` for the own; pixels_sha1: the sha1 of the pixel bytes of the source) and `done.json`. '
            'A part: `subjAA` (one participant, subj01 to subj08).',
     build='python -m brainscore.data.allen2022.data_packaging.images --source {source} --out {output} --part {part}',
     fetches=True,

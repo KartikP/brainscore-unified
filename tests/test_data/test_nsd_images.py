@@ -21,7 +21,7 @@ def test_each_participant_gets_its_images_in_the_design_order_and_a_shared_image
     images.main(['--source', str(tmp_path / 'nsd'), '--out', str(out), '--part', 'subj02'])
     assert (out / 'images' / 'nsd_00010.png').stat().st_mtime_ns == written         # shared: not written again
     assert sorted(p.name for p in (out / 'images').iterdir()) == [f'nsd_{i:05d}.png' for i in range(10, 16)]
-    table = pd.read_csv(out / 'subj02.csv')
+    table = pd.read_csv(out / 'subj02' / 'stimuli.csv')
     assert list(table['nsd_id']) == [10, 11, 14, 15] and list(table['split']) == ['test', 'test', 'train', 'train']
     for nsd_id, file, digest in zip(table['nsd_id'], table['image_file'], table['pixels_sha1']):
         assert np.array_equal(np.asarray(Image.open(out / file)), pixels[nsd_id])
