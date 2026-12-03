@@ -11,7 +11,7 @@ that takes pictures also has the NodeKit act policy (``brainscore.harnesses.node
 so it takes part in a task on a screen with the keyboard or the pointer.
 """
 from brainscore import BrainScoreModel
-from brainscore.harnesses.nodekit import SCREEN_FORMS, SCREEN_INPUTS
+from brainscore.model_helpers.screen import SCREEN_FORMS, SCREEN_INPUTS
 from brainscore.model_helpers.api_behavioral import api_answer, build_api_reply
 
 # identifier -> (provider, model id, declared input channels). Pin dated snapshots
@@ -96,7 +96,11 @@ _CACHE_ROOT = '~/.brainscore/api_behavioral_cache'
 def get_model(identifier: str) -> BrainScoreModel:
     """An API model with two parts from one client: ``answer`` for a plain Choice, and
     ``reply`` for every other response task (choices with settings, ratings, written
-    answers such as CogGym's), which obeys the task's settings."""
+    answers such as CogGym's), which obeys the task's settings.
+
+    Limit: a model that takes pictures imports NodeKit's act policy from its harness
+    (``brainscore.harnesses.nodekit.policy``), against Contract Rules 3.8; the redesign of the act
+    outputs removes this import."""
     if identifier not in REGISTRY:
         raise ValueError(f"unknown closed-API model '{identifier}'; "
                          f"known: {sorted(REGISTRY)}")

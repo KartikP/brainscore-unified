@@ -291,7 +291,8 @@ class NodeKitBenchmark(BenchmarkBase):
         if dense_step_ms is not None and pacing != 'dense':
             raise ValueError(f'dense_step_ms is the step of dense pacing; this benchmark runs {pacing!r} pacing.')
         self.task, self.max_steps, self.pacing, self.record = task, max_steps, pacing, record
-        from brainscore.harnesses.nodekit import SCREEN_INPUTS, VIEWS
+        from brainscore.harnesses.nodekit import VIEWS
+        from brainscore.model_helpers.screen import SCREEN_INPUTS
         if view not in VIEWS:
             raise ValueError(f'view is one of {VIEWS}, not {view!r}.')
         self.dense_step_ms, self.view, self.acts_per_step = dense_step_ms, view, acts_per_step
