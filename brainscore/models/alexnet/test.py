@@ -1,11 +1,11 @@
 import pytest
 
 
-def test_the_regions_are_those_of_brainscore_vision_and_cortex_spans_the_depth():
-    from brainscore.models.alexnet.model import CORTEX_LAYERS, REGION_LAYER_MAP, region_layers
-    assert REGION_LAYER_MAP == {'V1': 'features.2', 'V2': 'features.7', 'V4': 'features.7', 'IT': 'features.12'}
-    assert region_layers()['cortex'].layer_paths == CORTEX_LAYERS and len(CORTEX_LAYERS) == 7
-    assert set(REGION_LAYER_MAP.values()) <= set(CORTEX_LAYERS)
+def test_the_regions_are_those_of_brainscore_vision_and_cortex_names_every_layer():
+    from brainscore.models.alexnet.model import LAYERS, REGION_LAYER_MAP
+    assert {region: REGION_LAYER_MAP[region] for region in ('V1', 'V2', 'V4', 'IT')} == {
+        'V1': 'features.2', 'V2': 'features.7', 'V4': 'features.7', 'IT': 'features.12'}
+    assert list(REGION_LAYER_MAP['cortex'].layer_paths) == LAYERS and len(LAYERS) == 7
 
 
 @pytest.mark.slow
