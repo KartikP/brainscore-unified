@@ -70,9 +70,22 @@ def test_cortex_names_every_fourth_vision_block_and_a_session_answers_it(monkeyp
     assert family.CORTEX_LAYERS == expected
     subject = family.get_model('blip2-opt-2.7b')
     assert subject.region_layer_selectors['cortex'].layer_paths == expected
+    assert subject.region_layer_selectors['cortex'].modality == 'vision'
     assert {r: s.layer_path for r, s in subject.region_layer_selectors.items()
             if r in family.REGION_LAYER_MAP} == family.REGION_LAYER_MAP
     assert 'neural:cortex' in subject.out_channels
     response = neural_response(subject, _pictures(tmp_path), ['neural:cortex'])
     assert list(dict.fromkeys(np.asarray(response['layer'].values).astype(str))) == list(expected)
     assert response.sizes['presentation'] == 3
+    _assert_nsd_takes_the_image_only(subject)
+
+
+def _assert_nsd_takes_the_image_only(subject):
+    """``neural:cortex`` needs the image only, and the NSD pre-flight (both forms) consumes the image only."""
+    from brainscore_core.compatibility import check_compatibility
+    from brainscore.benchmarks.allen2022.benchmark import Allen2022Cortex
+    assert subject.output_inputs['neural:cortex'] == frozenset({'vision:image'})
+    for identifier, n_images in (('Allen2022-fMRI-nsd-cortex', 515), ('Allen2022-fMRI-nsd-cortex-4subj', 1000)):
+        match = check_compatibility(subject, Allen2022Cortex(identifier=identifier, root='/nothing-packaged-here',
+                                                             n_images=n_images))
+        assert match.consumed_inputs == {'vision:image'} and match.kind == 'full'

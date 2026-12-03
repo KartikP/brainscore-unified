@@ -28,6 +28,13 @@ class _StandInExtractor:
             'layer': ('neuroid', [layer for layer in layers for _ in range(2)])})
 
 
+class _UncalledExtractor(_StandInExtractor):
+    """An audio stand-in that fails when it is called: ``cortex`` must not reach the audio part."""
+
+    def __call__(self, stimuli, layers, **kwargs):
+        raise AssertionError(f'the audio extractor was called for {layers}')
+
+
 def _pictures(tmp_path, n=3):
     import numpy as np
     import pandas as pd
@@ -54,7 +61,7 @@ def test_cortex_names_the_vision_blocks_of_blip2_and_a_session_answers_it(monkey
     monkeypatch.setattr(blip2, 'picture_extractor', lambda model, processor, identifier, backbone_id=None:
                         _StandInExtractor(identifier, [f'encoder.layers.{i}' for i in range(39)]))
     monkeypatch.setattr(family, 'build_audio_wrapper', lambda identifier, random_init=False: (
-        _StandInExtractor(f'{identifier}-audio', [f'encoder.layers.{i}' for i in range(12)]), None))
+        _UncalledExtractor(f'{identifier}-audio', [f'encoder.layers.{i}' for i in range(12)]), None))
     subject = family.get_model('blip2-wav2vec2')
     assert subject.region_layer_selectors['cortex'].layer_paths == blip2.CORTEX_LAYERS
     assert subject.region_layer_selectors['cortex'].modality == 'vision'
@@ -63,3 +70,15 @@ def test_cortex_names_the_vision_blocks_of_blip2_and_a_session_answers_it(monkey
     response = neural_response(subject, _pictures(tmp_path), ['neural:cortex'])
     assert list(dict.fromkeys(np.asarray(response['layer'].values).astype(str))) == list(blip2.CORTEX_LAYERS)
     assert response.sizes['presentation'] == 3
+    _assert_nsd_takes_the_image_only(subject)
+
+
+def _assert_nsd_takes_the_image_only(subject):
+    """``neural:cortex`` needs the image only, and the NSD pre-flight (both forms) consumes the image only."""
+    from brainscore_core.compatibility import check_compatibility
+    from brainscore.benchmarks.allen2022.benchmark import Allen2022Cortex
+    assert subject.output_inputs['neural:cortex'] == frozenset({'vision:image'})
+    for identifier, n_images in (('Allen2022-fMRI-nsd-cortex', 515), ('Allen2022-fMRI-nsd-cortex-4subj', 1000)):
+        match = check_compatibility(subject, Allen2022Cortex(identifier=identifier, root='/nothing-packaged-here',
+                                                             n_images=n_images))
+        assert match.consumed_inputs == {'vision:image'} and match.kind == 'full'

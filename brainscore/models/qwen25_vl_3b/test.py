@@ -84,7 +84,22 @@ def test_cortex_names_every_third_vision_block_and_a_session_answers_it(stand_in
     assert layers['cortex'].layer_paths == expected and layers['cortex'].modality == 'vision'
     assert {region: layers[region] for region in ('V1', 'V2', 'V4', 'IT')} == {
         region: stand_ins.REGION_LAYER_MAP[region] for region in ('V1', 'V2', 'V4', 'IT')}
+    assert layers['language_system'].layer_path == stand_ins.SIZES[identifier.split('-vwfa')[0].replace(
+        '-bf16', '')][2]
+    assert layers.get('VWFA') == (stand_ins.VWFA_LAYER if identifier.endswith('-vwfa') else None)
     assert 'neural:cortex' in subject.out_channels
     response = neural_response(subject, _pictures(tmp_path), ['neural:cortex'])
     assert list(dict.fromkeys(np.asarray(response['layer'].values).astype(str))) == list(expected)
     assert response.sizes['presentation'] == 3
+    _assert_nsd_takes_the_image_only(subject)
+
+
+def _assert_nsd_takes_the_image_only(subject):
+    """``neural:cortex`` needs the image only, and the NSD pre-flight (both forms) consumes the image only."""
+    from brainscore_core.compatibility import check_compatibility
+    from brainscore.benchmarks.allen2022.benchmark import Allen2022Cortex
+    assert subject.output_inputs['neural:cortex'] == frozenset({'vision:image'})
+    for identifier, n_images in (('Allen2022-fMRI-nsd-cortex', 515), ('Allen2022-fMRI-nsd-cortex-4subj', 1000)):
+        match = check_compatibility(subject, Allen2022Cortex(identifier=identifier, root='/nothing-packaged-here',
+                                                             n_images=n_images))
+        assert match.consumed_inputs == {'vision:image'} and match.kind == 'full'
