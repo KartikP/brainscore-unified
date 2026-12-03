@@ -20,9 +20,9 @@ tests that define the contract. `../docs/02_core_concepts.md` covers the vocabul
    (a tool is one module, `brainscore/tools/<your_name>.py`; a capability lives in your own
    package; call its `register()` once).
 2. Fill the `TODO`s.
-3. Register it (`__init__.py`). The folder registers by its presence: every subpackage of
-   `brainscore/{models,benchmarks,data,metrics}/` is imported with `brainscore`, so no other
-   file changes. A plugin in another package (another repository) registers when you import that package before you load it. A tool in Brain-Score is one line in `_TOOLS` of
+3. Register it (`__init__.py`). The folder registers by its presence: a subpackage of
+   `brainscore/{models,benchmarks,data,metrics}/` is imported when an identifier on a literal
+   registry line of its `__init__.py` is asked for, so no other file changes. A plugin in another package (another repository) registers when you import that package before you load it. A tool in Brain-Score is one line in `_TOOLS` of
    `brainscore/tools/_registry.py`; a tool in your own package registers with
    `register_tool(identifier, factory)` when you import that package.
 4. Run the template's test. A model or a benchmark keeps its test as `test.py` in its own
