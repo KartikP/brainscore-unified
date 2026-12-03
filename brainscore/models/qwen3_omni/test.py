@@ -311,3 +311,16 @@ def test_a_clip_is_placed_in_time_by_the_stated_clip_length(tmp_path):
     subject, extractor, thinker, processor = _subject()
     subject.participate(stimulus_session(_rows(tmp_path, n=1), ['neural:IT'], None))
     assert CLIP_SECONDS == 1.49 and processor.calls[0]['fps'] == FRAMES / CLIP_SECONDS
+
+
+def test_a_region_and_a_written_answer_in_one_session_are_refused_before_any_pass(tmp_path):
+    from brainscore_core.compatibility import ExecutionNotFeasibleError
+    from brainscore_core.contract import TaskContext
+    from brainscore_core.responses import Choice
+    from brainscore_core.streaming_helpers import stimulus_session
+    prompts = []
+    subject, extractor, network, processor = _subject(prompts=prompts)
+    with pytest.raises(ExecutionNotFeasibleError, match='in one session'):
+        subject.participate(stimulus_session(_rows(tmp_path, n=1), ['neural:IT', 'behavior:choice'],
+                                             TaskContext(instruction='A or B?', response=Choice(['A', 'B']))))
+    assert not prompts and not processor.calls

@@ -349,6 +349,9 @@ def build_model(identifier: str, extractor: MiniCPMOExtractor, reply, likelihood
     selection. A benchmark that sends only text or pictures and asks for a region is N/A.
     Limit: not wired: the ``language_system`` region. No layer was chosen on language data.
     Limit: not wired: the intervention part. The pooled names are not module addresses.
+    Limit: one session cannot ask a region and a written answer together: the extractor keeps no record while the
+    model answers, so such a session is refused before any pass. So its likelihood runs no pass of the prompt
+    alone first (the shared chat parts do): that pass serves only a recording during an answer.
     Limit: not wired: screen acts. The coordinate grid of this model is not measured.
     """
     return BrainScoreModel(

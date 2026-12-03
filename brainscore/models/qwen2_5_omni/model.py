@@ -245,6 +245,8 @@ def build_model(identifier: str, extractor: OmniThinkerExtractor, reply, likelih
     the same rule on a language benchmark.
     Limit: not wired: the intervention part. Hooks on module paths would work, but the pooled names are not module
     addresses.
+    Limit: one session cannot ask a region and a written answer together: the extractor keeps no record while the
+    model answers, so such a session is refused before any pass.
     Limit: not wired: screen acts. The coordinate grid of this model is not measured.
     Limit: in a written answer, the time positions of a clip's picture tokens use the processor's default rate,
     not the clip's rate (the shared chat parts give the rate as metadata, which this processor does not read).

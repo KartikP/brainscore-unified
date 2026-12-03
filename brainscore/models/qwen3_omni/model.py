@@ -258,6 +258,8 @@ def build_model(identifier: str, extractor: OmniThinkerExtractor, reply, likelih
     Limit: no screen acts: the act form of the study models reads positions on the 0-1000 grid measured for
     Qwen3-VL; the grid of this model is not measured.
     Limit: no intervention part is wired.
+    Limit: one session cannot ask a region and a written answer together: the extractor keeps no record while the
+    model answers, so such a session is refused before any pass.
     """
     return BrainScoreModel(
         identifier=identifier, region_layer_map=REGION_LAYER_MAP, extractor={('video', 'audio'): extractor},

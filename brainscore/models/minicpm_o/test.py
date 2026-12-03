@@ -256,3 +256,15 @@ def test_a_written_answer_keeps_nothing_in_the_encoder_hooks(tmp_path):
     _, extractor, model, _ = _subject()
     get_layer(model, 'vpm.encoder.layers.0')(torch.zeros(5, 8))
     assert extractor._hooked == {} and not extractor._recording
+
+
+def test_a_region_and_a_written_answer_in_one_session_are_refused_before_any_pass(tmp_path):
+    from brainscore_core.compatibility import ExecutionNotFeasibleError
+    from brainscore_core.contract import TaskContext
+    from brainscore_core.responses import Choice
+    from brainscore_core.streaming_helpers import stimulus_session
+    subject, extractor, network, processor = _subject()
+    with pytest.raises(ExecutionNotFeasibleError, match='in one session'):
+        subject.participate(stimulus_session(_rows(tmp_path, n=1), ['neural:IT', 'behavior:choice'],
+                                             TaskContext(instruction='A or B?', response=Choice(['A', 'B']))))
+    assert not network.calls and not processor.calls
