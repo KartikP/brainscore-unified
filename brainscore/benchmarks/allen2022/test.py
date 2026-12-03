@@ -97,6 +97,9 @@ def test_only_vertices_above_the_noise_ceiling_limit_are_scored_and_each_keeps_i
     kept = score.attrs['per_vertex']['subj01']
     assert list(kept['vertex']) == list(np.flatnonzero(RELIABLE))
     assert kept['r'].shape == kept['ceiling'].shape == (60,) and float(np.median(kept['r'])) > 0.6
+    assert kept['prediction'].shape == kept['target'].shape == (15, 60) and len(kept['stimulus_id']) == 15
+    again = [np.corrcoef(kept['prediction'][:, v], kept['target'][:, v])[0, 1] for v in range(60)]
+    assert np.allclose(again, kept['r'], atol=1e-5)            # the kept values give the same r again
 
 
 def test_a_vertex_without_data_in_one_repetition_uses_the_others_and_one_without_data_is_left_out(packaged):
@@ -181,3 +184,16 @@ def test_the_ceiling_is_the_consistency_of_the_repetitions_and_uses_the_images_a
     by_repetition[:50, 1, 2] = np.nan
     consistency = nsd_benchmark._internal_consistency(by_repetition)
     assert consistency[0] == pytest.approx(1.0) and 0.5 < consistency[1] < 0.9 and 0.4 < consistency[2] < 0.9
+
+
+def test_a_download_with_another_sha1_than_recorded_is_removed_and_refused(tmp_path, monkeypatch):
+    import io
+    key = package.BETAS.format(subject=1) + 'lh.ncsnr.mgh'
+    assert len(package._recorded()) == 595 and len(package._recorded()[key]) == 40
+
+    class Response(io.BytesIO):
+        status = 200
+    monkeypatch.setattr(package.urllib.request, 'urlopen', lambda request: Response(b'not the file'))
+    with pytest.raises(OSError, match='does not have the sha1 recorded'):
+        package.fetch(tmp_path, key)
+    assert not list(tmp_path.rglob('*.mgh*'))

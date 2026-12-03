@@ -38,7 +38,9 @@ Allen2022 surface benchmarks. For each participant:
    (``explained_variance``, brainscore_vision pull request 2169).
 
 The benchmark value is the mean over the participants; each participant's value, raw median r, ceiling and
-counts are on the score, and ``per_vertex`` holds the r and the internal consistency of each selected vertex.
+counts are on the score. ``per_vertex`` holds, for each participant, the r and the internal consistency of each
+selected vertex, and for the test images the model's prediction and the measured response of each vertex
+(test images x vertices), so that a score of any set of vertices can be computed later with no model run.
 """
 import warnings
 from functools import partial
@@ -50,7 +52,7 @@ from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, voxel_score
 from brainscore.benchmarks._voxel_benchmark import _rows
 from brainscore.metrics.encoding import (
-    NormalEquations, cross_validated_r, grid_search, group_kfold, ridge)
+    NormalEquations, grid_search, group_kfold, held_out_r, ridge)
 
 BIBTEX = """@article{allen_massive_2022,
     title = {A massive 7T fMRI dataset to bridge cognitive neuroscience and artificial intelligence},
@@ -136,13 +138,16 @@ def _features(response, layers, stimuli) -> np.ndarray:
 
 
 def _fit(response, layers, part) -> tuple:
-    """Held-out r per vertex: one fit on the training images (step 4)."""
+    """Held-out r per vertex: one fit on the training images (step 4). The predictions of the test images
+    are kept on ``part`` for ``per_vertex``."""
     train, test = ~part['test'], part['test']
     fit = ridge(grid_search([(alpha,) for alpha in ALPHA_GRID], partial(group_kfold, n_splits=5, n_used=1)),
                 NormalEquations())
-    r, _ = cross_validated_r(response, part['target'], [(train, test)], fit,
-                             groups=np.arange(len(train)))       # each image is its own group
-    return r, {}
+    held = np.full_like(part['target'], np.nan)
+    held[test], _ = fit([response[train]], part['target'][train], [response[test]],
+                        np.arange(len(train))[train])               # each image is its own group
+    part['prediction'] = held[test].astype(np.float32)
+    return held_out_r(part['target'], held), {}
 
 
 def _squared_r_over_ceiling(benchmark, r, part) -> tuple:
@@ -154,7 +159,10 @@ def _squared_r_over_ceiling(benchmark, r, part) -> tuple:
 
 
 def _stated(layers, fitted) -> dict:
-    per_vertex = {participant: {'vertex': part['vertex'], 'r': r, 'ceiling': part['ceiling']}
+    per_vertex = {participant: {'vertex': part['vertex'], 'r': r, 'ceiling': part['ceiling'],
+                                'stimulus_id': np.asarray(part['stimulus_id'])[part['test']],   # rows of the next two
+                                'prediction': part['prediction'],                  # test images x vertices
+                                'target': part['target'][part['test']].astype(np.float32)}
                   for participant, (part, r) in fitted.items()}
     return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **STATED)
 
