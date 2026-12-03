@@ -268,7 +268,7 @@ def test_a_negative_median_r_gives_a_negative_value_and_a_missing_test_response_
 def test_a_download_with_another_sha1_than_recorded_is_removed_and_refused(tmp_path, monkeypatch):
     import io
     key = package.BETAS.format(subject=1) + 'lh.ncsnr.mgh'
-    assert len(package._recorded()) == 600 and len(package._recorded()[key]) == 40
+    assert len(package._recorded()) == 601 and len(package._recorded()[key]) == 40
 
     class Response(io.BytesIO):
         status = 200
