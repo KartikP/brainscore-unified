@@ -46,5 +46,5 @@ def _stimuli(root=None):
     return load_stimulus_set(root)
 
 
-data_registry[IDENTIFIER] = _dataset
-stimulus_set_registry[IDENTIFIER] = _stimuli
+data_registry['Sun2025-second-order-motion'] = _dataset
+stimulus_set_registry['Sun2025-second-order-motion'] = _stimuli

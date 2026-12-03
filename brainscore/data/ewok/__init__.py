@@ -47,5 +47,5 @@ def _stimuli(root=None):
     return load_stimulus_set(root)
 
 
-data_registry[IDENTIFIER] = _dataset
-stimulus_set_registry[IDENTIFIER] = _stimuli
+data_registry['EWoK-core-1.0'] = _dataset
+stimulus_set_registry['EWoK-core-1.0'] = _stimuli

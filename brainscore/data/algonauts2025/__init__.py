@@ -266,9 +266,19 @@ def _stimulus_set_loader(split: str):
         split, root=root)
 
 
-for _split in SPLITS:
-    stimulus_set_registry[stimulus_set_identifier(_split)] = (
-        _stimulus_set_loader(_split))
-    for _participant in PARTICIPANTS:
-        data_registry[assembly_identifier(_split, _participant)] = (
-            _assembly_loader(_split, _participant))
+# Each identifier on its own line: a plugin folder is imported when an identifier on a line of it is asked for.
+stimulus_set_registry['Algonauts2025-friends'] = _stimulus_set_loader('friends')
+stimulus_set_registry['Algonauts2025-friends-s7'] = _stimulus_set_loader('friends_s7')
+stimulus_set_registry['Algonauts2025-ood'] = _stimulus_set_loader('ood')
+data_registry['Algonauts2025-friends-sub01'] = _assembly_loader('friends', 1)
+data_registry['Algonauts2025-friends-sub02'] = _assembly_loader('friends', 2)
+data_registry['Algonauts2025-friends-sub03'] = _assembly_loader('friends', 3)
+data_registry['Algonauts2025-friends-sub05'] = _assembly_loader('friends', 5)
+data_registry['Algonauts2025-friends-s7-sub01'] = _assembly_loader('friends_s7', 1)
+data_registry['Algonauts2025-friends-s7-sub02'] = _assembly_loader('friends_s7', 2)
+data_registry['Algonauts2025-friends-s7-sub03'] = _assembly_loader('friends_s7', 3)
+data_registry['Algonauts2025-friends-s7-sub05'] = _assembly_loader('friends_s7', 5)
+data_registry['Algonauts2025-ood-sub01'] = _assembly_loader('ood', 1)
+data_registry['Algonauts2025-ood-sub02'] = _assembly_loader('ood', 2)
+data_registry['Algonauts2025-ood-sub03'] = _assembly_loader('ood', 3)
+data_registry['Algonauts2025-ood-sub05'] = _assembly_loader('ood', 5)

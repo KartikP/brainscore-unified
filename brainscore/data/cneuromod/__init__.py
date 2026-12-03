@@ -53,9 +53,9 @@ data_builder_registry['cneuromod-things'] = lambda: DataBuilder(
     fetches=True,
 )
 
-for _dataset, _participants in (('things', 'sub-01, 02, 03 and 06'), ('movie10', 'sub-01, 02, 03, 05 and 06'),
-                                ('mario', 'sub-01, 02, 03, 05 and 06')):
-    data_builder_registry[f'cneuromod-{_dataset}-timeseries'] = lambda dataset=_dataset, who=_participants: DataBuilder(
+
+def _timeseries_builder(dataset: str, who: str) -> DataBuilder:
+    return DataBuilder(
         source=_SOURCE + ' Made with CNeuroMod\'s extraction code (https://github.com/courtois-neuromod/'
                          'cneuromod_extract_tseries, MIT licence) at ae310a53, the commit of the released time series.',
         access=f'public, no account: the time series of {who} are made on this machine from the public fMRIPrep '
@@ -77,6 +77,11 @@ for _dataset, _participants in (('things', 'sub-01, 02, 03 and 06'), ('movie10',
         build=_COMMAND.format(dataset=dataset, form='cneuromod2026'),
         fetches=True,
     )
+
+
+data_builder_registry['cneuromod-things-timeseries'] = lambda: _timeseries_builder('things', 'sub-01, 02, 03 and 06')
+data_builder_registry['cneuromod-movie10-timeseries'] = lambda: _timeseries_builder('movie10', 'sub-01, 02, 03, 05 and 06')
+data_builder_registry['cneuromod-mario-timeseries'] = lambda: _timeseries_builder('mario', 'sub-01, 02, 03, 05 and 06')
 
 
 def _trials(participant, region, root=None):

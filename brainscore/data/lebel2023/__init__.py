@@ -84,6 +84,6 @@ def _word_stimuli(context_words: int = DEFAULT_CONTEXT_WORDS):
     return build_word_level(context_words=context_words)[0]
 
 
-data_registry[IDENTIFIER] = _responses
-stimulus_set_registry[IDENTIFIER] = _tr_stimuli
-stimulus_set_registry[WORDS_IDENTIFIER] = _word_stimuli
+data_registry['LeBel2023-UTS03'] = _responses
+stimulus_set_registry['LeBel2023-UTS03'] = _tr_stimuli
+stimulus_set_registry['LeBel2023-UTS03-words'] = _word_stimuli

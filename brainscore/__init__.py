@@ -32,8 +32,8 @@ class _Registry(dict):
     ``import brainscore`` imports no plugin folder. A key that is asked for (``registry[key]``,
     ``key in registry``, ``registry.get(key)``) imports the one plugin folder whose
     ``__init__.py`` has the registry line ``<registry>['<key>']`` (the text search of
-    ``_registered``), as brainscore_vision finds a plugin. The data and metric folders have no
-    literal-line check, so a key on no line imports every plugin folder of that kind. Reading
+    ``_registered``), as brainscore_vision finds a plugin; a key on no line imports nothing.
+    Every plugin folder writes each identifier on such a line. Reading
     the whole registry (iteration, ``keys``, ``items``, ``values``, ``len``) imports every plugin
     folder of its kind first, so it sees every registration; ``_import_plugins()`` imports
     every plugin folder of every kind. A registration from another package arrives when that
@@ -43,13 +43,15 @@ class _Registry(dict):
     A replaced factory would silently change what is scored under that name,
     so a second assignment from another source raises and names both sources.
     The same source again (a module imported a second time) replaces quietly. Remove the entry
-    first (``del registry[key]``) to replace it on purpose, as a test does.
+    first (``del registry[key]``) to replace it on purpose, as a test does. A registration from
+    outside the plugin folder that has the key on its line imports that folder first, so the
+    second registration is refused also before the folder was asked for.
     """
 
-    def __init__(self, name: str, folder: str, literal: bool, package: str = 'brainscore') -> None:
+    def __init__(self, name: str, folder: str, package: str = 'brainscore') -> None:
         super().__init__()
         self._sources: Dict[str, str] = {}
-        self._name, self._folder, self._literal, self._package = name, folder, literal, package
+        self._name, self._folder, self._package = name, folder, package
         self._complete = False
 
     def _request(self, key) -> None:
@@ -58,8 +60,6 @@ class _Registry(dict):
             return
         owners = _registered(self._package, self._folder, self._name).get(key)
         if owners is None:
-            if not self._literal:
-                self._import_all()
             return
         if len(owners) > 1:
             raise LoadError(f"'{key}' is registered by more than one plugin folder of "
@@ -111,6 +111,38 @@ class _Registry(dict):
         self._import_all()
         return dict.values(self)
 
+    def copy(self) -> dict:
+        self._import_all()
+        return dict(dict.items(self))
+
+    def __eq__(self, other) -> bool:
+        self._import_all()
+        return dict.__eq__(self, other)
+
+    __hash__ = None
+
+    def __or__(self, other) -> dict:
+        return {**self.copy(), **dict(other)}
+
+    def pop(self, key, *default):
+        if key not in self:
+            if default:
+                return default[0]
+            raise KeyError(key)
+        value = dict.__getitem__(self, key)
+        del self[key]
+        return value
+
+    def popitem(self):
+        key, value = dict.popitem(self)
+        self._sources.pop(key, None)
+        return key, value
+
+    def clear(self) -> None:
+        dict.clear(self)
+        self._sources.clear()
+        self._complete = False
+
     @staticmethod
     def _source_of(value, frame) -> str:
         """Name the source of a registration: the factory's module and qualified
@@ -122,6 +154,7 @@ class _Registry(dict):
 
     def _register(self, key, value, frame) -> None:
         source = self._source_of(value, frame)
+        self._request(key)          # the folder whose line names the key registers first
         if dict.__contains__(self, key) and self._sources.get(key) != source:
             raise ValueError(
                 f'{key!r} is already registered (by {self._sources.get(key, "unknown")}); '
@@ -142,7 +175,7 @@ class _Registry(dict):
 
     def setdefault(self, key, default=None):
         import sys
-        if not dict.__contains__(self, key):
+        if key not in self:
             self._register(key, default, sys._getframe(1))
         return self[key]
 
@@ -158,15 +191,15 @@ class _Registry(dict):
         self._sources.pop(key, None)
 
 
-# The model and benchmark folders write every identifier on a literal registry line (checked by
-# tests/test_package/test_plugin_registrations.py); the data and metric folders do not.
-model_registry: Dict[str, Callable[[], Subject]] = _Registry('model_registry', 'models', literal=True)
-benchmark_registry: Dict[str, Callable[[], Benchmark]] = _Registry('benchmark_registry', 'benchmarks', literal=True)
-metric_registry: Dict[str, Callable[[], Metric]] = _Registry('metric_registry', 'metrics', literal=False)
-data_registry: Dict[str, Callable[..., Any]] = _Registry('data_registry', 'data', literal=False)
-stimulus_set_registry: Dict[str, Callable[..., Any]] = _Registry('stimulus_set_registry', 'data', literal=False)
+# Every plugin folder writes each identifier on a literal registry line (checked by
+# tests/test_package/test_plugin_registrations.py).
+model_registry: Dict[str, Callable[[], Subject]] = _Registry('model_registry', 'models')
+benchmark_registry: Dict[str, Callable[[], Benchmark]] = _Registry('benchmark_registry', 'benchmarks')
+metric_registry: Dict[str, Callable[[], Metric]] = _Registry('metric_registry', 'metrics')
+data_registry: Dict[str, Callable[..., Any]] = _Registry('data_registry', 'data')
+stimulus_set_registry: Dict[str, Callable[..., Any]] = _Registry('stimulus_set_registry', 'data')
 # Factories of how each data plugin is packaged from its source (``brainscore.data.packaging.DataBuilder``).
-data_builder_registry: Dict[str, Callable[[], Any]] = _Registry('data_builder_registry', 'data', literal=False)
+data_builder_registry: Dict[str, Callable[[], Any]] = _Registry('data_builder_registry', 'data')
 _REGISTRIES = (model_registry, benchmark_registry, metric_registry, data_registry,
                stimulus_set_registry, data_builder_registry)
 
@@ -188,11 +221,15 @@ def _import_plugin(package: str, folder: str, plugin: str) -> None:
     registered before its error and raises ``LoadError`` with the cause."""
     import importlib
     import os
+    from brainscore.data import local
     name = f'{package}.{folder}.{plugin}'
+    assets = set(dict.keys(local.REGISTRY))
     try:
         importlib.import_module(name)
     except Exception as error:
         directory = _plugin_root(package, folder) / plugin
+        for asset in set(dict.keys(local.REGISTRY)) - assets:      # the local assets it declared
+            dict.__delitem__(local.REGISTRY, asset)
         # The source of an entry is a factory of the folder, or a registering statement in a file of it.
         for registry in _REGISTRIES:
             for key, source in list(registry._sources.items()):
@@ -211,6 +248,11 @@ def _import_plugins(*folders: str, package: str = 'brainscore') -> None:
 
     A plugin is a folder with an ``__init__.py`` whose name does not start with ``_`` or ``.``;
     a plain module (a shared helper) is not imported.
+
+    Limit: a plugin folder may import its heavy packages at its top (a model's ``model.py``
+    imports torch), so a whole read of the model registry needs every package of every model
+    plugin; without one, it raises ``LoadError`` naming the folder. A load by identifier imports
+    only the folder of that identifier.
     """
     failures = []
     for folder in folders or _KIND_FOLDERS:
@@ -283,18 +325,33 @@ def _registered(package: str, folder: str, registry: str) -> Dict[str, list]:
     (``registry['<identifier>']``, either quote) in the ``__init__.py`` files of the plugin
     folders of ``package/folder``, read without importing them, as core's plugin loader finds
     them. The one text search of unified, brainscore_vision and brainscore_language."""
-    import re
     root = _plugin_root(package, folder)
     if root is None:
         return {}
-    pattern = re.compile(registry + r"""\[['"]([^'"]+)['"]\]""")       # either quote, as the loader accepts
     found: Dict[str, list] = {}
     for init in sorted(root.glob('*/__init__.py')):
         if not init.parent.name.startswith(('_', '.')):
-            for identifier in pattern.findall(init.read_text(encoding='utf-8', errors='replace')):
+            for identifier in _registry_lines(init.read_text(encoding='utf-8', errors='replace'), registry):
                 if init.parent.name not in found.setdefault(identifier, []):
                     found[identifier].append(init.parent.name)
     return found
+
+
+def _registry_lines(text: str, registry: str) -> list:
+    """The literal identifiers of the assignments ``registry['<identifier>'] = ...`` in a file's
+    code (comments and text are not code). A file that does not parse is read as text, so a
+    broken plugin still claims its identifiers and its error is raised when one is asked for."""
+    import ast
+    import re
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return re.findall(r'\b' + registry + r"""\[\s*['"]([^'"]+)['"]\s*\]""", text)
+    return [target.slice.value for node in ast.walk(tree) if isinstance(node, (ast.Assign, ast.AnnAssign))
+            for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+            if isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name)
+            and target.value.id == registry and isinstance(target.slice, ast.Constant)
+            and isinstance(target.slice.value, str)]
 
 
 def _listing(registry: _Registry):

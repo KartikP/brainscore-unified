@@ -197,3 +197,38 @@ def test_a_score_states_the_plain_identifier_and_the_registry_however_the_model_
                       'unified/stated-model': {('stated-model', 'unified')},
                       'legacy/stated-model': {('stated-model', 'language')}}
     assert brainscore.score(_Stated(), 'stated-benchmark', check_mem=False).attrs['model_source'] is None
+
+
+def test_a_registry_line_in_a_comment_or_a_text_is_not_a_line():
+    text = ("# model_registry['in-a-comment'] = 1\n'''model_registry[\"in-a-text\"] = 1'''\n"
+            "my_model_registry['other-name'] = 1\nmodel_registry['real'] = lambda: 1\n")
+    assert brainscore._registry_lines(text, 'model_registry') == ['real']
+    assert brainscore._registry_lines('model_registry[ "broken" ] = (', 'model_registry') == ['broken']
+
+
+def test_an_outside_registration_of_a_key_on_a_folder_line_is_refused_before_the_folder_was_asked(fake_package):
+    assert _imported() == []
+    with pytest.raises(ValueError, match='already registered'):
+        brainscore.model_registry['discovery-good'] = lambda: 'shadow'
+    assert brainscore.model_registry['discovery-good']() == 'good'
+
+
+def test_a_whole_read_names_every_broken_folder(fake_package):
+    (fake_package / 'broken_too').mkdir()
+    (fake_package / 'broken_too' / '__init__.py').write_text('import another_module_that_does_not_exist\n')
+    with pytest.raises(brainscore.LoadError) as failed:
+        brainscore._import_plugins('models', package=PACKAGE)
+    assert 'models.broken ' in str(failed.value) and 'models.broken_too ' in str(failed.value)
+
+
+def test_a_failed_folder_leaves_no_local_asset(fake_package):
+    from brainscore.data import local
+    (fake_package / 'asset_then_error').mkdir()
+    (fake_package / 'asset_then_error' / '__init__.py').write_text(
+        "from brainscore.data import local\n"
+        "local.register(local.LocalAsset(name='discovery-asset', kind='stimuli', why_local='w', source='s', "
+        "obtain='o'))\nimport a_module_that_does_not_exist_here\n")
+    for attempt in range(2):            # the second attempt raises the same cause, not 'already declared'
+        with pytest.raises(brainscore.LoadError, match='a_module_that_does_not_exist_here'):
+            brainscore._import_plugin(PACKAGE, 'models', 'asset_then_error')
+        assert not dict.__contains__(local.REGISTRY, 'discovery-asset')

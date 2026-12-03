@@ -25,7 +25,8 @@ def test_import_brainscore_does_not_load_heavy_deps():
 def test_import_brainscore_and_its_listings_import_no_plugin_folder():
     _run_fresh(
         "import sys, brainscore\n"
-        "assert len(brainscore.list_models()) and len(brainscore.list_benchmarks())\n"
+        "assert 'unified' in set(brainscore.list_models()['source'])\n"
+        "assert 'unified' in set(brainscore.list_benchmarks()['source'])\n"
         # A plugin folder is a package one level below a kind folder; a plain module is a helper.
         "plugins = [m for m, module in list(sys.modules.items()) if m.count('.') == 2\n"
         "           and m.split('.')[:2] in (['brainscore', k] for k in ('models', 'benchmarks', 'data', 'metrics'))\n"
