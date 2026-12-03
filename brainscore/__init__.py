@@ -296,10 +296,23 @@ def load_model(identifier: str) -> Subject:
     Legacy models are auto-wrapped in their domain adapter. A model that cannot
     load for a known reason (its weights are gone, its packages conflict with
     this environment) raises ``LoadError`` saying why and what to try next.
+
+    A name can be in the unified registry and in a domain registry (a
+    brainscore_vision model registered again here with more regions). The plain
+    name and ``unified/<name>`` load the unified one; ``legacy/<name>`` loads
+    the one of the domain registry.
     """
-    if identifier in model_registry:
-        return model_registry[identifier]()
-    _refuse_failed_owner('Model', identifier, 'models')
+    registry, _, name = identifier.partition('/')
+    if registry == 'unified':
+        if name not in model_registry:
+            raise _not_found('Model', name, 'the unified', 'models', 'brainscore.list_models()')
+        return model_registry[name]()
+    if registry == 'legacy':
+        identifier = name
+    else:
+        if identifier in model_registry:
+            return model_registry[identifier]()
+        _refuse_failed_owner('Model', identifier, 'models')
     for domain in ('vision', 'language'):
         try:
             with _explained(identifier, domain, 'weights'):

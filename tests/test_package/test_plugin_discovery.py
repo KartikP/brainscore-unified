@@ -121,3 +121,12 @@ def test_with_no_failed_plugin_the_fallback_is_unchanged(monkeypatch, old_regist
     monkeypatch.setattr(brainscore, '_plugin_import_failures', {})
     monkeypatch.setattr(brainscore, '_plugin_failed_files', {})
     assert brainscore.load_model('overlap-id') == 'old overlap-id'
+
+
+def test_a_name_in_both_registries_loads_unified_unless_legacy_is_asked(monkeypatch, old_registries):
+    monkeypatch.setitem(brainscore.model_registry, 'overlap-id', lambda: 'unified overlap-id')
+    assert brainscore.load_model('overlap-id') == 'unified overlap-id'
+    assert brainscore.load_model('unified/overlap-id') == 'unified overlap-id'
+    assert brainscore.load_model('legacy/overlap-id') == 'old overlap-id'
+    with pytest.raises(KeyError, match="'other-id' not found in the unified"):
+        brainscore.load_model('unified/other-id')          # no fallback to an old registry
