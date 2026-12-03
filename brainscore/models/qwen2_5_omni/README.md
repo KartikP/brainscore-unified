@@ -93,7 +93,7 @@ The bands from the saved layers through `score_banded` equal the two Friends val
 - No speech output: the thinker class has no talker, and the catalog has no speech output channel.
 - In a written answer, the time positions of a clip use the processor's default rate.
 
-## Not wired yet
+## Not wired (stated limits)
 
 - A written answer with sound: the shared chat parts refuse a sound part. This is work on the shared chat parts.
 - A picture alone to the regions: the layers are chosen on films; a picture map needs its own selection.

@@ -83,7 +83,7 @@ skipped): `V1` `layers.5/last` 0.163, `V4` `layers.12/last` 0.166, `IT` `layers.
 - Pooled layer names are recording addresses only.
 - No speech output: the catalog has no speech output channel.
 
-## Not wired yet
+## Not wired (stated limits)
 
 - A written answer with sound: the shared chat parts refuse a sound part.
 - A picture alone to the regions: the layers are chosen on films; a picture map needs its own selection.

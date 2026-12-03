@@ -93,7 +93,7 @@ language-model layer, so `A1` states both inputs). The best encoder blocks: `vpm
 - Pooled layer names are recording addresses only.
 - No speech output: the speech part is not loaded, and the catalog has no speech output channel.
 
-## Not wired yet
+## Not wired (stated limits)
 
 - A written answer with sound, earlier trials as earlier turns, and a `Segments` task (`reply_and_likelihood`).
 - A picture alone to the regions: the layers are chosen on films; a picture map needs its own selection.

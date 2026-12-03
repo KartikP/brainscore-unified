@@ -226,16 +226,16 @@ def build_model(identifier: str, extractor: OmniThinkerExtractor, reply, likelih
     option. No input is required: the model takes text alone, a picture alone, a clip alone or a sound alone.
 
     Limit: no speech output: the thinker class has no talker, and the catalog has no speech output channel.
-    Not wired yet: a written answer with sound. The shared chat parts refuse a sound part at the first trial that
+    Limit: not wired: a written answer with sound. The shared chat parts refuse a sound part at the first trial that
     shows one, before the forward pass; a benchmark that sends only sound and asks for an answer is N/A. This is
     work on the shared chat parts.
-    Not wired yet: a picture alone to the regions. The layers are chosen on films; a picture map needs its own
+    Limit: not wired: a picture alone to the regions. The layers are chosen on films; a picture map needs its own
     selection. A benchmark that sends only text or pictures and asks for a region is N/A.
-    Not wired yet: the ``language_system`` region. No layer was chosen on language data; a later step applies
+    Limit: not wired: the ``language_system`` region. No layer was chosen on language data; a later step applies
     the same rule on a language benchmark.
-    Not wired yet: the intervention part. Hooks on module paths would work, but the pooled names are not module
+    Limit: not wired: the intervention part. Hooks on module paths would work, but the pooled names are not module
     addresses.
-    Not wired yet: screen acts. The coordinate grid of this model is not measured.
+    Limit: not wired: screen acts. The coordinate grid of this model is not measured.
     Limit: in a written answer, the time positions of a clip's picture tokens use the processor's default rate,
     not the clip's rate (the shared chat parts give the rate as metadata, which this processor does not read).
     """

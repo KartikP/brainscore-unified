@@ -227,13 +227,13 @@ def build_model(identifier: str, extractor: Lfm3OmniExtractor, reply, likelihood
     a clip alone or a sound alone.
 
     Limit: no speech output: the catalog has no speech output channel, and the answers ask for text only.
-    Not wired yet: a written answer with sound. The shared chat parts refuse a sound part at the first trial that
+    Limit: not wired: a written answer with sound. The shared chat parts refuse a sound part at the first trial that
     shows one, before the forward pass; a benchmark that sends only sound and asks for an answer is N/A.
-    Not wired yet: a picture alone to the regions. The layers are chosen on films; a picture map needs its own
+    Limit: not wired: a picture alone to the regions. The layers are chosen on films; a picture map needs its own
     selection. A benchmark that sends only text or pictures and asks for a region is N/A.
-    Not wired yet: the ``language_system`` region. No layer was chosen on language data.
-    Not wired yet: the intervention part. The pooled names are not module addresses.
-    Not wired yet: screen acts. The coordinate grid of this model is not measured.
+    Limit: not wired: the ``language_system`` region. No layer was chosen on language data.
+    Limit: not wired: the intervention part. The pooled names are not module addresses.
+    Limit: not wired: screen acts. The coordinate grid of this model is not measured.
     """
     return BrainScoreModel(
         identifier=identifier, region_layer_map=REGION_LAYER_MAP, extractor={_BOTH: extractor},

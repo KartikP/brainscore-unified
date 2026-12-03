@@ -251,7 +251,7 @@ def reply_and_likelihood(model, processor, *, max_new_tokens: int = 64):
     likelihood is the log probability of each option as the whole reply (summed over its tokens); under a
     ``verbatim`` choice it scores ``f"{text} {option}"`` as plain text on the language model.
 
-    Not wired yet: a sound part, earlier trials as earlier turns, and a ``Segments`` task. A sound part is refused
+    Limit: not wired: a sound part, earlier trials as earlier turns, and a ``Segments`` task. A sound part is refused
     at the first trial that shows one, before any pass.
     """
     from brainscore_core.compatibility import ExecutionNotFeasibleError
@@ -337,13 +337,13 @@ def build_model(identifier: str, extractor: MiniCPMOExtractor, reply, likelihood
 
     Limit: no speech output: the speech part is not loaded (``init_tts=False``), and the catalog has no speech
     output channel.
-    Not wired yet: a written answer with sound, earlier trials as earlier turns, and a ``Segments`` task
+    Limit: not wired: a written answer with sound, earlier trials as earlier turns, and a ``Segments`` task
     (``reply_and_likelihood``). A benchmark that sends only sound and asks for an answer is N/A.
-    Not wired yet: a picture alone to the regions. The layers are chosen on films; a picture map needs its own
+    Limit: not wired: a picture alone to the regions. The layers are chosen on films; a picture map needs its own
     selection. A benchmark that sends only text or pictures and asks for a region is N/A.
-    Not wired yet: the ``language_system`` region. No layer was chosen on language data.
-    Not wired yet: the intervention part. The pooled names are not module addresses.
-    Not wired yet: screen acts. The coordinate grid of this model is not measured.
+    Limit: not wired: the ``language_system`` region. No layer was chosen on language data.
+    Limit: not wired: the intervention part. The pooled names are not module addresses.
+    Limit: not wired: screen acts. The coordinate grid of this model is not measured.
     """
     return BrainScoreModel(
         identifier=identifier, region_layer_map=REGION_LAYER_MAP, extractor={_BOTH: extractor},
