@@ -27,11 +27,12 @@ Allen2022 surface benchmarks. For each participant:
    images. A training image without data counts as 0, the mean; a test image without data is left out of the
    r of that vertex.
 3. Vertices: those whose released NSD noise ceiling, for the mean of 3 repetitions, is above 30 percent.
-4. Fit: the model's features for ``cortex`` (one ``participate`` session over the 515 images, the response
-   asked one layer at a time, ``layers_per_pass=1``), one fit on the training images; Pearson r per vertex
-   on the test images. Each layer is reduced to its image-by-image products as it comes and then dropped,
-   so the run holds one layer, not the whole response; the values are the same as with the whole response
-   at once (a subject that answers in one event, as a legacy model, gives the same values).
+4. Fit: the model's features for ``cortex`` (one ``participate`` session over the 515 images), one fit on
+   the training images; Pearson r per vertex on the test images. Each layer is reduced to its image-by-image
+   products and then dropped. ``Allen2022Cortex(..., layers_per_pass=1)`` asks the response one layer at a
+   time, so the run holds one layer, not the whole response, with the same values (a subject that answers
+   in one event, as a legacy model, gives the same values too). The registered benchmarks ask the whole
+   response (the default, ``None``) until the parts are proven on real models.
 5. Ceiling: the internal consistency of the responses to the test images, the idea of the ceiling of the
    brainscore_vision Allen2022 benchmarks, computed for the mean of three repetitions: per vertex, the mean
    of the Pearson r between each pair of repetitions over the 103 test images, then the Spearman-Brown step
@@ -63,6 +64,7 @@ the other vertices are then predicted with the penalty chosen there, and ``per_v
 normalized value.
 """
 import warnings
+from typing import Optional
 from functools import partial
 
 import numpy as np
@@ -126,7 +128,8 @@ STATED = {
 
 
 def Allen2022Cortex(participants=None, *, identifier: str, root=None,
-                    all_vertices: bool = False, n_images: int = 515) -> VoxelBenchmark:
+                    all_vertices: bool = False, n_images: int = 515,
+                    layers_per_pass: Optional[int] = None) -> VoxelBenchmark:
     """Predict the responses of the reliable cortex vertices to natural scenes (module docstring).
 
     Args:
@@ -136,6 +139,7 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
         root: the packaged folder (default: the place ``package_data`` writes).
         all_vertices: also predict the vertices below the noise ceiling limit, for a map of the whole
             surface. The score does not change (module docstring).
+        layers_per_pass: ask the response in parts of this many layers (step 4); None: the whole response.
         n_images: 515 (the shared images that all 8 participants saw three times) or 1000 (every shared image;
             for participants 1, 2, 5 and 7).
     """
@@ -145,7 +149,12 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
                           stimuli=partial(load_stimulus_set, DATA, n_images),
                           data=partial(_data, root=root, all_vertices=all_vertices),
-                          consume=_one_band, layers_per_pass=1, fit=_fit, value=_signed_r_squared_over_ceiling,
+                          consume=_one_band, layers_per_pass=layers_per_pass,
+                          # The fit sees at most one column per image; with parts the run holds one part in
+                          # float32 and its float64 copy (_one_band), 12 bytes per value.
+                          execution_plan={'metric_feature_width': n_images,
+                                          **({'activation_dtype_bytes': 12} if layers_per_pass else {})},
+                          fit=_fit, value=_signed_r_squared_over_ceiling,
                           stated=partial(_stated, n_images=n_images, all_vertices=all_vertices))
 
 

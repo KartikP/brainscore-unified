@@ -298,12 +298,14 @@ class _OneEvent(Subject):
         pass
 
 
+def _parts_benchmark(root, participants=('subj01', 'subj02')):
+    return Allen2022Cortex(participants, identifier='Allen2022-fMRI-nsd-cortex', root=root, layers_per_pass=1)
+
+
 def _whole_and_parts(packaged, subject):
-    """The score of ``subject`` with the response in parts (the benchmark) and whole (no parts asked)."""
-    parts = brainscore.score(subject(), _benchmark(packaged), check_mem=False)
-    whole_benchmark = _benchmark(packaged)
-    whole_benchmark._layers_per_pass = None
-    whole = brainscore.score(subject(), whole_benchmark, check_mem=False)
+    """The score of ``subject`` with the response in parts and whole (the registered default)."""
+    parts = brainscore.score(subject(), _parts_benchmark(packaged), check_mem=False)
+    whole = brainscore.score(subject(), _benchmark(packaged), check_mem=False)
     return parts, whole
 
 
@@ -334,15 +336,17 @@ def test_a_subject_that_answers_in_one_event_gives_the_same_values(packaged):
     parts, whole = _whole_and_parts(packaged, lambda: _OneEvent(_model()))
     _equal_bit_for_bit(parts, whole)
     assert parts.attrs['neuroid_parts'] == 1
-    with_parts = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    with_parts = brainscore.score(_model(), _parts_benchmark(packaged), check_mem=False)
     _equal_bit_for_bit(parts, with_parts)
 
 
 def test_the_memory_check_takes_the_largest_part(packaged):
     from brainscore_core.memory import _probe_feature_dim
-    benchmark = _benchmark(packaged)
+    assert _benchmark(packaged).execution_plan.layers_per_pass is None       # registered: the whole response
+    benchmark = _parts_benchmark(packaged)
     plan = benchmark.execution_plan
-    assert plan.layers_per_pass == 1
+    assert plan.layers_per_pass == 1 and plan.activation_dtype_bytes == 12 and plan.metric_feature_width == 515
+    assert benchmark.n_targets == 60                                         # the reliable vertices
     probe = lambda per_pass: _probe_feature_dim(_model(), benchmark, None, probe_stimuli=plan.probe_stimuli,
                                                 layers_per_pass=per_pass)
     assert probe(1) == (12, 'cortex') and probe(None) == (24, 'cortex')
