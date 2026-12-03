@@ -28,6 +28,11 @@ every such benchmark; the parts do the steps that belong to one data set:
    other layers; a subject that answers in one event gives it once with every layer. The answers of one
    part (or of no part) are kept until they hold every row of the session, so a subject that answers one
    row per event is joined as before; a part that never gets every row, or no answer at all, is an error.
+   ``layers_per_pass='memory'``: the class picks the count before it records each participant's stimuli: one
+   picture in parts of one layer gives the widest layer ``w``; the count is the largest ``k`` with
+   ``rows * k * w * activation_dtype_bytes * 1.5`` within the available host memory (at least 1). The values do
+   not depend on ``k``; the score states it (``layers_per_pass``) and the part count, beside those of the probe
+   (a session of one picture, ``layers_per_pass`` 1), which the score states as every session.
    ``execution_plan`` (optional): fields of the ``ExecutionPlan`` that the plugin knows (for example the
    width the fit sees, ``metric_feature_width``); the fields the class sets itself are refused.
    ``n_targets`` (optional): the largest target (voxels or vertices) of one participant, or a function that
@@ -84,9 +89,9 @@ class VoxelBenchmark(BenchmarkBase):
         if (stimuli is None) == (participant_stimuli is None):
             raise ValueError('give the stimuli every participant saw (stimuli) or each participant\'s own '
                              '(participant_stimuli), one of the two')
-        if layers_per_pass is not None and (isinstance(layers_per_pass, bool) or not isinstance(layers_per_pass, int)
-                                            or layers_per_pass < 1):
-            raise ValueError(f'layers_per_pass must be a positive int or None; got {layers_per_pass!r}.')
+        if layers_per_pass not in (None, 'memory') and (isinstance(layers_per_pass, bool)
+                                                       or not isinstance(layers_per_pass, int) or layers_per_pass < 1):
+            raise ValueError(f"layers_per_pass must be a positive int, 'memory' or None; got {layers_per_pass!r}.")
         if layers_per_pass is not None and consume is None:
             raise ValueError('layers_per_pass gives each part of the response to consume as it comes; '
                              'give consume, which keeps what the fit needs of each part')
@@ -122,7 +127,9 @@ class VoxelBenchmark(BenchmarkBase):
     def execution_plan(self) -> ExecutionPlan:
         stimuli = self.stimulus_set
         return ExecutionPlan(n_extraction_presentations=self._rows_per_session or len(stimuli),
-                             probe_stimuli=stimuli.iloc[:1], layers_per_pass=self._layers_per_pass, **self._plan)
+                             probe_stimuli=stimuli.iloc[:1], **self._plan,
+                             # 'memory' asks at least one layer per pass: the check holds for the smallest part
+                             layers_per_pass=1 if self._layers_per_pass == 'memory' else self._layers_per_pass)
 
     @property
     def n_targets(self) -> Optional[int]:
@@ -145,7 +152,9 @@ class VoxelBenchmark(BenchmarkBase):
             if self._layers_per_pass is None:
                 _add_response(neural_response(subject, chunk, [channel]), chunk, positions, add)
                 continue
-            session = stimulus_session(chunk, [channel], layers_per_pass=self._layers_per_pass)
+            per_pass = (self._from_memory(subject, chunk) if self._layers_per_pass == 'memory'
+                        else self._layers_per_pass)
+            session = stimulus_session(chunk, [channel], layers_per_pass=per_pass)
             session.source.history_limit = 0        # each part goes to add when it has every row; none is kept
             waiting, given = {}, []
 
@@ -169,6 +178,24 @@ class VoxelBenchmark(BenchmarkBase):
                 raise ValueError(f'{channel}: the answer{"" if part is None else f" in part {part!r}"} holds '
                                  f'{sum(_row_count(e.payload) for e in events)} of the {len(chunk)} rows of '
                                  'its session.')
+
+    def _from_memory(self, subject, stimuli) -> int:
+        """The layers per pass that the host memory holds for ``stimuli`` (module docstring, step 3)."""
+        from brainscore_core.memory import get_host_available_memory
+        from brainscore_core.streaming_helpers import stimulus_session
+        one = stimuli.iloc[:1]
+        one.identifier = f'{stimuli.identifier}-layer-width'
+        session = stimulus_session(one, [f'neural:{self._region}'], layers_per_pass=1)
+        session.source.history_limit = 0
+        widths = []
+        with session.observe(on_output=lambda event: widths.append(
+                event.payload.sizes['neuroid'] if 'neuroid' in getattr(event.payload, 'sizes', {})
+                else np.shape(event.payload)[-1])):
+            subject.participate(session)
+        if not widths:
+            raise ValueError(f'No emitted events for channel neural:{self._region!r} in the probe of the layer width.')
+        held = len(stimuli) * max(widths) * self._plan.get('activation_dtype_bytes', 4) * _TRANSIENT
+        return max(1, int(get_host_available_memory() // held))
 
     def _features_of(self, subject, stimuli, part) -> tuple:
         """The features of the fit: of one participant (``part``), or, with shared stimuli, of all."""
@@ -240,6 +267,7 @@ class VoxelBenchmark(BenchmarkBase):
             **self._stated(list(dict.fromkeys(layers)), fitted))
 
 
+_TRANSIENT = 1.5     # the extractor joins its batches: a part is held up to 1.5 times (core EXTRACTION_TRANSIENT_FACTOR)
 _PLAN_OF_THE_CLASS = {'n_extraction_presentations', 'probe_stimuli', 'layers_per_pass'}
 
 

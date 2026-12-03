@@ -396,3 +396,14 @@ def test_rows_of_one_part_with_other_neuroids_are_refused():
             pass
     with pytest.raises(ValueError, match="indexes along dimension 'neuroid' are not equal"):
         brainscore.score(Changing(), _row_benchmark(layers_per_pass=1), check_mem=False)
+
+
+def test_layers_per_pass_from_the_host_memory(monkeypatch):
+    import brainscore_core.memory as memory
+    from brainscore.selection import CompositeSelector
+    model = lambda: BrainScoreModel('made-up-voxel', extractor={'vision': _Extractor()},
+                                    region_layer_map={'IT': CompositeSelector((('early', None), ('late', None)))})
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 1)
+    small = brainscore.score(model(), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert small.attrs['layers_per_pass'] == 1 and small.attrs['neuroid_parts'] == 2
+    assert _row_benchmark(layers_per_pass='memory').execution_plan.layers_per_pass == 1
