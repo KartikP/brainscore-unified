@@ -1,0 +1,53 @@
+import functools
+
+from brainscore import CompositeSelector
+
+BIBTEX = """"""
+
+# The output of each of the 12 transformer blocks.
+LAYERS = [
+    'blocks.0',
+    'blocks.1',
+    'blocks.2',
+    'blocks.3',
+    'blocks.4',
+    'blocks.5',
+    'blocks.6',
+    'blocks.7',
+    'blocks.8',
+    'blocks.9',
+    'blocks.10',
+    'blocks.11',
+]
+
+# The four regions as brainscore_vision committed them for this network, and cortex: every layer above.
+REGION_LAYER_MAP = {
+    'V1': 'blocks.3.norm1',
+    'V2': 'blocks.6.norm1',
+    'V4': 'blocks.3.norm1',
+    'IT': 'blocks.8.norm1',
+    'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
+}
+BEHAVIORAL_READOUT_LAYER = 'fc_norm'
+
+
+def get_model():
+    # The heavy packages are imported here: __init__.py imports this file when brainscore is imported.
+    import timm
+    import timm.data
+    from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
+
+    # As the legacy plugin timm_models: the pretrained timm weights and the evaluation transform of timm.
+    model = timm.create_model('vit_relpos_base_patch32_plus_rpn_256.sw_in1k', pretrained=True)
+    data_config = timm.data.resolve_model_data_config(model)
+    transforms = timm.data.create_transform(**data_config, is_training=False)
+    preprocessing = functools.partial(_load_preprocess_images, transforms=transforms)
+    return PytorchWrapper(identifier='vit_relpos_base_patch32_plus_rpn_256:sw_in1k', model=model, preprocessing=preprocessing)
+
+
+def _load_preprocess_images(image_filepaths, transforms):
+    import numpy as np
+    from PIL import Image
+
+    images = [transforms(Image.open(path).convert('RGB')) for path in image_filepaths]
+    return np.stack([np.array(image) for image in images])
