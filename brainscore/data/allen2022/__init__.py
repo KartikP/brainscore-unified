@@ -36,6 +36,28 @@ data_builder_registry['allen2022-nsd'] = lambda: DataBuilder(
 )
 
 
+data_builder_registry['allen2022-nsd-images'] = lambda: DataBuilder(
+    source='the Natural Scenes Dataset, https://naturalscenesdataset.org (Allen et al. 2022): the NSD images '
+           '(`nsddata_stimuli/stimuli/nsd/nsd_stimuli.hdf5`, 73,000 images of 425 x 425 pixels, about 37 GB) and the '
+           'experiment design. The NSD Terms and Conditions apply, and those of the COCO images.',
+    access='public store, after you agree to the NSD Terms and Conditions and fill out the NSD Data Access form '
+           '(https://cvnlab.slite.page/p/dC~rBTjqjb/How-to-get-the-data). No account is needed for the download.',
+    layout='none: the script downloads the image file and the experiment design from the public NSD store into '
+           '`$BRAINSCORE_DATA_HOME/sources/nsd`, each checked against its sha1 in `nsd_source_sha1.csv` (the '
+           'image file has no sha1 there yet: add it, or give a source folder). A folder with the layout of the NSD '
+           'store (`nsddata_stimuli/`, `nsddata/`) given as the source is read where it is, and nothing in it is '
+           'deleted.',
+    needs='h5py, Pillow; 37 GB to download once; about 3 GB of output per participant (1 GB for the shared images, '
+          'written once). Not measured on the full file yet.',
+    writes='`images/nsd_XXXXX.png` (each image of a participant, written once for all participants) and per '
+           'participant `subjAA.csv` (stimulus_id, nsd_id, image_file, split: `test` for the 1,000 shared images, '
+           '`train` for the own; pixels_sha1: the sha1 of the pixel bytes of the source) and `subjAA.done.json`. '
+           'A part: `subjAA` (one participant, subj01 to subj08).',
+    build='python -m brainscore.data.allen2022.data_packaging.images --source {source} --out {output} --part {part}',
+    fetches=True,
+)
+
+
 def _trials(participant, noise_ceiling=0.0, root=None):
     from .data import load_trials
     return load_trials(participant, noise_ceiling, root)
@@ -51,7 +73,19 @@ def _noise_ceilings(participant, root=None):
     return noise_ceilings(participant, root)
 
 
+def _means(participant, noise_ceiling=0.0, root=None):
+    from .data import load_image_means
+    return load_image_means(participant, noise_ceiling, root)
+
+
+def _own_stimuli(participant, root=None):
+    from .data import load_own_stimulus_set
+    return load_own_stimulus_set(participant, root)
+
+
 data_registry['allen2022-nsd'] = _trials
+data_registry['allen2022-nsd-means'] = _means               # every image of a participant, mean over repetitions
+stimulus_set_registry['allen2022-nsd-own'] = _own_stimuli   # one participant: its own images and the shared
 data_registry['allen2022-nsd-noise-ceiling'] = _noise_ceilings     # per vertex, from ncsnr.npy alone
 stimulus_set_registry['allen2022-nsd'] = _stimuli
 stimulus_set_registry['allen2022-nsd-1000'] = partial(_stimuli, 1000)      # every shared image (4 participants)

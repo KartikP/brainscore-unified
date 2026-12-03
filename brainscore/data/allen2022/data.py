@@ -8,13 +8,13 @@ NAME = 'allen2022-nsd'
 REPETITIONS = 3     # the released noise ceiling is converted for the mean of 3 repetitions
 
 
-def packaged(root=None) -> Path:
-    """The folder ``package_data('allen2022-nsd')`` wrote: ``root``, or its default place."""
+def packaged(root=None, name: str = NAME) -> Path:
+    """The folder ``package_data(name)`` wrote: ``root``, or its default place."""
     from brainscore.data.local import LocalDataMissing, data_home
-    folder = Path(root) if root is not None else data_home() / 'packaged' / NAME
+    folder = Path(root) if root is not None else data_home() / 'packaged' / name
     if not folder.is_dir():
         raise LocalDataMissing(f"{folder} does not exist. Package the data first: `brainscore.data.package_data("
-                               f"'{NAME}', part='subj01')`, one call per participant (see brainscore/data/allen2022/README.md).")
+                               f"'{name}', part='subj01')`, one call per participant (see brainscore/data/allen2022/README.md).")
     return folder
 
 
@@ -55,6 +55,49 @@ def noise_ceilings(participant: str, root=None) -> np.ndarray:
     0 for a vertex without one), from ``ncsnr.npy`` alone: no response is read."""
     ncsnr = np.load(packaged(root) / participant / 'ncsnr.npy')
     return np.nan_to_num(100 * ncsnr ** 2 / (ncsnr ** 2 + 1 / REPETITIONS))
+
+
+def load_image_means(participant: str, noise_ceiling: float = 0.0, root=None):
+    """The responses of ``participant`` to each of its images (the 1,000 shared, then its own): ``presentation``
+    (image, in the order of the experiment design) x ``neuroid`` (vertex), float32, the mean over the repetitions
+    that have data of the responses z-scored within each session (``betas_mean.npy``). Only the vertices whose
+    noise ceiling is above ``noise_ceiling``, as ``load_trials``. NaN: no data."""
+    import xarray as xr
+    folder = packaged(root) / participant
+    if not (folder / 'done.json').is_file():
+        raise FileNotFoundError(f"{folder} is not a packaged participant: `package_data('{NAME}', part='{participant}')`.")
+    ceiling = noise_ceilings(participant, root)
+    kept = np.flatnonzero(ceiling > noise_ceiling)
+    means = np.load(folder / 'betas_mean.npy', mmap_mode='r')
+    values = np.empty((means.shape[0], len(kept)), dtype=np.float32)
+    for first in range(0, means.shape[0], 500):            # in blocks of rows: the file is read once, not held
+        values[first:first + 500] = means[first:first + 500][:, kept]
+    vertices = np.load(packaged(root) / 'vertices.npz')
+    return xr.DataArray(values, dims=['presentation', 'neuroid'], coords={
+        'stimulus_id': ('presentation', [stimulus_id(i) for i in np.load(folder / 'nsd_id.npy')]),
+        'n_repetitions': ('presentation', np.load(folder / 'n_reps.npy')),
+        'vertex': ('neuroid', kept), 'hemisphere': ('neuroid', vertices['hemisphere'][kept]),
+        'vertex_index': ('neuroid', vertices['vertex_index'][kept]), 'noise_ceiling': ('neuroid', ceiling[kept])})
+
+
+IMAGES = f'{NAME}-images'
+
+
+def load_own_stimulus_set(participant: str, root=None):
+    """The images of ``participant`` (``package_data('allen2022-nsd-images', part=...)``): its own images
+    (``split`` ``train``) and the 1,000 shared (``test``), in the order of the experiment design;
+    ``stimulus_id``, ``nsd_id``, ``image_path``, ``split``."""
+    import pandas as pd
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    folder = packaged(root, IMAGES)
+    if not (folder / f'{participant}.done.json').is_file():
+        raise FileNotFoundError(f"{folder} has no images of {participant}: `package_data('{IMAGES}', part='{participant}')`.")
+    table = pd.read_csv(folder / f'{participant}.csv')
+    table['image_path'] = [str(folder / file) for file in table.pop('image_file')]
+    stimuli = StimulusSet(table.drop(columns='pixels_sha1'))
+    stimuli.identifier = f'{IMAGES}-{participant}'
+    stimuli.stimulus_paths = dict(zip(table['stimulus_id'], table['image_path']))
+    return stimuli
 
 
 STIMULUS_SETS = {515: 'Allen2022_fmri_stim', 1000: 'Allen2022_fmri_4subj_stim'}
