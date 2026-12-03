@@ -203,7 +203,7 @@ def voxel_score(benchmark, per_voxel_r, ceiling_per_voxel: Optional[np.ndarray] 
     """The score of a voxel benchmark from the held-out r of each scored voxel.
 
     ``per_voxel_r`` holds one value per scored voxel, in voxel order. One rule
-    for every voxel benchmark (Lahner2024, StLaurent2026): a voxel
+    for every voxel benchmark (Lahner2024, StLaurent2026, Allen2022 cortex): a voxel
     counts when its r is finite and, given ``ceiling_per_voxel``, its ceiling is
     finite and above zero. A voxel with a constant response has no correlation;
     a voxel with a reliability at or below zero has no ceiling. Such a voxel is
