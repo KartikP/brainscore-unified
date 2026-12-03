@@ -341,3 +341,58 @@ def test_no_answer_with_parts_asked_is_an_error():
 def test_layers_per_pass_of_a_voxel_benchmark_is_a_positive_int(wrong):
     with pytest.raises(ValueError, match='positive int'):
         _row_benchmark(layers_per_pass=wrong)
+
+
+# Follow-ups of the second review (NF2, NF3, the plan fields).
+
+def test_the_target_count_is_stated_by_the_plugin_also_with_own_stimuli():
+    own = VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), participant_stimuli=lambda p: _stimuli(),
+                         data=_data, fit=_fit, value=_value, stated=lambda layers, fitted: {}, bibtex='',
+                         n_targets=lambda: 30)
+    assert own.n_targets == 30 and _row_benchmark().n_targets is None
+
+
+@pytest.mark.parametrize('fields', [{'layers_per_pass': 1}, {'probe_stimuli': None}, {'metric_width': 3}])
+def test_plan_fields_the_class_sets_or_does_not_know_are_refused_at_construction(fields):
+    with pytest.raises(ValueError, match='execution_plan takes'):
+        _row_benchmark(execution_plan=fields)
+
+
+def test_a_raw_answer_of_several_rows_is_refused_as_without_parts():
+    from brainscore_core import Subject
+    from brainscore_core.streaming import StreamEvent
+
+    class Table(Subject):
+        identifier = 'table'
+        in_channels, out_channels, required_channels = {'vision:image'}, {'neural:IT'}, set()
+
+        def participate(self, session):
+            while session.next_input() is not None:
+                pass
+            session.respond(StreamEvent('neural:IT', np.zeros((40, 8)), None, None))
+
+        def reset(self):
+            pass
+    for options in ({}, {'layers_per_pass': 1}):
+        with pytest.raises(ValueError, match='raw neural event payloads must be 1-D'):
+            brainscore.score(Table(), _row_benchmark(**options), check_mem=False)
+
+
+def test_rows_of_one_part_with_other_neuroids_are_refused():
+    from brainscore_core import Subject
+    from brainscore_core.streaming import StreamEvent
+
+    class Changing(Subject):
+        identifier = 'changing'
+        in_channels, out_channels, required_channels = {'vision:image'}, {'neural:IT'}, set()
+
+        def participate(self, session):
+            for position, event in enumerate(e for e in iter(session.next_input, None) if e.channel == 'vision:image'):
+                row = _stimuli().set_index('stimulus_id', drop=False).loc[[event.meta['stimulus_id']]]
+                answer = _Extractor()(row, ['early' if position else 'late'])
+                session.respond(StreamEvent('neural:IT', answer, None, dict(event.meta)))
+
+        def reset(self):
+            pass
+    with pytest.raises(ValueError, match="indexes along dimension 'neuroid' are not equal"):
+        brainscore.score(Changing(), _row_benchmark(layers_per_pass=1), check_mem=False)

@@ -29,8 +29,9 @@ every such benchmark; the parts do the steps that belong to one data set:
    part (or of no part) are kept until they hold every row of the session, so a subject that answers one
    row per event is joined as before; a part that never gets every row, or no answer at all, is an error.
    ``execution_plan`` (optional): fields of the ``ExecutionPlan`` that the plugin knows (for example the
-   width the fit sees, ``metric_feature_width``); ``n_targets`` is the largest target of the participants
-   with shared stimuli (read when the memory check asks it).
+   width the fit sees, ``metric_feature_width``); the fields the class sets itself are refused.
+   ``n_targets`` (optional): the largest target (voxels or vertices) of one participant, or a function that
+   returns it from small files (no response is read), for the memory check.
 4. ``fit(features, layers, part)`` gets the rows of the participant's target and returns
    ``(held-out r per voxel, facts)``. The time steps of a time series (the response delay, the split by runs)
    are the plugin's parts, built from ``brainscore.temporal``.
@@ -41,6 +42,7 @@ every such benchmark; the parts do the steps that belong to one data set:
    fitted)`` gives the attributes the score states beside the common ones; ``fitted`` maps each participant
    that counts to ``(part, r)``.
 """
+import dataclasses
 from typing import Callable, Iterable, Optional
 
 import numpy as np
@@ -67,6 +69,7 @@ class VoxelBenchmark(BenchmarkBase):
         rows_per_session: the rows of one session; ``None``: one session over all rows.
         layers_per_pass: ask the response in parts of at most this many layers (module docstring, step 3).
         execution_plan: fields of the execution plan that the plugin states (module docstring, step 3).
+        n_targets: the largest target of one participant, or a function that returns it (step 3).
         version, metric: the benchmark version and the name of the score's metric.
     """
 
@@ -77,7 +80,7 @@ class VoxelBenchmark(BenchmarkBase):
                  participant_stimuli: Optional[Callable] = None, consume: Optional[Callable] = None,
                  inputs: Iterable[str] = ('vision:image',), rows_per_session: Optional[int] = None,
                  layers_per_pass: Optional[int] = None, execution_plan: Optional[dict] = None,
-                 version: int = 1, metric: str = 'median_per_voxel_pearson_r'):
+                 n_targets=None, version: int = 1, metric: str = 'median_per_voxel_pearson_r'):
         if (stimuli is None) == (participant_stimuli is None):
             raise ValueError('give the stimuli every participant saw (stimuli) or each participant\'s own '
                              '(participant_stimuli), one of the two')
@@ -94,7 +97,12 @@ class VoxelBenchmark(BenchmarkBase):
         self._stimuli, self._participant_stimuli, self._stimulus_set, self._parts = (
             stimuli, participant_stimuli, None, None)
         self._data, self._consume, self._layers_per_pass = data, consume, layers_per_pass
-        self._plan = dict(execution_plan or {})
+        self._plan = {'metric_category': 'ridge', 'runs_ceiling_metric': False, **(execution_plan or {})}
+        fields = {field.name for field in dataclasses.fields(ExecutionPlan)} - _PLAN_OF_THE_CLASS
+        if set(self._plan) - fields:
+            raise ValueError(f'execution_plan takes {sorted(fields)}; got {sorted(set(self._plan) - fields)} (the '
+                             f'class sets {sorted(_PLAN_OF_THE_CLASS)} itself).')
+        self._n_targets = n_targets
         self._fit, self._value, self._stated = fit, value, stated
         self._rows_per_session, self._metric = rows_per_session, metric
         super().__init__(identifier=identifier, version=version, parent='neural', ceiling=not_estimated(),
@@ -114,20 +122,13 @@ class VoxelBenchmark(BenchmarkBase):
     def execution_plan(self) -> ExecutionPlan:
         stimuli = self.stimulus_set
         return ExecutionPlan(n_extraction_presentations=self._rows_per_session or len(stimuli),
-                             metric_category='ridge', runs_ceiling_metric=False, probe_stimuli=stimuli.iloc[:1],
-                             layers_per_pass=self._layers_per_pass, **self._plan)
+                             probe_stimuli=stimuli.iloc[:1], layers_per_pass=self._layers_per_pass, **self._plan)
 
     @property
     def n_targets(self) -> Optional[int]:
-        """The largest target (voxels or vertices) of one participant, for the memory check: with shared
-        stimuli it reads the participants (kept for the run); with own stimuli None (not known before)."""
-        if self._stimuli is None:
-            return None
-        if self._parts is None:
-            stimuli = self.stimulus_set
-            self._parts = {participant: self._data(participant, stimuli) for participant in self._participants}
-        widths = [np.shape(part['target'])[-1] for part in self._parts.values() if 'excluded' not in part]
-        return max(widths) if widths else None
+        """The largest target of one participant, as the plugin states it (``None``: not stated; the memory
+        check then assumes its default)."""
+        return self._n_targets() if callable(self._n_targets) else self._n_targets
 
     def _record(self, subject, stimuli, add) -> None:
         """One session over every row of ``stimuli``, or one per ``rows_per_session`` rows; each session's
@@ -149,7 +150,10 @@ class VoxelBenchmark(BenchmarkBase):
             waiting, given = {}, []
 
             def take(event, chunk=chunk, positions=positions):
-                part = event.meta.get('neuroid_part')
+                part = (event.meta or {}).get('neuroid_part')
+                if 'presentation' not in getattr(event.payload, 'dims', ()) and np.ndim(event.payload) != 1:
+                    raise ValueError(f'{channel}: raw neural event payloads must be 1-D; got shape '
+                                     f'{np.shape(event.payload)}.')     # the refusal of Session.collect
                 events = waiting.setdefault(part, [])
                 events.append(event)
                 if sum(_row_count(e.payload) for e in events) >= len(chunk):
@@ -236,6 +240,9 @@ class VoxelBenchmark(BenchmarkBase):
             **self._stated(list(dict.fromkeys(layers)), fitted))
 
 
+_PLAN_OF_THE_CLASS = {'n_extraction_presentations', 'probe_stimuli', 'layers_per_pass'}
+
+
 def _row_count(payload) -> int:
     """The rows of one answer: its presentations, or one for a raw array of one trial."""
     return payload.sizes['presentation'] if 'presentation' in getattr(payload, 'dims', ()) else 1
@@ -248,10 +255,10 @@ def _joined_events(channel, events):
     from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
     payloads = [event.payload for event in events]
     if all('presentation' in getattr(payload, 'dims', ()) for payload in payloads):
-        return payloads[0] if len(payloads) == 1 else xr.concat(payloads, dim='presentation')
+        return payloads[0] if len(payloads) == 1 else xr.concat(payloads, dim='presentation', join='exact')
     values = np.stack([np.asarray(payload).reshape(-1) for payload in payloads])
     return NeuroidAssembly(values, dims=['presentation', 'neuroid'], coords={
-        'stimulus_id': ('presentation', [event.meta.get('stimulus_id', i) for i, event in enumerate(events)]),
+        'stimulus_id': ('presentation', [(event.meta or {}).get('stimulus_id', i) for i, event in enumerate(events)]),
         'stimulus_index': ('presentation', list(range(len(events)))),
         'neuroid_id': ('neuroid', [f'{channel}.{i}' for i in range(values.shape[1])])})
 
