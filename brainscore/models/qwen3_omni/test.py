@@ -296,3 +296,9 @@ def test_a_written_answer_keeps_nothing_in_the_encoder_hooks(tmp_path):
     _, extractor, thinker, _ = _subject()
     get_layer(thinker, 'visual.blocks.0')(torch.zeros(5, 8))
     assert extractor._hooked == {} and not extractor._recording
+
+
+def test_the_weights_are_pinned_at_the_recorded_revision():
+    import re
+    from .model import REVISION
+    assert re.fullmatch('[0-9a-f]{40}', REVISION or '')

@@ -29,7 +29,7 @@ from brainscore.selection import LayerSelector
 
 IDENTIFIER = 'qwen3-omni-30b-a3b-thinking'
 WEIGHTS = 'Qwen/Qwen3-Omni-30B-A3B-Thinking'
-REVISION = None               # set to the commit of the weights used by the recorded run (README)
+REVISION = '2f443cfc4c54b14a815c0e2bb9a9d6cbcd9a748b'   # the commit of every recorded run (2026-11-27, -28)
 FRAMES = 8                    # frames taken evenly from a clip; 2 temporal patches each give 4 picture groups
 BATCH = 8                     # rows per forward pass (the expert layers run once per pass: 0.39 s a row, 2.6 alone)
 SOUND_RATE_HZ = 16000
@@ -292,7 +292,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     subject = build_model(identifier, OmniThinkerExtractor(identifier, model, processor),
                           *chat_parts(model.thinker, processor, chat_template_kwargs=CHAT_TEMPLATE))
     return ProvenanceSubject(subject, {
-        'identifier': identifier, 'checkpoint': WEIGHTS, 'revision': getattr(model.config, '_commit_hash', None),
+        'identifier': identifier, 'checkpoint': WEIGHTS, 'revision': REVISION,
         'dtype': 'bfloat16', 'device_map': 'auto', 'torch': torch.__version__,
         'transformers': transformers.__version__, 'frames_per_clip': FRAMES, 'template': TEMPLATE,
         'use_audio_in_video': 'when the row has a clip and a sound', 'pools': list(POOLS),

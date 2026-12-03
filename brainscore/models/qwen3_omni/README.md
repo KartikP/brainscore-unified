@@ -2,7 +2,8 @@
 
 The thinker of `Qwen/Qwen3-Omni-30B-A3B-Thinking` (bf16, `device_map='auto'`; about 16 GB on each of 4 L40S).
 One forward pass takes the clip and its sound of a row together (`use_audio_in_video=True`). The thinker also
-writes answers to text, pictures and clips.
+writes answers to text, pictures and clips. The weights are pinned at revision
+`2f443cfc4c54b14a815c0e2bb9a9d6cbcd9a748b`, the commit of every recorded run.
 
 ## Inputs and declarations
 
