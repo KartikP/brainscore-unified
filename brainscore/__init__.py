@@ -141,6 +141,7 @@ class _Registry(dict):
     def clear(self) -> None:
         dict.clear(self)
         self._sources.clear()
+        self._deleted.clear()
         self._complete = False
 
     @staticmethod
@@ -236,7 +237,8 @@ def _import_plugin(package: str, folder: str, plugin: str) -> None:
         for registry in _REGISTRIES:
             for key, source in list(registry._sources.items()):
                 if source.startswith((f'{name}.', f'{directory}{os.sep}')):
-                    del registry[key]
+                    dict.__delitem__(registry, key)     # a rollback, not a key deleted on purpose
+                    registry._sources.pop(key, None)
         raise LoadError(f'the plugin {name} failed to import ({type(error).__name__}: {error}); '
                         f'nothing it registers is loaded. Repair its import: run '
                         f'`python -c "import {name}"` to see the error.') from error

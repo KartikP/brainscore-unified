@@ -267,3 +267,15 @@ def test_the_na_score_states_the_plain_identifier_and_the_registry(monkeypatch):
     result = brainscore.score('unified/refusing-model', 'stated-benchmark', check_mem=False)
     assert result.attrs['status'] == 'N/A'
     assert (result.attrs['model_identifier'], result.attrs['subject_source']) == ('refusing-model', 'unified')
+
+
+def test_a_rolled_back_key_is_not_a_key_deleted_on_purpose(fake_package):
+    with pytest.raises(brainscore.LoadError):
+        brainscore.model_registry['discovery-partial']
+    assert 'discovery-partial' not in brainscore.model_registry._deleted
+    brainscore.model_registry._deleted.add('x')
+    saved = dict(dict.items(brainscore.model_registry)), dict(brainscore.model_registry._sources)
+    brainscore.model_registry.clear()
+    assert not brainscore.model_registry._deleted
+    dict.update(brainscore.model_registry, saved[0])
+    brainscore.model_registry._sources.update(saved[1])
