@@ -188,11 +188,15 @@ def get_model(identifier: str) -> BrainScoreModel:
     audio_wrapper, _ = build_audio_wrapper(
         identifier, random_init=random_audio)
 
+    # cortex: every vision block, as ``clip-vit-b-32`` (or ``random-vit-b-32``) names them; no audio layer.
+    from brainscore.models.clip_vit_b_32.model import CORTEX_LAYERS as VISION_CORTEX_LAYERS
+    from brainscore.selection import CompositeSelector
     return BrainScoreModel(
         identifier=identifier,
         region_layer_map={
-            region: LayerSelector(name=layer, modality=REGION_MODALITY_MAP.get(region))
-            for region, layer in REGION_LAYER_MAP.items()
+            **{region: LayerSelector(name=layer, modality=REGION_MODALITY_MAP.get(region))
+               for region, layer in REGION_LAYER_MAP.items()},
+            'cortex': CompositeSelector(tuple((layer, None) for layer in VISION_CORTEX_LAYERS), modality='vision'),
         },
         extractor={
             'vision': vision_wrapper,

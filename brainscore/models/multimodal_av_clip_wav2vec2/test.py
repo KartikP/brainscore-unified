@@ -107,3 +107,48 @@ def test_the_frames_of_a_clip_become_one_step_their_mean():
     step = frame_mean(output)
     assert step.shape == (2, 1, 6)
     assert np.allclose(step[1, 0], output[FRAMES:].reshape(FRAMES, 6).mean(0))
+
+
+class _StandInExtractor:
+    """Stands in for a wrapper over ``layers``: two units per layer asked, from the stimulus number and the
+    layer's place."""
+
+    def __init__(self, identifier, layers):
+        self.identifier, self._layers = identifier, list(layers)
+
+    def layer_names(self):
+        return list(self._layers)
+
+    def __call__(self, stimuli, layers, **kwargs):
+        import numpy as np
+        from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+        ids = list(stimuli['stimulus_id'])
+        values = np.array([[index + place, -index - place] for index in range(len(ids))
+                           for place in range(len(layers))], dtype=float).reshape(len(ids), -1)
+        return NeuroidAssembly(values, dims=['presentation', 'neuroid'], coords={
+            'stimulus_id': ('presentation', ids),
+            'neuroid_id': ('neuroid', [f'{layer}.{u}' for layer in layers for u in range(2)]),
+            'layer': ('neuroid', [layer for layer in layers for _ in range(2)])})
+
+
+@pytest.mark.parametrize('identifier', ['clip-wav2vec2', 'random-clip-wav2vec2', 'clip-random-wav2vec2',
+                                        'random-clip-random-wav2vec2'])
+def test_cortex_names_every_clip_vision_block_and_a_session_answers_it(monkeypatch, tmp_path, identifier):
+    import numpy as np
+    from brainscore_core.streaming_helpers import neural_response
+    from brainscore.models.clip_vit_b_32.model import CORTEX_LAYERS as VISION_CORTEX_LAYERS
+    from . import model as family
+    monkeypatch.setattr(family, '_build_vision_wrapper', lambda identifier, random_init=False:
+                        _StandInExtractor(f'{identifier}-vision', [f'encoder.layers.{i}' for i in range(12)]))
+    monkeypatch.setattr(family, 'build_audio_wrapper', lambda identifier, random_init=False: (
+        _StandInExtractor(f'{identifier}-audio', [f'encoder.layers.{i}' for i in range(12)]), None))
+    subject = family.get_model(identifier)
+    expected = tuple(f'encoder.layers.{i}' for i in range(12))
+    assert VISION_CORTEX_LAYERS == expected
+    assert subject.region_layer_selectors['cortex'].layer_paths == expected
+    assert subject.region_layer_selectors['cortex'].modality == 'vision'
+    assert {r: s.layer_path for r, s in subject.region_layer_selectors.items()
+            if r in family.REGION_LAYER_MAP} == family.REGION_LAYER_MAP
+    response = neural_response(subject, _media(tmp_path), ['neural:cortex'])
+    assert list(dict.fromkeys(np.asarray(response['layer'].values).astype(str))) == list(expected)
+    assert response.sizes['presentation'] == 3
