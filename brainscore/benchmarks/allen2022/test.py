@@ -87,6 +87,7 @@ def test_a_model_whose_layers_carry_the_signal_scores_near_its_ceiling(packaged)
     assert float(score.attrs['raw']) > 0.6 and 0.5 < float(score.attrs['ceiling']) < 1.0
     facts = score.attrs['per_participant']
     assert float(score) == pytest.approx(np.mean([f['median_r'] ** 2 / f['ceiling'] for f in facts.values()]))
+    assert 'three repetitions' in score.attrs['differs_from_brainscore_vision']
     kept = score.attrs['per_vertex']['subj01']
     assert facts['subj01']['median_r'] == pytest.approx(float(np.median(kept['r'])))     # the same vertices
     facts = score.attrs['per_participant']['subj01']
@@ -182,15 +183,30 @@ def test_the_loader_keeps_the_vertices_above_the_noise_ceiling(packaged):
     assert nsd_data.load_trials('subj01', root=packaged).shape[1] == N_VERTICES
 
 
-def test_the_ceiling_is_the_consistency_of_the_repetitions_and_uses_the_images_a_vertex_has():
+def test_the_ceiling_is_the_reliability_of_the_mean_of_three_and_uses_the_images_a_vertex_has():
     rng = np.random.default_rng(0)
-    signal = rng.standard_normal((200, 1, 3))
-    by_repetition = signal + np.array([0.0, 1.0, 1.0]) * rng.standard_normal((200, 3, 3))    # vertex 0: no noise
-    by_repetition[:50, 1, 2] = np.nan
-    by_split = nsd_benchmark._internal_consistency(by_repetition)
-    consistency = by_split.mean(axis=0)
-    assert by_split.shape == (3, 3)                                         # one row per split
-    assert consistency[0] == pytest.approx(1.0) and 0.5 < consistency[1] < 0.9 and 0.4 < consistency[2] < 0.9
+    signal = rng.standard_normal((2000, 1, 3))
+    by_repetition = signal + np.array([0.0, 1.0, 1.0]) * rng.standard_normal((2000, 3, 3))   # vertex 0: no noise
+    by_repetition[:500, 1, 2] = np.nan
+    consistency = nsd_benchmark._internal_consistency(by_repetition)
+    # signal variance 1, noise variance 1: one repetition against another r = 0.5, the mean of three 0.75
+    assert consistency[0] == pytest.approx(1.0) and consistency[1] == pytest.approx(0.75, abs=0.03)
+    assert consistency[2] == pytest.approx(0.75, abs=0.04)
+    opposed = np.stack([signal[:, 0], -signal[:, 0], rng.standard_normal((2000, 3))], axis=1)   # mean pair r near -1/3
+    assert (nsd_benchmark._internal_consistency(opposed) < 0).all()                          # negative, not a large number
+
+
+def test_a_negative_median_r_gives_a_negative_value_and_a_missing_test_response_is_not_scored():
+    class Stand:
+        from brainscore.benchmarks._score import not_estimated
+        ceiling, version = not_estimated(), 1
+    r = np.array([-0.3, -0.2, -0.4, np.nan])
+    value, median_r, ceiling, _ = nsd_benchmark._signed_r_squared_over_ceiling(
+        Stand(), r, {'ceiling': np.array([0.5, 0.5, 0.5, 0.5])})
+    assert median_r == pytest.approx(-0.3) and value == pytest.approx(-0.09 / 0.5)
+    a, b = np.arange(10.0)[:, None] * np.ones((1, 2)), np.arange(10.0)[:, None] * np.array([[1.0, -1.0]])
+    a[:4, 1] = np.nan
+    assert list(nsd_benchmark._pearson_over_rows_with_data(a, b)) == pytest.approx([1.0, -1.0])
 
 
 def test_a_download_with_another_sha1_than_recorded_is_removed_and_refused(tmp_path, monkeypatch):
