@@ -16,9 +16,12 @@ data_builder_registry['allen2022-nsd'] = lambda: DataBuilder(
     access='public store, after you agree to the NSD Terms and Conditions and fill out the NSD Data Access form '
            '(https://cvnlab.slite.page/p/dC~rBTjqjb/How-to-get-the-data). No account is needed for the download.',
     layout='none: the script downloads the files it needs from the public NSD store into '
-           '`$BRAINSCORE_DATA_HOME/sources/nsd`, kept so that a stopped run resumes. A folder with the layout of '
-           'the NSD store (`nsddata_betas/`, `nsddata/`) given as the source is read where it is.',
-    needs='nibabel, scipy; per participant 28 to 37 GB to download and 17 GB of output; measured on a laptop '
+           '`$BRAINSCORE_DATA_HOME/sources/nsd`; a stopped run resumes with the files that are there, and the '
+           'session files of a participant are deleted when that participant is packaged. A folder with the layout '
+           'of the NSD store (`nsddata_betas/`, `nsddata/`) given as the source is read where it is, and nothing '
+           'in it is deleted.',
+    needs='nibabel, scipy; per participant 28 to 37 GB to download (on the disk for one participant at a time) '
+          'and 17 GB of output, 279 GB to download and 127 GB of output for all 8; measured on a laptop '
           'from files on a local disk: about 3 minutes per participant, 4 GB of memory.',
     writes='`vertices.npz` (hemisphere, vertex index, atlas labels, a mask for each of V1, V2, V4, IT) and per '
            'participant `subjAA/`: `betas_mean.npy` (images x 327,684 vertices: each vertex z-scored within its '

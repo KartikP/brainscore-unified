@@ -26,6 +26,7 @@ Output, per participant ``subjAA/``:
 And ``vertices.npz``: hemisphere, vertex index, the atlas labels and a mask for each of V1, V2, V4, IT.
 """
 import argparse
+import shutil
 import json
 import urllib.request
 from pathlib import Path
@@ -180,6 +181,8 @@ def main(argv=None) -> None:
     vertices(out, get)
     for subject, n_sessions in sessions.items():
         participant(subject, n_sessions, out, get)
+        if not Path(args.source).exists():      # the session files this script downloaded: 28 to 37 GB
+            shutil.rmtree(root / BETAS.format(subject=subject), ignore_errors=True)
 
 
 if __name__ == '__main__':
