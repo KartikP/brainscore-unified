@@ -45,11 +45,10 @@ from functools import partial
 
 import numpy as np
 
-from brainscore_core.benchmarks import BenchmarkBase
-from brainscore_core.execution_plan import ExecutionPlan
-from brainscore_core.metrics import Score, per_unit_pearson
+from brainscore_core.metrics import per_unit_pearson
 from brainscore import load_dataset, load_stimulus_set
-from brainscore.benchmarks._score import benchmark_score, not_estimated, voxel_score
+from brainscore.benchmarks import VoxelBenchmark, voxel_score
+from brainscore.benchmarks._voxel_benchmark import _rows
 from brainscore.metrics.encoding import (
     NormalEquations, cross_validated_r, grid_search, group_kfold, ridge)
 
@@ -94,7 +93,7 @@ STATED = {
 }
 
 
-class Allen2022Cortex(BenchmarkBase):
+def Allen2022Cortex(participants=PARTICIPANTS, *, identifier: str, root=None) -> VoxelBenchmark:
     """Predict the responses of the reliable cortex vertices to natural scenes (module docstring).
 
     Args:
@@ -102,108 +101,62 @@ class Allen2022Cortex(BenchmarkBase):
         identifier: the registry key.
         root: the packaged folder (default: the place ``package_data`` writes).
     """
-
-    trial_memory = 'none'
-    required_input_channels = frozenset({'vision:image'})
-    requested_output_channels = frozenset({'neural:cortex'})
-
-    def __init__(self, participants=PARTICIPANTS, *, identifier: str, root=None):
-        self._participants = tuple(participants)
-        self._root = root
-        self._stimulus_set = None
-        super().__init__(identifier=identifier, version=1, parent='neural', ceiling=not_estimated(), bibtex=BIBTEX)
-
-    @property
-    def stimulus_set(self):
-        if self._stimulus_set is None:
-            self._stimulus_set = load_stimulus_set(DATA)
-        return self._stimulus_set
-
-    @property
-    def execution_plan(self) -> ExecutionPlan:
-        stimuli = self.stimulus_set
-        return ExecutionPlan(n_extraction_presentations=len(stimuli), metric_category='ridge',
-                             runs_ceiling_metric=False, probe_stimuli=stimuli.iloc[:1])
-
-    def _target(self, participant: str) -> dict:
-        """The target, the test rows and the ceilings of one participant (steps 1-3); rows in stimulus-set order."""
-        stimuli = self.stimulus_set
-        trials = load_dataset(DATA, participant, NC_THRESHOLD, root=self._root)
-        image = trials['stimulus_id'].values.astype(str)
-        cube = np.stack([trials.values[trials['repetition'].values == repetition][
-            _rows(image[trials['repetition'].values == repetition], stimuli['stimulus_id'], participant)]
-            for repetition in range(1, REPETITIONS + 1)], axis=1)                # images x repetitions x vertices
-        if np.isnan(cube).all(axis=2).any():
-            raise ValueError(f'{participant} lacks a repetition of one of the {len(stimuli)} images: the packaged '
-                             'files are not those of the NSD experiment.')
-        test = stimuli['split'].values == 'test'
-        with np.errstate(invalid='ignore'), warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)     # a vertex without data: its mean is NaN, then 0
-            target = np.nanmean(cube, axis=1)
-            spread = np.nanstd(target[~test], axis=0)
-            target = np.nan_to_num((target - np.nanmean(target[~test], axis=0)) / np.where(spread > 0, spread, 1))
-        return {'target': target, 'test': test,
-                'ceiling': _internal_consistency(cube[test]),
-                'vertex': trials['vertex'].values,
-                'facts': {'n_vertices_selected': int(target.shape[1]), 'n_images_fitted': int((~test).sum()),
-                          'n_images_scored': int(test.sum()),
-                          'n_vertices_without_data_in_a_repetition': int(np.isnan(cube).any(axis=(0, 1)).sum())}}
-
-    def _features(self, subject) -> tuple:
-        """``(features in stimulus-set order, layer of each feature)``: the model's response for ``cortex``, one
-        session over every image. A response without a ``layer`` coordinate is one layer."""
-        from brainscore_core.streaming_helpers import neural_response
-        response = neural_response(subject, self.stimulus_set, ['neural:cortex'])
-        if 'time_bin' in response.dims:
-            response = response.mean('time_bin')
-        response = response.transpose('presentation', 'neuroid')
-        try:                        # a coordinate, or a level of the neuroid index
-            layers = np.asarray(response['layer'].values).astype(str)
-        except KeyError:
-            layers = np.full(response.sizes['neuroid'], 'response')
-        rows = _rows(np.asarray(response['stimulus_id'].values).astype(str), self.stimulus_set['stimulus_id'],
-                     'the response')
-        return np.asarray(response.values)[rows], layers
-
-    def _fit(self, response, part) -> np.ndarray:
-        """Held-out r per vertex: one fit on the training images (step 4)."""
-        train, test = ~part['test'], part['test']
-        fit = ridge(grid_search([(alpha,) for alpha in ALPHA_GRID], partial(group_kfold, n_splits=5, n_used=1)),
-                    NormalEquations())
-        r, _ = cross_validated_r(response, part['target'], [(train, test)], fit,
-                                 groups=np.arange(len(train)))       # each image is its own group
-        return r
-
-    def __call__(self, subject) -> Score:
-        parts = {participant: self._target(participant) for participant in self._participants}  # data before the run
-        features, layers = self._features(subject)
-        response = _one_band(features, layers, ~next(iter(parts.values()))['test'])
-        values, by_participant, per_vertex = {}, {}, {}
-        for participant, part in parts.items():
-            score = voxel_score(self, self._fit(response, part))           # the median r and the counts
-            median_r, ceiling = float(score.attrs['raw']), float(np.nanmedian(part['ceiling']))
-            values[participant] = median_r ** 2 / ceiling
-            per_vertex[participant] = {'vertex': part['vertex'], 'r': score.attrs['per_voxel_r'],
-                                       'ceiling': part['ceiling']}
-            by_participant[participant] = dict(
-                part['facts'], value=values[participant], median_r=median_r, ceiling=ceiling,
-                n_vertices_scored=score.attrs['n_voxels_scored'])
-        return benchmark_score(
-            self, value=float(np.mean(list(values.values()))),
-            raw=float(np.mean([facts['median_r'] for facts in by_participant.values()])),
-            ceiling=Score(float(np.mean([facts['ceiling'] for facts in by_participant.values()]))),
-            metric='median_per_voxel_pearson_r', ceiling_aggregation='median_over_vertices',
-            participants=sorted(values), per_participant=by_participant, per_vertex=per_vertex, region='cortex',
-            layers=list(dict.fromkeys(layers)), **STATED)
+    return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
+                          stimuli=partial(load_stimulus_set, DATA), data=partial(_data, root=root),
+                          features=_features, fit=_fit, value=_squared_r_over_ceiling, stated=_stated)
 
 
-def _rows(have, wanted, who: str) -> np.ndarray:
-    """The row of each wanted stimulus identifier in ``have``."""
-    place = {stimulus_id: row for row, stimulus_id in enumerate(have)}
-    missing = [stimulus_id for stimulus_id in wanted if stimulus_id not in place]
-    if missing:
-        raise ValueError(f'{who} has no row for {len(missing)} images (for example {missing[0]}).')
-    return np.array([place[stimulus_id] for stimulus_id in wanted])
+def _data(participant: str, stimuli, *, root) -> dict:
+    """The target, the test rows and the ceilings of one participant (steps 1-3); rows in stimulus-set order."""
+    trials = load_dataset(DATA, participant, NC_THRESHOLD, root=root)
+    image = trials['stimulus_id'].values.astype(str)
+    cube = np.stack([trials.values[trials['repetition'].values == repetition][
+        _rows(image[trials['repetition'].values == repetition], stimuli['stimulus_id'], participant)]
+        for repetition in range(1, REPETITIONS + 1)], axis=1)                # images x repetitions x vertices
+    if np.isnan(cube).all(axis=2).any():
+        raise ValueError(f'{participant} lacks a repetition of one of the {len(stimuli)} images: the packaged '
+                         'files are not those of the NSD experiment.')
+    test = stimuli['split'].values == 'test'
+    with np.errstate(invalid='ignore'), warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)     # a vertex without data: its mean is NaN, then 0
+        target = np.nanmean(cube, axis=1)
+        spread = np.nanstd(target[~test], axis=0)
+        target = np.nan_to_num((target - np.nanmean(target[~test], axis=0)) / np.where(spread > 0, spread, 1))
+    return {'stimulus_id': stimuli['stimulus_id'], 'target': target, 'test': test,
+            'ceiling': _internal_consistency(cube[test]),
+            'vertex': trials['vertex'].values,
+            'facts': {'n_vertices_selected': int(target.shape[1]), 'n_images_fitted': int((~test).sum()),
+                      'n_images_scored': int(test.sum()),
+                      'n_vertices_without_data_in_a_repetition': int(np.isnan(cube).any(axis=(0, 1)).sum())}}
+
+
+def _features(response, layers, stimuli) -> np.ndarray:
+    """The response as one band, each layer scaled on the training images (``_one_band``)."""
+    return _one_band(response, layers, stimuli['split'].values != 'test')
+
+
+def _fit(response, layers, part) -> tuple:
+    """Held-out r per vertex: one fit on the training images (step 4)."""
+    train, test = ~part['test'], part['test']
+    fit = ridge(grid_search([(alpha,) for alpha in ALPHA_GRID], partial(group_kfold, n_splits=5, n_used=1)),
+                NormalEquations())
+    r, _ = cross_validated_r(response, part['target'], [(train, test)], fit,
+                             groups=np.arange(len(train)))       # each image is its own group
+    return r, {}
+
+
+def _squared_r_over_ceiling(benchmark, r, part) -> tuple:
+    """(median over the vertices of r) squared over the ceiling (step 6)."""
+    score = voxel_score(benchmark, r)           # the median r and the counts
+    median_r, ceiling = float(score.attrs['raw']), float(np.nanmedian(part['ceiling']))
+    return median_r ** 2 / ceiling, median_r, ceiling, {'ceiling': ceiling,
+                                                        'n_vertices_scored': score.attrs['n_voxels_scored']}
+
+
+def _stated(layers, fitted) -> dict:
+    per_vertex = {participant: {'vertex': part['vertex'], 'r': r, 'ceiling': part['ceiling']}
+                  for participant, (part, r) in fitted.items()}
+    return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **STATED)
 
 
 def _one_band(features: np.ndarray, layers: np.ndarray, train: np.ndarray) -> np.ndarray:
