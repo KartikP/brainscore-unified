@@ -107,6 +107,22 @@ def test_only_vertices_above_the_noise_ceiling_limit_are_scored_and_each_keeps_i
     assert np.allclose(again, kept['r'], atol=1e-5)            # the kept values give the same r again
 
 
+def test_a_map_of_all_vertices_keeps_the_score_and_the_values_of_the_selected_vertices(packaged):
+    plain = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    mapped = brainscore.score(_model(), Allen2022Cortex(('subj01', 'subj02'), identifier='Allen2022-fMRI-nsd-cortex',
+                                                        root=packaged, all_vertices=True), check_mem=False)
+    assert float(mapped) == float(plain)
+    for participant in ('subj01', 'subj02'):
+        some, every = plain.attrs['per_vertex'][participant], mapped.attrs['per_vertex'][participant]
+        assert some['selected'].all() and list(every['selected']) == list(RELIABLE)
+        assert every['prediction'].shape == (15, N_VERTICES) and np.isfinite(every['r']).all()
+        for key in ('r', 'ceiling'):
+            assert np.array_equal(every[key][RELIABLE], some[key])
+        assert np.array_equal(every['prediction'][:, RELIABLE], some['prediction'])
+        facts = mapped.attrs['per_participant'][participant]
+        assert facts == dict(plain.attrs['per_participant'][participant], n_vertices_mapped=N_VERTICES)
+
+
 def test_a_vertex_without_data_in_one_repetition_uses_the_others_and_one_without_data_is_left_out(packaged):
     by_repetition = np.load(packaged / 'subj01' / 'shared_per_rep.npy')
     by_repetition[:, 0, 3] = np.nan         # one session missing
@@ -206,7 +222,7 @@ def test_a_negative_median_r_gives_a_negative_value_and_a_missing_test_response_
         ceiling, version = not_estimated(), 1
     r = np.array([-0.3, -0.2, -0.4, np.nan])
     value, median_r, ceiling, _ = nsd_benchmark._signed_r_squared_over_ceiling(
-        Stand(), r, {'ceiling': np.array([0.5, 0.5, 0.5, 0.5])})
+        Stand(), r, {'ceiling': np.array([0.5, 0.5, 0.5, 0.5]), 'selected': np.ones(4, dtype=bool)})
     assert median_r == pytest.approx(-0.3) and value == pytest.approx(-0.09 / 0.5)
     a, b = np.arange(10.0)[:, None] * np.ones((1, 2)), np.arange(10.0)[:, None] * np.array([[1.0, -1.0]])
     a[:4, 1] = np.nan
