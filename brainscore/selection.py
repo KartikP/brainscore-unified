@@ -117,13 +117,17 @@ class CompositeSelector(UnitSelector):
         return any(indices is not None for _, indices in self.layers)
 
     def gather_units(self, assembly):
-        """Keep the selected units of a possibly multi-layer assembly, layer by layer."""
+        """Keep the selected units of a possibly multi-layer assembly, layer by layer. A layer the
+        assembly does not hold is skipped, so a recording of some of the layers (one part of the
+        region, ``layers_per_pass``) gives that part's units."""
         import numpy as np
 
         layer_coord = assembly['layer'].values
         keep_positions: List[int] = []
         for layer_path, indices in self.layers:
             layer_positions = np.where(layer_coord == layer_path)[0]
+            if not len(layer_positions):
+                continue
             if indices is None:
                 keep_positions.extend(layer_positions.tolist())
             else:

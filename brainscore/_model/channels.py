@@ -85,12 +85,16 @@ def plan_channels(model, stimuli, regions: Sequence[str], time_bins=None,
 
 def run_neural_channels(model, stimuli, channel_regions: Sequence[Tuple[str, str]],
                         time_bins=None, multi_modality: bool = False,
-                        plan: str = 'all', planned=None) -> Dict[str, object]:
+                        plan: str = 'all', planned=None, layers_per_pass=None) -> Dict[str, object]:
     """Return ``{channel: payload}`` for the requested ``neural:<region>`` channels.
 
     ``plan`` is the session's ``regions_per_pass()``: with ``'one'`` no call is shared.
     ``planned`` is ``(order, shared)`` from the session's plan (``plan_channels``);
-    without it they are decided here.
+    without it they are decided here. ``layers_per_pass`` (the session's setting): a region
+    whose selector gathers units of more layers than that is recorded in parts, one pass per
+    ``layers_per_pass`` layers, in the selector's order; its payload is then an iterator of
+    ``(part, assembly)`` that records each part when it is read (``_record_parts``), and no
+    call is shared. Every other region is recorded as before.
     """
     regions = [region for _, region in channel_regions]
     if planned is None:     # a batch with no plan of its own: checked and planned here, before its first pass
@@ -100,8 +104,16 @@ def run_neural_channels(model, stimuli, channel_regions: Sequence[Tuple[str, str
     try:
         payloads = {}
         order, shared = list(planned[0]), list(planned[1])
+        split = {region: _part_layers(model, region, layers_per_pass) for region in order}
+        if any(split.values()):
+            shared = []         # a shared call would record every layer in one pass
         with one_call_per_extractor(model, stimuli, shared):
             for region in order:
+                if split[region]:
+                    payloads[region] = _record_parts(
+                        model, stimuli, region, time_bins, multi_modality, split[region],
+                        [channel for channel, r in channel_regions if r == region])
+                    continue
                 _start(model, region, time_bins)
                 with parts.serving([channel for channel, r in channel_regions if r == region]):
                     output = record(model, stimuli, multi_modality)
@@ -110,6 +122,33 @@ def run_neural_channels(model, stimuli, channel_regions: Sequence[Tuple[str, str
         return {channel: payloads[region] for channel, region in channel_regions}
     finally:
         model._recording_request.restore(state)
+
+
+def _part_layers(model, region: str, layers_per_pass) -> List[Tuple[str, ...]]:
+    """The layers of each part of ``region``, or ``[]`` when the region is answered in one event: no
+    setting, a selector that gathers no units, or no more layers than one part holds."""
+    selector = region_selector(model, region)
+    layers = list(selector.layer_paths)
+    if layers_per_pass is None or not selector.gathers_units or len(layers) <= layers_per_pass:
+        return []
+    return [tuple(layers[start:start + layers_per_pass]) for start in range(0, len(layers), layers_per_pass)]
+
+
+def _record_parts(model, stimuli, region, time_bins, multi_modality, part_layers, channels):
+    """``(part, assembly)`` of each part of ``region``; a part is recorded only when it is read, so the
+    caller holds one part at a time. The part is named by its layers, joined by ``+``."""
+    for layers in part_layers:
+        state = model._recording_request.snapshot()
+        try:
+            _start(model, region, time_bins)
+            model._recording_request.part_layers = layers
+            with parts.serving(channels):
+                output = record(model, stimuli, multi_modality)
+        finally:
+            model._recording_request.restore(state)
+        check_layer_provenance(model, output, region, layers)
+        yield '+'.join(layers), output
+        del output
 
 
 def _refuse_duplicates(channels: List[str]) -> None:
@@ -208,12 +247,15 @@ def _declares_independent_layers(extractor) -> bool:
         return False
 
 
-def check_layer_provenance(model, output, region: str) -> None:
-    """Every neuroid names a layer the region records, and every required layer has one."""
+def check_layer_provenance(model, output, region: str, part=None) -> None:
+    """Every neuroid names a layer the region records, and every required layer has one (of the
+    layers of ``part``, one part of the region, when it is given)."""
     import numpy as np
 
     selector = region_selector(model, region)
     allowed, required = set(selector.layer_paths), set(selector.required_layers)
+    if part is not None:
+        allowed, required = allowed & set(part), required & set(part)
     if not hasattr(output, 'dims') or 'neuroid' not in output.dims:
         raise ValueError(f"Neural output for region {region!r} has no 'neuroid' dimension.")
     for dim, index in output.indexes.items():
