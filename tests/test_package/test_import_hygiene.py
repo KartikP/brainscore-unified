@@ -9,7 +9,7 @@ the session may already have imported torch.
 import subprocess
 import sys
 
-HEAVY = ('torch', 'transformers', 'cv2', 'sklearn')
+HEAVY = ('torch', 'torchvision', 'timm', 'transformers', 'cv2', 'sklearn')
 
 
 def test_import_brainscore_does_not_load_heavy_deps():
@@ -18,13 +18,9 @@ def test_import_brainscore_does_not_load_heavy_deps():
         f"heavy = {HEAVY!r}\n"
         "loaded = [m for m in heavy if m in sys.modules]\n"
         "assert not loaded, f'import brainscore eagerly loaded {loaded}'\n"
-        # the registries populate without importing the plugins' model.py
+        # A plugin's __init__.py can import its model.py or benchmark.py at the top, as a brainscore_vision
+        # plugin does, when that file loads no heavy package at its own top (they go inside its functions).
         "assert brainscore.model_registry and brainscore.benchmark_registry\n"
-        # no plugin __init__ imports a plugin's model.py or benchmark.py (any plugin)
-        "eager = sorted(m for m in sys.modules if m.startswith(('brainscore.models.', "
-        "'brainscore.benchmarks.')) and m.rsplit('.', 1)[1] in ('model', 'benchmark'))\n"
-        "assert not eager, f'import brainscore imported {eager}; import model.py or "
-        "benchmark.py inside the factory'\n"
         "print('OK')\n"
     )
     _run_fresh(code)
