@@ -8,6 +8,7 @@ import pytest
 
 import brainscore
 from brainscore import BrainScoreModel
+from brainscore_core import Subject
 from brainscore.benchmarks.allen2022 import benchmark as nsd_benchmark
 from brainscore.benchmarks.allen2022.benchmark import Allen2022Cortex
 from brainscore.data.allen2022 import data as nsd_data
@@ -262,3 +263,82 @@ def test_a_download_with_another_sha1_than_recorded_is_removed_and_refused(tmp_p
     with pytest.raises(KeyError, match='has no sha1'):
         package.fetch(tmp_path, 'nsddata/a_file_that_is_not_recorded')
 
+
+class _OneEvent(Subject):
+    """A subject that answers the whole response in one event, as a legacy model does: it ignores the parts."""
+
+    identifier = 'made-up-nsd'
+    in_channels, out_channels, required_channels = frozenset({'vision:image'}), frozenset({'neural:cortex'}), frozenset()
+
+    def __init__(self, model):
+        self.model = model
+
+    def participate(self, session):
+        from brainscore_core.streaming_helpers import drive_neural_session, neural_response
+        drive_neural_session(self, session, channel_runner=lambda stimuli, *_: {
+            'neural:cortex': neural_response(self.model, stimuli, ['neural:cortex'])})
+
+    def reset(self):
+        pass
+
+
+def _whole_and_parts(packaged, subject):
+    """The score of ``subject`` with the response in parts (the benchmark) and whole (no parts asked)."""
+    parts = brainscore.score(subject(), _benchmark(packaged), check_mem=False)
+    whole_benchmark = _benchmark(packaged)
+    whole_benchmark._layers_per_pass = None
+    whole = brainscore.score(subject(), whole_benchmark, check_mem=False)
+    return parts, whole
+
+
+def _equal_bit_for_bit(first, second):
+    assert float(first).hex() == float(second).hex()
+    for participant, kept in first.attrs['per_vertex'].items():
+        for key in ('r', 'prediction', 'target', 'ceiling'):
+            assert np.array_equal(kept[key], second.attrs['per_vertex'][participant][key], equal_nan=True), key
+    assert first.attrs['per_participant'] == second.attrs['per_participant']
+    assert first.attrs['layers'] == second.attrs['layers']
+
+
+def test_the_response_in_parts_gives_the_value_r_and_prediction_of_the_whole_response(packaged):
+    calls = []
+    original = _Extractor.__call__
+    _Extractor.__call__ = lambda self, stimuli, layers: calls.append(list(layers)) or original(self, stimuli, layers)
+    try:
+        parts, whole = _whole_and_parts(packaged, lambda: _model(cortex=('early', 'middle', 'late')))
+    finally:
+        _Extractor.__call__ = original
+    _equal_bit_for_bit(parts, whole)
+    assert calls == [['early'], ['middle'], ['late'], ['early', 'middle', 'late']]    # parts: one pass per layer
+    assert parts.attrs['layers_per_pass'] == 1 and parts.attrs['neuroid_parts'] == 3
+    assert 'layers_per_pass' not in whole.attrs
+
+
+def test_a_subject_that_answers_in_one_event_gives_the_same_values(packaged):
+    parts, whole = _whole_and_parts(packaged, lambda: _OneEvent(_model()))
+    _equal_bit_for_bit(parts, whole)
+    assert parts.attrs['neuroid_parts'] == 1
+    with_parts = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    _equal_bit_for_bit(parts, with_parts)
+
+
+def test_the_memory_check_takes_the_largest_part(packaged):
+    from brainscore_core.memory import _probe_feature_dim
+    benchmark = _benchmark(packaged)
+    plan = benchmark.execution_plan
+    assert plan.layers_per_pass == 1
+    probe = lambda per_pass: _probe_feature_dim(_model(), benchmark, None, probe_stimuli=plan.probe_stimuli,
+                                                layers_per_pass=per_pass)
+    assert probe(1) == (12, 'cortex') and probe(None) == (24, 'cortex')
+    assert np.isfinite(float(brainscore.score(_model(), benchmark, check_mem=True)))
+
+
+def test_a_pair_that_is_not_compatible_is_not_applicable_before_any_pass(packaged):
+    calls = []
+    original = _Extractor.__call__
+    _Extractor.__call__ = lambda self, stimuli, layers: calls.append(layers) or original(self, stimuli, layers)
+    try:
+        score = brainscore.score(_model(cortex=None), _benchmark(packaged), check_mem=True)
+    finally:
+        _Extractor.__call__ = original
+    assert np.isnan(float(score)) and calls == []

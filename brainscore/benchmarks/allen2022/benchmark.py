@@ -27,8 +27,11 @@ Allen2022 surface benchmarks. For each participant:
    images. A training image without data counts as 0, the mean; a test image without data is left out of the
    r of that vertex.
 3. Vertices: those whose released NSD noise ceiling, for the mean of 3 repetitions, is above 30 percent.
-4. Fit: the model's features for ``cortex`` (one ``participate`` session over the 515 images), one fit on the
-   training images; Pearson r per vertex on the test images.
+4. Fit: the model's features for ``cortex`` (one ``participate`` session over the 515 images, the response
+   asked one layer at a time, ``layers_per_pass=1``), one fit on the training images; Pearson r per vertex
+   on the test images. Each layer is reduced to its image-by-image products as it comes and then dropped,
+   so the run holds one layer, not the whole response; the values are the same as with the whole response
+   at once (a subject that answers in one event, as a legacy model, gives the same values).
 5. Ceiling: the internal consistency of the responses to the test images, the idea of the ceiling of the
    brainscore_vision Allen2022 benchmarks, computed for the mean of three repetitions: per vertex, the mean
    of the Pearson r between each pair of repetitions over the 103 test images, then the Spearman-Brown step
@@ -135,7 +138,7 @@ def Allen2022Cortex(participants=PARTICIPANTS, *, identifier: str, root=None,
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
                           stimuli=partial(load_stimulus_set, DATA, images),
                           data=partial(_data, root=root, all_vertices=all_vertices),
-                          consume=_one_band, fit=_fit, value=_signed_r_squared_over_ceiling,
+                          consume=_one_band, layers_per_pass=1, fit=_fit, value=_signed_r_squared_over_ceiling,
                           stated=partial(_stated, images=images))
 
 
