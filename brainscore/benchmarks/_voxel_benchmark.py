@@ -153,10 +153,11 @@ class VoxelBenchmark(BenchmarkBase):
             raise ValueError(f'no participant counts in {self._region}: nothing to score ({by_participant}).')
         if None in ceilings and any(ceiling is not None for ceiling in ceilings):
             raise ValueError(f'some participants of {self.identifier} have a ceiling and some none: {ceilings}')
-        measured = {} if all(ceiling is None for ceiling in ceilings) else {
-            'value': float(np.mean(values)), 'ceiling': Score(float(np.mean(ceilings)))}
+        measured = None not in ceilings        # else no ceiling: the raw score, benchmark.ceiling not_estimated()
         return benchmark_score(
-            self, raw=float(np.mean(raws)), **measured, metric=self._metric, participants=sorted(fitted),
+            self, value=float(np.mean(values)) if measured else None, raw=float(np.mean(raws)),
+            ceiling=Score(float(np.mean(ceilings))) if measured else None, metric=self._metric,
+            participants=sorted(fitted),
             per_participant=by_participant, region=self._region,
             **self._stated(list(dict.fromkeys(layers)), fitted))
 
