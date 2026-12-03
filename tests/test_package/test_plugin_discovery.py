@@ -152,7 +152,6 @@ def test_reading_the_local_assets_imports_every_data_folder(monkeypatch):
     from brainscore.data import local
     calls = []
     monkeypatch.setattr(brainscore, '_import_plugins', lambda *folders, **kwargs: calls.append(folders))
-    monkeypatch.setattr(local._Assets, '_complete', False)
     assert 'an-asset-no-folder-declares' not in local._Assets()
     assert calls == [('data',)]
     monkeypatch.undo()
@@ -192,11 +191,16 @@ def test_a_score_states_the_plain_identifier_and_the_registry_however_the_model_
     for given in ('stated-model', 'unified/stated-model', 'legacy/stated-model'):
         for model in (given, brainscore.load_model(given)):
             result = brainscore.score(model, 'stated-benchmark', check_mem=False)
-            stated.setdefault(given, set()).add((result.attrs['model_identifier'], result.attrs['model_source']))
+            stated.setdefault(given, set()).add((result.attrs['model_identifier'], result.attrs['subject_source']))
     assert stated == {'stated-model': {('stated-model', 'unified')},
                       'unified/stated-model': {('stated-model', 'unified')},
                       'legacy/stated-model': {('stated-model', 'language')}}
-    assert brainscore.score(_Stated(), 'stated-benchmark', check_mem=False).attrs['model_source'] is None
+    assert brainscore.score(_Stated(), 'stated-benchmark', check_mem=False).attrs['subject_source'] is None
+    # A legacy subject whose own identifier differs from the name it was loaded by states that name.
+    other = type('Other', (_Stated,), {'identifier': 'its-own-name'})
+    monkeypatch.setattr(brainscore_language, 'load_model', lambda identifier: other())
+    for model in ('legacy/loaded-name', brainscore.load_model('legacy/loaded-name')):
+        assert brainscore.score(model, 'stated-benchmark', check_mem=False).attrs['model_identifier'] == 'loaded-name'
 
 
 def test_a_registry_line_in_a_comment_or_a_text_is_not_a_line():
@@ -232,3 +236,34 @@ def test_a_failed_folder_leaves_no_local_asset(fake_package):
         with pytest.raises(brainscore.LoadError, match='a_module_that_does_not_exist_here'):
             brainscore._import_plugin(PACKAGE, 'models', 'asset_then_error')
         assert not dict.__contains__(local.REGISTRY, 'discovery-asset')
+
+
+def test_an_unreachable_line_of_an_imported_folder_is_refused(fake_package):
+    (fake_package / 'half').mkdir()
+    (fake_package / 'half' / '__init__.py').write_text(
+        "from brainscore import model_registry\nmodel_registry['discovery-ok'] = lambda: 1\n"
+        "if False:\n    model_registry['discovery-unreachable'] = lambda: 2\n")
+    assert 'discovery-ok' in brainscore.model_registry                   # imports the folder
+    with pytest.raises(brainscore.LoadError, match='registered no'):
+        'discovery-unreachable' in brainscore.model_registry
+    del brainscore.model_registry['discovery-ok']
+
+
+def test_the_local_assets_answer_get_copy_and_equality_after_reading_every_data_folder(monkeypatch):
+    from brainscore.data import local
+    calls = []
+    monkeypatch.setattr(brainscore, '_import_plugins', lambda *folders, **kwargs: calls.append(folders))
+    for read in (lambda assets: assets.get('x'), lambda assets: assets.copy(), lambda assets: assets == {},
+                 lambda assets: assets | {}):
+        read(local._Assets())
+    assert calls == [('data',)] * 4
+
+
+def test_the_na_score_states_the_plain_identifier_and_the_registry(monkeypatch):
+    class Refusing(_Stated):
+        in_channels = {'vision:image'}
+    monkeypatch.setitem(brainscore.model_registry, 'refusing-model', Refusing)
+    monkeypatch.setattr(brainscore, 'load_benchmark', lambda identifier: _Benchmark())
+    result = brainscore.score('unified/refusing-model', 'stated-benchmark', check_mem=False)
+    assert result.attrs['status'] == 'N/A'
+    assert (result.attrs['model_identifier'], result.attrs['subject_source']) == ('refusing-model', 'unified')

@@ -120,16 +120,18 @@ class _Assets(dict):
     """The declared assets. A data plugin folder declares its assets when it is imported, and a
     folder is imported on request; so a read of the assets imports every data plugin folder first."""
 
-    _complete = False
+    def __init__(self) -> None:
+        super().__init__()
+        self._complete = False
 
     def _import_all(self) -> None:
-        if not _Assets._complete:
-            _Assets._complete = True
+        if not self._complete:
+            self._complete = True
             from brainscore import _import_plugins
             try:
                 _import_plugins('data')
             except BaseException:
-                _Assets._complete = False       # the next read tries again and raises again
+                self._complete = False       # the next read tries again and raises again
                 raise
 
     def __getitem__(self, name):
@@ -140,6 +142,9 @@ class _Assets(dict):
     def __contains__(self, name) -> bool:
         self._import_all()
         return dict.__contains__(self, name)
+
+    def get(self, name, default=None):
+        return dict.__getitem__(self, name) if name in self else default
 
     def __iter__(self):
         self._import_all()
@@ -160,6 +165,23 @@ class _Assets(dict):
     def items(self):
         self._import_all()
         return dict.items(self)
+
+    def copy(self) -> dict:
+        self._import_all()
+        return dict(dict.items(self))
+
+    def __eq__(self, other) -> bool:
+        self._import_all()
+        return dict.__eq__(self, other)
+
+    __hash__ = None
+
+    def __or__(self, other) -> dict:
+        return {**self.copy(), **dict(other)}
+
+    def clear(self) -> None:
+        dict.clear(self)
+        self._complete = False
 
 
 REGISTRY: Dict[str, LocalAsset] = _Assets()

@@ -52,10 +52,12 @@ class _Registry(dict):
         super().__init__()
         self._sources: Dict[str, str] = {}
         self._name, self._folder, self._package = name, folder, package
+        self._deleted: set = set()          # keys deleted on purpose: no error when asked again
         self._complete = False
 
-    def _request(self, key) -> None:
-        """Import the plugin folder that registers ``key``, when the registry does not hold it."""
+    def _request(self, key, registering: bool = False) -> None:
+        """Import the plugin folder that registers ``key``, when the registry does not hold it.
+        ``registering``: the key is being registered (perhaps by that folder, while it imports)."""
         if not isinstance(key, str) or dict.__contains__(self, key):
             return
         owners = _registered(self._package, self._folder, self._name).get(key)
@@ -65,10 +67,8 @@ class _Registry(dict):
             raise LoadError(f"'{key}' is registered by more than one plugin folder of "
                             f"{self._package}/{self._folder}: {', '.join(owners)}. Use a new identifier "
                             f"in one of them.")
-        import sys
-        imported = f'{self._package}.{self._folder}.{owners[0]}' in sys.modules
         _import_plugin(self._package, self._folder, owners[0])
-        if not dict.__contains__(self, key) and not imported:     # imported before: the key was deleted on purpose
+        if not dict.__contains__(self, key) and key not in self._deleted and not registering:
             raise LoadError(f"{self._package}/{self._folder}/{owners[0]}/__init__.py has the line "
                             f"{self._name}['{key}'] but its import registered no '{key}'. Write the "
                             f"registry line at the top level of that file.")
@@ -154,7 +154,7 @@ class _Registry(dict):
 
     def _register(self, key, value, frame) -> None:
         source = self._source_of(value, frame)
-        self._request(key)          # the folder whose line names the key registers first
+        self._request(key, registering=True)    # the folder whose line names the key registers first
         if dict.__contains__(self, key) and self._sources.get(key) != source:
             raise ValueError(
                 f'{key!r} is already registered (by {self._sources.get(key, "unknown")}); '
@@ -162,6 +162,7 @@ class _Registry(dict):
                 f'Use a new identifier.')
         super().__setitem__(key, value)       # the same source again (a re-import) replaces quietly
         self._sources[key] = source
+        self._deleted.discard(key)
 
     def __setitem__(self, key, value) -> None:
         import sys
@@ -189,6 +190,7 @@ class _Registry(dict):
     def __delitem__(self, key) -> None:
         super().__delitem__(key)
         self._sources.pop(key, None)
+        self._deleted.add(key)
 
 
 # Every plugin folder writes each identifier on a literal registry line (checked by
@@ -407,19 +409,19 @@ def load_model(identifier: str) -> Subject:
     if registry == 'unified':
         if name not in model_registry:
             raise _not_found('Model', name, 'the unified', 'models', 'brainscore.list_models()')
-        return _loaded_from(model_registry[name](), 'unified')
+        return _loaded_from(model_registry[name](), 'unified', name)
     if registry == 'legacy':
         identifier = name
     else:
         if identifier in model_registry:
-            return _loaded_from(model_registry[identifier](), 'unified')
+            return _loaded_from(model_registry[identifier](), 'unified', identifier)
     for domain in ('vision', 'language'):
         try:
             with _explained(identifier, domain, 'weights'):
                 subject = __import__(f'brainscore_{domain}', fromlist=['load_model']).load_model(identifier)
         except PluginNotFoundError:
             continue
-        return _loaded_from(subject, domain)
+        return _loaded_from(subject, domain, identifier)
     raise _not_found('Model', identifier, 'unified, vision, or language', 'models',
                      'brainscore.list_models()')
 
@@ -515,24 +517,39 @@ def load_stimulus_set(identifier: str, *args, **kwargs):
     raise _not_found('StimulusSet', identifier, 'unified or vision', 'data')
 
 
-# The registry ``load_model`` took each subject from ('unified', 'vision' or 'language', the
-# sources of ``list_models()``), so that a score states it also when it is given the object.
-_MODEL_SOURCES = __import__('weakref').WeakKeyDictionary()
+# For each subject ``load_model`` made: the registry it took it from ('unified', 'vision' or
+# 'language', the sources of ``list_models()``) and the plain identifier it was asked for, so that
+# a score states both also when it is given the object.
+_SUBJECT_SOURCES = __import__('weakref').WeakKeyDictionary()
 
 
-def _loaded_from(subject: Subject, source: str) -> Subject:
+def _loaded_from(subject: Subject, source: str, identifier: str) -> Subject:
     try:
-        _MODEL_SOURCES[subject] = source
+        _SUBJECT_SOURCES[subject] = (source, identifier)
     except TypeError:
         pass        # a subject that takes no weak reference states no source on its score
     return subject
 
 
-def _model_source(subject) -> Optional[str]:
+def _stamp_subject(result, subject, asked=None) -> str:
+    """Write the one statement of a score about its subject; returns the plain identifier.
+
+    ``model_identifier``: the identifier ``load_model`` was asked for without its registry
+    (``alexnet`` for ``'alexnet'``, ``'unified/alexnet'`` and ``'legacy/alexnet'``), else the
+    subject's own identifier. ``asked``: the identifier ``score`` was given, when it was one.
+    ``subject_source``: the registry ``load_model`` took it from, or
+    ``None`` for a subject that ``brainscore.load_model`` did not make.
+    """
     try:
-        return _MODEL_SOURCES.get(subject)
+        source, identifier = _SUBJECT_SOURCES.get(subject, (None, None))
     except TypeError:
-        return None
+        source, identifier = None, None
+    if isinstance(asked, str):
+        identifier = asked.partition('/')[2] if asked.startswith(('unified/', 'legacy/')) else asked
+    identifier = identifier or _resolve_identifier(subject, 'custom-model')
+    if result is not None:
+        result.attrs.update(model_identifier=identifier, subject_source=source)
+    return identifier
 
 
 def _resolve_identifier(obj, default: str) -> str:
@@ -562,9 +579,9 @@ def score(model_identifier, benchmark_identifier,
 
     The score states the plain identifier of the model (``model_identifier``: ``alexnet`` for
     ``'alexnet'``, ``'unified/alexnet'``, ``'legacy/alexnet'`` and the object of each) and the
-    registry ``load_model`` took it from (``model_source``: ``'unified'``, ``'vision'`` or
-    ``'language'``, as ``list_models()`` names them; ``None`` for a subject no ``load_model``
-    made).
+    registry ``load_model`` took it from (``subject_source``: ``'unified'``, ``'vision'`` or
+    ``'language'``, as ``list_models()`` names them; ``None`` for a subject that
+    ``brainscore.load_model`` did not make, also one of ``brainscore_vision.load_model``).
 
     An incompatible pair, known from the declarations, returns the N/A result
     before any compute (``brainscore_core.score_status.na_score``: NaN,
@@ -603,12 +620,7 @@ def score(model_identifier, benchmark_identifier,
                  if isinstance(benchmark_identifier, str) else benchmark_identifier)
     subject = (load_model(model_identifier)
                if isinstance(model_identifier, str) else model_identifier)
-    # The plain identifier, however the model was given: `legacy/alexnet`, `alexnet` and the
-    # object of either state `alexnet`; `model_source` states the registry it came from.
-    model_id = (model_identifier.split('/', 1)[1] if isinstance(model_identifier, str)
-                and model_identifier.startswith(('unified/', 'legacy/')) else model_identifier
-                if isinstance(model_identifier, str) else _resolve_identifier(subject, 'custom-model'))
-    model_source = _model_source(subject)
+    model_id = _stamp_subject(None, subject, model_identifier)
     benchmark_id = (benchmark_identifier if isinstance(benchmark_identifier, str)
                     else _resolve_identifier(benchmark, 'custom-benchmark'))
     requested_channels = requested_output_channels_for_score(benchmark)
@@ -625,8 +637,8 @@ def score(model_identifier, benchmark_identifier,
             # (the text of the session refusal; read from the wiring, nothing runs).
             from ._model.owners import statement_hint
             result.attrs['reason'] += statement_hint(subject, result.attrs['missing_channels'])
-        result.attrs.update(model_identifier=model_id, model_source=model_source,
-                            benchmark_identifier=benchmark_id)
+        _stamp_subject(result, subject, model_identifier)
+        result.attrs.update(benchmark_identifier=benchmark_id)
         return result
     memory_check = 'not run: check_mem=False'     # recorded on the score: no silent fallback
     if check_mem:
@@ -651,14 +663,14 @@ def score(model_identifier, benchmark_identifier,
         # An old benchmark's task or recording that the subject refused before any input
         # of the benchmark reached it (the legacy facade): N/A, as at the declaration check.
         result = na_score(error)
-        result.attrs.update(model_identifier=model_id, model_source=model_source,
-                            benchmark_identifier=benchmark_id)
+        _stamp_subject(result, subject, model_identifier)
+        result.attrs.update(benchmark_identifier=benchmark_id)
         return result
     # The run must leave the subject as it found it: every intervention a session
     # of the benchmark applied is undone. Interventions the caller applied stay.
     measures.check_released(benchmark_id, model_id)
     result.attrs['runtime_sec'] = round(_time.time() - _t0, 2)
-    result.attrs.update(model_identifier=model_id, model_source=model_source)
+    _stamp_subject(result, subject, model_identifier)
     # A benchmark can supply a qualified identity for settings or data subsets.
     stamp_score_metadata(
         result,

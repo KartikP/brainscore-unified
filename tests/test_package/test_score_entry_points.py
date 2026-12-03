@@ -50,10 +50,6 @@ _STATEMENT = ('Contract Rule 11.5: for a BrainScoreModel (a unified class), the 
               'unified score() names the statement that declares a format a wired part derives '
               '(statement_hint, the text of the session refusal; read from the wiring, nothing runs)')
 
-_SOURCE = ('ADR-0084 item 13 (rule words not applied yet): one name can be in the unified registry and '
-           'in a domain registry, so unified score() states the registry load_model took the model from; '
-           'vision and language each have one registry')
-
 # (step, entry points that have it): the rule sentence that states the difference
 STATED_EXCEPTIONS = {
     ('call _resolve_identifier', 'unified'):
@@ -73,8 +69,8 @@ STATED_EXCEPTIONS = {
         "Contract Rule 11.5: vision runs its old memory probe (score_benchmark, the "
         "benchmark's preallocate_memory) for old models; unified and language use core's "
         'memory check (check_memory) only',
-    ('call _model_source', 'unified'): _SOURCE,
-    ("attrs['model_source']", 'unified'): _SOURCE,
+    ('call _stamp_subject', 'unified'): _SOURCE,
+    ("attrs['model_identifier']", 'vision+language'): _SOURCE + ' (unified writes it in _stamp_subject)',
     ('call statement_hint', 'unified'): _STATEMENT,
     ("attrs['reason']", 'unified'): _STATEMENT,
 }
