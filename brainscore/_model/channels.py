@@ -138,7 +138,7 @@ def _part_layers(model, stimuli, region: str, layers_per_pass) -> List[Tuple[str
     if not selector.splits_by_layer or len(set(paths)) != len(paths) or len(layers) <= layers_per_pass:
         return []
     modality = region_modality(model, region)
-    extractor = None if modality is None else extractor_for(model, modality, stimuli, paths)
+    extractor = None if modality is None else extractor_for(model, modality, stimuli, layers)
     if (extractor is None or getattr(extractor, 'independent_layers', None) is False
             or callable(getattr(extractor, 'reset', None))):
         return []
