@@ -13,11 +13,11 @@ from packaging.requirements import Requirement
 
 import brainscore
 from brainscore import LoadError, model_registry
-from brainscore.model_helpers.provenance import ProvenanceSubject, stated_environment
+from brainscore.model_helpers.provenance import (
+    ProvenanceSubject, _file_faults, _requirements, stated_environment)
 
 ROOT = Path(brainscore.__file__).parent
 CONSTRAINTS = ROOT.parent / 'install' / 'v2-constraints.txt'
-PLATFORM_BUILDS = {'torch', 'torchvision', 'torchaudio', 'torchcodec'}
 
 
 def _lines(path):
@@ -68,17 +68,48 @@ def test_the_omni_plugins_on_other_versions_are_found():
 
 @pytest.mark.parametrize('folder', STATED)
 def test_a_conflicting_plugin_states_and_locks_its_environment(folder):
+    """Every package the model needs is locked at one version with hashes, or is a platform build at one version."""
     folder = ROOT / 'models' / folder
-    needed = _lines(folder / 'requirements.txt')
-    assert needed and all(Requirement(line).specifier for line in needed), \
-        f'{folder}/requirements.txt must state a version for each package the model needs'
-    locked = _lines(folder / 'requirements.lock')
-    assert locked, f'{folder} needs another version of a coordinated package, so it locks its environment'
-    for line in locked:
-        name = _name(line)
-        assert '==' in line and '--hash=sha256:' in line, f'{line.split()[0]}: a lock line has a version and a hash'
-        assert '+' not in line.split(' --')[0], f'{line.split()[0]}: a build tag binds the lock to a platform'
-        assert name not in PLATFORM_BUILDS, f'{name} is a platform build: state its version in requirements.txt'
+    needed, locked = _requirements(folder / 'requirements.txt'), _requirements(folder / 'requirements.lock')
+    assert needed and locked
+    assert _file_faults(needed, locked) == []
+
+
+def _folder(tmp_path, needed, locked):
+    folder = tmp_path / 'made_up_plugin'
+    folder.mkdir()
+    (folder / 'requirements.txt').write_text('\n'.join(needed) + '\n')
+    (folder / 'requirements.lock').write_text('\n'.join(locked) + '\n')
+    return folder
+
+
+HASH = ' --hash=sha256:' + '0' * 64
+
+
+@pytest.mark.parametrize('needed, locked, fault', [
+    (['transformers>=5.20.2,<6'], ['tokenizers==0.23.3' + HASH], 'the lock holds no version'),
+    (['transformers>=5.20.2,<6'], ['transformers==5.19.0' + HASH], 'the lock holds no version'),
+    (['transformers==5.20.2'], ['transformers==5.20.2'], 'sha256'),
+    (['transformers==5.20.2'], ['transformers>=5.20.2' + HASH], 'one exact version'),
+    (['torchaudio>=2.6'], ['transformers==5.20.2' + HASH], 'one exact version'),
+    (['transformers==5.20.2'], ['transformers==5.20.2' + HASH, 'torchaudio==2.6.0' + HASH], 'platform build'),
+    (['numpy==2.1.0'], ['numpy==2.1.0' + HASH], 'scoring stack'),
+    (['transformers==5.20.2'], ['transformers==5.20.2' + HASH, 'scipy==1.15.0' + HASH], 'scoring stack'),
+    (['torch==2.7.0'], ['transformers==5.20.2' + HASH], 'scoring stack'),
+])
+def test_files_that_resolve_again_or_change_the_scoring_stack_are_refused(tmp_path, needed, locked, fault):
+    with pytest.raises(LoadError, match=fault):
+        stated_environment(_folder(tmp_path, needed, locked))
+
+
+def test_a_missing_file_or_a_pip_option_is_refused(tmp_path):
+    folder = _folder(tmp_path, ['--index-url https://example.org', 'transformers==5.20.2'],
+                     ['transformers==5.20.2' + HASH])
+    with pytest.raises(LoadError, match='pip option'):
+        stated_environment(folder)
+    (folder / 'requirements.lock').unlink()
+    with pytest.raises(LoadError, match='missing'):
+        stated_environment(folder)
 
 
 @pytest.mark.parametrize('folder', STATED)
@@ -98,17 +129,33 @@ def test_a_load_in_the_coordinated_environment_is_refused_before_any_download(fo
         message = str(refused.value)
         assert str(conflicting[0].specifier).split(',')[0] in message
         assert '--require-hashes' in message and 'requirements.lock' in message
+        assert 'requirements.txt' not in message      # nothing the lock holds is resolved again
 
 
 def test_only_the_needed_versions_decide_and_the_record_states_what_is_installed(tmp_path, monkeypatch):
-    """A patch difference of a locked dependency does not refuse; the record states the installed version."""
+    """A patch difference of a locked dependency does not refuse; the record states it against the lock."""
     folder = ROOT / 'models' / 'lfm3_omni'
     _stand_in(tmp_path, monkeypatch, {'transformers': '5.20.2', 'torchaudio': '2.6.0+cu124',
-                                      'torchcodec': '0.2.1', 'idna': '3.12'})
-    environment = stated_environment(folder)
-    assert environment['transformers'] == '5.20.2' and environment['torchaudio'] == '2.6.0+cu124'
-    assert environment['idna'] == '3.12'     # the lock says 3.20; it does not decide a load
-    assert {'torch', 'tokenizers', 'huggingface_hub'} <= set(environment)
+                                      'torchcodec': '0.2.1', 'idna': '3.12', 'torch': '2.6.0+cu124'})
+    record = stated_environment(folder)
+    assert record['plugin'] == 'lfm3_omni' and 'transformers<6,>=5.20.2' in record['requirements']
+    installed = record['installed']
+    assert installed['transformers'] == '5.20.2' and installed['torchaudio'] == '2.6.0+cu124'
+    assert {'torch', 'numpy', 'scipy', 'scikit-learn', 'pandas', 'xarray', 'huggingface-hub'} <= set(installed)
+    assert record['differs_from_lock']['idna'] == {'locked': '3.20', 'installed': '3.12'}
+    assert 'transformers' not in record['differs_from_lock']
+
+
+def test_a_platform_build_of_another_torch_build_is_refused_with_the_index_of_the_torch(tmp_path, monkeypatch):
+    folder = ROOT / 'models' / 'lfm3_omni'
+    _stand_in(tmp_path, monkeypatch, {'transformers': '5.20.2', 'torchaudio': '2.6.0+cpu',
+                                      'torchcodec': '0.2.1', 'torch': '2.6.0+cu124'})
+    with pytest.raises(LoadError) as refused:
+        stated_environment(folder)
+    message = str(refused.value)
+    assert 'built for torch +cu124' in message
+    assert 'install --no-deps torchaudio==2.6.0 torchcodec==0.2.1 --index-url https://download.pytorch.org/whl/cu124' \
+        in message
 
 
 @pytest.mark.integration
@@ -118,10 +165,12 @@ def test_a_score_states_the_environment_of_its_subject(tmp_path, monkeypatch):
     _stand_in(tmp_path, monkeypatch, {'transformers': '4.51.0', 'minicpmo-utils': '1.0.7'})
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv('RESULTCACHING_DISABLE', '1')
-    environment = stated_environment(folder)
-    score = _score(ProvenanceSubject(_text_model(batch_size=2), {'environment': environment}),
+    record = stated_environment(folder)
+    score = _score(ProvenanceSubject(_text_model(batch_size=2), {'stated_environment': record}),
                    _Neural(_sentences(), {'neural:IT'}))
     (registration,) = [entry['registration'] for entry in score.attrs['provenance'] if 'registration' in entry]
-    assert registration['environment']['transformers'] == '4.51.0'
-    assert {'torch', 'torchaudio', 'tokenizers', 'minicpmo-utils'} <= set(registration['environment'])
+    stated = registration['stated_environment']
+    assert stated['plugin'] == 'minicpm_o' and stated['installed']['transformers'] == '4.51.0'
+    assert {'torch', 'minicpmo-utils', 'tokenizers'} <= set(stated['installed'])
+    assert set(stated) == {'plugin', 'requirements', 'installed', 'differs_from_lock'}
     assert {'torch', 'transformers'} <= set(score.attrs['software'])

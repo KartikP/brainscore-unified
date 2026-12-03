@@ -383,7 +383,8 @@ def get_model(identifier: str) -> BrainScoreModel:
     return ProvenanceSubject(subject, {
         'identifier': identifier, 'checkpoint': WEIGHTS, 'revision': REVISION, 'licence': 'Apache-2.0',
         'remote_code': f'{WEIGHTS}@{REVISION} (modeling, processing, configuration)', 'init_tts': False,
-        'dtype': 'bfloat16', 'attention': 'sdpa', 'environment': environment, 'unit_seconds': UNIT_SECONDS,
+        'dtype': 'bfloat16', 'attention': 'sdpa', 'stated_environment': environment,
+        'unit_seconds': UNIT_SECONDS,
         'max_slice_nums': 1,
         'batch': 1, 'template': HEAD + '<units>' + TAIL, 'thinking': 'off', 'pools': list(POOLS),
         'encoder_blocks': {'vision': list(VISUAL_BLOCKS), 'audio': list(AUDIO_LAYERS)},

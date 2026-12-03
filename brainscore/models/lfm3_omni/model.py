@@ -273,7 +273,7 @@ def get_model(identifier: str) -> BrainScoreModel:
         'identifier': identifier, 'checkpoint': WEIGHTS, 'revision': REVISION,
         'licence': 'LFM Open License v1.0 (research use)',
         'remote_code': f'{WEIGHTS}@{REVISION} (modeling, processing, configuration, codec)',
-        'dtype': 'bfloat16', 'environment': environment,
+        'dtype': 'bfloat16', 'stated_environment': environment,
         'frames_per_clip': FRAMES, 'clip_seconds': CLIP_SECONDS,
         'frame_sampling': 'decoded frames with metadata, no sampling in the processor',
         'batch': 1, 'template': HEAD + CLIP + SOUND + TAIL, 'use_audio_in_video': 'when the row has both',

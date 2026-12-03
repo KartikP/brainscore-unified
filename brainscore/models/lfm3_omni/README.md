@@ -14,25 +14,28 @@ must be the build of the environment's torch (2.6.0); the processor imports `tor
 torch 2.6).
 
 `requirements.txt` states these three; the load checks them and refuses another version before any download, with
-the command below. `requirements.lock` holds the rest of the environment it ran in (transformers 5.20.2 and its
-dependencies), each version with the sha256 of every file PyPI holds for it. torchaudio and torchcodec are stated
-by version only: they are builds for a platform. From the coordinated environment, one command makes the
+the command below. `requirements.lock` holds transformers at one version (5.20.2) and the rest of the environment
+it ran in, each version with the sha256 of every file PyPI holds for it; the last step installs only torchaudio and
+torchcodec, which are builds for one torch build and are stated with one exact version, so nothing the lock holds
+is resolved again. From the coordinated environment, one command makes the
 environment on top of it:
 
 ```bash
 python -m venv --system-site-packages ~/.brain-score/environments/lfm3_omni && \
   ~/.brain-score/environments/lfm3_omni/bin/python -m pip install --no-deps --require-hashes -r brainscore/models/lfm3_omni/requirements.lock && \
-  ~/.brain-score/environments/lfm3_omni/bin/python -m pip install --no-deps -r brainscore/models/lfm3_omni/requirements.txt
+  ~/.brain-score/environments/lfm3_omni/bin/python -m pip install --no-deps torchaudio==2.6.0 torchcodec==0.2.1 \
+    --index-url https://download.pytorch.org/whl/cu124      # the build of your torch: cu124, cpu, ...
 ~/.brain-score/environments/lfm3_omni/bin/python <your script>      # the coordinated environment is not changed
 ```
 
-- The last step takes torchaudio from PyPI (on Linux, the CUDA 12.4 build of torch 2.6.0; on macOS, the plain
-  build). For another build, add the PyTorch index of your torch to that step, for example
-  `--index-url https://download.pytorch.org/whl/cpu` or `.../whl/cu124`.
+- The last step takes the builds from the PyTorch index of your torch's build (the load's refusal names it: the
+  tag after `+` of the installed torch, for example `cu124` or `cpu`); on macOS, where torch has no tag, leave out
+  `--index-url` (PyPI). The load refuses a torchaudio of another build than torch.
 - If transformers 5.x needs a newer torch than the environment has, stop: that is a larger change.
-- Each score states the installed versions in its registration (`environment`: every line of the two files, and
-  torch, torchaudio, tokenizers, transformers) and the environment fingerprint in `software`. Scores from this
-  environment sit outside the bit-for-bit reference table.
+- Each score states the stated environment in its registration (`stated_environment`: the plugin, the lines of
+  `requirements.txt`, the installed version of every package of the two files and of the scoring stack, and
+  `differs_from_lock`, each installed version that is not the locked one) and the environment fingerprint in
+  `software`. Scores from this environment sit outside the bit-for-bit reference table.
 - Run on 2026-11-28 in such an environment on top of the reference environment (transformers 5.20.2, torchcodec
   0.2.1, and torchaudio 2.6.0+cu124 from the PyTorch index, because the reference environment's own torchaudio
   does not load with its torch); the reference environment was not changed. torchcodec finds no FFmpeg libraries

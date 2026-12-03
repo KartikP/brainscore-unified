@@ -98,23 +98,29 @@ NVIDIA CUDA), and troubleshooting.
 ## A model with its own environment
 
 A model plugin whose code needs a package version outside this environment (for example another transformers)
-states its environment in its folder: `requirements.txt` names what the model code needs, and
-`requirements.lock` holds the rest of the environment it ran in, each version with the sha256 of its files.
-Loading such a model here stops before any download with one sentence that names the needed version and this
-one command, run from this environment (`<plugin>` is the folder name, for example `minicpm_o`):
+states its environment in its folder. `requirements.txt` names what the model code needs; the load checks it.
+`requirements.lock` holds every package of `requirements.txt` at one version, and the rest of the environment the
+model ran in, each version with the sha256 of its files. The exception is a platform build (torchaudio,
+torchvision, torchcodec): it is built for one torch build, so `requirements.txt` states it with one exact version
+and it comes from the PyTorch index of your torch. A stated environment never changes numpy, scipy, scikit-learn,
+pandas, xarray or torch; the load refuses a plugin whose files would.
+
+Loading such a model here stops before any download with one sentence that names the needed version and the one
+command, run from this environment (`<plugin>` is the folder name, for example `minicpm_o`):
 
 ~~~bash
 python -m venv --system-site-packages ~/.brain-score/environments/<plugin> && \
-  ~/.brain-score/environments/<plugin>/bin/python -m pip install --no-deps --require-hashes -r brainscore/models/<plugin>/requirements.lock && \
-  ~/.brain-score/environments/<plugin>/bin/python -m pip install --no-deps -r brainscore/models/<plugin>/requirements.txt
+  ~/.brain-score/environments/<plugin>/bin/python -m pip install --no-deps --require-hashes -r brainscore/models/<plugin>/requirements.lock
+# only when requirements.txt states platform builds (the refusal names them and the index of your torch):
+~/.brain-score/environments/<plugin>/bin/python -m pip install --no-deps <build>==<version> ... --index-url https://download.pytorch.org/whl/<torch build>
 ~~~
 
-Then run your script with `~/.brain-score/environments/<plugin>/bin/python`. This environment is not changed.
-The lock holds only files that suit every platform; a platform build such as torchaudio is stated by version in
-`requirements.txt` and comes from PyPI, or from the PyTorch index you add to the last step (the plugin README
-says which). Every score of such a model states, in its registration, the installed versions (`environment`:
-each line of the two files, and torch, torchaudio, tokenizers, transformers), and in `software` the environment
-fingerprint. These scores are outside the bit-for-bit reference table.
+The lock is installed with `--require-hashes`, and the last step installs only the platform builds, so nothing
+the lock holds is resolved again. Then run your script with `~/.brain-score/environments/<plugin>/bin/python`.
+This environment is not changed. Every score of such a model states, in its registration, `stated_environment`:
+the plugin, the lines of `requirements.txt`, the installed version of every package of the two files and of the
+scoring stack, and `differs_from_lock` (each installed version that is not the locked one). In `software` it states
+the environment fingerprint. These scores are outside the bit-for-bit reference table.
 
 ## Reproduce the reviewed peer revisions
 

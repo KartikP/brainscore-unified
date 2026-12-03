@@ -19,21 +19,22 @@ coordinated version), checked on 2026-11-28 with a small random configuration an
 
 `requirements.txt` states what the model code needs (transformers 4.51.0, and `minicpmo-utils`, which its code
 imports); the load checks these lines and refuses another version before any download, with the command below.
-`requirements.lock` holds the rest of the environment it ran in (tokenizers 0.21.4), each version with the sha256
-of every file PyPI holds for it. From the coordinated environment, one command makes the environment on top of it:
+`requirements.lock` holds both, at one version each, and the rest of the environment it ran in (tokenizers
+0.21.4), each version with the sha256 of every file PyPI holds for it; installing the lock with `--require-hashes`
+makes the whole environment, so nothing is resolved again. From the coordinated environment, one command makes the environment on top of it:
 
 ```bash
 python -m venv --system-site-packages ~/.brain-score/environments/minicpm_o && \
-  ~/.brain-score/environments/minicpm_o/bin/python -m pip install --no-deps --require-hashes -r brainscore/models/minicpm_o/requirements.lock && \
-  ~/.brain-score/environments/minicpm_o/bin/python -m pip install --no-deps -r brainscore/models/minicpm_o/requirements.txt
+  ~/.brain-score/environments/minicpm_o/bin/python -m pip install --no-deps --require-hashes -r brainscore/models/minicpm_o/requirements.lock
 ~/.brain-score/environments/minicpm_o/bin/python <your script>      # the coordinated environment is not changed
 ```
 
 - pip states the packages' bound (`transformers>=4.57,<6`) as a conflict, and at import core warns that the
   environment is outside the bound (`environment_check.warn_on_drift`); neither stops.
-- Each score states the installed versions in its registration (`environment`: every line of the two files, and
-  torch, torchaudio, tokenizers, transformers) and the environment fingerprint in `software`. Scores from this
-  environment sit outside the bit-for-bit reference table.
+- Each score states the stated environment in its registration (`stated_environment`: the plugin, the lines of
+  `requirements.txt`, the installed version of every package of the two files and of the scoring stack, and
+  `differs_from_lock`, each installed version that is not the locked one) and the environment fingerprint in
+  `software`. Scores from this environment sit outside the bit-for-bit reference table.
 - Run on 2026-11-28 in such an environment on top of the reference environment (`minicpmo-utils` 1.0.7,
   tokenizers 0.21.4, transformers 4.51.0); the reference environment was not changed.
 

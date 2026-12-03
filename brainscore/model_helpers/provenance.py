@@ -198,55 +198,125 @@ def session_entry(model, session, log) -> dict:
     return {'subject': model.identifier, 'parts': items}
 
 
-# The packages whose installed versions every stated environment records, whatever its files list.
-_ENVIRONMENT_LIBRARIES = ('torch', 'torchaudio', 'tokenizers', 'transformers')
+# The scoring stack: the packages of every benchmark's and metric's arithmetic, and the base torch. A stated
+# environment never changes them, so a score from it measures the model with the coordinated ruler.
+_SCORING_STACK = ('numpy', 'scipy', 'scikit-learn', 'pandas', 'xarray', 'torch')
+# Builds for one torch build (CPU or one CUDA version): their files differ by package index, so they are stated
+# with one exact version in requirements.txt and installed from the index of the installed torch, not locked.
+_PLATFORM_BUILDS = ('torchaudio', 'torchvision', 'torchcodec')
 
 
-def _requirement_lines(path) -> list:
-    """The requirement lines of a pip file: continuations joined; comments and options (``--hash``) dropped."""
-    from pathlib import Path
-    path = Path(path)
-    if not path.is_file():
-        return []
-    lines = (line.split('#')[0].split(' --')[0].strip() for line in path.read_text().replace('\\\n', ' ').splitlines())
-    return [line for line in lines if line]
-
-
-def stated_environment(folder) -> dict:
-    """Check the environment a model plugin states, before any download, and return what is installed.
-
-    A plugin folder states its environment in two pip files. ``requirements.txt`` names what the model code
-    needs, each with a version (a platform build such as torchaudio by version only); the load is refused
-    when an installed version does not match. ``requirements.lock`` holds the rest of the environment the
-    model ran in, each version with the sha256 of its files; it is installed, not checked, so a patch
-    difference of a dependency does not refuse a load. Returns ``{package: installed version}`` for every
-    line of the two files and for torch, torchaudio, tokenizers and transformers (``'not installed'`` when
-    absent); the plugin states it in its registration, so every score records it.
-
-    Limit: a score from a stated environment is outside the bit-for-bit reference table, which holds the
-    coordinated environment only.
-    """
-    from importlib.metadata import PackageNotFoundError, version
+def _requirements(path) -> list:
+    """``[(Requirement, [sha256 hashes])]`` of a pip file: continuations joined, comments dropped; any other
+    pip option is refused (a stated environment names its index in the one command, not in its files)."""
+    import re
     from pathlib import Path
     from packaging.requirements import Requirement
     from brainscore import LoadError
+    path = Path(path)
+    if not path.is_file():
+        raise LoadError(f'{path} is missing: a stated model environment has requirements.txt and '
+                        'requirements.lock in its plugin folder.')
+    found = []
+    for line in path.read_text().replace('\\\n', ' ').splitlines():
+        line = line.split('#')[0].strip()
+        if not line:
+            continue
+        spec, *hashes = re.split(r'\s+--hash=', line)
+        if spec.startswith('-') or ' -' in spec:
+            raise LoadError(f'{path}: {line!r} holds a pip option; only requirements and their hashes go here.')
+        found.append((Requirement(spec.strip()), [h.strip() for h in hashes]))
+    return found
+
+
+def _exact(requirement) -> str:
+    """The one version of an ``==`` requirement, else ``''``."""
+    (spec,) = requirement.specifier if len(requirement.specifier) == 1 else (None,)
+    return spec.version if spec is not None and spec.operator == '==' and '*' not in spec.version else ''
+
+
+def _file_faults(needed, locked) -> list:
+    """What the two files of a stated environment break: the scoring stack, an unlocked or unhashed package, a
+    platform build in the lock or without one exact version."""
+    from packaging.utils import canonicalize_name
+    lock = {canonicalize_name(r.name): (r, hashes) for r, hashes in locked}
+    faults = [f'{r} changes the scoring stack ({", ".join(_SCORING_STACK)}), which a stated environment keeps'
+              for r, _ in needed + locked if canonicalize_name(r.name) in _SCORING_STACK]
+    for name, (r, hashes) in lock.items():
+        if name in _PLATFORM_BUILDS:
+            faults.append(f'{r} is a platform build: state it in requirements.txt, not in the lock')
+        elif not _exact(r) or '+' in _exact(r) or not hashes or not all(h.startswith('sha256:') for h in hashes):
+            faults.append(f'{r}: a lock line is one exact version (no build tag) with the sha256 of its files')
+    for r, _ in needed:
+        name = canonicalize_name(r.name)
+        if name in _PLATFORM_BUILDS:
+            if not _exact(r):
+                faults.append(f'{r}: a platform build is stated with one exact version')
+        elif name not in lock or not r.specifier.contains(_exact(lock[name][0]), prereleases=True):
+            faults.append(f'{r}: the lock holds no version of it that the line allows')
+    return faults
+
+
+def stated_environment(folder) -> dict:
+    """Check the environment a model plugin states, before any download, and return its record.
+
+    A plugin folder states its environment in two pip files. ``requirements.txt`` names what the model code
+    needs, each with a version; the load is refused when an installed version does not match. Every package
+    it names is in ``requirements.lock`` with one exact version and the sha256 of its files, except a platform
+    build (torchaudio, torchvision, torchcodec), which it states with one exact version and which comes from
+    the package index of the installed torch. The lock holds the rest of the environment the model ran in; it
+    is installed, not checked, so a patch difference of a dependency does not refuse a load: the record states
+    it. A plugin whose files would change the scoring stack (numpy, scipy, scikit-learn, pandas, xarray, torch)
+    is refused, and so is a platform build of another torch build than the installed torch.
+
+    The one command of the refusal installs the lock with ``--require-hashes`` and then only the platform
+    builds, so nothing the lock holds is resolved again.
+
+    Returns the record a registration states under ``stated_environment``: ``plugin``, ``requirements`` (the
+    lines of requirements.txt), ``installed`` (the version of every package of the two files and of the
+    scoring stack, ``'not installed'`` when absent) and ``differs_from_lock`` (``{package: {'locked': ...,
+    'installed': ...}}``, empty when the installed versions are the locked ones).
+
+    Limit: a score from a stated environment is outside the bit-for-bit reference table, which holds the
+    coordinated environment only.
+    Limit: a platform build without a build tag (a PyPI build) is not compared with the torch build.
+    """
+    from importlib.metadata import PackageNotFoundError, version
+    from pathlib import Path
+    from packaging.utils import canonicalize_name
+    from packaging.version import Version
+    from brainscore import LoadError
     folder = Path(folder)
-    needed = [Requirement(line) for line in _requirement_lines(folder / 'requirements.txt')]
-    locked = [Requirement(line) for line in _requirement_lines(folder / 'requirements.lock')]
+    needed, locked = _requirements(folder / 'requirements.txt'), _requirements(folder / 'requirements.lock')
+    faults = _file_faults(needed, locked)
+    if faults:
+        raise LoadError(f'The stated environment of {folder.name} cannot be used: {"; ".join(faults)}.')
     installed = {}
-    for name in [r.name for r in needed + locked] + list(_ENVIRONMENT_LIBRARIES):
+    for name in [canonicalize_name(r.name) for r, _ in needed + locked] + list(_SCORING_STACK):
         try:
             installed.setdefault(name, version(name))
         except PackageNotFoundError:
             installed.setdefault(name, 'not installed')
-    wrong = [f'{r} (installed: {installed[r.name]})' for r in needed
-             if installed[r.name] == 'not installed' or not r.specifier.contains(installed[r.name], prereleases=True)]
+    torch_build = Version(installed['torch']).local if installed['torch'] != 'not installed' else None
+    wrong = []
+    for r, _ in needed:
+        name = canonicalize_name(r.name)
+        have = installed[name]
+        if have == 'not installed' or not r.specifier.contains(have, prereleases=True):
+            wrong.append(f'{r} (installed: {have})')
+        elif name in _PLATFORM_BUILDS and Version(have).local and torch_build and Version(have).local != torch_build:
+            wrong.append(f'{r} built for torch +{torch_build} (installed: {have})')
     if wrong:
         place = f'~/.brain-score/environments/{folder.name}'
+        builds = [str(r) for r, _ in needed if canonicalize_name(r.name) in _PLATFORM_BUILDS]
+        index = f' --index-url https://download.pytorch.org/whl/{torch_build}' if torch_build else ''
+        last = f' && {place}/bin/python -m pip install --no-deps {" ".join(builds)}{index}' if builds else ''
         raise LoadError(
             f"The model of {folder.name} needs {', '.join(wrong)}. Next step: from the coordinated environment, "
             f"make its environment with one command: python -m venv --system-site-packages {place} && "
-            f"{place}/bin/python -m pip install --no-deps --require-hashes -r '{folder / 'requirements.lock'}' && "
-            f"{place}/bin/python -m pip install --no-deps -r '{folder / 'requirements.txt'}'; then run with "
-            f"{place}/bin/python (the README of the plugin, \"Environment\", names the build of each platform package).")
-    return installed
+            f"{place}/bin/python -m pip install --no-deps --require-hashes -r '{folder / 'requirements.lock'}'"
+            f"{last}; then run with {place}/bin/python.")
+    differs = {canonicalize_name(r.name): {'locked': _exact(r), 'installed': installed[canonicalize_name(r.name)]}
+               for r, _ in locked if installed[canonicalize_name(r.name)] != _exact(r)}
+    return {'plugin': folder.name, 'requirements': [str(r) for r, _ in needed], 'installed': installed,
+            'differs_from_lock': differs}
