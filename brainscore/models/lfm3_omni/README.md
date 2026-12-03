@@ -52,7 +52,7 @@ python -m venv --system-site-packages ~/.brain-score/environments/lfm3_omni && \
   with no system turn. The empty thinking block is what the model's template writes.
 - Regions: `V1`, `V4`, `IT` and `A1` are all language-model layers after the point where the clip and the sound
   meet, so each states both inputs (rule 2.5). `A1` reads the sound tokens: a request for `A1` without sound is
-  refused before any pass. A session with a sound alone that asks for a region is refused when it starts.
+  refused before any pass. A session with a sound alone records `A1`; one that asks for `V1`, `V4` or `IT` is refused when it starts.
 - Written answers: `behavior:choice`, `behavior:rating`, `behavior:text` from the reply, through the model's own
   `generate` (`generation_mode='text'`) on the inputs of the shared chat parts, greedy unless the task states its
   settings; the log probability of each option, `behavior:probabilities` (softmax) and `behavior:rt` from the
@@ -87,7 +87,8 @@ skipped): `V1` `layers.5/last` 0.163, `V4` `layers.12/last` 0.166, `IT` `layers.
 
 - Its scores come from its own environment, so they are outside the bit-for-bit reference table (the `Limit:`
   sentence of `stated_environment`, `brainscore/model_helpers/provenance.py`).
-- A session with a sound alone that asks for a region is refused when it starts, before any pass: an error, not N/A. Every region states the clip and the sound (rule 2.5), so pre-flight lets it through.
+- A session with a sound alone that asks for `V1`, `V4` or `IT` is refused when it starts, before any pass: an
+  error, not N/A. These regions state the clip and the sound (rule 2.5), so pre-flight lets it through.
 - One row a pass: the batch test of this model has not run.
 - No context: a row has no context from the rows before it.
 - Pooled layer names are recording addresses only.

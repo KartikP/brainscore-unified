@@ -17,9 +17,9 @@ writes answers to text, pictures and clips. The weights are pinned at revision
 - Regions (committed map):
   - `V1` = `layers.14/last`, `V4` = `layers.26/last`, `IT` = `layers.32/last`. They are recorded from the clip.
     When a sound is given, it reaches these tokens too, so they state both inputs.
-  - `A1` = `layers.23/sound`, the mean over the sound tokens. A session without sound that asks for `A1` is N/A in
-    pre-flight.
-  - With sound, the sound tokens also follow earlier picture tokens in the interleaved sequence.
+  - `A1` = `layers.23/sound`, the mean over the sound tokens. With sound, the sound tokens also follow earlier
+    picture tokens in the interleaved sequence, so `A1` states the sound and the clip (rule 2.5), the sound first:
+    a sound alone records it, and a session without sound that asks for `A1` is refused before any pass.
 
 ## Written answers
 

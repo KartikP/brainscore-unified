@@ -50,7 +50,7 @@ python -m venv --system-site-packages ~/.brain-score/environments/minicpm_o && \
   `<|im_start|>assistant\n<think>\n\n</think>\n\n` (thinking off, as the model's template writes it).
 - Regions: `V1`, `V4`, `IT` and `A1` are all language-model layers after the point where the clip and the sound
   meet, so each states both inputs (rule 2.5). `A1` reads the sound tokens: a request for `A1` without sound is
-  refused before any pass. A session with a sound alone that asks for a region is refused when it starts.
+  refused before any pass. A session with a sound alone records `A1`; one that asks for `V1`, `V4` or `IT` is refused when it starts.
 - Written answers (`reply_and_likelihood`, the model's own input path): `behavior:choice`, `behavior:rating`,
   `behavior:text` from the reply (greedy unless the task states settings, thinking off); the log probability of
   each option, `behavior:probabilities` (softmax) and `behavior:rt` from the likelihood. The task's instruction is
@@ -87,7 +87,8 @@ language-model layer, so `A1` states both inputs). The best encoder blocks: `vpm
 
 - Its scores come from its own environment, so they are outside the bit-for-bit reference table (the `Limit:`
   sentence of `stated_environment`, `brainscore/model_helpers/provenance.py`).
-- A session with a sound alone that asks for a region is refused when it starts, before any pass: an error, not N/A. Every region states the clip and the sound (rule 2.5), so pre-flight lets it through.
+- A session with a sound alone that asks for `V1`, `V4` or `IT` is refused when it starts, before any pass: an
+  error, not N/A. These regions state the clip and the sound (rule 2.5), so pre-flight lets it through.
 - One row a pass. The model's config sets `stream_input`, which allows one row with sound a pass
   (`modeling_minicpmo.py:748-749`); with that switch off, its code fills the sound of the last row of a batch only
   (`:762-797`).

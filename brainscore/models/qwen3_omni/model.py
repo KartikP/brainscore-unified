@@ -51,13 +51,15 @@ ANSWER_INPUTS = ('text', 'vision:image', 'vision:video')
 # parcels, one band each: layers.14/last 0.168, layers.26/last 0.169, layers.32/last 0.160, layers.23/sound 0.163).
 # V1, V4 and IT are recorded from the clip; with sound, the sound reaches their tokens too (the picture and sound
 # tokens are interleaved and the last token follows both), so they state both inputs (tuple modality). A1 reads the
-# sound tokens: a session without sound that asks A1 is N/A in pre-flight. The regions of the clip come first, so
+# sound tokens of a thinker layer, after the point where the inputs meet, so it is recorded from the sound and states
+# the clip too (rule 2.5): a sound alone records it, and a session without sound that asks A1 is refused before any
+# pass. The regions of the clip come first, so
 # the memory probe (a clip without sound) records one of them.
 REGION_LAYER_MAP = {
     'V1': LayerSelector('layers.14/last', modality=('video', 'audio')),
     'V4': LayerSelector('layers.26/last', modality=('video', 'audio')),
     'IT': LayerSelector('layers.32/last', modality=('video', 'audio')),
-    'A1': LayerSelector('layers.23/sound', modality='audio'),
+    'A1': LayerSelector('layers.23/sound', modality=('audio', 'video')),
 }
 
 

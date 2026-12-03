@@ -28,7 +28,8 @@ Both have a vision encoder of 32 blocks and an audio encoder of 32 layers. Neith
   so each states both inputs (rule 2.5).
   - A session with the clip, with or without the sound, runs `V1`, `V4` and `IT`.
   - `A1` reads the sound tokens. A request for `A1` without sound is refused before any pass.
-  - A session with a sound alone that asks for a region is refused when it starts, before any pass.
+  - A session with a sound alone records `A1`; one that asks for `V1`, `V4` or `IT` is refused when it starts, before
+    any pass.
 - Written answers: `behavior:choice`, `behavior:rating`, `behavior:text` (from the reply), and
   `behavior:log_probabilities`, `behavior:probabilities` (softmax) and `behavior:rt` (from the likelihood). The
   shared chat parts (`chat_parts`) on the thinker; the task's instruction is the system turn. This model has no
@@ -83,7 +84,8 @@ The bands from the saved layers through `score_banded` equal the two Friends val
 
 ## Limits
 
-- A session with a sound alone that asks for a region is refused when it starts, before any pass: an error, not N/A. Every region states the clip and the sound (rule 2.5), so pre-flight lets it through.
+- A session with a sound alone that asks for `V1`, `V4` or `IT` is refused when it starts, before any pass: an
+  error, not N/A. These regions state the clip and the sound (rule 2.5), so pre-flight lets it through.
 - One row a pass. Measured (2026-11-28, L40S, 24 Friends scans): batch 8 was no faster than batch 1 (0.22 s a
   scan for the 7B, 0.24 s for the 3B), and its values differed slightly from batch 1, the encoders too (bf16
   kernels; per-unit r 0.9996 to 1.0). A row was equal bit for bit with any companions in a batch of the same shape:

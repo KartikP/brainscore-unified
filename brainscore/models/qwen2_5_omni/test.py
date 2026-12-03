@@ -141,19 +141,22 @@ def test_without_sound_the_clip_regions_run_and_a1_is_refused_before_any_pass(tm
     session = stimulus_session(_rows(tmp_path, sound=False), ['neural:IT'], None)
     subject.participate(session)
     assert not processor.calls[0]['together'] and thinker.calls == 2
-    with pytest.raises(Exception, match='audio_path'):
+    from brainscore_core.compatibility import ExecutionNotFeasibleError
+    with pytest.raises(ExecutionNotFeasibleError, match='missing input modalities'):
         subject.participate(stimulus_session(_rows(tmp_path, sound=False), ['neural:A1'], None))
     assert thinker.calls == 2
 
 
-def test_a_sound_alone_runs_with_the_sound_template_or_is_refused_before_any_pass(tmp_path):
+def test_a_sound_alone_records_a1_and_a_clip_region_from_it_is_refused(tmp_path):
     from brainscore_core.compatibility import ExecutionNotFeasibleError
     from brainscore_core.streaming_helpers import stimulus_session
     subject, extractor, thinker, processor = _subject()
-    for region in ('V1', 'A1'):
-        with pytest.raises(ExecutionNotFeasibleError):
-            subject.participate(stimulus_session(_rows(tmp_path, clip=False), [f'neural:{region}'], None))
+    with pytest.raises(ExecutionNotFeasibleError):
+        subject.participate(stimulus_session(_rows(tmp_path, clip=False), ['neural:V1'], None))
     assert thinker.calls == 0
+    session = stimulus_session(_rows(tmp_path, clip=False), ['neural:A1'], None)    # A1 is recorded from the sound
+    subject.participate(session)
+    assert session.collect('neural:A1').sizes['presentation'] == len(_rows(tmp_path, clip=False))
     # the extractor itself reads a sound alone with the sound template
     from .model import SOUND_TEMPLATE
     records = extractor.pooled([(None, a) for a in _rows(tmp_path, clip=False)['audio_path']])

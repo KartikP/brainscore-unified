@@ -112,12 +112,13 @@ def test_four_regions_come_from_one_pass_per_row_with_the_pools_kept_apart(tmp_p
 def test_without_sound_the_clip_regions_run_and_a1_is_refused_before_any_pass(tmp_path):
     from brainscore_core.streaming_helpers import stimulus_session
     subject, extractor, thinker, processor = _subject()
-    assert subject.output_inputs['neural:A1'] == {'audio'}
+    assert subject.output_inputs['neural:A1'] == {'audio', 'vision:video'}     # a thinker layer: rule 2.5
     assert subject.output_inputs['neural:IT'] == {'vision:video', 'audio'}
     session = stimulus_session(_rows(tmp_path, sound=False), ['neural:IT'], None)
     subject.participate(session)
     assert not processor.calls[0]['together'] and thinker.calls == 1
-    with pytest.raises(Exception):
+    from brainscore_core.compatibility import ExecutionNotFeasibleError
+    with pytest.raises(ExecutionNotFeasibleError, match='missing input modalities'):
         subject.participate(stimulus_session(_rows(tmp_path, sound=False), ['neural:A1'], None))
     assert thinker.calls == 1
 

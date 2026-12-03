@@ -58,14 +58,15 @@ ANSWER_INPUTS = ('text', 'vision:image', 'vision:video')
 # The committed map (README, "Layer rule"), chosen on the selection films friends_s01e06a to s01e10b (median r,
 # one band each: layers.11/last 0.154, layers.18/last 0.160, layers.28/last 0.158, layers.15/sound 0.153). Every
 # region is a layer of the language model, after the point where the inputs meet, so it states both inputs (rule
-# 2.5). A1 reads the sound tokens: a request for A1 without sound is refused before any pass. The regions of the
-# clip come first, so the memory probe (a clip without sound) records one of them.
+# 2.5). A1 reads the sound tokens, so it is recorded from the sound (stated first): a sound alone records it, and a
+# request for A1 without sound is refused before any pass. The regions of the clip come first, so the memory
+# probe (a clip without sound) records one of them.
 _BOTH = ('video', 'audio')
 REGION_LAYER_MAP = {
     'V1': LayerSelector('layers.11/last', modality=_BOTH),
     'V4': LayerSelector('layers.18/last', modality=_BOTH),
     'IT': LayerSelector('layers.28/last', modality=_BOTH),
-    'A1': LayerSelector('layers.15/sound', modality=_BOTH),
+    'A1': LayerSelector('layers.15/sound', modality=('audio', 'video')),    # recorded from the sound
 }
 
 

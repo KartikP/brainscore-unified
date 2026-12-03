@@ -50,12 +50,12 @@ def _region_map(v1: str, v4: str, it: str, a1: str) -> dict:
 
     V1, V4 and IT are recorded from the clip; with sound, the sound reaches their tokens too (the last token
     follows both), so they state both inputs (tuple modality). The rule picked a thinker layer for A1, after the
-    point where the inputs meet, so A1 states both inputs too (rule 2.5); its layer reads the sound tokens, so a
-    request for A1 without sound is refused before any pass. The regions of the clip come first, so the memory
-    probe (a clip without sound) records one of them."""
+    point where the inputs meet, so A1 states both inputs too (rule 2.5), the sound first: its layer reads the sound
+    tokens, so a sound alone records it and a request for A1 without sound is refused before any pass. The regions
+    of the clip come first, so the memory probe (a clip without sound) records one of them."""
     both = ('video', 'audio')
     return {'V1': LayerSelector(v1, modality=both), 'V4': LayerSelector(v4, modality=both),
-            'IT': LayerSelector(it, modality=both), 'A1': LayerSelector(a1, modality=both)}
+            'IT': LayerSelector(it, modality=both), 'A1': LayerSelector(a1, modality=('audio', 'video'))}
 
 
 # Each identifier: weights, the pinned revision, the licence, the thinker depth and the region map.
