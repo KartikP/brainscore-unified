@@ -98,6 +98,7 @@ def test_only_vertices_above_the_noise_ceiling_limit_are_scored_and_each_keeps_i
     assert list(kept['vertex']) == list(np.flatnonzero(RELIABLE))
     assert kept['r'].shape == kept['ceiling'].shape == (60,) and float(np.median(kept['r'])) > 0.6
     assert kept['prediction'].shape == kept['target'].shape == (15, 60) and len(kept['stimulus_id']) == 15
+    assert list(kept['hemisphere'][:2]) == ['lh', 'lh'] and list(kept['vertex_index'][:3]) == [0, 1, 2]
     again = [np.corrcoef(kept['prediction'][:, v], kept['target'][:, v])[0, 1] for v in range(60)]
     assert np.allclose(again, kept['r'], atol=1e-5)            # the kept values give the same r again
 
@@ -165,6 +166,8 @@ def test_the_packaging_z_scores_each_session_and_averages_the_repetitions_that_h
     assert np.isnan(by_repetition[0, 2, 4]) and list(np.load(folder / 'missing.npz')['vertex']) == [4]
     vertices = np.load(tmp_path / 'out' / 'vertices.npz')
     assert list(vertices['region_V4']) == [False, False, True] * 2 and list(vertices['region_IT']) == [False, True, True] * 2
+    assert str(vertices['space']) == 'fsaverage' and vertices['Kastner2015_names'][7] == 'seventh'
+    assert list(vertices['hemisphere']) == ['lh'] * 3 + ['rh'] * 3 and list(vertices['vertex_index']) == [0, 1, 2] * 2
     assert json.loads((folder / 'done.json').read_text()) == {
         'subject': 1, 'sessions': 2, 'images_shown': 4, 'images_with_3_repetitions': 4,
         'vertices_missing_in_a_session': 1, 'source': package.BETAS.format(subject=1)}
@@ -189,7 +192,7 @@ def test_the_ceiling_is_the_consistency_of_the_repetitions_and_uses_the_images_a
 def test_a_download_with_another_sha1_than_recorded_is_removed_and_refused(tmp_path, monkeypatch):
     import io
     key = package.BETAS.format(subject=1) + 'lh.ncsnr.mgh'
-    assert len(package._recorded()) == 595 and len(package._recorded()[key]) == 40
+    assert len(package._recorded()) == 600 and len(package._recorded()[key]) == 40
 
     class Response(io.BytesIO):
         status = 200

@@ -39,7 +39,8 @@ Allen2022 surface benchmarks. For each participant:
 
 The benchmark value is the mean over the participants; each participant's value, raw median r, ceiling and
 counts are on the score. ``per_vertex`` holds, for each participant, the r and the internal consistency of each
-selected vertex, and for the test images the model's prediction and the measured response of each vertex
+selected vertex with its hemisphere and its vertex number on the fsaverage surface (for a brain map), and for
+the test images the model's prediction and the measured response of each vertex
 (test images x vertices), so that a score of any set of vertices can be computed later with no model run.
 """
 import warnings
@@ -92,6 +93,8 @@ STATED = {
            'training images, no reduction; one penalty for all vertices of a participant',
     'subset': 'a part of the data set: 515 of the 1,000 shared images, none of the images of one participant only',
     'visual_degrees': 8.4,
+    'space': 'fsaverage surface, 163,842 vertices per hemisphere; `vertex` counts the left hemisphere, then the '
+             'right; the atlas labels of each vertex are in `vertices.npz` of the packaged data',
 }
 
 
@@ -126,6 +129,7 @@ def _data(participant: str, stimuli, *, root) -> dict:
         target = np.nan_to_num((target - np.nanmean(target[~test], axis=0)) / np.where(spread > 0, spread, 1))
     return {'stimulus_id': stimuli['stimulus_id'], 'target': target, 'test': test,
             'ceiling': _internal_consistency(cube[test]),
+            'hemisphere': trials['hemisphere'].values, 'vertex_index': trials['vertex_index'].values,
             'vertex': trials['vertex'].values,
             'facts': {'n_vertices_selected': int(target.shape[1]), 'n_images_fitted': int((~test).sum()),
                       'n_images_scored': int(test.sum()),
@@ -159,7 +163,9 @@ def _squared_r_over_ceiling(benchmark, r, part) -> tuple:
 
 
 def _stated(layers, fitted) -> dict:
-    per_vertex = {participant: {'vertex': part['vertex'], 'r': r, 'ceiling': part['ceiling'],
+    per_vertex = {participant: {'vertex': part['vertex'], 'hemisphere': part['hemisphere'],
+                                'vertex_index': part['vertex_index'],      # the vertex of its fsaverage hemisphere
+                                'r': r, 'ceiling': part['ceiling'],
                                 'stimulus_id': np.asarray(part['stimulus_id'])[part['test']],   # rows of the next two
                                 'prediction': part['prediction'],                  # test images x vertices
                                 'target': part['target'][part['test']].astype(np.float32)}

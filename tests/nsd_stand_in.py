@@ -31,4 +31,5 @@ def make_source(source, nibabel) -> dict:
             label = {'Kastner2015': [1, 3, 7], 'streams': [0, 5, 5]}.get(atlas, [0, 1, 0])
             nibabel.save(nibabel.MGHImage(np.array(label, dtype=np.int32).reshape(3, 1, 1), np.eye(4)),
                          str(source / package.LABELS / f'{hemisphere}.{atlas}.mgz'))
+            (source / package.LABELS / f'{atlas}.mgz.ctab').write_text('0 Unknown\n1 first\n3 third\n5 fifth\n7 seventh\n')
     return betas

@@ -173,9 +173,17 @@ def vertices(out: Path, get) -> None:
     # The regions of the Allen2022 surface benchmarks. hV4 and the ventral stream overlap: one mask each.
     regions = {'region_V1': np.isin(labels['Kastner2015'], [1, 2]), 'region_V2': np.isin(labels['Kastner2015'], [3, 4]),
                'region_V4': labels['Kastner2015'] == 7, 'region_IT': labels['streams'] == 5}
+    # The name of each label value of an atlas (its colour table): `<atlas>_names[value]`.
+    names = {}
+    for atlas in ATLASES:
+        rows = [line.split() for line in get(f'{LABELS}{atlas}.mgz.ctab').read_text().splitlines() if line.strip()]
+        table = np.full(max(int(row[0]) for row in rows) + 1, '', dtype=object)
+        for row in rows:
+            table[int(row[0])] = row[1]
+        names[f'{atlas}_names'] = table.astype(str)
     in_hemisphere = len(labels[ATLASES[0]]) // 2
-    np.savez(out / 'vertices.npz', hemisphere=np.repeat(['lh', 'rh'], in_hemisphere),
-             vertex_index=np.tile(np.arange(in_hemisphere), 2), **regions, **labels)
+    np.savez(out / 'vertices.npz', space='fsaverage', hemisphere=np.repeat(['lh', 'rh'], in_hemisphere),
+             vertex_index=np.tile(np.arange(in_hemisphere), 2), **regions, **labels, **names)
 
 
 def main(argv=None) -> None:
