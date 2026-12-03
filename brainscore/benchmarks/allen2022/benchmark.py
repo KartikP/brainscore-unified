@@ -233,7 +233,11 @@ def _internal_consistency(by_repetition: np.ndarray) -> np.ndarray:
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)             # a vertex with no pair
         r = np.nanmean(pairs, axis=0)
-    n = np.isfinite(by_repetition).sum(axis=1).mean(axis=0)
+    present = np.isfinite(by_repetition).sum(axis=1).astype(float)      # images x vertices
+    present[present == 0] = np.nan                                      # an image with no data is not in the mean
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)
+        n = np.nanmean(present, axis=0)
     with np.errstate(invalid='ignore'):
         return np.where(np.isnan(r), np.nan, np.where(r > 0, n * r / (1 + (n - 1) * r), 0.0))
 
