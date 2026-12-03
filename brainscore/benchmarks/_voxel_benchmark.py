@@ -10,7 +10,9 @@ every such benchmark; the parts do the steps that belong to one data set:
    With shared stimuli (``stimuli``) every participant is read before the first run and kept on the benchmark
    object, and the part has ``stimulus_id`` (the stimulus of each target row, in row order); each run gets its
    own copy of the kept part. With each participant's own stimuli (``participant_stimuli(participant)``, for
-   example the scans of a time series) one participant is read, recorded, fitted and freed before the next.
+   example the scans of a time series) one participant is read, recorded, fitted and freed before the next:
+   ``stated`` then gets ``(None, r)`` for each participant, and a plugin that needs a fact of the part in
+   ``stated`` returns it among the facts of ``value``.
 2. The class asks the subject for ``neural:<region>`` on the inputs the plugin states (``inputs``: image,
    video, sound), in one session over the stimuli, or one session per ``rows_per_session`` rows; it averages
    the time bins and puts each session's rows in table order. ``consume(part)`` (optional) returns
@@ -68,6 +70,9 @@ class VoxelBenchmark(BenchmarkBase):
         if (stimuli is None) == (participant_stimuli is None):
             raise ValueError('give the stimuli every participant saw (stimuli) or each participant\'s own '
                              '(participant_stimuli), one of the two')
+        if participant_stimuli is not None and features is not None:
+            raise ValueError('features turns the response to the shared stimuli into features once; with each '
+                             'participant\'s own stimuli give consume(part) instead')
         self._region = region
         self.required_input_channels = frozenset(inputs)
         self.requested_output_channels = frozenset({f'neural:{region}'})
@@ -82,10 +87,12 @@ class VoxelBenchmark(BenchmarkBase):
 
     @property
     def stimulus_set(self):
-        """The shared stimulus set, or the first participant's own table."""
+        """The shared stimulus set (read at first use and kept), or the first participant's own table (read
+        each time, not kept)."""
+        if self._stimuli is None:
+            return self._participant_stimuli(self._participants[0])
         if self._stimulus_set is None:
-            self._stimulus_set = (self._stimuli() if self._stimuli is not None
-                                  else self._participant_stimuli(self._participants[0]))
+            self._stimulus_set = self._stimuli()
         return self._stimulus_set
 
     @property
@@ -114,7 +121,11 @@ class VoxelBenchmark(BenchmarkBase):
                 layers = np.full(response.sizes['neuroid'], 'response')
             rows = _rows(np.asarray(response['stimulus_id'].values).astype(str), chunk['stimulus_id'],
                          'the response (a response answers every stimulus shown)')
-            add(np.asarray(response.values)[rows], layers, np.arange(start, start + len(chunk)))
+            values = np.asarray(response.values)
+            if not np.array_equal(rows, np.arange(len(rows))):      # rows in another order: put them in order
+                values = values[rows]
+            add(values, layers, np.arange(start, start + len(chunk)))
+            del response, values
 
     def _features_of(self, subject, stimuli, part) -> tuple:
         add, finish = (self._consume or _joined)(part)
@@ -129,8 +140,9 @@ class VoxelBenchmark(BenchmarkBase):
                 part = self._data(participant, stimuli)
                 if 'excluded' in part:
                     yield participant, part, None, None
-                    continue
-                yield participant, part, *self._features_of(subject, stimuli, part)
+                else:
+                    yield participant, part, *self._features_of(subject, stimuli, part)
+                del stimuli, part           # freed before the next participant is read
             return
         stimuli = self.stimulus_set
         if self._parts is None:      # read once, before the first run
@@ -150,6 +162,7 @@ class VoxelBenchmark(BenchmarkBase):
 
     def __call__(self, subject) -> Score:
         by_participant, fitted, values, raws, ceilings, layers = {}, {}, [], [], [], None
+        own = self._stimuli is None         # a participant's own stimuli: its part is freed after its value
         for participant, part, features, part_layers in self._parts_of(subject):
             if 'excluded' in part:
                 by_participant[participant] = dict(part['facts'], excluded=part['excluded'])
@@ -166,7 +179,8 @@ class VoxelBenchmark(BenchmarkBase):
                 entry['value'] = value
             entry['median_r'] = median_r
             by_participant[participant] = {**entry, **facts}
-            fitted[participant] = (part, r)
+            fitted[participant] = (None if own else part, r)
+            del part
             values.append(value)
             raws.append(median_r)
             ceilings.append(ceiling)

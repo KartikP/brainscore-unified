@@ -182,3 +182,82 @@ def test_own_stimuli_are_recorded_one_participant_at_a_time_into_what_consume_bu
     assert events[-8:] == ['stimuli p1', 'data p1', 'add 25', 'add 15', 'stimuli p2', 'data p2', 'add 25', 'add 15']
     assert score.attrs['layers'] == ['early'] and benchmark._parts is None
     assert benchmark.execution_plan.n_extraction_presentations == 25
+
+
+class _Part(dict):
+    """A participant part that a weak reference can follow."""
+
+
+def _own_benchmark(data, consume=None, **arguments):
+    def fit(features, layers, part):
+        order = {stimulus_id: row for row, stimulus_id in enumerate(_stimuli()['stimulus_id'])}
+        return _fit(features[[order[i] for i in part['stimulus_id']]], layers, part)
+    return VoxelBenchmark('made-up-voxel', region='IT', participants=('p1', 'p2'), participant_stimuli=lambda p: _stimuli(),
+                          data=data, fit=fit, value=_value, stated=arguments.pop('stated', lambda layers, fitted: {}),
+                          bibtex='', consume=consume, **arguments)
+
+
+def test_with_own_stimuli_a_participant_is_freed_before_the_next_is_read():
+    import gc
+    import weakref
+    earlier = []
+
+    def data(participant, stimuli):
+        gc.collect()
+        assert all(reference() is None for reference in earlier), 'a scored participant is still held'
+        part = _Part(_data(participant, stimuli))
+        earlier.append(weakref.ref(part))
+        return part
+    stated = {}
+    benchmark = _own_benchmark(data, stated=lambda layers, fitted: stated.update(fitted) or {})
+    brainscore.score(_model(), benchmark, check_mem=False)
+    assert set(stated) == {'p1', 'p2'} and all(part is None for part, r in stated.values())   # the r stays
+
+
+def test_a_response_in_table_order_reaches_consume_without_a_copy(monkeypatch):
+    from brainscore_core import streaming_helpers
+    answered, shared = [], []
+    real = streaming_helpers.neural_response
+
+    def recorded(*args, **kwargs):
+        answered.append(real(*args, **kwargs))
+        return answered[-1]
+    monkeypatch.setattr(streaming_helpers, 'neural_response', recorded)
+
+    def consume(part):
+        built = {}
+
+        def add(values, layers, positions):
+            shared.append(np.shares_memory(values, np.asarray(answered[-1].transpose('presentation', 'neuroid').values)))
+            built['values'], built['layers'] = values, layers
+        return add, lambda: (built['values'], built['layers'])
+    stimuli = _stimuli().sort_values('stimulus_id').reset_index(drop=True)       # the order the extractor answers
+    benchmark = VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), participant_stimuli=lambda p: stimuli,
+                               data=_data, consume=consume, bibtex='', value=_value,
+                               fit=lambda features, layers, part: _fit(features[:36], layers, part),
+                               stated=lambda layers, fitted: {})
+    brainscore.score(_model(), benchmark, check_mem=False)
+    assert shared == [True]
+
+
+def test_the_execution_plan_keeps_no_participant_table():
+    import gc
+    import weakref
+    tables = []
+
+    def own(participant):
+        table = _stimuli()
+        tables.append(weakref.ref(table))
+        return table
+    benchmark = VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), participant_stimuli=own,
+                               data=_data, fit=_fit, value=_value, stated=lambda layers, fitted: {}, bibtex='')
+    assert benchmark.execution_plan.n_extraction_presentations == 40
+    gc.collect()
+    assert tables and all(reference() is None for reference in tables)
+
+
+def test_features_with_own_stimuli_are_refused():
+    with pytest.raises(ValueError, match='features'):
+        VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), participant_stimuli=lambda p: _stimuli(),
+                       data=_data, fit=_fit, value=_value, stated=lambda layers, fitted: {}, bibtex='',
+                       features=lambda values, layers, stimuli: values)
