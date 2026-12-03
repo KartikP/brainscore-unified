@@ -51,21 +51,29 @@ def load_trials(participant: str, noise_ceiling: float = 0.0, root=None):
         'noise_ceiling': ('neuroid', ceiling[kept])})
 
 
-def load_stimulus_set():
-    """The 515 shared images that all 8 participants saw three times, from the hosted stimulus sets of the
-    brainscore_vision Allen2022 benchmarks: ``stimulus_id``, ``nsd_id``, ``image_path`` and ``split``
-    (``train``: 412 images, ``test``: 103 images, the split of those benchmarks)."""
+STIMULUS_SETS = {515: 'Allen2022_fmri_stim', 1000: 'Allen2022_fmri_4subj_stim'}
+
+
+def load_stimulus_set(images: int = 515):
+    """Shared images of the NSD experiment, from the hosted stimulus sets of the brainscore_vision Allen2022
+    benchmarks: ``stimulus_id``, ``nsd_id``, ``image_path`` and ``split``, the split of those benchmarks.
+
+    ``images=515``: the images that all 8 participants saw three times (412 ``train``, 103 ``test``).
+    ``images=1000``: every shared image (800 ``train``, 200 ``test``); only participants 1, 2, 5 and 7 saw each
+    of them three times."""
+    if images not in STIMULUS_SETS:
+        raise ValueError(f'images is {images!r}; the hosted sets are {sorted(STIMULUS_SETS)}.')
     import pandas as pd
     from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
     from brainscore_vision import load_stimulus_set as load_vision_stimulus_set
     parts = []
     for split in ('train', 'test'):
-        hosted = load_vision_stimulus_set(f'Allen2022_fmri_stim_{split}')
+        hosted = load_vision_stimulus_set(f'{STIMULUS_SETS[images]}_{split}')
         parts.append(pd.DataFrame({'stimulus_id': hosted['stimulus_id'].values, 'nsd_id': hosted['nsd_id'].values,
                                    'image_path': [str(hosted.get_stimulus(i)) for i in hosted['stimulus_id']],
                                    'split': split}))
     table = pd.concat(parts, ignore_index=True)
     stimuli = StimulusSet(table)
-    stimuli.identifier = NAME
+    stimuli.identifier = NAME if images == 515 else f'{NAME}-{images}'
     stimuli.stimulus_paths = dict(zip(table['stimulus_id'], table['image_path']))
     return stimuli

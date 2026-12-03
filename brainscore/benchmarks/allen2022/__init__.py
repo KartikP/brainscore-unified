@@ -10,3 +10,8 @@ def _load(**configuration):
 
 # The whole-cortex form: the reliable fsaverage vertices of the 8 participants. See benchmark.py.
 benchmark_registry['Allen2022-fMRI-nsd-cortex'] = partial(_load, identifier='Allen2022-fMRI-nsd-cortex')
+# The same with more images and fewer participants, as the 4subj benchmarks of brainscore_vision: the 1,000
+# shared images (800 for the fit, 200 for the score) of the 4 participants who saw each of them three times.
+benchmark_registry['Allen2022-fMRI-nsd-cortex-4subj'] = partial(
+    _load, identifier='Allen2022-fMRI-nsd-cortex-4subj', participants=('subj01', 'subj02', 'subj05', 'subj07'),
+    images=1000)
