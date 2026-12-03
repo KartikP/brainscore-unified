@@ -40,7 +40,7 @@ REGION_MODALITY_MAP = {
 
 def get_model(identifier: str) -> BrainScoreModel:
     assert identifier == 'blip2-wav2vec2'
-    from brainscore.models.blip2_opt_2_7b.model import load_blip2, picture_extractor
+    from brainscore.models.blip2_opt_2_7b.model import CORTEX, load_blip2, picture_extractor
     from brainscore.model_helpers.device import select_device
 
     blip_model, blip_processor = load_blip2(identifier)
@@ -55,9 +55,11 @@ def get_model(identifier: str) -> BrainScoreModel:
     return BrainScoreModel(
         identifier=identifier,
         model=blip_model,
+        # cortex: the vision blocks of ``blip2-opt-2.7b``, no audio layer (the same layers, the same values).
         region_layer_map={
-            region: LayerSelector(name=layer, modality=REGION_MODALITY_MAP.get(region))
-            for region, layer in REGION_LAYER_MAP.items()
+            **{region: LayerSelector(name=layer, modality=REGION_MODALITY_MAP.get(region))
+               for region, layer in REGION_LAYER_MAP.items()},
+            'cortex': CORTEX,
         },
         extractor={
             'vision': vision_wrapper,
