@@ -1,0 +1,30 @@
+# Natural Scenes Dataset on the cortex surface (Allen et al. 2022)
+
+The single-trial responses of the 8 NSD participants on the fsaverage surface: every vertex of the
+cortex (327,684) and every image of a participant. Region forms and whole-cortex forms read the same
+packaged files. Brain-Score hosts none of these files.
+
+- `load_dataset('allen2022-nsd', 'subj01', noise_ceiling)`: the 1000 shared images by repetition, for
+  the vertices whose released noise ceiling (percent, for the mean of 3 repetitions) is above
+  `noise_ceiling`.
+- `load_stimulus_set('allen2022-nsd')`: the 515 shared images that all 8 participants saw three times,
+  with the split of the brainscore_vision Allen2022 benchmarks (412 `train`, 103 `test`). The images
+  are the hosted stimulus sets of those benchmarks.
+
+The packaged values are those of the brainscore_vision Allen2022 surface assemblies on their four
+regions (V1, V2, V4, IT), before the second z-score: the same source files and the same steps, without
+a region mask. Checked on all 8 participants: largest difference 1e-6.
+
+The responses are on the common surface. The NSD manual states that these files have one more
+interpolation step than the files in a participant's own space.
+
+## Rebuild
+
+### allen2022-nsd
+
+- Source: the Natural Scenes Dataset, https://naturalscenesdataset.org (Allen et al. 2022, Nature Neuroscience 25:116-126): the single-trial responses of the NSD experiment on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), with the noise ceiling files, the experiment design and the fsaverage atlas labels. The NSD Terms and Conditions apply.
+- Access: public store, after you agree to the NSD Terms and Conditions and fill out the NSD Data Access form (https://cvnlab.slite.page/p/dC~rBTjqjb/How-to-get-the-data). No account is needed for the download.
+- Needs: nibabel, scipy; per participant 28 to 37 GB to download and 17 GB of output; measured on a laptop from files on a local disk: about 3 minutes per participant, 4 GB of memory.
+- Command: `python -m brainscore.data package allen2022-nsd`. Source folder: none: the script downloads the files it needs from the public NSD store into `$BRAINSCORE_DATA_HOME/sources/nsd`, kept so that a stopped run resumes. A folder with the layout of the NSD store (`nsddata_betas/`, `nsddata/`) given as the source is read where it is. Output (or `--output <new folder>`): `~/brainscore-data/packaged/allen2022-nsd`. One part only: add `--part <part>` (a part as Writes states).
+- Writes: `vertices.npz` (hemisphere, vertex index, atlas labels, a mask for each of V1, V2, V4, IT) and per participant `subjAA/`: `betas_mean.npy` (images x 327,684 vertices: each vertex z-scored within its session, the mean over the repetitions that have data), `shared_per_rep.npy` (the 1000 shared images by repetition), `ncsnr.npy`, `n_reps.npy`, `nsd_id.npy`, `missing.npz`, `done.json`. A part: `subjAA` (one participant, subj01 to subj08).
+- Check: the printed counts; no sha1 is recorded for these files

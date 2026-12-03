@@ -1,0 +1,34 @@
+"""A made-up NSD store for tests: 1 participant, 2 sessions of 6 trials, 4 images (2 shared), 3 vertices per
+hemisphere; the second vertex of the right hemisphere has no data in session 2."""
+import numpy as np
+
+ORDER = np.array([1, 2, 3, 1, 2, 4, 3, 4, 1, 2, 3, 4])      # the image of each trial, counted from 1
+
+
+def make_source(source, nibabel) -> dict:
+    """Write the store under ``source``; returns ``{(session, hemisphere): vertices x trials}``."""
+    import scipy.io
+    from brainscore.data.allen2022.data_packaging import package
+    rng = np.random.default_rng(1)
+    (source / package.DESIGN).parent.mkdir(parents=True)
+    scipy.io.savemat(source / package.DESIGN, {'masterordering': ORDER, 'subjectim': np.array([[11, 12, 13, 14]]),
+                                               'sharedix': np.array([11, 12])})
+    folder = source / package.BETAS.format(subject=1)
+    folder.mkdir(parents=True)
+    betas = {}
+    for session in (1, 2):
+        for hemisphere in ('lh', 'rh'):
+            values = rng.standard_normal((3, 1, 1, 6)).astype(np.float32)
+            if (session, hemisphere) == (2, 'rh'):
+                values[1] = np.nan
+            betas[session, hemisphere] = values.reshape(3, 6)
+            nibabel.save(nibabel.MGHImage(values, np.eye(4)), str(folder / f'{hemisphere}.betas_session{session:02d}.mgh'))
+    (source / package.LABELS).mkdir(parents=True)
+    for hemisphere in ('lh', 'rh'):
+        nibabel.save(nibabel.MGHImage(np.full((3, 1, 1), 0.5, dtype=np.float32), np.eye(4)),
+                     str(folder / f'{hemisphere}.ncsnr.mgh'))
+        for atlas in package.ATLASES:
+            label = {'Kastner2015': [1, 3, 7], 'streams': [0, 5, 5]}.get(atlas, [0, 1, 0])
+            nibabel.save(nibabel.MGHImage(np.array(label, dtype=np.int32).reshape(3, 1, 1), np.eye(4)),
+                         str(source / package.LABELS / f'{hemisphere}.{atlas}.mgz'))
+    return betas
