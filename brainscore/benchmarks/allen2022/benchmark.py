@@ -162,6 +162,9 @@ def _fit(response, layers, part) -> tuple:
     held = np.full_like(part['target'], np.nan)
     held[test], _ = fit([response[train]], part['target'][train], [response[test]],
                         np.arange(len(train))[train])               # each image is its own group
+    if not np.isfinite(held[test]).all():       # a prediction without a value is a fault of the run, not data
+        raise ValueError('the fit gave a prediction that is not a number: the response of the subject or the fit '
+                         'is not usable.')
     part['prediction'] = held[test].astype(np.float32)
     return _pearson_over_rows_with_data(part['target'][test], held[test]), {}
 
@@ -170,6 +173,8 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
     """(median over the vertices of r) squared, with its sign, over the ceiling (steps 5 and 6). The two
     medians are over the same vertices: those with an r and an internal consistency."""
     kept = np.isfinite(r) & np.isfinite(part['ceiling'])
+    if not kept.any():
+        raise ValueError('no vertex has both an r and an internal consistency: nothing to score.')
     score = voxel_score(benchmark, np.where(kept, r, np.nan))           # the median r and the counts
     median_r, ceiling = float(score.attrs['raw']), float(np.median(part['ceiling'][kept]))
     if not ceiling > 0:
@@ -207,6 +212,10 @@ def _one_band(features: np.ndarray, layers: np.ndarray, train: np.ndarray) -> np
         if spread > 0:                                  # a layer that is constant over the images adds nothing
             products += of_layer / spread
     values, vectors = np.linalg.eigh(products / len(names))
+    if not values.max() > 0:
+        raise ValueError('every layer of the response is constant over the images: nothing to fit.')
+    # The columns keep each direction above a rounding cut. The cut reads all rows; it only drops directions
+    # that are zero to 12 digits, so it gives the fit no information about the test images.
     keep = values > values.max() * 1e-12
     return vectors[:, keep] * np.sqrt(values[keep])
 
@@ -214,16 +223,19 @@ def _one_band(features: np.ndarray, layers: np.ndarray, train: np.ndarray) -> np
 def _internal_consistency(by_repetition: np.ndarray) -> np.ndarray:
     """Per vertex, the reliability of the mean of the repetitions over the images (images x repetitions x
     vertices): the mean of the Pearson r between each pair of single repetitions, then the Spearman-Brown
-    step for the count of repetitions, ``n r / (1 + (n - 1) r)``. NaN where the mean r is at or below the pole
-    of that step. A vertex without data in a repetition of some images uses its other images for that pair."""
-    n = by_repetition.shape[1]
+    step ``n r / (1 + (n - 1) r)``. ``n`` is the count of repetitions that the mean of a vertex has (its mean
+    over the images: 3, or less for a vertex without data in some repetitions). A mean r at or below zero is
+    a reliability of 0: the repetitions agree on nothing. A vertex without data in a repetition of some
+    images uses its other images for that pair; NaN for a vertex with no pair."""
+    count = by_repetition.shape[1]
     pairs = [_pearson_over_rows_with_data(by_repetition[:, first], by_repetition[:, second])
-             for first in range(n) for second in range(first + 1, n)]
+             for first in range(count) for second in range(first + 1, count)]
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)             # a vertex with no pair
         r = np.nanmean(pairs, axis=0)
-    with np.errstate(divide='ignore', invalid='ignore'):
-        return np.where(r > -1 / (n - 1), n * r / (1 + (n - 1) * r), np.nan)
+    n = np.isfinite(by_repetition).sum(axis=1).mean(axis=0)
+    with np.errstate(invalid='ignore'):
+        return np.where(np.isnan(r), np.nan, np.where(r > 0, n * r / (1 + (n - 1) * r), 0.0))
 
 
 def _pearson_over_rows_with_data(a: np.ndarray, b: np.ndarray) -> np.ndarray:

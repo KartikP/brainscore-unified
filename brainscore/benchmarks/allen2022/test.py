@@ -194,7 +194,10 @@ def test_the_ceiling_is_the_reliability_of_the_mean_of_three_and_uses_the_images
     assert consistency[0] == pytest.approx(1.0) and consistency[1] == pytest.approx(0.75, abs=0.03)
     assert consistency[2] == pytest.approx(0.75, abs=0.04)
     opposed = np.stack([signal[:, 0], -signal[:, 0], rng.standard_normal((2000, 3))], axis=1)   # mean pair r near -1/3
-    assert (nsd_benchmark._internal_consistency(opposed) < 0).all()                          # negative, not a large number
+    assert (nsd_benchmark._internal_consistency(opposed) == 0).all()         # no agreement: 0, not a large number
+    two = by_repetition.copy()
+    two[:, 2, 1] = np.nan                                                    # vertex 1 has two repetitions
+    assert nsd_benchmark._internal_consistency(two)[1] == pytest.approx(2 / 3, abs=0.03)     # the mean of two
 
 
 def test_a_negative_median_r_gives_a_negative_value_and_a_missing_test_response_is_not_scored():
