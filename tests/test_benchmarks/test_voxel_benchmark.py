@@ -404,6 +404,7 @@ def test_layers_per_pass_from_the_host_memory(monkeypatch):
     model = lambda: BrainScoreModel('made-up-voxel', extractor={'vision': _Extractor()},
                                     region_layer_map={'IT': CompositeSelector((('early', None), ('late', None)))})
     monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 1)
+    monkeypatch.setattr(memory, 'check_memory', lambda subject, benchmark, feature_dim=None: 'estimated')
     small = brainscore.score(model(), _row_benchmark(layers_per_pass='memory'), check_mem=False)
     assert small.attrs['layers_per_pass'] == 1 and small.attrs['neuroid_parts'] == 2
     assert _row_benchmark(layers_per_pass='memory').execution_plan.layers_per_pass == 1
