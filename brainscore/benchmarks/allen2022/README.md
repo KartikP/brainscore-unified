@@ -46,3 +46,20 @@ percent too low), squares a negative median r into a positive score, and scores 
 
 The benchmark uses a part of the data set: 515 of the 1,000 shared images, and none of the images that
 only one participant saw.
+
+## The form with more images
+
+`Allen2022-fMRI-nsd-cortex-4subj` has the same steps on the 1,000 shared images (800 for the fit, 200 for
+the score) of participants 1, 2, 5 and 7, who saw each of them three times. The images and the split are
+those of the brainscore_vision `Allen2022_fmri_surface_4subj` benchmarks, which is where the word `4subj`
+comes from.
+
+## A map of the whole surface
+
+`Allen2022Cortex(..., all_vertices=True)` keeps a prediction, an r and a ceiling for every surface vertex in
+`per_vertex`, with `selected` true for the vertices of the score. The value does not change. A vertex that is
+not selected is fitted with the penalty chosen on the selected ones, which can lower its r; read its r, not a
+normalized value. A vertex with no response has no prediction.
+
+Beside the value, each participant states `median_of_vertex_values`: each selected vertex normalized by its
+own internal consistency, then the median. It has more noise than the value.

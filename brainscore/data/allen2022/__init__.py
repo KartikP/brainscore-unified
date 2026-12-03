@@ -6,6 +6,8 @@ them locally from the NSD store. The images are the hosted stimulus sets of the 
 Allen2022 benchmarks: the 515 images of all 8 participants, or the 1,000 of participants 1, 2, 5 and 7.
 See ``README.md``.
 """
+from functools import partial
+
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
 from brainscore.data.packaging import DataBuilder
 
@@ -39,10 +41,11 @@ def _trials(participant, noise_ceiling=0.0, root=None):
     return load_trials(participant, noise_ceiling, root)
 
 
-def _stimuli(images=515):
+def _stimuli(n_images=515):
     from .data import load_stimulus_set
-    return load_stimulus_set(images)
+    return load_stimulus_set(n_images)
 
 
 data_registry['allen2022-nsd'] = _trials
 stimulus_set_registry['allen2022-nsd'] = _stimuli
+stimulus_set_registry['allen2022-nsd-1000'] = partial(_stimuli, 1000)      # every shared image (4 participants)

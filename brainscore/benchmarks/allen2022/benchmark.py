@@ -52,7 +52,7 @@ selected vertex with its hemisphere and its vertex number on the fsaverage surfa
 the test images the model's prediction and the measured response of each vertex
 (test images x vertices), so that a score of any set of vertices can be computed later with no model run.
 
-``Allen2022-fMRI-nsd-cortex-4subj`` (``images=1000``) has the same steps on more images and fewer participants,
+``Allen2022-fMRI-nsd-cortex-4subj`` (``n_images=1000``) has the same steps on more images and fewer participants,
 as the 4subj benchmarks of brainscore_vision: the 1,000 shared images (800 for the fit, 200 for the score, the
 split of the hosted sets) of participants 1, 2, 5 and 7, who saw each of them three times.
 
@@ -90,7 +90,10 @@ BIBTEX = """@article{allen_massive_2022,
 DATA = 'allen2022-nsd'
 PARTICIPANTS = tuple(f'subj{number:02d}' for number in range(1, 9))
 REPETITIONS = 3
+# The participants who saw each image of a form three times.
+WITH_EVERY_IMAGE = {515: PARTICIPANTS, 1000: ('subj01', 'subj02', 'subj05', 'subj07')}
 NC_THRESHOLD = 30.0                 # percent, as the brainscore_vision Allen2022 benchmarks
+MAP_BLOCK = 50_000                  # vertices of one solve outside the selected ones (all_vertices)
 ALPHA_GRID = tuple(float(10.0 ** (e / 2)) for e in range(-8, 9))    # the response has unit mean variance
 STATED = {
     'responses': 'NSD single-trial responses on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), '
@@ -108,7 +111,7 @@ STATED = {
                       'three repetitions; the median over the vertices',
     'normalization': 'per participant sign(m) * m ** 2 / ceiling, m the median over vertices of r: the ceiling is '
                      'a reliability, a share of variance (explained_variance of brainscore_vision, with the sign kept)',
-    'median_of_vertex_values': 'per participant, beside the value: the median over vertices of sign(r) * r ** 2 / '
+    'median_of_vertex_values': 'per participant, beside the value: the median over the selected vertices of sign(r) * r ** 2 / '
                                'the internal consistency of that vertex (vertices with one above 0)',
     'differs_from_brainscore_vision': 'the Spearman-Brown step is for three repetitions (there: for two halves, on '
                                       'one repetition against two); the sign of a negative median r is kept; a '
@@ -122,55 +125,65 @@ STATED = {
 }
 
 
-def Allen2022Cortex(participants=PARTICIPANTS, *, identifier: str, root=None,
-                    all_vertices: bool = False, images: int = 515) -> VoxelBenchmark:
+def Allen2022Cortex(participants=None, *, identifier: str, root=None,
+                    all_vertices: bool = False, n_images: int = 515) -> VoxelBenchmark:
     """Predict the responses of the reliable cortex vertices to natural scenes (module docstring).
 
     Args:
-        participants: the participants scored.
+        participants: the participants scored (default: all 8 for 515 images, the 4 with every shared image
+            for 1000).
         identifier: the registry key.
         root: the packaged folder (default: the place ``package_data`` writes).
         all_vertices: also predict the vertices below the noise ceiling limit, for a map of the whole
             surface. The score does not change (module docstring).
-        images: 515 (the shared images that all 8 participants saw three times) or 1000 (every shared image;
+        n_images: 515 (the shared images that all 8 participants saw three times) or 1000 (every shared image;
             for participants 1, 2, 5 and 7).
     """
+    if n_images not in WITH_EVERY_IMAGE:
+        raise ValueError(f'n_images is {n_images!r}; the forms are {sorted(WITH_EVERY_IMAGE)}.')
+    participants = WITH_EVERY_IMAGE[n_images] if participants is None else participants
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
-                          stimuli=partial(load_stimulus_set, DATA, images),
+                          stimuli=partial(load_stimulus_set, DATA, n_images),
                           data=partial(_data, root=root, all_vertices=all_vertices),
                           consume=_one_band, layers_per_pass=1, fit=_fit, value=_signed_r_squared_over_ceiling,
-                          stated=partial(_stated, images=images))
+                          stated=partial(_stated, n_images=n_images, all_vertices=all_vertices))
 
 
 def _data(participant: str, stimuli, *, root, all_vertices: bool = False) -> dict:
     """The target, the test rows and the ceilings of one participant (steps 1-3); rows in stimulus-set order."""
     trials = load_dataset(DATA, participant, -1.0 if all_vertices else NC_THRESHOLD, root=root)
     selected = trials['noise_ceiling'].values > NC_THRESHOLD        # the vertices of the fit's penalty and the score
+    if not selected.any():
+        raise ValueError(f'{participant} has no vertex with a noise ceiling above {NC_THRESHOLD:g} percent: '
+                         'nothing to score.')
     image = trials['stimulus_id'].values.astype(str)
     cube = np.stack([trials.values[trials['repetition'].values == repetition][
         _rows(image[trials['repetition'].values == repetition], stimuli['stimulus_id'], participant)]
         for repetition in range(1, REPETITIONS + 1)], axis=1)                # images x repetitions x vertices
-    if np.isnan(cube).all(axis=2).any():
-        raise ValueError(f'{participant} lacks a repetition of one of the {len(stimuli)} images: the participant '
-                         'did not see each of them three times (the 1,000 images are for participants 1, 2, 5 '
-                         'and 7), or the packaged files are not those of the NSD experiment.')
+    place = {key: trials[key].values for key in ('hemisphere', 'vertex_index', 'vertex')}
+    del trials                                                  # every shared image by repetition: not needed again
+    of_selected = cube if selected.all() else cube[:, :, selected]
+    if np.isnan(of_selected).all(axis=2).any():
+        reason = ('the participant did not see each of them three times (the 1,000 images are for participants 1, 2, '
+                  '5 and 7), or ' if len(stimuli) == 1000 else '')
+        raise ValueError(f'{participant} lacks a repetition of one of the {len(stimuli)} images: {reason}the packaged '
+                         'files are not those of the NSD experiment.')
     test = stimuli['split'].values == 'test'
     with np.errstate(invalid='ignore'), warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)     # a vertex without data: its mean is NaN
         target = np.nanmean(cube, axis=1)
         spread = np.nanstd(target[~test], axis=0)
         target = (target - np.nanmean(target[~test], axis=0)) / np.where(spread > 0, spread, 1)
+    with_data = np.isfinite(target[~test]).any(axis=0)      # false: a vertex with no response (the medial wall)
     # A training image without data counts as the mean response (0) in the fit. A test image without data
     # stays missing: it is left out of the r of that vertex, so no made-up value is scored.
     target[~test] = np.nan_to_num(target[~test])
     return {'stimulus_id': stimuli['stimulus_id'], 'target': target, 'test': test,
             'ceiling': _internal_consistency(cube[test]),          # per vertex
-            'hemisphere': trials['hemisphere'].values, 'vertex_index': trials['vertex_index'].values,
-            'vertex': trials['vertex'].values, 'selected': selected,
-            'facts': {'n_vertices_selected': int(selected.sum()), **(
-                          {'n_vertices_mapped': int(target.shape[1])} if all_vertices else {}), 'n_images_fitted': int((~test).sum()),
+            **place, 'selected': selected, 'with_data': with_data,
+            'facts': {'n_vertices_selected': int(selected.sum()), 'n_images_fitted': int((~test).sum()),
                       'n_images_scored': int(test.sum()),
-                      'n_vertices_without_data_in_a_repetition': int(np.isnan(cube).any(axis=(0, 1)).sum())}}
+                      'n_vertices_without_data_in_a_repetition': int(np.isnan(of_selected).any(axis=(0, 1)).sum())}}
 
 
 def _fit(response, layers, part) -> tuple:
@@ -179,21 +192,30 @@ def _fit(response, layers, part) -> tuple:
     train, test = ~part['test'], part['test']
     fit = ridge(grid_search([(alpha,) for alpha in ALPHA_GRID], partial(group_kfold, n_splits=5, n_used=1)),
                 NormalEquations())
-    held = np.full_like(part['target'], np.nan)
     selected, groups = part['selected'], np.arange(len(train))[train]      # each image is its own group
+    held = np.full((int(test.sum()), part['target'].shape[1]), np.nan, dtype=part['target'].dtype)
+    fitted = selected
     if selected.all():
-        held[test], _ = fit([response[train]], part['target'][train], [response[test]], groups)
+        held[:], _ = fit([response[train]], part['target'][train], [response[test]], groups)
     else:       # a map of the whole surface: the other vertices take the penalty chosen on the selected ones
         target = part['target'][train]          # a selection of columns is copied in row order, as the fit above reads it
-        held[np.ix_(test, selected)], chosen = fit(
+        held[:, selected], chosen = fit(
             [response[train]], np.ascontiguousarray(target[:, selected]), [response[test]], groups)
-        held[np.ix_(test, ~selected)], _ = ridge(float(chosen.shared[0]), NormalEquations())(
-            [response[train]], np.ascontiguousarray(target[:, ~selected]), [response[test]], groups)
-    if not np.isfinite(held[test]).all():       # a prediction without a value is a fault of the run, not data
+        # A vertex with no response is not fitted: its prediction stays missing. In blocks, to bound the memory.
+        other = np.flatnonzero(~selected & part['with_data'])
+        with_chosen = ridge(float(chosen.shared[0]), NormalEquations())
+        for first in range(0, len(other), MAP_BLOCK):
+            block = other[first:first + MAP_BLOCK]
+            held[:, block], _ = with_chosen(
+                [response[train]], np.ascontiguousarray(target[:, block]), [response[test]], groups)
+        fitted = selected | part['with_data']
+    if not np.isfinite(held[:, fitted]).all():      # a prediction without a value is a fault of the run, not data
         raise ValueError('the fit gave a prediction that is not a number: the response of the subject or the fit '
                          'is not usable.')
-    part['prediction'] = held[test].astype(np.float32)
-    return _pearson_over_rows_with_data(part['target'][test], held[test]), {}
+    part['prediction'] = held.astype(np.float32)
+    r = _pearson_over_rows_with_data(part['target'][test], held)
+    part['target'] = part['target'][test].astype(np.float32)        # the training rows are not needed again
+    return r, {}
 
 
 def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
@@ -207,8 +229,9 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
     if not ceiling > 0:
         raise ValueError(f'the internal consistency of the test repetitions is {ceiling}: no ceiling to divide by.')
     # The other order, stated beside the value: each vertex normalized by its own internal consistency, then
-    # the median. A vertex with an internal consistency of 0 has no such value. The ceiling of one vertex comes
-    # from the test images only, so this number has more noise and a bias upward.
+    # the median. The ceiling of one vertex comes from the test images only and has more noise than the median
+    # ceiling; a vertex with an internal consistency of 0 has no such value, which takes the least reliable
+    # vertices out of the median; and a median of ratios is not the ratio of the medians, with or without noise.
     own = kept & (part['ceiling'] > 0)
     with np.errstate(invalid='ignore', divide='ignore'):
         of_vertex = np.sign(r[own]) * r[own] ** 2 / part['ceiling'][own]
@@ -218,22 +241,29 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
         'n_vertices_with_own_ceiling': int(own.sum())}
 
 
-def _stated(layers, fitted, *, images: int = 515) -> dict:
+def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False) -> dict:
     per_vertex = {participant: {'vertex': part['vertex'], 'hemisphere': part['hemisphere'],
                                 'vertex_index': part['vertex_index'],      # the vertex of its fsaverage hemisphere
                                 'r': r, 'ceiling': part['ceiling'], 'selected': part['selected'],
                                 'stimulus_id': np.asarray(part['stimulus_id']).astype(str)[part['test']],   # rows of the next two
                                 'prediction': part['prediction'],                  # test images x vertices
-                                'target': part['target'][part['test']].astype(np.float32)}
+                                'target': part['target']}
                   for participant, (part, r) in fitted.items()}
     stated = dict(STATED)
-    if images == 1000:
+    if n_images == 1000:
         stated.update(
             split='the 1,000 shared images, for the participants who saw each of them three times: 800 for the fit, '
                   '200 for the score (the split of the brainscore_vision Allen2022 4subj benchmarks); penalties on '
                   'one held-out fold of training images',
             subset='a part of the data set: the 1,000 shared images, none of the images of one participant only; '
-                   '4 of the 8 participants')
+                   f'{len(fitted)} of the 8 participants')
+    if all_vertices:
+        stated['surface_map'] = (
+            'per_vertex holds every surface vertex; `selected` marks the vertices of the score (voxel_selection). A '
+            'vertex that is not selected was fitted with the penalty chosen on the selected ones, which is too '
+            'small for a vertex with little signal and can lower its r, by an amount that differs between models; '
+            'read its r, not r squared over its ceiling; a vertex with no response (the medial wall) has no '
+            'prediction, r or ceiling. The value, raw and ceiling are of the selected vertices only.')
     return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **stated)
 
 
@@ -303,8 +333,10 @@ def _internal_consistency(by_repetition: np.ndarray) -> np.ndarray:
 def _pearson_over_rows_with_data(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """Pearson r of each column over the rows where both have a value (NaN with fewer than three such rows)."""
     r = per_unit_pearson(a, b)
-    for column in np.flatnonzero(np.isnan(a).any(axis=0) | np.isnan(b).any(axis=0)):
+    incomplete = np.isnan(a).any(axis=0) | np.isnan(b).any(axis=0)
+    count = (np.isfinite(a) & np.isfinite(b)).sum(axis=0)
+    r[incomplete & (count <= 2)] = np.nan               # for example a vertex with no response at all
+    for column in np.flatnonzero(incomplete & (count > 2)):
         rows = np.isfinite(a[:, column]) & np.isfinite(b[:, column])
-        r[column] = (per_unit_pearson(a[rows, column:column + 1], b[rows, column:column + 1])[0]
-                     if rows.sum() > 2 else np.nan)
+        r[column] = per_unit_pearson(a[rows, column:column + 1], b[rows, column:column + 1])[0]
     return r
