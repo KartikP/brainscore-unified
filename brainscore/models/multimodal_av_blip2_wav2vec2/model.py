@@ -61,6 +61,8 @@ def get_model(identifier: str) -> BrainScoreModel:
     blip_model = blip_model.to(select_device())
     answering = answering_parts(blip_model, blip_processor)
 
+    # Limit: no closed-loop acts: neither the grid game's act (motor) nor a screen act (motor:key,
+    # motor:pointer) is wired, as in blip2-opt-2.7b; a benchmark that asks for one is N/A.
     return BrainScoreModel(
         identifier=identifier,
         model=blip_model,

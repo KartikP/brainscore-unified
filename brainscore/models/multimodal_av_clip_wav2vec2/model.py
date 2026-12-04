@@ -197,6 +197,8 @@ def get_model(identifier: str) -> BrainScoreModel:
     audio_wrapper, _ = build_audio_wrapper(
         identifier, random_init=random_audio)
 
+    # Limit: no cortex region, although clip-vit-b-32 wires it for the same CLIP vision tower: the pair
+    # registration records the tower regions only; a benchmark that asks for cortex is N/A.
     return BrainScoreModel(
         identifier=identifier,
         region_layer_map={

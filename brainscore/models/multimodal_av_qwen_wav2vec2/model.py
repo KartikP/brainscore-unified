@@ -40,6 +40,9 @@ def get_model(identifier: str) -> BrainScoreModel:
     audio_wrapper, _ = build_audio_wrapper(identifier, random_init=False)
     answering = answering_parts(qwen_model, qwen_processor)
 
+    # Limit: no closed-loop acts: neither the grid game's act (motor) nor a screen act (motor:key,
+    # motor:pointer) is wired in this pair registration, although qwen2.5-vl-3b wires both for the same
+    # checkpoint; a benchmark that asks for one is N/A.
     return BrainScoreModel(
         identifier=identifier,
         model=qwen_model,
