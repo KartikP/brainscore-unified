@@ -8,9 +8,11 @@ keys on every unified score:
 - ``ceiling``: a ``Score``, the reference the benchmark holds. When no ceiling
   is measured it is :func:`not_estimated` (NaN, ``attrs['status'] ==
   'not_estimated'``); a ceiling of 1.0 never means "none";
-- ``normalized``: ``True`` when the score is the raw value divided by a measured
-  ceiling, ``False`` when the score is the raw value (Communication Rule 2.4:
-  the two never share a column). It follows from the ceiling;
+- ``normalized``: ``True`` when the score is the raw value normalized by a measured
+  ceiling (``raw / ceiling`` by default; a voxel score takes the unit of
+  :func:`voxel_score`, stated in its ``unit``), ``False`` when the score is the raw
+  value (Communication Rule 2.4: the two never share a column). It follows from the
+  ceiling;
 - ``metric``: what was measured;
 - ``benchmark_version``: the benchmark's version;
 - ``leaderboard_eligible``: written when the benchmark declares it (a benchmark for
@@ -232,9 +234,13 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     ``_signed_explained_variance(m, C)``: m the median r and C the median reliability
     over the same voxels (the order of brainscore_vision: median, then normalize).
     The median over the voxels of ``_signed_explained_variance(r_i, c_i)`` is stated
-    beside it (``median_of_voxel_values``). Without it the median r is divided the
-    same way by ``benchmark.ceiling`` when that is measured (a reliability), and is
-    the score when it is not.
+    beside it (``median_of_voxel_values``). Without it the median r is normalized the
+    same way by ``benchmark.ceiling`` when that is measured, and is the score when it
+    is not. ``benchmark.ceiling`` must then be a reliability, a share of variance: a
+    bound in correlation units (its square root) gives a wrong value, and this
+    function cannot tell the two apart.
+
+    No voxel that counts is an error: the message names the cause.
     """
     r = np.asarray(per_voxel_r)
     counts = np.isfinite(r)
@@ -242,6 +248,12 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
         reliability_per_voxel = np.asarray(reliability_per_voxel, dtype=float)
         counts &= np.isfinite(reliability_per_voxel) & (reliability_per_voxel > 0)
     kept = r[counts]
+    if not kept.size:
+        raise ValueError(
+            f'no voxel counts: of {r.size} scored voxels, {int(np.isfinite(r).sum())} have a finite r'
+            + ('' if reliability_per_voxel is None else
+               f' and {int(counts.sum())} of those also a finite reliability above 0')
+            + '; there is nothing to take the median of.')
     median_r = float(np.median(kept))
     if reliability_per_voxel is not None:
         ceiling = float(np.median(reliability_per_voxel[counts]))

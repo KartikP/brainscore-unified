@@ -38,7 +38,9 @@ For each participant:
    normalized voxel score).
 
 The benchmark value is the mean over the participants that count; each participant's value,
-raw median r, median reliability and counts are on the score.
+raw median r, median reliability and counts are on the score. The score's ``raw``, ``ceiling`` and
+``median_of_voxel_values`` are the means over those participants of their median r, median reliability
+and median of the voxel values, so the value is not ``sign(raw) raw^2 / ceiling`` in general.
 """
 from functools import partial
 from pathlib import Path
@@ -221,8 +223,11 @@ class StLaurent2026Things(BenchmarkBase):
             self, value=float(np.mean([float(s) for s in scores.values()])),
             raw=float(np.mean([float(s.attrs['raw']) for s in scores.values()])),
             ceiling=Score(float(np.mean([float(s.attrs['ceiling']) for s in scores.values()]))),
-            metric='median_per_voxel_pearson_r', ceiling_aggregation='median_over_voxels',
-            unit=next(iter(scores.values())).attrs['unit'],
+            metric='median_per_voxel_pearson_r',
+            ceiling_aggregation='mean over participants of the median over voxels',
+            unit='mean over participants of the participant values; each participant: '
+                 + next(iter(scores.values())).attrs['unit'],
+            median_of_voxel_values=float(np.mean([s.attrs['median_of_voxel_values'] for s in scores.values()])),
             participants=sorted(scores), per_participant=by_participant, region=self._region,
             **STATED)
         if self._region == 'cortex':
