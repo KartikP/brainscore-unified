@@ -96,7 +96,11 @@ _CACHE_ROOT = '~/.brainscore/api_behavioral_cache'
 def get_model(identifier: str) -> BrainScoreModel:
     """An API model with two parts from one client: ``answer`` for a plain Choice, and
     ``reply`` for every other response task (choices with settings, ratings, written
-    answers such as CogGym's), which obeys the task's settings."""
+    answers such as CogGym's), which obeys the task's settings.
+
+    Limit: a model that takes pictures imports NodeKit's act policy from its harness
+    (``brainscore.harnesses.nodekit.policy``), against Contract Rules 3.8; the redesign of the act
+    outputs removes this import."""
     if identifier not in REGISTRY:
         raise ValueError(f"unknown closed-API model '{identifier}'; "
                          f"known: {sorted(REGISTRY)}")

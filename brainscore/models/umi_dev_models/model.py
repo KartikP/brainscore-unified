@@ -7,7 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
 from pathlib import Path
 
-from brainscore.harnesses.nodekit import SCREEN_FORMS, SCREEN_INPUTS
+from brainscore.model_helpers.screen import SCREEN_FORMS, SCREEN_INPUTS
 from brainscore.model_helpers.provenance import ProvenanceSubject
 
 MODEL_CONFIGS = json.loads((Path(__file__).parent / 'model_configs.json').read_text())
@@ -304,7 +304,10 @@ def _position_settings(identifier: str) -> dict:
 def _policy(reply, identifier, turn_settings, clips):
     """The policy parts for the study's two closed loops (``screen_and_grid_parts``): a screen goes to NodeKit's act
     policy with ``turn_settings`` (or, with ``action_format: 'computer_use'``, to Qwen3-VL's own trained interface,
-    ``computer_use.py``); the grid game's board (frame or text) goes to ``api_policy`` through the model's reply."""
+    ``computer_use.py``); the grid game's board (frame or text) goes to ``api_policy`` through the model's reply.
+
+    Limit: the act policy is imported from NodeKit's harness (``brainscore.harnesses.nodekit.policy``),
+    against Contract Rules 3.8; the redesign of the act outputs removes this import."""
     from brainscore.harnesses.nodekit.policy import act_policy, screen_and_grid_parts
     from brainscore.model_helpers.api_behavioral import api_policy, reply_client
     turn_settings = dict(turn_settings)

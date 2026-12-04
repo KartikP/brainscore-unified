@@ -79,6 +79,7 @@ import numpy as np
 
 from brainscore_core.streaming import NamedStreams
 from brainscore.harnesses._child_process import ChildProcess
+from brainscore.model_helpers.screen import SCREEN_FORMS
 from brainscore.harnesses._environment_folder import Library, _RUNTIME_VARIABLES, environment_python, ready_folder
 
 # NodeKit's task repository: the nkl wheel (vendor/), the bundles (bundles/) and the participants' trials
@@ -109,10 +110,6 @@ DENSE_STEP_MS = 16.667          # nkl's Dense step: one frame at 60 frames a sec
 VIDEO = (512, 384)              # the size of a vision:video frame; frames at 60 a second (the worker's FRAME_US)
 # The participants' folder of each bundle in the task repository: the replay viewer's names.
 VIEWER_FOLDERS = {'drifting-gabor': 'gabor', 'triplet-similarity': 'triplets', 'face-arrangement': 'faces'}
-# A task on a screen: the inputs each row sends (the screen, the frames since the last turn in the participant view,
-# nkl's briefing, the facts of the turn) and the act forms a subject can act on (Contract Rules 5.15).
-SCREEN_INPUTS = ('vision:image', 'vision:video', 'instruction', 'observation')
-SCREEN_FORMS = ('motor:key', 'motor:pointer')
 # The arguments of each bundle that are the main block's parallel lists of trials (the trials and their media):
 # ``shown`` keeps their first n, as the task code's own ``shown`` does (the practice block stays whole).
 MAIN_BLOCK = {'drifting-gabor': (5,), 'triplet-similarity': (8, 9, 10, 11)}
