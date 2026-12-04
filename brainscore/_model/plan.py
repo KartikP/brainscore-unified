@@ -229,6 +229,7 @@ def _choose_answering_part(model, session, task, answers, regions, delivery, pas
         modality = readout.refuse_readout_regions(stimuli, regions)
         readout.refuse_readout_request(stimuli, modality, _region_layers(model, regions), passes)
     if task.response is not None:
-        from .behavioral import trial_prompts
-        trial_prompts(task, stimuli, compare_options=delivery == 'table')
+        from .behavioral import answered_columns, trial_prompts
+        shown = stimuli if path == 'readout' else answered_columns(model, task, stimuli, answers)
+        trial_prompts(task, shown, compare_options=delivery == 'table')
     return pick

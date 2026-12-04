@@ -631,7 +631,9 @@ class BehavioralReadout:
         labels = labels_of(response)
         # Every trial's prompt is built first, so a bad layout fails before any compute
         # (for a session with its table, the plan built them before the readout fit).
-        shown = openable_paths(stimuli, task)   # the parts see paths that open; the stored answer keeps the table
+        # The parts see paths that open, and only the columns they read; the stored answer keeps the table.
+        shown = openable_paths(stimuli if path == 'readout' else answered_columns(owner, task, stimuli, channels),
+                               task)
         prompts, row_labels, axis = trial_prompts(task, shown)
         if isinstance(response, Segments):
             return self._segment_answers(stimuli, shown, prompts, channels, layers)
@@ -968,6 +970,42 @@ class BehavioralReadout:
             neural[region] = selected.assign_coords(
                 region=('neuroid', [region] * selected.sizes['neuroid']))
         return behavior, neural
+
+
+def answered_columns(owner, task, stimuli, channels):
+    """``stimuli`` with only the columns of the inputs the answering part reads for ``channels``.
+
+    A registration states the inputs its answer part reads (``output_inputs``); a
+    column of another input the model takes (for a region or a policy) then does not
+    reach the prompt or the row of that part: a partial match runs on the inputs the
+    part reads (Contract Rules 5.2). The same table, unchanged, when an output in
+    ``channels`` states no inputs (any input will do) or when the task states
+    ``present`` (the parts it names are shown, or refused, as stated). A row that
+    loses every part it has is refused with ``ExecutionNotFeasibleError``, before any
+    compute: the part never answers a trial from the instruction alone.
+    """
+    listed = [owner.output_inputs.get(channel) for channel in channels]
+    if not listed or None in listed or getattr(task, 'present', None) is not None or stimuli is None:
+        return stimuli
+    from brainscore_core.responses import PART_CHANNELS, part_columns
+    from brainscore_core.streaming_helpers import declared_only
+    kept = declared_only(stimuli, set().union(*listed))
+    if kept is stimuli:
+        return stimuli
+    columns = [column for kind in PART_CHANNELS for column in part_columns(kind)]
+
+    def has_part(table):
+        cells = table[[column for column in columns if column in table.columns]]
+        return cells.notna().any(axis=1).values
+    emptied = has_part(stimuli) & ~has_part(kept)
+    if emptied.any():
+        from brainscore_core.compatibility import ExecutionNotFeasibleError
+        dropped = sorted(set(stimuli.columns) - set(kept.columns))
+        raise ExecutionNotFeasibleError(
+            f"Subject '{owner.identifier}' answers {list(channels)} only from "
+            f"{sorted(set().union(*listed))}; {int(emptied.sum())} trials show only {dropped}.",
+            channels=set(channels), task_type=getattr(task, 'task_type', None))
+    return kept
 
 
 def trial_prompts(task, stimuli, compare_options: bool = True):
