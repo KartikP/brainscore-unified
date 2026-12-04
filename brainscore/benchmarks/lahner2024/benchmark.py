@@ -397,7 +397,11 @@ class Lahner2024BOLDMoments(BenchmarkBase):
     def execution_plan(self) -> ExecutionPlan:
         """The memory plan: at most one extracted row per clip and frame, one metric row
         per clip, a ridge fit and no ceiling metric. The probe shows one clip the way
-        the run shows it to the subject (``_probe``)."""
+        the run shows it to the subject (``_probe``).
+
+        Limit: when the probe gives no feature width (the subject gives no response to the
+        probe row), the memory check does not run: the guard is off for that run, and the
+        score states the reason in ``attrs['memory_check']``."""
         n_clips = len(self.stimulus_set)
         return ExecutionPlan(
             # ponytail: the frames route holds the most rows; a clip subject holds fewer.

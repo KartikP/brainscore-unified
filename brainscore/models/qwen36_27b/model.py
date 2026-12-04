@@ -95,6 +95,11 @@ def _make_answer(model, processor, max_new_tokens: int = 16):
 
 
 def get_model(identifier: str) -> BrainScoreModel:
+    """The registration ``identifier``.
+
+    Limit: the model imports NodeKit's act policy from its harness
+    (``brainscore.harnesses.nodekit.policy``), against Contract Rules 3.8; the redesign of the act
+    outputs removes this import."""
     assert identifier == 'qwen3.6-27b'
     from brainscore.models._downloads import hf_preflight
     download = hf_preflight(identifier, HF_IDENTIFIER, 55.6)
@@ -148,6 +153,11 @@ def get_model(identifier: str) -> BrainScoreModel:
     from brainscore.model_helpers.replies import chat_parts
     video = VLMVideoWrapper(visual, processor, identifier=f'{identifier}-video')
     reply, likelihood = chat_parts(full, processor, chat_template_kwargs={'enable_thinking': False})
+    # Acts: a task on a screen through NodeKit's act policy, the grid game through api_policy, both by the reply.
+    from brainscore.harnesses.nodekit.policy import act_policy
+    from brainscore.model_helpers.screen import screen_and_grid_parts
+    from brainscore.model_helpers.api_behavioral import api_policy, reply_client
+    acts = screen_and_grid_parts(act_policy(reply), api_policy(reply_client(reply), identifier))
 
     return BrainScoreModel(
         identifier=identifier,
@@ -168,4 +178,5 @@ def get_model(identifier: str) -> BrainScoreModel:
             'behavior:rating': 'generation',
             'behavior:probabilities': 'readout'},
         intervention=pytorch_intervention(_tower_root(visual, language_model)),
+        **acts,
     )

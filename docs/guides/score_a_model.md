@@ -4,7 +4,7 @@
 
 `GridGame-reach-5x5` is a closed-loop benchmark: the subject moves on a 5 x 5 grid to
 reach a goal, on 15 boards that the benchmark generates from fixed seeds. It needs no
-data file and no model weights, so it runs on any machine in a few seconds. It has no
+data file and no model weights, so it runs on any machine in a few seconds. `GridGame-reach-5x5-text` is the same game with the board as text. It has no
 measured brain or behavior data: the score is the success rate divided by that of a
 greedy oracle (the ceiling). It shows the scoring path, not alignment with the brain.
 
@@ -15,8 +15,9 @@ import brainscore
 from brainscore import BrainScoreModel
 from brainscore.harnesses.grid_game import random_action_policy
 
-# Subject with a random-move policy
-subject = BrainScoreModel(identifier='random-moves', policy=random_action_policy(seed=0))
+# Subject with a random-move policy; it takes the rows of the picture board (the frame and the legal moves)
+subject = BrainScoreModel(identifier='random-moves', policy=random_action_policy(seed=0),
+                          policy_in_channels=('observation', 'vision:image'))
 score = brainscore.score(subject, 'GridGame-reach-5x5')
 print(float(score), score.attrs['success_rate'], score.attrs['random_floor'])
 # 0.5333333333333333 0.5333333333333333 0.3711111111111112
@@ -46,7 +47,8 @@ keeps its random state between runs, so build a new subject for a new score:
 
 ```python
 benchmark = brainscore.load_benchmark('GridGame-reach-5x5')
-subject = BrainScoreModel(identifier='random-moves', policy=random_action_policy(seed=0))  # a new subject
+subject = BrainScoreModel(identifier='random-moves', policy=random_action_policy(seed=0),  # a new subject
+                          policy_in_channels=('observation', 'vision:image'))
 score = brainscore.score(subject, benchmark)
 ```
 

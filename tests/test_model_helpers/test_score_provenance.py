@@ -704,10 +704,11 @@ def test_an_api_policy_states_its_provider_snapshot_and_generation_settings(tmp_
 
     def stand_in_client(model, system, messages, settings):
         return 'Action: 0'
-    policy = api_policy(stand_in_client, 'snapshot-2026-01-01', obs_mode='ascii', max_tokens=16,
+    policy = api_policy(stand_in_client, 'snapshot-2026-01-01', max_tokens=16,
                         cache_dir=tmp_path / 'store')
     part = (lambda row: policy(row)) if wrapped else policy
-    score = _score(policy_model(part, 'api-policy'), GridGameBenchmark(size=5, n_episodes=1, max_steps=2))
+    score = _score(policy_model(part, 'api-policy'), GridGameBenchmark(size=5, n_episodes=1, max_steps=2,
+                                                                         channels=('text',)))
     (entry,) = [entry for entry in score.attrs['provenance'] if entry['subject'] == 'api-policy']
     (item,) = entry['parts']
     assert item['part'] == 'policy'

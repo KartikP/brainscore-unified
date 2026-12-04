@@ -113,7 +113,7 @@ class _Mover(Subject):
     """A subject with only ``participate``: it answers every step with action 0."""
 
     identifier = 'participate-only-mover'
-    in_channels = {'observation', 'instruction', 'reward', 'control'}
+    in_channels = {'vision:image', 'observation', 'instruction', 'reward', 'control'}
     out_channels = {'motor'}
 
     def participate(self, session):
@@ -125,7 +125,7 @@ class _Mover(Subject):
 
 def test_declares_the_rows_it_sends_and_the_action_it_needs(bench):
     from tests.benchmark_declarations import assert_declares, assert_preflight
-    assert_declares(bench, {'observation', 'instruction', 'reward'}, {'motor'})
+    assert_declares(bench, {'vision:image', 'observation', 'instruction', 'reward'}, {'motor'})
     assert_preflight(bench)
 
 
@@ -164,7 +164,7 @@ def _oracle_with_invalid_moves(invalid, seen):
     state = {'call': 0, 'step': 0}
 
     def policy(row):
-        seen.append(row['observation']['ascii'])
+        seen.append(np.asarray(row['vision:image']).tobytes())
         call, step = state['call'], state['step']
         state['call'] += 1
         state['step'] += 1
@@ -199,9 +199,9 @@ def test_a_subject_without_the_observation_is_na_before_compute(bench):
         check_compatibility(Declared({'reward'}, {'motor'}), bench)
 
 
-def test_a_subject_with_only_the_observation_still_runs(bench):
+def test_a_subject_with_only_the_board_and_the_observation_still_runs(bench):
     mover = _Mover()
-    mover.in_channels = {'observation', 'control'}
+    mover.in_channels = {'vision:image', 'observation', 'control'}
     assert check_kind(mover, bench) == 'partial'
     assert 0.0 <= bench(mover).attrs['raw'] <= 1.0
 
@@ -209,3 +209,65 @@ def test_a_subject_with_only_the_observation_still_runs(bench):
 def check_kind(subject, benchmark):
     from brainscore_core.compatibility import check_compatibility
     return check_compatibility(subject, benchmark).kind
+
+
+# --- one form of the board per benchmark (picture board, text board) ----------------
+
+def _spy(rows):
+    """A null policy that keeps each row it is given; it declares both forms of the board."""
+    def policy(row):
+        rows.append(row)
+        return {'motor': 0}
+    return policy_model(policy, 'spy')
+
+
+@pytest.mark.parametrize('channels, sent, absent', [(('vision:image',), 'vision:image', 'text'),
+                                                    (('text',), 'text', 'vision:image')])
+def test_each_benchmark_sends_only_its_form_of_the_board(channels, sent, absent):
+    """Through participate: a subject that takes both forms gets only the benchmark's form in every row,
+    and the observation holds the legal acts, never the board."""
+    rows = []
+    GridGameBenchmark(size=5, n_episodes=2, max_steps=3, channels=channels)(_spy(rows))
+    assert rows and all(sent in row and absent not in row for row in rows)
+    assert all('legal_actions' in row['observation'] and not {'frame', 'ascii'} & set(row['observation'])
+               for row in rows)
+    board = rows[0][sent]
+    assert (board.count('P') == 1 and board.count('G') == 1) if sent == 'text' else board.ndim == 3
+
+
+def test_a_text_only_subject_is_na_on_the_picture_board_and_fits_the_text_board():
+    import brainscore
+    from brainscore_core.compatibility import CompatibilityError, check_compatibility
+    from tests.benchmark_declarations import Declared
+    reader = Declared({'text', 'observation', 'instruction', 'reward'}, {'motor'})
+    with pytest.raises(CompatibilityError, match='vision:image'):
+        check_compatibility(reader, brainscore.load_benchmark('GridGame-reach-5x5'))
+    check_compatibility(reader, brainscore.load_benchmark('GridGame-reach-5x5-text'))
+    both = Declared({'vision:image', 'text', 'observation', 'instruction', 'reward'}, {'motor'})
+    for identifier in ('GridGame-reach-5x5', 'GridGame-reach-5x5-text'):
+        check_compatibility(both, brainscore.load_benchmark(identifier))
+
+
+def test_the_null_models_land_at_the_same_values_on_both_boards():
+    """The oracle, the seeded random policy and the random floor give the same values on the two
+    registered boards: the boards, seeds and acts are the same; only the form differs."""
+    import brainscore
+    values = {}
+    for identifier in ('GridGame-reach-5x5', 'GridGame-reach-5x5-text'):
+        bench = brainscore.load_benchmark(identifier)
+        oracle = bench(policy_model(greedy_oracle_policy, 'oracle'))
+        random = bench(policy_model(random_action_policy(0), 'random'))
+        values[identifier] = (float(oracle), float(random), random.attrs['random_floor'],
+                              random.attrs['mean_efficiency'])
+    assert values['GridGame-reach-5x5'] == values['GridGame-reach-5x5-text']
+    assert values['GridGame-reach-5x5'][:3] == (1.0, 8 / 15, 0.3711111111111112)   # the stored values
+
+
+def test_every_raw_reply_of_every_step_is_on_the_score():
+    from brainscore.model_helpers.api_behavioral import api_policy
+    said = ['Action: 1', 'no idea', 'Action: right'] * 10
+    replies = iter(said)
+    policy = api_policy(lambda model, system, messages, settings: next(replies), 'stand-in')
+    score = GridGameBenchmark(size=5, n_episodes=2, max_steps=3, channels=('text',))(policy_model(policy, 'w'))
+    kept = [reply for episode in score.attrs['replies'] for reply in episode]
+    assert len(score.attrs['replies']) == 2 and kept == said[:score.attrs['n_trials']]
