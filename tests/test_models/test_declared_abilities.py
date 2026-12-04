@@ -302,8 +302,8 @@ def test_a_language_pair_refuses_an_answer_from_sound_alone_before_any_part(iden
 
     class Sounds:
         identifier, trial_memory = 'made-up-sound-choice', 'none'
-        required_input_channels = frozenset({'audio'})
+        required_input_channels = frozenset({'audio', 'instruction'})
         requested_output_channels = frozenset({'behavior:choice'})
-    with pytest.raises(CompatibilityError):
+    with pytest.raises(CompatibilityError):     # the instruction is not a stimulus the answer reads
         check_compatibility(subject, Sounds())
     assert answered == [] and log == []
