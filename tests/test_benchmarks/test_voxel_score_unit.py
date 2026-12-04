@@ -12,11 +12,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import brainscore.benchmarks
 from brainscore.benchmarks import not_estimated, voxel_score
 from brainscore_core.metrics import Score
 from tests.benchmark_stand_in import StandInBenchmark
 
-BENCHMARKS = Path(__file__).resolve().parents[2] / 'brainscore' / 'benchmarks'
+BENCHMARKS = Path(brainscore.benchmarks.__file__).resolve().parent   # also an installed package
 # A name that holds a ceiling or a reliability (``rel`` and ``nc`` as whole names).
 CEILING_NAME = re.compile(r'ceiling|reliab|^rel$|^nc$', re.IGNORECASE)
 
