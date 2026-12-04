@@ -163,6 +163,19 @@ def test_reading_the_local_assets_imports_every_data_folder(monkeypatch):
     assert 'things-images' in local.REGISTRY      # declared by brainscore/data/cneuromod/__init__.py
 
 
+def test_a_data_folder_that_fails_to_import_stops_only_what_needs_it(monkeypatch, caplog):
+    from brainscore.data import local
+
+    def fail(*folders, **kwargs):
+        raise brainscore.LoadError('the plugin brainscore.data.broken failed to import')
+    monkeypatch.setattr(brainscore, '_import_plugins', fail)
+    monkeypatch.setattr(local, 'REGISTRY', local._Assets())
+    local.check_benchmark_assets('another-benchmark')           # as score() does first: a warning only
+    assert 'brainscore.data.broken' in caplog.text
+    with pytest.raises(brainscore.LoadError, match='brainscore.data.broken'):
+        local.path('an-asset-of-the-broken-folder')
+
+
 class _Stated(brainscore.Subject):
     identifier = 'stated-model'
     in_channels = {'text'}

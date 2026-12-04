@@ -35,6 +35,7 @@ Seeing what is missing, without running anything::
     python -m brainscore.data
 """
 
+import logging
 import os
 import pathlib
 from dataclasses import dataclass, field
@@ -239,7 +240,16 @@ def format_status() -> str:
 
 
 def check_benchmark_assets(identifier: str) -> None:
-    """Check declared local assets without constructing a model or reading data."""
-    for asset in REGISTRY.values():
+    """Check declared local assets without constructing a model or reading data.
+
+    A data folder that fails to import is a warning here, so it stops no other benchmark. A later
+    read of its data or of an asset it declares raises ``LoadError``.
+    """
+    from brainscore import LoadError
+    try:
+        REGISTRY._import_all()
+    except LoadError as error:
+        logging.getLogger(__name__).warning(str(error))
+    for asset in list(dict.values(REGISTRY)):       # the folders that did import; no second try
         if identifier in asset.used_by:
             path(asset.name)
