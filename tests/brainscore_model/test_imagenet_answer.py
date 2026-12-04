@@ -108,7 +108,7 @@ class _Logits:
 
 def test_large_logits_give_the_label_and_a_logit_that_is_not_a_number_is_refused(pictures):
     logits = np.zeros(1000)
-    logits[DOG] = 200.0                                # exp(200) overflows float32 without a shift
+    logits[CAT], logits[DOG] = 190.0, 200.0            # both overflow float32 without a shift
     assert imagenet_answer(_Logits(logits))(pictures.iloc[0], None, ['cat', 'dog']) == 'dog'
     logits[5] = np.nan
     with pytest.raises(ValueError, match='not a number'):
