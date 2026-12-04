@@ -30,7 +30,7 @@ BEHAVIORAL_READOUT_LAYER = 'layernorm'
 
 
 def get_model():
-    # The heavy packages are imported here: __init__.py imports this file when brainscore is imported.
+    # The heavy packages are imported here: __init__.py imports this file, and a registration loads none.
     from transformers import AutoImageProcessor, CvtForImageClassification
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 

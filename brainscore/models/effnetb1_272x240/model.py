@@ -66,7 +66,7 @@ def load_preprocess_images_custom(image_filepaths, preprocess_images=custom_imag
 
 
 def get_model():
-    # The heavy packages are imported here: __init__.py imports this file when brainscore is imported.
+    # The heavy packages are imported here: __init__.py imports this file, and a registration loads none.
     import ssl
     import timm
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper

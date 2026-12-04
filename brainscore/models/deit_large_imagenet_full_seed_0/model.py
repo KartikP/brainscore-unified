@@ -44,7 +44,7 @@ BEHAVIORAL_READOUT_LAYER = 'fc_norm'
 
 
 def get_model():
-    # The heavy packages are imported here: __init__.py imports this file when brainscore is imported.
+    # The heavy packages are imported here: __init__.py imports this file, and a registration loads none.
     import torch
     import timm
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper

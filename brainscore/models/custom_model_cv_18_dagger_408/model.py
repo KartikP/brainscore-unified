@@ -58,7 +58,7 @@ def load_preprocess_custom_model(image_filepaths, image_size, **kwargs):
 
 
 def get_model():
-    # The heavy packages are imported here: __init__.py imports this file when brainscore is imported.
+    # The heavy packages are imported here: __init__.py imports this file, and a registration loads none.
     import ssl
     import torch
     from timm.models import create_model
