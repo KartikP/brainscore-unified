@@ -159,11 +159,11 @@ def test_api_episode_reset():
     def provider(model, system, messages, settings):
         prompts.append(messages[0]['content'][0]['text'])
         return 'Action: 0'
-    act = api_policy(provider, 'fixture', obs_mode='ascii', history_window=8)
+    act = api_policy(provider, 'fixture', history_window=8)
     for first in (True, False, True):
         if first:
             act.reset()  # BrainScoreModel calls this when an episode begins
-        act({'observation': {'ascii': 'P G', 'legal_actions': {0: 'stay'}}})
+        act({'observation': {'legal_actions': {0: 'stay'}}, 'text': 'P G'})
     assert 'recent moves' in prompts[1].lower()
     assert 'recent moves' not in prompts[2].lower()
     assert len(act.trace) == 1

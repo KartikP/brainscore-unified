@@ -135,12 +135,13 @@ def build_causal_lm_subject(identifier: str, model: Any, tokenizer: Any, *,
                             layer_aggregation: str = 'sequence',
                             chat_template_kwargs: Optional[dict] = None,
                             batch_size: int = 8) -> BrainScoreModel:
-    """A ``BrainScoreModel`` for a Hugging Face causal LM: record, intervene, reply, score.
+    """A ``BrainScoreModel`` for a Hugging Face causal LM: record, intervene, reply, score, play the grid game.
 
     Put model revision and settings in ``provenance``; a copy is attached to
     every recorded ``NeuroidAssembly`` (``attrs['provenance']``).
     ``region_layer_map`` names the regions that can be recorded.
     """
+    from brainscore.model_helpers.api_behavioral import api_policy, reply_client
     parts = CausalLMParts(model, tokenizer, chat_template_kwargs)
     # A deep copy: later edits to the caller's dict do not change recorded provenance.
     provenance = {'identifier': identifier, **deepcopy(dict(provenance or {}))}
@@ -155,4 +156,7 @@ def build_causal_lm_subject(identifier: str, model: Any, tokenizer: Any, *,
         likelihood=parts.likelihood,
         # The reply gives the choice natively; the likelihood derives the probabilities.
         answer_owners={'behavior:probabilities': ('likelihood', 'softmax')},
+        # The grid game from the text board (``text``), asked through the reply.
+        policy=api_policy(reply_client(parts.reply), identifier),
+        policy_in_channels=('observation', 'text'),
     )

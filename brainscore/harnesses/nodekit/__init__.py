@@ -377,9 +377,9 @@ def play(subject, program, *, form: str, outputs=None, **settings):
     kept there under the subject's identifier and the time."""
     import time
     from brainscore_core.streaming_helpers import environment_session
-    settings.setdefault('name', f"{getattr(subject, 'identifier', 'subject')}-{time.strftime('%Y%m%dT%H%M%S')}")
+    settings.setdefault('name', f"{subject.identifier}-{time.strftime('%Y%m%dT%H%M%S')}")
     # The frames go only to a subject that takes them (a subject's declared inputs), in the participant view.
-    settings.setdefault('frames', 'vision:video' in set(getattr(subject, 'in_channels', ())))
+    settings.setdefault('frames', 'vision:video' in subject.in_channels)
     environment = NodeKitEnvironment(program, form=form, **settings)
     try:
         requested = list(outputs or (form,))

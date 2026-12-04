@@ -7,7 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
 from pathlib import Path
 
-from brainscore.model_helpers.screen import SCREEN_FORMS, SCREEN_INPUTS
+from brainscore.model_helpers.screen import SCREEN_FORMS, SCREEN_INPUTS, screen_and_grid_parts
 from brainscore.model_helpers.provenance import ProvenanceSubject
 
 MODEL_CONFIGS = json.loads((Path(__file__).parent / 'model_configs.json').read_text())
@@ -54,7 +54,8 @@ def cortex_layers(block_paths, n_max=CORTEX_BANDS):
 
 class _StudySubject(ProvenanceSubject):
     """The study's provenance on every response, and the inputs the policy acts on: on the grid game it
-    reads the observation's frame, so ``motor`` is answered from an observation only; on a task on a
+    reads the board in the form the benchmark sends (the frame or the text board) and the legal acts of the
+    observation; on a task on a
     screen (``motor:key``, ``motor:pointer``) it reads the screen, its frames, the briefing and the turn. The study records the
     language layer in a passive session only: a session that asks for it under a task (the planner runs
     the task even when only neural outputs are requested) or together with an answer is refused before
@@ -67,7 +68,7 @@ class _StudySubject(ProvenanceSubject):
     def output_inputs(self):
         inputs = dict(self._subject.output_inputs)
         if 'motor' in self._subject.out_channels:
-            inputs['motor'] = frozenset({'observation'})
+            inputs['motor'] = frozenset({'observation', 'vision:image', 'text'}) & self.in_channels
         inputs.update({form: frozenset(SCREEN_INPUTS) & self.in_channels
                        for form in SCREEN_FORMS if form in self._subject.out_channels})
         inputs.update({output: frozenset({'vision:image'}) for output in self.READOUT if output in self._subject.out_channels})
@@ -83,6 +84,10 @@ class _StudySubject(ProvenanceSubject):
             raise ExecutionNotFeasibleError(
                 f"'{self.identifier}' answers {sorted(outputs & set(self.READOUT))} from a readout of its vision "
                 f"part, fitted on pictures; these trials show {sorted(shown)}, no picture. Give pictures.")
+        # Limit: the language layer is not recorded during an answer, for every family (the study's rule). For
+        # Qwen3-VL and Gemma 3 it also needs a change of shared code: Qwen3-VL's language model gets
+        # visual_pos_masks, which the recording refuses, and Gemma 3's attention mask is a mapping of causal
+        # masks, which the text recording cannot read (README, "Needs a general change").
         if 'neural:language_system' in outputs and answering:
             from brainscore_core.compatibility import ExecutionNotFeasibleError
             raise ExecutionNotFeasibleError(
@@ -283,24 +288,6 @@ def _one_layer_pca():
     return OneLayerPCA
 
 
-def _reply_client(reply):
-    """The model's own ``reply`` as an ``api_policy`` client: ``(model, system, messages, settings)`` -> text,
-    so it is asked as an API model is. A picture arrives as base64 data."""
-    import base64
-    import io
-    from brainscore_core.responses import Prompt, Text
-
-    def local_model(model, system, messages, settings):
-        parts, names = ([('text', system)], ['instruction']) if system else ([], [])
-        for part in messages[0]['content']:
-            parts.append(('image', io.BytesIO(base64.b64decode(part['data']))) if part['type'] == 'image'
-                         else ('text', part['text']))
-            names.append(part['type'])
-        return reply(Prompt(parts=tuple(parts), names=tuple(names), response=Text(
-            max_tokens=settings.get('max_tokens'), temperature=settings.get('temperature') or 0)))
-    return local_model
-
-
 # How a model writes positions in its answers, when not in pixels (its own convention; the act policy scales them
 # to the pixels of the picture, Contract Rules 5.15, and states the grid on the score). Qwen3-VL: a 0-1000 grid of
 # the picture, measured on 2026-11-25 (NodeKit faces, the Next button at about (754, 528) of 1024 x 768 pixels):
@@ -314,16 +301,15 @@ def _position_settings(identifier: str) -> dict:
     return {'position_grid': grid} if grid else {}
 
 
-def _policy(reply, identifier, turn_settings):
-    """One policy for the study's two closed loops, chosen by the row's inputs: a screen (``vision:image``, a
-    task on a screen) goes to NodeKit's act policy with ``turn_settings`` (or, with ``action_format:
-    'computer_use'``, to Qwen3-VL's own trained interface, ``computer_use.py``); the grid game's ``observation``
-    frame goes to ``api_policy`` as before. ``reset()`` and ``close()`` reach both.
+def _policy(reply, identifier, turn_settings, clips):
+    """The policy parts for the study's two closed loops (``screen_and_grid_parts``): a screen goes to NodeKit's act
+    policy with ``turn_settings`` (or, with ``action_format: 'computer_use'``, to Qwen3-VL's own trained interface,
+    ``computer_use.py``); the grid game's board (frame or text) goes to ``api_policy`` through the model's reply.
 
     Limit: the act policy is imported from NodeKit's harness (``brainscore.harnesses.nodekit.policy``),
     against Contract Rules 3.8; the redesign of the act outputs removes this import."""
     from brainscore.harnesses.nodekit.policy import act_policy
-    from brainscore.model_helpers.api_behavioral import api_policy
+    from brainscore.model_helpers.api_behavioral import api_policy, reply_client
     turn_settings = dict(turn_settings)
     if turn_settings.pop('action_format', None) == 'computer_use':    # the model's own trained interface
         from .computer_use import computer_use_policy
@@ -331,16 +317,7 @@ def _policy(reply, identifier, turn_settings):
         screen = computer_use_policy(reply, **turn_settings)
     else:
         screen = act_policy(reply, **turn_settings)
-    grid = api_policy(_reply_client(reply), identifier)
-
-    def policy(row):
-        return (screen if 'vision:image' in row else grid)(row)
-
-    def reset():
-        screen.reset()
-        grid.reset()
-    policy.reset, policy.close = reset, screen.close
-    return policy
+    return screen_and_grid_parts(screen, api_policy(reply_client(reply), identifier), clips=clips)
 
 
 def _intervention(model, vision, language):
@@ -375,6 +352,8 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
     region_layer_map['cortex'] = CompositeSelector(tuple((block, None) for block in cortex_layers(vision_blocks)))
     language_layer = depth_layers(language_blocks, DEPTH_TABLE['language'])['language_system']
     # Recorded from text, in a session without an answer (README: one session for regions, one for an answer).
+    # Limit: pictures and clips also reach the language layer in a Qwen3-VL pass, but a region's input tuple cannot
+    # name two forms of one input family (vision:image and vision:video), so the region states text only.
     region_layer_map['language_system'] = LayerSelector(name=language_layer, modality='text')
     pixels = config['image_processor_kwargs']
     if pixels is None:          # the processor's flattened patches (Qwen-VL layout)
@@ -392,6 +371,8 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
     extractor = {'vision': image, 'text': TextWrapper(
         model=language_module, tokenizer=processor.tokenizer, identifier=f'{identifier}-text',
         device=_part_device(identifier, language_module, 'language'))}
+    # Limit: clips (vision:video) are wired for Qwen3-VL and Qwen2.5-VL only. SmolVLM2, Gemma 3 and InternVL3 are
+    # left out: their processors give no flattened clip patches, which the clip extractor reads.
     if config['video']:
         from brainscore.model_helpers.vlm_video_wrapper import VLMVideoWrapper
         # The stated frame sampling (the Qwen authors' tool), on the processor, so a recording and an
@@ -400,15 +381,14 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
             setattr(processor.video_processor, key, config['video_sampling'][key])
         extractor['video'] = VLMVideoWrapper(vision_module, processor, identifier=f'{identifier}-video')
     reply, likelihood = chat_parts(model, processor if pixels is None else _StatedProcessor(processor, pixels))
-    # A lesion addresses module units; a layer recorded as PCA components cannot select them.
+    # Limit: interventions (lesion, stimulation, pharmacological) are left out for SmolVLM2, InternVL3, Gemma 3 and
+    # Janus-Pro: a lesion addresses module units, and a layer recorded as PCA components cannot select them.
     parts = {} if pixels is not None else {'intervention': _intervention(model, config['vision'], config['language'])}
     subject = BrainScoreModel(
         identifier, model, region_layer_map, extractor=extractor, reply=reply, likelihood=likelihood,
         behavioral_readout_layer=region_layer_map['IT'],
         # A model without video takes the screen task's last screen only (no vision:video).
-        policy=_policy(reply, identifier, {**_position_settings(identifier), **(turn_settings or {})}),
-        policy_in_channels=('reward', *(c for c in SCREEN_INPUTS if config['video'] or c != 'vision:video')),
-        policy_out_channels=('motor', *SCREEN_FORMS),
+        **_policy(reply, identifier, {**_position_settings(identifier), **(turn_settings or {})}, config['video']),
         answer_owners={'behavior:rating': 'generation', 'behavior:probabilities': 'readout'},
         **parts)
     depths = ', '.join(f'{region} {f:.2f}' for table in DEPTH_TABLE.values() for region, f in table.items())

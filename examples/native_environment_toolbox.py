@@ -26,7 +26,6 @@ Every policy response carries the run's provenance in its metadata, and the
 SmolVLM policy also keeps its generated answer and whether it parsed.
 """
 import argparse
-import re
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
@@ -39,7 +38,8 @@ from brainscore.experiments import (
     Ablate, Experiment, RecordActivity, RecordInputsOutputs, SessionProtocol,
     TorchInstrumentation,
 )
-from brainscore.harnesses.grid_game import GridGameEnv, GridGameEnvironment
+from brainscore.harnesses.grid_game import ACTIONS, GridGameEnv, GridGameEnvironment
+from brainscore.model_helpers.api_behavioral import read_action
 from brainscore_core.events import Selection
 from brainscore import BrainScoreModel
 from brainscore_core.streaming import Session, StreamEvent
@@ -58,11 +58,10 @@ from example_qualification import (
 MODEL_ID = SMOLVLM_MANIFEST['repository']
 MODEL_REVISION = SMOLVLM_MANIFEST['revision']
 LAYER = 'model.text_model.layers.0.mlp.up_proj'
-# An answer naming no direction is applied as 'up', so every run stays deterministic.
+# An answer in no read form (read_action: a sentence is one) is applied as 'up', so every run stays
+# deterministic.
 UNPARSED_ACTION = 0
 
-
-WORD_TO_ACTION = {'up': 0, 'down': 1, 'left': 2, 'right': 3}
 
 VISUAL_PROMPT = (
     "This is a grid game. The BLUE square is the player; the GREEN square is the "
@@ -77,22 +76,9 @@ VISUAL_PROMPT = (
 )
 
 
-def parse_directional_action(text, prefer_last=False):
-    """Extract a directional action (0..3) from model output. Prefer an
-    explicit 'Action: <word>'; else the first (or last) direction word.
-    Returns -1 if none found."""
-    m = re.search(r'action\s*[:\-]\s*(up|down|left|right)', text, re.IGNORECASE)
-    if m:
-        return WORD_TO_ACTION[m.group(1).lower()]
-    words = re.findall(r'\b(up|down|left|right)\b', text, re.IGNORECASE)
-    if words:
-        return WORD_TO_ACTION[(words[-1] if prefer_last else words[0]).lower()]
-    return -1
-
-
 def response_for_answer(answer, action, fallback, stats=None):
-    """Keep the answer and whether it parsed; a parser miss (-1) plays fallback()."""
-    valid = action >= 0
+    """Keep the answer and whether it was read; an answer with no read form (None) plays fallback()."""
+    valid = action is not None
     if not valid:
         action = fallback()
         if stats is not None:
@@ -107,7 +93,7 @@ def response_for_answer(answer, action, fallback, stats=None):
 def visual_policy(model, processor, *, fallback, prompt=VISUAL_PROMPT, max_new_tokens=200):
     """Grid-game policy over a loaded image-text model; returns (policy, stats).
 
-    fallback() picks the action for an answer that names no direction.
+    fallback() picks the action for an answer in no read form (read_action).
     """
     from PIL import Image
 
@@ -115,7 +101,7 @@ def visual_policy(model, processor, *, fallback, prompt=VISUAL_PROMPT, max_new_t
 
     def policy(row):
         stats['calls'] += 1
-        img = Image.fromarray(row['observation']['frame']).resize((320, 320), Image.NEAREST)
+        img = Image.fromarray(row['vision:image']).resize((320, 320), Image.NEAREST)
         messages = [{'role': 'user', 'content': [
             {'type': 'image'}, {'type': 'text', 'text': prompt}]}]
         text = processor.apply_chat_template(messages, tokenize=False,
@@ -125,7 +111,7 @@ def visual_policy(model, processor, *, fallback, prompt=VISUAL_PROMPT, max_new_t
             out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
         ans = processor.decode(out[0][inputs['input_ids'].shape[1]:],
                                skip_special_tokens=True)
-        return {'motor': response_for_answer(ans, parse_directional_action(ans, prefer_last=True),
+        return {'motor': response_for_answer(ans, read_action(ans, len(ACTIONS), ACTIONS),
                                              fallback, stats)}
 
     return policy, stats
@@ -133,7 +119,7 @@ def visual_policy(model, processor, *, fallback, prompt=VISUAL_PROMPT, max_new_t
 
 def answer_response(answer: str) -> StreamEvent:
     """Turn a generated answer into an action, keeping the answer and the parse result."""
-    return response_for_answer(answer, parse_directional_action(answer, prefer_last=True),
+    return response_for_answer(answer, read_action(answer, len(ACTIONS), ACTIONS),
                                lambda: UNPARSED_ACTION)
 
 
@@ -193,7 +179,7 @@ def direct_episode(policy: Callable, seed: int, *, size: int, max_steps: int) ->
     observation = env.reset(seed=seed)
     actions, total = [], 0.
     for _ in range(max_steps):
-        result = policy({'observation': observation})['motor']
+        result = policy({'observation': observation, 'vision:image': observation['frame']})['motor']
         action = int(result.payload if isinstance(result, StreamEvent) else result)
         observation, reward, done, _ = env.step(action)
         actions.append(action)
@@ -252,10 +238,11 @@ def qualify(output_dir: Path, load: Callable[[], tuple], *, asset_dir: Path | No
                     yield session
 
             result = Experiment(
-                subject=BrainScoreModel(identifier=identifier, policy=policy),
+                subject=BrainScoreModel(identifier=identifier, policy=policy,
+                                        policy_in_channels=('observation', 'vision:image')),
                 protocol=SessionProtocol(
                     identifier='grid-game', session_factory=factory, repetitions=seeds,
-                    required_input_channels={'observation'}, requested_output_channels={'motor'},
+                    required_input_channels={'observation', 'vision:image'}, requested_output_channels={'motor'},
                     collect_outputs=False,
                 ),
                 tools=tools,

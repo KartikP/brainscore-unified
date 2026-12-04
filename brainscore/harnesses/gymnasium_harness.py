@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from brainscore_core.environment import ArraySpec, DiscreteSpec, MappingSpec, TextSpec
+from brainscore_core.environment import DiscreteSpec, MappingSpec, TextSpec
 from brainscore_core.streaming_helpers import run_environment
 
 # MiniGrid's discrete action set (Actions enum), described for a language policy.
@@ -27,8 +27,8 @@ def _mission(env, obs) -> str:
 class GymnasiumEnvironment:
     """Expose a rendered Gymnasium environment as a UMI environment wrapper.
 
-    Observations are full RGB renders, instructions and legal actions, not the
-    environment's native observation_space. The caller supplies the environment;
+    A row holds the full RGB render on ``vision:image`` and the instruction and legal actions in
+    ``observation``, not the environment's native observation_space. The caller supplies the environment;
     close() releases it. Success scoring remains outside this wrapper.
     """
 
@@ -58,7 +58,6 @@ class GymnasiumEnvironment:
 
     def observation_spec(self):
         return MappingSpec({
-            'frame': ArraySpec((None, None, 3), 'uint8'),
             'instruction': TextSpec(),
             'legal_actions': MappingSpec({key: TextSpec() for key in self.action_descriptions}),
         })
@@ -67,13 +66,10 @@ class GymnasiumEnvironment:
         from brainscore.harnesses.grid_game import _or_invalid_move
         return _or_invalid_move(self._action_spec)
 
-    def _observation(self, obs):
+    def _row(self, obs):
         self.mission = _mission(self.env, obs)
-        return {
-            'frame': np.asarray(self.env.render()),
-            'instruction': self.mission,
-            'legal_actions': dict(self.action_descriptions),
-        }
+        return {'observation': {'instruction': self.mission, 'legal_actions': dict(self.action_descriptions)},
+                'vision:image': np.asarray(self.env.render()), 'instruction': self.mission}
 
     def reset(self, *, seed=None, options=None):
         obs, self.last_info = self.env.reset(seed=seed, options=options)
@@ -81,7 +77,7 @@ class GymnasiumEnvironment:
         self.steps = 0
         self.total_reward = self.last_reward = 0.
         self.terminated = self.truncated = False
-        return {'observation': self._observation(obs), 'instruction': self.mission}
+        return self._row(obs)
 
     def step(self, outputs):
         action = self.action_spec().validate(outputs['motor'])
@@ -95,8 +91,7 @@ class GymnasiumEnvironment:
         self.total_reward += self.last_reward
         self.terminated = bool(terminated)
         self.truncated = bool(truncated or (self.steps >= self.max_steps and not terminated))
-        row = {'observation': self._observation(obs), 'instruction': self.mission,
-               'reward': self.last_reward}
+        row = {**self._row(obs), 'reward': self.last_reward}
         reason = 'terminal' if self.terminated else 'truncated' if self.truncated else None
         return row, reason
 
@@ -145,4 +140,4 @@ def random_gym_policy(seed: int = 0):
     """Uniform-random discrete policy (``row -> {'motor': action}``), the closed-loop null floor for a Gym env."""
     from brainscore.harnesses.grid_game import _seeded_random_policy
     return _seeded_random_policy(
-        seed, lambda row: len(row['observation'].get('legal_actions', {})) or 7)
+        seed, lambda row: len(row['observation'].get('legal_actions', {})) or 7, lambda row: row['vision:image'])

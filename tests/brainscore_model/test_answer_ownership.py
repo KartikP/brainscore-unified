@@ -274,7 +274,9 @@ LIBRARY_STATEMENTS = {**REGISTERED_STATEMENTS, (): {}, ('answer',): {}}
 # Constructor calls whose keywords come partly from ``**`` expansion: the scan cannot
 # see those keywords. Each is listed with what the expansion carries.
 EXPANDED = {
-    'models/qwen25_vl_3b/model.py': 'variant_kwargs: intervention only',
+    'models/api_closed/model.py': 'acts: the policy parts only',
+    'models/qwen25_vl_3b/model.py': 'variant_kwargs: intervention only; acts: the policy parts only',
+    'models/qwen36_27b/model.py': 'acts: the policy parts only',
     'tools/auto_register.py': 'brainscore_model_kwargs: the caller\'s keywords, checked by the constructor',
 }
 
