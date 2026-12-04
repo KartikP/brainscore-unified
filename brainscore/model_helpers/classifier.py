@@ -50,9 +50,12 @@ def imagenet_answer(extractor) -> Callable:
             try:
                 classes.append(LabelToImagenetIndices.label_to_indices(str(label)))
             except AttributeError:
+                fault = ('is a synset in a label set with labels that are not synsets'
+                         if str(label) in synset_index else 'has no ImageNet classes')
                 raise ExecutionNotFeasibleError(
-                    f'imagenet_answer: the label {label!r} has no ImageNet classes; the classifier answers '
-                    f'ImageNet synsets or the labels of LabelToImagenetIndices.', channels={'behavior:choice'}) from None
+                    f'imagenet_answer: the label {label!r} {fault}; the classifier answers a label set of '
+                    f'ImageNet synsets only or of LabelToImagenetIndices labels only.',
+                    channels={'behavior:choice'}) from None
         return None, classes
 
     def answer(stimulus_row, instruction, label_set: List[str]) -> str:

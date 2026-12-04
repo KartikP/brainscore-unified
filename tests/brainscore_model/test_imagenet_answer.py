@@ -73,6 +73,8 @@ def test_a_label_with_no_classes_is_refused_before_any_forward_pass(pictures):
     answer = imagenet_answer(lambda *args, **kwargs: calls.append(args))
     with pytest.raises(ExecutionNotFeasibleError, match="'word' has no ImageNet classes"):
         answer(pictures.iloc[0], None, ['word', 'pseudoword'])
+    with pytest.raises(ExecutionNotFeasibleError, match="is a synset in a label set with labels that are not"):
+        answer(pictures.iloc[0], None, [_synsets()[0], 'cat'])
     assert calls == []
 
 
