@@ -7,7 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
 from pathlib import Path
 
-from brainscore.model_helpers.screen import SCREEN_FORMS, SCREEN_INPUTS
+from brainscore.model_helpers.screen import SCREEN_FORMS, SCREEN_INPUTS, screen_and_grid_parts
 from brainscore.model_helpers.provenance import ProvenanceSubject
 
 MODEL_CONFIGS = json.loads((Path(__file__).parent / 'model_configs.json').read_text())
@@ -308,7 +308,7 @@ def _policy(reply, identifier, turn_settings, clips):
 
     Limit: the act policy is imported from NodeKit's harness (``brainscore.harnesses.nodekit.policy``),
     against Contract Rules 3.8; the redesign of the act outputs removes this import."""
-    from brainscore.harnesses.nodekit.policy import act_policy, screen_and_grid_parts
+    from brainscore.harnesses.nodekit.policy import act_policy
     from brainscore.model_helpers.api_behavioral import api_policy, reply_client
     turn_settings = dict(turn_settings)
     if turn_settings.pop('action_format', None) == 'computer_use':    # the model's own trained interface

@@ -211,7 +211,8 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
     answering = answering_parts(qwen_model, qwen_processor)
     # Acts: a task on a screen through NodeKit's act policy, the grid game through api_policy, both by the reply.
     # The model takes no clips (above), so a screen task gives it the last screen only.
-    from brainscore.harnesses.nodekit.policy import act_policy, screen_and_grid_parts
+    from brainscore.harnesses.nodekit.policy import act_policy
+    from brainscore.model_helpers.screen import screen_and_grid_parts
     from brainscore.model_helpers.api_behavioral import api_policy, reply_client
     reply = answering['reply']
     acts = screen_and_grid_parts(act_policy(reply), api_policy(reply_client(reply), identifier), clips=False)

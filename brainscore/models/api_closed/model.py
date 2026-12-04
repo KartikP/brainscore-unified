@@ -120,7 +120,8 @@ def get_model(identifier: str) -> BrainScoreModel:
     # else 0); it sends no request fields and no position grid of the registration.
     grid = api_policy(cfg['provider'], cfg['model'])
     if screen:
-        from brainscore.harnesses.nodekit.policy import act_policy, screen_and_grid_parts
+        from brainscore.harnesses.nodekit.policy import act_policy
+        from brainscore.model_helpers.screen import screen_and_grid_parts
         acts = screen_and_grid_parts(act_policy(reply, position_grid=cfg.get('position_grid')), grid)
     else:
         acts = {'policy': grid, 'policy_in_channels': ('observation', 'text'), 'policy_out_channels': ('motor',)}
