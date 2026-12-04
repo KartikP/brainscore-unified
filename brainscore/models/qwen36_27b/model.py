@@ -95,6 +95,11 @@ def _make_answer(model, processor, max_new_tokens: int = 16):
 
 
 def get_model(identifier: str) -> BrainScoreModel:
+    """The registration ``identifier``.
+
+    Limit: the model imports NodeKit's act policy from its harness
+    (``brainscore.harnesses.nodekit.policy``), against Contract Rules 3.8; the redesign of the act
+    outputs removes this import."""
     assert identifier == 'qwen3.6-27b'
     from brainscore.models._downloads import hf_preflight
     download = hf_preflight(identifier, HF_IDENTIFIER, 55.6)

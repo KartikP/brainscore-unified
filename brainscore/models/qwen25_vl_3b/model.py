@@ -194,7 +194,11 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
     ``behavior:probabilities`` (and, by the link, ``behavior:rt``): ``'readout'`` (fitted on
     the task's fitting stimuli) or ``'likelihood'`` (the softmax of the option likelihoods).
     The registry passes it for each registration; ``None`` takes the same choice: the
-    likelihood for a variant with the word-form region, else the readout."""
+    likelihood for a variant with the word-form region, else the readout.
+
+    Limit: the model imports NodeKit's act policy from its harness
+    (``brainscore.harnesses.nodekit.policy``), against Contract Rules 3.8; the redesign of the act
+    outputs removes this import."""
     if probabilities is None:
         probabilities = 'likelihood' if identifier in VARIANTS else 'readout'
     bf16 = identifier == BF16_IDENTIFIER

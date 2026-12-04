@@ -2,8 +2,9 @@
 the session, so a subject cannot tell which library runs it.
 
 A static check of every file under ``brainscore/models/`` except a plugin's tests (a test may run its model
-on a harness). ``ALLOWED`` lists the imports that the redesign of the act outputs removes; the list must only
-shrink: delete an entry when its import is gone, and add none.
+on a harness). ``ALLOWED`` lists the imports that the redesign of the act outputs removes. The owner permitted
+the two Qwen entries (``qwen25_vl_3b``, ``qwen36_27b``) on 2026-12-04. Delete an entry when its import is gone;
+add no further entry without the owner's word.
 """
 import ast
 from pathlib import Path
@@ -19,6 +20,8 @@ MODELS = Path(brainscore.__file__).resolve().parent / 'models'  # the installed 
 # (file under brainscore/models, module, name): the NodeKit act policy, until the act outputs are redesigned.
 ALLOWED = {
     ('api_closed/model.py', 'brainscore.harnesses.nodekit.policy', 'act_policy'),
+    ('qwen25_vl_3b/model.py', 'brainscore.harnesses.nodekit.policy', 'act_policy'),
+    ('qwen36_27b/model.py', 'brainscore.harnesses.nodekit.policy', 'act_policy'),
     ('umi_dev_models/model.py', 'brainscore.harnesses.nodekit.policy', 'act_policy'),
 }
 
