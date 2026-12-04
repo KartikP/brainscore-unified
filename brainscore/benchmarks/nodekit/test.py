@@ -162,6 +162,13 @@ def test_a_subject_without_the_screen_or_the_act_form_is_na_before_any_compute(m
     assert called == []
 
 
+@pytest.mark.parametrize('view, clip', [('agent', False), ('participant', True)])
+def test_the_benchmark_declares_a_clip_input_only_in_the_view_that_sends_clips(view, clip):
+    benchmark = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor', view=view)
+    assert ('vision:video' in benchmark.required_input_channels) is clip
+    assert benchmark.essential_input_channels == {'vision:image'} <= benchmark.required_input_channels
+
+
 def test_a_run_that_does_not_complete_is_invalid_with_every_test_trial_missing(clone):
     benchmark = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor', trials='all')
     score = benchmark.score_result(None)
