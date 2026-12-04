@@ -206,10 +206,13 @@ def voxel_score(benchmark, per_voxel_r, ceiling_per_voxel: Optional[np.ndarray] 
     for every voxel benchmark (Lahner2024, StLaurent2026, Allen2022 cortex): a voxel
     counts when its r is finite and, given ``ceiling_per_voxel``, its ceiling is
     finite and above zero. A voxel with a constant response has no correlation;
-    a voxel with a reliability at or below zero has no ceiling. Such a voxel is
-    left out of the median and the mean and counted in ``n_voxels_excluded``,
-    as the Algonauts2025 benchmark leaves out a constant parcel. The attribute
-    ``per_voxel_r`` keeps every scored voxel (NaN where r is undefined).
+    given ``ceiling_per_voxel``, a voxel with a ceiling at or below zero cannot be
+    divided by it. Such a voxel is left out of the median and the mean and
+    counted in ``n_voxels_excluded``, as the Algonauts2025 benchmark leaves out a
+    constant parcel. The attribute ``per_voxel_r`` keeps every scored voxel (NaN
+    where r is undefined). Allen2022 cortex gives no ``ceiling_per_voxel``: it
+    divides by one median ceiling, and a vertex whose ceiling is 0 stays in both
+    of its medians (of r and of the ceiling).
 
     With ``ceiling_per_voxel`` the score is ``median(r_i / c_i)``, not
     ``median(r_i) / median(c_i)``: the repository convention. Without it the
