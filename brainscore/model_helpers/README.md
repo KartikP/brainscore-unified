@@ -37,6 +37,7 @@ The reader is a person who registers a model.
 - `intervention.py`: the intervention part for a PyTorch model.
 - `selection.py`: the tensor coordinates and layer-site names that recording and intervention share.
 - `provenance.py`: the response wrapper for provenance and the per-session note of the parts used.
+- `screen.py`: the channels of a task on a screen (`SCREEN_INPUTS`, `SCREEN_FORMS`) and the frames since the last turn that a policy shows (`changed_frames`).
 
 ## What belongs here, and what does not
 

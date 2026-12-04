@@ -143,6 +143,7 @@ from typing import List, Optional, Sequence
 import numpy as np
 
 from brainscore_core.benchmarks import BenchmarkBase
+from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
 from brainscore_core.supported_data_standards.brainio.assemblies import (
     NeuronRecordingAssembly,
@@ -154,15 +155,16 @@ from brainscore.temporal import (
 )
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.metrics.encoding import SklearnRidge, cross_validated_r, ridge
-from brainscore.benchmarks._score import benchmark_score, not_estimated
+from brainscore.benchmarks._score import benchmark_score, not_estimated, voxel_score
 
 from .benchmark import (
     BIBTEX,
+    Lahner2024BOLDMoments,
     _VISUAL,
+    _mask_attrs,
     _select_voxels,
     presented_stimuli,
     reliability_on_test_set,
-    voxel_score,
 )
 from brainscore.data.lahner2024 import DEFAULT_SAMPLE_TIMES_MS
 from ._util import (
@@ -449,6 +451,25 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
             self._scored_assembly = assembly
         return self._scored_assembly
 
+    @property
+    def execution_plan(self) -> ExecutionPlan:
+        """The memory plan: at most one extracted row per clip and frame; the metric fits
+        one row per valid TR of the scored runs, on at most ``FEATURE_DIM_CAP`` columns a
+        stream; a ridge fit and no ceiling metric. The probe is the one of
+        ``Lahner2024BOLDMoments``: one clip shown the way the run shows it."""
+        n_streams = 1 + self._audio
+        return ExecutionPlan(
+            n_extraction_presentations=len(self.stimulus_set) * len(self._sample_times_ms),
+            metric_observations=int(self.scored_assembly['n_valid_TR'].values.sum()),
+            metric_feature_width=FEATURE_DIM_CAP * n_streams,
+            metric_category='ridge', runs_ceiling_metric=False,
+            probe_stimuli=self._probe)
+
+    # The probe of the GLM variant: the same stimuli, inputs and frames.
+    _sample_times_ms = list(DEFAULT_SAMPLE_TIMES_MS)
+    _frames = Lahner2024BOLDMoments._frames
+    _probe = Lahner2024BOLDMoments._probe
+
     def _sanity_check_assembly(self, assembly):
         # MultiIndex level coords are exposed via .indexes[dim].names in xarray 2022.3,
         # not via .coords (top-level coords are just the dim coords themselves).
@@ -501,6 +522,7 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
                                               participant_per_obs)
 
         score = voxel_score(self, per_voxel_r)
+        score.attrs.update(_mask_attrs(self))
         score.attrs['n_runs'] = assembly.sizes['presentation']
         score.attrs['n_observations'] = int(len(Y_flat))
         score.attrs['motion_regressed'] = bool(self._confounds)
