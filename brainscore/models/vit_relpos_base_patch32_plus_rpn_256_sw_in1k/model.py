@@ -28,6 +28,8 @@ REGION_LAYER_MAP = {
     'IT': 'blocks.8.norm1',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
+# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
+# task) is not applicable; legacy/vit_relpos_base_patch32_plus_rpn_256:sw_in1k answers it.
 BEHAVIORAL_READOUT_LAYER = 'fc_norm'
 
 

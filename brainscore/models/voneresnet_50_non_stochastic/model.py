@@ -26,6 +26,8 @@ REGION_LAYER_MAP = {
     'IT': 'model.layer4.0',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
+# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
+# task) is not applicable; legacy/voneresnet-50-non_stochastic answers it.
 BEHAVIORAL_READOUT_LAYER = 'model.avgpool'
 
 

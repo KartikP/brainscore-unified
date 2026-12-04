@@ -52,6 +52,8 @@ REGION_LAYER_MAP = {
     'IT': 'features.5.11.block.0',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
+# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
+# task) is not applicable; legacy/convnext_base_imagenet_full_seed-0 answers it.
 BEHAVIORAL_READOUT_LAYER = 'classifier.1'
 
 
