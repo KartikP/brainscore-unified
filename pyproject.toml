@@ -132,7 +132,6 @@ brainscore = ["data/rajalingham2018_2afc/*.csv", "data/*/data_packaging/expected
               "models/umi_dev_models/model_configs.json", "models/*/requirements.txt"]
 
 "brainscore.models.vjepa_v1.backbone" = ["LICENSE", "NOTICE.md"]
-"brainscore.models.voneresnet_50_non_stochastic.vonenet" = ["LICENSE"]
 # The pinned packages of the environment Brain-Score makes for CogGym's evaluator, and the
 # README whose code blocks the tests run (also against an installed package).
 "brainscore.harnesses" = ["README.md"]

@@ -1,4 +1,5 @@
 import functools
+from pathlib import Path
 
 from brainscore import CompositeSelector
 
@@ -29,11 +30,25 @@ REGION_LAYER_MAP = {
 BEHAVIORAL_READOUT_LAYER = 'model.avgpool'
 
 
+def _vonenet():
+    """``VOneNet`` of the VOneNet package (GPL-3.0), which Brain-Score does not ship."""
+    try:
+        from vonenet.vonenet import VOneNet
+    except ModuleNotFoundError as error:
+        if error.name not in ('vonenet', 'vonenet.vonenet'):
+            raise       # VOneNet is installed and one of its own packages is missing
+        requirement = Path(__file__).with_name('requirements.txt').read_text().strip()
+        raise ModuleNotFoundError(
+            f'voneresnet-50-non_stochastic needs the VOneNet package (GPL-3.0), which Brain-Score does '
+            f'not ship; install it with: pip install "{requirement}"', name='vonenet') from error
+    return VOneNet
+
+
 def _load_vonenet():
+    VOneNet = _vonenet()
     import torch
     from torch.nn import Module
     from brainscore_core.supported_data_standards.brainio.s3 import load_weight_file
-    from .vonenet.vonenet import VOneNet
 
     class Wrapper(Module):
         def __init__(self, model):
