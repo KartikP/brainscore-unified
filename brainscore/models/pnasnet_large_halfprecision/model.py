@@ -33,9 +33,14 @@ def get_model():
     import timm
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper, load_preprocess_images
 
-    ssl._create_default_https_context = ssl._create_unverified_context
     # Half precision (FP16), as in the brainscore_vision plugin; see https://huggingface.co/timm/pnasnet5large.tf_in1k
-    model = timm.create_model('pnasnet5large.tf_in1k', pretrained=True).half()
+    # No certificate check for this one download, as in the brainscore_vision plugin.
+    checked = ssl._create_default_https_context
+    ssl._create_default_https_context = ssl._create_unverified_context
+    try:
+        model = timm.create_model('pnasnet5large.tf_in1k', pretrained=True).half()
+    finally:
+        ssl._create_default_https_context = checked
     preprocessing = functools.partial(load_preprocess_images, image_size=331, preprocess_type='inception')
     wrapper = PytorchWrapper(identifier='pnasnet_large_half', model=model, preprocessing=preprocessing, batch_size=8)
     wrapper.image_size = 331

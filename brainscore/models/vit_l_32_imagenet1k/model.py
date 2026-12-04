@@ -32,12 +32,16 @@ def get_model():
     from pytorch_pretrained_vit import ViT
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper, load_preprocess_images
 
-    # The weights download needs this, as in the brainscore_vision plugin.
-    ssl._create_default_https_context = ssl._create_unverified_context
     # PyTorch implementation and converted weights from https://github.com/lukemelas/PyTorch-Pretrained-ViT.
     # 'L_32_imagenet1k' (the weights fine-tuned on ImageNet-1k at 384 pixels), as the legacy name[4:] gives;
     # 'L_32' would be the ImageNet-21k weights at 224 pixels.
-    model = ViT('L_32_imagenet1k', pretrained=True)
+    # No certificate check for this one download, as in the brainscore_vision plugin.
+    checked = ssl._create_default_https_context
+    ssl._create_default_https_context = ssl._create_unverified_context
+    try:
+        model = ViT('L_32_imagenet1k', pretrained=True)
+    finally:
+        ssl._create_default_https_context = checked
     preprocessing = functools.partial(load_preprocess_images, image_size=model.image_size[0])
     wrapper = PytorchWrapper(identifier='ViT_L_32_imagenet1k', model=model, preprocessing=preprocessing)
     wrapper.image_size = model.image_size[0]

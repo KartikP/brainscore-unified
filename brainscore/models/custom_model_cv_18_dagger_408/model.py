@@ -65,12 +65,17 @@ def get_model():
     from brainscore_core.supported_data_standards.brainio.s3 import load_weight_file
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 
-    ssl._create_default_https_context = ssl._create_unverified_context
     model = create_model('crossvit_18_dagger_408', pretrained=False)
-    weights_path = load_weight_file(bucket="brainscore-storage", folder_name="brainscore-vision/models",
-                                    relative_path="custom_model_cv_18_dagger_408/crossvit_18_dagger_408_adv_finetuned_epoch5.pt",
-                                    version_id="null",
-                                    sha1="c769518485e352d5a2e6f3e588d6208cbad71b69")
+    # No certificate check for this one download, as in the brainscore_vision plugin.
+    checked = ssl._create_default_https_context
+    ssl._create_default_https_context = ssl._create_unverified_context
+    try:
+        weights_path = load_weight_file(bucket="brainscore-storage", folder_name="brainscore-vision/models",
+                                        relative_path="custom_model_cv_18_dagger_408/crossvit_18_dagger_408_adv_finetuned_epoch5.pt",
+                                        version_id="null",
+                                        sha1="c769518485e352d5a2e6f3e588d6208cbad71b69")
+    finally:
+        ssl._create_default_https_context = checked
     checkpoint = torch.load(weights_path, map_location=torch.device('cpu'))
     model.load_state_dict(checkpoint['state_dict'], strict=True)
     model.eval()
