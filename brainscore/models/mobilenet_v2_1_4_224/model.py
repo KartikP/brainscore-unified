@@ -36,14 +36,16 @@ def get_model():
     class _DropBackgroundClass(nn.Module):
         def __init__(self, linear):
             super().__init__()
-            self.linear = linear
+            # The weights of the linear module, with no child module: the layer 'logits' of the
+            # extractor is the last module with no children, which must give the 1000 values too.
+            self.weight, self.bias = linear.weight, linear.bias
 
         def forward(self, features):
-            return self.linear(features)[:, 1:]
+            return nn.functional.linear(features, self.weight, self.bias)[:, 1:]
 
     model = MobileNetV2ForImageClassification.from_pretrained("Matthijs/mobilenet_v2_1.4_224")
     # This network was trained with 1001 classes where index 0 is the background class: the classifier is put in
-    # a module that drops that class, so the layer 'classifier' gives the 1000 ImageNet classes.
+    # a module that drops that class, so the layers 'classifier' and 'logits' give the 1000 ImageNet classes.
     model.classifier = _DropBackgroundClass(model.classifier)
     preprocessing = functools.partial(load_preprocess_images, image_size=224)
     wrapper = PytorchWrapper(identifier='mobilenet_v2_1_4_224', model=model, preprocessing=preprocessing,
