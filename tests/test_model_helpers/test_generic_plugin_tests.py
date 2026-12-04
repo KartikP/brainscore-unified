@@ -144,8 +144,12 @@ def test_the_guard_check_names_what_the_second_session_did(monkeypatch):
         generic_plugin_tests.test_a_second_session_on_the_busy_subject_is_refused(identifier)
 
 
-@pytest.mark.parametrize('model_py, light', [('def get_model():\n    import torch\n', True),
-                                             ('import torch\n', False)])
+@pytest.mark.parametrize('model_py, light', [
+    ('def get_model():\n    import torch\n', True),
+    ('import torch\n', False),
+    ('try:\n    import torch\nexcept ImportError:\n    torch = None\n', False),     # a caught refusal fails
+    ('try:\n    import torch\nexcept:\n    torch = None\n', False),
+])
 def test_a_top_import_of_model_py_passes_only_when_it_loads_nothing_heavy(tmp_path, model_py, light):
     folder = tmp_path / f'package_{light}' / 'models' / 'plugin'
     folder.mkdir(parents=True)
@@ -157,6 +161,6 @@ def test_a_top_import_of_model_py_passes_only_when_it_loads_nothing_heavy(tmp_pa
     if light:
         check('plugin', request)
     else:
-        with pytest.raises(AssertionError, match='imports torch'):
+        with pytest.raises(AssertionError, match="imports torch|asked for \\['torch'\\]"):
             check('plugin', request)
 

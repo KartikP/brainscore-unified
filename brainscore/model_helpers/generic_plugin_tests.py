@@ -35,15 +35,23 @@ from brainscore import load_model
 
 HEAVY = ('torch', 'torchvision', 'timm', 'transformers', 'cv2', 'sklearn')
 # Imports one module with every heavy package refused, so the traceback names the line that asked for one.
+# The refusal is not an ImportError (nor an Exception), so a plugin's ``except ImportError`` cannot hide it;
+# a refusal that a bare ``except`` hid still fails the import afterwards.
 _LIGHT_IMPORT = '''
 import importlib, sys
+class HeavyImport(BaseException):
+    pass
+asked = []
 class Refuse:
     def find_spec(self, name, path=None, target=None):
         if name.split('.')[0] in {heavy!r}:
-            raise ImportError(f'a plugin import loads no heavy package, and this one imports {{name}}')
+            asked.append(name)
+            raise HeavyImport(f'a plugin import loads no heavy package, and this one imports {{name}}')
 sys.meta_path.insert(0, Refuse())
 sys.path.insert(0, {root!r})
 importlib.import_module({module!r})
+if asked:
+    sys.exit(f'a plugin import loads no heavy package, and this one asked for {{asked}}')
 '''
 
 
