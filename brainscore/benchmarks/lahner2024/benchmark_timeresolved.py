@@ -350,7 +350,8 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
         folds: the fold rule, ``RunBlocks(52)`` (default) or ``ParticipantRunBlocks(10)``.
         confounds: columns of the motion sidecar regressed out of each run's
             BOLD before the z-score (``MOTION_COLUMNS``); none by default.
-        ceiling: a scalar; when given, the raw median is divided by it. Without
+        ceiling: a scalar reliability (a share of variance); when given, the value
+            is the median r normalized by it in the unit of ``voxel_score``. Without
             one the value is the raw correlation.
         reliability_threshold: score only the voxels whose GLM-beta reliability
             on the 93 test-set videos (``reliability_on_test_set``) is at least
