@@ -584,20 +584,20 @@ def read_action(answer: str, n_actions: int, legal=None) -> Optional[int]:
     answer states no act in a read form (the caller marks the move invalid).
 
     An act is an act name (a value of ``legal``, act number -> name) or a number from 0 to
-    ``n_actions - 1``; a sign is part of a number (``-1`` is not ``1``). Cleaning: case, whitespace, quotes,
-    markdown marks and end punctuation around the text are removed. When the answer has an ``Action:``
-    (a word of its own: not ``reaction:``), the text after the last one, to the end of its line, decides
-    alone: after the cleaning it must be exactly one act (``Action: right``, ``Action: **3**``), else no
+    ``n_actions - 1``; a sign is part of a number (``-1`` is not ``1``). Cleaning: case, and whitespace,
+    quotes and markdown marks around the text, and end punctuation after it, are removed. When the answer
+    has an ``Action:`` (a word of its own: not ``reaction:``), the text after the last one, to the end of
+    its line, decides alone: after the cleaning it must be exactly one act (``Action: right``, ``Action: **3**``), else no
     move; no earlier ``Action:`` and no other text of the answer is read. With no ``Action:``, the whole
     answer after the cleaning must be exactly one act (``right``, ``3``); a sentence is no move. A number
-    is a whole text: ``2.5``, ``3rd``, ``3x3`` name no act. No synonym, no near match."""
+    is a whole text: ``2.5``, ``.2``, ``3rd``, ``3x3`` name no act. No synonym, no near match."""
     if not answer:
         return None
     names = [' '.join(str(name).lower().split()) for name in (legal or {}).values()]
     acts = {name: index for name, index in zip(names, legal or {}) if names.count(name) == 1}
     stated = list(re.finditer(r'\baction\s*:', answer, re.IGNORECASE))
     text = answer[stated[-1].end():].split('\n', 1)[0] if stated else answer
-    token = ' '.join(text.strip(_AROUND_AN_ACT).lower().split())
+    token = ' '.join(text.lstrip(_AROUND_AN_ACT).rstrip(_AROUND_AN_ACT + _AFTER_AN_ACT).lower().split())
     if token in acts:
         return acts[token]
     if re.fullmatch(r'-?\d+', token) and 0 <= int(token) < n_actions:
@@ -605,8 +605,10 @@ def read_action(answer: str, n_actions: int, legal=None) -> Optional[int]:
     return None
 
 
-# What read_action removes around an act: whitespace, quotes, markdown marks, end punctuation.
-_AROUND_AN_ACT = ' \t\r\n"\'\u201c\u201d\u2018\u2019`*_~.,;:!?'
+# What read_action removes around an act: whitespace, quotes and markdown marks on both sides, end
+# punctuation after it only (so '.2' is no move).
+_AROUND_AN_ACT = ' \t\r\n"\'\u201c\u201d\u2018\u2019`*_~'
+_AFTER_AN_ACT = '.,;:!?'
 
 
 def reply_client(reply: Callable) -> Callable:

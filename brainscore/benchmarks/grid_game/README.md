@@ -26,7 +26,7 @@ A model that answers in words plays through `api_policy`
 (`brainscore/model_helpers/api_behavioral.py`). It reads the form the row holds; its two
 prompts differ only in the sentence that names the form. Both prompts ask the model to end
 its reply with a line `Action: <number>`. Its one reader, `read_action`, takes these forms,
-with case, whitespace, quotes, markdown marks and end punctuation around the act ignored:
+with case, whitespace, quotes and markdown marks around the act, and end punctuation after it, ignored:
 
 - `Action: <name>`: `Action: right`;
 - `Action: <number>`: `Action: 3`;

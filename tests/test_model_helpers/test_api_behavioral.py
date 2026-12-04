@@ -215,6 +215,9 @@ class TestGameActionFn:
         ('Action: 0\nWait, actually\nAction: invalid', None),   # the last Action: decides alone
         ('I think we should go left.\nAction: none', None),
         ('I could go up.\nAction: **99**', None),
+        # end punctuation is removed after the act only: a leading-dot decimal is no move
+        ('Action: .2', None), ('.2', None), ('Action: .0', None), ('Action: ?2', None), ('Action: !2', None),
+        ('**right**.', 3), ('Action: "left"!', 2),
     ])
     def test_a_reply_is_read_in_the_stated_forms(self, reply, move):
         from brainscore.harnesses.grid_game import ACTIONS
