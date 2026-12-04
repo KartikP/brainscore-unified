@@ -23,8 +23,6 @@ REGION_LAYER_MAP = {
     'IT': 'cell_8',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
-# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
-# task) is not applicable; legacy/pnasnet_large_halfPrecision answers it.
 # The last layer of the legacy layer list.
 BEHAVIORAL_READOUT_LAYER = 'global_pool'
 

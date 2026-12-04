@@ -16,8 +16,6 @@ REGION_LAYER_MAP = {
     'IT': 'layers.2.blocks.5',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
-# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
-# task) is not applicable; legacy/focalnet_tiny_lrf_in1k answers it.
 # The last layer of the legacy layer list.
 BEHAVIORAL_READOUT_LAYER = 'head.fc'
 

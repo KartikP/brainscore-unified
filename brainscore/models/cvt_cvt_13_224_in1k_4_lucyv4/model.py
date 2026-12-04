@@ -25,8 +25,6 @@ REGION_LAYER_MAP = {
     'IT': 'cvt.encoder.stages.2.layers.1',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
-# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
-# task) is not applicable; legacy/cvt_cvt-13-224-in1k_4_LucyV4 answers it.
 # The last layer of the legacy layer list.
 BEHAVIORAL_READOUT_LAYER = 'layernorm'
 

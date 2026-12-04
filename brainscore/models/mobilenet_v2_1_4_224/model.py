@@ -21,8 +21,6 @@ REGION_LAYER_MAP = {
     'IT': 'mobilenet_v2.layer.12',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
-# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
-# task) is not applicable; legacy/mobilenet_v2_1_4_224 answers it.
 # The last layer of the brainscore_vision layer list.
 BEHAVIORAL_READOUT_LAYER = 'classifier'
 

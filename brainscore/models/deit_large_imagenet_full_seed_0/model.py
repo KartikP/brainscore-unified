@@ -40,8 +40,6 @@ REGION_LAYER_MAP = {
     'IT': 'blocks.20.norm2',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
-# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
-# task) is not applicable; legacy/deit_large_imagenet_full_seed-0 answers it.
 BEHAVIORAL_READOUT_LAYER = 'fc_norm'
 
 

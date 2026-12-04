@@ -20,8 +20,6 @@ REGION_LAYER_MAP = {
     'IT': 'blocks.1.blocks.1.4.norm2',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
-# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
-# task) is not applicable; legacy/custom_model_cv_18_dagger_408 answers it.
 # The last (and only) layer of the legacy layer list.
 BEHAVIORAL_READOUT_LAYER = 'blocks.1.blocks.1.4.norm2'
 

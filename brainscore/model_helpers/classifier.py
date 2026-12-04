@@ -7,6 +7,11 @@ them; for other labels, the mean softmax probability of the ImageNet classes of 
 (``LabelToImagenetIndices``, from Geirhos et al. 2021), then the label of the largest mean. The
 softmax is shifted by the largest logit (``LabelBehavior`` is not: a logit above 88 in float32, or
 above 11 in float16, gives it NaN and the first label); a logit that is not a number is refused.
+
+Limit: a registration that wires this part gives it every ``behavior:choice``, also in a task with
+fitting stimuli: the fitted readout does not answer it. Labels with no ImageNet classes (for example
+Yeatman2021 lexical decision) fail with ``ExecutionNotFeasibleError``, and labels that name ImageNet
+classes are answered by the classifier, not by a fit. ``behavior:probabilities`` stays with the readout.
 """
 from pathlib import Path
 from typing import Callable, List

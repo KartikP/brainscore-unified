@@ -259,7 +259,11 @@ class BehavioralReadout:
 
     def validate_task(self, task) -> None:
         """Refuse a malformed task: an unknown ``readout_fit``, or a task with no response
-        that is not passive (``ValueError``)."""
+        that is not passive (``ValueError``).
+
+        Limit: ``odd_one_out`` (Hebart2023) is such a task and ``BrainScoreModel`` has no part for
+        it, so that benchmark is not applicable to a ``BrainScoreModel``.
+        """
         if task.readout_fit not in ('current', 'intact'):
             raise ValueError(f"readout_fit must be 'current' or 'intact', not {task.readout_fit!r}.")
         if task.response is None and task.task_type != 'passive':

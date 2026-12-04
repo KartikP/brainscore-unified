@@ -16,8 +16,6 @@ REGION_LAYER_MAP = {
     'IT': 'layer3.20.relu',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
-# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
-# task) is not applicable; legacy/resnext101_32x48d_wsl answers it.
 BEHAVIORAL_READOUT_LAYER = 'avgpool'
 
 

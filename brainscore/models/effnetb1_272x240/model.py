@@ -36,8 +36,6 @@ REGION_LAYER_MAP = {
     'IT': 'blocks.5.0',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
-# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
-# task) is not applicable; legacy/effnetb1_272x240 answers it.
 # The last layer of the legacy layer list.
 BEHAVIORAL_READOUT_LAYER = 'global_pool.pool'
 

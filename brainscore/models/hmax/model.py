@@ -32,6 +32,8 @@ REGION_LAYER_MAP = {
     'IT': 'c2_2',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
+# Limit: the network has no ImageNet classifier, so a choice without fitting stimuli (an ImageNet label task) is
+# not applicable.
 # The brainscore_vision layer list is the last eight modules (c2_0 to c2_7); the readout takes the last one.
 BEHAVIORAL_READOUT_LAYER = 'c2_7'
 
