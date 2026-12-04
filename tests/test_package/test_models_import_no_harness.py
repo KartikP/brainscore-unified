@@ -10,9 +10,11 @@ from pathlib import Path
 
 import pytest
 
+import brainscore
+
 pytestmark = pytest.mark.unit
 
-MODELS = Path(__file__).resolve().parents[2] / 'brainscore' / 'models'
+MODELS = Path(brainscore.__file__).resolve().parent / 'models'  # the installed package: a wheel run has no checkout
 
 # (file under brainscore/models, module, name): the NodeKit act policy, until the act outputs are redesigned.
 ALLOWED = {
