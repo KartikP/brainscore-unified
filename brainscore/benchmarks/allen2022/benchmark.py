@@ -40,6 +40,9 @@ Allen2022 surface benchmarks. For each participant:
 6. Score: (median over the vertices of r) squared, with the sign of the median, divided by the ceiling. The
    internal consistency is a reliability, a share of variance, so the squared r is divided by it: the form
    of brainscore_vision (``explained_variance``, brainscore_vision pull request 2169).
+   A vertex whose internal consistency is 0 (a mean pair r at or below zero) stays in both medians. This
+   is not the rule of ``voxel_score``, the other voxel benchmarks' function, which leaves a voxel with a
+   reliability at or below 0 out of both; the unit is the same.
 
 Three points differ from brainscore_vision on purpose (owner, 2026-12-03), because each is more exact:
 brainscore_vision applies the Spearman-Brown step for two equal halves to one repetition against the mean of
@@ -95,7 +98,8 @@ STATED = {
              'training images',
     'ceiling_method': 'internal consistency of the test repetitions for the mean of three: per vertex, the mean '
                       'of the Pearson r between each pair of repetitions over the test images, Spearman-Brown for '
-                      'three repetitions; the median over the vertices',
+                      'three repetitions; the median over the vertices; a vertex with a consistency of 0 (a mean '
+                      'pair r at or below zero) stays in the median r and in this median',
     'normalization': 'per participant sign(m) * m ** 2 / ceiling, m the median over vertices of r: the ceiling is '
                      'a reliability, a share of variance (explained_variance of brainscore_vision, with the sign kept)',
     'differs_from_brainscore_vision': 'the Spearman-Brown step is for three repetitions (there: for two halves, on '
