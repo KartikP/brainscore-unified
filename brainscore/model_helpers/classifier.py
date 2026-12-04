@@ -12,6 +12,10 @@ Limit: a registration that wires this part gives it every ``behavior:choice``, a
 fitting stimuli: the fitted readout does not answer it. Labels with no ImageNet classes (for example
 Yeatman2021 lexical decision) fail with ``ExecutionNotFeasibleError``, and labels that name ImageNet
 classes are answered by the classifier, not by a fit. ``behavior:probabilities`` stays with the readout.
+
+Limit: the labels are checked at the first answer, not in the session plan: a session that also asks
+``behavior:probabilities`` or ``behavior:rt`` for a task with fitting stimuli fits the readout first and
+then refuses the labels.
 """
 from pathlib import Path
 from typing import Callable, List
