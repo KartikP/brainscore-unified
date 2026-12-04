@@ -207,7 +207,7 @@ def test_mask_from_the_training_videos_ceilings_from_the_test_videos(monkeypatch
                                                                      identifier, channels,
                                                                      regions):
     """Both visual-ROI variants: the mask is reliability >= 0.3 on the training-set
-    videos, the ceiling of each voxel is sqrt(reliability) on the test-set videos, and a
+    videos, the ceiling of each voxel is its reliability on the test-set videos, and a
     voxel whose ceiling is not positive is left out and counted in ``n_voxels_excluded``."""
     values = glm_values()
     score, benchmark, _, _ = _score(monkeypatch, tmp_path / 'a', identifier, channels,
@@ -215,13 +215,14 @@ def test_mask_from_the_training_videos_ceilings_from_the_test_videos(monkeypatch
     assembly = glm_assembly(values)
     mask = _split_half_reliability(assembly, stimuli=CLIPS) >= 0.3
     np.testing.assert_array_equal(benchmark.voxel_mask, mask)
-    ceiling = np.sqrt(np.clip(reliability_on_test_set(assembly)[mask], 0.0, 1.0))
+    ceiling = np.clip(reliability_on_test_set(assembly)[mask], 0.0, 1.0)
     r = score.attrs['per_voxel_r']
     counts = np.isfinite(r) & (ceiling > 0)
-    assert score.attrs['ceiling_aggregation'] == 'per_voxel' and score.attrs['normalized'] is True
+    assert score.attrs['ceiling_aggregation'] == 'median_over_voxels' and score.attrs['normalized'] is True
     assert score.attrs['n_voxels_excluded'] == int((~counts).sum())
     assert float(score.attrs['ceiling']) == pytest.approx(np.median(ceiling[counts]), rel=1e-12)
-    assert float(score) == pytest.approx(np.median(r[counts] / ceiling[counts]), rel=1e-12)
+    m = np.median(r[counts])
+    assert float(score) == pytest.approx(np.sign(m) * m ** 2 / np.median(ceiling[counts]), rel=1e-12)
     assert float(benchmark.ceiling) == VISUAL_ROI_CEILING
 
 

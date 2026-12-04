@@ -9,16 +9,18 @@ def _load(*arguments, **configuration):
     return Lahner2024BOLDMoments(*arguments, **configuration)
 
 
-# Noise ceiling for the visual-ROI voxel set. For a predictivity correlation the ceiling
-# is sqrt(reliability): the highest r a perfect model could reach given measurement
-# noise. Under the protocol of the data set the constant is the median of
-# sqrt(reliability on the scored videos, the 93 test-set videos) over the voxels of the
-# mask (reliability of at least 0.3 on the 933 training-set videos) that have a
-# positive ceiling. Measured on the hosted data: the mask has 3958 voxels, every one
-# with a positive ceiling, and this is their median. It is what ``benchmark.ceiling``
-# reports for both ``-visualROI`` variants; the score divides each voxel by its own
-# ceiling and does not read this value.
-VISUAL_ROI_CEILING = 0.8515666971964203
+# Noise ceiling for the visual-ROI voxel set: a reliability, a share of variance (the unit of
+# ``voxel_score``). Under the protocol of the data set the constant is the median reliability
+# on the scored videos (the 93 test-set videos) over the voxels of the mask (reliability of at
+# least 0.3 on the 933 training-set videos) that have a positive reliability. On the hosted
+# data the mask has 3958 voxels, every one with a positive reliability. It is what
+# ``benchmark.ceiling`` reports for both ``-visualROI`` variants; the score takes the median
+# reliability of its own scored voxels and does not read this value. The value below is the
+# square of the median of sqrt(reliability) measured 2026-07-31: with 3958 voxels (an even
+# count) it is below the median reliability by the square of half the gap between the square
+# roots of the two middle reliabilities; a cloud run measures the median reliability and
+# replaces it.
+VISUAL_ROI_CEILING = 0.8515666971964203 ** 2
 
 # One registry line per variant: the class, the full identifier (the registry key) and the parts
 # that make the variant. The registered class fits GLM betas (one estimate per clip).
@@ -32,8 +34,8 @@ VISUAL_ROI_CEILING = 0.8515666971964203
 # The class follows the protocol of the data set for every variant: one fit on the
 # 933 training-set videos of the assembly, the correlation on the 93 test-set videos
 # (id above 1000), and the mask from the reliability on the training-set videos.
-# Only the two visual-ROI variants divide by a measured ceiling (`VISUAL_ROI_CEILING`):
-# per voxel, sqrt of the split-half reliability on the videos they score (the 93
+# Only the two visual-ROI variants normalize by a measured ceiling (`VISUAL_ROI_CEILING`):
+# per voxel, the split-half reliability on the videos they score (the 93
 # test-set videos, each shown 10 times to a participant); the other variants return
 # the raw correlation. Every line is version 2 (see the module docstring of
 # `benchmark.py` for what changed from version 1).

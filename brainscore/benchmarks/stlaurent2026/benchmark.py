@@ -33,11 +33,12 @@ For each participant:
    ridge with an intercept in the dual form (``NormalEquations``), the penalty chosen on held-out
    training categories (5 folds), one fit on the training images; Pearson r per voxel on the test
    images.
-5. Score: the median over the selected voxels of r / c, c = sqrt(noise ceiling / 100) of the
-   voxel on the test images (``voxel_score``).
+5. Score: sign(m) m^2 / C, m the median r and C the median reliability (noise ceiling / 100) over the
+   selected voxels, the reliability of each voxel on the test images (``voxel_score``, the one unit of a
+   normalized voxel score).
 
 The benchmark value is the mean over the participants that count; each participant's value,
-raw median r, median c and counts are on the score.
+raw median r, median reliability and counts are on the score.
 """
 from functools import partial
 from pathlib import Path
@@ -82,8 +83,9 @@ STATED = {
                        f'with fewer than {MIN_VOXELS} such voxels does not count',
     'split': f'by category: {len(TEST_CATEGORIES)} test categories (test_categories.txt), the other categories '
              'for the fit; penalty on held-out training categories (5 folds)',
-    'ceiling_method': 'per voxel c = sqrt(NC / 100), NC of the three viewings on the test images '
-                      '(St-Laurent et al. 2026, p.5-6); score = median over voxels of r / c',
+    'ceiling_method': 'per voxel reliability NC / 100, NC of the three viewings on the test images '
+                      '(St-Laurent et al. 2026, p.5-6); per participant sign(m) * m ** 2 / C, m the median r and '
+                      'C the median reliability over the same voxels',
     'visual_degrees': 10,
 }
 
@@ -146,7 +148,7 @@ class StLaurent2026Things(BenchmarkBase):
                  'n_images_fitted': int((~test).sum()), 'n_images_scored': int(test.sum())}
         if selected.sum() < MIN_VOXELS:
             return {'facts': facts, 'counts': False}
-        ceiling = np.sqrt(noise_ceiling(responses[:, selected], image, on_test, VIEWINGS)[0] / 100)
+        ceiling = noise_ceiling(responses[:, selected], image, on_test, VIEWINGS)[0] / 100   # reliability
         cube = np.stack([responses[(viewing == place) & np.isin(image, images)][:, selected][
             np.argsort(image[(viewing == place) & np.isin(image, images)], kind='stable')]
             for place in range(1, VIEWINGS + 1)], axis=1)                    # images x viewings x voxels
@@ -210,7 +212,8 @@ class StLaurent2026Things(BenchmarkBase):
             scores[participant] = score
             by_participant[participant].update(
                 value=float(score), median_r=float(score.attrs['raw']), median_ceiling=float(score.attrs['ceiling']),
-                n_voxels_scored=score.attrs['n_voxels_scored'])
+                n_voxels_scored=score.attrs['n_voxels_scored'],
+                median_of_voxel_values=score.attrs['median_of_voxel_values'])
         if not scores:
             raise ValueError(f'no participant has {MIN_VOXELS} voxels in {self._region} with a noise ceiling of at '
                              f'least {NC_THRESHOLD:g} percent: nothing to score ({by_participant}).')
@@ -218,7 +221,8 @@ class StLaurent2026Things(BenchmarkBase):
             self, value=float(np.mean([float(s) for s in scores.values()])),
             raw=float(np.mean([float(s.attrs['raw']) for s in scores.values()])),
             ceiling=Score(float(np.mean([float(s.attrs['ceiling']) for s in scores.values()]))),
-            metric='median_per_voxel_pearson_r', ceiling_aggregation='per_voxel',
+            metric='median_per_voxel_pearson_r', ceiling_aggregation='median_over_voxels',
+            unit=next(iter(scores.values())).attrs['unit'],
             participants=sorted(scores), per_participant=by_participant, region=self._region,
             **STATED)
         if self._region == 'cortex':
