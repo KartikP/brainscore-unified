@@ -132,6 +132,11 @@ def test_a_name_in_both_registries_loads_unified_unless_legacy_is_asked(monkeypa
     assert brainscore.load_model('legacy/overlap-id') == 'old overlap-id'
     with pytest.raises(KeyError, match="'other-id' not found in the unified"):
         brainscore.load_model('unified/other-id')          # no fallback to an old registry
+    import brainscore_language
+    import brainscore_vision
+    monkeypatch.setattr(brainscore_language, 'load_model', brainscore_vision.load_model)    # neither knows it
+    with pytest.raises(KeyError, match="'no-such-old-id' not found in vision or language registries"):
+        brainscore.load_model('legacy/no-such-old-id')     # unified is not searched
 
 
 def test_a_registration_from_another_package_loads(monkeypatch):
