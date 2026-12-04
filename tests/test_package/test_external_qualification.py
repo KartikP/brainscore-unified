@@ -32,8 +32,9 @@ def _optimized(code: str, *args: str) -> subprocess.CompletedProcess:
                           capture_output=True, text=True, env=env, timeout=110)
 
 
-# Fixture "generated answers": one per action, and one that names no direction.
-FIXTURE_ANSWERS = ('Action: up', 'I would go down.', 'left', 'go right')
+# Fixture "generated answers": one per action in each form the reader takes (Action: <name>, a bare act
+# name), and one that names no direction. A sentence is no move (read_action), so none is used here.
+FIXTURE_ANSWERS = ('Action: up', 'Action: down', 'left', 'right')
 UNSURE_ANSWER = 'not sure'
 
 
@@ -135,7 +136,8 @@ def test_native_tiny_fixture_passes_and_restores(tmp_path):
 
 @pytest.mark.parametrize('answer, action, valid', [
     ('Action: left', 2, True),
-    ('up, then right', 3, True),
+    ('right', 3, True),
+    ('up, then right', 0, False),       # a sentence with no Action: line is no move, even when it names an act
     ('I cannot tell from this image.', 0, False),
     ('', 0, False),
 ])

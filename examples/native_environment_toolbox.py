@@ -58,7 +58,8 @@ from example_qualification import (
 MODEL_ID = SMOLVLM_MANIFEST['repository']
 MODEL_REVISION = SMOLVLM_MANIFEST['revision']
 LAYER = 'model.text_model.layers.0.mlp.up_proj'
-# An answer naming no direction is applied as 'up', so every run stays deterministic.
+# An answer in no read form (read_action: a sentence is one) is applied as 'up', so every run stays
+# deterministic.
 UNPARSED_ACTION = 0
 
 
@@ -92,7 +93,7 @@ def response_for_answer(answer, action, fallback, stats=None):
 def visual_policy(model, processor, *, fallback, prompt=VISUAL_PROMPT, max_new_tokens=200):
     """Grid-game policy over a loaded image-text model; returns (policy, stats).
 
-    fallback() picks the action for an answer that names no direction.
+    fallback() picks the action for an answer in no read form (read_action).
     """
     from PIL import Image
 
