@@ -296,8 +296,9 @@ def test_constructor_wiring(registration):
         f'neural:{region}': frozenset(reached if tower == 'text' else {'vision:image'})
         for region, tower in _TOWERS(module).items()}
     assert model._region_modality_map['language_system'] == 'text'      # recorded by the text extractor
-    assert model.in_channels == {'vision:image', 'text', 'control', 'instruction'} - (
-        set() if identifier == 'qwen2.5-vl-3b' else {'instruction'})
+    # Qwen-VL also acts (the grid game's observation and reward); CLIP takes no instruction.
+    assert model.in_channels == ({'vision:image', 'text', 'control', 'instruction', 'observation', 'reward'}
+                                 if identifier == 'qwen2.5-vl-3b' else {'vision:image', 'text', 'control'})
     assert model.visual_degrees() == 8
 
 

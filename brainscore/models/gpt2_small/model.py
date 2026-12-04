@@ -62,7 +62,8 @@ def get_model(identifier: str) -> BrainScoreModel:
         extractor={
             'text': text_wrapper,
         },
-        # GPT-2 is not instruction-tuned; no answer part.
+        # Limit: no reply part, so behavior:text is not declared: GPT-2 generates text, but it is not
+        # instruction-tuned and does not follow a task's instruction to write an answer.
         # Behavioral tasks route through the readout path (logistic on features).
         # Left at the last block while the recording site moved to h.9: this
         # fits a readout rather than naming a recording site, so it warrants

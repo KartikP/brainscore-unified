@@ -63,7 +63,7 @@ def test_grid_limit_is_truncation_and_reset_seed_reproduces_start():
     wrapper = GridGameEnvironment(GridGameEnv(), max_steps=1)
     start = wrapper.reset(seed=12)
     start_again = wrapper.reset(seed=12)
-    np.testing.assert_array_equal(start['observation']['frame'], start_again['observation']['frame'])
+    np.testing.assert_array_equal(start['vision:image'], start_again['vision:image'])
     row, reason = wrapper.step({'motor': 0})
     assert reason == ('terminal' if wrapper.solved else 'truncated')
     assert row['reward'] is not None

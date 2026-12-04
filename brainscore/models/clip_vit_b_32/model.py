@@ -81,6 +81,21 @@ def picture_extractor(clip_model, clip_processor, identifier: str, backbone_id=N
     )
 
 
+def text_extractor(clip_model, clip_processor, identifier: str) -> TextWrapper:
+    """The text extractor of every CLIP registration: the text model with the tokenizer.
+
+    CLIP's text encoder is bidirectional (BERT-like), so the tokens of a layer are averaged.
+    ``identifier`` labels the activations and names the stored entries.
+    """
+    return TextWrapper(
+        model=clip_model.text_model,
+        tokenizer=clip_processor.tokenizer,
+        identifier=identifier,
+        layer_aggregation='mean',
+        max_length=77,
+    )
+
+
 def zero_shot_answer(clip_model, clip_processor):
     """The ``answer`` part of the zero-shot registration: CLIP's own zero-shot method.
 
@@ -132,15 +147,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     identifier_of_network = 'clip-vit-b-32'
     vision_wrapper = picture_extractor(clip_model, clip_processor, identifier_of_network)
 
-    # Text: TextWrapper wraps text_model sub-module. CLIP's text encoder is
-    # bidirectional (BERT-like), so mean aggregation is appropriate.
-    text_wrapper = TextWrapper(
-        model=clip_model.text_model,
-        tokenizer=clip_processor.tokenizer,
-        identifier=f'{identifier_of_network}-text',
-        layer_aggregation='mean',
-        max_length=77,
-    )
+    text_wrapper = text_extractor(clip_model, clip_processor, f'{identifier_of_network}-text')
 
     region_layer_map = region_layers()
     extractor = {

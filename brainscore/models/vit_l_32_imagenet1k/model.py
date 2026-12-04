@@ -22,6 +22,8 @@ REGION_LAYER_MAP = {
     'IT': 'transformer.blocks.6.pwff.fc2',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
+# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
+# task) is not applicable; legacy/ViT_L_32_imagenet1k answers it.
 # The last layer of the legacy layer list.
 BEHAVIORAL_READOUT_LAYER = 'transformer.blocks.23.pwff.fc2'
 

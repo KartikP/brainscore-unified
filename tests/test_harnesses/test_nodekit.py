@@ -244,7 +244,7 @@ def test_the_act_policy_reads_each_reply_and_shows_its_problems_and_changed_fram
 
 
 def test_changed_frames_keeps_frames_that_differ_up_to_the_cap():
-    from brainscore.harnesses.nodekit.policy import changed_frames
+    from brainscore.model_helpers.screen import changed_frames
     video = np.zeros((10, 2, 2, 3), np.uint8)
     video[3:] = 1
     video[7:] = 2

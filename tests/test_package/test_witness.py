@@ -38,7 +38,7 @@ def test_witness_records_environment_steps():
         assert ev.mode == 'action'
         assert ev.did['kind'] == 'action'
         assert isinstance(ev.did['action'], list)
-        assert ev.saw and 'frame_shape' in ev.saw[0]
+        assert ev.saw and any('frame_shape' in seen for seen in ev.saw)    # the board on vision:image
 
 
 def test_witness_restores_participate_on_exit():

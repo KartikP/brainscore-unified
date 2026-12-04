@@ -197,7 +197,7 @@ def computer_use_policy(reply: Callable, *, max_tokens: int = 1024, temperature:
     from PIL import Image
     from brainscore_core.responses import Prompt, Text
     from brainscore_core.streaming import StreamEvent
-    from brainscore.harnesses.nodekit.policy import changed_frames
+    from brainscore.model_helpers.screen import changed_frames
     from brainscore.model_helpers.provenance import state_settings_as
     state = {'history': [], 'last': None, 'problems': [], 'turn': 0, 'folder': None, 'files': 0}
     trace: list = []

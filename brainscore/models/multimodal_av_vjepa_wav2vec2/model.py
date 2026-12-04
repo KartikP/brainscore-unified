@@ -135,7 +135,11 @@ def _build_video_wrapper(identifier: str, random_init: bool = False):
 
 def fused_model(identifier: str, video, audio) -> BrainScoreModel:
     """The subject of ``vjepa1-wav2vec2-fused`` from its two towers: ``cortex`` from both, which needs the clip and
-    the sound together (``required_channels``)."""
+    the sound together (``required_channels``).
+
+    Limit: the fused registration records ``cortex`` only; the regions of the separate towers (V1, V4, IT, A1) are
+    left out. The pair registration ``vjepa1-wav2vec2`` records them; a benchmark that asks for them runs that pair.
+    """
     from brainscore.selection import CompositeSelector
     return BrainScoreModel(
         identifier=identifier,

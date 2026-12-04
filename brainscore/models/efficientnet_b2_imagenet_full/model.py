@@ -41,6 +41,8 @@ REGION_LAYER_MAP = {
     'IT': 'features.6.0.block.3.0',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
+# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
+# task) is not applicable; legacy/efficientnet_b2_imagenet_full answers it.
 BEHAVIORAL_READOUT_LAYER = 'avgpool'
 
 

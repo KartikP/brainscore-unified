@@ -17,6 +17,9 @@ same information for a ridge.
 The benchmark uses a part of the data set: 515 of the 1,000 shared images, and none of the about 9,000 images
 that only one participant saw.
 
+Limit: the fit has 412 training images, and this limits a score by a different amount for each model, so a
+value of this form and a value of a fit on more images are not on one scale.
+
 The images, the split, the vertex rule and the steps of the target are those of the brainscore_vision
 Allen2022 surface benchmarks. For each participant:
 

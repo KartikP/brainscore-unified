@@ -48,6 +48,8 @@ REGION_LAYER_MAP = {
     'IT': 'blocks.11.attn',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
+# Limit: the network's ImageNet classifier is not wired, so a choice without fitting stimuli (an ImageNet label
+# task) is not applicable; legacy/vit_huge_patch14_clip_224:laion2b_ft_in12k_in1k answers it.
 BEHAVIORAL_READOUT_LAYER = 'fc_norm'
 
 

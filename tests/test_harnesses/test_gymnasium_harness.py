@@ -14,7 +14,7 @@ from brainscore.harnesses.gymnasium_harness import play_gym_episode, random_gym_
 
 
 def _random_model():
-    return BrainScoreModel('gym-random', policy=random_gym_policy(0))
+    return BrainScoreModel('gym-random', policy=random_gym_policy(0), policy_in_channels=('observation', 'vision:image'))
 
 
 def test_play_gym_episode_runs_and_reports():
@@ -35,7 +35,8 @@ def test_each_step_reaches_the_policy_as_a_row_with_a_frame():
         rows.append(row)
         return act(row)
 
-    res = play_gym_episode(BrainScoreModel('gym-spy', policy=policy), 'MiniGrid-Empty-5x5-v0',
+    res = play_gym_episode(BrainScoreModel('gym-spy', policy=policy, policy_in_channels=('observation', 'vision:image')),
+                           'MiniGrid-Empty-5x5-v0',
                            max_steps=15, seed=0)
     assert len(rows) == res['steps']
-    assert all(np.asarray(row['observation']['frame']).ndim == 3 for row in rows)
+    assert all(np.asarray(row['vision:image']).ndim == 3 for row in rows)
