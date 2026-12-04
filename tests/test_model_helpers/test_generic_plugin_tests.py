@@ -1,4 +1,6 @@
 """The generic model plugin suite, run on small stand-in subjects (``load_model`` is patched)."""
+from types import SimpleNamespace
+
 import pytest
 
 from brainscore_core.compatibility import CompatibilityError
@@ -140,3 +142,21 @@ def test_the_guard_check_names_what_the_second_session_did(monkeypatch):
                                         output_inputs={}, traits=set()))
     with pytest.raises(AssertionError, match='no input'):
         generic_plugin_tests.test_a_second_session_on_the_busy_subject_is_refused(identifier)
+
+
+@pytest.mark.parametrize('model_py, light', [('def get_model():\n    import torch\n', True),
+                                             ('import torch\n', False)])
+def test_a_top_import_of_model_py_passes_only_when_it_loads_nothing_heavy(tmp_path, model_py, light):
+    folder = tmp_path / f'package_{light}' / 'models' / 'plugin'
+    folder.mkdir(parents=True)
+    (folder / '__init__.py').write_text("from . import model\nmodel_registry = {}\n"
+                                        "model_registry['plugin'] = lambda: model.get_model()\n")
+    (folder / 'model.py').write_text(model_py)
+    request = SimpleNamespace(config=SimpleNamespace(option=SimpleNamespace(plugin_directory=str(folder))))
+    check = generic_plugin_tests.test_the_init_states_the_identifier_once_and_loads_nothing
+    if light:
+        check('plugin', request)
+    else:
+        with pytest.raises(AssertionError, match='imports torch'):
+            check('plugin', request)
+
