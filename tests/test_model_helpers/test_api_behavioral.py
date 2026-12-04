@@ -187,19 +187,44 @@ class TestGameActionFn:
         # the forms: an act name, Action: <name>, Action: <number>, a number in range
         ('right', 3), ('Action: right', 3), ('Action: 3', 3), ('3', 3),
         ('  RIGHT!  ', 3), ('action:left.', 2),         # case, whitespace and punctuation ignored
-        ('Up, then left. Action: down', 1),             # an Action: line wins
-        ('Action: 0 ... Action: right', 3),             # the last Action: line
-        ('up, then right', 3),                          # no Action: line: the last act named
+        ('"right"', 3), ('**3**', 3), ('`left`', 2),    # quotes and markdown marks ignored
+        ('Up, then left. Action: down', 1),             # an Action: line decides
+        ('Action: 0 ... Action: right', 3),             # the last Action:
+        ('Action: 1\nActually, better:\nAction: **3**', 3),
+        ('Action: "left"\nNote: right is blocked.', 2),  # only the text after Action:, to the end of its line
         # the non-forms: an invalid move
         ('', None), ('go north', None), ('brightly', None), ('rightward', None),
+        ('up, then right', None),                       # no Action: line: a sentence is no move
         ('Action: 7', None),                            # a stated number outside the range
         ('Action: -1', None),                           # a sign is part of the number: not move 1
         ('Action: 7, I mean right', None),
+        # the examples of the review: no act is named
+        ('The grid is 3x3 and I refuse to move.', None),
+        ('I see step2 failed, cannot choose.', None),
+        ('My confidence is 0.5, no move.', None),
+        ('Distance is 1.5 cells, refusing.', None),
+        ('The agent is at (0, 2) and refuses.', None),
+        ('Action: 2.5', None), ('Action: 3rd', None),
+        ('I give up.', None),
+        ('There are no options left.', None),
+        ('Please calm down, I cannot tell.', None),
+        ('That is not right, I refuse to act.', None),
+        ('I cannot decide whether to go left or right.', None),
+        ('My reaction: 1 is wrong, no move.', None),   # Action: is a word of its own
+        ('The interaction-0 failed.', None),
+        ('Action: 0\nWait, actually\nAction: invalid', None),   # the last Action: decides alone
+        ('I think we should go left.\nAction: none', None),
+        ('I could go up.\nAction: **99**', None),
     ])
     def test_a_reply_is_read_in_the_stated_forms(self, reply, move):
         from brainscore.harnesses.grid_game import ACTIONS
         from brainscore.model_helpers.api_behavioral import read_action
         assert read_action(reply, len(ACTIONS), ACTIONS) == move
+
+    def test_an_act_name_with_non_word_characters_is_read(self):
+        from brainscore.model_helpers.api_behavioral import read_action
+        assert read_action('Action: A+', 2, {0: 'A+', 1: 'B'}) == 0
+        assert read_action('a+', 2, {0: 'A+', 1: 'B'}) == 0
 
     def test_a_multi_word_act_name_is_one_act(self):
         from brainscore.model_helpers.api_behavioral import api_policy

@@ -24,14 +24,18 @@ the form of the board. A subject that does not take the form is N/A before any s
 
 A model that answers in words plays through `api_policy`
 (`brainscore/model_helpers/api_behavioral.py`). It reads the form the row holds; its two
-prompts differ only in the sentence that names the form. Its one reader, `read_action`, takes
-these forms, with case and surrounding whitespace or punctuation ignored:
+prompts differ only in the sentence that names the form. Both prompts ask the model to end
+its reply with a line `Action: <number>`. Its one reader, `read_action`, takes these forms,
+with case, whitespace, quotes, markdown marks and end punctuation around the act ignored:
 
-- an act name: `right`;
 - `Action: <name>`: `Action: right`;
 - `Action: <number>`: `Action: 3`;
-- a number in range: `3`.
+- a reply that is only an act name: `right`;
+- a reply that is only a number in range: `3`.
 
-When an answer holds more than one act, the last `Action:` line wins; with no such line,
-the last act named. A number on the `Action:` line outside the range is no move. An
-answer in no form is an invalid move. The reader takes no synonym and no near match.
+When an answer has an `Action:` (a word of its own, not `reaction:`), the text after the
+last one, to the end of its line, decides alone: it must be exactly one act, else the move
+is invalid; no earlier `Action:` and no other text is read. With no `Action:`, a sentence
+is an invalid move, even when it names an act. A number is a whole text (`2.5`, `3rd` and
+`3x3` name no act), and a number outside the range is no move. An answer in no form is an
+invalid move. The reader takes no synonym and no near match.

@@ -581,33 +581,32 @@ def _encode_frame(frame, resize: int = 384) -> Tuple[str, str]:
 
 def read_action(answer: str, n_actions: int, legal=None) -> Optional[int]:
     """The one reader of a grid act from a written answer. It returns the act's number, or None when the
-    answer has no stated form (the caller marks the move invalid).
+    answer states no act in a read form (the caller marks the move invalid).
 
-    The forms, with case and surrounding whitespace or punctuation ignored: an act name (``right``),
-    ``Action: <name>`` (``Action: right``), ``Action: <number>`` (``Action: 3``) and a number from 0 to
-    ``n_actions - 1`` (``3``). The names are the values of ``legal`` (act number -> name). When an answer
-    holds more than one act, the last ``Action:`` line wins; with no such line, the last act named. A
-    number on the ``Action:`` line outside the range is no move, and a sign is part of a number (``-1``
-    is not ``1``). No other form is read: no synonym, no near match."""
+    An act is an act name (a value of ``legal``, act number -> name) or a number from 0 to
+    ``n_actions - 1``; a sign is part of a number (``-1`` is not ``1``). Cleaning: case, whitespace, quotes,
+    markdown marks and end punctuation around the text are removed. When the answer has an ``Action:``
+    (a word of its own: not ``reaction:``), the text after the last one, to the end of its line, decides
+    alone: after the cleaning it must be exactly one act (``Action: right``, ``Action: **3**``), else no
+    move; no earlier ``Action:`` and no other text of the answer is read. With no ``Action:``, the whole
+    answer after the cleaning must be exactly one act (``right``, ``3``); a sentence is no move. A number
+    is a whole text: ``2.5``, ``3rd``, ``3x3`` name no act. No synonym, no near match."""
     if not answer:
         return None
     names = [' '.join(str(name).lower().split()) for name in (legal or {}).values()]
     acts = {name: index for name, index in zip(names, legal or {}) if names.count(name) == 1}
-    spelled = '|'.join(re.escape(name).replace(r'\ ', r'\s+') for name in sorted(acts, key=len, reverse=True))
-    act = rf'(\b(?:{spelled})\b|-?\d+)' if spelled else r'(-?\d+)'
+    stated = list(re.finditer(r'\baction\s*:', answer, re.IGNORECASE))
+    text = answer[stated[-1].end():].split('\n', 1)[0] if stated else answer
+    token = ' '.join(text.strip(_AROUND_AN_ACT).lower().split())
+    if token in acts:
+        return acts[token]
+    if re.fullmatch(r'-?\d+', token) and 0 <= int(token) < n_actions:
+        return int(token)
+    return None
 
-    def index(token: str) -> Optional[int]:
-        name = ' '.join(token.lower().split())
-        if name in acts:
-            return acts[name]
-        return int(token) if 0 <= int(token) < n_actions else None
 
-    lines = re.findall(rf'action\s*[:\-]\s*{act}', answer, re.IGNORECASE)
-    if lines:
-        return index(lines[-1])
-    named = [index(token) for token in re.findall(act, answer, re.IGNORECASE)]
-    named = [move for move in named if move is not None]
-    return named[-1] if named else None
+# What read_action removes around an act: whitespace, quotes, markdown marks, end punctuation.
+_AROUND_AN_ACT = ' \t\r\n"\'\u201c\u201d\u2018\u2019`*_~.,;:!?'
 
 
 def reply_client(reply: Callable) -> Callable:
