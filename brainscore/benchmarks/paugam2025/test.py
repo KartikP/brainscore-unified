@@ -81,7 +81,7 @@ def _model(key='vision', cortex=('early', 'late')):
     from brainscore.selection import CompositeSelector
     layers = {'cortex': CompositeSelector(tuple((layer, None) for layer in cortex))}
     return BrainScoreModel('made-up-mario', region_layer_map=layers, extractor={key: _Extractor()},
-                           behavioral_readout_layer='early', answer_owners={'behavior:choice': ('readout', 'argmax')})
+                           behavioral_readout_layer='early', behavior_map={'behavior:choice': ('readout', 'argmax')})
 
 
 def _benchmark(root):

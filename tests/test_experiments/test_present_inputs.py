@@ -56,7 +56,7 @@ def picture_subject(calls):
         return '3' if isinstance(prompt.response, Scale) else 'yes'
     return BrainScoreModel('picture-reader', in_channels={'vision:image'}, reply=reply,
                            likelihood=lambda prompt, labels: {label: -float(i) for i, label in enumerate(labels)},
-                           answer_owners={
+                           behavior_map={
                                'behavior:probabilities': ('likelihood', 'softmax')})
 
 

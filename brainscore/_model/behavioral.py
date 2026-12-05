@@ -22,7 +22,7 @@ import numpy as np
 from . import answers, parts
 from .dispatch import detect_modalities, extract_for_modality, pick_modality, record
 from .answers import VERBATIM_IN_TEMPLATE, VERBATIM_LOG_PROBABILITIES, _on_scale_steps
-from .owners import LOG_PROBABILITIES, _formats_by_part, statement_hint
+from .owners import ANSWER_METHODS, LOG_PROBABILITIES, _formats_by_part, statement_hint
 from .recording import gather_region, openable_paths, per_stimulus, region_modality, region_selector
 
 
@@ -70,7 +70,7 @@ class BehavioralReadout:
         # Dropped when the model changes or is reset.
         self._remembered: Optional[Dict[str, Any]] = None
         # The part that owns each answer output several parts can give (rule 4.11),
-        # stated at registration and checked by ``answer_owners``.
+        # stated at registration and checked by ``behavior_map``.
         self.owners: Dict[str, str] = {}
         self._changes = 0   # counts invalidations, so a session can see one happen
         self._resets = 0    # counts resets, so a session does not undo one
@@ -282,12 +282,12 @@ class BehavioralReadout:
         registration makes for a choice. The reply, which receives the full prompt,
         answers task settings (verbatim, present, options per row), a Scale or a
         Text, trial history, or when answer= is absent. A session decides it once,
-        in its plan. When the registration states ``similarity`` for the choice, the
+        in its plan. When the registration states a method of ``ANSWER_METHODS`` for the choice, the
         answer part answers every Choice; a setting it cannot serve is refused.
         """
         from brainscore_core.responses import Choice
         owner, response = self.owner, task.response
-        if self.owners.get('behavior:choice') == 'similarity':
+        if self.owners.get('behavior:choice') in ANSWER_METHODS:
             # The stated owner is the answer part: no reply stands in (rule 4.11).
             return owner._answer is not None and isinstance(response, Choice)
         return (owner._answer is not None and isinstance(response, Choice)
@@ -351,7 +351,7 @@ class BehavioralReadout:
 
     def fit_behavioral_readout(self, fitting_stimuli) -> None:
         """Extract readout-layer features and fit a probabilities classifier."""
-        from brainscore._model.fitted_readout import ProbabilitiesClassifier
+        from brainscore.metrics.readout import ProbabilitiesClassifier
 
         owner = self.owner
         task_type = (
@@ -374,7 +374,7 @@ class BehavioralReadout:
         from brainscore_core.responses import Scale
         response = self.task.response if self.task is not None else None
         if isinstance(response, Scale):
-            from brainscore._model.fitted_readout import RatingRegressor
+            from brainscore.metrics.readout import RatingRegressor
             self.readout_classifier = RatingRegressor().fit(features, labels)
         else:
             self.readout_classifier = ProbabilitiesClassifier()
@@ -425,7 +425,7 @@ class BehavioralReadout:
         """The owner of the answer format ``output``, when it can serve ``task`` (rule 4.11).
 
         The owner is the stated part, or the one part that gives the format natively
-        (``answer_owners``). A part that only derives the format owns it only by a
+        (``behavior_map``). A part that only derives the format owns it only by a
         statement. When the owner cannot serve the task form, the task is refused before
         any compute: no other part answers a format it does not own. ``None``: no part gives it.
 
@@ -437,15 +437,15 @@ class BehavioralReadout:
         formats = _formats_by_part(self.owner)
         givers = sorted(p for p, given in formats.items() if output in given)
         stated = self.owners.get(output)
-        owner = 'generation' if stated == 'similarity' else stated
+        owner = 'generation' if stated in ANSWER_METHODS else stated
         if owner is None and givers:
             raise ExecutionNotFeasibleError(
                 f"Subject '{self.owner.identifier}': the parts {givers} derive {output!r} and no "
                 f"owner is stated." + statement_hint(self.owner, [output]), task_type=task.task_type)
-        if owner is None or (stated != 'similarity'
+        if owner is None or (stated not in ANSWER_METHODS
                              and not (can.get(owner) or any(can.get(p) for p in givers))):
             return None          # no part can serve it: the caller names what each needs
-        # A stated similarity owner is refused by name: the paths of the caller do not apply.
+        # A stated answer method is refused by name: the paths of the caller do not apply.
         if not can.get(owner):
             raise ExecutionNotFeasibleError(
                 f"Subject '{self.owner.identifier}': {output!r} is owned by {stated or owner!r}, which "
@@ -489,7 +489,7 @@ class BehavioralReadout:
         (the response kind's own format: choice, rating or text) and, when
         ``formats`` request probabilities or a reaction time, its implied
         probabilities by the owner of ``behavior:probabilities`` (rule 4.11,
-        ``answer_owners``); an owner that cannot serve the task's settings
+        ``behavior_map``); an owner that cannot serve the task's settings
         (``can`` below) is refused, no other part stands in. When the choice and the
         probabilities have two owners, a likelihood and a readout, one pass
         cannot give both: formats on one side are answered by that side's
@@ -546,12 +546,12 @@ class BehavioralReadout:
                 'Choice (Choice(..., verbatim=True)): its tokenization is then the plain text.',
                 task_type=task.task_type)
         presented = task.present is not None
-        # A stated similarity owner is the answer part alone: the reply does not stand in.
-        similarity = isinstance(response, Choice) and self.owners.get('behavior:choice') == 'similarity'
+        # A stated answer method is the answer part alone: the reply does not stand in.
+        answer_only = isinstance(response, Choice) and self.owners.get('behavior:choice') in ANSWER_METHODS
         can = {
-            'generation': not log_probabilities and (owner._reply is not None and not similarity or (
+            'generation': not log_probabilities and (owner._reply is not None and not answer_only or (
                 owner._answer is not None and isinstance(response, Choice) and not verbatim
-                and not presented and not (similarity and owner._memory == 'trial_history'))),
+                and not presented and not (answer_only and owner._memory == 'trial_history'))),
             'likelihood': owner._likelihood is not None and isinstance(response, Choice),
             'readout': (readout_wired and isinstance(response, (Choice, Scale))
                         and not log_probabilities and not per_row),
@@ -756,9 +756,9 @@ class BehavioralReadout:
             else:
                 parsed = [prompt.response.parse(str(reply)) for prompt, reply in zip(prompts, replies)]
                 # The declared method of the part that answered (rule 4.11): the answer
-                # part states generation or similarity; the reply states generation.
-                method = ('similarity' if not by_reply and self.owners.get('behavior:choice') == 'similarity'
-                          else 'generation')
+                # part states generation or a method of ANSWER_METHODS; the reply states generation.
+                stated = self.owners.get('behavior:choice')
+                method = stated if not by_reply and stated in ANSWER_METHODS else 'generation'
                 outputs['behavior:choice'] = answers.one_hot(
                     [label for label, _ in parsed], [label is not None for label, _ in parsed],
                     stimuli, row_labels, axis,

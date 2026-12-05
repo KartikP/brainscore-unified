@@ -24,9 +24,9 @@ benchmark runs any subject through ``participate`` only (Contract Rules 1.1,
 a subject that cannot record the region or report a lesion (no ``perturbation``
 output) is N/A in pre-flight, and so is one that does not take ``lesion`` input:
 a ``perturbation`` record is answered only from the intervention inputs a subject
-takes (pre-flight rule 4). Reading is cleanest on the
-generation path (instruction-following), matching the paper; a readout-path
-model re-fits its linear readout each call (a valid but different measure).
+takes (pre-flight rule 4). The reading test is the ``_answer`` variant: the subject
+states the label with no fitting stimuli, as in the paper, and the benchmark lists
+``choice:any_labels`` (rule 5.10).
 
 Units are addressed by what the subject reports: the benchmark localizes per
 value of the recording's ``layer`` coord and addresses each lesion by it. The
@@ -73,6 +73,8 @@ class InducedDyslexia(BenchmarkBase):
 
     # One lesion experiment is one pass; the reading trials inside it are independent.
     trial_memory = 'none'
+    # The reading test's labels are its own choice (rule 5.10).
+    required_traits = frozenset({'choice:any_labels'})
 
     def __init__(self, localizer_region: str = 'VWFA', n_units: int = 500,
                  control_seed: int = 0, channels: Sequence[str] = ('vision:image',),

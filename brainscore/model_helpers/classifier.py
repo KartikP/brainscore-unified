@@ -8,10 +8,18 @@ them; for other labels, the mean softmax probability of the ImageNet classes of 
 softmax is shifted by the largest logit (``LabelBehavior`` is not: a logit above 88 in float32, or
 above 11 in float16, gives it NaN and the first label); a logit that is not a number is refused.
 
+A registration that wires this part states ``behavior_map={'behavior:choice': 'classifier'}``: the
+record's method is then ``classifier`` (rule 4.11), and the part reads no instruction.
+
+Its subject declares the trait ``choice:imagenet_labels`` and not ``choice:any_labels`` (rule 5.10): a
+benchmark whose labels are its own choice lists ``choice:any_labels``, so the pair is N/A from the
+declarations, before any compute.
+
 Limit: a registration that wires this part gives it every ``behavior:choice``, also in a task with
-fitting stimuli: the fitted readout does not answer it. Labels with no ImageNet classes (for example
-Yeatman2021 lexical decision) fail with ``ExecutionNotFeasibleError``, and labels that name ImageNet
-classes are answered by the classifier, not by a fit. ``behavior:probabilities`` stays with the readout.
+fitting stimuli: the fitted readout does not answer it. On a benchmark that does not list
+``choice:any_labels``, labels with no ImageNet classes fail with ``ExecutionNotFeasibleError``, and labels
+that name ImageNet classes are answered by the classifier, not by a fit. ``behavior:probabilities``
+stays with the readout.
 
 Limit: the labels are checked at the first answer, not in the session plan: a session that also asks
 ``behavior:probabilities`` or ``behavior:rt`` for a task with fitting stimuli fits the readout first and

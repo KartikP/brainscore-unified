@@ -56,7 +56,7 @@ def _model(calls):
                            extractor={'vision': extractor}, behavioral_readout_layer='layer',
                            policy=policy, intervention=intervention,
                            # The readout derives the choice; the statement declares it (rule 4.11).
-                           answer_owners={
+                           behavior_map={
                                'behavior:choice': ('readout', 'argmax')})
 
 

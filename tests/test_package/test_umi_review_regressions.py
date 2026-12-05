@@ -247,7 +247,7 @@ def test_localized_and_random_lesions_use_original_subset_indices(layers):
         region_layer_map={'VWFA': CompositeSelector(tuple((layer, (4, 1)) for layer in layers))},
         extractor={'text': _Extractor(lambda: net.L(x).detach().numpy())},
         intervention=pytorch_intervention(net))
-    localizer = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia-text', n_units=1, channels=('text',),
+    localizer = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia_answer-text', n_units=1, channels=('text',),
         reading_benchmark=object(), localizer_stimuli=_stimuli())
     selections = localizer._localize(model)
     for selected in selections:
@@ -269,7 +269,7 @@ def test_reset_and_readout_clear_composite_recording():
     model = BrainScoreModel('composite-reset',
         region_layer_map={'IT': CompositeSelector((('L', (0,)),))},
         extractor={'text': _Extractor(np.ones((4, 2)))}, behavioral_readout_layer='L',
-        answer_owners={'behavior:choice': ('readout', 'argmax')})
+        behavior_map={'behavior:choice': ('readout', 'argmax')})
     task = TaskContext(response=Choice(['real', 'pseudo']), fitting_stimuli=_stimuli())
 
     def read_out():

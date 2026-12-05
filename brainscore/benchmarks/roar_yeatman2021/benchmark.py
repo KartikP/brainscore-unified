@@ -16,17 +16,19 @@ Language Models" (https://arxiv.org/abs/2509.24597). Section 3:
 Our implementation:
 1. Deterministic 400/100 train/test split (200 real + 200 pseudo train,
    50 real + 50 pseudo test) seeded on stimulus_id.
-2. Fit ProbabilitiesClassifier on the 400 train stimuli.
-3. Predict on the 100 test stimuli; compute accuracy.
-4. Return model accuracy. Score is ceiling-normalized by human mean
+2. The label of each of the 100 test words, in one of two variants (ADR-0088):
+   - ``_answer``: the subject states the label. The benchmark asks for the choice
+     (``behavior:choice``) of a ``Choice(['real', 'pseudo'])`` task with an instruction
+     and no fitting stimuli, in one session over the test words. It lists the trait
+     ``choice:any_labels``: the labels are the benchmark's own choice (rule 5.10).
+   - ``_readout``: the label is decoded from the subject's activity. The benchmark asks
+     for the region it names (``neural:IT`` for word images, ``neural:language_system``
+     for word strings), fits ``ProbabilitiesClassifier`` on the 400 training words and
+     predicts the 100 test words, the same way for every subject. The score states its
+     region (``attrs['region']``).
+3. Return model accuracy. Score is ceiling-normalized by human mean
    accuracy on the same 100 test stimuli.
-5. `attrs['dyslexic']` flag: True if raw accuracy < 0.65 (paper's threshold).
-
-This is unified-interface-native: it asks for the choice
-(``behavior:choice``) of a ``Choice(['real', 'pseudo'])`` task with an
-instruction and fitting stimuli, in one session over the test stimuli. The
-subject's parts decide how it answers: an answer part, a reply, or a readout
-whose registration states ``('readout', 'argmax')``.
+4. `attrs['dyslexic']` flag: True if raw accuracy < 0.65 (paper's threshold).
 
 Data are resolved through the unified data plugin:
 `brainscore.load_stimulus_set('Yeatman2021')` and
@@ -39,16 +41,18 @@ Human assembly schema (verified April 2026):
   Accuracy is computed as (data == correct).
 """
 
-from typing import List, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
 from brainscore import load_dataset, load_stimulus_set
 from brainscore_core.benchmarks import BenchmarkBase
+from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.metrics import Score
 from brainscore_core.contract import TaskContext
 from brainscore_core.responses import Choice
-from brainscore_core.streaming_helpers import stimulus_session
+from brainscore_core.response_formats import argmax
+from brainscore_core.streaming_helpers import neural_response, stimulus_session
 from brainscore.benchmarks._score import benchmark_score
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
@@ -170,37 +174,47 @@ def _project_to_channel(stimulus_set: StimulusSet, channel: str) -> StimulusSet:
 class Yeatman2021LexicalDecision(BenchmarkBase):
     """ROAR lexical decision — paper-replication (Honarmand et al. 2026).
 
-    Test on 100 stimuli (50 real + 50 pseudo). Readout fits on 400 separate
-    stimuli; generation answers the instruction without fitting. A subject
-    with an answering part answers through it; a subject built without one
-    answers through its readout (the path is a property of the subject).
+    Test on 100 stimuli (50 real + 50 pseudo). With no ``region`` (the ``_answer``
+    variant) the subject states the label of each word; there are no fitting stimuli.
+    With a ``region`` (the ``_readout`` variant) the benchmark records that region on the
+    400 training words and on the 100 test words and fits the readout itself.
     Metric: model accuracy on test set, ceiling-normalized by human
     mean accuracy on the same test stimuli.
 
-    Per the April 30, 2026 design decision, each leaderboard benchmark
-    declares exactly one input format. ROAR is parameterized over the
-    `channels` argument and registered as two pinned variants:
-    `Yeatman2021-lexical_decision-image` and
-    `Yeatman2021-lexical_decision-text`. Both share the same train/test
-    split, ceiling, and metric — only the presentation differs.
+    Each leaderboard benchmark declares exactly one input format, so each variant is
+    registered for word images and for word strings. All share the same train/test
+    split, ceiling, and metric.
 
     Toolbox use: construct directly with `channels=('vision:image',)` or
-    `channels=('text',)` to compare across input formats. ``identifier`` is
+    `channels=('text',)`, and `region=` for the readout. ``identifier`` is
     required; a registry line passes its key.
+
+    Limit: the ``_readout`` variant refuses a region recording that keeps a time axis of two or
+    more bins (``time_bin``), after the recording: its readout fits one feature vector per word,
+    and no reduction over time is chosen. One bin holds the same values and is removed.
     """
 
-    # Asks for the choice of each word; every word is an independent trial.
-    # Pre-flight reads the inputs from stimulus_set and task: the word and the question.
-    requested_output_channels = frozenset({'behavior:choice'})
+    # Every word is an independent trial.
+    # Pre-flight reads the inputs from stimulus_set and task: the word, and the question of the
+    # _answer variant.
     trial_memory = 'none'
 
-    def __init__(self, channels: Sequence[str] = ('vision:image',), *, identifier: str):
+    def __init__(self, channels: Sequence[str] = ('vision:image',), region: Optional[str] = None, *,
+                 identifier: str):
         channels = tuple(channels)
         if len(channels) != 1 or channels[0] not in _CHANNEL_COLUMNS:
             raise ValueError(
                 f"channels must be one of {[(c,) for c in _CHANNEL_COLUMNS]}; "
                 f"got {channels!r}")
         channel = channels[0]
+        self.region = region
+        if region is None:
+            # The labels 'real' and 'pseudo' are the benchmark's own choice (rule 5.10): a subject
+            # that answers only ImageNet labels (an ImageNet classifier) is N/A from the declarations.
+            self.requested_output_channels = frozenset({'behavior:choice'})
+            self.required_traits = frozenset({'choice:any_labels'})
+        else:
+            self.requested_output_channels = frozenset({f'neural:{region}'})
 
         full_stimulus_set = load_stimulus_set('Yeatman2021')
         # Split first on the full set so the train/test partition is the
@@ -223,16 +237,20 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
         )
 
     @property
-    def task(self) -> TaskContext:
-        """The question and its two answers; a readout fits on the 400 training words."""
+    def task(self) -> Optional[TaskContext]:
+        """The question and its two answers, with no fitting stimuli; none for the readout
+        variant, which records the region with no task."""
+        if self.region is not None:
+            return None
         return TaskContext(
-            fitting_stimuli=self._train_stimuli,
             instruction='Is this a real word or a pseudo word?',
             response=Choice(['real', 'pseudo']),
         )
 
     def __call__(self, subject) -> Score:
-        # The subject's parts decide how it answers: an answer part, a reply, or a readout.
+        if self.region is not None:
+            return self._readout_score(subject)
+        # The subject's parts decide how it answers: an answer part or a reply.
         # The 100-item test set is what gets answered.
         session = stimulus_session(self.stimulus_set, ['behavior:choice'], self.task)
         subject.participate(session)
@@ -247,8 +265,31 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
         predicted_labels = [choice_values[i] if ok else None
                             for i, ok in zip(pred_idx, valid)]
 
-        # Ground truth
         stim_ids = list(predictions['stimulus_id'].values)
+        return self._score(predicted_labels, stim_ids, answers=predictions, answer_policy=ANSWER_POLICY)
+
+    def _readout_score(self, subject) -> Score:
+        """The accuracy of a readout that the benchmark fits on the subject's layer for ``self.region``.
+
+        The training words and the test words are recorded in two calls, as a model readout
+        records them (rule 4.5: equal values in the same batch composition). The readout keeps
+        the label order of its fit; core's ``argmax`` gives an exact tie to the first label and
+        no choice to a row that is not a valid probability row.
+        """
+        from brainscore.metrics.readout import ProbabilitiesClassifier
+        channel = f'neural:{self.region}'
+        fitting = _one_vector_per_word(neural_response(subject, self._train_stimuli, [channel]), channel)
+        test = _one_vector_per_word(neural_response(subject, self.stimulus_set, [channel]), channel)
+        label_of = dict(zip(self._train_stimuli['stimulus_id'], self._train_stimuli['image_label']))
+        classifier = ProbabilitiesClassifier().fit(fitting, [label_of[sid] for sid in fitting['stimulus_id'].values])
+        probabilities = classifier.predict_proba(test)
+        labels = list(probabilities['choice'].values)
+        # Core's argmax, as the _answer path reads it: an invalid row is no choice (counted wrong).
+        indices, valid = argmax(probabilities.values)
+        predicted = [labels[index] if ok else None for index, ok in zip(indices, valid)]
+        return self._score(predicted, list(test['stimulus_id'].values), region=self.region)
+
+    def _score(self, predicted_labels, stim_ids, **attrs) -> Score:
         truth_map = dict(zip(
             self.stimulus_set['stimulus_id'].values,
             self.stimulus_set['image_label'].values,
@@ -258,8 +299,7 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
         correct = [p == t for p, t in zip(predicted_labels, truth)]
         raw_accuracy = float(np.mean(correct))
 
-        score = benchmark_score(self, raw=raw_accuracy, metric='accuracy', answers=predictions,
-                                answer_policy=ANSWER_POLICY)
+        score = benchmark_score(self, raw=raw_accuracy, metric='accuracy', **attrs)
         score.attrs['dyslexia_threshold'] = DYSLEXIA_THRESHOLD
         score.attrs['dyslexic'] = bool(raw_accuracy < DYSLEXIA_THRESHOLD)
         # Breakdown by stimulus class
@@ -270,3 +310,16 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
             if mask.any():
                 score.attrs[f'accuracy_{label}'] = float(correct_arr[mask].mean())
         return score
+
+
+def _one_vector_per_word(assembly, channel: str):
+    """The (presentation, neuroid) features of a region recording. One time bin (as legacy/CORnet-S
+    gives on a static image) is removed; a time axis of two or more bins is refused."""
+    if assembly.sizes.get('time_bin') == 1:
+        assembly = assembly.squeeze('time_bin', drop=True)
+    if 'time_bin' in assembly.dims:
+        raise ExecutionNotFeasibleError(
+            f"{channel}: the recording keeps a time axis (time_bin), and the readout of this benchmark "
+            "fits one feature vector per word; it does not reduce over time. Map the region to a layer "
+            "whose recording has no time axis.")
+    return assembly.transpose('presentation', 'neuroid')

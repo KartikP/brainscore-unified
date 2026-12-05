@@ -8,7 +8,9 @@ model_registry['effnetb1_272x240'] = lambda: BrainScoreModel(
     region_layer_map=REGION_LAYER_MAP,
     behavioral_readout_layer=BEHAVIORAL_READOUT_LAYER,
     # The network's own ImageNet classifier answers a choice (as LabelBehavior of brainscore_vision).
-    # Limit: the classifier answers every choice, also in a task with fitting stimuli, and refuses labels with
-    # no ImageNet classes (see brainscore/model_helpers/classifier.py).
+    # Limit: the classifier answers every choice, also in a task with fitting stimuli. It declares
+    # choice:imagenet_labels only, so a benchmark that lists choice:any_labels is N/A for it; on another
+    # benchmark it refuses labels with no ImageNet classes (see brainscore/model_helpers/classifier.py).
     answer=imagenet_answer(extractor),
+    behavior_map={'behavior:choice': 'classifier'},
     output_inputs={'behavior:choice': {'vision:image'}})

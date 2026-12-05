@@ -297,7 +297,7 @@
         "clip-vit-b-32"
       ],
       "benchmarks": [
-        "Yeatman2021-lexical_decision-image"
+        "Yeatman2021-lexical_decision_readout-image"
       ],
       "assets": [
         "CLIP checkpoint",

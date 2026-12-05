@@ -1,10 +1,10 @@
-"""The registered readout-only models give choices in an experiment (stage 2, C3 review Y01).
+"""The registered readout-only models give probabilities (stage 2, C3 review Y01), and the
+behavior recorder of an experiment records the formats of a readout.
 
-Each test runs the shipped builder body of CLIP, random ViT or GPT-2 with only
-the network, tokenizer, processor and extractors replaced by stand-ins, then
-runs an ``Experiment`` with ``TaskProtocol``, a ``Choice`` task with fitting
-stimuli and ``RecordBehavior``. The readout derives the choice by argmax, as
-the registration states.
+Each registration test runs the shipped builder body of CLIP, random ViT or GPT-2 with only
+the network, tokenizer, processor and extractors replaced by stand-ins, then runs a ``Choice``
+task with fitting stimuli. The readout gives the probabilities; no part gives the choice (a
+stated limit of each registration, ADR-0088).
 """
 from types import SimpleNamespace
 
@@ -77,21 +77,27 @@ BUILDERS = {
 
 
 @pytest.mark.parametrize('identifier', sorted(BUILDERS))
-def test_a_registered_readout_model_gives_choices_in_an_experiment(identifier, monkeypatch, tmp_path):
+def test_a_registered_readout_model_gives_probabilities_and_no_choice(identifier, monkeypatch):
+    from brainscore_core.streaming_helpers import stimulus_session
     subject = BUILDERS[identifier](monkeypatch).get_model(identifier)
-    assert 'behavior:choice' in subject.out_channels
+    assert 'behavior:choice' not in subject.out_channels
+    assert not {'choice:any_labels', 'choice:imagenet_labels'} & subject.traits
     task = TaskContext(instruction='Which?', response=Choice(['cat', 'dog']), fitting_stimuli=FITTING)
-    result = Experiment(subject=subject, protocol=TaskProtocol(STIMULI, task),
-                        tools=[RecordBehavior()], output_dir=tmp_path / identifier).run()
-    choice = result.behavior(measure='choice')
-    np.testing.assert_array_equal(choice.values, [[1, 0], [0, 1], [1, 0]])
-    record = choice.attrs['response']
-    assert (record['origin'], record['conversion'], record['parameters']['option_order']) == \
-        ('derived', 'argmax', 'readout')
+    session = stimulus_session(STIMULI, ['behavior:probabilities'], task)
+    subject.participate(session)
+    probabilities = session.collect('behavior:probabilities')
+    np.testing.assert_array_equal(probabilities.values.argmax(axis=1), [0, 1, 0])
+    assert probabilities.attrs['response']['method'] == 'readout'
 
 
-def test_the_behavior_recorder_records_the_formats_it_names(monkeypatch, tmp_path):
-    subject = BUILDERS['gpt2-small'](monkeypatch).get_model('gpt2-small')
+def _stated_readout():
+    """A readout whose registration states the choice by argmax (the API keeps that statement)."""
+    from tests.brainscore_model.test_answer_ownership import _model
+    return _model('behavioral_readout_layer', owners={'behavior:choice': ('readout', 'argmax')})
+
+
+def test_the_behavior_recorder_records_the_formats_it_names(tmp_path):
+    subject = _stated_readout()
     task = TaskContext(instruction='Which?', response=Choice(['cat', 'dog']), fitting_stimuli=FITTING)
     result = Experiment(subject=subject, protocol=TaskProtocol(STIMULI, task),
                         tools=[RecordBehavior(['choice', 'probabilities'])],
@@ -100,8 +106,8 @@ def test_the_behavior_recorder_records_the_formats_it_names(monkeypatch, tmp_pat
     assert result.behavior(measure='probabilities').values.shape == (3, 2)
 
 
-def test_the_behavior_recorder_records_the_first_format_by_default(monkeypatch, tmp_path):
-    subject = BUILDERS['gpt2-small'](monkeypatch).get_model('gpt2-small')
+def test_the_behavior_recorder_records_the_first_format_by_default(tmp_path):
+    subject = _stated_readout()
     task = TaskContext(instruction='Which?', response=Choice(['cat', 'dog']), fitting_stimuli=FITTING)
     experiment = Experiment(subject=subject, protocol=TaskProtocol(STIMULI, task),
                             tools=[RecordBehavior()], output_dir=tmp_path / 'default')

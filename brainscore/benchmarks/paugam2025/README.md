@@ -53,7 +53,10 @@ the TR, joined by `+` in the order A, B, LEFT, RIGHT, UP, DOWN (`none`: no butto
 percent of the training TRs of all participants is `other`; the choices are in the order of their
 training frequency, the most frequent first. Per participant, one session over the
 TRs of the test runs (the same `test_runs.txt`), with every 8th TR of the training runs as the
-fitting stimuli (a readout fits on them). The value is the accuracy on the test TRs, raw, mean over
+fitting stimuli. A subject whose own part fits on the fitting stimuli can use them; no unified
+registration states a readout choice now, so the readout-only registrations (`hmax`, `pixels`,
+`clip-vit-b-32`, `random-vit-b-32`) are N/A here until a `_readout` variant of this benchmark
+exists. The value is the accuracy on the test TRs, raw, mean over
 the participants. Chance is on the score: the test rate of the most frequent training label
 (`chance_training_majority`), the rate of the most frequent label of the test TRs (`chance_most_frequent`),
 a guess drawn from the training label rates (`chance_by_rates`) and a uniform guess (`chance_uniform`).

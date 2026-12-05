@@ -65,7 +65,7 @@ class BrainScoreModel(Subject):
         in_channels: Optional[Iterable[str]] = None,
         required_channels: Optional[Iterable[str]] = None,
         visual_degrees: int = 8,
-        answer_owners: Optional[Mapping[str, Any]] = None,
+        behavior_map: Optional[Mapping[str, Any]] = None,
         output_inputs: Optional[Mapping[str, Iterable[str]]] = None,
     ) -> None:
         """A model (or, in principle, a human) evaluated through the unified interface.
@@ -175,11 +175,13 @@ class BrainScoreModel(Subject):
             also claims.
         :param visual_degrees: the visual field legacy vision benchmarks place
             stimuli in; ignored by other benchmarks.
-        :param answer_owners: the owner of answer formats, for example ``{'behavior:rating':
+        :param behavior_map: the owner of answer formats, for example ``{'behavior:rating':
             'generation', 'behavior:probabilities': ('likelihood', 'softmax')}``. A part (``'generation'``, which is
             ``answer``/``reply``; ``'likelihood'``; ``'readout'``; ``'similarity'``,
             an ``answer`` that chooses by the similarity of an input to each
-            option and reads no instruction) owns a format it gives natively; ``(part, conversion)`` owns a format the
+            option; ``'classifier'``, an ``answer`` read from the network's own
+            fixed output classes, which answers only labels that map to its
+            classes; these two read no instruction) owns a format it gives natively; ``(part, conversion)`` owns a format the
             part derives: the readout gives ``behavior:choice`` by
             ``'argmax'``, the likelihood gives ``behavior:probabilities`` by
             ``'softmax'`` and ``behavior:choice`` by ``'softmax_argmax'``. A
@@ -197,7 +199,7 @@ class BrainScoreModel(Subject):
             write. The owner answers its channel. When the owner cannot serve a
             task form, the session is refused before any compute: no other part
             stands in. Log probabilities come only from ``likelihood``.
-            Limit: a registration that states ``similarity`` and also wires
+            Limit: a registration that states ``similarity`` or ``classifier`` and also wires
             ``reply`` is not built: the reply answers no Choice, and a Choice
             setting the answer part cannot serve (verbatim, present, trial
             history) is refused before compute; register such a model without
@@ -241,7 +243,7 @@ class BrainScoreModel(Subject):
 
         self._recording_request = RecordingRequest(self)
         self._behavioral = BehavioralReadout(self)
-        self._behavioral.owners = owners.answer_owners(self, answer_owners)
+        self._behavioral.owners = owners.behavior_map(self, behavior_map)
         self._interventions = Interventions(self)
         self._shared_calls = None       # set by dispatch.one_call_per_extractor
         self._session_plan = None       # the running session's plan (_model/plan.py), set in participate
@@ -298,7 +300,9 @@ class BrainScoreModel(Subject):
 
     @property
     def traits(self):
-        return {'memory:trial_history'} if self._memory == 'trial_history' else set()
+        # From the wiring (rule 5.10): the memory, and the choice traits of the owner of the choice.
+        memory = {'memory:trial_history'} if self._memory == 'trial_history' else set()
+        return memory | owners.choice_traits(self)
 
     @property
     def out_channels(self):

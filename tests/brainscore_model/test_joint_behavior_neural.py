@@ -104,7 +104,7 @@ def _model(net, extractor_type=ToyExtractor, **kwargs):
                            region_layer_map={'A': LayerSelector('early', modality='text'),
                                              'B': LayerSelector('late', modality='text')},
                            answer=answer, intervention=intervention, **kwargs,
-                           answer_owners=(
+                           behavior_map=(
                                {'behavior:choice': ('readout', 'argmax')}
                                if 'behavioral_readout_layer' in kwargs else {}))
 

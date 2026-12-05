@@ -11,8 +11,8 @@ from tests.benchmark_stand_in import without_init
 def _benchmark():
     # Skip __init__: it downloads the ROAR data. __call__ needs only these fields.
     return without_init(
-        Yeatman2021LexicalDecision, identifier='Yeatman2021-lexical_decision-text', ceiling=Score(1.0),
-        version=1, _train_stimuli=None, stimulus_set=StimulusSet({
+        Yeatman2021LexicalDecision, identifier='Yeatman2021-lexical_decision_answer-text', ceiling=Score(1.0),
+        version=1, region=None, _train_stimuli=None, stimulus_set=StimulusSet({
             'stimulus_id': ['w1', 'w2', 'p1', 'p2'], 'sentence': ['cat', 'dog', 'florp', 'blick'],
             'image_label': ['real', 'real', 'pseudo', 'pseudo']}))
 
@@ -38,8 +38,8 @@ def test_invalid_answers_count_as_wrong():
 
 
 def test_session_reading_matches_the_benchmark_score():
-    """ROAR reads through behavioral_response; on a BrainScoreModel the score is
-    the accuracy of the readout's answers in a session on the same task."""
+    """The readout variant fits its readout on the region that is the model's readout layer: the
+    score is the accuracy of the model readout's answers in a session on the same task."""
     import numpy as np
     from brainscore_core.contract import TaskContext
     from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
@@ -61,13 +61,13 @@ def test_session_reading_matches_the_benchmark_score():
         return table
 
     def model():
-        # As the registered readout-only models (CLIP, random ViT, GPT-2) state it.
         return BrainScoreModel(identifier='readout', extractor={'text': extractor},
-                               region_layer_map={}, behavioral_readout_layer='L',
-                               answer_owners={
+                               region_layer_map={'language_system': 'L'}, behavioral_readout_layer='L',
+                               behavior_map={
                                    'behavior:choice': ('readout', 'argmax')})
 
     benchmark = _benchmark()
+    benchmark.region = 'language_system'
     benchmark._train_stimuli = stimuli(['w1', 'w2', 'p1', 'p2'])
     benchmark.stimulus_set = stimuli(['w3', 'p3', 'w1', 'p1'])
 
@@ -85,7 +85,7 @@ def test_session_reading_matches_the_benchmark_score():
 
     score = benchmark(model())
     assert float(score.attrs['raw']) == np.mean(expected_correct)
-    assert score.attrs['n_trials'] == len(answered)
+    assert score.attrs['region'] == 'language_system'
 
 
 def test_a_missing_answer_counts_as_wrong_and_is_counted_apart():

@@ -3,7 +3,7 @@
 A model is ONE BrainScoreModel construction. The optional parts you fill decide which
 channels the subject declares, and so which sessions it can take part in (see
 https://brain-score.github.io/public/UMI/architecture.html for the full map):
-  - extractor     -> neural:<region> outputs (+ behavioral readout with behavioral_readout_layer; a choice from it needs answer_owners)
+  - extractor     -> neural:<region> outputs (+ behavioral readout with behavioral_readout_layer; a choice from it needs behavior_map)
   - answer, reply -> behavioral answers in words (instruction-following)
   - policy        -> closed loop (a row of channel -> payload)
   - intervention  -> lesion/perturbation (StateChange)
@@ -59,5 +59,8 @@ def get_model() -> BrainScoreModel:
         # behavioral_readout_layer='TODO.layer',
         # The readout gives probabilities. For a model that must answer a choice task, also state
         # that its choice is the most probable option:
-        # answer_owners={'behavior:choice': ('readout', 'argmax')},
+        # behavior_map={'behavior:choice': ('readout', 'argmax')},
+        # An ImageNet classifier that answers by its own classes
+        # (answer=imagenet_answer(vision_extractor), from brainscore.model_helpers.classifier)
+        # states instead: behavior_map={'behavior:choice': 'classifier'}.
     )

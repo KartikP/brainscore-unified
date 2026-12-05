@@ -99,8 +99,11 @@ def gpt2_small(monkeypatch):
 
 
 def test_declares_the_log_probabilities_and_keeps_its_readout_outputs(gpt2_small):
-    assert {'neural:language_system', 'behavior:choice', 'behavior:probabilities', 'behavior:rating',
+    assert {'neural:language_system', 'behavior:probabilities', 'behavior:rating',
             'behavior:log_probabilities'} <= set(gpt2_small.out_channels)
+    # No part gives the choice (a stated limit, ADR-0088 decision 8), so it has no choice trait.
+    assert 'behavior:choice' not in gpt2_small.out_channels
+    assert not {'choice:any_labels', 'choice:imagenet_labels'} & gpt2_small.traits
     # The likelihood part takes the task's instruction.
     assert {'text', 'instruction'} <= set(gpt2_small.in_channels)
 
@@ -121,15 +124,15 @@ def test_the_text_extractor_cuts_contexts_at_the_window_of_gpt2(monkeypatch):
     assert wrapper._max_length == 1024
 
 
-def test_a_lexical_decision_choice_is_answered_by_the_readout(monkeypatch):
-    """The form of Yeatman2021-lexical_decision-text: an instruction, two labels, fitting stimuli."""
+def test_the_probabilities_of_a_lexical_decision_are_answered_by_the_readout(monkeypatch):
+    """An instruction, two labels, fitting stimuli: the readout gives the probabilities."""
     task = TaskContext(instruction='Is this a real word or a pseudo word?', response=Choice(['cat', 'dog']),
                        fitting_stimuli=FITTING)
-    session = stimulus_session(STIMULI, ['behavior:choice'], task)
+    session = stimulus_session(STIMULI, ['behavior:probabilities'], task)
     _load(monkeypatch, forbid='likelihood').participate(session)
-    choice = session.collect('behavior:choice')
-    assert choice.attrs['response']['method'] == 'readout'
-    np.testing.assert_array_equal(choice.values, [[1, 0], [0, 1], [1, 0]])
+    probabilities = session.collect('behavior:probabilities')
+    assert probabilities.attrs['response']['method'] == 'readout'
+    np.testing.assert_array_equal(probabilities.values.argmax(axis=1), [0, 1, 0])
 
 
 def test_the_log_probabilities_of_a_verbatim_choice_come_from_the_likelihood(monkeypatch):

@@ -78,7 +78,7 @@ def _model(net, region_map=None, replies=True):
     return BrainScoreModel('toy', extractor={'text': Recordable(net)},
                            region_layer_map=region_map or {'A': LayerSelector('early', modality='text')},
                            reply=reply if replies else None, likelihood=likelihood,
-                           answer_owners={
+                           behavior_map={
                                # The likelihood derives these formats; the statements declare them.
                                'behavior:probabilities': ('likelihood', 'softmax'),
                                **({} if replies else {'behavior:choice': ('likelihood', 'softmax_argmax')})})
@@ -138,7 +138,7 @@ def test_a_column_of_single_value_arrays_is_kept_on_a_recording_while_answering(
                             region_layer_map={'A': LayerSelector('early', modality='text')},
                             likelihood=lambda prompt, labels: net.forward(prompt.text()) and {
                                 label: -1.0 for label in labels},
-                            answer_owners={
+                            behavior_map={
                                 'behavior:choice': ('likelihood', 'softmax_argmax')})
     task = stimulus_session(stimuli, ['behavior:log_probabilities', 'neural:A'],
                             task=TaskContext(response=Choice(['cat', 'dog'], verbatim=True)))

@@ -273,7 +273,8 @@ def test_the_first_registration_keeps_its_declaration(stand_ins):
     subject = stand_ins.get_model('clip-vit-b-32')
     assert subject.identifier == 'clip-vit-b-32'
     assert subject._answer is None
-    assert subject._behavioral.owners['behavior:choice'] == 'readout'
+    assert 'behavior:choice' not in subject._behavioral.owners     # a stated limit (ADR-0088)
+    assert subject._behavioral.owners['behavior:probabilities'] == 'readout'
     assert subject._behavioral_readout_layer == 'encoder.layers.10'
     assert 'instruction' not in subject.in_channels
     assert subject.extractor['vision'].identifier == 'clip-vit-b-32'
@@ -328,13 +329,13 @@ def test_zero_shot_refuses_labels_that_are_not_text(stand_ins, tmp_path):
         answer({'stimulus_id': 'bad0', 'image_file_name': path}, None, [1, 2])
 
 
-def test_the_readout_answers_when_the_task_gives_fitting_stimuli(stand_ins, tmp_path):
+def test_the_readout_answers_probabilities_when_the_task_gives_fitting_stimuli(stand_ins, tmp_path):
     subject = stand_ins.get_model('clip-vit-b-32')
     task = TaskContext(response=Choice(['dog', 'cat']),
                        fitting_stimuli=_pictures(tmp_path, 'fit', 6, labels=['dog', 'cat']))
-    choice = _choice(subject, _pictures(tmp_path, 'score', 3), task)
-    np.testing.assert_array_equal(choice.values, [[1, 0], [0, 1], [1, 0]])
-    assert choice.attrs['response']['method'] == 'readout'
+    probabilities = _choice(subject, _pictures(tmp_path, 'score', 3), task, output='behavior:probabilities')
+    np.testing.assert_array_equal(probabilities.values.argmax(axis=1), [0, 1, 0])
+    assert probabilities.attrs['response']['method'] == 'readout'
 
 
 def test_a_format_the_registrations_cannot_give_stays_refused(stand_ins, tmp_path):

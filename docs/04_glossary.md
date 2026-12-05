@@ -8,13 +8,17 @@ One line per term, alphabetical. For how the terms fit together, read [Core conc
 | **Ablate** | An experiment tool that sets selected unit outputs of a network that is not a subject to zero during chosen conditions. A subject is changed with `Intervene`. |
 | **Adapter** | A permanent wrapper that presents a classic Brain-Score vision or language model as a subject. |
 | **`answer`** | A `BrainScoreModel` part: `(stimulus_row, instruction, label_set) -> text`, called with keywords. It words its own prompt and returns the generated text; `BrainScoreModel` parses it with `Choice.parse`. It answers a plain `Choice`; a task with settings goes to `reply`. |
+| **`_answer`, `_readout`** | The two variants of a behavior benchmark. `_answer`: the subject answers the task itself (`behavior:choice`, with the trait `choice:any_labels`). `_readout`: the benchmark records the region it names (for example `neural:IT`), fits its own readout on it and scores the readout's choices; no trait is needed. |
 | **Assembly** | A labeled array. `NeuroidAssembly` has `presentation` (stimuli), `neuroid` (units) and optionally `time_bin`. `BehavioralAssembly` holds choices. |
+| **`behavior_map`** | A `BrainScoreModel` argument: which part owns each answer format that a part only derives, or that two parts give. A part and a conversion (`{'behavior:choice': ('readout', 'argmax')}`), or a method an `answer` part states in place of generation (`'similarity'`, `'classifier'`). The owner of `behavior:choice` decides the choice traits. |
 | **Benchmark** | A fixed test: stimuli, requested outputs, a metric and measured data. Returns a score. It declares `requested_output_channels`; its inputs are read from the table it keeps (`stimulus_set`, and `task`), or declared in `required_input_channels` when it keeps no table. Its `__call__(subject)` takes the subject. |
 | **`BrainScoreModel`** | A ready-made subject assembled from parts (extractor, region map, answer, policy, intervention). |
 | **`BRAINSCORE_REGIONS_PER_PASS`** | An environment variable: `all` (default) records every requested region of an extractor that declares `independent_layers` in one pass; `one` gives each region its own pass. Any other value stops the session before any compute. |
 | **`CallableProtocol`** | A protocol that wraps an existing evaluator and keeps its loop, resets and scoring. |
 | **Ceiling** | An estimate of how well the measured data can be predicted, from its reliability. A ceiled score divides by it. |
 | **Channel** | A named kind of input or output, written `family` or `family:address`, such as `vision:image` or `neural:IT`. Names match exactly. |
+| **Choice traits** | `choice:any_labels`: the subject answers a choice among labels that the task names, with no fitting stimuli. `choice:imagenet_labels`: it answers a choice among ImageNet labels. A `BrainScoreModel` declares them from the owner of `behavior:choice`: generation, a stated likelihood and `similarity` give both, `classifier` gives `choice:imagenet_labels`, a readout gives neither. A benchmark whose labels are its own choice lists `choice:any_labels`. |
+| **`classifier`** | A method an `answer` part states (`behavior_map={'behavior:choice': 'classifier'}`): the answer is read from the network's own fixed output classes, the ImageNet classes of `imagenet_answer`. It answers only labels that map to those classes. |
 | **Column table** | The one table that says which channel each stimulus column feeds, such as `image_path` to `vision:image` and `sentence` to `text`: `io_catalog.stimulus_columns()`. Sessions, pre-flight and `BrainScoreModel` read it; `register_channel(..., columns=...)` adds to it. |
 | **Compatibility** | The pre-flight check, from declarations only, of whether a subject can take part in a benchmark. Failing pairs are N/A. |
 | **`CompositeSelector`** | A region defined by units from several layers. |
@@ -33,7 +37,7 @@ One line per term, alphabetical. For how the terms fit together, read [Core conc
 | **`intervention`** | A change to a subject while it runs (a lesion, a stimulation, a drug), and the `BrainScoreModel` part that applies it: `StateChange -> (PerturbationApplied, undo_function)`. The channel name (`lesion`, `stimulation`, `pharmacological`) says the kind. |
 | **Layer path** | A module's name in the network, such as `layer3.0.conv1`; list them with `named_modules()`. |
 | **`LayerSelector`** | One layer as a region; `modality=` picks the extractor when the layer name alone does not: in a model with several extractor objects, the name is found in extractors of two input families (an extractor that cannot list its layers counts as having every layer). A tuple, such as `('text', 'vision')`, names the recording extractor first and then the other inputs that reach the layer. |
-| **`likelihood`** | A `BrainScoreModel` part: `(prompt, candidates) -> {candidate: log probability}`. Scores each option as the reply, without generating; gives `behavior:log_probabilities`, and `behavior:probabilities` (`softmax`) and `behavior:choice` (`softmax_argmax`) when `answer_owners` names them. |
+| **`likelihood`** | A `BrainScoreModel` part: `(prompt, candidates) -> {candidate: log probability}`. Scores each option as the reply, without generating; gives `behavior:log_probabilities`, and `behavior:probabilities` (`softmax`) and `behavior:choice` (`softmax_argmax`) when `behavior_map` names them. |
 | **Metric** | The calculation that compares model outputs with measured data. |
 | **Modality** | A kind of sensory input: `vision` (pictures), `video`, `text`, `audio`. A modality is not a channel. Pictures arrive on `vision:image` and video on `vision:video`. |
 | **N/A** | Not applicable: the pair was not run because declarations do not fit. Never the same as a zero score. |
@@ -48,7 +52,7 @@ One line per term, alphabetical. For how the terms fit together, read [Core conc
 | **`process(row)`** | The one-row call of `BrainScoreModel`: a loop that a simulator owns calls the model one step at a time, and the model may record its regions during that step. Not part of the contract. |
 | **Prompt** | One trial as a replying model sees it, in order: the instruction, the stimulus parts (in `present` order), then the response's directive. |
 | **Protocol** | The procedure of an experiment: which conditions, how many repetitions, where sessions begin and end, and when the subject is reset. |
-| **Readout** | A classifier fitted on one layer's activity (`behavioral_readout_layer`). It gives probabilities; its choice is the most probable option, which the registration names with `answer_owners={'behavior:choice': ('readout', 'argmax')}`. |
+| **Readout** | A classifier fitted on one layer's activity (`behavioral_readout_layer`). It gives probabilities; its choice is the most probable option, which the registration names with `behavior_map={'behavior:choice': ('readout', 'argmax')}`. |
 | **`record`** | To read activity from a subject; a saved run is a `RunRecord`. What to record is a requested output (`neural:<region>`), never a separate argument. |
 | **Region** | A brain area a benchmark names, such as `IT`. A benchmark requests it as the channel `neural:<region>`. |
 | **`region_layer_map`** | Which layer (or units) stands in for each brain region. A hypothesis that benchmarks test. |
@@ -58,13 +62,14 @@ One line per term, alphabetical. For how the terms fit together, read [Core conc
 | **`required_input_channels`, `requested_output_channels`** | What a benchmark, a protocol or a tool declares: the inputs its stimuli give and the outputs it needs. A benchmark that keeps its `stimulus_set` (and `task`) need not declare its inputs: pre-flight reads them from the table's columns and the task's instruction. |
 | **`reset()`** | Clears run state between independent runs. Does not retrain the model. |
 | **Response** | An event a subject sends with `session.respond`. `TaskContext.response` is the form of the answer; `answer` and `reply` are part names. |
-| **Response record** | The record on every answer (`attrs['response']`) and copied to every score: format, category, origin (`native` or `derived`), method (`generation`, `likelihood`, `readout`, `link`), conversion (`argmax`, `softmax`, `softmax_argmax`), source format, parameters and `parsed_by`. Built by `brainscore_core.response_formats.response_record`. |
+| **Response record** | The record on every answer (`attrs['response']`) and copied to every score: format, category, origin (`native` or `derived`), method (`generation`, `likelihood`, `readout`, `similarity`, `classifier`, `link`), conversion (`argmax`, `softmax`, `softmax_argmax`), source format, parameters and `parsed_by`. Built by `brainscore_core.response_formats.response_record`. |
 | **Row** | One closed-loop step: a mapping of channel to payload. A policy answers it with a mapping of output channel to payload. |
 | **`RunRecord`** | Reads a saved experiment without running the model. |
 | **Score** | A metric result with metadata. Raw or ceiled. |
 | **`Selection`** | A concrete set of units: layer path, optional indices, axis. Shared by recording and interventions. |
 | **Session** | One continuous visit by one subject, between two resets: `next_input()`, `respond(event)`, `collect()`. You build it from a source, the outputs you request and the task. It holds many trials, or one continuous stream. |
 | **`SessionProtocol`** | A protocol that creates a fresh session for each repetition and resets the subject around it. |
+| **`similarity`** | A method an `answer` part states (`behavior_map={'behavior:choice': 'similarity'}`): the answer is the option most similar to the input, as zero-shot CLIP chooses a label for a picture. |
 | **Source** | Where a session's inputs come from: a list or generator of events (`FixedSource`), or an environment (`EnvironmentSource`). |
 | **`StateChange`** | The payload of an intervention: apply a change to a resolved selection, or undo one by its handle. Sent with `apply_state_change` or the `Intervene` tool. |
 | **Stimuli** | A `StimulusSet` given to a session or a helper: the argument is always `stimuli`. One stimulus is a row. |

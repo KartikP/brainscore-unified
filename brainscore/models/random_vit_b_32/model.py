@@ -37,6 +37,7 @@ def get_model(identifier: str) -> BrainScoreModel:
             'text': text_wrapper,
         },
         behavioral_readout_layer='encoder.layers.10',
-        # The readout derives the choice from its probabilities by argmax.
-        answer_owners={'behavior:choice': ('readout', 'argmax')},
+        # Limit: no part gives behavior:choice; the fitted readout gives only probabilities and ratings. The
+        # _readout variants of a choice benchmark read the model's layer for the region that the benchmark
+        # names; this model is the null model there.
     )

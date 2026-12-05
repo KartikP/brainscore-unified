@@ -1,7 +1,7 @@
 """Which part of a BrainScoreModel owns which answer format (rule 4.11).
 
 The formats each part gives, the formats a model declares, and the check of the
-``answer_owners`` statement at construction, with the line to write when a statement
+``behavior_map`` statement at construction, with the line to write when a statement
 is missing.
 """
 
@@ -49,7 +49,7 @@ def _declared_formats(subject) -> set:
     """The answer formats the subject declares (rules 2.4, 4.11): each format with an owner.
 
     A format has an owner when a statement names it or exactly one part gives it
-    natively (``answer_owners``); a derived format with no statement has none, so
+    natively (``behavior_map``); a derived format with no statement has none, so
     it is not declared. Bare ``behavior`` is declared when ``answer=`` or a readout
     with an extractor is wired. A ``'link'`` format (``behavior:rt``) is declared with
     ``behavior:probabilities``, whose owner gives it.
@@ -64,22 +64,26 @@ def _declared_formats(subject) -> set:
     return declared
 
 
-def statement_hint(subject, missing) -> str:
+def statement_hint(subject, missing, required_traits=()) -> str:
     """The statement that would declare each missing format a wired part only derives.
 
     A refusal names the exact line to write, for example
-    ``answer_owners={'behavior:choice': ('readout', 'argmax')}``.
-    With two candidate parts it names each line and asks for one. Empty when no wired
+    ``behavior_map={'behavior:choice': ('readout', 'argmax')}``.
+    With two candidate parts it names each line and asks for one. A part whose owner
+    of ``behavior:choice`` would not give the choice traits in ``required_traits`` is
+    not named: that statement would leave the subject N/A. Empty when no wired
     part derives a missing format.
     """
     parts = _formats_by_part(subject)
     if not subject._extractors:
         parts.pop('readout', None)
+    needed = set(required_traits) & {ANY_LABELS, IMAGENET_LABELS}
     lines = []
     for channel in sorted(missing):
         candidates = [(part, formats[channel]) for part, formats in sorted(parts.items())
-                      if formats.get(channel) not in (None, 'link')]
-        written = [f"answer_owners={{{channel!r}: ({part!r}, {how!r})}}"
+                      if formats.get(channel) not in (None, 'link')
+                      and (channel != 'behavior:choice' or needed <= _CHOICE_TRAITS.get(part, set()))]
+        written = [f"behavior_map={{{channel!r}: ({part!r}, {how!r})}}"
                    for part, how in candidates]
         if len(written) == 1:
             lines.append(f' {channel!r} is derived by a wired part; state it: {written[0]}.')
@@ -89,26 +93,45 @@ def statement_hint(subject, missing) -> str:
     return ''.join(lines)
 
 
+# The methods an ``answer=`` part states in place of ``generation`` (rule 4.11). Such a part
+# reads no instruction, and no reply stands in for it. ``similarity``: an answer chosen by the
+# similarity of an input to each option. ``classifier``: an answer read from the network's own
+# fixed output classes; it answers only labels that map to its classes.
+ANSWER_METHODS = ('similarity', 'classifier')
 # The methods a part states (the record's ``method``) and the argument that wires each.
-# ``similarity``: an answer chosen by the similarity of an input to each option (rule
-# 4.11); the ``answer=`` part states it in place of ``generation``, and reads no instruction.
 _ARGUMENTS = {'generation': 'answer= or reply=', 'likelihood': 'likelihood=',
               'readout': 'behavioral_readout_layer= (with an extractor)',
-              'similarity': 'answer='}
+              **{method: 'answer=' for method in ANSWER_METHODS}}
 
 
-def answer_owners(subject, stated) -> Dict[str, str]:
+# The traits each owner of ``behavior:choice`` gives (rule 5.10, ADR-0088 decision 5).
+# ``choice:any_labels``: the subject answers a choice among labels that the task names, with no
+# fitting stimuli. ``choice:imagenet_labels``: it answers a choice among ImageNet labels. A
+# readout owner gives neither: it needs fitting stimuli.
+ANY_LABELS, IMAGENET_LABELS = 'choice:any_labels', 'choice:imagenet_labels'
+_CHOICE_TRAITS = {'generation': {ANY_LABELS, IMAGENET_LABELS},
+                  'likelihood': {ANY_LABELS, IMAGENET_LABELS},
+                  'similarity': {ANY_LABELS, IMAGENET_LABELS},
+                  'classifier': {IMAGENET_LABELS}}
+
+
+def choice_traits(subject) -> set:
+    """The choice traits of the subject, from the owner of its ``behavior:choice`` (rule 5.10)."""
+    return set(_CHOICE_TRAITS.get(subject._behavioral.owners.get('behavior:choice'), ()))
+
+
+def behavior_map(subject, stated) -> Dict[str, str]:
     """Check the owner statements at construction; return the owner part of each format (rule 4.11).
 
-    ``stated`` is the ``answer_owners`` argument of the model: format ->
-    a part (``'generation'``, ``'likelihood'``, ``'readout'``, or ``'similarity'`` for an
-    ``answer=`` part that chooses by similarity) for a format the part gives natively, or ``(part, conversion)`` for a format it derives
+    ``stated`` is the ``behavior_map`` argument of the model: format ->
+    a part (``'generation'``, ``'likelihood'``, ``'readout'``, or a method of
+    ``ANSWER_METHODS`` for an ``answer=`` part) for a format the part gives natively, or ``(part, conversion)`` for a format it derives
     (``_PART_FORMATS``). A format with exactly one native part is owned by that
     part without a statement; a format with two or more native parts needs a
     statement. A wrong statement fails with a message that says what to write.
     """
     who = f"Subject '{subject.identifier}': "
-    prefix = who + "answer_owners "
+    prefix = who + "behavior_map "
     parts = _formats_by_part(subject)
     if not subject._extractors:
         parts.pop('readout', None)   # a readout layer without an extractor never answers
@@ -117,7 +140,7 @@ def answer_owners(subject, stated) -> Dict[str, str]:
     formats = sorted({f for kinds in _PART_FORMATS.values() for f in kinds} - followers)
     stated_parts = dict(parts)
     if subject._answer is not None:
-        stated_parts['similarity'] = dict(_PART_FORMATS['answer'])
+        stated_parts.update({method: dict(_PART_FORMATS['answer']) for method in ANSWER_METHODS})
     owners: Dict[str, str] = {}
     for key, value in (stated or {}).items():
         if key == 'behavior':
@@ -167,7 +190,7 @@ def answer_owners(subject, stated) -> Dict[str, str]:
         if len(native) > 1:
             raise ValueError(
                 f"{who}the parts {native} give {output!r} natively. State the owner: "
-                f"answer_owners={{{output!r}: {native[0]!r}}} (or "
+                f"behavior_map={{{output!r}: {native[0]!r}}} (or "
                 + ' or '.join(repr(p) for p in native[1:]) + ').')
         owners[output] = native[0]
     return owners

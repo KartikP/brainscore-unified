@@ -167,15 +167,16 @@ def get_model(identifier: str) -> BrainScoreModel:
             extractor=extractor,
             behavioral_readout_layer='encoder.layers.10',
             answer=zero_shot_answer(clip_model, clip_processor),
-            answer_owners={'behavior:choice': 'similarity'},
+            behavior_map={'behavior:choice': 'similarity'},
             output_inputs={'behavior:choice': {'vision:image'}},
         )
-    # The readout derives the choice from its probabilities by argmax.
+    # Limit: no part gives behavior:choice; the fitted readout gives only probabilities and ratings. The
+    # registration clip-vit-b-32-zero-shot gives a choice by similarity, and the _readout variants of a choice
+    # benchmark read the model's layer for the region that the benchmark names.
     return BrainScoreModel(
         identifier=identifier,
         model=clip_model,
         region_layer_map=region_layer_map,
         extractor=extractor,
         behavioral_readout_layer='encoder.layers.10',
-        answer_owners={'behavior:choice': ('readout', 'argmax')},
     )

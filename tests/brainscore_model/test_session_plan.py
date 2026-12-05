@@ -41,7 +41,7 @@ def _counting(calls):
         return _features(stimuli, layers, **kwargs)
     return BrainScoreModel('planned', extractor={'text': extract}, in_channels={'text'},
                            region_layer_map={'IT': 'late'}, behavioral_readout_layer='late',
-                           answer_owners={'behavior:choice': ('readout', 'argmax')})
+                           behavior_map={'behavior:choice': ('readout', 'argmax')})
 
 
 def test_one_plan_per_session_and_none_after_it(monkeypatch):
@@ -90,7 +90,7 @@ def _reply_model(calls, memory=None):
         return _features(stimuli, layers, **kwargs)
     return BrainScoreModel('chooses-once', extractor={'text': extract}, in_channels={'text'},
                            behavioral_readout_layer='late', reply=reply, memory=memory,
-                           answer_owners={
+                           behavior_map={
                                'behavior:rating': 'generation', 'behavior:probabilities': 'readout'})
 
 
@@ -136,7 +136,7 @@ def test_a_known_table_of_a_stream_is_checked_before_any_set_up(task, outputs, m
             return _features(stimuli, layers, **kwargs)
         model = BrainScoreModel('two-inputs', extractor={'text': extract, 'audio': extract},
                                 region_layer_map={'A1': LayerSelector('late', modality='audio')},
-                                behavioral_readout_layer='late', answer_owners={'behavior:choice': ('readout', 'argmax')})
+                                behavioral_readout_layer='late', behavior_map={'behavior:choice': ('readout', 'argmax')})
         task = TaskContext(instruction='Which?', response=Choice(['cat', 'dog']), fitting_stimuli=FITTING)
     else:
         model = _reply_model(calls)
@@ -158,7 +158,7 @@ def test_trial_history_without_a_part_that_sees_it_is_refused_before_the_readout
         return _features(stimuli, layers, **kwargs)
     model = BrainScoreModel('answers', extractor={'text': extract}, in_channels={'text'},
                             behavioral_readout_layer='late', answer=answer, memory='trial_history',
-                            answer_owners={
+                            behavior_map={
                                 'behavior:probabilities': 'readout'})
     task = TaskContext(instruction='Which?', response=Choice(['cat', 'dog']), fitting_stimuli=FITTING)
     with pytest.raises(ExecutionNotFeasibleError, match="memory='trial_history' needs reply="):
@@ -176,7 +176,7 @@ def test_a_region_the_readout_cannot_record_is_refused_before_the_readout_fit():
     model = BrainScoreModel('two-inputs', extractor={'text': extract, 'audio': extract},
                             region_layer_map={'A1': LayerSelector('late', modality='audio')},
                             behavioral_readout_layer='late',
-                            answer_owners={'behavior:choice': ('readout', 'argmax')})
+                            behavior_map={'behavior:choice': ('readout', 'argmax')})
     task = TaskContext(instruction='Which?', response=Choice(['cat', 'dog']), fitting_stimuli=FITTING)
     with pytest.raises(ExecutionNotFeasibleError, match="reads 'audio' input, but the readout presents 'text'"):
         model.participate(stimulus_session(STIMULI, ['behavior:choice', 'neural:A1'], task))

@@ -13,7 +13,7 @@ A **subject** is the participant in an experiment. It is any Python object that 
 | `out_channels` | The output channels it can produce. |
 | `participate(session)` | The one evaluation method: read inputs, send responses, return when inputs run out. |
 | `reset()` | Optional. Clears run state (history, active interventions) between independent runs. |
-| `traits` | Optional. Properties a benchmark may require, such as `memory:trial_history`. |
+| `traits` | Optional. Properties a benchmark may require, such as `memory:trial_history`, `choice:any_labels` or `choice:imagenet_labels`. |
 
 ```python
 from brainscore_core import Subject
@@ -135,6 +135,10 @@ A subject declares what it can take and give; a benchmark, a protocol and a tool
 | Benchmark | `required_input_channels`, or read from its `stimulus_set` and `task` | `requested_output_channels` |
 | `SessionProtocol`, `Tool` | `required_input_channels` | `requested_output_channels` |
 
+**Choice traits.** A benchmark can list traits that a subject must declare (`required_traits`). Two traits are about a choice. `choice:any_labels`: the subject answers a choice among labels that the task names, with no fitting stimuli. `choice:imagenet_labels`: it answers a choice among ImageNet labels. A `BrainScoreModel` declares them from the owner of its `behavior:choice` (section 7): `answer` or `reply` (generation), a stated `likelihood` and `similarity` give both; `classifier` gives `choice:imagenet_labels` only; a readout gives neither, because it needs fitting stimuli. A benchmark whose labels are its own choice lists `choice:any_labels`, so an ImageNet classifier or a readout-only model is N/A there before any compute.
+
+**The `_answer` and `_readout` variants.** A behavior benchmark can be registered in two variants. In the `_answer` variant the subject answers the task itself: the benchmark requests `behavior:choice` and lists `choice:any_labels`. In the `_readout` variant the benchmark requests the region it names (for example `neural:IT`), fits its own readout on the recorded layer and scores the readout's choices; every subject that names a layer for that region takes part, and no trait is needed. `Yeatman2021-lexical_decision_answer-image` and `Yeatman2021-lexical_decision_readout-image` are one pair.
+
 **Pictures and clips.** A subject says which visual forms it takes natively: `vision:image` (pictures) and `vision:video` (video). A benchmark shows each subject the stimulus in the form people saw it when the subject has that form, and adapts it only when it doesn't (for example, frames from each clip for a picture-only model), recording the adaptation on the score as `attrs['input_adaptation']`.
 
 ```python
@@ -152,12 +156,14 @@ Writing `participate` by hand works for anything. For neural networks, `BrainSco
 | --- | --- | --- |
 | `extractor={'vision': ..., 'text': ...}` | Prepares inputs, runs the network, returns the activity of requested layers. One per input type. | input channels |
 | `region_layer_map={'IT': 'layer4'}` | Says which layer stands in for which brain region. | `neural:<region>` outputs |
-| `behavioral_readout_layer` | Fits a classifier on one layer. It gives probabilities; its choice is the most probable option, a conversion the registration names with `answer_owners={'behavior:choice': ('readout', 'argmax')}`. | `behavior`, `behavior:probabilities`, `behavior:rating`, `behavior:rt`, and `behavior:choice` when the registration names it |
+| `behavioral_readout_layer` | Fits a classifier on one layer. It gives probabilities; its choice is the most probable option, a conversion the registration names with `behavior_map={'behavior:choice': ('readout', 'argmax')}`. | `behavior`, `behavior:probabilities`, `behavior:rating`, `behavior:rt`, and `behavior:choice` when the registration names it |
 | `answer` | Your function that words a prompt for one stimulus and returns the generated text; `BrainScoreModel` parses it. Answers a plain choice. | `behavior`, `behavior:choice` |
 | `reply` | Your function that returns the model's raw reply to one trial's prompt; the task parses it. | `behavior:choice`, `behavior:rating`, `behavior:text` |
-| `likelihood` | Your function that scores each option as the reply, without generating. It gives each option's log probability; the probabilities and the choice are conversions the registration names, for example `answer_owners={'behavior:probabilities': ('likelihood', 'softmax')}`. | `behavior:log_probabilities`; `behavior:probabilities` (with `behavior:rt`) and `behavior:choice` when the registration names them |
+| `likelihood` | Your function that scores each option as the reply, without generating. It gives each option's log probability; the probabilities and the choice are conversions the registration names, for example `behavior_map={'behavior:probabilities': ('likelihood', 'softmax')}`. | `behavior:log_probabilities`; `behavior:probabilities` (with `behavior:rt`) and `behavior:choice` when the registration names them |
 | `policy` | Your function that maps an environment observation to an action. | `observation` in, `motor` out |
 | `intervention` | Your function that applies an intervention and returns how to undo it. Send changes with `apply_state_change` or the `Intervene` tool. | `lesion`, `stimulation`, `pharmacological` in; `perturbation` out |
+
+**`behavior_map`.** It states which part owns an answer format that a part only derives, or that two parts give. A statement names a part and a conversion, such as `('readout', 'argmax')` or `('likelihood', 'softmax_argmax')`, or a method that an `answer` part states in place of generation: `similarity` (the answer is the option most similar to the input, as zero-shot CLIP does) or `classifier` (the answer is read from the network's own ImageNet classes, as `imagenet_answer` gives). The owner of `behavior:choice` decides the choice traits (section 6). A registration with `imagenet_answer` states `behavior_map={'behavior:choice': 'classifier'}`.
 
 `net` is your network and `preprocess` turns image files into its input batch. Here a
 two-layer network stands in, and no image is loaded:

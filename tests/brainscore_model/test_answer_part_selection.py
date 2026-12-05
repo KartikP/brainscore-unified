@@ -16,8 +16,8 @@ states literally what happens for the five part sets that registrations use;
   makes the pair N/A before any session.
 
 A registered part set is built with the statement its registrations carry
-(``REGISTERED_STATEMENTS``): the readout-only models state that the readout answers
-``behavior:choice`` by argmax.
+(``REGISTERED_STATEMENTS``): a readout-only part set states that the readout answers
+``behavior:choice`` by argmax (no library registration states it since ADR-0088).
 
 These are the selection facts the fixed-order table pinned before it was
 deleted: Scale and Text with and without fitting
@@ -65,7 +65,7 @@ def test_answer_reply_and_likelihood_without_a_readout_answer_a_scale_through_th
         answer=lambda stimulus_row, instruction, label_set: calls.append('answer') or label_set[0],
         reply=lambda prompt: calls.append('reply') or '3',
         likelihood=lambda prompt, labels: calls.append('likelihood') or {label: 0.0 for label in labels},
-        answer_owners={'behavior:probabilities': ('likelihood', 'softmax')})
+        behavior_map={'behavior:probabilities': ('likelihood', 'softmax')})
     assert 'behavior:rating' in model.out_channels
     session = stimulus_session(STIMULI, ['behavior:rating'],
                                TaskContext(instruction='How much?', response=Scale(1, 7), fitting_stimuli=fitting))

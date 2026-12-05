@@ -1,14 +1,15 @@
 """
 ROAR (Yeatman 2021) lexical decision — registered variants.
 
-Each leaderboard benchmark declares exactly one input format, so ROAR is
-registered as two pinned variants:
+Two variants of one choice task (ADR-0088), each for one input format:
 
-- ``Yeatman2021-lexical_decision-image`` — word presented as image
-- ``Yeatman2021-lexical_decision-text``  — word presented as text token
+- ``Yeatman2021-lexical_decision_answer-image``, ``-text``: the subject states the label
+  of each word; there are no fitting stimuli.
+- ``Yeatman2021-lexical_decision_readout-image``, ``-text``: the benchmark records the
+  region it names (IT for word images, the language system for word strings) and fits the
+  readout itself, the same way for every subject.
 
-Both share the same train/test split, ceiling, and metric — only the
-presentation differs.
+All share the same train/test split, ceiling, and metric.
 """
 
 from functools import partial
@@ -21,8 +22,11 @@ def _load(*arguments, **configuration):
     return Yeatman2021LexicalDecision(*arguments, **configuration)
 
 
-# Leaderboard variants — each pinned to one input format
-benchmark_registry['Yeatman2021-lexical_decision-image'] = partial(
-    _load, channels=('vision:image',), identifier='Yeatman2021-lexical_decision-image')
-benchmark_registry['Yeatman2021-lexical_decision-text'] = partial(
-    _load, channels=('text',), identifier='Yeatman2021-lexical_decision-text')
+benchmark_registry['Yeatman2021-lexical_decision_answer-image'] = partial(
+    _load, channels=('vision:image',), identifier='Yeatman2021-lexical_decision_answer-image')
+benchmark_registry['Yeatman2021-lexical_decision_answer-text'] = partial(
+    _load, channels=('text',), identifier='Yeatman2021-lexical_decision_answer-text')
+benchmark_registry['Yeatman2021-lexical_decision_readout-image'] = partial(
+    _load, channels=('vision:image',), region='IT', identifier='Yeatman2021-lexical_decision_readout-image')
+benchmark_registry['Yeatman2021-lexical_decision_readout-text'] = partial(
+    _load, channels=('text',), region='language_system', identifier='Yeatman2021-lexical_decision_readout-text')

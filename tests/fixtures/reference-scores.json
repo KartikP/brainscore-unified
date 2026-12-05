@@ -189,7 +189,7 @@
  "scores": [
   {
    "subject": "random-vit-b-32",
-   "benchmark": "Yeatman2021-lexical_decision-image",
+   "benchmark": "Yeatman2021-lexical_decision_readout-image",
    "value": 0.6657078282309431,
    "kind": "reference",
    "environment": "reference-2026-11-15",
@@ -205,7 +205,7 @@
   },
   {
    "subject": "clip-vit-b-32",
-   "benchmark": "Yeatman2021-lexical_decision-image",
+   "benchmark": "Yeatman2021-lexical_decision_readout-image",
    "value": 0.8506266694062049,
    "kind": "reference",
    "environment": "reference-2026-11-15",
@@ -222,7 +222,7 @@
   },
   {
    "subject": "qwen2.5-vl-3b-vwfa",
-   "benchmark": "Yeatman2021-induced_dyslexia-image",
+   "benchmark": "Yeatman2021-induced_dyslexia_answer-image",
    "value": 0.79,
    "kind": "reference",
    "environment": "reference-2026-11-15",
@@ -361,7 +361,7 @@
   },
   {
    "subject": "qwen2.5-vl-3b",
-   "benchmark": "Yeatman2021-lexical_decision-image",
+   "benchmark": "Yeatman2021-lexical_decision_answer-image",
    "value": 1.1095130470515717,
    "kind": "reference",
    "environment": "reference-2026-11-15",

@@ -64,16 +64,17 @@ def get_model(identifier: str) -> BrainScoreModel:
         },
         # Limit: no reply part, so behavior:text is not declared: GPT-2 generates text, but it is not
         # instruction-tuned and does not follow a task's instruction to write an answer.
-        # Behavioral tasks route through the readout path (logistic on features).
         # Left at the last block while the recording site moved to h.9: this
         # fits a readout rather than naming a recording site, so it warrants
-        # its own criterion. Yeatman2021-lexical_decision-text is unchanged by
+        # its own criterion. Yeatman2021-lexical_decision-text (now _readout-text) was unchanged by
         # the re-map (raw 0.81 at both), confirming the two are independent.
         behavioral_readout_layer='h.11',
         # The likelihood gives the log probabilities of the options of a verbatim choice.
         # GPT-2 has learned absolute positions: its cache can slide past the 1,024-token window.
         likelihood=CausalLMParts(language_model, tokenizer, sliding_window=True).likelihood,
-        # The readout derives the choice from its probabilities by argmax; the readout
-        # also gives the probabilities and the rating.
-        answer_owners={'behavior:choice': ('readout', 'argmax')},
+        # The readout gives the probabilities and the rating.
+        # Limit: no part gives behavior:choice. The likelihood part could give it by softmax_argmax, but this
+        # registration does not state it: GPT-2 is not instruction-tuned, and a choice from option probabilities
+        # after an instruction is not checked for this model. The _readout variant of a choice benchmark reads
+        # the model's layer for the region that the benchmark names.
     )

@@ -32,7 +32,7 @@ def _model(*arguments, owners=None, calls=None):
             label: -float(i) for i, label in enumerate(labels)},
         'behavioral_readout_layer': 'late',
     }
-    config = {} if owners is None else {'answer_owners': owners}
+    config = {} if owners is None else {'behavior_map': owners}
 
     def extract(stimuli, layers, **kwargs):
         calls.append('extract')
@@ -69,7 +69,7 @@ def test_a_derived_format_without_a_statement_is_not_declared_and_is_refused_bef
 
 def test_two_native_parts_without_an_owner_are_refused_at_construction():
     with pytest.raises(ValueError, match=r"\['generation', 'readout'\] give 'behavior:rating' natively"
-                                         r".*answer_owners"):
+                                         r".*behavior_map"):
         _model('reply', 'behavioral_readout_layer')
 
 
@@ -201,8 +201,10 @@ CAUSAL_LM = ('reply', 'likelihood')
 # --- the registered part sets ------------------------------------------------
 
 REGISTERED_PART_SETS = {('behavioral_readout_layer',), BLIP2, QWEN, CAUSAL_LM, ('answer', 'reply')}
-# The statement each registered part set carries in the library (CLIP, random ViT and
-# GPT-2; BLIP-2; the Qwen family; causal_lm; the API models), checked by the scan below.
+# The statement each registered part set carries in the library (BLIP-2; the Qwen family;
+# causal_lm; the API models), checked by the scan below. The readout-only entry is the
+# statement of a readout that answers a choice by argmax: the stand-in tests use it, and since
+# ADR-0088 no library registration states it (``LIBRARY_STATEMENTS``).
 REGISTERED_STATEMENTS = {
     ('behavioral_readout_layer',): {'behavior:choice': ('readout', 'argmax')},
     BLIP2: {},
@@ -223,6 +225,9 @@ BLIP2_STATEMENT = {'behavior:rating': 'readout'}
 # part chooses by similarity (rule 4.11).
 ZERO_SHOT_REGISTRATION = 'models/clip_vit_b_32/model.py'
 ZERO_SHOT_STATEMENT = {'behavior:choice': 'similarity'}
+# A registration that wires the network's own ImageNet classifier (``imagenet_answer``) states
+# that its answer part answers by ``classifier`` (ADR-0088 decision 6, rule 4.11).
+CLASSIFIER_STATEMENT = {'behavior:choice': 'classifier'}
 API = ('answer', 'reply')
 READOUT = ('behavioral_readout_layer',)
 
@@ -270,7 +275,8 @@ def test_the_owner_answers_each_task_form_a_registered_benchmark_sends(case):
 ARGUMENTS_WITH_OUTPUTS = ('answer', 'reply', 'likelihood', 'behavioral_readout_layer')
 # The statement of every part set the library builds: the registered part sets, a
 # model with answer= alone, and models with no answer part.
-LIBRARY_STATEMENTS = {**REGISTERED_STATEMENTS, (): {}, ('answer',): {}}
+# The readout-only registrations (CLIP, random ViT, hmax, pixels) state no choice (ADR-0088).
+LIBRARY_STATEMENTS = {**REGISTERED_STATEMENTS, READOUT: {}, (): {}, ('answer',): {}}
 # Constructor calls whose keywords come partly from ``**`` expansion: the scan cannot
 # see those keywords. Each is listed with what the expansion carries.
 EXPANDED = {
@@ -285,7 +291,7 @@ def _registrations():
     """Every BrainScoreModel call in the library: its answer arguments and stated owners.
 
     Returns the readable calls, the files whose calls take keywords through ``**``
-    expansion, and the files whose ``answer_owners`` is not a literal. The scan cannot read the last two
+    expansion, and the files whose ``behavior_map`` is not a literal. The scan cannot read the last two
     groups; the constructor checks them."""
     root = Path(brainscore.__file__).parent
     found, expanded, not_literal = [], set(), set()
@@ -300,8 +306,8 @@ def _registrations():
                 wired = [name for name in ARGUMENTS_WITH_OUTPUTS if name in keywords
                          and not (isinstance(keywords[name], ast.Constant) and keywords[name].value is None)]
                 try:
-                    owners = (ast.literal_eval(keywords['answer_owners'])
-                              if 'answer_owners' in keywords else {})
+                    owners = (ast.literal_eval(keywords['behavior_map'])
+                              if 'behavior_map' in keywords else {})
                 except ValueError:
                     not_literal.add(where)
                     continue
@@ -351,6 +357,8 @@ def test_every_registration_answers_each_format_with_the_part_of_its_part_set():
             references = [BLIP2_STATEMENT]
         if where == ZERO_SHOT_REGISTRATION and tuple(wired) == BLIP2:
             references = [ZERO_SHOT_STATEMENT]
+        if 'imagenet_answer' in (Path(brainscore.__file__).parent / where).read_text(encoding='utf-8'):
+            references = [CLASSIFIER_STATEMENT]
         found = _answering_parts(model)
         assert any(found == _answering_parts(_model(*wired, owners=reference)) for reference in references), (where, found)
 
@@ -359,7 +367,7 @@ def test_every_registration_answers_each_format_with_the_part_of_its_part_set():
 # --- every registration: the method an answer records is the declared one (rule 4.11) ---
 
 # The methods a part of a BrainScoreModel states (rule 4.11, Response Format Standard 4.3).
-DECLARED_METHODS = {'generation', 'likelihood', 'readout', 'similarity'}
+DECLARED_METHODS = {'generation', 'likelihood', 'readout', 'similarity', 'classifier'}
 # The method each part declares when no statement names another; 'extract' is the readout.
 PART_METHODS = {'answer': 'generation', 'reply': 'generation', 'likelihood': 'likelihood',
                 'extract': 'readout'}
@@ -395,7 +403,8 @@ def test_every_registration_records_the_declared_method_of_the_part_that_answere
             except ExecutionNotFeasibleError:
                 continue
             called = next(part for part in PART_METHODS if part in calls)
-            expected = ('similarity' if called == 'answer' and 'similarity' in declared
+            answer_method = declared & {'similarity', 'classifier'}
+            expected = (next(iter(answer_method)) if called == 'answer' and answer_method
                         else PART_METHODS[called])
             assert session.collect(channel).attrs['response']['method'] == expected, (where, form, called)
 
@@ -413,7 +422,7 @@ def test_a_choice_that_no_statement_names_is_refused_with_the_statement_to_write
     model = _model(*arguments, calls=calls)
     with pytest.raises(ExecutionNotFeasibleError) as raised:
         _run(model, ['behavior'], CHOICE)
-    assert 'answer_owners=' in str(raised.value) and statement in str(raised.value)
+    assert 'behavior_map=' in str(raised.value) and statement in str(raised.value)
     assert calls == []
 
 

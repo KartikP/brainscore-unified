@@ -147,7 +147,7 @@ def test_begin_keeps_the_task_setup_in_a_session():
             'stimulus_id': ('presentation', ids), 'neuroid_id': ('neuroid', [0, 1]),
             'layer': ('neuroid', [layers[0]] * 2)})
     model = BrainScoreModel('kept-setup', extractor={'text': extract}, behavioral_readout_layer='L',
-                            answer_owners={'behavior:choice': ('readout', 'argmax')})
+                            behavior_map={'behavior:choice': ('readout', 'argmax')})
     fitting = StimulusSet({'stimulus_id': ['f0', 'f1', 'f2', 'f3'], 'sentence': ['real a', 'fake b'] * 2,
                            'label': ['real', 'fake'] * 2})
     fitting.identifier = 'kept-setup-fitting'
@@ -254,7 +254,7 @@ def test_the_experiment_plan_records_traits_and_trial_memory(tmp_path):
     protocol = TaskProtocol(STIMULI, _task('history'))
     plan = Experiment(subject=_model('trial_history'), protocol=protocol,
                       tools=[RecordBehavior()], output_dir=tmp_path / 'run').validate()
-    assert plan['subject_traits'] == ['memory:trial_history']
+    assert 'memory:trial_history' in plan['subject_traits']
     assert plan['protocol']['config']['trial_memory'] == 'history'
     assert 'memory:trial_history' in plan['protocol']['config']['required_traits']
     from brainscore_core.compatibility import CompatibilityError

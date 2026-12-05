@@ -353,7 +353,7 @@ def test_record_behavior_runs_for_subjects_without_bare_behavior(tmp_path):
 
     scorer = BrainScoreModel(identifier='scorer', in_channels={'text'},
                              likelihood=lambda prompt, candidates: {'short': 0.0, 'long': -1.0},
-                             answer_owners={
+                             behavior_map={
                                  'behavior:choice': ('likelihood', 'softmax_argmax')})
     choice = TaskContext(instruction='Is it long?', response=Choice(['short', 'long']))
     result = Experiment(subject=scorer, protocol=TaskProtocol(STIMULI, choice),
@@ -666,7 +666,7 @@ def test_options_that_differ_for_each_row_reach_each_part():
 
     raw = TaskContext(response=Choice(labels='options', verbatim=True))
     scorer = BrainScoreModel(identifier='scorer', in_channels={'text'}, likelihood=likelihood,
-                             answer_owners={   # derived formats (rule 4.11)
+                             behavior_map={   # derived formats (rule 4.11)
                                  'behavior:choice': ('likelihood', 'softmax_argmax'),
                                  'behavior:probabilities': ('likelihood', 'softmax')})
     session = stimulus_session(_options_stimuli(), ['behavior:choice', 'behavior:log_probabilities'], raw)
