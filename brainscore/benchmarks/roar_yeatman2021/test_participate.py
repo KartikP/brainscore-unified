@@ -99,6 +99,29 @@ def test_the_readout_variant_scores_what_the_model_readout_scored(synthetic_roar
     assert score.attrs['region'] == 'language_system'
 
 
+def test_the_readout_variant_reads_the_choice_by_core_argmax(synthetic_roar, monkeypatch):
+    """A valid row keeps its choice (a tie goes to the first label, as numpy's argmax gives);
+    an invalid row is no choice and counts as wrong."""
+    from brainscore.metrics.readout import ProbabilitiesClassifier
+    benchmark, seen = _readout(), {}
+    predict = ProbabilitiesClassifier.predict_proba
+
+    def edited(self, features):
+        rows = predict(self, features).copy()
+        rows.values[0] = np.nan                    # invalid: no choice
+        rows.values[1] = 0.5                       # a tie: the first label
+        seen['rows'] = rows
+        return rows
+    monkeypatch.setattr(ProbabilitiesClassifier, 'predict_proba', edited)
+    raw = benchmark(_noisy_model()).attrs['raw']
+    rows = seen['rows']
+    labels = list(rows['choice'].values)
+    truth = dict(zip(benchmark.stimulus_set['stimulus_id'], benchmark.stimulus_set['image_label']))
+    chosen = [None] + [labels[i] for i in rows.values[1:].argmax(axis=1)]
+    assert chosen[1] == labels[0]
+    assert raw == np.mean([c == truth[sid] for c, sid in zip(chosen, rows['stimulus_id'].values)])
+
+
 def test_the_readout_variant_records_the_fitting_words_and_the_test_words_in_two_calls(synthetic_roar):
     calls = []
     _readout()(_noisy_model(calls, statement=False))

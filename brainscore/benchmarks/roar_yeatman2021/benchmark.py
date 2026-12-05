@@ -51,6 +51,7 @@ from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.metrics import Score
 from brainscore_core.contract import TaskContext
 from brainscore_core.responses import Choice
+from brainscore_core.response_formats import argmax
 from brainscore_core.streaming_helpers import neural_response, stimulus_session
 from brainscore.benchmarks._score import benchmark_score
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
@@ -272,7 +273,8 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
 
         The training words and the test words are recorded in two calls, as a model readout
         records them (rule 4.5: equal values in the same batch composition). The readout keeps
-        the label order of its fit, and an exact tie goes to the first label.
+        the label order of its fit; core's ``argmax`` gives an exact tie to the first label and
+        no choice to a row that is not a valid probability row.
         """
         from brainscore.metrics.readout import ProbabilitiesClassifier
         channel = f'neural:{self.region}'
@@ -282,7 +284,9 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
         classifier = ProbabilitiesClassifier().fit(fitting, [label_of[sid] for sid in fitting['stimulus_id'].values])
         probabilities = classifier.predict_proba(test)
         labels = list(probabilities['choice'].values)
-        predicted = [labels[index] for index in probabilities.values.argmax(axis=1)]
+        # Core's argmax, as the _answer path reads it: an invalid row is no choice (counted wrong).
+        indices, valid = argmax(probabilities.values)
+        predicted = [labels[index] if ok else None for index, ok in zip(indices, valid)]
         return self._score(predicted, list(test['stimulus_id'].values), region=self.region)
 
     def _score(self, predicted_labels, stim_ids, **attrs) -> Score:
