@@ -1,5 +1,6 @@
 """The NSD whole-cortex benchmark and its data plugin on small made-up files (no download, no real model)."""
 import json
+import warnings
 import zlib
 
 import numpy as np
@@ -63,7 +64,8 @@ def packaged(tmp_path, monkeypatch):
              vertex_index=np.tile(np.arange(N_VERTICES // 2), 2))
     table = pd.DataFrame({'stimulus_id': IMAGES[::-1], 'nsd_id': NSD_IDS[::-1],      # not the packaged order
                           'image_path': [str(tmp_path / f'{i}.jpg') for i in IMAGES[::-1]],
-                          'split': ['test'] * 15 + ['train'] * 45})
+                          'split': ['test'] * 15 + ['train'] * 45,
+                          'fold': [1] * 15 + [2 + i % 4 for i in range(45)], 'scene_group': [1 + i % 5 for i in range(60)]})
     stimuli = StimulusSet(table)
     stimuli.identifier = 'made-up-nsd'
     stimuli.stimulus_paths = dict(zip(table['stimulus_id'], table['image_path']))
@@ -87,10 +89,11 @@ def test_a_model_whose_layers_carry_the_signal_scores_near_its_ceiling(packaged)
     assert 0.8 < float(score) < 1.2 and score.attrs['normalized']
     assert float(score.attrs['raw']) > 0.6 and 0.5 < float(score.attrs['ceiling']) < 1.0
     facts = score.attrs['per_participant']
-    assert float(score) == pytest.approx(np.mean([f['median_r'] ** 2 / f['ceiling'] for f in facts.values()]))
+    assert float(score) == pytest.approx(np.mean([np.mean([m ** 2 / c for m, c in zip(f['fold_median_r'], f['fold_ceilings'])])
+                                                  for f in facts.values()]))
     assert 'three repetitions' in score.attrs['differs_from_brainscore_vision']
     kept = score.attrs['per_vertex']['subj01']
-    assert facts['subj01']['median_r'] == pytest.approx(float(np.median(kept['r'])))     # the same vertices
+    assert facts['subj01']['fold_median_r'] == pytest.approx(list(np.median(kept['r'][:5], axis=1)))   # the same vertices
     facts = score.attrs['per_participant']['subj01']
     assert facts['n_images_fitted'] == 45 and facts['n_images_scored'] == 15
     assert facts['n_vertices_selected'] == 60 and 'part of the data set' in score.attrs['subset']
@@ -100,12 +103,14 @@ def test_only_vertices_above_the_noise_ceiling_limit_are_scored_and_each_keeps_i
     score = brainscore.score(_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
     kept = score.attrs['per_vertex']['subj01']
     assert list(kept['vertex']) == list(np.flatnonzero(RELIABLE))
-    assert kept['r'].shape == kept['ceiling'].shape == (60,) and float(np.median(kept['r'])) > 0.6
-    assert kept['prediction'].shape == kept['target'].shape == (15, 60) and len(kept['stimulus_id']) == 15
+    assert kept['r'].shape == kept['ceiling'].shape == (10, 60) and float(np.median(kept['r'][0])) > 0.6
+    assert kept['prediction'].shape == kept['target'].shape == (60, 60) and len(kept['stimulus_id']) == 60
     assert list(kept['hemisphere'][:2]) == ['lh', 'lh'] and list(kept['vertex_index'][:3]) == [0, 1, 2]
     assert all(np.asarray(value).dtype != object for value in kept.values())      # each array saves with no pickle
-    again = [np.corrcoef(kept['prediction'][:, v], kept['target'][:, v])[0, 1] for v in range(60)]
-    assert np.allclose(again, kept['r'], atol=1e-5)            # the kept values give the same r again
+    for fold in range(1, 6):                                   # the kept values give the r of each fold again
+        rows = kept['fold'] == fold
+        again = [np.corrcoef(kept['prediction'][rows, v], kept['target'][rows, v])[0, 1] for v in range(60)]
+        assert np.allclose(again, kept['r'][fold - 1], atol=1e-5)
 
 
 def test_a_map_of_all_vertices_keeps_the_score_and_the_values_of_the_selected_vertices(packaged):
@@ -123,10 +128,10 @@ def test_a_map_of_all_vertices_keeps_the_score_and_the_values_of_the_selected_ve
     for participant in ('subj01', 'subj02'):
         some, every = plain.attrs['per_vertex'][participant], mapped.attrs['per_vertex'][participant]
         assert some['selected'].all() and list(every['selected']) == list(RELIABLE)
-        assert every['prediction'].shape == every['target'].shape == (15, N_VERTICES)
-        assert np.isfinite(every['r'][:wall]).all()
+        assert every['prediction'].shape == every['target'].shape == (N_IMAGES, N_VERTICES)
+        assert np.isfinite(every['r'][:, :wall]).all()
         for key in ('r', 'ceiling'):
-            assert np.array_equal(every[key][RELIABLE], some[key]) and np.isnan(every[key][wall])
+            assert np.array_equal(every[key][:, RELIABLE], some[key]) and np.isnan(every[key][:, wall]).all()
         for key in ('prediction', 'target'):
             assert np.array_equal(every[key][:, RELIABLE], some[key]) and np.isnan(every[key][:, wall]).all()
         facts, plain_facts = mapped.attrs['per_participant'][participant], plain.attrs['per_participant'][participant]
@@ -142,15 +147,15 @@ def test_a_vertex_without_data_in_one_repetition_uses_the_others_and_one_without
     np.save(packaged / 'subj01' / 'shared_per_rep.npy', by_repetition)
     score = brainscore.score(_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
     r = score.attrs['per_vertex']['subj01']['r']
-    assert r[3] > 0.5 and np.isnan(r[5])
+    assert (r[:, 3] > 0.5).all() and np.isnan(r[:, 5]).all()
     facts = score.attrs['per_participant']['subj01']
-    assert facts['n_vertices_scored'] == 59 and facts['n_vertices_without_data_in_a_repetition'] == 2
+    assert facts['n_vertices_scored'] == [59] * 5 and facts['n_vertices_without_data_in_a_repetition'] == 2
 
 
 def test_the_form_with_1000_images_states_its_split_and_a_participant_without_them_is_told_why(packaged):
     benchmark = Allen2022Cortex(('subj01',), identifier='Allen2022-fMRI-nsd-cortex-shared1000', root=packaged, n_images=1000)
     score = brainscore.score(_model(), benchmark, check_mem=False)
-    assert '800 for the fit' in score.attrs['split'] and '1 of the 8 participants' in score.attrs['subset']
+    assert '5 folds of 200' in score.attrs['split'] and '1 of the 8 participants' in score.attrs['subset']
     by_repetition = np.load(packaged / 'subj02' / 'shared_per_rep.npy')
     by_repetition[3] = np.nan                                   # an image this participant did not see
     np.save(packaged / 'subj02' / 'shared_per_rep.npy', by_repetition)
@@ -165,24 +170,66 @@ def test_the_form_with_1000_images_states_its_split_and_a_participant_without_th
         nsd_data.load_stimulus_set(700)
 
 
+def test_the_score_is_the_mean_of_five_folds_and_states_fold_1_the_error_and_the_scene_groups(packaged):
+    score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    folds = score.attrs['fold_values']
+    assert len(folds) == 5 and float(score) == pytest.approx(np.mean(folds))
+    assert score.attrs['value_on_the_brainscore_vision_split'] == folds[0] and np.isfinite(score.attrs['error'])
+    assert len(score.attrs['scene_group_values']) == 5 and 0 < score.attrs['value_with_scene_groups_held_out'] < 1.2
+    assert 'Limit: read no difference between models' in score.attrs['scene_groups']
+    assert 'Limit:' in score.attrs['error_method']
+    kept = score.attrs['per_vertex']['subj01']
+    assert sorted(kept['stimulus_id']) == sorted(IMAGES) and list(np.bincount(kept['fold'])) == [0, 15, 12, 11, 11, 11]
+    assert list(kept['cut']) == [f'fold{k}' for k in range(1, 6)] + [f'scene_group{k}' for k in range(1, 6)]
+
+
+def test_fold_1_is_the_split_of_the_hosted_sets_bit_for_bit(packaged, monkeypatch):
+    five = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    monkeypatch.setattr(nsd_benchmark, '_cuts', lambda stimuli: [stimuli['split'].values == 'test'])
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)         # one fit: no scene group to average
+        one = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    for participant in ('subj01', 'subj02'):
+        of_five, of_one = five.attrs['per_vertex'][participant], one.attrs['per_vertex'][participant]
+        assert np.array_equal(of_five['r'][0], of_one['r'], equal_nan=True)
+        assert np.array_equal(of_five['ceiling'][0], of_one['ceiling'], equal_nan=True)
+        rows = of_five['fold'] == 1
+        assert list(of_five['stimulus_id'][rows]) == list(of_one['stimulus_id'])
+        assert np.array_equal(of_five['prediction'][rows], of_one['prediction'])
+        assert np.array_equal(of_five['target'][rows], of_one['target'])
+        first, alone = five.attrs['per_participant'][participant], one.attrs['per_participant'][participant]
+        assert first['fold_values'][0].hex() == alone['value'].hex()
+    assert five.attrs['value_on_the_brainscore_vision_split'].hex() == float(one).hex()
+
+
+def test_a_scene_group_is_never_on_both_sides_of_its_fit(packaged):
+    stimuli = nsd_benchmark.load_stimulus_set('allen2022-nsd', 515)
+    cuts = nsd_benchmark._cuts(stimuli)
+    assert len(cuts) == 10 and all(np.array_equal(cut, stimuli['fold'].values == k) for k, cut in enumerate(cuts[:5], 1))
+    for group, cut in enumerate(cuts[5:], 1):
+        assert set(stimuli['scene_group'][cut]) == {group} and group not in set(stimuli['scene_group'][~cut])
+
+
 def test_a_model_can_name_many_layers_and_a_wide_layer_does_not_outweigh_the_others(packaged):
     score = brainscore.score(_model(cortex=tuple(f'layer{i}' for i in range(30))), _benchmark(packaged, ('subj01',)),
                              check_mem=False)
     assert len(score.attrs['layers']) == 30 and float(score.attrs['raw']) > 0.6
 
 
-def test_the_one_band_has_the_products_of_the_scaled_layers():
+def test_the_band_of_each_fit_has_the_products_of_the_layers_scaled_on_its_training_rows():
     rng = np.random.default_rng(0)
     narrow, wide = rng.standard_normal((20, 3)), 50 * rng.standard_normal((20, 40))
-    train = np.arange(20) < 15
-    add, finish = nsd_benchmark._one_band(pd.DataFrame({'split': np.where(train, 'train', 'test')}))
+    cuts = [np.arange(20) >= 15, np.arange(20) < 4]
+    add, finish = nsd_benchmark._band(cuts)
     add(np.concatenate([narrow, wide], axis=1), np.repeat(['a', 'b'], [3, 40]), np.arange(20))
-    band, names = finish()
-    assert list(names) == ['a', 'b']
-    scaled = [(layer - layer[train].mean(0)) / np.sqrt(((layer - layer[train].mean(0))[train] ** 2).sum() / 15)
-              for layer in (narrow, wide)]
-    side_by_side = np.concatenate(scaled, axis=1) / np.sqrt(2)
-    assert band.shape[1] <= 20 and np.allclose(band @ band.T, side_by_side @ side_by_side.T)
+    bands, names = finish()
+    assert list(names) == ['a', 'b'] and bands.shape[:2] == (20, 2)
+    for band, cut in zip(bands.transpose(1, 0, 2), cuts):
+        train = ~cut
+        scaled = [(layer - layer[train].mean(0)) / np.sqrt(((layer - layer[train].mean(0))[train] ** 2).sum() / train.sum())
+                  for layer in (narrow, wide)]
+        side_by_side = np.concatenate(scaled, axis=1) / np.sqrt(2)
+        assert np.allclose(band @ band.T, side_by_side @ side_by_side.T)
 
 
 def test_a_model_with_no_layers_for_cortex_is_not_applicable(packaged):
@@ -275,8 +322,8 @@ def test_a_negative_median_r_gives_a_negative_value_and_a_missing_test_response_
         from brainscore.benchmarks._score import not_estimated
         ceiling, version = not_estimated(), 1
     r = np.array([-0.3, -0.2, -0.4, np.nan])
-    value, median_r, ceiling, facts = nsd_benchmark._signed_r_squared_over_ceiling(
-        Stand(), r, {'ceiling': np.array([0.5, 0.0, 0.5, 0.5]), 'selected': np.ones(4, dtype=bool)})
+    value, median_r, ceiling, facts = nsd_benchmark._value_of_one_fit(
+        Stand(), r, np.array([0.5, 0.0, 0.5, 0.5]), np.ones(4, dtype=bool))
     assert median_r == pytest.approx(-0.3) and value == pytest.approx(-0.09 / 0.5)
     # each vertex by its own ceiling: the vertex with a ceiling of 0 has no value
     assert facts['median_of_vertex_values'] == pytest.approx(np.median([-0.09 / 0.5, -0.16 / 0.5]))
@@ -445,6 +492,7 @@ def test_the_own_images_form_fits_on_own_images_and_scores_the_shared_ones(packa
     assert kept['prediction'].shape == (N_SHARED, 60) and list(kept['stimulus_id']) == IMAGES[:N_SHARED]
     assert 'own images' in score.attrs['split'] and 'per_vertex' not in score.attrs
     assert 'blocks of units' in score.attrs['differs_from_the_shared_forms']
+    assert kept['r'].shape == (60,) and 'fold_values' not in score.attrs and 'fold' not in kept     # one fit
 
 
 def test_the_own_images_form_gives_the_same_values_in_parts_and_whole(packaged_own):
@@ -518,12 +566,13 @@ def test_the_band_in_blocks_agrees_with_the_band_to_rounding(monkeypatch):
     rng = np.random.default_rng(0)
     features, layers = rng.standard_normal((30, 50)), np.repeat(['a', 'b'], [20, 30])
     train = np.arange(30) < 24
-    whole = nsd_benchmark._band(train)
+    whole = nsd_benchmark._band([~train])
     monkeypatch.setattr(nsd_benchmark, 'COLUMN_BLOCK', 7)
-    blocked = nsd_benchmark._one_band_in_blocks({'test': ~train})
+    blocked = nsd_benchmark._one_band_in_blocks({'cuts': [~train]})
     for add, _ in (whole, blocked):
         add(features, layers, np.arange(30))
     (band, names), (in_blocks, same) = whole[1](), blocked[1]()
+    band, in_blocks = band[:, 0], in_blocks[:, 0]
     assert list(names) == list(same) and np.allclose(band @ band.T, in_blocks @ in_blocks.T, atol=1e-10)
 
 
@@ -542,7 +591,7 @@ def test_the_image_means_name_each_vertex_as_the_trials_do(packaged_own):
 
 def test_the_plan_states_the_data_of_the_participants(packaged):
     plan = _benchmark(packaged).execution_plan               # 2 participants, the 515 images, 60 reliable vertices
-    assert plan.data_bytes == 2 * 515 * 60 * 4 and plan.part_copy_bytes == 8
+    assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 and plan.part_copy_bytes == 8
     assert plan.data_peak_bytes == plan.data_bytes + 3 * 1000 * 60 * 4 + 3 * 515 * 60 * 4
 
 

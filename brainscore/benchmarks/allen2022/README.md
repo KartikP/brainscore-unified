@@ -26,18 +26,30 @@ every cortex vertex that has a reliable response, inside and outside the regions
 
 The images, the split, the vertex rule and the steps of the target are those of the brainscore_vision
 Allen2022 surface benchmarks. Per participant: the 515 shared images that all 8 participants saw three
-times, 412 for the fit and 103 for the score; the target is the mean of the repetitions; the vertices
-with a released NSD noise ceiling above 30 percent; one ridge on the model's whole response for
-`cortex`, each layer scaled to the same total variance on the training images, no layer reduced, one
-penalty for all vertices, one fit on the training images; Pearson r per vertex on the test images. The score of a participant is the squared median r over the vertices, with the sign of the median,
-divided by the ceiling. The ceiling is the internal consistency of the same test images for the mean of
+times, in 5 folds of 103 images. Fold 1 is the split of brainscore_vision (412 for the fit, 103 for the
+score); folds 2 to 5 are a fixed cut of its fit images (`folds.csv` of the data plugin). Each fold is
+scored by a fit on the other four. The target is the mean of the repetitions; the vertices with a
+released NSD noise ceiling above 30 percent; one ridge on the model's whole response for `cortex`, each
+layer scaled to the same total variance on the training images, no layer reduced, one penalty for all
+vertices; Pearson r per vertex on the test images of the fold. The model runs once for all folds. The
+value of a fold is the squared median r over the vertices, with the sign of the median, divided by the
+ceiling; the value of a participant is the mean of its 5 fold values. The ceiling is the internal consistency of the same test images for the mean of
 three repetitions: per vertex, the mean of the Pearson r between each pair of repetitions, then the
 Spearman-Brown step for the count of repetitions; then the median over the vertices. It is a reliability
 (a share of variance), so the squared r is divided by it, as in brainscore_vision. A test image without
 data is left out of the r of that vertex. The benchmark value is the mean over the participants.
 
-The score states each participant's value, raw median r, ceiling and counts, and `per_vertex` holds
-the r and c of each scored vertex with its place on the surface.
+The score states each participant's value, raw median r, ceiling and counts, the value of each fold
+(`fold_values`), the value of fold 1 alone under its own name (`value_on_the_brainscore_vision_split`,
+comparable with brainscore_vision), and `error`, the standard error over the participants (it leaves out
+the noise of the image sample). `per_vertex` holds the r and c of each scored vertex for each fit, with
+its place on the surface, and the out-of-fold prediction of every image.
+
+Beside the score, `value_with_scene_groups_held_out` is the mean of 5 fits, each scored on one group of
+similar scenes and fitted on the other four groups (`scene_group`: k-means on the COCO supercategories of
+each image). It is not the score: read no difference between models from it. It states how much of a
+value needs score images like the fit images. On the 515 images it carries the difference between
+models only weakly.
 
 ## Not the same as the region benchmarks
 
@@ -52,8 +64,8 @@ only one participant saw.
 
 ## The form with the 1,000 shared images
 
-`Allen2022-fMRI-nsd-cortex-shared1000` has the same steps on the 1,000 shared images (800 for the fit, 200 for
-the score) of participants 1, 2, 5 and 7, who saw each of them three times. The images and the split are
+`Allen2022-fMRI-nsd-cortex-shared1000` has the same steps on the 1,000 shared images (5 folds of 200, each
+fitted on 800) of participants 1, 2, 5 and 7, who saw each of them three times. The images and fold 1 are
 those of the brainscore_vision `Allen2022_fmri_surface_4subj` benchmarks.
 
 ## The full form: each participant's own images
@@ -61,7 +73,7 @@ those of the brainscore_vision `Allen2022_fmri_surface_4subj` benchmarks.
 `Allen2022-fMRI-nsd-cortex-full` is reserved by the owner for gated scoring; the code has no mark for that yet
 (no gate is built), so it is registered as the other forms are. It fits on the about 9,000 images
 that only one participant saw and scores on the 1,000 shared images, for participants 1, 2, 5 and 7, with the
-same target, vertex rule, ceiling and value. The images come from the NSD image file
+same target, vertex rule, ceiling and value, and one fit (no folds). The images come from the NSD image file
 (`package_data('allen2022-nsd-images', part='subj01')`). The response of about 10,000 images is asked in parts
 of as many layers as the host memory holds, and each layer is multiplied in blocks: the values agree with a
 whole response to rounding. Each participant's per-vertex values are in `per_participant`.

@@ -20,27 +20,45 @@ that only one participant saw.
 The images, the split, the vertex rule and the steps of the target are those of the brainscore_vision
 Allen2022 surface benchmarks. For each participant:
 
-1. Images: the 515 shared images that all 8 participants saw three times; 412 for the fit, 103 for the
-   score (the split of the hosted stimulus sets).
+1. Images: the 515 shared images that all 8 participants saw three times, in 5 folds of 103 (``fold`` of the
+   stimulus set). Fold 1 is the score images of the split of the hosted stimulus sets (the brainscore_vision
+   cut, 412 for the fit and 103 for the score); folds 2 to 5 are a fixed cut of its fit images (``folds.csv`` of
+   the data plugin). Each fold is scored by a fit on the other four, with steps 2 to 6.
 2. Target: per image and vertex, the mean of the repetitions that have data; each repetition z-scored per
    vertex within its session; then z-scored per vertex with the mean and standard deviation over the training
-   images. A training image without data counts as 0, the mean; a test image without data is left out of the
-   r of that vertex.
+   images of the fit. A training image without data counts as 0, the mean; a test image without data is left
+   out of the r of that vertex.
 3. Vertices: those whose released NSD noise ceiling, for the mean of 3 repetitions, is above 30 percent.
 4. Fit: the model's features for ``cortex`` (one ``participate`` session over the 515 images), one fit on
-   the training images; Pearson r per vertex on the test images. Each layer is reduced to its image-by-image
-   products and then dropped. ``Allen2022Cortex(..., layers_per_pass=1)`` asks the response one layer at a
+   the training images of each fold; Pearson r per vertex on its test images. The model runs once: each layer
+   is reduced to its image-by-image products, from which the band of every fit is made, and then dropped. ``Allen2022Cortex(..., layers_per_pass=1)`` asks the response one layer at a
    time, so the run holds one layer, not the whole response, with the same values (a subject that answers
    in one event, as a legacy model, gives the same values too). The registered benchmarks ask the whole
    response (the default, ``None``) until the parts are proven on real models.
-5. Ceiling: the internal consistency of the responses to the test images, the idea of the ceiling of the
-   brainscore_vision Allen2022 benchmarks, computed for the mean of three repetitions: per vertex, the mean
-   of the Pearson r between each pair of repetitions over the 103 test images, then the Spearman-Brown step
+5. Ceiling: the internal consistency of the responses to the test images of the fit, the idea of the ceiling
+   of the brainscore_vision Allen2022 benchmarks, computed for the mean of three repetitions: per vertex, the
+   mean of the Pearson r between each pair of repetitions over the 103 test images, then the Spearman-Brown step
    for three repetitions; then the median over the vertices. So the ceiling comes from the same images, the
    same vertices, the same correlation and the same median as the model's r.
 6. Score: (median over the vertices of r) squared, with the sign of the median, divided by the ceiling. The
    internal consistency is a reliability, a share of variance, so the squared r is divided by it: the form
-   of brainscore_vision (``explained_variance``, brainscore_vision pull request 2169).
+   of brainscore_vision (``explained_variance``, brainscore_vision pull request 2169). The value of a
+   participant is the mean of the values of its 5 folds (the median r and the ceiling it states, the means of
+   theirs).
+
+The score states the value of each fold (``fold_values``, means over the participants) and, under its own name,
+the value of fold 1 alone, which is comparable with brainscore_vision (``value_on_the_brainscore_vision_split``).
+``error`` is the standard error of the value over the participants. Limit: it leaves out the noise of the image
+sample; on the 8 models of the check of 2026-12-04 that part was about 0.009 on both forms, against an error of
+0.019 (515 images) and 0.012 (1,000 images) with both parts. Limit: the value is limited by the count of fit images
+(412 or 800 per fold), by a different amount for each model (measured on 2026-12-03).
+
+Beside the score, ``value_with_scene_groups_held_out`` is the mean of 5 fits of the same steps, each scored on the
+images of one scene group and fitted on the other four (``scene_group`` of the stimulus set: groups of the shared
+images by the COCO supercategories of their annotations, made by k-means; see ``folds.csv``). It is not the score.
+Limit: read no difference between models from it; it states how much of a value needs score images like the fit
+images. The check of 2026-12-04 found that a cut of this kind changed no order of 6 models, and that the 515 images
+carry its difference between models only weakly.
 
 Three points differ from brainscore_vision on purpose (owner, 2026-12-03), because each is more exact:
 brainscore_vision applies the Spearman-Brown step for two equal halves to one repetition against the mean of
@@ -49,13 +67,15 @@ median r into a positive score; and it scores a missing response as the value 0.
 
 The benchmark value is the mean over the participants; each participant's value, raw median r, ceiling and
 counts are on the score. ``per_vertex`` holds, for each participant, the r and the internal consistency of each
-selected vertex with its hemisphere and its vertex number on the fsaverage surface (for a brain map), and for
-the test images the model's prediction and the measured response of each vertex
-(test images x vertices), so that a score of any set of vertices can be computed later with no model run.
+selected vertex for each fit (rows named by ``cut``: the 5 folds, then the 5 scene groups) with its hemisphere
+and its vertex number on the fsaverage surface (for a brain map), and for every image the model's prediction in
+the fold where it is a test image, the measured response and its ``fold`` (images x vertices), so that a score of
+any set of vertices can be computed later with no model run.
 
 ``Allen2022-fMRI-nsd-cortex-shared1000`` (``n_images=1000``) has the same steps on more images and fewer
-participants: the 1,000 shared images (800 for the fit, 200 for the score, the split of the hosted sets of the
-brainscore_vision benchmarks on these images) of participants 1, 2, 5 and 7, who saw each of them three times.
+participants: the 1,000 shared images in 5 folds of 200 (fold 1 the score images of the hosted sets of the
+brainscore_vision benchmarks on these images, 800 for the fit and 200 for the score) of participants 1, 2, 5 and 7,
+who saw each of them three times.
 
 ``Allen2022Cortex(..., all_vertices=True)`` is the same benchmark with a map of the whole surface: the fit, the
 penalty and the score are those of the reliable vertices (step 3), equal to the benchmark without the option;
@@ -67,7 +87,8 @@ The full form (``Allen2022CortexOwnImages``, ``Allen2022-fMRI-nsd-cortex-full``;
 scoring, which the code does not mark yet: no gate is built): participants 1, 2, 5 and 7 saw each of their 10,000
 images three times, the 1,000 shared and about 9,000 that no other participant saw. The fit is on a participant's
 own images, the score on the 1,000 shared images; the target, the vertex rule, the ceiling (the internal
-consistency of the shared images' repetitions) and the value are those of steps 2 to 6. The images come from the
+consistency of the shared images' repetitions) and the value are those of steps 2 to 6, with one fit (no folds).
+The images come from the
 NSD image file (``package_data('allen2022-nsd-images')``), the responses of the own images from
 ``allen2022-nsd-means``. With about 10,000 images, the response of the cortex selector of a large model does not
 fit in memory, so this form asks it in parts (``layers_per_pass='memory'``: as many layers per pass as the host
@@ -114,6 +135,8 @@ OWN_IMAGES_PARTICIPANTS = ('subj01', 'subj02', 'subj05', 'subj07')     # each sa
 OWN_IMAGES = 10_000
 SHARED_IMAGES = 1_000               # the shared images of the packaged repetitions (shared_per_rep.npy)
 ALPHA_GRID = tuple(float(10.0 ** (e / 2)) for e in range(-8, 9))    # the response has unit mean variance
+N_FOLDS = 5                         # the folds of the shared forms, and as many scene groups (folds.csv)
+CUTS = tuple(f'fold{k}' for k in range(1, N_FOLDS + 1)) + tuple(f'scene_group{k}' for k in range(1, N_FOLDS + 1))
 STATED = {
     'responses': 'NSD single-trial responses on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), '
                  'z-scored per vertex within each session',
@@ -122,9 +145,10 @@ STATED = {
               'without data is left out of the r of that vertex',
     'voxel_selection': f'released NSD noise ceiling for the mean of {REPETITIONS} repetitions above '
                        f'{NC_THRESHOLD:g} percent, in the whole cortex',
-    'split': 'the 515 shared images that all 8 participants saw three times: 412 for the fit, 103 for the score '
-             '(the split of the brainscore_vision Allen2022 benchmarks); penalties on one held-out fold of '
-             'training images',
+    'split': 'the 515 shared images that all 8 participants saw three times, in 5 folds of 103; each fold scored by '
+             'a fit on the other four (412 images); fold 1 is the score images of the brainscore_vision Allen2022 '
+             'benchmarks, folds 2 to 5 a fixed cut of their fit images (folds.csv of the data plugin); penalties on '
+             'one held-out fold of training images',
     'ceiling_method': 'internal consistency of the test repetitions for the mean of three: per vertex, the mean '
                       'of the Pearson r between each pair of repetitions over the test images, Spearman-Brown for '
                       'three repetitions; the median over the vertices',
@@ -142,6 +166,30 @@ STATED = {
     'space': 'fsaverage surface, 163,842 vertices per hemisphere; `vertex` counts the left hemisphere, then the '
              'right; the atlas labels of each vertex are in `vertices.npz` of the packaged data',
 }
+STATED_OF_THE_FOLDS = {             # the shared forms
+    'value_method': 'per participant the mean of the values of its 5 folds; the median r and the ceiling it states '
+                    'are the means of theirs; fold_values: the value of each fold, the mean over the participants; the '
+                    'counts of a participant are per fold, its median_of_vertex_values the mean over its folds; '
+                    'value_on_the_brainscore_vision_split: the value of fold 1 alone, the split of the '
+                    'brainscore_vision Allen2022 benchmarks, comparable with them',
+    'error_method': 'standard error over the participants of their values (SD / square root of the count). Limit: it '
+                    'leaves out the noise of the image sample (about 0.009 on the 8 models of the check of 2026-12-04, '
+                    'against an error of 0.019 on the 515 images and 0.012 on the 1,000 with both parts)',
+    'fit_images': 'Limit: the value is limited by the count of fit images (412 or 800 per fold), by a different '
+                  'amount for each model',
+    'scene_groups': 'value_with_scene_groups_held_out: the mean of 5 fits, each scored on the images of one scene '
+                    'group and fitted on the other four groups, with the same steps; scene_group_values: the value of '
+                    'each, the mean over the participants. The groups: k-means with 5 centres on the COCO '
+                    'supercategories that the annotations of each image name (folds.csv of the data plugin); they '
+                    'differ in size. Not the score. Limit: read no difference between models from it; it states how '
+                    'much of a value needs score images like the fit images. On the 515 images the difference '
+                    'between models is carried only weakly (check of 2026-12-04)',
+}
+SURFACE_MAP = ('per_vertex holds every surface vertex; `selected` marks the vertices of the score (voxel_selection). A '
+               'vertex that is not selected was fitted with the penalty chosen on the selected ones, which is too '
+               'small for a vertex with little signal and can lower its r, by an amount that differs between models; '
+               'read its r, not r squared over its ceiling; a vertex with no response (the medial wall) has no '
+               'prediction, r or ceiling. The value, raw and ceiling are of the selected vertices only.')
 
 
 def Allen2022Cortex(participants=None, *, identifier: str, root=None,
@@ -225,18 +273,19 @@ def _with_own_images(shared, participant, stimuli, test, root, all_vertices: boo
 
 
 def _value_with_vertices(benchmark, r, part) -> tuple:
-    """``_signed_r_squared_over_ceiling``, and the per-vertex values among the facts of the participant: with
-    each participant's own images the part is freed after its value, so ``stated`` does not see it."""
-    value, median_r, ceiling, facts = _signed_r_squared_over_ceiling(benchmark, r, part)
+    """The value of the one fit (``_value_of_one_fit``), and the per-vertex values among the facts of the
+    participant: with each participant's own images the part is freed after its value, so ``stated`` does not see
+    it."""
+    value, median_r, ceiling, facts = _value_of_one_fit(benchmark, r[0], part['ceiling'][0], part['selected'])
     return value, median_r, ceiling, {**facts, 'per_vertex': _per_vertex(part, r)}
 
 
 def _stated_own_images(layers, fitted, *, all_vertices: bool = False) -> dict:
-    stated = _stated(layers, {}, all_vertices=all_vertices)
-    del stated['per_vertex']                      # per participant: per_participant[<participant>]['per_vertex']
-    if 'surface_map' in stated:
-        stated['surface_map'] = stated['surface_map'].replace(
-            'per_vertex holds', "per_participant[<participant>]['per_vertex'] holds")
+    # One fit, no folds; the per-vertex values are per participant: per_participant[<participant>]['per_vertex'].
+    stated = dict(ceiling_aggregation='median_over_vertices', layers=layers, **STATED)
+    if all_vertices:
+        stated['surface_map'] = SURFACE_MAP.replace('per_vertex holds',
+                                                    "per_participant[<participant>]['per_vertex'] holds")
     stated.update(
         split='each participant\'s own images (about 9,000, seen by that participant only) for the fit, the 1,000 '
               'shared images for the score; penalties on one held-out fold of training images',
@@ -255,8 +304,9 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
     """The benchmark's own arrays for the memory check (``ExecutionPlan`` ``data_bytes`` and ``data_peak_bytes``),
     as functions read with the plan; ``T`` is the most vertices of one participant (``_n_targets``), 4 bytes each.
 
-    Shared images: the target of every participant is kept (P x images x T); the reading of the last one adds
-    the repetitions of the 1,000 shared images (3,000 x T) and its cube (images x 3 x T). Own images: one
+    Shared images: the mean response of every participant is kept (P x images x T), and a run keeps the prediction
+    and the target of every image of every participant (2 x P x images x T); the reading of the last participant
+    adds the repetitions of the 1,000 shared images (3,000 x T) and its cube (images x 3 x T). Own images: one
     participant at a time: its target (images x T) and the float64 block of the band (images x COLUMN_BLOCK);
     the reading adds the means of all its images, the repetitions and the cube of the shared images.
     The float64 copy of one layer in the band of the shared forms is ``part_copy_bytes`` (8)."""
@@ -265,7 +315,7 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
     if own:
         return {'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 8),
                 'data_peak_bytes': lambda: 2 * n_images * vertices() * 4 + shared_reads()}
-    kept = lambda: len(participants) * n_images * vertices() * 4
+    kept = lambda: 3 * len(participants) * n_images * vertices() * 4
     return {'data_bytes': kept,
             'data_peak_bytes': lambda: kept() + 3 * SHARED_IMAGES * vertices() * 4 + 3 * n_images * vertices() * 4}
 
@@ -278,12 +328,14 @@ def _n_targets(participants, root, all_vertices: bool) -> int:
 
 
 def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: bool = False) -> dict:
-    """The target, the test rows and the ceilings of one participant (steps 1-3); rows in stimulus-set order.
-    ``own``: the stimuli are the participant's own images (``train``) and the shared ones (``test``); the
-    repetitions are those of the shared images, and the target of an own image is its mean over its repetitions
-    (``allen2022-nsd-means``), as the target of a shared image is."""
+    """The mean response, the test rows of each fit (``cuts``) and the ceiling of each fit (cuts x vertices) of one
+    participant (steps 1-3); rows in stimulus-set order. The target of a fit is made from the mean by ``_z_scored``.
+    ``own``: the stimuli are the participant's own images (``train``) and the shared ones (``test``), one fit; the
+    repetitions are those of the shared images, and the mean of an own image is its mean over its repetitions
+    (``allen2022-nsd-means``), as the mean of a shared image is."""
     trials = load_dataset(DATA, participant, -1.0 if all_vertices else NC_THRESHOLD, root=root)
     test = stimuli['split'].values == 'test'
+    cuts = [test] if own else _cuts(stimuli)
     shown = stimuli[test] if own else stimuli           # the images whose repetitions are read
     selected = trials['noise_ceiling'].values > NC_THRESHOLD        # the vertices of the fit's penalty and the score
     if not selected.any():
@@ -303,72 +355,121 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
                          'files are not those of the NSD experiment.')
     with np.errstate(invalid='ignore'), warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)     # a vertex without data: its mean is NaN
-        target = np.nanmean(cube, axis=1)
-        if own:
-            target = _with_own_images(target, participant, stimuli, test, root, all_vertices)
-        spread = np.nanstd(target[~test], axis=0)
-        target = (target - np.nanmean(target[~test], axis=0)) / np.where(spread > 0, spread, 1)
-    with_data = np.isfinite(target[~test]).any(axis=0)      # false: a vertex with no response (the medial wall)
-    # A training image without data counts as the mean response (0) in the fit. A test image without data
-    # stays missing: it is left out of the r of that vertex, so no made-up value is scored.
-    target[~test] = np.nan_to_num(target[~test])
-    return {'stimulus_id': stimuli['stimulus_id'], 'target': target, 'test': test,
-            'ceiling': _internal_consistency(cube if own else cube[test]),          # per vertex
-            **place, 'selected': selected, 'with_data': with_data,
+        mean = np.nanmean(cube, axis=1)
+    if own:
+        mean = _with_own_images(mean, participant, stimuli, test, root, all_vertices)
+    return {'stimulus_id': stimuli['stimulus_id'], 'mean': mean, 'test': test, 'cuts': cuts,
+            'ceiling': np.stack([_internal_consistency(cube if own else cube[cut]) for cut in cuts]),
+            **place, 'selected': selected,
             'facts': {'n_vertices_selected': int(selected.sum()), 'n_images_fitted': int((~test).sum()),
                       'n_images_scored': int(test.sum()),
                       'n_vertices_without_data_in_a_repetition': int(np.isnan(of_selected).any(axis=(0, 1)).sum())}}
 
 
+def _cuts(stimuli) -> list:
+    """The test images of each fit of the shared forms (``CUTS``): the 5 folds of the score, then the 5 scene groups."""
+    return [stimuli[column].values == number for column in ('fold', 'scene_group') for number in range(1, N_FOLDS + 1)]
+
+
+def _z_scored(mean, test) -> tuple:
+    """The target of one fit (step 2) and the vertices with a value on a training image (false: a vertex with no
+    response, the medial wall)."""
+    with np.errstate(invalid='ignore'), warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)     # a vertex without data: its mean is NaN
+        spread = np.nanstd(mean[~test], axis=0)
+        target = (mean - np.nanmean(mean[~test], axis=0)) / np.where(spread > 0, spread, 1)
+    with_data = np.isfinite(target[~test]).any(axis=0)
+    # A training image without data counts as the mean response (0) in the fit. A test image without data
+    # stays missing: it is left out of the r of that vertex, so no made-up value is scored.
+    target[~test] = np.nan_to_num(target[~test])
+    return target, with_data
+
+
 def _fit(response, layers, part) -> tuple:
-    """Held-out r per vertex: one fit on the training images (step 4). The predictions of the test images
-    are kept on ``part`` for ``per_vertex``."""
-    train, test = ~part['test'], part['test']
+    """Held-out r per vertex of each fit (cuts x vertices, step 4), each on the band of its cut (``response[:, cut]``).
+    The predictions and the targets of the test images of the folds of the score (each image once; with own images
+    the one fit) are kept on ``part`` for ``per_vertex``, with the ``fold`` of each image (0: not scored)."""
+    mean, cuts = part.pop('mean'), part['cuts']
+    scored = np.logical_or.reduce(cuts[:N_FOLDS])
+    shape = (int(scored.sum()), mean.shape[1])
+    prediction, kept, fold, r = np.full(shape, np.nan, np.float32), np.full(shape, np.nan, np.float32), np.zeros(
+        len(scored), dtype=int), []
+    for index, test in enumerate(cuts):
+        target, with_data = _z_scored(mean, test)
+        if index == len(cuts) - 1:
+            del mean                        # with own images the part is not kept: the means are freed before the fit
+        band = response[:, index]
+        band = band[:, :int(band.any(axis=0).sum())]        # the columns of this cut (finish pads with zero columns)
+        held = _one_fit(band, target, test, part['selected'], with_data)
+        r.append(_pearson_over_rows_with_data(target[test], held))
+        if index < N_FOLDS:
+            prediction[test[scored]], kept[test[scored]], fold[test] = held, target[test], index + 1
+    part.update(prediction=prediction, target=kept, fold=fold)
+    return np.stack(r), {}
+
+
+def _one_fit(band, target, test, selected, with_data) -> np.ndarray:
+    """The predictions of the test images by one fit on the training images; the penalty on one held-out fold of
+    training images."""
+    train = ~test
     fit = ridge(grid_search([(alpha,) for alpha in ALPHA_GRID], partial(group_kfold, n_splits=5, n_used=1)),
                 NormalEquations())
-    selected, groups = part['selected'], np.arange(len(train))[train]      # each image is its own group
-    held = np.full((int(test.sum()), part['target'].shape[1]), np.nan, dtype=part['target'].dtype)
+    groups = np.arange(len(train))[train]      # each image is its own group
+    held = np.full((int(test.sum()), target.shape[1]), np.nan, dtype=target.dtype)
     fitted = selected
     if selected.all():
-        held[:], _ = fit([response[train]], part['target'][train], [response[test]], groups)
+        held[:], _ = fit([band[train]], target[train], [band[test]], groups)
     else:       # a map of the whole surface: the other vertices take the penalty chosen on the selected ones
-        target = part['target'][train]          # a selection of columns is copied in row order, as the fit above reads it
+        target = target[train]          # a selection of columns is copied in row order, as the fit above reads it
         held[:, selected], chosen = fit(
-            [response[train]], np.ascontiguousarray(target[:, selected]), [response[test]], groups)
+            [band[train]], np.ascontiguousarray(target[:, selected]), [band[test]], groups)
         # A vertex with no response is not fitted: its prediction stays missing. In blocks, to bound the memory.
-        other = np.flatnonzero(~selected & part['with_data'])
+        other = np.flatnonzero(~selected & with_data)
         with_chosen = ridge(float(chosen.shared[0]), NormalEquations())
         for first in range(0, len(other), MAP_BLOCK):
             block = other[first:first + MAP_BLOCK]
             held[:, block], _ = with_chosen(
-                [response[train]], np.ascontiguousarray(target[:, block]), [response[test]], groups)
-        fitted = selected | part['with_data']
+                [band[train]], np.ascontiguousarray(target[:, block]), [band[test]], groups)
+        fitted = selected | with_data
     if not np.isfinite(held[:, fitted]).all():      # a prediction without a value is a fault of the run, not data
         raise ValueError('the fit gave a prediction that is not a number: the response of the subject or the fit '
                          'is not usable.')
-    part['prediction'] = held.astype(np.float32)
-    r = _pearson_over_rows_with_data(part['target'][test], held)
-    part['target'] = part['target'][test].astype(np.float32)        # the training rows are not needed again
-    return r, {}
+    return held
 
 
 def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
+    """The value of each fit (``_value_of_one_fit``); the participant's value, median r and ceiling are the means over
+    the folds of the score (steps 5 and 6). The value of each fit is kept on ``part`` for ``stated``."""
+    of_cuts = [_value_of_one_fit(benchmark, r_of_cut, ceiling, part['selected'])
+               for r_of_cut, ceiling in zip(r, part['ceiling'])]
+    part['values'] = [value for value, *_ in of_cuts]
+    folds = of_cuts[:N_FOLDS]
+    value, median_r, ceiling = (float(np.mean([fold[index] for fold in folds])) for index in range(3))
+    return value, median_r, ceiling, {
+        'ceiling': ceiling, 'fold_values': part['values'][:N_FOLDS], 'fold_median_r': [fold[1] for fold in folds],
+        'fold_ceilings': [fold[2] for fold in folds],
+        'median_of_vertex_values': float(np.mean([fold[3]['median_of_vertex_values'] for fold in folds])),
+        **{key: [fold[3][key] for fold in folds] for key in ('n_vertices_scored', 'n_vertices_with_own_ceiling')},
+        'scene_group_values': part['values'][N_FOLDS:]}
+
+
+def _value_of_one_fit(benchmark, r, ceilings, selected) -> tuple:
     """(median over the vertices of r) squared, with its sign, over the ceiling (steps 5 and 6). The two
     medians are over the same vertices: those with an r and an internal consistency."""
-    kept = np.isfinite(r) & np.isfinite(part['ceiling']) & part['selected']
+    kept = np.isfinite(r) & np.isfinite(ceilings) & selected
     if not kept.any():
         raise ValueError('no vertex has both an r and an internal consistency: nothing to score.')
     score = voxel_score(benchmark, np.where(kept, r, np.nan))           # the median r and the counts
-    median_r, ceiling = float(score.attrs['raw']), float(np.median(part['ceiling'][kept]))
+    median_r, ceiling = float(score.attrs['raw']), float(np.median(ceilings[kept]))
     if not ceiling > 0:
         raise ValueError(f'the internal consistency of the test repetitions is {ceiling}: no ceiling to divide by.')
     # The other order, stated beside the value: each vertex normalized by its own internal consistency, then
     # the median. The ceiling of one vertex comes from the test images only and has more noise than the median
     # ceiling; a vertex with an internal consistency of 0 has no such value, which takes the least reliable
     # vertices out of the median; and a median of ratios is not the ratio of the medians, with or without noise.
-    own = kept & (part['ceiling'] > 0)
+    own = kept & (ceilings > 0)
     with np.errstate(invalid='ignore', divide='ignore'):
-        of_vertex = np.sign(r[own]) * r[own] ** 2 / part['ceiling'][own]
+        of_vertex = np.sign(r[own]) * r[own] ** 2 / ceilings[own]
     return float(np.sign(median_r)) * median_r ** 2 / ceiling, median_r, ceiling, {
         'ceiling': ceiling, 'n_vertices_scored': score.attrs['n_voxels_scored'],
         'median_of_vertex_values': float(np.median(of_vertex)) if own.any() else float('nan'),
@@ -376,59 +477,70 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
 
 
 def _per_vertex(part, r) -> dict:
+    """The values of each vertex. With more than one fit (the shared forms) ``r`` and ``ceiling`` have one row per
+    fit, named by ``cut``, and the images are every image, each with its ``fold``; with one fit (own images) they
+    are the arrays of that fit and its test images."""
+    several, scored = len(r) > 1, part['fold'] > 0
     return {'vertex': part['vertex'], 'hemisphere': part['hemisphere'],
             'vertex_index': part['vertex_index'],      # the vertex of its fsaverage hemisphere
-            'r': r, 'ceiling': part['ceiling'], 'selected': part['selected'],
-            'stimulus_id': np.asarray(part['stimulus_id']).astype(str)[part['test']],   # rows of the next two
-            'prediction': part['prediction'],                  # test images x vertices
-            'target': part['target']}
+            'r': r if several else r[0], 'ceiling': part['ceiling'] if several else part['ceiling'][0],
+            'selected': part['selected'],
+            'stimulus_id': np.asarray(part['stimulus_id']).astype(str)[scored],   # rows of the next two
+            'prediction': part['prediction'],                  # images x vertices
+            'target': part['target'],
+            **({'cut': np.array(CUTS), 'fold': part['fold'][scored]} if several else {})}
 
 
 def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False) -> dict:
     per_vertex = {participant: _per_vertex(part, r) for participant, (part, r) in fitted.items()}
-    stated = dict(STATED)
+    values = np.array([part['values'] for part, _ in fitted.values()])        # participants x fits (CUTS)
+    of_participant = values[:, :N_FOLDS].mean(axis=1)
+    stated = dict(STATED, **STATED_OF_THE_FOLDS, fold_values=values[:, :N_FOLDS].mean(axis=0).tolist(),
+                  value_on_the_brainscore_vision_split=float(values[:, 0].mean()),
+                  error=float(np.std(of_participant, ddof=1) / np.sqrt(len(of_participant)))
+                  if len(of_participant) > 1 else float('nan'),
+                  value_with_scene_groups_held_out=float(values[:, N_FOLDS:].mean()),
+                  scene_group_values=values[:, N_FOLDS:].mean(axis=0).tolist())
     if n_images == 1000:
         stated.update(
-            split='the 1,000 shared images, for the participants who saw each of them three times: 800 for the fit, '
-                  '200 for the score (the split of the brainscore_vision Allen2022 benchmarks on these images); '
-                  'penalties on '
-                  'one held-out fold of training images',
+            split='the 1,000 shared images, for the participants who saw each of them three times, in 5 folds of 200; '
+                  'each fold scored by a fit on the other four (800 images); fold 1 is the score images of the '
+                  'brainscore_vision Allen2022 benchmarks on these images, folds 2 to 5 a fixed cut of their fit '
+                  'images (folds.csv of the data plugin); penalties on one held-out fold of training images',
             subset='a part of the data set: the 1,000 shared images, none of the images of one participant only; '
                    f'{len(fitted)} of the 8 participants')
     if all_vertices:
-        stated['surface_map'] = (
-            'per_vertex holds every surface vertex; `selected` marks the vertices of the score (voxel_selection). A '
-            'vertex that is not selected was fitted with the penalty chosen on the selected ones, which is too '
-            'small for a vertex with little signal and can lower its r, by an amount that differs between models; '
-            'read its r, not r squared over its ceiling; a vertex with no response (the medial wall) has no '
-            'prediction, r or ceiling. The value, raw and ceiling are of the selected vertices only.')
+        stated['surface_map'] = SURFACE_MAP
     return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **stated)
 
 
 def _one_band(stimuli) -> tuple:
-    """``(add, finish)`` (the benchmark's ``consume``): the response as one band of at most as many columns as
-    images, equal for a ridge to the layers side by side, each centred and scaled to unit mean variance on the
-    training rows.
+    """``(add, finish)`` (the benchmark's ``consume``): the response as one band per fit (``_cuts``) of at most as
+    many columns as images, equal for a ridge to the layers side by side, each centred and scaled to unit mean
+    variance on the training rows of that fit.
 
     A ridge reads its features only through the products of rows. ``add`` takes the response of every image,
     one or more layers at a time, and adds the products of each layer; the layer is then dropped. ``finish``
     returns columns that have the summed products, and the layer names. So no layer is cut, and neither the
-    fit nor the memory grows with the count of layers.
+    fit nor the memory grows with the count of layers; the model runs once for every fit.
     """
-    return _band(stimuli['split'].values != 'test')
+    return _band(_cuts(stimuli))
 
 
 def _one_band_in_blocks(part) -> tuple:
     """``_one_band`` for each participant's own images (``consume(part)``), with each layer centred and multiplied
     in blocks of ``COLUMN_BLOCK`` units: the run holds one layer in float32 and one block in float64, not the layer
     in float64. The sums of a product run in another order than in ``_one_band``: the values agree to rounding."""
-    return _band(~part['test'], COLUMN_BLOCK)
+    return _band(part['cuts'], COLUMN_BLOCK)
 
 
-def _band(train, block=None) -> tuple:
-    """``(add, finish)`` of ``_one_band`` for the training rows ``train``; ``block``: the units of one product."""
-    rows = len(train)
-    products = np.zeros((rows, rows))
+def _band(cuts, block=None) -> tuple:
+    """``(add, finish)`` of ``_one_band`` for the fits whose test rows are ``cuts``; ``block``: the units of one
+    product. Each layer is centred on the training rows of the first fit and multiplied once; for each other fit
+    its products are centred on the training rows of that fit (the same values as centring the layer, to
+    rounding). ``finish`` returns images x fits x columns: the columns of each fit, then zero columns."""
+    rows, train = len(cuts[0]), ~cuts[0]
+    products = np.zeros((len(cuts), rows, rows))
     names = []
 
     def add(features, layers, positions):
@@ -451,17 +563,32 @@ def _band(train, block=None) -> tuple:
                     of_layer += layer @ layer.T
             spread = of_layer.diagonal()[train].sum() / train.sum()    # the trace of the training block, no copy
             if spread > 0:                                  # a layer that is constant over the images adds nothing
-                products[...] += of_layer / spread
+                products[0] += of_layer / spread
+                for index, cut in enumerate(cuts[1:], start=1):
+                    mean = of_layer[:, ~cut].mean(axis=1)
+                    centred = of_layer - mean[:, None] - mean[None, :] + mean[~cut].mean()
+                    spread = centred.diagonal()[~cut].sum() / (~cut).sum()
+                    if spread > 0:
+                        products[index] += centred / spread
+                    del centred
             del layer, of_layer
 
     def finish():
-        values, vectors = np.linalg.eigh(products / len(names))
-        if not values.max() > 0:
-            raise ValueError('every layer of the response is constant over the images: nothing to fit.')
-        # The columns keep each direction above a rounding cut. The cut reads all rows; it only drops directions
-        # that are zero to 12 digits, so it gives the fit no information about the test images.
-        keep = values > values.max() * 1e-12
-        return vectors[:, keep] * np.sqrt(values[keep]), np.array(names)
+        bands = []
+        for of_cut in products:
+            values, vectors = np.linalg.eigh(of_cut / len(names))
+            if not values.max() > 0:
+                raise ValueError('every layer of the response is constant over the images: nothing to fit.')
+            # The columns keep each direction above a rounding cut. The cut reads all rows; it only drops directions
+            # that are zero to 12 digits, so it gives the fit no information about the test images.
+            keep = values > values.max() * 1e-12
+            bands.append(vectors[:, keep] * np.sqrt(values[keep]))
+        if len(bands) == 1:                         # one fit (own images): the band itself, no copy
+            return bands[0][:, None, :], np.array(names)
+        columns = np.zeros((rows, len(bands), max(band.shape[1] for band in bands)))
+        for index, band in enumerate(bands):
+            columns[:, index, :band.shape[1]] = band
+        return columns, np.array(names)
     return add, finish
 
 
