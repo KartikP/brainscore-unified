@@ -151,7 +151,7 @@ def _qualified(function):
 
 
 def _readout_kind():
-    from brainscore._model.fitted_readout import ProbabilitiesClassifier
+    from brainscore.metrics.readout import ProbabilitiesClassifier
     return _qualified(ProbabilitiesClassifier)
 
 

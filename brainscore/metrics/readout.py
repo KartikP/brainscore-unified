@@ -1,12 +1,16 @@
 """
-The readouts that BrainScoreModel fits on training stimuli: ``ProbabilitiesClassifier``
-(probabilities over labels) and ``RatingRegressor`` (numeric ratings).
+The fitted readouts: ``ProbabilitiesClassifier`` (probabilities over labels) and
+``RatingRegressor`` (numeric ratings).
+
+One implementation with two callers: a ``BrainScoreModel`` fits them on the fitting stimuli
+of a task (its readout part), and a benchmark fits ``ProbabilitiesClassifier`` on a region's
+responses as its metric (the ``_readout`` variant of a choice benchmark). It registers nothing.
 
 ``ProbabilitiesClassifier`` follows the pattern of ``brainscore_vision.model_helpers
-.brain_transformation.behavior``; it lives here, in unified, so it does not depend on
-the vision package.
+.brain_transformation.behavior``; it lives in unified, so it does not depend on the vision
+package.
 
-Usage (internal to BrainScoreModel):
+Usage:
     classifier = ProbabilitiesClassifier()
     classifier.fit(fitting_features, fitting_labels)
     behavioral_assembly = classifier.predict_proba(features)

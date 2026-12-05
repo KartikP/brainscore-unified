@@ -6,4 +6,6 @@ fold-in) and ``direct_comparison`` (a per-unit comparison with no fitted readout
 Import a metric class from its plugin, for example
 ``from brainscore.metrics.topographic import TopographicMetric``. The tests of the metrics live under ``tests/``.
 ``encoding`` is the shared regression kit that benchmarks compose; it registers nothing.
+``readout`` holds the fitted readouts that a ``BrainScoreModel`` and a benchmark both fit; it
+registers nothing.
 """
