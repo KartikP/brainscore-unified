@@ -43,9 +43,11 @@ data is left out of the r of that vertex. The benchmark value is the mean over t
 
 The score states each participant's value, raw median r, ceiling and counts, the value of each fold
 (`fold_values`), the value of fold 1 alone under its own name (`value_on_the_brainscore_vision_split`,
-comparable with brainscore_vision), and `error`, the standard error over the participants (it leaves out
-the noise of the image sample). `per_vertex` holds the r and c of each scored vertex for each fit, with
-its place on the surface, and the out-of-fold prediction of every image.
+comparable with brainscore_vision), and `error`, the square root of the sum of the squares of two parts:
+`error_participants`, the standard error over the participants, and `error_images`, the standard deviation
+of the value over 100 fixed bootstrap draws of the test images (each fit kept as it is). `per_vertex` holds
+the r and c of each scored vertex for each fit, with its place on the surface, and the out-of-fold prediction
+of every image.
 
 Beside the score, `value_with_scene_groups_held_out` is the mean of 5 fits, each scored on one group of
 similar scenes and fitted on the other four groups (`scene_group`: k-means on the COCO supercategories of
