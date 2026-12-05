@@ -144,8 +144,38 @@ def test_a_part_reaches_the_observer_without_a_copy():
     assert [np.shares_memory(part.values, out.values) for part, out in zip(seen, returned)] == [True, True]
 
 
-def test_gather_units_of_every_unit_in_order_returns_the_assembly_itself():
+def test_gather_units_returns_one_part_itself_and_copies_the_whole_response():
     assembly = _extractor([])(STIMULI, ['a', 'b'])
-    assert CompositeSelector((('a', None), ('b', None))).gather_units(assembly) is assembly
+    selector = CompositeSelector((('a', None), ('b', None)))
+    assert selector.gather_units(assembly, layers=('a', 'b')) is assembly
+    assert not np.shares_memory(selector.gather_units(assembly).values, assembly.values)
     subset = CompositeSelector((('a', (0, 2)), ('b', None))).gather_units(assembly)
     assert subset.sizes['neuroid'] == 2 + WIDTH['b'] and not np.shares_memory(subset.values, assembly.values)
+
+
+# With no parts asked, the response of a composite region equals the release bit for bit, memory layout included:
+# a mean over more than 8 time bins rounds by the layout.
+
+def test_the_whole_response_of_a_composite_region_with_time_bins_keeps_the_release_layout():
+    import xarray as xr
+    rows, bins, width = 20, 32, 200
+    stimuli = pd.DataFrame({'stimulus_id': [f's{i}' for i in range(rows)],
+                            'image_path': [f'{i}.png' for i in range(rows)]})
+
+    def extract(stimuli, layers):
+        values = np.random.default_rng(0).standard_normal((len(stimuli), bins, width * len(layers)))
+        return NeuroidAssembly(values.astype(np.float32), dims=['presentation', 'time_bin', 'neuroid'], coords={
+            'stimulus_id': ('presentation', list(stimuli['stimulus_id'])),
+            'image_path': ('presentation', list(stimuli['image_path'])),
+            'time_bin_start': ('time_bin', np.arange(bins) * 10),
+            'time_bin_end': ('time_bin', np.arange(bins) * 10 + 10),
+            'layer': ('neuroid', [layer for layer in layers for _ in range(width)]),
+            'neuroid_id': ('neuroid', [f'{layer}.{u}' for layer in layers for u in range(width)])})
+    model = BrainScoreModel('parts', region_layer_map={'cortex': CompositeSelector((('a', None), ('b', None)))},
+                            extractor={'vision': extract})
+    response = neural_response(model, stimuli, ['neural:cortex'])
+    whole = extract(stimuli, ['a', 'b'])
+    release = xr.concat([whole.isel(neuroid=np.arange(whole.sizes['neuroid']))], dim='neuroid')   # the release steps
+    assert response.values.strides == release.values.strides
+    hexed = lambda assembly: [float(v).hex() for v in assembly.mean('time_bin').values.ravel()]
+    assert hexed(response) == hexed(release)

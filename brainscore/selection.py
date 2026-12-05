@@ -138,8 +138,10 @@ class CompositeSelector(UnitSelector):
                 keep_positions.extend(layer_positions.tolist())
             else:
                 keep_positions.extend(layer_positions[list(indices)].tolist())
-        if np.array_equal(keep_positions, np.arange(assembly.sizes['neuroid'])):
-            return assembly             # every unit, in order: the same values without a copy of the response
+        if layers is not None and np.array_equal(keep_positions, np.arange(assembly.sizes['neuroid'])):
+            # One part, every unit in order: the part itself, with no copy. The whole response keeps the copy of
+            # the release, whose memory layout a later reduction (a mean over many time bins) rounds by.
+            return assembly
         return assembly.isel(neuroid=keep_positions)
 
 
