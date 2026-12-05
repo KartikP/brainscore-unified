@@ -48,9 +48,13 @@ Allen2022 surface benchmarks. For each participant:
 
 The score states the value of each fold (``fold_values``, means over the participants) and, under its own name,
 the value of fold 1 alone, which is comparable with brainscore_vision (``value_on_the_brainscore_vision_split``).
-``error`` is the standard error of the value over the participants. Limit: it leaves out the noise of the image
-sample; on the 8 models of the check of 2026-12-04 that part was about 0.009 on both forms, against an error of
-0.019 (515 images) and 0.012 (1,000 images) with both parts. Limit: the value is limited by the count of fit images
+``error`` has two parts, both stated: the standard error over the participants (``error_participants``) and the
+noise of the image sample (``error_images``), the SD over 100 fixed bootstrap draws of the images (seeds 5000 to
+5099, the method of the check of 2026-12-04): in each draw the images are drawn with replacement, and the median r
+and the ceiling of each fold are computed again from the drawn test images, with each fit as it is; the value of a
+draw is the mean over the folds and the participants. ``error`` is the square root of the sum of the squares.
+Limit: the image part keeps each fit as it is, so it leaves out the noise of the fit images, and it uses only the
+vertices with every repetition of the test images of the fold. Limit: the value is limited by the count of fit images
 (412 or 800 per fold), by a different amount for each model (measured on 2026-12-03).
 
 Beside the score, ``value_with_scene_groups_held_out`` is the mean of 5 fits of the same steps, each scored on the
@@ -136,6 +140,7 @@ OWN_IMAGES = 10_000
 SHARED_IMAGES = 1_000               # the shared images of the packaged repetitions (shared_per_rep.npy)
 ALPHA_GRID = tuple(float(10.0 ** (e / 2)) for e in range(-8, 9))    # the response has unit mean variance
 N_FOLDS = 5                         # the folds of the shared forms, and as many scene groups (folds.csv)
+DRAWS = 100                         # the image bootstrap draws of the error (seeds 5000 + draw)
 CUTS = tuple(f'fold{k}' for k in range(1, N_FOLDS + 1)) + tuple(f'scene_group{k}' for k in range(1, N_FOLDS + 1))
 STATED = {
     'responses': 'NSD single-trial responses on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), '
@@ -172,9 +177,12 @@ STATED_OF_THE_FOLDS = {             # the shared forms
                     'counts of a participant are per fold, its median_of_vertex_values the mean over its folds; '
                     'value_on_the_brainscore_vision_split: the value of fold 1 alone, the split of the '
                     'brainscore_vision Allen2022 benchmarks, comparable with them',
-    'error_method': 'standard error over the participants of their values (SD / square root of the count). Limit: it '
-                    'leaves out the noise of the image sample (about 0.009 on the 8 models of the check of 2026-12-04, '
-                    'against an error of 0.019 on the 515 images and 0.012 on the 1,000 with both parts)',
+    'error_method': 'square root of the sum of the squares of error_participants (SD of the values of the participants '
+                    '/ square root of their count) and error_images (SD over 100 fixed bootstrap draws of the images, '
+                    'seeds 5000 to 5099: the images drawn with replacement, the median r and the ceiling of each fold '
+                    'computed again from its drawn test images with the fit as it is, then the mean over the folds and '
+                    'the participants). Limit: the image part keeps each fit as it is (it leaves out the noise of the '
+                    'fit images) and uses only the vertices with every repetition of the test images of the fold',
     'fit_images': 'Limit: the value is limited by the count of fit images (412 or 800 per fold), by a different '
                   'amount for each model',
     'scene_groups': 'value_with_scene_groups_held_out: the mean of 5 fits, each scored on the images of one scene '
@@ -358,7 +366,13 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
         mean = np.nanmean(cube, axis=1)
     if own:
         mean = _with_own_images(mean, participant, stimuli, test, root, all_vertices)
-    return {'stimulus_id': stimuli['stimulus_id'], 'mean': mean, 'test': test, 'cuts': cuts,
+        drawn = {}
+    else:       # the image part of the error: the ceiling of each fold in each draw, on its complete vertices
+        counts = _draw_counts(len(stimuli))
+        complete = np.stack([selected & np.isfinite(cube[cut]).all(axis=(0, 1)) for cut in cuts[:N_FOLDS]])
+        drawn = {'complete': complete, 'drawn_ceilings': np.stack([np.nanmedian(_weighted_consistency(
+            counts[:, cut], cube[cut][:, :, full].astype(np.float64)), axis=1) for cut, full in zip(cuts, complete)])}
+    return {'stimulus_id': stimuli['stimulus_id'], 'mean': mean, 'test': test, 'cuts': cuts, **drawn,
             'ceiling': np.stack([_internal_consistency(cube if own else cube[cut]) for cut in cuts]),
             **place, 'selected': selected,
             'facts': {'n_vertices_selected': int(selected.sum()), 'n_images_fitted': int((~test).sum()),
@@ -443,6 +457,15 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
     of_cuts = [_value_of_one_fit(benchmark, r_of_cut, ceiling, part['selected'])
                for r_of_cut, ceiling in zip(r, part['ceiling'])]
     part['values'] = [value for value, *_ in of_cuts]
+    scored = part['fold'] > 0                           # the rows of prediction and target
+    counts, fold = _draw_counts(len(scored))[:, scored], part['fold'][scored]
+    drawn = []
+    for index, (full, ceilings) in enumerate(zip(part['complete'], part['drawn_ceilings'])):
+        rows = fold == index + 1
+        median_r = np.nanmedian(_weighted_r(counts[:, rows], part['prediction'][rows][:, full],
+                                            part['target'][rows][:, full]), axis=1)
+        drawn.append(np.sign(median_r) * median_r ** 2 / ceilings)
+    part['image_draws'] = np.mean(drawn, axis=0)        # the participant's value in each draw
     folds = of_cuts[:N_FOLDS]
     value, median_r, ceiling = (float(np.mean([fold[index] for fold in folds])) for index in range(3))
     return value, median_r, ceiling, {
@@ -495,10 +518,12 @@ def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False) 
     per_vertex = {participant: _per_vertex(part, r) for participant, (part, r) in fitted.items()}
     values = np.array([part['values'] for part, _ in fitted.values()])        # participants x fits (CUTS)
     of_participant = values[:, :N_FOLDS].mean(axis=1)
+    participants = float(np.std(of_participant, ddof=1) / np.sqrt(len(of_participant))) if len(of_participant) > 1 \
+        else float('nan')
+    images = float(np.std(np.mean([part['image_draws'] for part, _ in fitted.values()], axis=0), ddof=1))
     stated = dict(STATED, **STATED_OF_THE_FOLDS, fold_values=values[:, :N_FOLDS].mean(axis=0).tolist(),
                   value_on_the_brainscore_vision_split=float(values[:, 0].mean()),
-                  error=float(np.std(of_participant, ddof=1) / np.sqrt(len(of_participant)))
-                  if len(of_participant) > 1 else float('nan'),
+                  error=float(np.hypot(participants, images)), error_participants=participants, error_images=images,
                   value_with_scene_groups_held_out=float(values[:, N_FOLDS:].mean()),
                   scene_group_values=values[:, N_FOLDS:].mean(axis=0).tolist())
     if n_images == 1000:
@@ -590,6 +615,37 @@ def _band(cuts, block=None) -> tuple:
             columns[:, index, :band.shape[1]] = band
         return columns, np.array(names)
     return add, finish
+
+
+def _draw_counts(n_images: int) -> np.ndarray:
+    """Draws x images: how often each image is in each image bootstrap draw (drawn with replacement; seeds 5000 +
+    draw, so every run draws the same images)."""
+    return np.stack([np.bincount(np.random.default_rng(5000 + draw).integers(0, n_images, n_images),
+                                 minlength=n_images) for draw in range(DRAWS)]).astype(np.float64)
+
+
+def _weighted_r(weights: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Pearson r of each column of ``a`` and ``b`` (rows x columns) with each row counted ``weights`` times
+    (draws x rows): draws x columns."""
+    a, b = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+    a, b = a - a.mean(axis=0), b - b.mean(axis=0)               # for the rounding only
+    total = weights.sum(axis=1, keepdims=True)
+    mean_a, mean_b = weights @ a / total, weights @ b / total
+    covariance = weights @ (a * b) / total - mean_a * mean_b
+    variance_a = weights @ (a * a) / total - mean_a ** 2
+    variance_b = weights @ (b * b) / total - mean_b ** 2
+    with np.errstate(invalid='ignore', divide='ignore'):
+        return covariance / np.sqrt(variance_a * variance_b)
+
+
+def _weighted_consistency(weights: np.ndarray, by_repetition: np.ndarray) -> np.ndarray:
+    """``_internal_consistency`` of complete vertices (images x repetitions x vertices) with each image counted
+    ``weights`` times (draws x images): draws x vertices."""
+    count = by_repetition.shape[1]
+    r = np.mean([_weighted_r(weights, by_repetition[:, first], by_repetition[:, second])
+                 for first in range(count) for second in range(first + 1, count)], axis=0)
+    with np.errstate(invalid='ignore'):
+        return np.where(np.isnan(r), np.nan, np.where(r > 0, count * r / (1 + (count - 1) * r), 0.0))
 
 
 def _internal_consistency(by_repetition: np.ndarray) -> np.ndarray:

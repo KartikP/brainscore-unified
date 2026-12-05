@@ -183,6 +183,27 @@ def test_the_score_is_the_mean_of_five_folds_and_states_fold_1_the_error_and_the
     assert list(kept['cut']) == [f'fold{k}' for k in range(1, 6)] + [f'scene_group{k}' for k in range(1, 6)]
 
 
+def test_the_error_holds_the_participant_part_and_a_fixed_image_part(packaged):
+    first, again = (brainscore.score(_model(), _benchmark(packaged), check_mem=False).attrs for _ in range(2))
+    for key in ('error', 'error_participants', 'error_images'):
+        assert np.isfinite(first[key]) and first[key] > 0 and first[key] == again[key]     # no randomness between runs
+    assert first['error'] == pytest.approx(np.hypot(first['error_participants'], first['error_images']))
+    assert 'error_images' in first['error_method'] and 'leaves out the noise of the image sample' not in \
+        first['error_method']
+
+
+def test_a_draw_that_counts_each_image_once_gives_the_values_without_weights():
+    rng = np.random.default_rng(0)
+    cube = rng.normal(size=(30, 3, 7)) + rng.normal(size=(30, 1, 7))
+    ones = np.ones((1, 30))
+    assert np.allclose(nsd_benchmark._weighted_consistency(ones, cube)[0], nsd_benchmark._internal_consistency(cube))
+    a, b = rng.normal(size=(30, 7)), rng.normal(size=(30, 7))
+    assert np.allclose(nsd_benchmark._weighted_r(ones, a, b)[0], [np.corrcoef(a[:, k], b[:, k])[0, 1] for k in range(7)])
+    counts = nsd_benchmark._draw_counts(30)
+    assert counts.shape == (100, 30) and (counts.sum(axis=1) == 30).all()
+    assert np.array_equal(counts, nsd_benchmark._draw_counts(30))
+
+
 def test_fold_1_is_the_split_of_the_hosted_sets_bit_for_bit(packaged, monkeypatch):
     five = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
     monkeypatch.setattr(nsd_benchmark, '_cuts', lambda stimuli: [stimuli['split'].values == 'test'])
