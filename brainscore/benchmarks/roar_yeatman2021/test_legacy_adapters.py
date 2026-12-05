@@ -1,11 +1,9 @@
 """Old models wrapped by the permanent adapters on ROAR, which requests behavior:choice.
 
-Vision (review S7-01): the adapter answers a Choice task from the old model's own
-forced-choice task (``'probabilities'`` with fitting stimuli, which a ModelCommitment
-has), as the old ROAR asked it on bare ``behavior``, and turns its rows into the choice by
-core's ``argmax``. The expected score 0.51 (real 0.68, pseudo 0.34) is what the same
-stand-in scored through ``brainscore.score`` on the code before ROAR's switch (unified
-fe1a799, core 92f85d9, vision 9317ca34), measured once on that tree.
+Vision: the adapter declares ``behavior:choice`` but no choice trait, and ROAR lists
+``choice:any_labels`` (rule 5.10, ADR-0088 decision 5), so the pair is N/A before any call.
+The adapter still answers a Choice task with fitting stimuli from the old model's own
+``'probabilities'`` task (the two tests at the end, on a benchmark that lists no trait).
 
 Language: an old language model has only the tasks next_word and reading_times, so the
 adapter declares no choice and the pair is N/A before any call (a stated change: before,
@@ -83,21 +81,13 @@ def roar_words(monkeypatch):
     monkeypatch.setattr(roar, '_human_accuracy_on_stimuli', lambda *a, **k: 1.0)
 
 
-def test_an_old_vision_model_scores_roar_image_as_before(roar_words):
+def test_an_old_vision_model_is_not_applicable_on_roar_image_before_any_call(roar_words):
     from brainscore_vision.compat.unified_adapter import VisionModelAdapter
     subject, channel = VisionModelAdapter(LegacyVisionModel()), 'vision:image'
     assert {'behavior', 'behavior:choice'} <= subject.out_channels
-    sessions = []
-    participate = subject.participate
-    subject.participate = lambda session: sessions.append(session) or participate(session)
     score = brainscore.score(subject, Yeatman2021LexicalDecision(channels=(channel,), identifier='Yeatman2021-test'), check_mem=False)
-    assert 'status' not in score.attrs
-    assert (float(score.attrs['raw']), score.attrs['accuracy_real'], score.attrs['accuracy_pseudo']) == (
-        0.51, 0.68, 0.34)
-    assert subject._legacy.tasks == ['probabilities']
-    record = sessions[0].collect('behavior:choice').attrs['response']
-    assert (record['origin'], record['method'], record['conversion'], record['source_format']) == (
-        'derived', 'legacy', 'argmax', 'behavior:probabilities')
+    assert score.attrs['status'] == 'N/A' and 'choice:any_labels' in score.attrs['reason']
+    assert subject._legacy.tasks == []
 
 
 def test_an_old_language_model_is_not_applicable_on_roar_text_before_any_call(roar_words):

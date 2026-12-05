@@ -16,8 +16,8 @@ states literally what happens for the five part sets that registrations use;
   makes the pair N/A before any session.
 
 A registered part set is built with the statement its registrations carry
-(``REGISTERED_STATEMENTS``): the readout-only models state that the readout answers
-``behavior:choice`` by argmax.
+(``REGISTERED_STATEMENTS``): a readout-only part set states that the readout answers
+``behavior:choice`` by argmax (no library registration states it since ADR-0088).
 
 These are the selection facts the fixed-order table pinned before it was
 deleted: Scale and Text with and without fitting

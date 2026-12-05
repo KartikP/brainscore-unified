@@ -60,6 +60,12 @@ class ChanceBaseline(Subject):
         # a task with a label_set on bare behavior, and the choice and probabilities of a Choice.
         return {'behavior', 'behavior:choice', 'behavior:probabilities'}
 
+    @property
+    def traits(self) -> Set[str]:
+        # Uniform over any label set (rule 5.10): it is the floor of a choice among labels that
+        # the task names, with no fitting stimuli.
+        return {'choice:any_labels', 'choice:imagenet_labels'}
+
     def participate(self, session) -> None:
         from brainscore_core.streaming_helpers import drain_session_inputs, drive_typed_session, refuse_variance
         outputs = set(session.outputs or ())

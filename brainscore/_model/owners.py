@@ -100,6 +100,22 @@ _ARGUMENTS = {'generation': 'answer= or reply=', 'likelihood': 'likelihood=',
               **{method: 'answer=' for method in ANSWER_METHODS}}
 
 
+# The traits each owner of ``behavior:choice`` gives (rule 5.10, ADR-0088 decision 5).
+# ``choice:any_labels``: the subject answers a choice among labels that the task names, with no
+# fitting stimuli. ``choice:imagenet_labels``: it answers a choice among ImageNet labels. A
+# readout owner gives neither: it needs fitting stimuli.
+ANY_LABELS, IMAGENET_LABELS = 'choice:any_labels', 'choice:imagenet_labels'
+_CHOICE_TRAITS = {'generation': {ANY_LABELS, IMAGENET_LABELS},
+                  'likelihood': {ANY_LABELS, IMAGENET_LABELS},
+                  'similarity': {ANY_LABELS, IMAGENET_LABELS},
+                  'classifier': {IMAGENET_LABELS}}
+
+
+def choice_traits(subject) -> set:
+    """The choice traits of the subject, from the owner of its ``behavior:choice`` (rule 5.10)."""
+    return set(_CHOICE_TRAITS.get(subject._behavioral.owners.get('behavior:choice'), ()))
+
+
 def behavior_map(subject, stated) -> Dict[str, str]:
     """Check the owner statements at construction; return the owner part of each format (rule 4.11).
 

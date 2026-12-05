@@ -254,7 +254,7 @@ def test_the_experiment_plan_records_traits_and_trial_memory(tmp_path):
     protocol = TaskProtocol(STIMULI, _task('history'))
     plan = Experiment(subject=_model('trial_history'), protocol=protocol,
                       tools=[RecordBehavior()], output_dir=tmp_path / 'run').validate()
-    assert plan['subject_traits'] == ['memory:trial_history']
+    assert 'memory:trial_history' in plan['subject_traits']
     assert plan['protocol']['config']['trial_memory'] == 'history'
     assert 'memory:trial_history' in plan['protocol']['config']['required_traits']
     from brainscore_core.compatibility import CompatibilityError

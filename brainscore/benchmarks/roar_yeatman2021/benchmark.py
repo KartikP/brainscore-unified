@@ -193,6 +193,9 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
     # Pre-flight reads the inputs from stimulus_set and task: the word and the question.
     requested_output_channels = frozenset({'behavior:choice'})
     trial_memory = 'none'
+    # The labels 'real' and 'pseudo' are the benchmark's own choice (rule 5.10): a subject that
+    # answers only ImageNet labels (an ImageNet classifier) is N/A from the declarations.
+    required_traits = frozenset({'choice:any_labels'})
 
     def __init__(self, channels: Sequence[str] = ('vision:image',), *, identifier: str):
         channels = tuple(channels)

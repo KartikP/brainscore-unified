@@ -2,6 +2,7 @@
 
 Values pinned before the base class was deleted (core contract.UnifiedModel): each class now
 inherits Subject and declares the same inputs, outputs, required inputs, output inputs and traits.
+Changed since: ChanceBaseline declares the two choice traits (ADR-0088 decision 5).
 """
 import pytest
 
@@ -114,7 +115,10 @@ EXPECTED = {
         ],
         "output_inputs": {},
         "required_channels": [],
-        "traits": []
+        "traits": [
+            "choice:any_labels",
+            "choice:imagenet_labels"
+        ]
     },
     "HumanSubject, default": {
         "in_channels": [

@@ -92,6 +92,13 @@ class HumanSubject(Subject):
         """``neural:<region>`` for every mapped region, and the stated behavior channels."""
         return {f"neural:{region}" for region in self._region_layer_map} | self._behavior_channels
 
+    @property
+    def traits(self) -> Set[str]:
+        """A rig that states ``behavior:choice`` declares ``choice:any_labels`` and
+        ``choice:imagenet_labels`` (rule 5.10): a person chooses among any labels the task names."""
+        return ({'choice:any_labels', 'choice:imagenet_labels'}
+                if 'behavior:choice' in self._behavior_channels else set())
+
     def participate(self, session) -> None:
         """Run ``session`` through the typed methods below. The recording region and the task
         it sets hold for this call only: the next session starts from none.

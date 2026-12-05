@@ -51,12 +51,13 @@ DECLARED = {
     'model_helpers/causal_lm.py': ({B, CH, P, RA, RT, TE}, {CH, P, LP, RA, RT, TE}),
     'models/api_closed/model.py': ({B, CH, RA, TE}, {B, CH, RA, TE}),
     'models/blip2_opt_2_7b/model.py': ({B, CH, P, RA, RT}, {B, CH, P, LP, RA, RT, TE}),   # + reply, likelihood
-    'models/clip_vit_b_32/model.py': ({B, CH, P, RA, RT}, {B, CH, P, RA, RT}),
-    'models/gpt2_small/model.py': ({B, CH, P, RA, RT}, {B, CH, P, LP, RA, RT}),
+    # The readout-only registrations state no choice since ADR-0088 (a stated limit).
+    'models/clip_vit_b_32/model.py': ({B, CH, P, RA, RT}, {B, P, RA, RT}),
+    'models/gpt2_small/model.py': ({B, CH, P, RA, RT}, {B, P, LP, RA, RT}),
     # The picture-and-sound pairs with a language model later gained its answering parts (no readout).
     **{where: (set(), {B, CH, P, LP, RA, RT, TE}) for where in LANGUAGE_PAIRS},
     'models/qwen36_27b/model.py': ({B, CH, P, RA, RT, TE}, {B, CH, P, LP, RA, RT, TE}),
-    'models/random_vit_b_32/model.py': ({B, CH, P, RA, RT}, {B, CH, P, RA, RT}),
+    'models/random_vit_b_32/model.py': ({B, CH, P, RA, RT}, {B, P, RA, RT}),
     'tools/rajalingham2018_2afc/score_2afc.py': ({B, CH}, {B, CH}),
     **{where: (set(), set()) for where in NEURAL_ONLY},
 }
@@ -73,16 +74,18 @@ BENCHMARKS = {
     'facade': ({'text'}, {B}),
 }
 ALL = set(BENCHMARKS)
+# The benchmarks that request behavior:choice.
+CHOICE = {name for name, (_, outputs) in BENCHMARKS.items() if CH in outputs}
 # The benchmarks each library call is compatible with (else N/A), before and after.
 COMPATIBLE = {
     'model_helpers/causal_lm.py': (ALL, ALL - {'facade'}),
     'models/api_closed/model.py': (ALL - {'EWoK logprobs'}, ALL - {'EWoK logprobs'}),
     'models/blip2_opt_2_7b/model.py': (ALL - {'CogGym'}, ALL),   # its reply and likelihood parts
-    'models/clip_vit_b_32/model.py': (ALL - {'CogGym'}, ALL - {'CogGym', 'EWoK logprobs'}),
-    'models/gpt2_small/model.py': (ALL - {'CogGym'}, ALL - {'CogGym'}),
+    'models/clip_vit_b_32/model.py': (ALL - {'CogGym'}, ALL - {'CogGym', 'EWoK logprobs'} - CHOICE),
+    'models/gpt2_small/model.py': (ALL - {'CogGym'}, ALL - {'CogGym'} - CHOICE),
     **{where: (set(), ALL) for where in LANGUAGE_PAIRS},
     'models/qwen36_27b/model.py': (ALL, ALL),
-    'models/random_vit_b_32/model.py': (ALL - {'CogGym'}, ALL - {'CogGym', 'EWoK logprobs'}),
+    'models/random_vit_b_32/model.py': (ALL - {'CogGym'}, ALL - {'CogGym', 'EWoK logprobs'} - CHOICE),
     'tools/rajalingham2018_2afc/score_2afc.py': (ALL - {'EWoK logprobs', 'CogGym'},
                                                  ALL - {'EWoK logprobs', 'CogGym'}),
     **{where: (set(), set()) for where in NEURAL_ONLY},
@@ -140,16 +143,21 @@ def test_the_two_tables_name_the_same_library_calls():
     assert set(DECLARED) == set(COMPATIBLE)
 
 
+def _similarity(stated):
+    """Whether a call states the choice by similarity (clip-vit-b-32-zero-shot keeps the choice)."""
+    return stated.get(CH) == 'similarity'
+
+
 @pytest.mark.parametrize('where', sorted(DECLARED))
 def test_each_library_call_declares_the_formats_of_the_table(where):
     for wired, stated in _calls(where):
-        assert _behavior(_stand_in(wired, stated)) == DECLARED[where][1]
+        assert _behavior(_stand_in(wired, stated)) == DECLARED[where][1] | ({CH} if _similarity(stated) else set())
 
 
 @pytest.mark.parametrize('where', sorted(COMPATIBLE))
 def test_each_library_call_is_compatible_where_the_matrix_says(where):
     for wired, stated in _calls(where):
-        assert _compatible(_stand_in(wired, stated)) == COMPATIBLE[where][1]
+        assert _compatible(_stand_in(wired, stated)) == COMPATIBLE[where][1] | (CHOICE if _similarity(stated) else set())
 
 
 def test_the_matrix_changes_only_where_the_declarations_change():
@@ -157,7 +165,8 @@ def test_the_matrix_changes_only_where_the_declarations_change():
     it is N/A on the facade; ROAR and dyslexia now request
     behavior:choice, which causal_lm gives through its reply, so those cells are
     applicable again (the stand-in maps a VWFA region; the real registration does not). The readout-only
-    registrations state ('readout', 'argmax') and keep behavior:choice. EWoK logprobs now
+    registrations state no choice since ADR-0088, so every benchmark that requests behavior:choice
+    is N/A for them (the _readout variants read their region). EWoK logprobs now
     requests behavior:log_probabilities, which only a likelihood
     gives, so the readout-only registrations are N/A there (before, the run raised:
     raw scores came only from a likelihood). gpt2-small later gained a likelihood part and stays
@@ -166,8 +175,10 @@ def test_the_matrix_changes_only_where_the_declarations_change():
     its answering parts, so every cell of theirs became applicable."""
     changed = {(where, name) for where, (before, after) in COMPATIBLE.items() for name in before ^ after}
     blip2 = 'models/blip2_opt_2_7b/model.py'
+    readout_only = ('models/clip_vit_b_32/model.py', 'models/random_vit_b_32/model.py')
     assert changed == {('model_helpers/causal_lm.py', 'facade'), (blip2, 'CogGym')} | {
-        (where, 'EWoK logprobs') for where in ('models/clip_vit_b_32/model.py', 'models/random_vit_b_32/model.py')} | {
+        (where, 'EWoK logprobs') for where in readout_only} | {
+        (where, name) for where in readout_only + ('models/gpt2_small/model.py',) for name in CHOICE} | {
         (where, name) for where in LANGUAGE_PAIRS for name in ALL}
     assert all(after <= before for where, (before, after) in COMPATIBLE.items()
                if where != blip2 and where not in LANGUAGE_PAIRS)
@@ -267,7 +278,9 @@ def test_every_declared_format_is_answered():
     for where, wired, stated in _scan():
         model = _stand_in(wired, stated)
         for channel in sorted(_behavior(model)):
-            session = stimulus_session(STIMULI, [channel], SESSIONS[channel])
+            # Bare behavior carries the first format of the task: a Scale when no part owns the choice.
+            task = SESSIONS[RA] if channel == B and CH not in model.out_channels else SESSIONS[channel]
+            session = stimulus_session(STIMULI, [channel], task)
             model.participate(session)
             assert session.collect(channel).sizes['presentation'] == len(STIMULI), (where, channel)
 

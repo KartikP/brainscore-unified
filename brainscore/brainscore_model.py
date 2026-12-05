@@ -300,7 +300,9 @@ class BrainScoreModel(Subject):
 
     @property
     def traits(self):
-        return {'memory:trial_history'} if self._memory == 'trial_history' else set()
+        # From the wiring (rule 5.10): the memory, and the choice traits of the owner of the choice.
+        memory = {'memory:trial_history'} if self._memory == 'trial_history' else set()
+        return memory | owners.choice_traits(self)
 
     @property
     def out_channels(self):

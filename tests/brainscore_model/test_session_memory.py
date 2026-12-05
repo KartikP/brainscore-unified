@@ -39,7 +39,7 @@ def _answers(model, task=TASK):
 
 def test_a_model_with_memory_sees_earlier_trials_in_a_conversation():
     model = BrainScoreModel('remembers', in_channels={'text'}, reply=one_back, memory='trial_history')
-    assert model.traits == {'memory:trial_history'}
+    assert 'memory:trial_history' in model.traits
     assert _answers(model, CONVERSATION)[1:] == ONE_BACK[1:]
 
 
@@ -50,7 +50,7 @@ def test_independent_trials_never_see_each_other_even_with_memory():
 
 def test_without_memory_every_trial_is_alone():
     model = BrainScoreModel('forgets', in_channels={'text'}, reply=one_back)
-    assert model.traits == set()
+    assert 'memory:trial_history' not in model.traits
     assert _answers(model) == ['no'] * 6
 
 

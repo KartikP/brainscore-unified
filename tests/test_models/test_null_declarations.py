@@ -38,12 +38,16 @@ def test_chance_baseline_scores_the_chance_floor_on_roar(synthetic_roar):
         'derived', 'uniform', 'argmax', 'behavior:probabilities')
 
 
-def test_random_vit_keeps_its_readout_choice_and_is_applicable_on_roar_image(monkeypatch, synthetic_roar):
+def test_random_vit_gives_no_choice_and_is_not_applicable_on_roar_image(monkeypatch, synthetic_roar):
+    """No part gives its choice (a stated limit, ADR-0088); the readout variant reads its region."""
+    import pytest
+    from brainscore_core.compatibility import CompatibilityError
     from brainscore.benchmarks.roar_yeatman2021.benchmark import Yeatman2021LexicalDecision
     from tests.test_models.test_readout_registrations import BUILDERS
     subject = BUILDERS['random-vit-b-32'](monkeypatch).get_model('random-vit-b-32')
-    assert 'behavior:choice' in subject.out_channels
-    assert check_compatibility(subject, Yeatman2021LexicalDecision(channels=('vision:image',), identifier='Yeatman2021-lexical_decision-image'))
+    assert 'behavior:choice' not in subject.out_channels
+    with pytest.raises(CompatibilityError, match='behavior:choice'):
+        check_compatibility(subject, Yeatman2021LexicalDecision(channels=('vision:image',), identifier='Yeatman2021-lexical_decision-image'))
 
 
 def _session(rows, labels):

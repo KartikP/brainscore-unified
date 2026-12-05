@@ -29,6 +29,7 @@ class _Subject(Subject):
     identifier = 'participate-only-stub'
     in_channels = {'text', 'lesion'}
     out_channels = {'behavior:choice', 'neural:VWFA', 'perturbation'}
+    traits = {'choice:any_labels', 'choice:imagenet_labels'}
 
     def __init__(self, recording=None, fail_on_lesion=None):
         self.recording = recording
@@ -230,6 +231,14 @@ class TestPreflight:
         with pytest.raises(CompatibilityError, match='vision:image'):
             check_compatibility(_Subject(), bench)
 
+    def test_a_subject_that_answers_only_imagenet_labels_is_na_before_compute(self):
+        # The reading labels are the benchmark's own choice (rule 5.10, ADR-0088 decision 5).
+        subject = _Subject()
+        subject.traits = {'choice:imagenet_labels'}
+        with pytest.raises(CompatibilityError, match='choice:any_labels'):
+            check_compatibility(subject, self._bench())
+        assert subject.sessions == 0
+
     @pytest.mark.parametrize('missing', ['perturbation', 'neural:VWFA'])
     def test_subject_without_output_is_na_before_compute(self, missing):
         subject = _Subject()
@@ -339,6 +348,7 @@ class _ReaderSubject(Subject):
     identifier = 'participate-only-reader'
     in_channels = {'text', 'lesion'}
     out_channels = {'behavior:choice', 'neural:VWFA', 'perturbation'}
+    traits = {'choice:any_labels', 'choice:imagenet_labels'}
 
     def __init__(self):
         self.silenced = {}

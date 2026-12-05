@@ -201,8 +201,10 @@ CAUSAL_LM = ('reply', 'likelihood')
 # --- the registered part sets ------------------------------------------------
 
 REGISTERED_PART_SETS = {('behavioral_readout_layer',), BLIP2, QWEN, CAUSAL_LM, ('answer', 'reply')}
-# The statement each registered part set carries in the library (CLIP, random ViT and
-# GPT-2; BLIP-2; the Qwen family; causal_lm; the API models), checked by the scan below.
+# The statement each registered part set carries in the library (BLIP-2; the Qwen family;
+# causal_lm; the API models), checked by the scan below. The readout-only entry is the
+# statement of a readout that answers a choice by argmax: the stand-in tests use it, and since
+# ADR-0088 no library registration states it (``LIBRARY_STATEMENTS``).
 REGISTERED_STATEMENTS = {
     ('behavioral_readout_layer',): {'behavior:choice': ('readout', 'argmax')},
     BLIP2: {},
@@ -273,7 +275,8 @@ def test_the_owner_answers_each_task_form_a_registered_benchmark_sends(case):
 ARGUMENTS_WITH_OUTPUTS = ('answer', 'reply', 'likelihood', 'behavioral_readout_layer')
 # The statement of every part set the library builds: the registered part sets, a
 # model with answer= alone, and models with no answer part.
-LIBRARY_STATEMENTS = {**REGISTERED_STATEMENTS, (): {}, ('answer',): {}}
+# The readout-only registrations (CLIP, random ViT, hmax, pixels) state no choice (ADR-0088).
+LIBRARY_STATEMENTS = {**REGISTERED_STATEMENTS, READOUT: {}, (): {}, ('answer',): {}}
 # Constructor calls whose keywords come partly from ``**`` expansion: the scan cannot
 # see those keywords. Each is listed with what the expansion carries.
 EXPANDED = {

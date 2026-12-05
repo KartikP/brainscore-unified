@@ -32,8 +32,9 @@ REGION_LAYER_MAP = {
     'IT': 'c2_2',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
-# Limit: the network has no ImageNet classifier, so a choice without fitting stimuli (an ImageNet label task) is
-# not applicable.
+# Limit: no part gives behavior:choice. The network has no classifier of its own, and its fitted readout gives
+# only probabilities and ratings, so a choice task is not applicable. The _readout variant of a choice benchmark
+# reads the model's layer for the region that the benchmark names.
 # The brainscore_vision layer list is the last eight modules (c2_0 to c2_7); the readout takes the last one.
 BEHAVIORAL_READOUT_LAYER = 'c2_7'
 

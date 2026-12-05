@@ -73,6 +73,8 @@ class InducedDyslexia(BenchmarkBase):
 
     # One lesion experiment is one pass; the reading trials inside it are independent.
     trial_memory = 'none'
+    # The reading test's labels are its own choice (rule 5.10).
+    required_traits = frozenset({'choice:any_labels'})
 
     def __init__(self, localizer_region: str = 'VWFA', n_units: int = 500,
                  control_seed: int = 0, channels: Sequence[str] = ('vision:image',),

@@ -9,7 +9,7 @@ import pytest
 
 from brainscore_core.compatibility import (
     CompatibilityError, benchmark_required_input_channels, check_compatibility)
-from brainscore_core.contract import Subject
+from brainscore_core.contract import Subject, required_traits_for
 
 
 class Declared(Subject):
@@ -17,9 +17,14 @@ class Declared(Subject):
 
     identifier = 'declared-only'
 
-    def __init__(self, in_channels, out_channels):
+    def __init__(self, in_channels, out_channels, traits=()):
         self._in = frozenset(in_channels)
         self._out = frozenset(out_channels)
+        self._traits = set(traits)
+
+    @property
+    def traits(self):
+        return self._traits
 
     @property
     def in_channels(self):
@@ -41,10 +46,14 @@ def assert_declares(benchmark, inputs, outputs, protocol='none'):
 
 
 def assert_preflight(benchmark):
-    """A matching subject passes; a subject without the inputs or an output is N/A."""
+    """A matching subject passes; a subject without the inputs, an output or a required trait is N/A."""
     inputs = benchmark_required_input_channels(benchmark)
     outputs = set(benchmark.requested_output_channels)
-    assert check_compatibility(Declared(inputs, outputs), benchmark).kind == 'full'
+    traits = required_traits_for(getattr(benchmark, 'required_traits', None), benchmark.trial_memory)
+    assert check_compatibility(Declared(inputs, outputs, traits), benchmark).kind == 'full'
+    for trait in sorted(traits):
+        with pytest.raises(CompatibilityError, match='requires subject traits'):
+            check_compatibility(Declared(inputs, outputs, traits - {trait}), benchmark)
     with pytest.raises(CompatibilityError, match='takes in none of the inputs'):
         check_compatibility(Declared(set(), outputs), benchmark)
     for channel in sorted(outputs):
