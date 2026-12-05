@@ -37,3 +37,21 @@ def make_source(source, nibabel, participants: int = 1) -> dict:
                          str(source / package.LABELS / f'{hemisphere}.{atlas}.mgz'))
             (source / package.LABELS / f'{atlas}.mgz.ctab').write_text('0 Unknown\n1 first\n3 third\n5 fifth\n7 seventh\n')
     return betas
+
+
+def make_images(source, participants: int = 2) -> np.ndarray:
+    """The NSD image file and the experiment design under ``source``: 16 images of 4 x 4 pixels; participant 1
+    saw images 11 to 14 and participant 2 images 11, 12, 15, 16 (counted from 1; 11 and 12 shared). Returns the
+    images."""
+    import h5py
+    import scipy.io
+    from brainscore.data.allen2022.data_packaging import images, package
+    (source / package.DESIGN).parent.mkdir(parents=True, exist_ok=True)
+    scipy.io.savemat(source / package.DESIGN, {'masterordering': ORDER,
+                                               'subjectim': np.array([[11, 12, 13, 14], [11, 12, 15, 16]][:participants]),
+                                               'sharedix': np.array([11, 12])})
+    pixels = np.random.default_rng(2).integers(0, 256, (16, 4, 4, 3), dtype=np.uint8)
+    (source / images.IMAGES).parent.mkdir(parents=True)
+    with h5py.File(source / images.IMAGES, 'w') as file:
+        file['imgBrick'] = pixels
+    return pixels

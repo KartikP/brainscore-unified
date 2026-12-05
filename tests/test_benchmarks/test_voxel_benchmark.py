@@ -256,8 +256,205 @@ def test_the_execution_plan_keeps_no_participant_table():
     assert tables and all(reference() is None for reference in tables)
 
 
-def test_features_with_own_stimuli_are_refused():
-    with pytest.raises(ValueError, match='features'):
+def test_parts_without_consume_are_refused():
+    with pytest.raises(ValueError, match='layers_per_pass gives each part'):
         VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), participant_stimuli=lambda p: _stimuli(),
                        data=_data, fit=_fit, value=_value, stated=lambda layers, fitted: {}, bibtex='',
-                       features=lambda values, layers, stimuli: values)
+                       layers_per_pass=1)
+
+
+def test_parts_go_to_consume_one_at_a_time_with_shared_stimuli():
+    from brainscore.selection import CompositeSelector
+    given = []
+
+    def consume(stimuli):
+        blocks = {}
+
+        def add(values, layers, positions):
+            given.append((sorted(set(layers)), len(positions)))
+            for name in dict.fromkeys(layers):
+                blocks[name] = values[:, layers == name]
+        return add, lambda: (np.concatenate(list(blocks.values()), axis=1), np.repeat(list(blocks), 8))
+    joined = dict(stimuli=_stimuli, data=_data, fit=_fit, value=_value, bibtex='',
+                  stated=lambda layers, fitted: {'layers': layers})
+    model = lambda: BrainScoreModel('made-up-voxel', extractor={'vision': _Extractor()},
+                                    region_layer_map={'IT': CompositeSelector((('early', None), ('late', None)))})
+    parts = brainscore.score(model(), VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), consume=consume,
+                                                     layers_per_pass=1, **joined), check_mem=False)
+    assert given == [(['early'], 40), (['late'], 40)] and parts.attrs['neuroid_parts'] == 2
+    whole = brainscore.score(model(), VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), **joined),
+                             check_mem=False)
+    assert float(parts).hex() == float(whole).hex() and parts.attrs['layers'] == whole.attrs['layers'] == ['early', 'late']
+
+
+# Repairs of the outside review of stage 1 (F5, F6, F15).
+
+def _row_subject(raw=False, silent=False):
+    from brainscore_core import Subject
+    from brainscore_core.streaming import StreamEvent
+
+    class RowByRow(Subject):
+        identifier = 'row-by-row'
+        in_channels, out_channels, required_channels = {'vision:image'}, {'neural:IT'}, set()
+
+        def participate(self, session):
+            while (event := session.next_input()) is not None:
+                if event.channel != 'vision:image' or silent:
+                    continue
+                row = _stimuli().set_index('stimulus_id', drop=False).loc[[event.meta['stimulus_id']]]
+                answer = _Extractor()(row, ['early'])
+                payload = np.asarray(answer.values[0]) if raw else answer
+                session.respond(StreamEvent('neural:IT', payload, None, dict(event.meta)))
+
+        def reset(self):
+            pass
+    return RowByRow()
+
+
+def _consumer():
+    def consume(stimuli):
+        kept = {}
+        return (lambda values, layers, positions: kept.update(values=values, layers=layers),
+                lambda: (kept['values'], kept['layers']))
+    return consume
+
+
+def _row_benchmark(**options):
+    return VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data,
+                          fit=_fit, value=_value, stated=lambda layers, fitted: {'layers': layers}, bibtex='',
+                          consume=_consumer(), **options)
+
+
+@pytest.mark.parametrize('raw', [False, True])
+def test_a_subject_that_answers_one_row_per_event_is_joined_as_without_parts(raw):
+    parts = brainscore.score(_row_subject(raw), _row_benchmark(layers_per_pass=1), check_mem=False)
+    whole = brainscore.score(_row_subject(raw), _row_benchmark(), check_mem=False)
+    assert float(parts).hex() == float(whole).hex()
+
+
+def test_no_answer_with_parts_asked_is_an_error():
+    with pytest.raises(ValueError, match="No emitted events for channel 'neural:IT'"):
+        brainscore.score(_row_subject(silent=True), _row_benchmark(layers_per_pass=1), check_mem=False)
+
+
+@pytest.mark.parametrize('wrong', [0, -1, 1.5, True, '1'])
+def test_layers_per_pass_of_a_voxel_benchmark_is_a_positive_int(wrong):
+    with pytest.raises(ValueError, match='positive int'):
+        _row_benchmark(layers_per_pass=wrong)
+
+
+# Follow-ups of the second review (NF2, NF3, the plan fields).
+
+def test_the_target_count_is_stated_by_the_plugin_also_with_own_stimuli():
+    own = VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), participant_stimuli=lambda p: _stimuli(),
+                         data=_data, fit=_fit, value=_value, stated=lambda layers, fitted: {}, bibtex='',
+                         n_targets=lambda: 30)
+    assert own.n_targets == 30 and _row_benchmark().n_targets is None
+
+
+@pytest.mark.parametrize('fields', [{'layers_per_pass': 1}, {'probe_stimuli': None}, {'metric_width': 3}])
+def test_plan_fields_the_class_sets_or_does_not_know_are_refused_at_construction(fields):
+    with pytest.raises(ValueError, match='execution_plan takes'):
+        _row_benchmark(execution_plan=fields)
+
+
+def test_a_raw_answer_of_several_rows_is_refused_as_without_parts():
+    from brainscore_core import Subject
+    from brainscore_core.streaming import StreamEvent
+
+    class Table(Subject):
+        identifier = 'table'
+        in_channels, out_channels, required_channels = {'vision:image'}, {'neural:IT'}, set()
+
+        def participate(self, session):
+            while session.next_input() is not None:
+                pass
+            session.respond(StreamEvent('neural:IT', np.zeros((40, 8)), None, None))
+
+        def reset(self):
+            pass
+    for options in ({}, {'layers_per_pass': 1}):
+        with pytest.raises(ValueError, match='raw neural event payloads must be 1-D'):
+            brainscore.score(Table(), _row_benchmark(**options), check_mem=False)
+
+
+def test_rows_of_one_part_with_other_neuroids_are_refused():
+    from brainscore_core import Subject
+    from brainscore_core.streaming import StreamEvent
+
+    class Changing(Subject):
+        identifier = 'changing'
+        in_channels, out_channels, required_channels = {'vision:image'}, {'neural:IT'}, set()
+
+        def participate(self, session):
+            for position, event in enumerate(e for e in iter(session.next_input, None) if e.channel == 'vision:image'):
+                row = _stimuli().set_index('stimulus_id', drop=False).loc[[event.meta['stimulus_id']]]
+                answer = _Extractor()(row, ['early' if position else 'late'])
+                session.respond(StreamEvent('neural:IT', answer, None, dict(event.meta)))
+
+        def reset(self):
+            pass
+    with pytest.raises(ValueError, match="indexes along dimension 'neuroid' are not equal"):
+        brainscore.score(Changing(), _row_benchmark(layers_per_pass=1), check_mem=False)
+
+
+def test_layers_per_pass_from_the_host_memory(monkeypatch):
+    import brainscore_core.memory as memory
+    from brainscore.selection import CompositeSelector
+    model = lambda: BrainScoreModel('made-up-voxel', extractor={'vision': _Extractor()},
+                                    region_layer_map={'IT': CompositeSelector((('early', None), ('late', None)))})
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 1)
+    monkeypatch.setattr(memory, 'check_memory', lambda subject, benchmark, feature_dim=None: 'estimated')
+    small = brainscore.score(model(), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert small.attrs['layers_per_pass'] == 1 and small.attrs['neuroid_parts'] == 2
+    assert _row_benchmark(layers_per_pass='memory').execution_plan.layers_per_pass == 1
+
+
+# Follow-ups of the fourth review (NF5, NF6, NF7).
+
+def _two_layer_model(extractor=None):
+    from brainscore.selection import CompositeSelector
+    return BrainScoreModel('made-up-voxel', extractor={'vision': extractor or _Extractor()},
+                           region_layer_map={'IT': CompositeSelector((('early', None), ('late', None)))})
+
+
+def _counts(monkeypatch, refuse=False):
+    import brainscore_core.memory as memory
+    judged = []
+
+    def check(subject, benchmark, feature_dim=None):
+        judged.append(benchmark.execution_plan.layers_per_pass)
+        if refuse:
+            raise memory.MemoryError('made-up refusal')     # the error class of core
+        return 'estimated'
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 10 ** 12)
+    monkeypatch.setattr(memory, 'check_memory', check)
+    return judged
+
+
+def test_a_benchmark_used_again_plans_one_layer_per_pass_before_its_run(monkeypatch):
+    judged = _counts(monkeypatch)
+    benchmark = _row_benchmark(layers_per_pass='memory')
+    assert brainscore.score(_two_layer_model(), benchmark, check_mem=False).attrs['layers_per_pass'] == 2
+    assert judged == [2] and benchmark.execution_plan.layers_per_pass == 1
+
+
+def test_a_refused_count_falls_to_one_layer_which_check_mem_false_overrides(monkeypatch):
+    judged = _counts(monkeypatch, refuse=True)
+    score = brainscore.score(_two_layer_model(), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert judged == [2] and score.attrs['layers_per_pass'] == 1
+
+
+def test_the_width_probe_keeps_the_context_of_the_caller(monkeypatch):
+    import contextvars
+    _counts(monkeypatch)
+    setting = contextvars.ContextVar('made-up-setting', default='unset')
+    seen = []
+
+    class Reading(_Extractor):
+        def __call__(self, stimuli, layers):
+            seen.append((len(stimuli), setting.get()))
+            return super().__call__(stimuli, layers)
+    setting.set('set by the caller')
+    brainscore.score(_two_layer_model(Reading()), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert (1, 'set by the caller') in seen and (1, 'unset') not in seen

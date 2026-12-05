@@ -31,6 +31,10 @@ class UnitSelector(ABC):
     # True when the region keeps chosen units of its layers. Recording then
     # numbers each layer's units (``unit_index``) and calls ``gather_units``.
     gathers_units: bool = False
+    # True when the units of each layer are chosen from that layer alone, so a session that asks
+    # layers_per_pass may record the region one part of its layers at a time (``gather_units(..., layers=)``).
+    # A selector that chooses units jointly across layers keeps False and is answered in one event.
+    splits_by_layer: bool = False
 
     @property
     @abstractmethod
@@ -52,8 +56,9 @@ class UnitSelector(ABC):
         """True when some layer keeps only some of its units."""
         return False
 
-    def gather_units(self, assembly):
-        """The region's units of ``assembly``, a recording of ``layer_paths``."""
+    def gather_units(self, assembly, layers=None):
+        """The region's units of ``assembly``, a recording of ``layer_paths`` (of ``layers`` only, one part of
+        the region, when they are given)."""
         return assembly
 
 
@@ -85,6 +90,7 @@ class CompositeSelector(UnitSelector):
     layers: Tuple[Tuple[str, Optional[Tuple[int, ...]]], ...]
     modality: Optional[Union[str, Tuple[str, ...]]] = None
     gathers_units = True
+    splits_by_layer = True
 
     def __post_init__(self) -> None:
         if not self.layers:
@@ -116,18 +122,26 @@ class CompositeSelector(UnitSelector):
     def keeps_unit_subset(self) -> bool:
         return any(indices is not None for _, indices in self.layers)
 
-    def gather_units(self, assembly):
-        """Keep the selected units of a possibly multi-layer assembly, layer by layer."""
+    def gather_units(self, assembly, layers=None):
+        """Keep the selected units of a possibly multi-layer assembly, layer by layer. ``layers``: the
+        assembly is a recording of these layers only (one part of the region, ``layers_per_pass``); the
+        selected units of the other layers are not looked for."""
         import numpy as np
 
         layer_coord = assembly['layer'].values
         keep_positions: List[int] = []
         for layer_path, indices in self.layers:
+            if layers is not None and layer_path not in layers:
+                continue
             layer_positions = np.where(layer_coord == layer_path)[0]
             if indices is None:
                 keep_positions.extend(layer_positions.tolist())
             else:
                 keep_positions.extend(layer_positions[list(indices)].tolist())
+        if layers is not None and np.array_equal(keep_positions, np.arange(assembly.sizes['neuroid'])):
+            # One part, every unit in order: the part itself, with no copy. The whole response keeps the copy of
+            # the release, whose memory layout a later reduction (a mean over many time bins) rounds by.
+            return assembly
         return assembly.isel(neuroid=keep_positions)
 
 

@@ -12,7 +12,7 @@ def test_qwen_av_registration_builds_its_vision_tower():
 
     qwen = MagicMock()
     visual = torch.nn.Module()
-    visual.blocks = torch.nn.ModuleList(torch.nn.Linear(2, 2) for _ in range(29))
+    visual.blocks = torch.nn.ModuleList(torch.nn.Linear(2, 2) for _ in range(32))  # model.visual.blocks.{0-31}
     qwen.model.visual = visual
     qwen.to.return_value = qwen                         # the family's load puts the model on one device
     audio = MagicMock()

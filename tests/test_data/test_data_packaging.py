@@ -854,7 +854,13 @@ def _nsd_source(tmp_path, monkeypatch, offline):
     return tmp_path / 'nsd'
 
 
-SOURCES = {'allen2022-nsd': _nsd_source, 'ewok': _ewok_source, 'lebel2023': _lebel_source, 'algonauts2025': _algonauts_film_source,
+def _nsd_images_source(tmp_path, monkeypatch, offline):
+    from tests.nsd_stand_in import make_images
+    make_images(tmp_path / 'nsd')
+    return tmp_path / 'nsd'
+
+
+SOURCES = {'allen2022-nsd': _nsd_source, 'allen2022-nsd-images': _nsd_images_source, 'ewok': _ewok_source, 'lebel2023': _lebel_source, 'algonauts2025': _algonauts_film_source,
            'lahner2024-frames': _lahner_clips_source,
            'lahner2024-sound': _lahner_clips_source, 'lahner2024-timeresolved': _lahner_series_source,
            'lahner2024-motion': _lahner_motion_source, 'rajalingham2018-2afc': _rajalingham_source,

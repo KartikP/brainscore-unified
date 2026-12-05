@@ -454,6 +454,8 @@ class RecordingRequest:
         self.is_multi_region: bool = False
         self.time_bins: Optional[List[Tuple[int, int]]] = None
         self.composite_recording: bool = False
+        # The layers of one part of a composite region (a session's layers_per_pass); None: every layer.
+        self.part_layers: Optional[Tuple[str, ...]] = None
 
     def start_recording(self,
                         recording_target: Union[str, List[str]],
@@ -495,6 +497,7 @@ class RecordingRequest:
         self.composite_recording = any(selector.gathers_units for selector in selectors)
         self.is_multi_region = len(targets) > 1
         self.time_bins = time_bins
+        self.part_layers = None
 
     def reset(self) -> None:
         self.recording_layer = None
@@ -503,6 +506,7 @@ class RecordingRequest:
         self.is_multi_region = False
         self.composite_recording = False
         self.time_bins = None
+        self.part_layers = None
 
     def snapshot(self):
         """Copy all recording configuration, including raw-layer and idle states."""
@@ -611,7 +615,8 @@ class RecordingRequest:
         blocks = []
         for region in self.regions_for_modality(modality):
             selector = region_selector(owner, region)
-            layer_paths = list(selector.layer_paths)
+            layer_paths = [layer for layer in selector.layer_paths
+                           if self.part_layers is None or layer in self.part_layers]
             if check_only:
                 extractor_or_refuse(owner, stimuli, modality, layer_paths, in_session=True)
                 continue
@@ -622,7 +627,7 @@ class RecordingRequest:
                 description=f"Composite region {region!r} output",
             )
             labels = set(np.asarray(assembly['layer'].values).astype(str))
-            needed = selector.required_layers
+            needed = [layer for layer in selector.required_layers if layer in layer_paths]
             missing = [layer for layer in needed if layer not in labels]
             if missing or labels - set(layer_paths):
                 raise ValueError(
@@ -630,7 +635,8 @@ class RecordingRequest:
                     f"layer {list(needed)} (and none outside {layer_paths}); the "
                     f"extractor returned layers {sorted(labels)}.")
             assembly = self.ensure_unit_indices(assembly)
-            block = selector.gather_units(assembly)
+            block = (selector.gather_units(assembly) if self.part_layers is None
+                     else selector.gather_units(assembly, layers=self.part_layers))
             n = block.sizes['neuroid']
             block = block.assign_coords(
                 region=('neuroid', np.array([region] * n)))
@@ -640,7 +646,8 @@ class RecordingRequest:
         from brainscore_core.time_axis import require_one_time_axis
         require_one_time_axis(blocks, sources=[str(b['region'].values[0]) if b.sizes['neuroid'] else '?'
                                                for b in blocks])
-        return xr.concat(blocks, dim='neuroid')
+        # One region: its block as it is (a concatenation of one block would copy the whole response).
+        return blocks[0] if len(blocks) == 1 else xr.concat(blocks, dim='neuroid')
 
     @staticmethod
     def ensure_unit_indices(assembly):

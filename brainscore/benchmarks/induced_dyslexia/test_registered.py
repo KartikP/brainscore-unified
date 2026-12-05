@@ -45,7 +45,7 @@ class Visual(torch.nn.Module):
     def __init__(self):
         super().__init__()
         self.weight = torch.nn.Parameter(torch.ones(1))
-        self.blocks = torch.nn.ModuleList([torch.nn.Identity() for _ in range(29)])
+        self.blocks = torch.nn.ModuleList([torch.nn.Identity() for _ in range(32)])  # model.visual.blocks.{0-31}
 
     def forward(self, values, grid_thw=None):
         for block in self.blocks:

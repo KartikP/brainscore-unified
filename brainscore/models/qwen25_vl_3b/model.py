@@ -24,7 +24,7 @@ from typing import List, Optional
 import torch
 from PIL import Image
 
-from brainscore import BrainScoreModel
+from brainscore import BrainScoreModel, CompositeSelector
 from brainscore_core.contract import Subject
 from brainscore_core.responses import Choice
 from brainscore_core.hf_compat import pin_image_processor
@@ -39,6 +39,12 @@ REGION_LAYER_MAP = {
     # Language region -- relative to model.language_model (TextWrapper root)
     'language_system': 'layers.28',
 }
+
+# The region cortex: every k-th block of the vision part, at most 12 (the rule of the study models);
+# of the 32 blocks of the vision tower (the same in every size), every 3rd. No layer of the merger
+# or of the decoder.
+CORTEX_LAYERS = tuple(f'blocks.{i}' for i in range(2, 32, 3))
+CORTEX = CompositeSelector(tuple((layer, None) for layer in CORTEX_LAYERS), modality='vision')
 
 # A declared search population, not an independently validated brain mapping.
 # Unit selectivity is determined by the benchmark's real/pseudo localizer.
@@ -224,7 +230,8 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
     # The picture tokens enter the language model, so its layer is reached from text and from a
     # picture in an answering pass (rule 2.5); the text extractor records it.
     from brainscore.selection import LayerSelector
-    layers = dict(REGION_LAYER_MAP, language_system=LayerSelector(name=language_layer, modality=('text', 'vision')))
+    layers = dict(REGION_LAYER_MAP, language_system=LayerSelector(name=language_layer, modality=('text', 'vision')),
+                  cortex=CORTEX)
     variant_kwargs = {}
     if identifier in VARIANTS:
         from brainscore.model_helpers.intervention import pytorch_intervention

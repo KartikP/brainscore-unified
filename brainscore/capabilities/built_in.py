@@ -53,9 +53,12 @@ class NeuralSessions(Capability):
                 if planned is not None and (planned[2] != multi_modality or tuple(
                         region for _, region in channel_regions) != plan.regions):
                     planned = None
+                # A whole table may be answered in parts (the session's layers_per_pass); a delivery
+                # one trial at a time answers each trial in one event.
                 return run_neural_channels(subject, stimuli, channel_regions,
                                            time_bins, multi_modality, passes,
-                                           None if planned is None else planned[:2])
+                                           None if planned is None else planned[:2],
+                                           getattr(session, 'layers_per_pass', None) if plan.delivery == 'table' else None)
             if plan.delivery != 'table':
                 _drivers.drive_neural_session_streaming(
                     subject, session, channel_runner=runner, on_begin=subject._begin_episode)

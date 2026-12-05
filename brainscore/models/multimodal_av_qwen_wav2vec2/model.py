@@ -31,7 +31,8 @@ ANSWERED = ('behavior', 'behavior:choice', 'behavior:rating', 'behavior:text', '
 def get_model(identifier: str) -> BrainScoreModel:
     assert identifier == 'qwen2.5-vl-wav2vec2'
     from brainscore.models._shared import build_audio_wrapper
-    from brainscore.models.qwen25_vl_3b.model import answering_parts, load_qwen, picture_extractor, text_extractor
+    from brainscore.models.qwen25_vl_3b.model import (CORTEX, answering_parts, load_qwen, picture_extractor,
+                                                     text_extractor)
     from brainscore.selection import LayerSelector
 
     # The picture extractor of qwen2.5-vl-3b: the same load and the same wrapper.
@@ -46,8 +47,9 @@ def get_model(identifier: str) -> BrainScoreModel:
     return BrainScoreModel(
         identifier=identifier,
         model=qwen_model,
-        region_layer_map=dict(REGION_LAYER_MAP, language_system=LayerSelector(name=LANGUAGE_LAYER,
-                                                                             modality=('text', 'vision'))),
+        # cortex: the vision blocks of ``qwen2.5-vl-3b``, no audio layer (the same layers, the same values).
+        region_layer_map=dict(REGION_LAYER_MAP, cortex=CORTEX,
+                              language_system=LayerSelector(name=LANGUAGE_LAYER, modality=('text', 'vision'))),
         # Limit: clips (vision:video) are left out, as in qwen2.5-vl-3b: a clip extractor is chosen before the
         # picture extractor when a table brings both, so it would change what IT records on
         # Lahner2024-fMRI-naturalistic-multimodal; the owner decides that change.
