@@ -630,7 +630,26 @@ def test_the_image_means_name_each_vertex_as_the_trials_do(packaged_own):
 def test_the_plan_states_the_data_of_the_participants(packaged):
     plan = _benchmark(packaged).execution_plan               # 2 participants, the 515 images, 60 reliable vertices
     assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 and plan.part_copy_bytes == 8
-    assert plan.data_peak_bytes == plan.data_bytes + 3 * 1000 * 60 * 4 + 3 * 515 * 60 * 4
+    reading, draws = 3 * 1000 * 4 + 3 * 515 * 4, 4 * 515 * 4 + nsd_benchmark._draw_bytes(515)
+    assert plan.data_peak_bytes == plan.data_bytes + 60 * max(reading, draws)
+
+
+@pytest.mark.parametrize('n_images', [515, 1000])
+def test_the_plan_bounds_the_arrays_of_the_image_bootstrap(n_images):
+    import tracemalloc
+    vertices, rows = 400, np.arange(n_images) < n_images // nsd_benchmark.N_FOLDS       # the images of one fold
+    cube = np.random.default_rng(0).standard_normal((n_images, 3, vertices)).astype(np.float32)
+    counts = nsd_benchmark._draw_counts(n_images)
+    peaks = []
+    for step in (lambda: nsd_benchmark._weighted_consistency(counts[:, rows], cube[rows].astype(np.float64)),
+                 lambda: nsd_benchmark._weighted_r(counts[:, rows], cube[rows, 0], cube[rows, 1])):
+        tracemalloc.start()
+        try:
+            step()
+            peaks.append(tracemalloc.get_traced_memory()[1])
+        finally:
+            tracemalloc.stop()
+    assert max(peaks) <= nsd_benchmark._draw_bytes(n_images) * vertices
 
 
 def test_the_own_images_plan_states_one_participant_and_the_work_block(packaged_own):

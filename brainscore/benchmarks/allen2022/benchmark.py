@@ -318,9 +318,10 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
 
     Shared images: the mean response of every participant is kept (P x images x T), and a run keeps the prediction
     and the target of every image of every participant (2 x P x images x T); the reading of the last participant
-    adds the repetitions of the 1,000 shared images (3,000 x T) and its cube (images x 3 x T). Own images: one
-    participant at a time: its target (images x T) and the float64 block of the band (images x COLUMN_BLOCK);
-    the reading adds the means of all its images, the repetitions and the cube of the shared images.
+    adds the repetitions of the 1,000 shared images (3,000 x T) and its cube (images x 3 x T), and then, with the
+    repetitions freed, the cube, the mean (images x T) and the image bootstrap of the error (``_draw_bytes``).
+    Own images: one participant at a time: its target (images x T) and the float64 block of the band (images x
+    COLUMN_BLOCK); the reading adds the means of all its images, the repetitions and the cube of the shared images.
     The float64 copy of one layer in the band of the shared forms is ``part_copy_bytes`` (8)."""
     vertices = functools.lru_cache(maxsize=1)(partial(_n_targets, participants, root, all_vertices))   # ncsnr read once
     shared_reads = lambda: (3 * SHARED_IMAGES + 3 * SHARED_IMAGES) * vertices() * 4
@@ -329,7 +330,16 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
                 'data_peak_bytes': lambda: 2 * n_images * vertices() * 4 + shared_reads()}
     kept = lambda: 3 * len(participants) * n_images * vertices() * 4
     return {'data_bytes': kept,
-            'data_peak_bytes': lambda: kept() + 3 * SHARED_IMAGES * vertices() * 4 + 3 * n_images * vertices() * 4}
+            'data_peak_bytes': lambda: kept() + vertices() * max(3 * SHARED_IMAGES * 4 + 3 * n_images * 4,
+                                                                 4 * n_images * 4 + _draw_bytes(n_images))}
+
+
+def _draw_bytes(n_images: int) -> int:
+    """Bytes per vertex of the image bootstrap of one fold at its peak (n the images of one fold), an upper bound of
+    both of its steps: the ceilings of the reading hold the fold's repetitions in float64, the centred pair and a
+    product (48 n) and the draws x vertices arrays (64 per draw); 16 n more is the margin for the copies of the
+    fold's rows. The r of the scoring holds less."""
+    return 64 * (n_images // N_FOLDS) + 64 * DRAWS
 
 
 def _n_targets(participants, root, all_vertices: bool) -> int:
