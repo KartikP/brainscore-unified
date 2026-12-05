@@ -47,7 +47,7 @@ def test_the_registered_variants_read_the_regions_of_the_record():
     assert 'Yeatman2021-lexical_decision-image' not in loaders     # the old names are removed
 
 
-def _noisy_model(calls=None, statement=True, time_axis=False):
+def _noisy_model(calls=None, statement=True, time_bins=0):
     """A subject whose layer carries the label only weakly, so its accuracy is neither 0 nor 1
     (deterministic: seeded by each word's number). The layer is its language_system region and
     its readout layer."""
@@ -66,9 +66,10 @@ def _noisy_model(calls=None, statement=True, time_axis=False):
         values, dims = np.array(rows), ['presentation', 'neuroid']
         coords = {'stimulus_id': ('presentation', ids), 'sentence': ('presentation', list(stimuli['sentence'])),
                   'neuroid_id': ('neuroid', [f'n{i}' for i in range(4)]), 'layer': ('neuroid', [layers[0]] * 4)}
-        if time_axis:
-            values, dims = values[:, :, None], dims + ['time_bin']
-            coords.update({'time_bin_start': ('time_bin', [0]), 'time_bin_end': ('time_bin', [10])})
+        if time_bins:
+            values, dims = np.repeat(values[:, :, None], time_bins, axis=2), dims + ['time_bin']
+            coords.update({'time_bin_start': ('time_bin', [10 * b for b in range(time_bins)]),
+                           'time_bin_end': ('time_bin', [10 * b + 10 for b in range(time_bins)])})
         return NeuroidAssembly(values, dims=dims, coords=coords)
     return BrainScoreModel('noisy', extractor={'text': extract}, in_channels={'text'},
                            region_layer_map={'language_system': 'late'}, behavioral_readout_layer='late',
@@ -111,10 +112,16 @@ def test_the_readout_variant_reads_a_subject_with_no_choice(synthetic_roar):
     assert 0.5 < float(brainscore.score(model, _readout(), check_mem=False).attrs['raw']) < 1.0
 
 
-def test_the_readout_variant_refuses_a_recording_with_a_time_axis(synthetic_roar):
+def test_the_readout_variant_refuses_a_recording_with_two_time_bins(synthetic_roar):
     from brainscore_core.compatibility import ExecutionNotFeasibleError
     with pytest.raises(ExecutionNotFeasibleError, match='time axis'):
-        _readout()(_noisy_model(time_axis=True))
+        _readout()(_noisy_model(time_bins=2))
+
+
+def test_the_readout_variant_reads_one_time_bin_as_no_time_axis(synthetic_roar):
+    """One time bin (as legacy/CORnet-S gives on a static image) holds the same values as no
+    time axis: the score is the same."""
+    assert _readout()(_noisy_model(time_bins=1)).attrs['raw'] == _readout()(_noisy_model()).attrs['raw']
 
 
 def test_a_subject_without_the_region_is_not_applicable_on_the_readout_variant_before_any_call(synthetic_roar):

@@ -188,9 +188,9 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
     `channels=('text',)`, and `region=` for the readout. ``identifier`` is
     required; a registry line passes its key.
 
-    Limit: the ``_readout`` variant refuses a region recording that keeps a time axis
-    (``time_bin``), after the recording: its readout fits one feature vector per word, and no
-    reduction over time is chosen.
+    Limit: the ``_readout`` variant refuses a region recording that keeps a time axis of two or
+    more bins (``time_bin``), after the recording: its readout fits one feature vector per word,
+    and no reduction over time is chosen. One bin holds the same values and is removed.
     """
 
     # Every word is an independent trial.
@@ -309,7 +309,10 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
 
 
 def _one_vector_per_word(assembly, channel: str):
-    """The (presentation, neuroid) features of a region recording; a time axis is refused."""
+    """The (presentation, neuroid) features of a region recording. One time bin (as legacy/CORnet-S
+    gives on a static image) is removed; a time axis of two or more bins is refused."""
+    if assembly.sizes.get('time_bin') == 1:
+        assembly = assembly.squeeze('time_bin', drop=True)
     if 'time_bin' in assembly.dims:
         raise ExecutionNotFeasibleError(
             f"{channel}: the recording keeps a time axis (time_bin), and the readout of this benchmark "
