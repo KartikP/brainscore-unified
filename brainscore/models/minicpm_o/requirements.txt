@@ -1,0 +1,4 @@
+# What the model code needs; the load checks these lines (model_helpers.provenance.stated_environment).
+# The model's own code runs on transformers 4.51.0 (its card) and imports minicpmo-utils.
+transformers==4.51.0
+minicpmo-utils==1.0.7

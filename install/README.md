@@ -95,6 +95,27 @@ First run:
 See [SETUP.md](SETUP.md) for supported versions, hardware notes (CPU / Apple MPS /
 NVIDIA CUDA), and troubleshooting.
 
+## A model with its own environment
+
+A model plugin whose code needs a package version outside this environment (for example another transformers)
+states its environment in its folder: `requirements.txt` names what the model code needs, and
+`requirements.lock` holds the rest of the environment it ran in, each version with the sha256 of its files.
+Loading such a model here stops before any download with one sentence that names the needed version and this
+one command, run from this environment (`<plugin>` is the folder name, for example `minicpm_o`):
+
+~~~bash
+python -m venv --system-site-packages ~/.brain-score/environments/<plugin> && \
+  ~/.brain-score/environments/<plugin>/bin/python -m pip install --no-deps --require-hashes -r brainscore/models/<plugin>/requirements.lock && \
+  ~/.brain-score/environments/<plugin>/bin/python -m pip install --no-deps -r brainscore/models/<plugin>/requirements.txt
+~~~
+
+Then run your script with `~/.brain-score/environments/<plugin>/bin/python`. This environment is not changed.
+The lock holds only files that suit every platform; a platform build such as torchaudio is stated by version in
+`requirements.txt` and comes from PyPI, or from the PyTorch index you add to the last step (the plugin README
+says which). Every score of such a model states, in its registration, the installed versions (`environment`:
+each line of the two files, and torch, torchaudio, tokenizers, transformers), and in `software` the environment
+fingerprint. These scores are outside the bit-for-bit reference table.
+
 ## Reproduce the reviewed peer revisions
 
 The candidate peer versions are not published on PyPI. Supply all four local

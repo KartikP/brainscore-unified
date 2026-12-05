@@ -1,0 +1,7 @@
+# What the model code needs; the load checks these lines (model_helpers.provenance.stated_environment).
+# The model's own code needs transformers 5.20.2 or later (its card); transformers 5 imports torchaudio for
+# every model, so torchaudio must be the build of the environment's torch (2.6.0); the processor imports
+# torchcodec (0.2.1 is the release for torch 2.6). Get the build for your platform as the README says.
+transformers>=5.20.2,<6
+torchaudio==2.6.0
+torchcodec==0.2.1
