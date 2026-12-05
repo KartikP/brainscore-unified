@@ -11,7 +11,7 @@ registry lookup.
 import logging
 from pathlib import Path
 from brainscore_core.plugin_management.import_plugin import PluginNotFoundError
-from typing import Dict, Any, Callable
+from typing import Dict, Any, Callable, Optional
 
 from .brainscore_model import BrainScoreModel
 from .selection import (
@@ -26,17 +26,123 @@ from brainscore_core.metrics import Metric, Score
 _logger = logging.getLogger(__name__)
 
 class _Registry(dict):
-    """A registry that refuses a second registration under a key it holds.
+    """A registry of one kind, filled on request, that refuses a second registration under a
+    key it holds.
+
+    ``import brainscore`` imports no plugin folder. A key that is asked for (``registry[key]``,
+    ``key in registry``, ``registry.get(key)``) imports the one plugin folder whose
+    ``__init__.py`` has the registry line ``<registry>['<key>']`` (the text search of
+    ``_registered``), as brainscore_vision finds a plugin; a key on no line imports nothing.
+    Every plugin folder writes each identifier on such a line. Reading
+    the whole registry (iteration, ``keys``, ``items``, ``values``, ``len``) imports every plugin
+    folder of its kind first, so it sees every registration; ``_import_plugins()`` imports
+    every plugin folder of every kind. A registration from another package arrives when that
+    package is imported. A plugin folder that fails to import raises ``LoadError`` with the
+    cause when it is imported; nothing it registered stays.
 
     A replaced factory would silently change what is scored under that name,
     so a second assignment from another source raises and names both sources.
     The same source again (a module imported a second time) replaces quietly. Remove the entry
-    first (``del registry[key]``) to replace it on purpose, as a test does.
+    first (``del registry[key]``) to replace it on purpose, as a test does. A registration from
+    outside the plugin folder that has the key on its line imports that folder first, so the
+    second registration is refused also before the folder was asked for.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, name: str, folder: str, package: str = 'brainscore') -> None:
         super().__init__()
         self._sources: Dict[str, str] = {}
+        self._name, self._folder, self._package = name, folder, package
+        self._deleted: set = set()          # keys deleted on purpose: no error when asked again
+        self._complete = False
+
+    def _request(self, key, registering: bool = False) -> None:
+        """Import the plugin folder that registers ``key``, when the registry does not hold it.
+        ``registering``: the key is being registered (perhaps by that folder, while it imports)."""
+        if not isinstance(key, str) or dict.__contains__(self, key):
+            return
+        owners = _registered(self._package, self._folder, self._name).get(key)
+        if owners is None:
+            return
+        if len(owners) > 1:
+            raise LoadError(f"'{key}' is registered by more than one plugin folder of "
+                            f"{self._package}/{self._folder}: {', '.join(owners)}. Use a new identifier "
+                            f"in one of them.")
+        _import_plugin(self._package, self._folder, owners[0])
+        if not dict.__contains__(self, key) and key not in self._deleted and not registering:
+            raise LoadError(f"{self._package}/{self._folder}/{owners[0]}/__init__.py has the line "
+                            f"{self._name}['{key}'] but its import registered no '{key}'. Write the "
+                            f"registry line at the top level of that file.")
+
+    def _import_all(self) -> None:
+        if not self._complete:
+            _import_plugins(self._folder, package=self._package)
+            self._complete = True
+
+    def __missing__(self, key):
+        self._request(key)
+        if dict.__contains__(self, key):
+            return dict.__getitem__(self, key)
+        raise KeyError(key)
+
+    def __contains__(self, key) -> bool:
+        self._request(key)
+        return dict.__contains__(self, key)
+
+    def get(self, key, default=None):
+        return self[key] if key in self else default
+
+    def __iter__(self):
+        self._import_all()
+        return dict.__iter__(self)
+
+    def __len__(self) -> int:
+        self._import_all()
+        return dict.__len__(self)
+
+    def keys(self):
+        self._import_all()
+        return dict.keys(self)
+
+    def items(self):
+        self._import_all()
+        return dict.items(self)
+
+    def values(self):
+        self._import_all()
+        return dict.values(self)
+
+    def copy(self) -> dict:
+        self._import_all()
+        return dict(dict.items(self))
+
+    def __eq__(self, other) -> bool:
+        self._import_all()
+        return dict.__eq__(self, other)
+
+    __hash__ = None
+
+    def __or__(self, other) -> dict:
+        return {**self.copy(), **dict(other)}
+
+    def pop(self, key, *default):
+        if key not in self:
+            if default:
+                return default[0]
+            raise KeyError(key)
+        value = dict.__getitem__(self, key)
+        del self[key]
+        return value
+
+    def popitem(self):
+        key, value = dict.popitem(self)
+        self._sources.pop(key, None)
+        return key, value
+
+    def clear(self) -> None:
+        dict.clear(self)
+        self._sources.clear()
+        self._deleted.clear()
+        self._complete = False
 
     @staticmethod
     def _source_of(value, frame) -> str:
@@ -49,13 +155,15 @@ class _Registry(dict):
 
     def _register(self, key, value, frame) -> None:
         source = self._source_of(value, frame)
-        if key in self and self._sources.get(key) != source:
+        self._request(key, registering=True)    # the folder whose line names the key registers first
+        if dict.__contains__(self, key) and self._sources.get(key) != source:
             raise ValueError(
                 f'{key!r} is already registered (by {self._sources.get(key, "unknown")}); '
                 f'a second registration (by {source}) would silently replace it. '
                 f'Use a new identifier.')
         super().__setitem__(key, value)       # the same source again (a re-import) replaces quietly
         self._sources[key] = source
+        self._deleted.discard(key)
 
     def __setitem__(self, key, value) -> None:
         import sys
@@ -83,82 +191,78 @@ class _Registry(dict):
     def __delitem__(self, key) -> None:
         super().__delitem__(key)
         self._sources.pop(key, None)
+        self._deleted.add(key)
 
 
-model_registry: Dict[str, Callable[[], Subject]] = _Registry()
-benchmark_registry: Dict[str, Callable[[], Benchmark]] = _Registry()
-metric_registry: Dict[str, Callable[[], Metric]] = _Registry()
-data_registry: Dict[str, Callable[..., Any]] = _Registry()
-stimulus_set_registry: Dict[str, Callable[..., Any]] = _Registry()
+# Every plugin folder writes each identifier on a literal registry line (checked by
+# tests/test_package/test_plugin_registrations.py).
+model_registry: Dict[str, Callable[[], Subject]] = _Registry('model_registry', 'models')
+benchmark_registry: Dict[str, Callable[[], Benchmark]] = _Registry('benchmark_registry', 'benchmarks')
+metric_registry: Dict[str, Callable[[], Metric]] = _Registry('metric_registry', 'metrics')
+data_registry: Dict[str, Callable[..., Any]] = _Registry('data_registry', 'data')
+stimulus_set_registry: Dict[str, Callable[..., Any]] = _Registry('stimulus_set_registry', 'data')
 # Factories of how each data plugin is packaged from its source (``brainscore.data.packaging.DataBuilder``).
-data_builder_registry: Dict[str, Callable[[], Any]] = _Registry()
+data_builder_registry: Dict[str, Callable[[], Any]] = _Registry('data_builder_registry', 'data')
+_REGISTRIES = (model_registry, benchmark_registry, metric_registry, data_registry,
+               stimulus_set_registry, data_builder_registry)
 
 
-# Plugin packages that failed to import: {qualified name: 'ErrorType: message'}, and the
-# __init__.py file of each (read before a load falls back to an old registry).
-_plugin_import_failures: Dict[str, str] = {}
-_plugin_failed_files: Dict[str, Path] = {}
+_KIND_FOLDERS = ('data', 'metrics', 'benchmarks', 'models')
 
 
-def _import_plugins(package: str) -> None:
-    """Import every plugin of the kind folder ``package`` so that it registers.
+def _plugin_root(package: str, folder: str):
+    """The kind folder ``folder`` of ``package`` (for example brainscore_vision/models), or None."""
+    import importlib.util
+    spec = importlib.util.find_spec(package)
+    if spec is None or not spec.submodule_search_locations:
+        return None
+    return Path(list(spec.submodule_search_locations)[0]) / folder
 
-    A plugin is a sub-package (a folder with an ``__init__.py``) whose name does not
-    start with ``_``; a plain module (a shared helper) is not imported. A plugin whose
-    import fails is named in a warning with the cause and recorded; the other plugins
-    still register, and the loaders' not-found message names it.
-    """
+
+def _import_plugin(package: str, folder: str, plugin: str) -> None:
+    """Import one plugin folder so that it registers. A failed import removes what the folder
+    registered before its error and raises ``LoadError`` with the cause."""
     import importlib
     import os
-    import pkgutil
-    import sys
-    for info in sorted(pkgutil.iter_modules(sys.modules[package].__path__), key=lambda i: i.name):
-        if not info.ispkg or info.name.startswith('_'):
-            continue
-        name = f'{package}.{info.name}'
-        try:
-            importlib.import_module(name)
-        except ImportError as error:
-            _plugin_import_failures[name] = f'{type(error).__name__}: {error}'
-            folder = Path(info.module_finder.path) / info.name
-            _plugin_failed_files[name] = folder / '__init__.py'
-            # Remove what the package registered before its error (the source of an entry is
-            # a factory of the package, or a registering statement in a file of its folder).
-            for registry in (model_registry, benchmark_registry, metric_registry, data_registry,
-                             stimulus_set_registry, data_builder_registry):
-                for key, source in list(registry._sources.items()):
-                    if source.startswith((f'{name}.', f'{folder}{os.sep}')):
-                        del registry[key]
-            _logger.warning(f'plugin {name} failed to import and registers nothing: '
-                            f'{type(error).__name__}: {error}')
+    from brainscore.data import local
+    name = f'{package}.{folder}.{plugin}'
+    assets = set(dict.keys(local.REGISTRY))
+    try:
+        importlib.import_module(name)
+    except Exception as error:
+        directory = _plugin_root(package, folder) / plugin
+        for asset in set(dict.keys(local.REGISTRY)) - assets:      # the local assets it declared
+            dict.__delitem__(local.REGISTRY, asset)
+        # The source of an entry is a factory of the folder, or a registering statement in a file of it.
+        for registry in _REGISTRIES:
+            for key, source in list(registry._sources.items()):
+                if source.startswith((f'{name}.', f'{directory}{os.sep}')):
+                    dict.__delitem__(registry, key)     # a rollback, not a key deleted on purpose
+                    registry._sources.pop(key, None)
+        raise LoadError(f'the plugin {name} failed to import ({type(error).__name__}: {error}); '
+                        f'nothing it registers is loaded. Repair its import: run '
+                        f'`python -c "import {name}"` to see the error.') from error
 
 
-def _populate_unified_registries() -> None:
-    """Import benchmark + model subpackages so they register factories.
+def _import_plugins(*folders: str, package: str = 'brainscore') -> None:
+    """Import every plugin folder of the kind folders ``folders`` (all kinds when none is
+    named), so that every registry holds every registration. The one way a test or a tool
+    sees whole registries. Every folder is tried; then one ``LoadError`` names each folder that
+    failed, with its cause.
 
-    Kept internal and called once at import time. Imports are cheap by
-    contract: each plugin __init__ registers a factory that defers
-    ``from .model import get_model`` to call time, so heavy deps
-    (torch/transformers/cv2/sklearn) load only when a model is actually
-    loaded — not on ``import brainscore``. Guarded by
-    ``tests/test_package/test_import_hygiene.py``.
+    A plugin is a folder with an ``__init__.py`` whose name does not start with ``_`` or ``.``;
+    a plain module (a shared helper) is not imported.
     """
-    try:
-        from . import data  # noqa: F401
-    except ImportError as e:
-        _logger.warning(f"failed to import unified data: {e}")
-    try:
-        from . import benchmarks  # noqa: F401
-    except ImportError as e:
-        _logger.warning(f"failed to import unified benchmarks: {e}")
-    try:
-        from . import models  # noqa: F401
-    except ImportError as e:
-        _logger.warning(f"failed to import unified models: {e}")
-    try:
-        from . import metrics  # noqa: F401
-    except ImportError as e:
-        _logger.warning(f"failed to import unified metrics: {e}")
+    failures = []
+    for folder in folders or _KIND_FOLDERS:
+        for init in sorted(_plugin_root(package, folder).glob('*/__init__.py')):
+            if not init.parent.name.startswith(('_', '.')):
+                try:
+                    _import_plugin(package, folder, init.parent.name)
+                except LoadError as error:
+                    failures.append(error)
+    if failures:
+        raise LoadError(' '.join(str(error) for error in failures)) from failures[0]
 
 
 class LoadError(RuntimeError):
@@ -215,28 +319,50 @@ class _explained:
         return False
 
 
-def _registered(domain: str, folder: str, registry: str):
-    """Identifiers registered by a domain library's plugins, read from their
-    ``__init__.py`` files without importing them (as the loader finds them)."""
-    import importlib.util
-    import re
-    spec = importlib.util.find_spec(f'brainscore_{domain}')
-    if spec is None or not spec.submodule_search_locations:
-        return []
-    root = Path(list(spec.submodule_search_locations)[0]) / folder
-    pattern = re.compile(registry + r"""\[['"]([^'"]+)['"]\]""")       # either quote, as the loader accepts
-    found = []
+def _registered(package: str, folder: str, registry: str) -> Dict[str, list]:
+    """``{identifier: [plugin folder, ...]}`` for each registry line with a literal identifier
+    (``registry['<identifier>']``, either quote) in the ``__init__.py`` files of the plugin
+    folders of ``package/folder``, read without importing them, as core's plugin loader finds
+    them. The one text search of unified, brainscore_vision and brainscore_language."""
+    root = _plugin_root(package, folder)
+    if root is None:
+        return {}
+    found: Dict[str, list] = {}
     for init in sorted(root.glob('*/__init__.py')):
         if not init.parent.name.startswith(('_', '.')):
-            found += pattern.findall(init.read_text(encoding='utf-8', errors='replace'))
+            for identifier in _registry_lines(init.read_text(encoding='utf-8', errors='replace'), registry):
+                if init.parent.name not in found.setdefault(identifier, []):
+                    found[identifier].append(init.parent.name)
     return found
 
 
-def _listing(unified, folder, registry):
+def _registry_lines(text: str, registry: str) -> list:
+    """The literal identifiers of the assignments ``registry['<identifier>'] = ...`` in a file's
+    code (comments and text are not code). A file that does not parse is read as text, so a
+    broken plugin still claims its identifiers and its error is raised when one is asked for."""
+    import ast
+    import re
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return re.findall(r'\b' + registry + r"""\[\s*['"]([^'"]+)['"]\s*\]""", text)
+    return [target.slice.value for node in ast.walk(tree) if isinstance(node, (ast.Assign, ast.AnnAssign))
+            for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+            if isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name)
+            and target.value.id == registry and isinstance(target.slice, ast.Constant)
+            and isinstance(target.slice.value, str)]
+
+
+def _listing(registry: _Registry):
+    """The identifiers of the unified registry ``registry`` (those on its registry lines and
+    those another package registered) and of brainscore_vision and brainscore_language, with no
+    plugin import."""
     import pandas as pd
+    unified = set(dict.keys(registry)) | set(_registered(registry._package, registry._folder, registry._name))
     rows = [(identifier, 'unified') for identifier in sorted(unified)]
     for domain in ('vision', 'language'):
-        rows += [(identifier, domain) for identifier in _registered(domain, folder, registry)]
+        rows += [(identifier, domain)
+                 for identifier in _registered(f'brainscore_{domain}', registry._folder, registry._name)]
     table = pd.DataFrame(rows, columns=['identifier', 'source'])
     return table.drop_duplicates('identifier').reset_index(drop=True)    # load order: unified first
 
@@ -244,48 +370,22 @@ def _listing(unified, folder, registry):
 def list_models():
     """Every model ``load_model`` can find, as a table of ``identifier`` and ``source``
     (unified, vision or language). Nothing is downloaded or imported to list them."""
-    return _listing(model_registry, 'models', 'model_registry')
+    return _listing(model_registry)
 
 
 def list_benchmarks():
     """Every benchmark ``load_benchmark`` can find, as a table of ``identifier`` and ``source``."""
-    return _listing(benchmark_registry, 'benchmarks', 'benchmark_registry')
-
-
-def _refuse_failed_owner(kind: str, identifier: str, folder: str) -> None:
-    """Raise when a unified plugin of ``folder`` that failed to import names ``identifier``.
-
-    Called before a load falls back to an old registry, so a broken unified plugin is not
-    silently replaced by an old registration of the same identifier. Reads the
-    ``__init__.py`` text of each failed package of the kind; nothing when none failed.
-    """
-    for name, init_file in _plugin_failed_files.items():
-        if not name.startswith(f'brainscore.{folder}.'):
-            continue
-        try:
-            text = init_file.read_text(encoding='utf-8')
-        except OSError:
-            continue
-        if f"'{identifier}'" in text or f'"{identifier}"' in text:
-            raise LoadError(
-                f"{kind} '{identifier}' is named by the unified plugin {name}, which failed to "
-                f"import ({_plugin_import_failures[name]}). It is not loaded from another registry; "
-                f"repair the plugin's import.")
+    return _listing(benchmark_registry)
 
 
 def _not_found(kind: str, identifier: str, sources: str, folder: str, listing: str = '') -> KeyError:
     """The one message of a loader that finds no identifier."""
     listed = f' {listing} lists them all.' if listing else ''
-    failed = {name: cause for name, cause in _plugin_import_failures.items()
-              if name.startswith(f'brainscore.{folder}.')}
-    broken = (' These plugin packages failed to import, so their identifiers are missing: '
-              + '; '.join(f'{name} ({cause})' for name, cause in sorted(failed.items())) + '.'
-              if failed else '')
     return KeyError(
-        f"{kind} '{identifier}' not found in {sources} registries.{listed}{broken} A plugin "
-        f"registers when its package is imported: a folder brainscore/{folder}/<name>/ with an "
-        f"__init__.py is imported with brainscore; a plugin in another package registers when "
-        f"you import that package before you load it.")
+        f"{kind} '{identifier}' not found in {sources} registries.{listed} A plugin "
+        f"registers when its package is imported: a folder brainscore/{folder}/<name>/ is imported "
+        f"when an identifier on a registry line of its __init__.py is asked for; a plugin in another "
+        f"package registers when you import that package before you load it.")
 
 
 def load_model(identifier: str) -> Subject:
@@ -296,18 +396,31 @@ def load_model(identifier: str) -> Subject:
     Legacy models are auto-wrapped in their domain adapter. A model that cannot
     load for a known reason (its weights are gone, its packages conflict with
     this environment) raises ``LoadError`` saying why and what to try next.
+
+    A name can be in the unified registry and in a domain registry (a
+    brainscore_vision model registered again here with more regions). The plain
+    name and ``unified/<name>`` load the unified one; ``legacy/<name>`` loads
+    the one of the domain registry.
     """
-    if identifier in model_registry:
-        return model_registry[identifier]()
-    _refuse_failed_owner('Model', identifier, 'models')
+    registry, _, name = identifier.partition('/')
+    if registry == 'unified':
+        if name not in model_registry:
+            raise _not_found('Model', name, 'the unified', 'models', 'brainscore.list_models()')
+        return _loaded_from(model_registry[name](), 'unified', name)
+    if registry == 'legacy':
+        identifier = name
+    else:
+        if identifier in model_registry:
+            return _loaded_from(model_registry[identifier](), 'unified', identifier)
     for domain in ('vision', 'language'):
         try:
             with _explained(identifier, domain, 'weights'):
-                return __import__(f'brainscore_{domain}', fromlist=['load_model']).load_model(identifier)
+                subject = __import__(f'brainscore_{domain}', fromlist=['load_model']).load_model(identifier)
         except PluginNotFoundError:
             continue
-    raise _not_found('Model', identifier, 'unified, vision, or language', 'models',
-                     'brainscore.list_models()')
+        return _loaded_from(subject, domain, identifier)
+    searched = 'vision or language' if registry == 'legacy' else 'unified, vision, or language'
+    raise _not_found('Model', identifier, searched, 'models', 'brainscore.list_models()')
 
 
 def load_benchmark(identifier: str, **configuration: Any) -> Benchmark:
@@ -324,7 +437,6 @@ def load_benchmark(identifier: str, **configuration: Any) -> Benchmark:
 
     if configuration:
         raise TypeError('Benchmark configuration is supported only by unified registry factories')
-    _refuse_failed_owner('Benchmark', identifier, 'benchmarks')
 
     for domain, modality in (('vision', 'vision'), ('language', 'text')):
         try:
@@ -346,7 +458,6 @@ def load_metric(identifier: str, *args, **kwargs) -> Metric:
     """
     if identifier in metric_registry:
         return metric_registry[identifier](*args, **kwargs)
-    _refuse_failed_owner('Metric', identifier, 'metrics')
 
     try:
         from brainscore_vision import load_metric as load_vision_metric
@@ -371,7 +482,6 @@ def load_dataset(identifier: str, *args, **kwargs):
         raise KeyError(
             f"Dataset '{identifier}' not found in unified registry; "
             "domain fallbacks do not accept loader arguments.")
-    _refuse_failed_owner('Dataset', identifier, 'data')
 
     try:
         from brainscore_vision import load_dataset as _vision
@@ -395,7 +505,6 @@ def load_stimulus_set(identifier: str, *args, **kwargs):
         raise KeyError(
             f"StimulusSet '{identifier}' not found in unified registry; "
             "domain fallbacks do not accept loader arguments.")
-    _refuse_failed_owner('StimulusSet', identifier, 'data')
 
     try:
         from brainscore_vision import load_stimulus_set as _vision
@@ -403,6 +512,41 @@ def load_stimulus_set(identifier: str, *args, **kwargs):
     except PluginNotFoundError:
         pass
     raise _not_found('StimulusSet', identifier, 'unified or vision', 'data')
+
+
+# For each subject ``load_model`` made: the registry it took it from ('unified', 'vision' or
+# 'language', the sources of ``list_models()``) and the plain identifier it was asked for, so that
+# a score states both also when it is given the object.
+_SUBJECT_SOURCES = __import__('weakref').WeakKeyDictionary()
+
+
+def _loaded_from(subject: Subject, source: str, identifier: str) -> Subject:
+    try:
+        _SUBJECT_SOURCES[subject] = (source, identifier)
+    except TypeError:
+        pass        # a subject that takes no weak reference states no source on its score
+    return subject
+
+
+def _stamp_subject(result, subject, asked=None) -> str:
+    """Write the one statement of a score about its subject; returns the plain identifier.
+
+    ``model_identifier``: the identifier ``load_model`` was asked for without its registry
+    (``alexnet`` for ``'alexnet'``, ``'unified/alexnet'`` and ``'legacy/alexnet'``), else the
+    subject's own identifier. ``asked``: the identifier ``score`` was given, when it was one.
+    ``subject_source``: the registry ``load_model`` took it from, or
+    ``None`` for a subject that ``brainscore.load_model`` did not make.
+    """
+    try:
+        source, identifier = _SUBJECT_SOURCES.get(subject, (None, None))
+    except TypeError:
+        source, identifier = None, None
+    if isinstance(asked, str):
+        identifier = asked.partition('/')[2] if asked.startswith(('unified/', 'legacy/')) else asked
+    identifier = identifier or _resolve_identifier(subject, 'custom-model')
+    if result is not None:
+        result.attrs.update(model_identifier=identifier, subject_source=source)
+    return identifier
 
 
 def _resolve_identifier(obj, default: str) -> str:
@@ -429,6 +573,12 @@ def score(model_identifier, benchmark_identifier,
         score(subject, 'MajajHong2015public.IT-pls')
 
     then runs the benchmark on the subject.
+
+    The score states the plain identifier of the model (``model_identifier``: ``alexnet`` for
+    ``'alexnet'``, ``'unified/alexnet'``, ``'legacy/alexnet'`` and the object of each) and the
+    registry ``load_model`` took it from (``subject_source``: ``'unified'``, ``'vision'`` or
+    ``'language'``, as ``list_models()`` names them; ``None`` for a subject that
+    ``brainscore.load_model`` did not make, also one of ``brainscore_vision.load_model``).
 
     An incompatible pair, known from the declarations, returns the N/A result
     before any compute (``brainscore_core.score_status.na_score``: NaN,
@@ -467,8 +617,7 @@ def score(model_identifier, benchmark_identifier,
                  if isinstance(benchmark_identifier, str) else benchmark_identifier)
     subject = (load_model(model_identifier)
                if isinstance(model_identifier, str) else model_identifier)
-    model_id = (model_identifier if isinstance(model_identifier, str)
-                else _resolve_identifier(subject, 'custom-model'))
+    model_id = _stamp_subject(None, subject, model_identifier)
     benchmark_id = (benchmark_identifier if isinstance(benchmark_identifier, str)
                     else _resolve_identifier(benchmark, 'custom-benchmark'))
     requested_channels = requested_output_channels_for_score(benchmark)
@@ -485,7 +634,8 @@ def score(model_identifier, benchmark_identifier,
             # (the text of the session refusal; read from the wiring, nothing runs).
             from ._model.owners import statement_hint
             result.attrs['reason'] += statement_hint(subject, result.attrs['missing_channels'])
-        result.attrs.update(model_identifier=model_id, benchmark_identifier=benchmark_id)
+        _stamp_subject(result, subject, model_identifier)
+        result.attrs.update(benchmark_identifier=benchmark_id)
         return result
     memory_check = 'not run: check_mem=False'     # recorded on the score: no silent fallback
     if check_mem:
@@ -510,13 +660,14 @@ def score(model_identifier, benchmark_identifier,
         # An old benchmark's task or recording that the subject refused before any input
         # of the benchmark reached it (the legacy facade): N/A, as at the declaration check.
         result = na_score(error)
-        result.attrs.update(model_identifier=model_id, benchmark_identifier=benchmark_id)
+        _stamp_subject(result, subject, model_identifier)
+        result.attrs.update(benchmark_identifier=benchmark_id)
         return result
     # The run must leave the subject as it found it: every intervention a session
     # of the benchmark applied is undone. Interventions the caller applied stay.
     measures.check_released(benchmark_id, model_id)
     result.attrs['runtime_sec'] = round(_time.time() - _t0, 2)
-    result.attrs['model_identifier'] = model_id
+    _stamp_subject(result, subject, model_identifier)
     # A benchmark can supply a qualified identity for settings or data subsets.
     stamp_score_metadata(
         result,
@@ -532,6 +683,3 @@ def score(model_identifier, benchmark_identifier,
     record_replaced_answers(result, received)
     return result
 
-
-# Populate unified registries once at import time
-_populate_unified_registries()

@@ -278,8 +278,8 @@ def load_lahner2024_timeresolved_motion():
     )
 
 
-stimulus_set_registry[STIMULUS_ID] = load_lahner2024_stimulus_set
-data_registry[ASSEMBLY_ID] = load_lahner2024_assembly
-data_registry[TIMERESOLVED_ASSEMBLY_ID] = load_lahner2024_timeresolved_assembly
-data_registry[TIMERESOLVED_EVENTS_ID] = load_lahner2024_timeresolved_events
-data_registry[TIMERESOLVED_MOTION_ID] = load_lahner2024_timeresolved_motion
+stimulus_set_registry['BOLDMoments'] = load_lahner2024_stimulus_set
+data_registry['Lahner2024-fMRI'] = load_lahner2024_assembly
+data_registry['Lahner2024-fMRI-timeresolved'] = load_lahner2024_timeresolved_assembly
+data_registry['Lahner2024-fMRI-timeresolved-events'] = load_lahner2024_timeresolved_events
+data_registry['Lahner2024-fMRI-timeresolved-motion'] = load_lahner2024_timeresolved_motion

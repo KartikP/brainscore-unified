@@ -9,7 +9,7 @@ See `EXTENDING.md` (Seam 2) for the contract.
 2. Replace `standin_data.py` with your data package: `load_assembly()` (your measurements +
    stimulus_set) and `BIBTEX`. Then edit `benchmark.py`: the ceiling in `__init__`, the
    metric via `load_metric(...)`, and `__call__(subject)`.
-3. Pick your identifier in the line `benchmark_registry['<your-id>'] = _load` of `__init__.py`. Write one literal line for each identifier, in `__init__.py` only, and keep the import of `benchmark.py` inside `_load` (a test checks both for every plugin).
+3. Pick your identifier in the line `benchmark_registry['<your-id>'] = _load` of `__init__.py`. Write one literal line for each identifier, in `__init__.py` only, and keep the import of `benchmark.py` inside `_load` (a test checks the literal line for every plugin; the folder is imported only when your identifier is asked for, and the deferred import lets a whole read of the benchmark registry run without the heavy packages of `benchmark.py`).
 4. Nothing else to edit: the folder registers by its presence.
 5. Keep `test.py` in the folder, adapt it and run it: `pytest brainscore/benchmarks/<your_name>/test.py`. More test files for the same benchmark go beside it as `test_<topic>.py`.
 

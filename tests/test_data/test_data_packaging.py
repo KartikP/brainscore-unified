@@ -847,7 +847,14 @@ def _cneuromod_source(tmp_path, monkeypatch, offline):
     return make_cneuromod_source(tmp_path / 'cneuromod')
 
 
-SOURCES = {'ewok': _ewok_source, 'lebel2023': _lebel_source, 'algonauts2025': _algonauts_film_source,
+def _nsd_source(tmp_path, monkeypatch, offline):
+    from tests.nsd_stand_in import make_source
+    monkeypatch.setitem(sys.modules, 'nibabel', REAL_NIBABEL)     # the stand-in nibabel reads GIfTI only
+    make_source(tmp_path / 'nsd', REAL_NIBABEL)
+    return tmp_path / 'nsd'
+
+
+SOURCES = {'allen2022-nsd': _nsd_source, 'ewok': _ewok_source, 'lebel2023': _lebel_source, 'algonauts2025': _algonauts_film_source,
            'lahner2024-frames': _lahner_clips_source,
            'lahner2024-sound': _lahner_clips_source, 'lahner2024-timeresolved': _lahner_series_source,
            'lahner2024-motion': _lahner_motion_source, 'rajalingham2018-2afc': _rajalingham_source,

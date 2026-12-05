@@ -1,0 +1,245 @@
+"""The NSD whole-cortex benchmark and its data plugin on small made-up files (no download, no real model)."""
+import json
+import zlib
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import brainscore
+from brainscore import BrainScoreModel
+from brainscore.benchmarks.allen2022 import benchmark as nsd_benchmark
+from brainscore.benchmarks.allen2022.benchmark import Allen2022Cortex
+from brainscore.data.allen2022 import data as nsd_data
+from brainscore.data.allen2022.data_packaging import package
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+
+pytestmark = pytest.mark.unit
+
+N_LATENT, N_IMAGES, N_VERTICES = 6, 60, 80
+NSD_IDS = np.arange(100, 100 + N_IMAGES)
+IMAGES = [nsd_data.stimulus_id(i) for i in NSD_IDS]
+LATENT = dict(zip(IMAGES, np.random.default_rng(0).standard_normal((N_IMAGES, N_LATENT))))
+RELIABLE = np.arange(N_VERTICES) < 60       # the other vertices have a noise ceiling below the limit
+
+
+class _Extractor:
+    """The made-up model: each layer answers a fixed linear map of the image's latent features."""
+
+    identifier = 'made-up-nsd-extractor'
+
+    def __call__(self, stimuli, layers):
+        latent = np.array([LATENT[i] for i in stimuli['stimulus_id']])
+        blocks = [latent @ np.random.default_rng(zlib.crc32(layer.encode())).standard_normal((N_LATENT, 12))
+                  for layer in layers]
+        return NeuroidAssembly(np.concatenate(blocks, axis=1), dims=['presentation', 'neuroid'], coords={
+            **{column: ('presentation', list(stimuli[column])) for column in stimuli.columns},
+            'layer': ('neuroid', [layer for layer in layers for _ in range(12)]),
+            'neuroid_id': ('neuroid', [f'{layer}.{unit}' for layer in layers for unit in range(12)])})
+
+
+def _participant(root, name, seed):
+    """The packaged files of one participant: each image three times, signal in every vertex."""
+    rng = np.random.default_rng(seed)
+    signal = np.array([LATENT[i] for i in IMAGES]) @ rng.standard_normal((N_LATENT, N_VERTICES))
+    by_repetition = signal[:, None, :] + 0.6 * rng.standard_normal((N_IMAGES, 3, N_VERTICES))
+    folder = root / name
+    folder.mkdir(parents=True)
+    np.save(folder / 'shared_per_rep.npy', by_repetition.astype(np.float32))
+    np.save(folder / 'ncsnr.npy', np.where(RELIABLE, 1.0, 0.1).astype(np.float32))
+    np.save(folder / 'nsd_id.npy', NSD_IDS.astype(np.int32))
+    (folder / 'done.json').write_text(json.dumps({'subject': name}))
+    return folder
+
+
+@pytest.fixture
+def packaged(tmp_path, monkeypatch):
+    root = tmp_path / 'packaged'
+    for seed, name in enumerate(('subj01', 'subj02')):
+        _participant(root, name, seed)
+    np.savez(root / 'vertices.npz', hemisphere=np.repeat(['lh', 'rh'], N_VERTICES // 2),
+             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2))
+    table = pd.DataFrame({'stimulus_id': IMAGES[::-1], 'nsd_id': NSD_IDS[::-1],      # not the packaged order
+                          'image_path': [str(tmp_path / f'{i}.jpg') for i in IMAGES[::-1]],
+                          'split': ['test'] * 15 + ['train'] * 45})
+    stimuli = StimulusSet(table)
+    stimuli.identifier = 'made-up-nsd'
+    stimuli.stimulus_paths = dict(zip(table['stimulus_id'], table['image_path']))
+    monkeypatch.setattr(nsd_benchmark, 'load_stimulus_set', lambda name: stimuli)
+    return root
+
+
+def _model(cortex=('early', 'late')):
+    from brainscore.selection import CompositeSelector
+    layers = {'cortex': CompositeSelector(tuple((layer, None) for layer in cortex))} if cortex else {'IT': 'early'}
+    return BrainScoreModel('made-up-nsd', region_layer_map=layers, extractor={'vision': _Extractor()})
+
+
+def _benchmark(root, participants=('subj01', 'subj02')):
+    return Allen2022Cortex(participants, identifier='Allen2022-fMRI-nsd-cortex', root=root)
+
+
+def test_a_model_whose_layers_carry_the_signal_scores_near_its_ceiling(packaged):
+    score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    assert score.attrs['participants'] == ['subj01', 'subj02'] and score.attrs['layers'] == ['early', 'late']
+    assert 0.8 < float(score) < 1.2 and score.attrs['normalized']
+    assert float(score.attrs['raw']) > 0.6 and 0.5 < float(score.attrs['ceiling']) < 1.0
+    facts = score.attrs['per_participant']
+    assert float(score) == pytest.approx(np.mean([f['median_r'] ** 2 / f['ceiling'] for f in facts.values()]))
+    assert 'three repetitions' in score.attrs['differs_from_brainscore_vision']
+    kept = score.attrs['per_vertex']['subj01']
+    assert facts['subj01']['median_r'] == pytest.approx(float(np.median(kept['r'])))     # the same vertices
+    facts = score.attrs['per_participant']['subj01']
+    assert facts['n_images_fitted'] == 45 and facts['n_images_scored'] == 15
+    assert facts['n_vertices_selected'] == 60 and 'part of the data set' in score.attrs['subset']
+
+
+def test_only_vertices_above_the_noise_ceiling_limit_are_scored_and_each_keeps_its_r(packaged):
+    score = brainscore.score(_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
+    kept = score.attrs['per_vertex']['subj01']
+    assert list(kept['vertex']) == list(np.flatnonzero(RELIABLE))
+    assert kept['r'].shape == kept['ceiling'].shape == (60,) and float(np.median(kept['r'])) > 0.6
+    assert kept['prediction'].shape == kept['target'].shape == (15, 60) and len(kept['stimulus_id']) == 15
+    assert list(kept['hemisphere'][:2]) == ['lh', 'lh'] and list(kept['vertex_index'][:3]) == [0, 1, 2]
+    assert all(np.asarray(value).dtype != object for value in kept.values())      # each array saves with no pickle
+    again = [np.corrcoef(kept['prediction'][:, v], kept['target'][:, v])[0, 1] for v in range(60)]
+    assert np.allclose(again, kept['r'], atol=1e-5)            # the kept values give the same r again
+
+
+def test_a_vertex_without_data_in_one_repetition_uses_the_others_and_one_without_data_is_left_out(packaged):
+    by_repetition = np.load(packaged / 'subj01' / 'shared_per_rep.npy')
+    by_repetition[:, 0, 3] = np.nan         # one session missing
+    by_repetition[:, :, 5] = np.nan         # no data
+    np.save(packaged / 'subj01' / 'shared_per_rep.npy', by_repetition)
+    score = brainscore.score(_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
+    r = score.attrs['per_vertex']['subj01']['r']
+    assert r[3] > 0.5 and np.isnan(r[5])
+    facts = score.attrs['per_participant']['subj01']
+    assert facts['n_vertices_scored'] == 59 and facts['n_vertices_without_data_in_a_repetition'] == 2
+
+
+def test_the_fit_and_its_penalty_search_see_no_score_image(packaged, monkeypatch):
+    def predictions():
+        kept = brainscore.score(_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
+        kept = kept.attrs['per_vertex']['subj01']
+        return dict(zip(kept['stimulus_id'], kept['prediction']))
+    before = predictions()
+    # Other responses to the score images (rows 45 on) and another model response to one of them.
+    by_repetition = np.load(packaged / 'subj01' / 'shared_per_rep.npy')
+    by_repetition[45:] = 5 - 3 * by_repetition[45:][::-1].copy()
+    np.save(packaged / 'subj01' / 'shared_per_rep.npy', by_repetition)
+    monkeypatch.setitem(LATENT, IMAGES[-1], 20 * LATENT[IMAGES[-1]] + 7)
+    after = predictions()
+    others = IMAGES[45:-1]
+    assert len(others) == 14 and not np.allclose(before[IMAGES[-1]], after[IMAGES[-1]])
+    assert np.allclose([before[i] for i in others], [after[i] for i in others], atol=1e-4)
+
+
+def test_a_model_can_name_many_layers_and_a_wide_layer_does_not_outweigh_the_others(packaged):
+    score = brainscore.score(_model(cortex=tuple(f'layer{i}' for i in range(30))), _benchmark(packaged, ('subj01',)),
+                             check_mem=False)
+    assert len(score.attrs['layers']) == 30 and float(score.attrs['raw']) > 0.6
+
+
+def test_the_one_band_has_the_products_of_the_scaled_layers():
+    rng = np.random.default_rng(0)
+    narrow, wide = rng.standard_normal((20, 3)), 50 * rng.standard_normal((20, 40))
+    train = np.arange(20) < 15
+    band = nsd_benchmark._one_band(np.concatenate([narrow, wide], axis=1), np.repeat(['a', 'b'], [3, 40]), train)
+    scaled = [(layer - layer[train].mean(0)) / np.sqrt(((layer - layer[train].mean(0))[train] ** 2).sum() / 15)
+              for layer in (narrow, wide)]
+    side_by_side = np.concatenate(scaled, axis=1) / np.sqrt(2)
+    assert band.shape[1] <= 20 and np.allclose(band @ band.T, side_by_side @ side_by_side.T)
+
+
+def test_a_model_with_no_layers_for_cortex_is_not_applicable(packaged):
+    score = brainscore.score(_model(cortex=None), _benchmark(packaged), check_mem=False)
+    assert np.isnan(float(score))
+
+
+def test_a_participant_that_lacks_an_image_is_refused(packaged):
+    by_repetition = np.load(packaged / 'subj02' / 'shared_per_rep.npy')
+    by_repetition[7] = np.nan
+    np.save(packaged / 'subj02' / 'shared_per_rep.npy', by_repetition)
+    with pytest.raises(ValueError, match='subj02 lacks a repetition'):
+        brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+
+
+def test_the_packaging_z_scores_each_session_and_averages_the_repetitions_that_have_data(tmp_path):
+    import nibabel
+    from tests.nsd_stand_in import ORDER, make_source
+    betas = make_source(tmp_path / 'store', nibabel)
+    package.main(['--source', str(tmp_path / 'store'), '--out', str(tmp_path / 'out')])
+
+    z = {key: (value - value.mean(axis=1, keepdims=True)) / value.std(axis=1, keepdims=True)
+         for key, value in betas.items()}
+    trials = np.concatenate([np.concatenate([z[1, 'lh'], z[1, 'rh']]), np.concatenate([z[2, 'lh'], z[2, 'rh']])],
+                            axis=1).T                                              # 12 trials x 6 vertices
+    with np.errstate(invalid='ignore'):
+        expected = np.array([np.nanmean(trials[ORDER == image], axis=0) for image in (1, 2, 3, 4)])
+    folder = tmp_path / 'out' / 'subj01'
+    mean = np.load(folder / 'betas_mean.npy')
+    assert np.allclose(mean, expected, atol=1e-6) and not np.isnan(mean).any()
+    assert list(np.load(folder / 'n_reps.npy')) == [3, 3, 3, 3] and list(np.load(folder / 'nsd_id.npy')) == [10, 11, 12, 13]
+    by_repetition = np.load(folder / 'shared_per_rep.npy')
+    assert by_repetition.shape == (2, 3, 6) and np.allclose(by_repetition[0, :, 0], trials[ORDER == 1][:, 0], atol=1e-6)
+    assert np.isnan(by_repetition[0, 2, 4]) and list(np.load(folder / 'missing.npz')['vertex']) == [4]
+    vertices = np.load(tmp_path / 'out' / 'vertices.npz')
+    assert list(vertices['region_V4']) == [False, False, True] * 2 and list(vertices['region_IT']) == [False, True, True] * 2
+    assert str(vertices['space']) == 'fsaverage' and vertices['Kastner2015_names'][7] == 'seventh'
+    assert list(vertices['hemisphere']) == ['lh'] * 3 + ['rh'] * 3 and list(vertices['vertex_index']) == [0, 1, 2] * 2
+    assert json.loads((folder / 'done.json').read_text()) == {
+        'subject': 1, 'sessions': 2, 'images_shown': 4, 'images_with_3_repetitions': 4,
+        'vertices_missing_in_a_session': 1, 'source': package.BETAS.format(subject=1)}
+
+
+def test_the_loader_keeps_the_vertices_above_the_noise_ceiling(packaged):
+    trials = nsd_data.load_trials('subj01', 30.0, root=packaged)
+    assert trials.shape == (N_IMAGES * 3, 60) and trials['stimulus_id'].values[0] == 'nsd_00100'
+    assert list(trials['repetition'].values[:4]) == [1, 2, 3, 1] and trials['noise_ceiling'].values[0] == pytest.approx(75.0)
+    assert nsd_data.load_trials('subj01', root=packaged).shape[1] == N_VERTICES
+
+
+def test_the_ceiling_is_the_reliability_of_the_mean_of_three_and_uses_the_images_a_vertex_has():
+    rng = np.random.default_rng(0)
+    signal = rng.standard_normal((2000, 1, 3))
+    by_repetition = signal + np.array([0.0, 1.0, 1.0]) * rng.standard_normal((2000, 3, 3))   # vertex 0: no noise
+    by_repetition[:500, 1, 2] = np.nan
+    consistency = nsd_benchmark._internal_consistency(by_repetition)
+    # signal variance 1, noise variance 1: one repetition against another r = 0.5, the mean of three 0.75
+    assert consistency[0] == pytest.approx(1.0) and consistency[1] == pytest.approx(0.75, abs=0.03)
+    assert consistency[2] == pytest.approx(0.75, abs=0.04)
+    opposed = np.stack([signal[:, 0], -signal[:, 0], rng.standard_normal((2000, 3))], axis=1)   # mean pair r near -1/3
+    assert (nsd_benchmark._internal_consistency(opposed) == 0).all()         # no agreement: 0, not a large number
+    two = by_repetition.copy()
+    two[:, 2, 1] = np.nan                                                    # vertex 1 has two repetitions
+    assert nsd_benchmark._internal_consistency(two)[1] == pytest.approx(2 / 3, abs=0.03)     # the mean of two
+
+
+def test_a_negative_median_r_gives_a_negative_value_and_a_missing_test_response_is_not_scored():
+    class Stand:
+        from brainscore.benchmarks._score import not_estimated
+        ceiling, version = not_estimated(), 1
+    r = np.array([-0.3, -0.2, -0.4, np.nan])
+    value, median_r, ceiling, _ = nsd_benchmark._signed_r_squared_over_ceiling(
+        Stand(), r, {'ceiling': np.array([0.5, 0.5, 0.5, 0.5])})
+    assert median_r == pytest.approx(-0.3) and value == pytest.approx(-0.09 / 0.5)
+    a, b = np.arange(10.0)[:, None] * np.ones((1, 2)), np.arange(10.0)[:, None] * np.array([[1.0, -1.0]])
+    a[:4, 1] = np.nan
+    assert list(nsd_benchmark._pearson_over_rows_with_data(a, b)) == pytest.approx([1.0, -1.0])
+
+
+def test_a_download_with_another_sha1_than_recorded_is_removed_and_refused(tmp_path, monkeypatch):
+    import io
+    key = package.BETAS.format(subject=1) + 'lh.ncsnr.mgh'
+    assert len(package._recorded()) == 600 and len(package._recorded()[key]) == 40
+
+    class Response(io.BytesIO):
+        status = 200
+    monkeypatch.setattr(package.urllib.request, 'urlopen', lambda request: Response(b'not the file'))
+    with pytest.raises(OSError, match='does not have the sha1 recorded'):
+        package.fetch(tmp_path, key)
+    assert not list(tmp_path.rglob('*.mgh*'))
+    with pytest.raises(KeyError, match='has no sha1'):
+        package.fetch(tmp_path, 'nsddata/a_file_that_is_not_recorded')

@@ -1,0 +1,259 @@
+"""Natural Scenes Dataset fMRI benchmark on the whole cortex (Allen et al. 2022, Nature Neuroscience 25:116-126).
+
+Eight participants saw natural scene images (COCO), each image up to three times, in 30 to 40 sessions of
+7T fMRI; the images spanned 8.4 degrees of visual angle. The data are the single-trial responses on the
+fsaverage surface (version 3, betas_fithrf_GLMdenoise_RR), packaged locally with
+``package_data('allen2022-nsd')``.
+
+``Allen2022-fMRI-nsd-cortex`` asks ``neural:cortex`` on ``vision:image``. The target is every cortex vertex
+of a participant with a reliable response, inside and outside the four regions of the brainscore_vision
+Allen2022 benchmarks. The model's ``cortex`` selector names its layers, as many as it wants. The region is
+one band (Contract Rule 5.1a): each layer is centred and scaled to the same total variance on the training
+images, so a wide layer does not outweigh a narrow one, and one ridge with one penalty for all vertices of a
+participant maps the whole response to the vertices. The penalty is chosen on one held-out fold of training
+images. No layer is reduced: the fit is done on the image-by-image products of the response, which hold the
+same information for a ridge.
+
+The benchmark uses a part of the data set: 515 of the 1,000 shared images, and none of the about 9,000 images
+that only one participant saw.
+
+Limit: the fit has 412 training images, and this limits a score by a different amount for each model, so a
+value of this form and a value of a fit on more images are not on one scale.
+
+The images, the split, the vertex rule and the steps of the target are those of the brainscore_vision
+Allen2022 surface benchmarks. For each participant:
+
+1. Images: the 515 shared images that all 8 participants saw three times; 412 for the fit, 103 for the
+   score (the split of the hosted stimulus sets).
+2. Target: per image and vertex, the mean of the repetitions that have data; each repetition z-scored per
+   vertex within its session; then z-scored per vertex with the mean and standard deviation over the training
+   images. A training image without data counts as 0, the mean; a test image without data is left out of the
+   r of that vertex.
+3. Vertices: those whose released NSD noise ceiling, for the mean of 3 repetitions, is above 30 percent.
+4. Fit: the model's features for ``cortex`` (one ``participate`` session over the 515 images), one fit on the
+   training images; Pearson r per vertex on the test images.
+5. Ceiling: the internal consistency of the responses to the test images, the idea of the ceiling of the
+   brainscore_vision Allen2022 benchmarks, computed for the mean of three repetitions: per vertex, the mean
+   of the Pearson r between each pair of repetitions over the 103 test images, then the Spearman-Brown step
+   for three repetitions; then the median over the vertices. So the ceiling comes from the same images, the
+   same vertices, the same correlation and the same median as the model's r.
+6. Score: (median over the vertices of r) squared, with the sign of the median, divided by the ceiling. The
+   internal consistency is a reliability, a share of variance, so the squared r is divided by it: the form
+   of brainscore_vision (``explained_variance``, brainscore_vision pull request 2169).
+   A vertex whose internal consistency is 0 (a mean pair r at or below zero) stays in both medians. This
+   is not the rule of ``voxel_score``, the other voxel benchmarks' function, which leaves a voxel with a
+   reliability at or below 0 out of both; the unit is the same.
+
+Three points differ from brainscore_vision on purpose (owner, 2026-12-03), because each is more exact:
+brainscore_vision applies the Spearman-Brown step for two equal halves to one repetition against the mean of
+two, which gives a ceiling 2 to 5 percent below the reliability of the mean of three; it squares a negative
+median r into a positive score; and it scores a missing response as the value 0.
+
+The benchmark value is the mean over the participants; each participant's value, raw median r, ceiling and
+counts are on the score. ``per_vertex`` holds, for each participant, the r and the internal consistency of each
+selected vertex with its hemisphere and its vertex number on the fsaverage surface (for a brain map), and for
+the test images the model's prediction and the measured response of each vertex
+(test images x vertices), so that a score of any set of vertices can be computed later with no model run.
+"""
+import warnings
+from functools import partial
+
+import numpy as np
+
+from brainscore_core.metrics import per_unit_pearson
+from brainscore import load_dataset, load_stimulus_set
+from brainscore.benchmarks import VoxelBenchmark, voxel_score
+from brainscore.benchmarks._voxel_benchmark import _rows
+from brainscore.metrics.encoding import (
+    NormalEquations, grid_search, group_kfold, ridge)
+
+BIBTEX = """@article{allen_massive_2022,
+    title = {A massive 7T fMRI dataset to bridge cognitive neuroscience and artificial intelligence},
+    volume = {25},
+    doi = {10.1038/s41593-021-00962-x},
+    journal = {Nature Neuroscience},
+    author = {Allen, Emily J. and St-Yves, Ghislain and Wu, Yihan and Breedlove, Jesse L.
+              and Prince, Jacob S. and Dowdle, Logan T. and Nau, Matthias and Caron, Brad
+              and Pestilli, Franco and Charest, Ian and Hutchinson, J. Benjamin
+              and Naselaris, Thomas and Kay, Kendrick},
+    year = {2022},
+    pages = {116--126},
+}"""
+
+DATA = 'allen2022-nsd'
+PARTICIPANTS = tuple(f'subj{number:02d}' for number in range(1, 9))
+REPETITIONS = 3
+NC_THRESHOLD = 30.0                 # percent, as the brainscore_vision Allen2022 benchmarks
+ALPHA_GRID = tuple(float(10.0 ** (e / 2)) for e in range(-8, 9))    # the response has unit mean variance
+STATED = {
+    'responses': 'NSD single-trial responses on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), '
+                 'z-scored per vertex within each session',
+    'target': 'mean of the repetitions of each image that have data, then z-scored per vertex with the mean and '
+              'standard deviation over the training images; a training image without data is 0, a test image '
+              'without data is left out of the r of that vertex',
+    'voxel_selection': f'released NSD noise ceiling for the mean of {REPETITIONS} repetitions above '
+                       f'{NC_THRESHOLD:g} percent, in the whole cortex',
+    'split': 'the 515 shared images that all 8 participants saw three times: 412 for the fit, 103 for the score '
+             '(the split of the brainscore_vision Allen2022 benchmarks); penalties on one held-out fold of '
+             'training images',
+    'ceiling_method': 'internal consistency of the test repetitions for the mean of three: per vertex, the mean '
+                      'of the Pearson r between each pair of repetitions over the test images, Spearman-Brown for '
+                      'three repetitions; the median over the vertices; a vertex with a consistency of 0 (a mean '
+                      'pair r at or below zero) stays in the median r and in this median',
+    'normalization': 'per participant sign(m) * m ** 2 / ceiling, m the median over vertices of r: the ceiling is '
+                     'a reliability, a share of variance (explained_variance of brainscore_vision, with the sign kept)',
+    'differs_from_brainscore_vision': 'the Spearman-Brown step is for three repetitions (there: for two halves, on '
+                                      'one repetition against two); the sign of a negative median r is kept; a '
+                                      'test image without data is left out, not scored as 0',
+    'fit': 'one ridge on the whole response for cortex, each layer scaled to the same total variance on the '
+           'training images, no reduction; one penalty for all vertices of a participant',
+    'subset': 'a part of the data set: 515 of the 1,000 shared images, none of the images of one participant only',
+    'visual_degrees': 8.4,
+    'space': 'fsaverage surface, 163,842 vertices per hemisphere; `vertex` counts the left hemisphere, then the '
+             'right; the atlas labels of each vertex are in `vertices.npz` of the packaged data',
+}
+
+
+def Allen2022Cortex(participants=PARTICIPANTS, *, identifier: str, root=None) -> VoxelBenchmark:
+    """Predict the responses of the reliable cortex vertices to natural scenes (module docstring).
+
+    Args:
+        participants: the participants scored.
+        identifier: the registry key.
+        root: the packaged folder (default: the place ``package_data`` writes).
+    """
+    return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
+                          stimuli=partial(load_stimulus_set, DATA), data=partial(_data, root=root),
+                          features=_features, fit=_fit, value=_signed_r_squared_over_ceiling, stated=_stated)
+
+
+def _data(participant: str, stimuli, *, root) -> dict:
+    """The target, the test rows and the ceilings of one participant (steps 1-3); rows in stimulus-set order."""
+    trials = load_dataset(DATA, participant, NC_THRESHOLD, root=root)
+    image = trials['stimulus_id'].values.astype(str)
+    cube = np.stack([trials.values[trials['repetition'].values == repetition][
+        _rows(image[trials['repetition'].values == repetition], stimuli['stimulus_id'], participant)]
+        for repetition in range(1, REPETITIONS + 1)], axis=1)                # images x repetitions x vertices
+    if np.isnan(cube).all(axis=2).any():
+        raise ValueError(f'{participant} lacks a repetition of one of the {len(stimuli)} images: the packaged '
+                         'files are not those of the NSD experiment.')
+    test = stimuli['split'].values == 'test'
+    with np.errstate(invalid='ignore'), warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)     # a vertex without data: its mean is NaN
+        target = np.nanmean(cube, axis=1)
+        spread = np.nanstd(target[~test], axis=0)
+        target = (target - np.nanmean(target[~test], axis=0)) / np.where(spread > 0, spread, 1)
+    # A training image without data counts as the mean response (0) in the fit. A test image without data
+    # stays missing: it is left out of the r of that vertex, so no made-up value is scored.
+    target[~test] = np.nan_to_num(target[~test])
+    return {'stimulus_id': stimuli['stimulus_id'], 'target': target, 'test': test,
+            'ceiling': _internal_consistency(cube[test]),          # per vertex
+            'hemisphere': trials['hemisphere'].values, 'vertex_index': trials['vertex_index'].values,
+            'vertex': trials['vertex'].values,
+            'facts': {'n_vertices_selected': int(target.shape[1]), 'n_images_fitted': int((~test).sum()),
+                      'n_images_scored': int(test.sum()),
+                      'n_vertices_without_data_in_a_repetition': int(np.isnan(cube).any(axis=(0, 1)).sum())}}
+
+
+def _features(response, layers, stimuli) -> np.ndarray:
+    """The response as one band, each layer scaled on the training images (``_one_band``)."""
+    return _one_band(response, layers, stimuli['split'].values != 'test')
+
+
+def _fit(response, layers, part) -> tuple:
+    """Held-out r per vertex: one fit on the training images (step 4). The predictions of the test images
+    are kept on ``part`` for ``per_vertex``."""
+    train, test = ~part['test'], part['test']
+    fit = ridge(grid_search([(alpha,) for alpha in ALPHA_GRID], partial(group_kfold, n_splits=5, n_used=1)),
+                NormalEquations())
+    held = np.full_like(part['target'], np.nan)
+    held[test], _ = fit([response[train]], part['target'][train], [response[test]],
+                        np.arange(len(train))[train])               # each image is its own group
+    if not np.isfinite(held[test]).all():       # a prediction without a value is a fault of the run, not data
+        raise ValueError('the fit gave a prediction that is not a number: the response of the subject or the fit '
+                         'is not usable.')
+    part['prediction'] = held[test].astype(np.float32)
+    return _pearson_over_rows_with_data(part['target'][test], held[test]), {}
+
+
+def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
+    """(median over the vertices of r) squared, with its sign, over the ceiling (steps 5 and 6). The two
+    medians are over the same vertices: those with an r and an internal consistency."""
+    kept = np.isfinite(r) & np.isfinite(part['ceiling'])
+    if not kept.any():
+        raise ValueError('no vertex has both an r and an internal consistency: nothing to score.')
+    score = voxel_score(benchmark, np.where(kept, r, np.nan))           # the median r and the counts
+    median_r, ceiling = float(score.attrs['raw']), float(np.median(part['ceiling'][kept]))
+    if not ceiling > 0:
+        raise ValueError(f'the internal consistency of the test repetitions is {ceiling}: no ceiling to divide by.')
+    return float(np.sign(median_r)) * median_r ** 2 / ceiling, median_r, ceiling, {
+        'ceiling': ceiling, 'n_vertices_scored': score.attrs['n_voxels_scored']}
+
+
+def _stated(layers, fitted) -> dict:
+    per_vertex = {participant: {'vertex': part['vertex'], 'hemisphere': part['hemisphere'],
+                                'vertex_index': part['vertex_index'],      # the vertex of its fsaverage hemisphere
+                                'r': r, 'ceiling': part['ceiling'],
+                                'stimulus_id': np.asarray(part['stimulus_id']).astype(str)[part['test']],   # rows of the next two
+                                'prediction': part['prediction'],                  # test images x vertices
+                                'target': part['target'][part['test']].astype(np.float32)}
+                  for participant, (part, r) in fitted.items()}
+    return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **STATED)
+
+
+def _one_band(features: np.ndarray, layers: np.ndarray, train: np.ndarray) -> np.ndarray:
+    """The response as one band of at most as many columns as images, equal for a ridge to the layers side by
+    side, each centred and scaled to unit mean variance on the training rows.
+
+    A ridge reads its features only through the products of rows. The products of each layer are summed, and
+    the columns returned have those same products. So no layer is cut, and the fit does not grow with the
+    count of layers or units.
+    """
+    products = np.zeros((len(features), len(features)))
+    names = list(dict.fromkeys(layers))
+    for name in names:
+        layer = np.asarray(features[:, layers == name], dtype=np.float64)
+        layer -= layer[train].mean(axis=0)
+        of_layer = layer @ layer.T
+        spread = np.trace(of_layer[np.ix_(train, train)]) / train.sum()
+        if spread > 0:                                  # a layer that is constant over the images adds nothing
+            products += of_layer / spread
+    values, vectors = np.linalg.eigh(products / len(names))
+    if not values.max() > 0:
+        raise ValueError('every layer of the response is constant over the images: nothing to fit.')
+    # The columns keep each direction above a rounding cut. The cut reads all rows; it only drops directions
+    # that are zero to 12 digits, so it gives the fit no information about the test images.
+    keep = values > values.max() * 1e-12
+    return vectors[:, keep] * np.sqrt(values[keep])
+
+
+def _internal_consistency(by_repetition: np.ndarray) -> np.ndarray:
+    """Per vertex, the reliability of the mean of the repetitions over the images (images x repetitions x
+    vertices): the mean of the Pearson r between each pair of single repetitions, then the Spearman-Brown
+    step ``n r / (1 + (n - 1) r)``. ``n`` is the count of repetitions that the mean of a vertex has (its mean
+    over the images: 3, or less for a vertex without data in some repetitions). A mean r at or below zero is
+    a reliability of 0: the repetitions agree on nothing. A vertex without data in a repetition of some
+    images uses its other images for that pair; NaN for a vertex with no pair."""
+    count = by_repetition.shape[1]
+    pairs = [_pearson_over_rows_with_data(by_repetition[:, first], by_repetition[:, second])
+             for first in range(count) for second in range(first + 1, count)]
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)             # a vertex with no pair
+        r = np.nanmean(pairs, axis=0)
+    present = np.isfinite(by_repetition).sum(axis=1).astype(float)      # images x vertices
+    present[present == 0] = np.nan                                      # an image with no data is not in the mean
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)
+        n = np.nanmean(present, axis=0)
+    with np.errstate(invalid='ignore'):
+        return np.where(np.isnan(r), np.nan, np.where(r > 0, n * r / (1 + (n - 1) * r), 0.0))
+
+
+def _pearson_over_rows_with_data(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Pearson r of each column over the rows where both have a value (NaN with fewer than three such rows)."""
+    r = per_unit_pearson(a, b)
+    for column in np.flatnonzero(np.isnan(a).any(axis=0) | np.isnan(b).any(axis=0)):
+        rows = np.isfinite(a[:, column]) & np.isfinite(b[:, column])
+        r[column] = (per_unit_pearson(a[rows, column:column + 1], b[rows, column:column + 1])[0]
+                     if rows.sum() > 2 else np.nan)
+    return r

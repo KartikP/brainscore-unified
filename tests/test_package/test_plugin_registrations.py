@@ -2,8 +2,9 @@
 a new plugin is checked when its folder exists.
 
 - Each registered identifier is on a literal line. Every identifier that this package
-  registers (the model and benchmark registries of a fresh process that imports only
-  ``brainscore``, so a registration that a test or another package adds is not judged) is
+  registers (the whole model and benchmark registries of a fresh process that imports only
+  ``brainscore``; reading a whole registry imports every plugin folder of its kind, and a
+  registration that a test or another package adds is not judged) is
   found by core's static reader (``get_plugin_ids``, the reader of the plugin runner) in the
   ``__init__.py`` of some plugin folder of the same kind, and every identifier that the reader
   finds in a folder that imported is registered. A key made in a loop or a function is not
@@ -168,3 +169,25 @@ def _session_caught_then_raises():
 ])
 def test_the_build_check_sees_a_session_also_when_caught(build, outcome, monkeypatch):
     assert _judge_build(build, monkeypatch) == outcome
+
+
+@pytest.mark.parametrize('registry', ['metric_registry', 'data_registry', 'stimulus_set_registry',
+                                      'data_builder_registry'])
+def test_every_data_and_metric_identifier_is_on_a_literal_line(registry):
+    # The model and benchmark kinds are checked above with core's reader; these kinds with the
+    # reader of the loader. A key made in a loop or from a constant is not found on request.
+    live = getattr(brainscore, registry)
+    stated = brainscore._registered('brainscore', live._folder, registry)
+    list(live)                                      # a whole read imports every folder of the kind
+    ours = [key for key, source in live._sources.items()
+            if source.startswith((f'brainscore.{live._folder}.', str(PACKAGE / live._folder)))]
+    unread = sorted(key for key in ours if key not in stated)
+    assert not unread, f"{unread}: registered on no literal line; write {registry}['<identifier>'] = <factory>"
+
+
+def test_no_identifier_is_on_the_lines_of_two_folders():
+    # Read without an import: a duplicate is found before either folder is asked for.
+    for registry in brainscore._REGISTRIES:
+        twice = {key: folders for key, folders in
+                 brainscore._registered('brainscore', registry._folder, registry._name).items() if len(folders) > 1}
+        assert not twice, f'{registry._name}: identifiers on the lines of more than one folder: {twice}'

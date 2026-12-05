@@ -8,10 +8,8 @@ and how their trials relate (`trial_memory`).
 Each builds its score with `benchmark_score`, which writes the attributes every
 unified score carries (`raw`, `ceiling`, `normalized`, `metric`,
 `benchmark_version`); `not_estimated()` is the ceiling of a benchmark that
-measures none. The voxel benchmarks share `noise_ceiling` and `voxel_score`.
+measures none. The voxel benchmarks share `noise_ceiling` and `voxel_score`; a voxel
+benchmark is a `VoxelBenchmark` built with the parts of its data set.
 """
 from ._score import benchmark_score, noise_ceiling, not_estimated, voxel_score  # noqa: F401
-
-from brainscore import _import_plugins
-
-_import_plugins(__name__)    # every plugin folder here registers by its presence
+from ._voxel_benchmark import VoxelBenchmark  # noqa: F401

@@ -93,10 +93,9 @@ def test_the_mario_cortex_benchmark_runs_it_and_a_benchmark_without_the_sound_is
     assert check_compatibility(subject, mario).consumed_inputs == {'vision:video', 'audio'}
     assert subject.in_channels >= {'vision:video', 'audio'} and 'neural:cortex' in subject.out_channels
 
-    class Offers(Paugam2025Mario):
-        required_input_channels = frozenset({'vision:video', 'vision:image'})    # no sound
-    score = brainscore.score(subject, Offers(('sub-01',), identifier='made-up-no-sound',
-                                             root='/nothing-packaged-here'), check_mem=False)
+    offers = Paugam2025Mario(('sub-01',), identifier='made-up-no-sound', root='/nothing-packaged-here')
+    offers.required_input_channels = frozenset({'vision:video', 'vision:image'})    # no sound
+    score = brainscore.score(subject, offers, check_mem=False)
     assert np.isnan(float(score)) and video.calls == 0 and audio.calls == 0
 
 

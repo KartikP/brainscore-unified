@@ -39,6 +39,10 @@ CORE_ORDER = ('check_compatibility', 'check_memory', 'subject_for_benchmark',
               'weight_fingerprint_scope', 'record_measures', 'check_released',
               'stamp_score_metadata')
 
+_SOURCE = ('Contract Rule 11.6: one name can be in the unified registry and '
+           'in a domain registry, so unified score() states the registry load_model took the model from; '
+           'vision and language each have one registry')
+
 # (step, entry points that have it): reason. Violations only; the target is empty.
 ALLOWED = {}
 
@@ -65,6 +69,8 @@ STATED_EXCEPTIONS = {
         "Contract Rule 11.5: vision runs its old memory probe (score_benchmark, the "
         "benchmark's preallocate_memory) for old models; unified and language use core's "
         'memory check (check_memory) only',
+    ('call _stamp_subject', 'unified'): _SOURCE,
+    ("attrs['model_identifier']", 'vision+language'): _SOURCE + ' (unified writes it in _stamp_subject)',
     ('call statement_hint', 'unified'): _STATEMENT,
     ("attrs['reason']", 'unified'): _STATEMENT,
 }

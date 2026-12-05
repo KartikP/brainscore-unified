@@ -203,7 +203,8 @@ def noise_ceiling(responses: np.ndarray, image: np.ndarray, viewing: np.ndarray,
 
 
 # The one unit of a normalized voxel score: brainscore_vision's ``explained_variance`` with the sign of r
-# kept. Every voxel benchmark that normalizes by a reliability goes through voxel_score.
+# kept. Lahner2024 and StLaurent2026 normalize through voxel_score. Allen2022 cortex gives the same unit
+# from its own code, because its rule for a reliability of 0 differs (it keeps such a vertex).
 _NORMALIZED_UNIT = 'sign(m) * m ** 2 / reliability, m the median r over the voxels that count'
 _RAW_UNIT = 'Pearson r (median over the voxels that count)'
 
@@ -220,13 +221,16 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     """The score of a voxel benchmark from the held-out r of each scored voxel.
 
     ``per_voxel_r`` holds one value per scored voxel, in voxel order. One rule
-    for every voxel benchmark (Lahner2024, StLaurent2026): a voxel
+    for the voxels of Lahner2024 and StLaurent2026: a voxel
     counts when its r is finite and, given ``reliability_per_voxel``, its reliability is
     finite and above zero. A voxel with a constant response has no correlation;
     a voxel with a reliability at or below zero has no ceiling. Such a voxel is
     left out of every median and the mean and counted in ``n_voxels_excluded``,
     as the Algonauts2025 benchmark leaves out a constant parcel. The attribute
-    ``per_voxel_r`` keeps every scored voxel (NaN where r is undefined).
+    ``per_voxel_r`` keeps every scored voxel (NaN where r is undefined). Allen2022
+    cortex takes only the median r and the counts from here (it gives no
+    ``reliability_per_voxel``) and normalizes by its own median reliability, in
+    which a vertex with a reliability of 0 stays (module docstring of its benchmark).
 
     A reliability is a share of variance (a split-half reliability with the
     Spearman-Brown step, or a noise ceiling in percent divided by 100), never its

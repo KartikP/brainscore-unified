@@ -53,6 +53,7 @@ from brainscore_core.responses import Choice
 from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
 from brainscore import load_dataset, load_stimulus_set
+from brainscore.benchmarks import VoxelBenchmark
 from brainscore.benchmarks._score import benchmark_score, not_estimated
 from brainscore.metrics.encoding import (
     NormalEquations, cross_validated_r, grid_search, group_kfold, penalty_grid, prepare_bands, ridge, summarize)
@@ -129,103 +130,85 @@ def _matrix(width: int) -> np.ndarray:
     return matrix / np.float32(np.sqrt(LAYER_UNITS))
 
 
-class Paugam2025Mario(BenchmarkBase):
-    """Predict the parcel time series from the subject's response to the participant's play (module docstring)."""
+def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) -> VoxelBenchmark:
+    """Predict the parcel time series from the subject's response to the participant's play (module docstring):
+    the general voxel class with the parts of this data set. One participant at a time is read, recorded in
+    sessions of ``CHUNK_ROWS`` TRs (each layer projected into one buffer of its TRs) and fitted."""
+    participants = tuple(participants)
+    return VoxelBenchmark(
+        identifier, region='cortex', participants=participants, bibtex=BIBTEX,
+        inputs=('vision:video', 'vision:image', 'audio'), metric='median_per_parcel_pearson_r',
+        participant_stimuli=lambda participant: load_stimulus_set(DATA, participant, root=root),
+        data=partial(_participant, root=root), rows_per_session=CHUNK_ROWS, consume=_bands, fit=_fit,
+        value=lambda benchmark, r, part: (None, summarize(r)[1], None, {}),
+        stated=lambda layers, fitted: {
+            'band_cap': MAX_BANDS, **STATED,
+            **({'references': REFERENCES} if set(participants) == set(PARTICIPANTS) else {})})
 
-    trial_memory = 'none'
-    required_input_channels = frozenset({'vision:video', 'vision:image', 'audio'})
-    requested_output_channels = frozenset({'neural:cortex'})
 
-    def __init__(self, participants=PARTICIPANTS, *, identifier: str, root=None):
-        self._participants = tuple(participants)
-        self._root = root
-        super().__init__(identifier=identifier, version=1, parent='neural', ceiling=not_estimated(),
-                         bibtex=BIBTEX)
+def _participant(participant, media, root=None) -> dict:
+    """The target of one participant (each parcel z-scored within each run), its runs, its split by run and the
+    target row (TR) of each media row."""
+    series = load_dataset(DATA, participant, root=root)
+    session, run = series['session'].values.astype(int), series['run'].values.astype(int)
+    labels = np.array([run_label(participant, s, r) for s, r in zip(session, run)])
+    tr_row = {(s, r, t): i for i, (s, r, t) in enumerate(zip(session, run, series['tr'].values.astype(int)))}
+    rows = np.array([tr_row[(s, r, t)] for s, r, t in zip(media['session'], media['run'], media['tr'])])
+    test = np.isin(labels, list(TEST_RUNS))
+    train = ~test
+    if not test.any() or not train.any():
+        raise ValueError(f'{participant}: {int(test.sum())} test TRs and {int(train.sum())} training TRs; '
+                         'the packaged runs do not match test_runs.txt.')
+    Y = np.asarray(series.values, dtype=np.float64)
+    for label in np.unique(labels):                       # z-score each parcel within each run
+        inside = labels == label
+        Y[inside] = (Y[inside] - Y[inside].mean(0)) / (Y[inside].std(0) + 1e-8)
+    return {'facts': {}, 'rows': rows, 'n_rows': len(labels), 'labels': labels, 'test': test, 'train': train,
+            'target': Y, 'parcel_names': series['parcel_name'].values.astype(str).tolist()}
 
-    def _media(self, participant):
-        return load_stimulus_set(DATA, participant, root=self._root)
 
-    @property
-    def execution_plan(self) -> ExecutionPlan:
-        media = self._media(self._participants[0])
-        return ExecutionPlan(n_extraction_presentations=CHUNK_ROWS, metric_category='ridge',
-                             runs_ceiling_metric=False, probe_stimuli=media.iloc[:1])
+def _bands(part):
+    """``(add, finish)``: each session's response, each layer projected (``project``), written at its TRs into
+    one ``{layer: (TRs x units)}`` buffer (0 at a TR without a row); more than ``MAX_BANDS`` layers are refused
+    at the first session."""
+    bands, rows = {}, part['rows']
 
-    def _bands(self, subject, media, n_trs: int, rows: np.ndarray) -> dict:
-        """``{layer: (TRs x units)}``: the response to ``neural:cortex`` of each media row, put at its TR row
-        ``rows``, each layer projected (``project``); 0 at a TR without a row. One session per chunk."""
-        from brainscore_core.streaming_helpers import neural_response
-        bands = {}
-        for start in range(0, len(media), CHUNK_ROWS):
-            chunk = media.iloc[start:start + CHUNK_ROWS]
-            chunk.identifier = f'{media.identifier}-{start}'
-            response = neural_response(subject, chunk, ['neural:cortex'])
-            if 'time_bin' in response.dims:
-                response = response.mean('time_bin')
-            response = response.transpose('presentation', 'neuroid')
-            if list(np.asarray(response['stimulus_id'].values).astype(str)) != list(chunk['stimulus_id']):
-                raise ValueError('the response to neural:cortex does not answer the rows in the order given; '
-                                 'a response answers each row once, in order.')
-            try:
-                layers = np.asarray(response['layer'].values).astype(str)
-            except KeyError:
-                layers = np.full(response.sizes['neuroid'], 'response')
-            if len(set(layers)) > MAX_BANDS:
-                raise ValueError(f'the response for neural:cortex comes from {len(set(layers))} layers; the '
-                                 f'benchmark fits at most {MAX_BANDS} bands, one per layer. Map cortex to at most '
-                                 f'{MAX_BANDS} layers (for example every k-th block).')
-            values = np.asarray(response.values)
-            for layer in dict.fromkeys(layers):
-                reduced = project(values[:, layers == layer])
-                band = bands.setdefault(layer, np.zeros((n_trs, reduced.shape[1]), np.float32))
-                band[rows[start:start + len(chunk)]] = reduced
-        return bands
+    def add(values, layers, positions):
+        if len(set(layers)) > MAX_BANDS:
+            raise ValueError(f'the response for neural:cortex comes from {len(set(layers))} layers; the '
+                             f'benchmark fits at most {MAX_BANDS} bands, one per layer. Map cortex to at most '
+                             f'{MAX_BANDS} layers (for example every k-th block).')
+        for layer in dict.fromkeys(layers):
+            reduced = project(values[:, layers == layer])
+            band = bands.setdefault(layer, np.zeros((part['n_rows'], reduced.shape[1]), np.float32))
+            band[rows[positions]] = reduced
+    return add, lambda: (bands, np.array(list(bands)))
 
-    def _participant(self, subject, participant) -> dict:
-        series = load_dataset(DATA, participant, root=self._root)
-        media = self._media(participant)
-        session, run = series['session'].values.astype(int), series['run'].values.astype(int)
-        labels = np.array([run_label(participant, s, r) for s, r in zip(session, run)])
-        tr_row = {(s, r, t): i for i, (s, r, t) in enumerate(zip(session, run, series['tr'].values.astype(int)))}
-        rows = np.array([tr_row[(s, r, t)] for s, r, t in zip(media['session'], media['run'], media['tr'])])
-        test = np.isin(labels, list(TEST_RUNS))
-        train = ~test
-        if not test.any() or not train.any():
-            raise ValueError(f'{participant}: {int(test.sum())} test TRs and {int(train.sum())} training TRs; '
-                             'the packaged runs do not match test_runs.txt.')
-        Y = np.asarray(series.values, dtype=np.float64)
-        for label in np.unique(labels):                       # z-score each parcel within each run
+
+def _fit(bands, layers, part) -> tuple:
+    """Bands of at most ``BAND_COMPONENTS`` components on the training TRs with play, 0 at a TR without play,
+    the SPM HRF per run (``brainscore.temporal.hrf_convolve``), banded ridge; the held-out r per parcel."""
+    labels, train, test = part['labels'], part['train'], part['test']
+    shown = np.zeros(part['n_rows'], bool)
+    shown[part['rows']] = True
+    prepared, _ = prepare_bands({layer: (band, None) for layer, band in bands.items()}, train & shown,
+                                BAND_COMPONENTS)
+    fitted = []
+    for band in prepared.values():
+        band = np.where(shown[:, None], band, 0.0)            # no play, no input
+        for label in np.unique(labels):
             inside = labels == label
-            Y[inside] = (Y[inside] - Y[inside].mean(0)) / (Y[inside].std(0) + 1e-8)
-        raw = self._bands(subject, media, len(labels), rows)
-        shown = np.zeros(len(labels), bool)
-        shown[rows] = True
-        prepared, _ = prepare_bands({layer: (band, None) for layer, band in raw.items()}, train & shown,
-                                    BAND_COMPONENTS)
-        bands = []
-        for band in prepared.values():
-            band = np.where(shown[:, None], band, 0.0)            # no play, no input
-            for label in np.unique(labels):
-                inside = labels == label
-                band[inside] = hrf_convolve(band[inside], 1 / TR_SECONDS)
-            bands.append(band)
-        fit = ridge(grid_search(penalty_grid(ALPHA_GRID, len(bands), BANDED_CANDIDATES),
-                                partial(group_kfold, n_splits=5, n_used=1)), NormalEquations())
-        r, _ = cross_validated_r(bands, Y, [(train, test)], fit, groups=labels)
-        finite, median_r, mean_r = summarize(r)
-        return {'median_r': median_r, 'mean_r': mean_r, 'per_parcel_r': r.tolist(),
-                'parcel_names': series['parcel_name'].values.astype(str).tolist(),
-                'n_trs_fitted': int(train.sum()), 'n_trs_scored': int(test.sum()), 'n_trs_with_play': int(shown.sum()),
-                'n_test_runs': int(len(np.unique(labels[test]))), 'n_runs': int(len(np.unique(labels))),
-                'components_per_band': {layer: int(band.shape[1]) for layer, band in prepared.items()}}
-
-    def __call__(self, subject) -> Score:
-        by_participant = {participant: self._participant(subject, participant) for participant in self._participants}
-        medians = [part['median_r'] for part in by_participant.values()]
-        return benchmark_score(self, raw=float(np.mean(medians)), metric='median_per_parcel_pearson_r',
-                               participants=list(by_participant), per_participant=by_participant,
-                               band_cap=MAX_BANDS, **STATED,
-                               **({'references': REFERENCES} if set(self._participants) == set(PARTICIPANTS) else {}))
+            band[inside] = hrf_convolve(band[inside], 1 / TR_SECONDS)
+        fitted.append(band)
+    fit = ridge(grid_search(penalty_grid(ALPHA_GRID, len(fitted), BANDED_CANDIDATES),
+                            partial(group_kfold, n_splits=5, n_used=1)), NormalEquations())
+    r, _ = cross_validated_r(fitted, part['target'], [(train, test)], fit, groups=labels)
+    finite, median_r, mean_r = summarize(r)
+    return r, {'median_r': median_r, 'mean_r': mean_r, 'per_parcel_r': r.tolist(),
+               'parcel_names': part['parcel_names'], 'n_trs_fitted': int(train.sum()),
+               'n_trs_scored': int(test.sum()), 'n_trs_with_play': int(shown.sum()),
+               'n_test_runs': int(len(np.unique(labels[test]))), 'n_runs': int(len(np.unique(labels))),
+               'components_per_band': {layer: int(band.shape[1]) for layer, band in prepared.items()}}
 
 
 def button_labels(series) -> np.ndarray:

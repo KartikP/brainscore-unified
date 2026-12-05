@@ -2,8 +2,9 @@
 ``explained_variance``, with the sign of r kept, in the order median then normalize.
 
 The registered voxel benchmarks need their data to run, so the unit is checked on ``voxel_score``
-(the one function that normalizes) and on the source of every benchmark plugin (no ceiling or
-reliability goes through a square root). No data, no weights.
+(the function that normalizes for Lahner2024 and StLaurent2026) and on the source of every benchmark
+plugin (no ceiling or reliability goes through a square root). Allen2022 cortex gives the same unit from
+its own code, with another rule for a reliability of 0; its own tests check its value. No data, no weights.
 """
 import ast
 import re

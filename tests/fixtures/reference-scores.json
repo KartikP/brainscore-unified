@@ -481,7 +481,7 @@
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
   {
-   "subject": "alexnet",
+   "subject": "legacy/alexnet",
    "benchmark": "MajajHong2015.IT-pls",
    "value": 0.41748,
    "kind": "production",
@@ -495,7 +495,7 @@
    "note": "PLS convergence non-determinism; delta 4e-6 from initial baseline"
   },
   {
-   "subject": "alexnet",
+   "subject": "legacy/alexnet",
    "benchmark": "MajajHong2015.V4-pls",
    "value": 0.491946,
    "kind": "production",
@@ -508,7 +508,7 @@
    "evidence": "Leaderboard value rounded to 3 decimals (5e-4) plus 1e-4, about 3 times the largest observed delta between a fresh score and the recorded value (3.3e-5). On 2026-11-09 (cloud g5.4xlarge, cold caches) UMI equalled upstream bit for bit in one environment, on GPU and on CPU: GPU IT 0.41746951668719495, V4 0.4919152765977861, i2n 0.3702114698148112; CPU IT 0.4174799858892488, V4 0.4919518163116004, i2n 0.3701657913463906. The cause of the delta from the stored values is not identified."
   },
   {
-   "subject": "alexnet",
+   "subject": "legacy/alexnet",
    "benchmark": "Allen2022_fmri_surface.IT-rdm",
    "value": 0.380788,
    "kind": "production",
@@ -521,7 +521,7 @@
    "evidence": "The historical bound; no same-environment comparison with upstream exists for this pair."
   },
   {
-   "subject": "alexnet",
+   "subject": "legacy/alexnet",
    "benchmark": "Rajalingham2018-i2n",
    "value": 0.370199,
    "kind": "production",
@@ -535,7 +535,7 @@
    "evidence": "Leaderboard value rounded to 3 decimals (5e-4) plus 1e-4, about 3 times the largest observed delta between a fresh score and the recorded value (3.3e-5). On 2026-11-09 (cloud g5.4xlarge, cold caches) UMI equalled upstream bit for bit in one environment, on GPU and on CPU: GPU IT 0.41746951668719495, V4 0.4919152765977861, i2n 0.3702114698148112; CPU IT 0.4174799858892488, V4 0.4919518163116004, i2n 0.3701657913463906. The cause of the delta from the stored values is not identified."
   },
   {
-   "subject": "alexnet",
+   "subject": "legacy/alexnet",
    "benchmark": "Ferguson2024color-value_delta",
    "value": 0.71851,
    "kind": "production",
@@ -549,7 +549,7 @@
    "evidence": "The historical bound; no same-environment comparison with upstream exists for this pair."
   },
   {
-   "subject": "hmax",
+   "subject": "legacy/hmax",
    "benchmark": "MajajHong2015.IT-pls",
    "value": 0.047453,
    "kind": "production",
@@ -566,7 +566,7 @@
    "current_master_evidence": "docs/qualification/2026-09-16-hmax-master.json"
   },
   {
-   "subject": "hmax",
+   "subject": "legacy/hmax",
    "benchmark": "MajajHong2015.V4-pls",
    "value": 0.032693,
    "kind": "production",
@@ -583,7 +583,7 @@
    "current_master_evidence": "docs/qualification/2026-09-16-hmax-master.json"
   },
   {
-   "subject": "hmax",
+   "subject": "legacy/hmax",
    "benchmark": "Rajalingham2018-i2n",
    "value": -0.046385,
    "kind": "production",
@@ -596,7 +596,7 @@
    "note": "No production baseline available"
   },
   {
-   "subject": "pixels",
+   "subject": "legacy/pixels",
    "benchmark": "MajajHong2015.IT-pls",
    "value": 0.01264,
    "kind": "production",
@@ -609,7 +609,7 @@
    "evidence": "The historical bound; no same-environment comparison with upstream exists for this pair."
   },
   {
-   "subject": "pixels",
+   "subject": "legacy/pixels",
    "benchmark": "MajajHong2015.V4-pls",
    "value": 0.061174,
    "kind": "production",
@@ -706,7 +706,7 @@
    "note": "measured on this branch; the earlier value 0.648146 of this row came from an old baseline file, not from the leaderboard, and no leaderboard value is known here"
   },
   {
-   "subject": "alexnet",
+   "subject": "legacy/alexnet",
    "benchmark": "Geirhos2021colour-top1",
    "value": 0.8640625,
    "kind": "reference",
@@ -720,7 +720,7 @@
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
   {
-   "subject": "alexnet",
+   "subject": "legacy/alexnet",
    "benchmark": "Hebart2023-match",
    "value": 0.37471702326070433,
    "kind": "reference",

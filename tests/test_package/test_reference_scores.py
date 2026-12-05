@@ -125,15 +125,19 @@ def test_every_row_names_a_registered_subject_and_benchmark():
     import brainscore
     models = set(brainscore.list_models()['identifier'])
     benchmarks = set(brainscore.list_benchmarks()['identifier'])
+    # legacy/<name> is the registration of brainscore_vision or brainscore_language, not the unified one.
+    legacy = {name for domain in ('vision', 'language')
+              for name in brainscore._registered(f'brainscore_{domain}', 'models', 'model_registry')}
     for row in _table()['scores']:
-        assert row['subject'] in models, _id(row)
+        subject = row['subject']
+        assert subject.removeprefix('legacy/') in (legacy if subject.startswith('legacy/') else models), _id(row)
         assert row['benchmark'] in benchmarks, _id(row)
 
 
 @pytest.mark.unit
 def test_the_production_rows_keep_the_anchors():
     assert len(_matching_production_rows()) >= 3, 'expected several anchored production rows'
-    assert any(row['subject'] == 'alexnet' and 'MajajHong' in row['benchmark']
+    assert any(row['subject'] == 'legacy/alexnet' and 'MajajHong' in row['benchmark']
                for row in _matching_production_rows())
 
 

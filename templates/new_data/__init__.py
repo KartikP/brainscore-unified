@@ -18,9 +18,9 @@ from .data import (ASSEMBLY_ID, CHOICES_ID, STIMULUS_SET_ID, load_assembly,
 # Data you may not share: declare a local asset here too (README, "Data you may not share").
 # The values are factories, not the data itself — nothing is read until something asks
 # for it, so importing the package stays cheap even with a large dataset behind it.
-stimulus_set_registry[STIMULUS_SET_ID] = load_stimulus_set
-data_registry[ASSEMBLY_ID] = load_assembly
-data_registry[CHOICES_ID] = load_choices
+stimulus_set_registry['your-stimuli'] = load_stimulus_set
+data_registry['your-measurements'] = load_assembly
+data_registry['your-choices'] = load_choices
 
 # How your files are packaged from the original source: `python -m brainscore.data package your-data`.
 # The example files are generated, so there is nothing to package. For real data, state the

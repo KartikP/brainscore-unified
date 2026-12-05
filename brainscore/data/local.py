@@ -35,6 +35,7 @@ Seeing what is missing, without running anything::
     python -m brainscore.data
 """
 
+import logging
 import os
 import pathlib
 from dataclasses import dataclass, field
@@ -116,12 +117,80 @@ class LocalAsset:
         return '\n'.join(lines)
 
 
-REGISTRY: Dict[str, LocalAsset] = {}
+class _Assets(dict):
+    """The declared assets. A data plugin folder declares its assets when it is imported, and a
+    folder is imported on request; so a read of the assets imports every data plugin folder first."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._complete = False
+
+    def _import_all(self) -> None:
+        if not self._complete:
+            self._complete = True
+            from brainscore import _import_plugins
+            try:
+                _import_plugins('data')
+            except BaseException:
+                self._complete = False       # the next read tries again and raises again
+                raise
+
+    def __getitem__(self, name):
+        if not dict.__contains__(self, name):
+            self._import_all()
+        return dict.__getitem__(self, name)
+
+    def __contains__(self, name) -> bool:
+        self._import_all()
+        return dict.__contains__(self, name)
+
+    def get(self, name, default=None):
+        return dict.__getitem__(self, name) if name in self else default
+
+    def __iter__(self):
+        self._import_all()
+        return dict.__iter__(self)
+
+    def __len__(self) -> int:
+        self._import_all()
+        return dict.__len__(self)
+
+    def keys(self):
+        self._import_all()
+        return dict.keys(self)
+
+    def values(self):
+        self._import_all()
+        return dict.values(self)
+
+    def items(self):
+        self._import_all()
+        return dict.items(self)
+
+    def copy(self) -> dict:
+        self._import_all()
+        return dict(dict.items(self))
+
+    def __eq__(self, other) -> bool:
+        self._import_all()
+        return dict.__eq__(self, other)
+
+    __hash__ = None
+
+    def __or__(self, other) -> dict:
+        return {**self.copy(), **dict(other)}
+
+    def clear(self) -> None:
+        dict.clear(self)
+        self._complete = False
+
+
+REGISTRY: Dict[str, LocalAsset] = _Assets()
 
 
 def register(asset: LocalAsset) -> LocalAsset:
     """Declare an asset. A second asset with the same name is refused."""
-    if asset.name in REGISTRY:
+    if dict.__contains__(REGISTRY, asset.name):
         raise ValueError(f'a local asset named {asset.name!r} is already declared')
     REGISTRY[asset.name] = asset
     return asset
@@ -171,7 +240,16 @@ def format_status() -> str:
 
 
 def check_benchmark_assets(identifier: str) -> None:
-    """Check declared local assets without constructing a model or reading data."""
-    for asset in REGISTRY.values():
+    """Check declared local assets without constructing a model or reading data.
+
+    A data folder that fails to import is a warning here, so it stops no other benchmark. A later
+    read of its data or of an asset it declares raises ``LoadError``.
+    """
+    from brainscore import LoadError
+    try:
+        REGISTRY._import_all()
+    except LoadError as error:
+        logging.getLogger(__name__).warning(str(error))
+    for asset in list(dict.values(REGISTRY)):       # the folders that did import; no second try
         if identifier in asset.used_by:
             path(asset.name)

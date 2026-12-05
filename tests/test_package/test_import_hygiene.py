@@ -1,15 +1,13 @@
 """Criterion-2 guard: ``import brainscore`` must not pull heavy ML deps.
 
-Each plugin __init__ defers ``from .model import get_model`` into its factory,
-so importing the package stays light — torch/transformers/cv2/sklearn load
-only when a model is actually loaded, not when a vision-only or language-only
-user imports the package. Runs in a FRESH subprocess because other tests in
-the session may already have imported torch.
+``import brainscore`` imports no plugin folder: a folder is imported when one of its identifiers
+is asked for, so the check of every registration is a test of its own. Runs in a FRESH subprocess because other tests in the session may already have
+imported torch.
 """
 import subprocess
 import sys
 
-HEAVY = ('torch', 'transformers', 'cv2', 'sklearn')
+HEAVY = ('torch', 'torchvision', 'timm', 'transformers', 'cv2', 'sklearn')
 
 
 def test_import_brainscore_does_not_load_heavy_deps():
@@ -18,16 +16,32 @@ def test_import_brainscore_does_not_load_heavy_deps():
         f"heavy = {HEAVY!r}\n"
         "loaded = [m for m in heavy if m in sys.modules]\n"
         "assert not loaded, f'import brainscore eagerly loaded {loaded}'\n"
-        # the registries populate without importing the plugins' model.py
-        "assert brainscore.model_registry and brainscore.benchmark_registry\n"
-        # no plugin __init__ imports a plugin's model.py or benchmark.py (any plugin)
-        "eager = sorted(m for m in sys.modules if m.startswith(('brainscore.models.', "
-        "'brainscore.benchmarks.')) and m.rsplit('.', 1)[1] in ('model', 'benchmark'))\n"
-        "assert not eager, f'import brainscore imported {eager}; import model.py or "
-        "benchmark.py inside the factory'\n"
         "print('OK')\n"
     )
     _run_fresh(code)
+
+
+def test_no_plugin_registration_loads_a_heavy_package():
+    # ``import brainscore`` imports no plugin folder, so every folder is imported here by name.
+    _run_fresh(
+        "import sys, brainscore\n"
+        "brainscore._import_plugins()\n"
+        f"loaded = [m for m in {HEAVY!r} if m in sys.modules]\n"
+        "assert not loaded, f'the plugin registrations loaded {loaded}'\n"
+        "print('OK')\n")
+
+
+def test_import_brainscore_and_its_listings_import_no_plugin_folder():
+    _run_fresh(
+        "import sys, brainscore\n"
+        "assert 'unified' in set(brainscore.list_models()['source'])\n"
+        "assert 'unified' in set(brainscore.list_benchmarks()['source'])\n"
+        # A plugin folder is a package one level below a kind folder; a plain module is a helper.
+        "plugins = [m for m, module in list(sys.modules.items()) if m.count('.') == 2\n"
+        "           and m.split('.')[:2] in (['brainscore', k] for k in ('models', 'benchmarks', 'data', 'metrics'))\n"
+        "           and hasattr(module, '__path__')]\n"
+        "assert not plugins, f'import brainscore imported the plugin folders {plugins}'\n"
+        "print('OK')\n")
 
 
 def test_import_brainscore_loads_neither_the_coggym_harness_nor_the_ewok_preparation():

@@ -91,7 +91,8 @@ class DataBuilder:
                             f'(or `--source <folder>`): {self.layout}')
             command = command.rstrip('.') + f'. Output (or `--output <new folder>`): {self._place_text(name)}.'
             if '{part}' in self.build:
-                command += ' One part only: add `--part <part>` (a part as Writes states).'
+                command += (' One part only: add `--part <part>` (a part as Writes states); a part is added to an '
+                            'existing output. A stopped run keeps its built files for the next run of the command.')
         elif self.cannot:
             command = f'none yet. {self.cannot}'
         else:
@@ -387,6 +388,15 @@ def package_data(name: str, source: str | Path | None = None,
 
     ``part`` packages a part of a large dataset (for example one participant or one session),
     when the plugin's command can (its ``build`` has ``{part}``); its writes say what a part is.
+    The script writes a part under the folder of its name (``subj01``, ``sub-01/ses-01``). A part
+    is added to an output of the same data that exists: it is built beside it, then moved in as
+    one folder, and ``build.json`` lists it last. A part that is listed already is not built again;
+    a part folder that is not listed (a stopped move) is replaced.
+
+    A build that takes parts continues where a stopped run of the same command ended: its files
+    are kept in the private folder beside the output until the build passes its check. One run
+    builds into an output at a time, and one run that fetches its source at a time (the scripts
+    share download folders under ``$BRAINSCORE_DATA_HOME/sources``); a second run is refused.
 
     Returns the output folder, or ``None`` when there is nothing to package.
     Raises ``LocalDataMissing`` with what to get and where to put it when the source
@@ -403,6 +413,9 @@ def package_data(name: str, source: str | Path | None = None,
         return None
     if part and '{part}' not in builder.build:
         raise ValueError(f'{name} is packaged whole: its command takes no part. Run it without a part.')
+    if part and (part.startswith('/') or any(step in ('', '.', '..') for step in part.split('/'))):
+        raise ValueError(f'{part!r}: a part is the relative name of the folder it is written in '
+                         '(for example subj01 or sub-01/ses-01), with no empty, "." or ".." step')
     native = Path(source).expanduser() if source is not None else source_folder(name)
     if not builder.fetches:
         if not native.exists():
@@ -412,8 +425,33 @@ def package_data(name: str, source: str | Path | None = None,
             raise LocalDataMissing(_missing(name, builder, native, lacks))
     read_place = _read_place(name, builder).absolute()
     destination = Path(output).expanduser().absolute() if output is not None else read_place
-    if destination.exists() or destination.is_symlink():
-        raise FileExistsError(f'{destination} already exists; give a new output folder')
+    # One build into an output at a time; one build that fetches its source at a time (the scripts
+    # share download folders under the data home, such as sources/cneuromod).
+    locks = []
+    try:
+        if '{part}' in builder.build:
+            locks.append(_lock(destination.with_name(f'.brainscore-build-{destination.name}.lock'), destination))
+        if builder.fetches:
+            locks.append(_lock(data_home() / 'sources' / '.brainscore-fetch.lock', data_home() / 'sources'))
+        return _package(name, builder, native, destination, read_place, part)
+    finally:
+        for lock in locks:
+            lock.unlink(missing_ok=True)
+
+
+def _package(name: str, builder: DataBuilder, native: Path, destination: Path, read_place: Path,
+             part: str | None) -> Path:
+    record = None               # the build.json of the output a part is added to
+    if part and destination.is_dir() and not destination.is_symlink():
+        record = _packaged_record(name, destination)
+        if _listed(part, record):
+            print(f'{name}: the part {part} is packaged already in {destination}; nothing to do.')
+            return destination
+        if builder.reads == 'brainio':
+            raise ValueError(f'{name}: a part cannot be added to hosted files; give a new output folder')
+    elif destination.exists() or destination.is_symlink():
+        hint = ' or add a part with --part' if '{part}' in builder.build else ''
+        raise FileExistsError(f'{destination} already exists; give a new output folder{hint}')
     if builder.reads == 'brainio' and destination == read_place:
         for file, sha1 in builder.sha1.items():     # the loader would refuse an entry that is not the file
             place = brainio_home() / sha1 / file
@@ -423,9 +461,15 @@ def package_data(name: str, source: str | Path | None = None,
     destination.parent.mkdir(parents=True, exist_ok=True)
     # Build beside the destination and rename only after success: an interrupted
     # build must not look like a ready dataset.
-    staging = Path(tempfile.mkdtemp(prefix='.brainscore-build-', dir=destination.parent))   # 0700, a new name
+    continues = '{part}' in builder.build      # a build in parts continues a stopped run of the same command
+    if continues:
+        staging = _continued_staging(destination, part)
+    else:
+        staging = Path(tempfile.mkdtemp(prefix='.brainscore-build-', dir=destination.parent))  # 0700, a new name
     work = Path(tempfile.mkdtemp(prefix='.brainscore-work-', dir=destination.parent))
-    placed, keep = {}, False
+    placed, keep = {}, continues
+    if continues:
+        (staging / 'build.json').unlink(missing_ok=True)     # the record of a stopped publish is written again
     try:
         try:
             _run(builder.build, native, staging, work, part or '')
@@ -437,8 +481,9 @@ def package_data(name: str, source: str | Path | None = None,
         staging.chmod(0o700)    # private again, whatever mode the script gave it
         keep = True             # from here a completed build is kept when the check fails or stops
         kept = (f'The built files are kept in this folder, which this call made; nothing reached {destination}:'
-                f'\n    {staging}\nA new run of the command builds again. The folder can be deleted when it is '
-                'no longer needed.')
+                f'\n    {staging}\n' + ('A new run of the command continues from this folder; delete it to build '
+                                       'again.' if continues else 'A new run of the command builds again. The folder '
+                                       'can be deleted when it is no longer needed.'))
         try:
             files, problems, recorded = {}, [], _expected(name, builder)
             for path in sorted(p for p in staging.rglob('*') if p.is_file()):
@@ -457,23 +502,36 @@ def package_data(name: str, source: str | Path | None = None,
                 failure.add_note(kept)
                 raise
             raise RuntimeError(f'The check of the built {name} files stopped: {failure}\n{kept}') from failure
+        if part and not _has_folder(staging, part):
+            problems.append(f'  the script wrote no folder {part}: a part is written under the folder of its name, '
+                            'and --part names that folder')
+        problems += [f'  {relative}: a file of an unfinished step (".part"): the script stopped before it was '
+                     'complete' for relative in files if '.part' in Path(relative).suffixes]
         if problems:
             raise ValueError('\n'.join([f'The check of the built {name} files failed.', *problems, kept]))
-        keep = False            # the comparisons passed: a later failure keeps nothing
-        (staging / 'build.json').write_text(json.dumps(
-            {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files},
-            indent=2, allow_nan=False) + '\n')
-        # Keep packaged data private by default: some sources forbid redistribution.
-        for entry in [staging, *staging.rglob('*')]:
-            entry.chmod(0o700 if entry.is_dir() else 0o600)
-        if destination.exists() or destination.is_symlink():
-            raise FileExistsError('the output appeared during the build; nothing replaced')
-        # Publish last, after the record and the permissions, so that little can fail after it. A hosted
-        # file is published only when it is the registered file, so it stays when a later step fails.
-        if builder.reads == 'brainio' and destination == read_place:
-            _place_hosted(builder, staging, files, placed)
-        os.rename(staging, destination)
+        keep = continues        # the comparisons passed: a later failure keeps only a build in parts
+        if record is not None:
+            for entry in [staging, *staging.rglob('*')]:    # private, as the whole output below
+                entry.chmod(0o700 if entry.is_dir() else 0o600)
+            _add_part(name, builder, staging, destination, part, files, record, work)
+        else:
+            (staging / 'build.json').write_text(json.dumps(
+                {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files,
+                 **({'parts': [part]} if part else {})}, indent=2, allow_nan=False) + '\n')
+            # Keep packaged data private by default: some sources forbid redistribution.
+            for entry in [staging, *staging.rglob('*')]:
+                entry.chmod(0o700 if entry.is_dir() else 0o600)
+            if destination.exists() or destination.is_symlink():
+                raise FileExistsError('the output appeared during the build; nothing replaced')
+            # Publish last, after the record and the permissions, so that little can fail after it. A hosted
+            # file is published only when it is the registered file, so it stays when a later step fails.
+            if builder.reads == 'brainio' and destination == read_place:
+                _place_hosted(builder, staging, files, placed)
+            os.rename(staging, destination)
     except BaseException as failure:
+        if continues and staging.exists() and str(staging) not in str(failure):
+            failure.add_note(f'The files built so far are kept in {staging}; a new run of the command continues '
+                             'from them. Delete the folder to build again.')
         if not placed:
             raise
         retained = ('These hosted files were published by this call as the registered files, and they stay:\n'
@@ -488,6 +546,132 @@ def package_data(name: str, source: str | Path | None = None,
             shutil.rmtree(staging)
     _report(name, builder, destination, read_place, files, placed)
     return destination
+
+
+def _lock(lock: Path, place: Path) -> Path:
+    """Take the lock file ``lock`` of ``place``: a second run that needs it is refused while one runs."""
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    except FileExistsError:
+        raise FileExistsError(f'another run packages into {place} now, or a run was killed: when no other '
+                              f'run is active, delete {lock} and run again') from None
+    return lock
+
+
+def _staging(destination: Path, part: str | None) -> Path:
+    """The fixed private folder of a build in parts, one for the output and the part."""
+    if not part:
+        return destination.with_name(f'.brainscore-build-{destination.name}')
+    return destination.with_name(f".brainscore-build-{destination.name}-{part.replace('/', '-')}-"
+                                 + hashlib.sha1(part.encode()).hexdigest()[:8])
+
+
+def _continued_staging(destination: Path, part: str | None) -> Path:
+    """The staging folder of a build in parts, made or found, so that a new run of a stopped
+    command continues in it."""
+    staging = _staging(destination, part)
+    if staging.is_symlink() or (staging.exists() and not staging.is_dir()):
+        raise FileExistsError(f'{staging} is not a folder this call can build in; move it away')
+    if staging.exists():
+        print(f'Continues the stopped build in {staging}', flush=True)
+    else:
+        staging.mkdir(mode=0o700)
+    return staging
+
+
+def _has_folder(root: Path, part: str) -> bool:
+    """Whether ``root`` holds the folder ``part`` with exactly that name (a disk that ignores the
+    case of letters finds ``B`` for ``b``)."""
+    folder = root
+    for step in part.split('/'):
+        if not folder.is_dir() or step not in os.listdir(folder):
+            return False
+        folder = folder / step
+    return folder.is_dir()
+
+
+def _packaged_record(name: str, destination: Path) -> dict:
+    """The ``build.json`` of an existing output; it must be of ``name``."""
+    path = destination / 'build.json'
+    try:
+        record = json.loads(path.read_text()) if path.is_file() else {}
+    except (OSError, ValueError) as error:
+        raise FileExistsError(f'{destination} exists and its build.json cannot be read ({error}); give a new '
+                              'output folder') from None
+    if not isinstance(record, dict) or not isinstance(record.get('files'), dict) or (
+            'parts' in record and not isinstance(record['parts'], list)):
+        record = {}
+    if record.get('name') != name:
+        raise FileExistsError(f'{destination} exists and is not a packaged output of {name} (its build.json); '
+                              'give a new output folder')
+    return record
+
+
+def _listed(part: str, record: dict) -> bool:
+    """Whether ``part`` is packaged in the output of ``record``: an output built whole lists no parts."""
+    return 'parts' not in record or any(part == done or part.startswith(done + '/') for done in record['parts'])
+
+
+def _same_file(built: Path, existing: Path) -> bool:
+    """The same bytes, or the same content (a ``.npz`` file holds the time it was written)."""
+    if _sha1(built) == _sha1(existing):
+        return True
+    if built.suffix == '.npz':
+        import numpy as np
+        with np.load(built) as one, np.load(existing) as other:
+            return set(one) == set(other) and not any(
+                _array_differences(one[key], other[key], key, exact=True) for key in one)
+    content = _read(built)
+    return content is not NO_PARSER and not _differences(content, _read(existing))
+
+
+def _add_part(name: str, builder: DataBuilder, staging: Path, destination: Path, part: str,
+              files: dict, record: dict, work: Path) -> None:
+    """Move the built part into the existing output and list it in its ``build.json``.
+
+    A file outside the part folder (shared by the parts, such as an atlas) must equal the one in the
+    output, which is kept; a file the output lacks is added. The part folder is moved in as one folder,
+    and the record is replaced last: a stop before it leaves a part folder that is not listed, which
+    the next run replaces.
+    """
+    inside = lambda relative: relative == part or relative.startswith(part + '/')
+    if not _has_folder(staging, part):
+        raise ValueError(f'the script of {name} wrote no folder {part}: a part is written under the folder of its name')
+    shared = [relative for relative in files if not inside(relative)]
+    differ = [relative for relative in shared if (destination / relative).exists()
+              and not _same_file(staging / relative, destination / relative)]
+    if differ:
+        raise ValueError(f'the part {part} of {name} has files that differ from those in {destination}: '
+                         f'{", ".join(differ)}. The source changed? Give a new output folder.')
+    for relative in shared:
+        if not (destination / relative).exists():
+            (destination / relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            os.rename(staging / relative, destination / relative)
+    merged = {relative: entry for relative, entry in record['files'].items() if not inside(relative)}
+    merged.update({relative: entry for relative, entry in files.items() if inside(relative) or relative not in merged})
+    parts = [done for done in record['parts'] if not done.startswith(part + '/')] + [part]
+    written = work / 'build.json'
+    written.write_text(json.dumps({**record, 'source': builder.source, 'files': merged, 'parts': parts},
+                                  indent=2, allow_nan=False) + '\n')
+    written.chmod(0o600)
+    # An existing part folder (not listed, or a parent's finished child parts) is moved aside into the
+    # work folder (deleted after the call), not deleted, until the record names the new part: a stop
+    # before that restores it, and the kept staging folder holds only the built files.
+    aside = work / 'replaced'
+    if (destination / part).exists():
+        os.rename(destination / part, aside)
+    try:
+        (destination / part).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.rename(staging / part, destination / part)
+        os.replace(written, destination / 'build.json')
+    except BaseException:
+        if aside.exists():
+            if (destination / part).exists():       # the new part moved in: back to the kept build
+                os.rename(destination / part, staging / part)
+            os.rename(aside, destination / part)
+        raise
+    shutil.rmtree(staging)
 
 
 def _read_place(name: str, builder: DataBuilder) -> Path:

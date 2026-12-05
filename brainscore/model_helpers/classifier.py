@@ -1,0 +1,85 @@
+"""The ``answer`` part of a picture network with its own ImageNet classifier: ``imagenet_answer``.
+
+The network's output (the ``logits`` layer of its picture extractor, 1000 ImageNet classes)
+answers a choice among labels, as brainscore_vision's ``LabelBehavior`` does for a Brain-Score 2.0
+model: for ImageNet synsets (all 1000 or some, in any order), the synset of the largest logit among
+them; for other labels, the mean softmax probability of the ImageNet classes of each label
+(``LabelToImagenetIndices``, from Geirhos et al. 2021), then the label of the largest mean. The
+softmax is shifted by the largest logit (``LabelBehavior`` is not: a logit above 88 in float32, or
+above 11 in float16, gives it NaN and the first label); a logit that is not a number is refused.
+
+Limit: a registration that wires this part gives it every ``behavior:choice``, also in a task with
+fitting stimuli: the fitted readout does not answer it. Labels with no ImageNet classes (for example
+Yeatman2021 lexical decision) fail with ``ExecutionNotFeasibleError``, and labels that name ImageNet
+classes are answered by the classifier, not by a fit. ``behavior:probabilities`` stays with the readout.
+
+Limit: the labels are checked at the first answer, not in the session plan: a session that also asks
+``behavior:probabilities`` or ``behavior:rt`` for a task with fitting stimuli fits the readout first and
+then refuses the labels.
+"""
+from pathlib import Path
+from typing import Callable, List
+
+import numpy as np
+
+_CLASSES = 1000
+
+
+def _synsets() -> List[str]:
+    import brainscore_vision.model_helpers.brain_transformation as transformation
+    return (Path(transformation.__file__).parent / 'imagenet_classes.txt').read_text().splitlines()
+
+
+def imagenet_answer(extractor) -> Callable:
+    """The ``answer`` part: ``answer(stimulus_row, instruction, label_set) -> label``.
+
+    ``extractor``: the picture extractor of the registration (a ``PytorchWrapper`` of the whole
+    network, so that its ``logits`` layer is the classifier output). The labels are checked before
+    any forward pass: a label with no ImageNet classes is refused. A network whose output does not
+    have 1000 values is refused at its first answer.
+    """
+    from brainscore_vision.model_helpers.brain_transformation.behavior import LabelToImagenetIndices
+    from brainscore.model_helpers.api_behavioral import row_parts
+
+    from brainscore_core.compatibility import ExecutionNotFeasibleError
+
+    synset_index = {synset: index for index, synset in enumerate(_synsets())}
+
+    def classes_of(label_set: List[str]):
+        """``(synset logits, None)`` for labels that are all synsets, else ``(None, classes of each label)``."""
+        if all(str(label) in synset_index for label in label_set):
+            return [synset_index[str(label)] for label in label_set], None
+        classes = []
+        for label in label_set:
+            try:
+                classes.append(LabelToImagenetIndices.label_to_indices(str(label)))
+            except AttributeError:
+                fault = ('is a synset in a label set with labels that are not synsets'
+                         if str(label) in synset_index else 'has no ImageNet classes')
+                raise ExecutionNotFeasibleError(
+                    f'imagenet_answer: the label {label!r} {fault}; the classifier answers a label set of '
+                    f'ImageNet synsets only or of LabelToImagenetIndices labels only.',
+                    channels={'behavior:choice'}) from None
+        return None, classes
+
+    def answer(stimulus_row, instruction, label_set: List[str]) -> str:
+        synsets, classes = classes_of(label_set)
+        image_column, _ = row_parts(stimulus_row, 'imagenet_answer')
+        if image_column is None:
+            raise ValueError('imagenet_answer: the stimulus row has no image.')
+        logits = np.asarray(extractor([str(stimulus_row[image_column])], layers=['logits']).values,
+                            dtype=np.float32).reshape(1, -1)
+        if logits.shape[1] != _CLASSES:
+            raise ValueError(f'imagenet_answer: the output of {extractor.identifier} has {logits.shape[1]} values, '
+                             f'not the {_CLASSES} ImageNet classes; this network has no ImageNet classifier.')
+        if not np.isfinite(logits).all():
+            raise ValueError(f'imagenet_answer: the output of {extractor.identifier} has a value that is not a '
+                             'number; no label can be read from it.')
+        if synsets is not None:
+            return label_set[int(np.argmax(logits[0, synsets]))]
+        shifted = np.exp(logits - logits.max(axis=1, keepdims=True))
+        probabilities = shifted / shifted.sum(axis=1, keepdims=True)
+        means = [np.mean(np.take(probabilities[0], indices)) for indices in classes]
+        return label_set[int(np.argmax(means))]
+
+    return answer

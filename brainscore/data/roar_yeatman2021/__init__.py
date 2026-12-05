@@ -102,5 +102,5 @@ def _dataset_from_dataarray(data):
     return dataset
 
 
-stimulus_set_registry[STIMULUS_SET_ID] = load_yeatman2021_stimulus_set
-data_registry[ASSEMBLY_ID] = load_yeatman2021_assembly
+stimulus_set_registry['Yeatman2021'] = load_yeatman2021_stimulus_set
+data_registry['Yeatman2021'] = load_yeatman2021_assembly
