@@ -29,9 +29,11 @@ score (`test_categories.txt`, one fixed list); the target is the mean of the thr
 voxels of the participant's own mask with a noise ceiling of at least 10 percent on the training
 images (at least 50, else the participant does not count, and the score says so); ridge with the
 penalty chosen on held-out training categories; Pearson r per voxel on the test images. The value
-is the median over voxels of r / c, c = sqrt(noise ceiling / 100) of the voxel on the test images.
-The benchmark value is the mean over the participants; each participant's value, raw median r,
-median ceiling and counts are on the score (`per_participant`).
+is sign(m) m^2 / C: m the median r and C the median reliability (noise ceiling / 100 on the test
+images) over the same voxels, the unit of every normalized voxel score in unified (r squared over a
+reliability, as brainscore_vision, with the sign of r kept). The benchmark value is the mean over the
+participants; each participant's value, raw median r, median reliability, median of the per-voxel
+values and counts are on the score (`per_participant`).
 
 ## The cortex form
 

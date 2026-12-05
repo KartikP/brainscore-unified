@@ -11,6 +11,15 @@ def test_the_regions_are_those_of_brainscore_vision_and_cortex_names_every_layer
     assert list(REGION_LAYER_MAP['cortex'].layer_paths) == LAYERS and len(LAYERS) == 17
 
 
+def test_without_the_vonenet_package_the_error_names_the_install_command(monkeypatch):
+    import sys
+
+    from brainscore.models.voneresnet_50_non_stochastic.model import get_model
+    monkeypatch.setitem(sys.modules, 'vonenet', None)       # an import of it fails, installed or not
+    with pytest.raises(ModuleNotFoundError, match=r'pip install "vonenet @ git\+https://github.com/dicarlolab/vonenet@[0-9a-f]{40}"'):
+        get_model()
+
+
 @pytest.mark.slow
 def test_has_identifier_and_takes_pictures():
     from brainscore import load_model

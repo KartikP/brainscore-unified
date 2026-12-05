@@ -100,15 +100,16 @@ def test_with_a_measured_ceiling_a_voxel_without_r_or_ceiling_is_left_out(monkey
         Recorder({'vision:video'}))
 
     expected = glm_expected_r(values, mask)
-    ceiling = np.sqrt(np.clip(reliability[mask], 0.0, 1.0))
+    ceiling = np.clip(reliability[mask], 0.0, 1.0)
     counts = ~np.isnan(expected) & (ceiling > 0)
     r = score.attrs['per_voxel_r']
     indices = list(np.flatnonzero(mask))
     assert np.isnan(r[indices.index(constant)])
     assert np.isfinite(r[indices.index(unreliable)])   # kept in the vector, not in the median
     assert (score.attrs['n_voxels_scored'], score.attrs['n_voxels_excluded']) == (30, 2)
-    assert score.attrs['ceiling_aggregation'] == 'per_voxel' and score.attrs['normalized'] is True
-    assert float(score) == pytest.approx(np.median(expected[counts] / ceiling[counts]), rel=1e-4)
+    assert score.attrs['ceiling_aggregation'] == 'median_over_voxels' and score.attrs['normalized'] is True
+    m, c = np.median(expected[counts]), np.median(ceiling[counts])
+    assert float(score) == pytest.approx(np.sign(m) * m ** 2 / c, rel=1e-4)
     assert float(score.attrs['raw']) == pytest.approx(np.median(expected[counts]), rel=1e-4)
     assert float(score.attrs['ceiling']) == pytest.approx(np.median(ceiling[counts]), rel=1e-6)
 

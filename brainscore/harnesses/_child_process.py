@@ -31,6 +31,8 @@ from typing import Any, Callable, Mapping, Optional, Sequence
 
 # Seconds a child has to exit after its pipe is closed, before it is killed.
 STOP_GRACE_SECONDS = 5.0
+# After a write finds the child's pipe closed: how long the parent waits to see the child exit.
+PIPE_EXIT_SECONDS = 1.0
 # The longest line either side may send: room for a call with many pictures as base64 text.
 MAX_LINE_BYTES = 256 * 1024 * 1024
 
@@ -196,7 +198,9 @@ class ChildProcess:
                 except BlockingIOError:
                     continue
         except BrokenPipeError:
-            raise self._fail('the child closed its pipe') from None
+            # A child that exits before the parent writes closes its pipe first: name the exit, as a read does.
+            exited = self._exited_unreaped(PIPE_EXIT_SECONDS)
+            raise self._fail('the child exited' if exited else 'the child closed its pipe') from None
 
     def _receive(self) -> dict:
         deadline = None if self.idle_timeout_s is None else time.monotonic() + self.idle_timeout_s

@@ -102,6 +102,10 @@ def test_a_model_whose_layer_carries_the_signal_scores_near_its_ceiling(packaged
     assert score.attrs['participants'] == ['sub-01', 'sub-02']
     assert 0.8 < float(score) < 1.2 and score.attrs['normalized']
     assert float(score.attrs['raw']) > 0.5 and float(score.attrs['ceiling']) > 0.5
+    parts = score.attrs['per_participant'].values()
+    assert score.attrs['unit'].startswith('mean over participants of the participant values')
+    assert float(score) == pytest.approx(np.mean([part['value'] for part in parts]))
+    assert score.attrs['median_of_voxel_values'] == pytest.approx(np.mean([part['median_of_voxel_values'] for part in parts]))
     facts = score.attrs['per_participant']['sub-01']
     assert facts['n_images_scored'] == 36 and facts['n_images_fitted'] == 144
     assert facts['atlas'] == 'retinoVisionNpythy' and facts['n_voxels_selected'] >= 50

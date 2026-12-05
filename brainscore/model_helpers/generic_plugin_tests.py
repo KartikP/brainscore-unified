@@ -13,13 +13,16 @@ writes no extra file. To run it by hand:
 The checks hold for every subject and use only the subject contract: the
 identifier and the declaration. The subject is loaded once per identifier. A
 first check reads the plugin's ``__init__.py``: core's plugin runner reads the
-identifier on one registration line, and the file imports no ``model.py`` at
-module level (the factory imports it when the model is loaded).
+identifier on one registration line. It then imports the plugin in a new process,
+with each heavy package refused: a registration loads none. The ``__init__.py``
+may import its ``model.py`` at module level when that file loads none at its own
+top (they go inside its functions).
 
 Limit: no declared output is exercised with input; add that when a production
 job for unified exists.
 """
-import ast
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,6 +33,27 @@ from brainscore_core.plugin_management.generic_plugin_tests_helper import pytest
 from brainscore_core.plugin_management.parse_plugin_changes import get_plugin_ids
 from brainscore import load_model
 
+HEAVY = ('torch', 'torchvision', 'timm', 'transformers', 'cv2', 'sklearn')
+# Imports one module with every heavy package refused, so the traceback names the line that asked for one.
+# The refusal is not an ImportError (nor an Exception), so a plugin's ``except ImportError`` cannot hide it;
+# a refusal that a bare ``except`` hid still fails the import afterwards.
+_LIGHT_IMPORT = '''
+import importlib, sys
+class HeavyImport(BaseException):
+    pass
+asked = []
+class Refuse:
+    def find_spec(self, name, path=None, target=None):
+        if name.split('.')[0] in {heavy!r}:
+            asked.append(name)
+            raise HeavyImport(f'a plugin import loads no heavy package, and this one imports {{name}}')
+sys.meta_path.insert(0, Refuse())
+sys.path.insert(0, {root!r})
+importlib.import_module({module!r})
+if asked:
+    sys.exit(f'a plugin import loads no heavy package, and this one asked for {{asked}}')
+'''
+
 
 def test_the_init_states_the_identifier_once_and_loads_nothing(identifier: str, request):
     folder = Path(request.config.option.plugin_directory).resolve()
@@ -37,13 +61,10 @@ def test_the_init_states_the_identifier_once_and_loads_nothing(identifier: str, 
     keys = get_plugin_ids('models', [folder.name], str(folder.parents[1]))  # the runner's reader
     assert keys.count(identifier) == 1, (
         f"write one line model_registry['{identifier}'] = <factory> in {init}")
-    statements = ast.parse(init.read_text()).body
-    eager = [statement.lineno for statement in statements
-             if isinstance(statement, ast.ImportFrom) and statement.level == 1
-             and (statement.module == 'model'
-                  or (statement.module is None and any(a.name == 'model' for a in statement.names)))]
-    assert not eager, (f'{init} imports model.py at module level (line {eager}); '
-                       'import it inside the factory')
+    code = _LIGHT_IMPORT.format(heavy=HEAVY, root=str(folder.parents[2]),
+                                module=f'{folder.parents[1].name}.models.{folder.name}')
+    imported = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True)
+    assert imported.returncode == 0, f'importing {init.parent} failed:\n{imported.stderr}'
 
 
 def test_identifier_and_declaration(identifier: str):

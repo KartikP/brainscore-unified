@@ -20,7 +20,7 @@ BEHAVIORAL_READOUT_LAYER = 'avgpool'
 
 
 def get_model():
-    # The heavy packages are imported here: __init__.py imports this file when brainscore is imported.
+    # The heavy packages are imported here: __init__.py imports this file, and a registration loads none.
     import torch
     import torchvision.models
     from brainscore_core.supported_data_standards.brainio.s3 import load_file

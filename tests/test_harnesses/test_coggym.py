@@ -1,6 +1,7 @@
 """Offline adapter checks. Reference-evaluator qualification is a separate run."""
 import json
 import hashlib
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -586,4 +587,6 @@ def build_messages(trial, experiment):
                output_dir=tmp_path / 'run').run()
     # The stand-in's environment Python is a shell script; the shell sets PWD, SHLVL and _.
     stated = set(_RUNTIME_VARIABLES) | {'BRAINSCORE_CHILD_FDS', 'PYTHONNOUSERSITE', 'PWD', 'SHLVL', '_'}
+    if sys.platform == 'darwin':
+        stated.add('__CF_USER_TEXT_ENCODING')     # macOS itself sets it in each process: no value of ours
     assert seen and all('HOME' in names and names <= stated for names in seen), [n - stated for n in seen]

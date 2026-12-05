@@ -231,6 +231,23 @@ def test_a_scene_group_is_never_on_both_sides_of_its_fit(packaged):
         assert set(stimuli['scene_group'][cut]) == {group} and group not in set(stimuli['scene_group'][~cut])
 
 
+def test_the_fit_and_its_penalty_search_see_no_score_image(packaged, monkeypatch):
+    def predictions():
+        kept = brainscore.score(_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
+        kept = kept.attrs['per_vertex']['subj01']
+        return dict(zip(kept['stimulus_id'], kept['prediction']))
+    before = predictions()
+    # Other responses to the score images (rows 45 on) and another model response to one of them.
+    by_repetition = np.load(packaged / 'subj01' / 'shared_per_rep.npy')
+    by_repetition[45:] = 5 - 3 * by_repetition[45:][::-1].copy()
+    np.save(packaged / 'subj01' / 'shared_per_rep.npy', by_repetition)
+    monkeypatch.setitem(LATENT, IMAGES[-1], 20 * LATENT[IMAGES[-1]] + 7)
+    after = predictions()
+    others = IMAGES[45:-1]
+    assert len(others) == 14 and not np.allclose(before[IMAGES[-1]], after[IMAGES[-1]])
+    assert np.allclose([before[i] for i in others], [after[i] for i in others], atol=1e-4)
+
+
 def test_a_model_can_name_many_layers_and_a_wide_layer_does_not_outweigh_the_others(packaged):
     score = brainscore.score(_model(cortex=tuple(f'layer{i}' for i in range(30))), _benchmark(packaged, ('subj01',)),
                              check_mem=False)

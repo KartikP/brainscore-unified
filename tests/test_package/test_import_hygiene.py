@@ -1,8 +1,7 @@
 """Criterion-2 guard: ``import brainscore`` must not pull heavy ML deps.
 
 ``import brainscore`` imports no plugin folder: a folder is imported when one of its identifiers
-is asked for, so a plugin's ``model.py`` may import torch at its top, as a brainscore_vision
-plugin does. Runs in a FRESH subprocess because other tests in the session may already have
+is asked for, so the check of every registration is a test of its own. Runs in a FRESH subprocess because other tests in the session may already have
 imported torch.
 """
 import subprocess
@@ -20,6 +19,16 @@ def test_import_brainscore_does_not_load_heavy_deps():
         "print('OK')\n"
     )
     _run_fresh(code)
+
+
+def test_no_plugin_registration_loads_a_heavy_package():
+    # ``import brainscore`` imports no plugin folder, so every folder is imported here by name.
+    _run_fresh(
+        "import sys, brainscore\n"
+        "brainscore._import_plugins()\n"
+        f"loaded = [m for m in {HEAVY!r} if m in sys.modules]\n"
+        "assert not loaded, f'the plugin registrations loaded {loaded}'\n"
+        "print('OK')\n")
 
 
 def test_import_brainscore_and_its_listings_import_no_plugin_folder():

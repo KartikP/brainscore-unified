@@ -39,7 +39,7 @@ CORE_ORDER = ('check_compatibility', 'check_memory', 'subject_for_benchmark',
               'weight_fingerprint_scope', 'record_measures', 'check_released',
               'stamp_score_metadata')
 
-_SOURCE = ('ADR-0084 item 13 (rule words not applied yet): one name can be in the unified registry and '
+_SOURCE = ('Contract Rule 11.6: one name can be in the unified registry and '
            'in a domain registry, so unified score() states the registry load_model took the model from; '
            'vision and language each have one registry')
 

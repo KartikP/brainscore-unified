@@ -252,11 +252,6 @@ def _import_plugins(*folders: str, package: str = 'brainscore') -> None:
 
     A plugin is a folder with an ``__init__.py`` whose name does not start with ``_`` or ``.``;
     a plain module (a shared helper) is not imported.
-
-    Limit: a plugin folder may import its heavy packages at its top (a model's ``model.py``
-    imports torch), so a whole read of the model registry needs every package of every model
-    plugin; without one, it raises ``LoadError`` naming the folder. A load by identifier imports
-    only the folder of that identifier.
     """
     failures = []
     for folder in folders or _KIND_FOLDERS:
@@ -424,8 +419,8 @@ def load_model(identifier: str) -> Subject:
         except PluginNotFoundError:
             continue
         return _loaded_from(subject, domain, identifier)
-    raise _not_found('Model', identifier, 'unified, vision, or language', 'models',
-                     'brainscore.list_models()')
+    searched = 'vision or language' if registry == 'legacy' else 'unified, vision, or language'
+    raise _not_found('Model', identifier, searched, 'models', 'brainscore.list_models()')
 
 
 def load_benchmark(identifier: str, **configuration: Any) -> Benchmark:

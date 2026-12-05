@@ -53,6 +53,7 @@ REGISTERED = [
     'EWoK-core-1.0-choice',
     'EWoK-core-1.0-logprobs',
     'GridGame-reach-5x5',
+    'GridGame-reach-5x5-text',
     'Lahner2024-fMRI-naturalistic',
     'Lahner2024-fMRI-naturalistic-multimodal',
     'Lahner2024-fMRI-naturalistic-multimodal-auditoryROI',
@@ -97,7 +98,11 @@ BUILT = {
         ['neural:IT', 'neural:V1', 'neural:V4']),
     'GridGame-reach-5x5': (
         'GridGame-reach-5x5', 1, 'none',
-        ['instruction', 'observation', 'reward'],
+        ['instruction', 'observation', 'reward', 'vision:image'],
+        ['motor']),
+    'GridGame-reach-5x5-text': (
+        'GridGame-reach-5x5-text', 1, 'none',
+        ['instruction', 'observation', 'reward', 'text'],
         ['motor']),
     'Lahner2024-fMRI-naturalistic': (
         'Lahner2024-fMRI-naturalistic', 2, 'none',

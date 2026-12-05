@@ -66,13 +66,18 @@ def load_preprocess_images_custom(image_filepaths, preprocess_images=custom_imag
 
 
 def get_model():
-    # The heavy packages are imported here: __init__.py imports this file when brainscore is imported.
+    # The heavy packages are imported here: __init__.py imports this file, and a registration loads none.
     import ssl
     import timm
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 
+    # No certificate check for this one download, as in the brainscore_vision plugin.
+    checked = ssl._create_default_https_context
     ssl._create_default_https_context = ssl._create_unverified_context
-    model = timm.create_model('tf_efficientnet_b1_ns', pretrained=True)
+    try:
+        model = timm.create_model('tf_efficientnet_b1_ns', pretrained=True)
+    finally:
+        ssl._create_default_https_context = checked
     preprocessing = functools.partial(load_preprocess_images_custom,
                                       preprocess_images=custom_image_preprocess)
     # The extractor identifier of the brainscore_vision plugin, so that both share one activation store.

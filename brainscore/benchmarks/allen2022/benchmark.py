@@ -42,9 +42,12 @@ Allen2022 surface benchmarks. For each participant:
    same vertices, the same correlation and the same median as the model's r.
 6. Score: (median over the vertices of r) squared, with the sign of the median, divided by the ceiling. The
    internal consistency is a reliability, a share of variance, so the squared r is divided by it: the form
-   of brainscore_vision (``explained_variance``, brainscore_vision pull request 2169). The value of a
-   participant is the mean of the values of its 5 folds (the median r and the ceiling it states, the means of
-   theirs).
+   of brainscore_vision (``explained_variance``, brainscore_vision pull request 2169).
+   A vertex whose internal consistency is 0 (a mean pair r at or below zero) stays in both medians. This
+   is not the rule of ``voxel_score``, the other voxel benchmarks' function, which leaves a voxel with a
+   reliability at or below 0 out of both; the unit is the same.
+   The value of a participant is the mean of the values of its 5 folds (the median r and the ceiling it
+   states, the means of theirs).
 
 The score states the value of each fold (``fold_values``, means over the participants) and, under its own name,
 the value of fold 1 alone, which is comparable with brainscore_vision (``value_on_the_brainscore_vision_split``).
@@ -156,7 +159,8 @@ STATED = {
              'one held-out fold of training images',
     'ceiling_method': 'internal consistency of the test repetitions for the mean of three: per vertex, the mean '
                       'of the Pearson r between each pair of repetitions over the test images, Spearman-Brown for '
-                      'three repetitions; the median over the vertices',
+                      'three repetitions; the median over the vertices; a vertex with a consistency of 0 (a mean '
+                      'pair r at or below zero) stays in the median r and in this median',
     'normalization': 'per participant sign(m) * m ** 2 / ceiling, m the median over vertices of r: the ceiling is '
                      'a reliability, a share of variance (explained_variance of brainscore_vision, with the sign kept)',
     'median_of_vertex_values': 'per participant, beside the value: the median over the selected vertices of sign(r) * r ** 2 / '

@@ -27,12 +27,13 @@ The reliability of a voxel is the agreement between two halves of the 10
 participants (``_split_half_reliability``). The voxel mask of the ``-visualROI``
 variants is the set of voxels with a reliability of at least the threshold on
 the training-set videos, the videos that the fit sees; no test-set response
-reaches the selection. The per-voxel ceilings are sqrt(reliability) on the
+reaches the selection. The per-voxel ceilings are the reliabilities on the
 scored videos, the test-set videos (``reliability_on_test_set``): the ceiling is
 the reliability of the data that is predicted, it is not a parameter of the
 fit, and the voxels were selected on other videos. Both ``-visualROI`` variants
-divide by these ceilings; whole cortex, ``-multimodal`` and
-``-multimodal-auditoryROI`` report the raw correlation.
+normalize by these ceilings in the one unit of ``voxel_score`` (the median r,
+squared with its sign, over the median reliability); whole cortex,
+``-multimodal`` and ``-multimodal-auditoryROI`` report the raw correlation.
 
 The Lahner2024 family has two visual-ROI voxel sets. This class selects on the
 training-set videos (3958 voxels on the hosted data). The time-resolved class
@@ -58,7 +59,7 @@ Scoring pipeline:
     4. One ridge fit on the training-set videos (penalty 1,
        ``brainscore.metrics.encoding``) → predictions for the test-set videos
        → Pearson per voxel over the test-set videos → median over the voxels
-       that count (``voxel_score``).
+       that count, normalized when a ceiling is measured (``voxel_score``).
 
 ## Versions
 
@@ -285,8 +286,8 @@ class Lahner2024BOLDMoments(BenchmarkBase):
             as its ``output_inputs`` allow. ``attrs['scored_inputs']`` names the
             inputs shown.
         sample_times_ms: the frames a stills-only subject sees from each clip.
-        ceiling: a measured noise ceiling; the score is then normalized per voxel
-            by sqrt(reliability) of each voxel on the scored test-set videos.
+        ceiling: a measured noise ceiling; the score is then normalized by the
+            reliability of each voxel on the scored test-set videos (``voxel_score``).
         reliability_threshold: score only the voxels whose split-half
             reliability on the training-set videos is at least this value.
             Every variant fits on the training-set videos and scores the
@@ -397,7 +398,11 @@ class Lahner2024BOLDMoments(BenchmarkBase):
     def execution_plan(self) -> ExecutionPlan:
         """The memory plan: at most one extracted row per clip and frame, one metric row
         per clip, a ridge fit and no ceiling metric. The probe shows one clip the way
-        the run shows it to the subject (``_probe``)."""
+        the run shows it to the subject (``_probe``).
+
+        Limit: when the probe gives no feature width (the subject gives no response to the
+        probe row), the memory check does not run: the guard is off for that run, and the
+        score states the reason in ``attrs['memory_check']``."""
         n_clips = len(self.stimulus_set)
         return ExecutionPlan(
             # ponytail: the frames route holds the most rows; a clip subject holds fewer.
@@ -429,12 +434,12 @@ class Lahner2024BOLDMoments(BenchmarkBase):
         return probe
 
     def _per_voxel_ceiling(self, mask):
-        """sqrt(reliability on the scored test-set videos) per scored voxel; ``None``
-        without a measured ceiling.
+        """The reliability on the scored test-set videos per scored voxel, a share of
+        variance; ``None`` without a measured ceiling.
 
         Whole cortex and every variant without a measured ceiling hold
         ``not_estimated()`` and take the scalar path. A voxel of the mask whose
-        reliability on the scored videos is at or below zero gets a ceiling of zero:
+        reliability on the scored videos is at or below zero gets a reliability of zero:
         ``voxel_score`` leaves it out of the median and counts it in
         ``n_voxels_excluded``.
         """
@@ -443,7 +448,7 @@ class Lahner2024BOLDMoments(BenchmarkBase):
         rel = np.asarray(self._ceiling_reliability(), dtype=float)
         if mask is not None:
             rel = rel[np.asarray(mask, dtype=bool)]
-        return np.sqrt(np.clip(rel, 0.0, 1.0))
+        return np.clip(rel, 0.0, 1.0)
 
     def _features(self, subject):
         """``(features (n_videos, n_features), clip_ids, attrs)`` recorded through ``participate``.

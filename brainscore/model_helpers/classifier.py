@@ -7,6 +7,15 @@ them; for other labels, the mean softmax probability of the ImageNet classes of 
 (``LabelToImagenetIndices``, from Geirhos et al. 2021), then the label of the largest mean. The
 softmax is shifted by the largest logit (``LabelBehavior`` is not: a logit above 88 in float32, or
 above 11 in float16, gives it NaN and the first label); a logit that is not a number is refused.
+
+Limit: a registration that wires this part gives it every ``behavior:choice``, also in a task with
+fitting stimuli: the fitted readout does not answer it. Labels with no ImageNet classes (for example
+Yeatman2021 lexical decision) fail with ``ExecutionNotFeasibleError``, and labels that name ImageNet
+classes are answered by the classifier, not by a fit. ``behavior:probabilities`` stays with the readout.
+
+Limit: the labels are checked at the first answer, not in the session plan: a session that also asks
+``behavior:probabilities`` or ``behavior:rt`` for a task with fitting stimuli fits the readout first and
+then refuses the labels.
 """
 from pathlib import Path
 from typing import Callable, List
@@ -45,9 +54,12 @@ def imagenet_answer(extractor) -> Callable:
             try:
                 classes.append(LabelToImagenetIndices.label_to_indices(str(label)))
             except AttributeError:
+                fault = ('is a synset in a label set with labels that are not synsets'
+                         if str(label) in synset_index else 'has no ImageNet classes')
                 raise ExecutionNotFeasibleError(
-                    f'imagenet_answer: the label {label!r} has no ImageNet classes; the classifier answers '
-                    f'ImageNet synsets or the labels of LabelToImagenetIndices.', channels={'behavior:choice'}) from None
+                    f'imagenet_answer: the label {label!r} {fault}; the classifier answers a label set of '
+                    f'ImageNet synsets only or of LabelToImagenetIndices labels only.',
+                    channels={'behavior:choice'}) from None
         return None, classes
 
     def answer(stimulus_row, instruction, label_set: List[str]) -> str:

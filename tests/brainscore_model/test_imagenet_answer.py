@@ -73,6 +73,8 @@ def test_a_label_with_no_classes_is_refused_before_any_forward_pass(pictures):
     answer = imagenet_answer(lambda *args, **kwargs: calls.append(args))
     with pytest.raises(ExecutionNotFeasibleError, match="'word' has no ImageNet classes"):
         answer(pictures.iloc[0], None, ['word', 'pseudoword'])
+    with pytest.raises(ExecutionNotFeasibleError, match="is a synset in a label set with labels that are not"):
+        answer(pictures.iloc[0], None, [_synsets()[0], 'cat'])
     assert calls == []
 
 
@@ -108,7 +110,7 @@ class _Logits:
 
 def test_large_logits_give_the_label_and_a_logit_that_is_not_a_number_is_refused(pictures):
     logits = np.zeros(1000)
-    logits[DOG] = 200.0                                # exp(200) overflows float32 without a shift
+    logits[CAT], logits[DOG] = 190.0, 200.0            # both overflow float32 without a shift
     assert imagenet_answer(_Logits(logits))(pictures.iloc[0], None, ['cat', 'dog']) == 'dog'
     logits[5] = np.nan
     with pytest.raises(ValueError, match='not a number'):

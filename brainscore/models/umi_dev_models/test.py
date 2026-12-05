@@ -253,7 +253,7 @@ def test_each_declared_output_comes_out_of_one_session(stand_in, identifier):
     assert {f'neural:{r}' for r in ('V1', 'V2', 'V4', 'IT', 'VWFA', 'language_system')} | {
         'behavior:choice', 'behavior:probabilities', 'behavior:log_probabilities', 'behavior:rating',
         'behavior:rt', 'behavior:text', 'motor'} <= subject.out_channels
-    assert subject.output_inputs['motor'] == {'observation'}
+    assert subject.output_inputs['motor'] == {'observation', 'vision:image', 'text'}
     assert {'motor:key', 'motor:pointer'} <= subject.out_channels       # a task on a screen, by the act policy
     assert {'vision:image', 'instruction', 'observation'} <= subject.output_inputs['motor:key']
     assert ('vision:video' in subject.in_channels) == config['video']

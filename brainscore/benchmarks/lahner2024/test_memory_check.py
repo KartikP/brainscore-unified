@@ -85,3 +85,24 @@ def test_the_probe_names_its_pictures_for_every_extractor(monkeypatch, tmp_path,
     monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 64_000_000_000)
     assert memory.check_memory(subject, benchmark) == 'estimated'
     assert [outputs for _, outputs, _, _ in subject.seen] == [['neural:IT']]
+
+
+@pytest.mark.parametrize('name, inputs, regions', [
+    ('Lahner2024-fMRI-naturalistic-timeresolved', {'vision:video'}, ('IT',)),
+    ('Lahner2024-fMRI-naturalistic-timeresolved-multimodal', {'vision:video', 'audio'}, ('IT', 'A1')),
+], ids=['clip', 'clip-and-sound'])
+def test_the_time_resolved_class_has_a_declared_memory_plan(monkeypatch, tmp_path, caplog,
+                                                            name, inputs, regions):
+    """The time-resolved class declares its plan: the check is DECLARED-grounded, with one
+    probe row, and the metric rows are the valid TRs of the scored runs."""
+    from tests.lahner_synthetic import build_time_resolved
+    install(monkeypatch, tmp_path)
+    benchmark = build_time_resolved(name)
+    plan = benchmark.execution_plan
+    assert plan.metric_observations == int(benchmark.scored_assembly['n_valid_TR'].values.sum())
+    subject = Recorder(inputs, regions=regions)
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 64_000_000_000)
+    with caplog.at_level(logging.INFO, logger='brainscore_core.memory'):
+        assert memory.check_memory(subject, benchmark) == 'estimated'
+    assert len(subject.seen) == 1 and len(subject.seen[0][2]) == 1   # one probe row
+    assert any('DECLARED-grounded' in record.getMessage() for record in caplog.records)

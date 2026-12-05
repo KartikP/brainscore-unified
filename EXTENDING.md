@@ -39,10 +39,9 @@ A plugin is a subpackage whose `__init__.py` adds a factory to the
 matching registry. A subpackage of `brainscore/{models,benchmarks,data,metrics}/` whose
 name does not start with `_` is imported when an identifier on a registry line of its
 `__init__.py` is asked for (as in brainscore_vision), so a new folder registers by its presence;
-no other file changes. `import brainscore` imports no plugin folder, so `model.py` may import
-torch at its top (see `brainscore/models/alexnet/`); then a whole read of the model registry
-(`len(model_registry)`, `brainscore._import_plugins()`) needs torch, and raises `LoadError`
-without it, while a load by identifier imports only its own folder. Write each identifier as a
+no other file changes. `import brainscore` imports no plugin folder. A registration loads no heavy
+package (the generic plugin check refuses one): `model.py` imports torch inside its functions, or
+`__init__.py` imports `model.py` inside the factory. Write each identifier as a
 literal, in every kind of plugin folder (data too): `model_registry['my-model'] = ...`; the
 loader finds the folder by that line, and a key made in a loop or from a constant is not found. A plugin in another package (another repository) registers when you import that package before you load it; there is no entry point. Load by id.
 A model or benchmark plugin's test is `test.py` in the plugin's folder (`brainscore/models/<name>/test.py`, `brainscore/benchmarks/<name>/test.py`). Another plugin's test goes in `tests/test_<part>/test_<name>.py`, where `<part>` is the part of `brainscore` the plugin belongs to (for example `test_metrics`) of the Brain-Score repository, or in the tests of your own package ([Your own package](docs/guides/your_own_package.md)).
@@ -173,7 +172,8 @@ class TurnWhenBlocked:
 
 
 # Subject with the history-keeping policy
-subject = BrainScoreModel(identifier='turn-when-blocked', policy=TurnWhenBlocked())
+subject = BrainScoreModel(identifier='turn-when-blocked', policy=TurnWhenBlocked(),
+                          policy_in_channels=('observation', 'vision:image'))   # the rows of the picture board
 score = brainscore.score(subject, 'GridGame-reach-5x5')   # 15 episodes, so 15 resets
 ```
 

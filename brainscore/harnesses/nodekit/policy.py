@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from brainscore.model_helpers.provenance import state_settings_as
+from brainscore.model_helpers.screen import changed_frames
 
 import numpy as np
 
@@ -82,21 +83,6 @@ def to_pixels(acts: list, grid: int, width: int, height: int) -> list:
             act['points'] = [list(pixel(*point)) for point in act['points']]
         converted.append(act)
     return converted
-
-
-def changed_frames(video, times, last, most: int):
-    """The frames of ``video`` that differ from the frame before them (the first from ``last``), at most
-    ``most`` of them, spread evenly: ``[(time ms, frame)]``."""
-    if video is None:
-        return []
-    changed, before = [], last
-    for frame, at in zip(video, times):
-        if before is None or frame.shape != before.shape or not np.array_equal(frame, before):
-            changed.append((at, frame))
-        before = frame
-    if len(changed) <= most:
-        return changed
-    return [changed[round(i * (len(changed) - 1) / (most - 1))] for i in range(most)] if most > 1 else changed[-1:]
 
 
 def act_policy(reply: Callable, *, frames: int = FRAMES_SHOWN, turns_kept: int = TURNS_KEPT, max_tokens: int = 8000,

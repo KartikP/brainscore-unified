@@ -143,6 +143,7 @@ from typing import List, Optional, Sequence
 import numpy as np
 
 from brainscore_core.benchmarks import BenchmarkBase
+from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
 from brainscore_core.supported_data_standards.brainio.assemblies import (
     NeuronRecordingAssembly,
@@ -158,6 +159,7 @@ from brainscore.benchmarks._score import benchmark_score, not_estimated, voxel_s
 
 from .benchmark import (
     BIBTEX,
+    Lahner2024BOLDMoments,
     _VISUAL,
     _mask_attrs,
     _select_voxels,
@@ -348,7 +350,8 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
         folds: the fold rule, ``RunBlocks(52)`` (default) or ``ParticipantRunBlocks(10)``.
         confounds: columns of the motion sidecar regressed out of each run's
             BOLD before the z-score (``MOTION_COLUMNS``); none by default.
-        ceiling: a scalar; when given, the raw median is divided by it. Without
+        ceiling: a scalar reliability (a share of variance); when given, the value
+            is the median r normalized by it in the unit of ``voxel_score``. Without
             one the value is the raw correlation.
         reliability_threshold: score only the voxels whose GLM-beta reliability
             on the 93 test-set videos (``reliability_on_test_set``) is at least
@@ -448,6 +451,25 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
                     np.asarray(assembly['task'].values).astype(str) == 'train'))
             self._scored_assembly = assembly
         return self._scored_assembly
+
+    @property
+    def execution_plan(self) -> ExecutionPlan:
+        """The memory plan: at most one extracted row per clip and frame; the metric fits
+        one row per valid TR of the scored runs, on at most ``FEATURE_DIM_CAP`` columns a
+        stream; a ridge fit and no ceiling metric. The probe is the one of
+        ``Lahner2024BOLDMoments``: one clip shown the way the run shows it."""
+        n_streams = 1 + self._audio
+        return ExecutionPlan(
+            n_extraction_presentations=len(self.stimulus_set) * len(self._sample_times_ms),
+            metric_observations=int(self.scored_assembly['n_valid_TR'].values.sum()),
+            metric_feature_width=FEATURE_DIM_CAP * n_streams,
+            metric_category='ridge', runs_ceiling_metric=False,
+            probe_stimuli=self._probe)
+
+    # The probe of the GLM variant: the same stimuli, inputs and frames.
+    _sample_times_ms = list(DEFAULT_SAMPLE_TIMES_MS)
+    _frames = Lahner2024BOLDMoments._frames
+    _probe = Lahner2024BOLDMoments._probe
 
     def _sanity_check_assembly(self, assembly):
         # MultiIndex level coords are exposed via .indexes[dim].names in xarray 2022.3,

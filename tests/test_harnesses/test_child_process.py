@@ -96,9 +96,16 @@ def test_a_worker_that_cannot_start_reports_its_error(tmp_path):
     assert child.process.poll() is not None
 
 
-def test_a_child_that_exits_gives_a_clear_error_with_its_log(tmp_path):
+@pytest.mark.parametrize('order', ['exits after the command', 'exits before the command'])
+def test_a_child_that_exits_gives_a_clear_error_with_its_log(tmp_path, order):
+    """Both orders of events: the parent reads the end of the pipe, or its write finds the pipe closed."""
+    reads = order == 'exits after the command'
+    body = ('os.read(int(os.environ["BRAINSCORE_CHILD_FDS"].split(",")[0]), 1 << 16)\n' if reads else '') + \
+        'sys.stderr.write("a fixture failure\\n"); sys.exit(3)\n'
     with pytest.raises(ChildFailed) as failed:
-        with _stand_in(tmp_path, 'sys.stderr.write("a fixture failure\\n"); sys.exit(3)\n') as child:
+        with _stand_in(tmp_path, body) as child:
+            if not reads:
+                assert child._exited_unreaped(5.0)      # the child is gone before the parent writes
             child.ask({'do': 'prepare'})
     assert 'the child exited' in str(failed.value) and 'a fixture failure' in str(failed.value)
     assert child.process.poll() is not None

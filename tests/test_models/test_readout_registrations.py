@@ -55,7 +55,7 @@ def _clip(monkeypatch, module_name):
     monkeypatch.setattr(family, 'PytorchWrapper', _Extractor)
     monkeypatch.setattr(family, 'CLIPConfig', _loader(object))
     monkeypatch.setattr(family, 'CLIPModel', _CLIPModel)
-    monkeypatch.setattr(module, 'TextWrapper', _Extractor)
+    monkeypatch.setattr(family, 'TextWrapper', _Extractor)
     return module
 
 

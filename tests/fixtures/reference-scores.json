@@ -164,6 +164,26 @@
     "language": "f4561682"
    },
    "note": "the pair gpt2-small on Futrell2018-pearsonr, measured once on the reference machine (a new store for each run, store entry on); value 0x1.dc4415830125cp-2, raw 0.39907878707753985, ceiling 0.8580430223590997, equal in all three runs. Code: the release tips of unified-model-interface-v2 at that time."
+  },
+  "one-voxel-unit-run1": {
+   "date": "2026-12-04",
+   "commits": {
+    "core": "864e298e",
+    "unified": "3da30bad",
+    "vision": "f294a7a4",
+    "language": "6a47f309"
+   },
+   "note": "one voxel unit (unified feature/one-voxel-unit): the 24 reference rows on the reference machine, a new store for each row; the five Lahner2024 visual-region rows in the new unit, the 19 others equal bit for bit"
+  },
+  "one-voxel-unit-run2": {
+   "date": "2026-12-04",
+   "commits": {
+    "core": "864e298e",
+    "unified": "3da30bad",
+    "vision": "f294a7a4",
+    "language": "6a47f309"
+   },
+   "note": "the five Lahner2024 visual-region rows again, a new store for each row, on the same machine beside one-voxel-unit-run1"
   }
  },
  "scores": [
@@ -178,7 +198,8 @@
     "clean16",
     "clean16-earlier-side",
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -194,7 +215,8 @@
     "clean15",
     "clean16",
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -210,35 +232,38 @@
     "clean15",
     "clean16",
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
   {
    "subject": "clip-vit-b-32",
    "benchmark": "Lahner2024-fMRI-naturalistic-visualROI",
-   "value": 0.6927562217433654,
+   "value": 0.4634699038941978,
    "kind": "reference",
    "environment": "reference-2026-11-15",
    "tolerance": 0.0,
    "runs": [
-    "reference2-run1",
-    "reference2-run2"
+    "one-voxel-unit-run1",
+    "one-voxel-unit-run2"
    ],
-   "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
+   "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
+   "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6927562217433654 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5797348909041165 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
   },
   {
    "subject": "vjepa1-vitl",
    "benchmark": "Lahner2024-fMRI-naturalistic-visualROI",
-   "value": 0.7822955390935541,
+   "value": 0.5995419391487934,
    "kind": "reference",
    "environment": "reference-2026-11-15",
    "tolerance": 0.0,
    "runs": [
-    "reference2-run1",
-    "reference2-run2"
+    "one-voxel-unit-run1",
+    "one-voxel-unit-run2"
    ],
-   "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
+   "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
+   "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.7822955390935541 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.659368892150185 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
   },
   {
    "subject": "gpt2-small",
@@ -251,7 +276,8 @@
     "clean13",
     "clean15",
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -266,22 +292,24 @@
     "clean13",
     "clean15",
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
   {
    "subject": "clip-wav2vec2",
    "benchmark": "Lahner2024-fMRI-naturalistic-multimodal-visualROI",
-   "value": 0.6924032267953915,
+   "value": 0.4650992765349497,
    "kind": "reference",
    "environment": "reference-2026-11-15",
    "tolerance": 0.0,
    "runs": [
-    "reference2-run1",
-    "reference2-run2"
+    "one-voxel-unit-run1",
+    "one-voxel-unit-run2"
    ],
-   "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
+   "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
+   "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6924032267953915 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5807530534717782 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
   },
   {
    "subject": "clip-vit-b-32",
@@ -294,7 +322,8 @@
     "clean13",
     "clean15",
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -309,7 +338,8 @@
     "clean16",
     "clean16-earlier-side",
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -324,7 +354,8 @@
     "clean13",
     "clean15",
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -340,7 +371,8 @@
     "clean15",
     "clean16",
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -353,7 +385,8 @@
    "tolerance": 0.0,
    "runs": [
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -366,7 +399,8 @@
    "tolerance": 0.0,
    "runs": [
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -381,7 +415,8 @@
     "clean13",
     "clean15",
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -396,35 +431,38 @@
     "clean16",
     "clean16-earlier-side",
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
   {
    "subject": "vjepa2-vitl",
    "benchmark": "Lahner2024-fMRI-naturalistic-visualROI",
-   "value": 0.6398976408384953,
+   "value": 0.3992070929817832,
    "kind": "reference",
    "environment": "reference-2026-11-15",
    "tolerance": 0.0,
    "runs": [
-    "reference2-run1",
-    "reference2-run2"
+    "one-voxel-unit-run1",
+    "one-voxel-unit-run2"
    ],
-   "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
+   "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
+   "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6398976408384953 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5380440021590411 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
   },
   {
    "subject": "videomae-base",
    "benchmark": "Lahner2024-fMRI-naturalistic-visualROI",
-   "value": 0.5166633123154947,
+   "value": 0.25468577100474954,
    "kind": "reference",
    "environment": "reference-2026-11-15",
    "tolerance": 0.0,
    "runs": [
-    "reference2-run1",
-    "reference2-run2"
+    "one-voxel-unit-run1",
+    "one-voxel-unit-run2"
    ],
-   "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
+   "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
+   "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.5166633123154947 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.42975507201620844 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
   },
   {
    "subject": "blip2-opt-2.7b",
@@ -437,7 +475,8 @@
     "clean16",
     "clean16-earlier-side",
     "reference2-run1",
-    "reference2-run2"
+    "reference2-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -645,7 +684,8 @@
    "tolerance": 0.0,
    "runs": [
     "fedorenko-p27-run1",
-    "fedorenko-p27-run2"
+    "fedorenko-p27-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "measured on this branch; the earlier value 1.0 of this row came from an old baseline file, not from the leaderboard, and no leaderboard value is known here"
@@ -659,7 +699,8 @@
    "tolerance": 0.0,
    "runs": [
     "fedorenko-p27-run1",
-    "fedorenko-p27-run2"
+    "fedorenko-p27-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "measured on this branch; the earlier value 0.648146 of this row came from an old baseline file, not from the leaderboard, and no leaderboard value is known here"
@@ -673,7 +714,8 @@
    "tolerance": 0.0,
    "runs": [
     "reference3-run1",
-    "reference3-run2"
+    "reference3-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -686,7 +728,8 @@
    "tolerance": 0.0,
    "runs": [
     "reference3-run1",
-    "reference3-run2"
+    "reference3-run2",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -700,7 +743,8 @@
    "runs": [
     "futrell-base",
     "futrell-h157",
-    "futrell-release"
+    "futrell-release",
+    "one-voxel-unit-run1"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   }

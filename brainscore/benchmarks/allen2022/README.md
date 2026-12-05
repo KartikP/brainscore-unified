@@ -36,7 +36,9 @@ value of a fold is the squared median r over the vertices, with the sign of the 
 ceiling; the value of a participant is the mean of its 5 fold values. The ceiling is the internal consistency of the same test images for the mean of
 three repetitions: per vertex, the mean of the Pearson r between each pair of repetitions, then the
 Spearman-Brown step for the count of repetitions; then the median over the vertices. It is a reliability
-(a share of variance), so the squared r is divided by it, as in brainscore_vision. A test image without
+(a share of variance), so the squared r is divided by it, as in brainscore_vision. A vertex whose internal
+consistency is 0 stays in both medians; the other unified voxel benchmarks (`voxel_score`) leave a voxel with a
+reliability at or below 0 out of both. A test image without
 data is left out of the r of that vertex. The benchmark value is the mean over the participants.
 
 The score states each participant's value, raw median r, ceiling and counts, the value of each fold

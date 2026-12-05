@@ -33,11 +33,14 @@ For each participant:
    ridge with an intercept in the dual form (``NormalEquations``), the penalty chosen on held-out
    training categories (5 folds), one fit on the training images; Pearson r per voxel on the test
    images.
-5. Score: the median over the selected voxels of r / c, c = sqrt(noise ceiling / 100) of the
-   voxel on the test images (``voxel_score``).
+5. Score: sign(m) m^2 / C, m the median r and C the median reliability (noise ceiling / 100) over the
+   selected voxels, the reliability of each voxel on the test images (``voxel_score``, the one unit of a
+   normalized voxel score).
 
 The benchmark value is the mean over the participants that count; each participant's value,
-raw median r, median c and counts are on the score.
+raw median r, median reliability and counts are on the score. The score's ``raw``, ``ceiling`` and
+``median_of_voxel_values`` are the means over those participants of their median r, median reliability
+and median of the voxel values, so the value is not ``sign(raw) raw^2 / ceiling`` in general.
 """
 from functools import partial
 from pathlib import Path
@@ -79,8 +82,9 @@ STATED = {
                        f'with fewer than {MIN_VOXELS} such voxels does not count',
     'split': f'by category: {len(TEST_CATEGORIES)} test categories (test_categories.txt), the other categories '
              'for the fit; penalty on held-out training categories (5 folds)',
-    'ceiling_method': 'per voxel c = sqrt(NC / 100), NC of the three viewings on the test images '
-                      '(St-Laurent et al. 2026, p.5-6); score = median over voxels of r / c',
+    'ceiling_method': 'per voxel reliability NC / 100, NC of the three viewings on the test images '
+                      '(St-Laurent et al. 2026, p.5-6); per participant sign(m) * m ** 2 / C, m the median r and '
+                      'C the median reliability over the same voxels',
     'visual_degrees': 10,
 }
 
@@ -104,7 +108,7 @@ def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identi
     return VoxelBenchmark(identifier, region=region, participants=participants, bibtex=BIBTEX,
                           stimuli=partial(load_stimulus_set, DATA, root=root),
                           data=partial(_data, region=region, root=root), fit=_banded_ridge if cortex else _ridge,
-                          value=_r_over_c, stated=_stated_banded if cortex else partial(_stated, region=region))
+                          value=_normalized, stated=_stated_banded if cortex else partial(_stated, region=region))
 
 
 def _data(participant: str, stimuli, *, region: str, root) -> dict:
@@ -126,7 +130,7 @@ def _data(participant: str, stimuli, *, region: str, root) -> dict:
     if selected.sum() < MIN_VOXELS:
         return {'facts': facts, 'excluded': f'fewer than {MIN_VOXELS} voxels with a noise ceiling of at least '
                                             f'{NC_THRESHOLD:g} percent'}
-    ceiling = np.sqrt(noise_ceiling(responses[:, selected], image, on_test, VIEWINGS)[0] / 100)
+    ceiling = noise_ceiling(responses[:, selected], image, on_test, VIEWINGS)[0] / 100   # reliability
     cube = np.stack([responses[(viewing == place) & np.isin(image, images)][:, selected][
         np.argsort(image[(viewing == place) & np.isin(image, images)], kind='stable')]
         for place in range(1, VIEWINGS + 1)], axis=1)                    # images x viewings x voxels
@@ -159,18 +163,29 @@ def _banded_ridge(features, layers, part) -> tuple:
     return r, {'components_per_band': {layer: int(band.shape[1]) for layer, band in prepared.items()}}
 
 
-def _r_over_c(benchmark, r, part) -> tuple:
-    """The median over the selected voxels of r / c (step 5)."""
+def _normalized(benchmark, r, part) -> tuple:
+    """sign(m) m^2 / C of the participant (step 5, ``voxel_score``). The unit and the median of the voxel
+    values are kept on ``part`` for ``_stated``."""
     score = voxel_score(benchmark, r, part['ceiling'])
     ceiling = float(score.attrs['ceiling'])
-    return float(score), float(score.attrs['raw']), ceiling, {'median_ceiling': ceiling,
-                                                              'n_voxels_scored': score.attrs['n_voxels_scored']}
+    part['unit'] = score.attrs['unit']
+    part['median_of_voxel_values'] = score.attrs['median_of_voxel_values']
+    return float(score), float(score.attrs['raw']), ceiling, {
+        'median_ceiling': ceiling, 'n_voxels_scored': score.attrs['n_voxels_scored'],
+        'median_of_voxel_values': part['median_of_voxel_values']}
 
 
 def _stated(layers, fitted, *, region: str) -> dict:
+    """The attributes beside the common ones. ``unit``, ``ceiling_aggregation`` and
+    ``median_of_voxel_values`` state how the benchmark value is made: a mean over participants."""
+    parts = [part for part, _ in fitted.values()]
     note = {'region_note': f'{region} = {PACKAGED_REGION[region]}, the human homolog (pRF mask)'} \
         if region in PACKAGED_REGION else {}
-    return dict(ceiling_aggregation='per_voxel', **STATED, **note)
+    return dict(
+        ceiling_aggregation='mean over participants of the median over voxels',
+        unit='mean over participants of the participant values; each participant: ' + parts[0]['unit'],
+        median_of_voxel_values=float(np.mean([part['median_of_voxel_values'] for part in parts])),
+        **STATED, **note)
 
 
 def _stated_banded(layers, fitted) -> dict:

@@ -125,8 +125,12 @@ def test_every_row_names_a_registered_subject_and_benchmark():
     import brainscore
     models = set(brainscore.list_models()['identifier'])
     benchmarks = set(brainscore.list_benchmarks()['identifier'])
+    # legacy/<name> is the registration of brainscore_vision or brainscore_language, not the unified one.
+    legacy = {name for domain in ('vision', 'language')
+              for name in brainscore._registered(f'brainscore_{domain}', 'models', 'model_registry')}
     for row in _table()['scores']:
-        assert row['subject'].removeprefix('legacy/') in models, _id(row)   # legacy/<name>: the old registry
+        subject = row['subject']
+        assert subject.removeprefix('legacy/') in (legacy if subject.startswith('legacy/') else models), _id(row)
         assert row['benchmark'] in benchmarks, _id(row)
 
 

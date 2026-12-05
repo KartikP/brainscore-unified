@@ -26,9 +26,9 @@ def test_visual_roi_ceiling_is_applied_not_one():
 
 
 @pytest.mark.unit
-def test_ceiling_is_a_plausible_correlation_ceiling():
-    # sqrt(reliability) for a predictivity correlation: must be a real correlation
-    # bound. A value >1 would inflate every score; <=0 would divide by ~nothing.
+def test_ceiling_is_a_plausible_reliability():
+    # A reliability, a share of variance: a value >1 would deflate every score;
+    # <=0 would divide by ~nothing.
     assert 0.0 < VISUAL_ROI_CEILING <= 1.0
 
 
@@ -36,8 +36,8 @@ def test_ceiling_is_a_plausible_correlation_ceiling():
 def test_normalized_beats_raw_but_stays_below_one():
     # V-JEPA v1 raw on this benchmark (median correlation over the mask), measured 2026-11-15.
     vjepa1_raw = 0.3435100279459528
-    normalized = vjepa1_raw / VISUAL_ROI_CEILING
-    assert normalized > vjepa1_raw, "a ceiling <1 must raise the score"
+    normalized = vjepa1_raw ** 2 / VISUAL_ROI_CEILING     # the unit of voxel_score
+    assert normalized > vjepa1_raw ** 2, "a reliability <1 must raise the explained variance"
     assert normalized < 1.0, (
         "normalized score at/above 1.0 means the ceiling is underestimated -- "
         "the model would be claimed to beat the data's own reliability")
@@ -60,13 +60,13 @@ def test_whole_cortex_takes_the_scalar_path(monkeypatch, tmp_path):
 
 
 def test_roi_normalizes_per_voxel_and_names_the_scored_voxels(monkeypatch, tmp_path):
-    """The repo convention is median(r_i / c_i), not median(r_i) / median(c_i); the
+    """The value is sign(m) m^2 / C (median r, median reliability: voxel_score); the
     per-voxel scores are ordered over the kept voxels, and the indices place them back
     on the surface."""
     install(monkeypatch, tmp_path)
     score = brainscore.load_benchmark('Lahner2024-fMRI-naturalistic-visualROI')(
         Recorder({'vision:video'}))
-    assert score.attrs['ceiling_aggregation'] == 'per_voxel'
+    assert score.attrs['ceiling_aggregation'] == 'median_over_voxels'
     assert score.attrs['normalized'] is True
     indices = score.attrs['voxel_mask_indices']
     assert len(indices) == score.attrs['voxel_mask_n_kept'] == len(score.attrs['per_voxel_r'])

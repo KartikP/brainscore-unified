@@ -15,6 +15,8 @@ REGION_LAYER_MAP = {
     'IT': 'pixels',
     'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),
 }
+# Limit: the network has no ImageNet classifier, so a choice without fitting stimuli (an ImageNet label task) is
+# not applicable.
 BEHAVIORAL_READOUT_LAYER = 'pixels'
 
 

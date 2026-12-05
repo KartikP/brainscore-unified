@@ -193,8 +193,8 @@ def _make_openai_compatible(base_url=None, api_key_env='OPENAI_API_KEY', label='
                 raise RuntimeError(
                     f"{label} model '{model}' has no image-input endpoint — it is "
                     f"text-only, so it can't take an image. Register it with text "
-                    f"inputs only, show it a text observation (obs_mode='ascii' on "
-                    f"GridGameEnv; MiniGrid is frame-only), or use a vision-capable "
+                    f"inputs only, run the text board of a grid game (GridGame-reach-5x5-text; "
+                    f"MiniGrid is frame-only), or use a vision-capable "
                     f"model (e.g. anthropic/claude-3.5-sonnet, openai/gpt-4o, "
                     f"google/gemini-2.0-flash-001).") from e
             raise
@@ -579,32 +579,60 @@ def _encode_frame(frame, resize: int = 384) -> Tuple[str, str]:
     return 'image/png', base64.standard_b64encode(buf.getvalue()).decode('utf-8')
 
 
-def _parse_action_index(response: str, n_actions: int, legal=None) -> Optional[int]:
-    """Parse an action index from the response. A reply that is exactly the name of one
-    legal action gives that action. Else the ``Action: <n>`` line decides (a number
-    outside the range is no move); with no such line, the last in-range integer; else
-    None (the reply cannot be read: the caller marks the move invalid). A sign is part
-    of a number: ``-1`` is not ``1``."""
-    if not response:
+def read_action(answer: str, n_actions: int, legal=None) -> Optional[int]:
+    """The one reader of a grid act from a written answer. It returns the act's number, or None when the
+    answer states no act in a read form (the caller marks the move invalid).
+
+    An act is an act name (a value of ``legal``, act number -> name) or a number from 0 to
+    ``n_actions - 1``; a sign is part of a number (``-1`` is not ``1``). Cleaning: case, and whitespace,
+    quotes and markdown marks around the text, and end punctuation after it, are removed. When the answer
+    has an ``Action:`` (a word of its own: not ``reaction:``), the text after the last one, to the end of
+    its line, decides alone: after the cleaning it must be exactly one act (``Action: right``, ``Action: **3**``), else no
+    move; no earlier ``Action:`` and no other text of the answer is read. With no ``Action:``, the whole
+    answer after the cleaning must be exactly one act (``right``, ``3``); a sentence is no move. A number
+    is a whole text: ``2.5``, ``.2``, ``3rd``, ``3x3`` name no act. No synonym, no near match."""
+    if not answer:
         return None
-    names = [str(name).strip().lower() for name in (legal or {}).values()]
-    word = response.strip().strip('.').lower()
-    if names.count(word) == 1:
-        return list(legal)[names.index(word)]
-    m = re.search(r'action\s*[:\-]\s*(-?\d+)', response, re.IGNORECASE)
-    if m:
-        return int(m.group(1)) if 0 <= int(m.group(1)) < n_actions else None
-    for tok in reversed(re.findall(r'-?\d+', response)):
-        if 0 <= int(tok) < n_actions:
-            return int(tok)
+    names = [' '.join(str(name).lower().split()) for name in (legal or {}).values()]
+    acts = {name: index for name, index in zip(names, legal or {}) if names.count(name) == 1}
+    stated = list(re.finditer(r'\baction\s*:', answer, re.IGNORECASE))
+    text = answer[stated[-1].end():].split('\n', 1)[0] if stated else answer
+    token = ' '.join(text.lstrip(_AROUND_AN_ACT).rstrip(_AROUND_AN_ACT + _AFTER_AN_ACT).lower().split())
+    if token in acts:
+        return acts[token]
+    if re.fullmatch(r'-?\d+', token) and 0 <= int(token) < n_actions:
+        return int(token)
     return None
+
+
+# What read_action removes around an act: whitespace, quotes and markdown marks on both sides, end
+# punctuation after it only (so '.2' is no move).
+_AROUND_AN_ACT = ' \t\r\n"\'\u201c\u201d\u2018\u2019`*_~'
+_AFTER_AN_ACT = '.,;:!?'
+
+
+def reply_client(reply: Callable) -> Callable:
+    """A model's own ``reply`` part as an ``api_policy`` client: ``(model, system, messages, settings)`` -> text,
+    so it is asked as an API model is. A picture arrives as base64 data."""
+    import base64
+    import io
+    from brainscore_core.responses import Prompt, Text
+
+    def local_model(model, system, messages, settings):
+        parts, names = ([('text', system)], ['instruction']) if system else ([], [])
+        for part in messages[0]['content']:
+            parts.append(('image', io.BytesIO(base64.b64decode(part['data']))) if part['type'] == 'image'
+                         else ('text', part['text']))
+            names.append(part['type'])
+        return reply(Prompt(parts=tuple(parts), names=tuple(names), response=Text(
+            max_tokens=settings.get('max_tokens'), temperature=settings.get('temperature') or 0)))
+    return local_model
 
 
 def api_policy(
     provider: Union[str, Callable],
     model: str,
     *,
-    obs_mode: str = 'vision',
     max_tokens: int = 512,
     system_prompt: Optional[str] = None,
     cache_dir: Optional[Union[str, Path]] = None,
@@ -613,15 +641,11 @@ def api_policy(
 ) -> Callable:
     """Build a ``policy(row) -> {'motor': StreamEvent}`` that plays a grid
     episode (GridGameEnv or Gymnasium/MiniGrid) via a closed-weight API model.
-    It reads ``observation`` and ``instruction``: build the model with
-    ``policy_in_channels=('observation', 'instruction')``. It keeps its own
-    history (``.trace``) and clears it in ``reset()``.
+    It reads the board in the form the row holds (the frame on ``vision:image``, sent as a picture, or the
+    text board on ``text``), ``observation`` (the legal acts) and ``instruction``; the benchmark decides the
+    form. It keeps its own history (``.trace``) and clears it in ``reset()``. The two prompts differ only in
+    the sentence that names the form; the text board stands where the picture is.
 
-    :param obs_mode: ``'vision'`` (default) sends the rendered RGB frame as an
-        image; ``'ascii'`` sends the text board (``observation['ascii']``) — text
-        models can play, and even vision models reason better on the ASCII grid
-        (DeepSeek-R1 reading ASCII beat the VLMs in the original game). Either way
-        the env still renders frames you can animate to watch.
     :param history_window: if > 0, the prompt includes the model's last
         ``history_window`` actions plus two derived signals: a no-op flag when the
         most recent action left the observation unchanged (blocked), and a
@@ -647,8 +671,6 @@ def api_policy(
     for no-op detection). Read it to watch *why* the model moved;
     ``.trace.clear()`` to reset between rollouts.
     """
-    if obs_mode not in ('vision', 'ascii'):
-        raise ValueError(f"obs_mode must be 'vision' or 'ascii'; got {obs_mode!r}")
     from brainscore_core.streaming import StreamEvent
 
     call = provider if callable(provider) else PROVIDERS[provider]
@@ -700,24 +722,23 @@ def api_policy(
         tail = ("Reason briefly, then end your reply with a line exactly:\n"
                 "Action: <number>")
 
-        if obs_mode == 'ascii':
-            board = obs.get('ascii')
-            if board is None:
-                raise ValueError("api_policy(obs_mode='ascii'): "
-                                 "the row's observation has no 'ascii'.")
+        forms = [channel for channel in ('vision:image', 'text') if row.get(channel) is not None]
+        if len(forms) != 1:
+            raise ValueError(f"api_policy reads the board in one form, a frame on 'vision:image' or a text board "
+                             f"on 'text'; the row holds {forms or 'neither'}. Declare the form the benchmark sends "
+                             f"in the model's inputs, and run a benchmark that sends one form.")
+        if forms == ['text']:
+            board = row['text']
             image = None
             payload = hashlib.sha256(str(board).encode('utf-8')).hexdigest()[:16]
             prompt = (
-                "You control an agent on a grid (text view below).\n"
+                "You control an agent in a grid world. Read the text board below (P is the player, G the goal, "
+                "# a wall, . an empty cell) and choose the single best next action.\n"
                 f"Mission: {instruction}\n\n{board}\n\n"
                 f"Available actions (reply with the NUMBER):\n{menu}"
                 f"{_history_block(legal, payload)}\n\n{tail}")
-        else:  # vision
-            frame = obs.get('frame')
-            if frame is None:
-                raise ValueError("api_policy(obs_mode='vision'): "
-                                 "the row's observation has no 'frame'.")
-            media, b64 = _encode_frame(frame, frame_resize)
+        else:
+            media, b64 = _encode_frame(row['vision:image'], frame_resize)
             image = (media, b64)
             payload = hashlib.sha256(b64.encode('utf-8')).hexdigest()[:16]
             prompt = (
@@ -751,14 +772,15 @@ def api_policy(
             if use_cache:
                 cache.set(key, response)
 
-        parsed = _parse_action_index(response, n, legal)
+        parsed = read_action(response, n, legal)
         valid = parsed is not None
         trace.append({'step': len(trace),
                       'response': response, 'action': parsed, 'valid': valid,
                       'payload': payload})
         return {'motor': StreamEvent('motor', parsed, None, {
             'answer': response, 'valid': valid,
-            'parse_error': None if valid else f'no action number from 0 to {n - 1} and no action name in the reply',
+            'parse_error': None if valid else f'the reply states no act in a read form (an act name, Action: <name>, '
+                                            f'Action: <number> or a number from 0 to {n - 1})',
             'provenance': {'provider': provider_name, 'model': model},
         })}
 

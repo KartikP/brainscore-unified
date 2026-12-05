@@ -132,6 +132,11 @@ def test_a_name_in_both_registries_loads_unified_unless_legacy_is_asked(monkeypa
     assert brainscore.load_model('legacy/overlap-id') == 'old overlap-id'
     with pytest.raises(KeyError, match="'other-id' not found in the unified"):
         brainscore.load_model('unified/other-id')          # no fallback to an old registry
+    import brainscore_language
+    import brainscore_vision
+    monkeypatch.setattr(brainscore_language, 'load_model', brainscore_vision.load_model)    # neither knows it
+    with pytest.raises(KeyError, match="'no-such-old-id' not found in vision or language registries"):
+        brainscore.load_model('legacy/no-such-old-id')     # unified is not searched
 
 
 def test_a_registration_from_another_package_loads(monkeypatch):
@@ -156,6 +161,19 @@ def test_reading_the_local_assets_imports_every_data_folder(monkeypatch):
     assert calls == [('data',)]
     monkeypatch.undo()
     assert 'things-images' in local.REGISTRY      # declared by brainscore/data/cneuromod/__init__.py
+
+
+def test_a_data_folder_that_fails_to_import_stops_only_what_needs_it(monkeypatch, caplog):
+    from brainscore.data import local
+
+    def fail(*folders, **kwargs):
+        raise brainscore.LoadError('the plugin brainscore.data.broken failed to import')
+    monkeypatch.setattr(brainscore, '_import_plugins', fail)
+    monkeypatch.setattr(local, 'REGISTRY', local._Assets())
+    local.check_benchmark_assets('another-benchmark')           # as score() does first: a warning only
+    assert 'brainscore.data.broken' in caplog.text
+    with pytest.raises(brainscore.LoadError, match='brainscore.data.broken'):
+        local.path('an-asset-of-the-broken-folder')
 
 
 class _Stated(brainscore.Subject):

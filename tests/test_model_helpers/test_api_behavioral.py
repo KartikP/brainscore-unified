@@ -161,15 +161,12 @@ class TestGameActionFn:
     """api_policy drives the embodied game via process(row)."""
 
     def _env_step(self, n_actions=3, ascii_board=None):
+        """A grid row with the board in one form: the text board when given, else a frame."""
         import numpy as np
-        obs = {
-            'frame': np.zeros((8, 8, 3), dtype='uint8'),
-            'instruction': 'reach the goal',
-            'legal_actions': {i: f'move {i}' for i in range(n_actions)},
-        }
-        if ascii_board is not None:
-            obs['ascii'] = ascii_board
-        return {'observation': obs, 'instruction': 'reach the goal'}
+        obs = {'instruction': 'reach the goal', 'legal_actions': {i: f'move {i}' for i in range(n_actions)}}
+        board = ({'text': ascii_board} if ascii_board is not None
+                 else {'vision:image': np.zeros((8, 8, 3), dtype='uint8')})
+        return {'observation': obs, 'instruction': 'reach the goal', **board}
 
     def _mock(self, response='Action: 2', counter=None):
         def call(model, system, messages, settings):
@@ -187,15 +184,55 @@ class TestGameActionFn:
         assert int(resp.payload) == 2
 
     @pytest.mark.parametrize('reply, move', [
-        ('Action: -1', None),        # a sign is part of the number: not move 1
-        ('Action: 7', None),         # a stated number outside the range is no move
-        ('move 2', 2),               # exactly the name of one legal action
-        ('Move 2.', 2),
+        # the forms: an act name, Action: <name>, Action: <number>, a number in range
+        ('right', 3), ('Action: right', 3), ('Action: 3', 3), ('3', 3),
+        ('  RIGHT!  ', 3), ('action:left.', 2),         # case, whitespace and punctuation ignored
+        ('"right"', 3), ('**3**', 3), ('`left`', 2),    # quotes and markdown marks ignored
+        ('Up, then left. Action: down', 1),             # an Action: line decides
+        ('Action: 0 ... Action: right', 3),             # the last Action:
+        ('Action: 1\nActually, better:\nAction: **3**', 3),
+        ('Action: "left"\nNote: right is blocked.', 2),  # only the text after Action:, to the end of its line
+        # the non-forms: an invalid move
+        ('', None), ('go north', None), ('brightly', None), ('rightward', None),
+        ('up, then right', None),                       # no Action: line: a sentence is no move
+        ('Action: 7', None),                            # a stated number outside the range
+        ('Action: -1', None),                           # a sign is part of the number: not move 1
+        ('Action: 7, I mean right', None),
+        # the examples of the review: no act is named
+        ('The grid is 3x3 and I refuse to move.', None),
+        ('I see step2 failed, cannot choose.', None),
+        ('My confidence is 0.5, no move.', None),
+        ('Distance is 1.5 cells, refusing.', None),
+        ('The agent is at (0, 2) and refuses.', None),
+        ('Action: 2.5', None), ('Action: 3rd', None),
+        ('I give up.', None),
+        ('There are no options left.', None),
+        ('Please calm down, I cannot tell.', None),
+        ('That is not right, I refuse to act.', None),
+        ('I cannot decide whether to go left or right.', None),
+        ('My reaction: 1 is wrong, no move.', None),   # Action: is a word of its own
+        ('The interaction-0 failed.', None),
+        ('Action: 0\nWait, actually\nAction: invalid', None),   # the last Action: decides alone
+        ('I think we should go left.\nAction: none', None),
+        ('I could go up.\nAction: **99**', None),
+        # end punctuation is removed after the act only: a leading-dot decimal is no move
+        ('Action: .2', None), ('.2', None), ('Action: .0', None), ('Action: ?2', None), ('Action: !2', None),
+        ('**right**.', 3), ('Action: "left"!', 2),
     ])
-    def test_a_reply_is_read_as_stated(self, reply, move):
+    def test_a_reply_is_read_in_the_stated_forms(self, reply, move):
+        from brainscore.harnesses.grid_game import ACTIONS
+        from brainscore.model_helpers.api_behavioral import read_action
+        assert read_action(reply, len(ACTIONS), ACTIONS) == move
+
+    def test_an_act_name_with_non_word_characters_is_read(self):
+        from brainscore.model_helpers.api_behavioral import read_action
+        assert read_action('Action: A+', 2, {0: 'A+', 1: 'B'}) == 0
+        assert read_action('a+', 2, {0: 'A+', 1: 'B'}) == 0
+
+    def test_a_multi_word_act_name_is_one_act(self):
         from brainscore.model_helpers.api_behavioral import api_policy
-        resp = api_policy(self._mock(reply), 'mock')(self._env_step(n_actions=3))['motor']
-        assert resp.payload == move and resp.meta['valid'] is (move is not None)
+        resp = api_policy(self._mock('Move 2.'), 'mock')(self._env_step(n_actions=3))['motor']
+        assert resp.payload == 2 and resp.meta['valid']
 
     def test_frame_sent_as_image(self):
         from brainscore.model_helpers.api_behavioral import api_policy
@@ -261,28 +298,28 @@ class TestGameActionFn:
             act(self._env_step())
         assert len(requests) == 2
 
-    def test_missing_frame_raises(self):
+    def test_a_row_with_no_board_raises(self):
         from brainscore.model_helpers.api_behavioral import api_policy
         act = api_policy(self._mock(), 'mock')
-        with pytest.raises(ValueError, match="no 'frame'"):
+        with pytest.raises(ValueError, match='one form'):
             act({'observation': {'instruction': 'x'}})
 
-    def test_ascii_mode_sends_board_no_image(self):
+    def test_a_text_board_is_sent_as_text_and_a_frame_as_a_picture(self):
+        """The policy reads the form the row holds; the two prompts differ only in the sentence that
+        names the form, and the text board stands where the picture is."""
         from brainscore.model_helpers.api_behavioral import api_policy
         calls = []
-        act = api_policy(self._mock('Action: 1', counter=calls), 'mock',
-                                  obs_mode='ascii')
+        act = api_policy(self._mock('Action: 1', counter=calls), 'mock')
         resp = act(self._env_step(n_actions=3, ascii_board='P . .\n. . G'))['motor']
-        user_text, image = calls[0]
-        assert image is None                  # ascii mode -> no image payload
-        assert 'P . .' in user_text           # the text board is in the prompt
+        act(self._env_step(n_actions=3))
+        (text_prompt, no_image), (picture_prompt, image) = calls
+        assert no_image is None and image is not None
+        assert 'P . .' in text_prompt and 'P . .' not in picture_prompt
         assert int(resp.payload) == 1
-
-    def test_ascii_mode_missing_board_raises(self):
-        from brainscore.model_helpers.api_behavioral import api_policy
-        act = api_policy(self._mock(), 'mock', obs_mode='ascii')
-        with pytest.raises(ValueError, match="no 'ascii'"):
-            act(self._env_step(n_actions=3))   # frame-only step, no ascii
+        text_lines = text_prompt.replace('P . .\n. . G\n\n', '').splitlines()
+        picture_lines = picture_prompt.splitlines()
+        assert len(text_lines) == len(picture_lines)
+        assert sum(a != b for a, b in zip(text_lines, picture_lines)) == 1
 
     def test_trace_captures_reasoning(self):
         from brainscore.model_helpers.api_behavioral import api_policy
@@ -305,9 +342,9 @@ class TestGameActionFn:
         from brainscore.model_helpers.api_behavioral import api_policy
         from brainscore_core.streaming_helpers import environment_session
         model = BrainScoreModel(identifier='unreadable-api', policy=api_policy(
-            self._mock('no idea'), 'mock', obs_mode='ascii'),
-            policy_in_channels=('observation', 'instruction'))
-        session = environment_session(GridGameEnvironment(GridGameEnv(size=3, seed=0)),
+            self._mock('no idea'), 'mock'),
+            policy_in_channels=('observation', 'instruction', 'text'))
+        session = environment_session(GridGameEnvironment(GridGameEnv(size=3, seed=0), channels=('text',)),
                                       require_specs=True)
         model.participate(session)
         assert session.complete                   # the episode went on to its end
@@ -343,8 +380,7 @@ class TestGameActionFn:
     def test_history_flags_noop_when_view_unchanged(self):
         from brainscore.model_helpers.api_behavioral import api_policy
         calls = []
-        act = api_policy(self._mock('Action: 2', counter=calls), 'mock',
-                                  obs_mode='ascii', history_window=8)
+        act = api_policy(self._mock('Action: 2', counter=calls), 'mock', history_window=8)
         board = 'P . .\n. . G'
         act(self._env_step(n_actions=3, ascii_board=board))
         act(self._env_step(n_actions=3, ascii_board=board))   # identical board
@@ -353,8 +389,7 @@ class TestGameActionFn:
     def test_history_flags_repeated_action(self):
         from brainscore.model_helpers.api_behavioral import api_policy
         calls = []
-        act = api_policy(self._mock('Action: 2', counter=calls), 'mock',
-                                  obs_mode='ascii', history_window=8)
+        act = api_policy(self._mock('Action: 2', counter=calls), 'mock', history_window=8)
         # three identical ticks -> 4th prompt warns about the repeated action
         for board in ('a', 'b', 'c', 'd'):
             act(self._env_step(n_actions=3, ascii_board=board))
