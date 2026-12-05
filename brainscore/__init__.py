@@ -633,7 +633,8 @@ def score(model_identifier, benchmark_identifier,
             # A format a wired part derives but no statement declares: name the line to write
             # (the text of the session refusal; read from the wiring, nothing runs).
             from ._model.owners import statement_hint
-            result.attrs['reason'] += statement_hint(subject, result.attrs['missing_channels'])
+            result.attrs['reason'] += statement_hint(subject, result.attrs['missing_channels'],
+                                                     getattr(benchmark, 'required_traits', None) or ())
         _stamp_subject(result, subject, model_identifier)
         result.attrs.update(benchmark_identifier=benchmark_id)
         return result

@@ -64,21 +64,25 @@ def _declared_formats(subject) -> set:
     return declared
 
 
-def statement_hint(subject, missing) -> str:
+def statement_hint(subject, missing, required_traits=()) -> str:
     """The statement that would declare each missing format a wired part only derives.
 
     A refusal names the exact line to write, for example
     ``behavior_map={'behavior:choice': ('readout', 'argmax')}``.
-    With two candidate parts it names each line and asks for one. Empty when no wired
+    With two candidate parts it names each line and asks for one. A part whose owner
+    of ``behavior:choice`` would not give the choice traits in ``required_traits`` is
+    not named: that statement would leave the subject N/A. Empty when no wired
     part derives a missing format.
     """
     parts = _formats_by_part(subject)
     if not subject._extractors:
         parts.pop('readout', None)
+    needed = set(required_traits) & {ANY_LABELS, IMAGENET_LABELS}
     lines = []
     for channel in sorted(missing):
         candidates = [(part, formats[channel]) for part, formats in sorted(parts.items())
-                      if formats.get(channel) not in (None, 'link')]
+                      if formats.get(channel) not in (None, 'link')
+                      and (channel != 'behavior:choice' or needed <= _CHOICE_TRAITS.get(part, set()))]
         written = [f"behavior_map={{{channel!r}: ({part!r}, {how!r})}}"
                    for part, how in candidates]
         if len(written) == 1:

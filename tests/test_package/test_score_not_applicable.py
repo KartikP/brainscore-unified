@@ -380,6 +380,20 @@ def test_the_na_reason_names_the_statement_a_readout_needs():
     assert extractor.calls == 0
 
 
+def test_the_na_reason_names_no_readout_where_the_benchmark_lists_a_choice_trait():
+    """A readout owner gives no choice trait, so its statement would leave the pair N/A:
+    the reason does not name it."""
+    class _AnswerBenchmark(_ChoiceBenchmark):
+        required_traits = frozenset({'choice:any_labels'})
+    extractor = _CountingExtractor()
+    subject = BrainScoreModel(identifier='no-statement', extractor={'text': extractor},
+                              region_layer_map={}, behavioral_readout_layer='late')
+    result = brainscore.score(subject, _AnswerBenchmark(), check_mem=False)
+    assert result.attrs['status'] == 'N/A' and result.attrs['missing_channels'] == ['behavior:choice']
+    assert 'readout' not in result.attrs['reason'] and 'state it' not in result.attrs['reason']
+    assert extractor.calls == 0
+
+
 def test_the_na_reason_adds_nothing_when_no_part_derives_the_format():
     subject, _ = _recording_model()
     result = brainscore.score(subject, _ChoiceBenchmark(), check_mem=False)
