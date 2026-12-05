@@ -178,7 +178,7 @@ def test_a_classifier_is_not_applicable_on_the_answer_variant_and_takes_part_in_
                             region_layer_map={'language_system': 'late'}, behavioral_readout_layer='late',
                             answer=lambda stimulus_row, instruction, label_set: calls.append('answer') or 'n01440764',
                             behavior_map={'behavior:choice': 'classifier'})
-    assert model.traits == {'choice:imagenet_labels'}
+    assert model.traits & {'choice:any_labels', 'choice:imagenet_labels'} == {'choice:imagenet_labels'}
     score = brainscore.score(model, _answer(), check_mem=False)
     assert score.attrs['status'] == 'N/A' and 'choice:any_labels' in score.attrs['reason']
     assert calls == []

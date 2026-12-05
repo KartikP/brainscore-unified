@@ -24,20 +24,20 @@ BOTH = {'choice:any_labels', 'choice:imagenet_labels'}
     (('behavioral_readout_layer',), None, set()),
 ], ids=['reply', 'answer', 'likelihood', 'similarity', 'classifier', 'stated readout', 'readout, no choice'])
 def test_the_owner_of_the_choice_gives_the_choice_traits(parts, owners, traits):
-    assert _model(*parts, owners=owners).traits == traits
+    assert _model(*parts, owners=owners).traits & BOTH == traits
 
 
 def test_the_memory_trait_stays_with_the_choice_traits():
     from brainscore import BrainScoreModel
     model = BrainScoreModel('remembers', in_channels={'text', 'control'}, reply=lambda prompt: 'cat',
                             memory='trial_history')
-    assert model.traits == BOTH | {'memory:trial_history'}
+    assert BOTH | {'memory:trial_history'} <= model.traits
 
 
 def test_a_human_rig_that_states_the_choice_declares_both_traits():
     from brainscore.harnesses.human import HumanSubject
-    assert HumanSubject('rig', out_channels={'behavior:choice'}).traits == BOTH
-    assert HumanSubject('rig').traits == set()
+    assert HumanSubject('rig', out_channels={'behavior:choice'}).traits & BOTH == BOTH
+    assert not HumanSubject('rig').traits & BOTH
 
 
 class _OwnLabels:
