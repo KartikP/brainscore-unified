@@ -11,4 +11,5 @@ model_registry['cvt_cvt-w24-384-in22k_finetuned-in1k_4'] = lambda: BrainScoreMod
     # Limit: the classifier answers every choice, also in a task with fitting stimuli, and refuses labels with
     # no ImageNet classes (see brainscore/model_helpers/classifier.py).
     answer=imagenet_answer(extractor),
+    behavior_map={'behavior:choice': 'classifier'},
     output_inputs={'behavior:choice': {'vision:image'}})

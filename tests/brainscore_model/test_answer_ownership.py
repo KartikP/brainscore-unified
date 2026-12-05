@@ -223,6 +223,9 @@ BLIP2_STATEMENT = {'behavior:rating': 'readout'}
 # part chooses by similarity (rule 4.11).
 ZERO_SHOT_REGISTRATION = 'models/clip_vit_b_32/model.py'
 ZERO_SHOT_STATEMENT = {'behavior:choice': 'similarity'}
+# A registration that wires the network's own ImageNet classifier (``imagenet_answer``) states
+# that its answer part answers by ``classifier`` (ADR-0088 decision 6, rule 4.11).
+CLASSIFIER_STATEMENT = {'behavior:choice': 'classifier'}
 API = ('answer', 'reply')
 READOUT = ('behavioral_readout_layer',)
 
@@ -351,6 +354,8 @@ def test_every_registration_answers_each_format_with_the_part_of_its_part_set():
             references = [BLIP2_STATEMENT]
         if where == ZERO_SHOT_REGISTRATION and tuple(wired) == BLIP2:
             references = [ZERO_SHOT_STATEMENT]
+        if 'imagenet_answer' in (Path(brainscore.__file__).parent / where).read_text(encoding='utf-8'):
+            references = [CLASSIFIER_STATEMENT]
         found = _answering_parts(model)
         assert any(found == _answering_parts(_model(*wired, owners=reference)) for reference in references), (where, found)
 
@@ -359,7 +364,7 @@ def test_every_registration_answers_each_format_with_the_part_of_its_part_set():
 # --- every registration: the method an answer records is the declared one (rule 4.11) ---
 
 # The methods a part of a BrainScoreModel states (rule 4.11, Response Format Standard 4.3).
-DECLARED_METHODS = {'generation', 'likelihood', 'readout', 'similarity'}
+DECLARED_METHODS = {'generation', 'likelihood', 'readout', 'similarity', 'classifier'}
 # The method each part declares when no statement names another; 'extract' is the readout.
 PART_METHODS = {'answer': 'generation', 'reply': 'generation', 'likelihood': 'likelihood',
                 'extract': 'readout'}
@@ -395,7 +400,8 @@ def test_every_registration_records_the_declared_method_of_the_part_that_answere
             except ExecutionNotFeasibleError:
                 continue
             called = next(part for part in PART_METHODS if part in calls)
-            expected = ('similarity' if called == 'answer' and 'similarity' in declared
+            answer_method = declared & {'similarity', 'classifier'}
+            expected = (next(iter(answer_method)) if called == 'answer' and answer_method
                         else PART_METHODS[called])
             assert session.collect(channel).attrs['response']['method'] == expected, (where, form, called)
 

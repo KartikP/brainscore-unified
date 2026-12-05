@@ -8,6 +8,9 @@ them; for other labels, the mean softmax probability of the ImageNet classes of 
 softmax is shifted by the largest logit (``LabelBehavior`` is not: a logit above 88 in float32, or
 above 11 in float16, gives it NaN and the first label); a logit that is not a number is refused.
 
+A registration that wires this part states ``behavior_map={'behavior:choice': 'classifier'}``: the
+record's method is then ``classifier`` (rule 4.11), and the part reads no instruction.
+
 Limit: a registration that wires this part gives it every ``behavior:choice``, also in a task with
 fitting stimuli: the fitted readout does not answer it. Labels with no ImageNet classes (for example
 Yeatman2021 lexical decision) fail with ``ExecutionNotFeasibleError``, and labels that name ImageNet

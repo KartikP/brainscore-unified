@@ -11,4 +11,5 @@ model_registry['convnext_base_imagenet_full_seed-0'] = lambda: BrainScoreModel(
     # Limit: the classifier answers every choice, also in a task with fitting stimuli, and refuses labels with
     # no ImageNet classes (see brainscore/model_helpers/classifier.py).
     answer=imagenet_answer(extractor),
+    behavior_map={'behavior:choice': 'classifier'},
     output_inputs={'behavior:choice': {'vision:image'}})

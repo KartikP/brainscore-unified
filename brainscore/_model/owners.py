@@ -89,20 +89,23 @@ def statement_hint(subject, missing) -> str:
     return ''.join(lines)
 
 
+# The methods an ``answer=`` part states in place of ``generation`` (rule 4.11). Such a part
+# reads no instruction, and no reply stands in for it. ``similarity``: an answer chosen by the
+# similarity of an input to each option. ``classifier``: an answer read from the network's own
+# fixed output classes; it answers only labels that map to its classes.
+ANSWER_METHODS = ('similarity', 'classifier')
 # The methods a part states (the record's ``method``) and the argument that wires each.
-# ``similarity``: an answer chosen by the similarity of an input to each option (rule
-# 4.11); the ``answer=`` part states it in place of ``generation``, and reads no instruction.
 _ARGUMENTS = {'generation': 'answer= or reply=', 'likelihood': 'likelihood=',
               'readout': 'behavioral_readout_layer= (with an extractor)',
-              'similarity': 'answer='}
+              **{method: 'answer=' for method in ANSWER_METHODS}}
 
 
 def behavior_map(subject, stated) -> Dict[str, str]:
     """Check the owner statements at construction; return the owner part of each format (rule 4.11).
 
     ``stated`` is the ``behavior_map`` argument of the model: format ->
-    a part (``'generation'``, ``'likelihood'``, ``'readout'``, or ``'similarity'`` for an
-    ``answer=`` part that chooses by similarity) for a format the part gives natively, or ``(part, conversion)`` for a format it derives
+    a part (``'generation'``, ``'likelihood'``, ``'readout'``, or a method of
+    ``ANSWER_METHODS`` for an ``answer=`` part) for a format the part gives natively, or ``(part, conversion)`` for a format it derives
     (``_PART_FORMATS``). A format with exactly one native part is owned by that
     part without a statement; a format with two or more native parts needs a
     statement. A wrong statement fails with a message that says what to write.
@@ -117,7 +120,7 @@ def behavior_map(subject, stated) -> Dict[str, str]:
     formats = sorted({f for kinds in _PART_FORMATS.values() for f in kinds} - followers)
     stated_parts = dict(parts)
     if subject._answer is not None:
-        stated_parts['similarity'] = dict(_PART_FORMATS['answer'])
+        stated_parts.update({method: dict(_PART_FORMATS['answer']) for method in ANSWER_METHODS})
     owners: Dict[str, str] = {}
     for key, value in (stated or {}).items():
         if key == 'behavior':

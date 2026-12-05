@@ -47,7 +47,8 @@ def _extractor(outputs=1000):
 
 def _subject(extractor):
     return BrainScoreModel('imagenet-answer', extractor={'vision': extractor}, region_layer_map={'IT': '1'},
-                           answer=imagenet_answer(extractor), output_inputs={'behavior:choice': {'vision:image'}})
+                           answer=imagenet_answer(extractor), behavior_map={'behavior:choice': 'classifier'},
+                           output_inputs={'behavior:choice': {'vision:image'}})
 
 
 def test_a_choice_among_labels_is_the_label_of_the_largest_mean_class_probability(pictures):
@@ -55,9 +56,8 @@ def test_a_choice_among_labels_is_the_label_of_the_largest_mean_class_probabilit
     _subject(_extractor()).participate(session)
     choice = session.collect('behavior:choice')
     assert [choice['choice'].values[row] for row in choice.values.argmax(axis=1)] == ['cat', 'dog']
-    # The stored record names the part kind of answer= ('generation'), not a classifier: the response
-    # vocabulary has no method for it yet (an owner decision, see the report).
-    assert choice.attrs['response']['method'] == 'generation'
+    # The record names the stated method of the answer part (rule 4.11), not generation.
+    assert choice.attrs['response']['method'] == 'classifier'
 
 
 def test_the_1000_synsets_are_answered_by_the_largest_logit(pictures):

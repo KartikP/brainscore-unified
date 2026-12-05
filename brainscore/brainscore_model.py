@@ -179,7 +179,9 @@ class BrainScoreModel(Subject):
             'generation', 'behavior:probabilities': ('likelihood', 'softmax')}``. A part (``'generation'``, which is
             ``answer``/``reply``; ``'likelihood'``; ``'readout'``; ``'similarity'``,
             an ``answer`` that chooses by the similarity of an input to each
-            option and reads no instruction) owns a format it gives natively; ``(part, conversion)`` owns a format the
+            option; ``'classifier'``, an ``answer`` read from the network's own
+            fixed output classes, which answers only labels that map to its
+            classes; these two read no instruction) owns a format it gives natively; ``(part, conversion)`` owns a format the
             part derives: the readout gives ``behavior:choice`` by
             ``'argmax'``, the likelihood gives ``behavior:probabilities`` by
             ``'softmax'`` and ``behavior:choice`` by ``'softmax_argmax'``. A
@@ -197,7 +199,7 @@ class BrainScoreModel(Subject):
             write. The owner answers its channel. When the owner cannot serve a
             task form, the session is refused before any compute: no other part
             stands in. Log probabilities come only from ``likelihood``.
-            Limit: a registration that states ``similarity`` and also wires
+            Limit: a registration that states ``similarity`` or ``classifier`` and also wires
             ``reply`` is not built: the reply answers no Choice, and a Choice
             setting the answer part cannot serve (verbatim, present, trial
             history) is refused before compute; register such a model without

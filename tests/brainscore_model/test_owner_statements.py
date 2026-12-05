@@ -191,10 +191,20 @@ def test_an_answer_part_can_state_the_method_similarity():
     assert choice.attrs['response']['method'] == 'similarity'
 
 
+def test_an_answer_part_can_state_the_method_classifier():
+    """An answer read from the network's own fixed classes (ADR-0088 decision 6): the answer part
+    states classifier, its choice records it, and it declares no instruction input."""
+    model = _model('answer', 'behavioral_readout_layer', owners={'behavior:choice': 'classifier'})
+    assert 'behavior:choice' in model.out_channels and 'instruction' not in model.in_channels
+    choice = _run(model, ['behavior:choice'], CHOICE).collect('behavior:choice')
+    assert choice.attrs['response']['method'] == 'classifier'
+
+
 @pytest.mark.parametrize('parts, owners, remedy', [
+    (('behavioral_readout_layer',), {'behavior:choice': 'classifier'}, 'no answer= part is wired'),
     (('behavioral_readout_layer',), {'behavior:choice': 'similarity'}, 'no answer= part is wired'),
     (('answer', 'reply'), {'behavior:rating': 'similarity'}, 'does not give'),
-], ids=['no answer part', 'a format the answer part does not give'])
+], ids=['classifier, no answer part', 'no answer part', 'a format the answer part does not give'])
 def test_a_similarity_statement_needs_an_answer_part_that_gives_the_format(parts, owners, remedy):
     with pytest.raises(ValueError, match=remedy):
         _model(*parts, owners=owners)

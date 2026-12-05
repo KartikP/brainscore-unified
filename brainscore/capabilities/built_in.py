@@ -14,7 +14,7 @@ from contextlib import ExitStack
 import pandas as pd
 
 from .base import Capability
-from .._model.owners import _declared_formats
+from .._model.owners import ANSWER_METHODS, _declared_formats
 from .._model.dispatch import act
 from ..model_helpers.intervention import INTERVENTION_CHANNELS
 from .._model.recording import (open_recordings, planned_recordings, records_while_answering,
@@ -71,9 +71,9 @@ class BehaviorSessions(Capability):
     identifier = 'behavior-sessions'
 
     def declared_input_channels(self, subject):
-        # An answer chosen by similarity reads no instruction, so it does not declare one.
-        similarity = 'similarity' in subject._behavioral.owners.values()
-        replies = (None if similarity else subject._answer, subject._reply, subject._likelihood)
+        # An answer part that states a method of ANSWER_METHODS reads no instruction.
+        answer_only = any(m in ANSWER_METHODS for m in subject._behavioral.owners.values())
+        replies = (None if answer_only else subject._answer, subject._reply, subject._likelihood)
         return {'instruction'} if any(part is not None for part in replies) else set()
 
     def declared_output_channels(self, subject):
