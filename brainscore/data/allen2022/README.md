@@ -12,6 +12,12 @@ packaged files. Brain-Score hosts none of these files.
   are the hosted stimulus sets of those benchmarks.
 - `load_stimulus_set('allen2022-nsd-1000')`: every shared image (800 `train`, 200 `test`), the hosted sets
   of the brainscore_vision Allen2022 benchmarks on these images. Only participants 1, 2, 5 and 7 saw each of them three times.
+- Both shared-image sets also have `fold` and `scene_group`, from `folds.csv` in this folder. `fold` (1 to 5):
+  fold 1 is the `test` images; folds 2 to 5 are a fixed cut of the `train` images (seed 1000). `scene_group`
+  (1 to 5): k-means with 5 centres on the COCO supercategories that the annotations of each image name (12
+  values of 0 or 1 per image). `data_packaging/folds.py` made the file from the COCO 2017 instance annotations
+  and the NSD image table; its docstring states the sources and the steps. You need neither source: the file
+  is committed.
 - `load_dataset('allen2022-nsd-means', 'subj01', noise_ceiling)`: every image of a participant (the 1,000
   shared, then its own), the mean over its repetitions.
 - `load_dataset('allen2022-nsd-noise-ceiling', 'subj01')`: the noise ceiling of each vertex, from `ncsnr.npy` alone.

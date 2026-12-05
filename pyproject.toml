@@ -127,7 +127,7 @@ filterwarnings = [
 # plugin's README, whose Rebuild block the tests compare with its declaration (also installed),
 # and the study configuration and requirements that the study registrations read at import.
 brainscore = ["data/rajalingham2018_2afc/*.csv", "data/*/data_packaging/expected.json", "data/*/README.md",
-              "data/cneuromod/*.csv", "benchmarks/*/test_*.txt",
+              "data/cneuromod/*.csv", "data/allen2022/*.csv", "benchmarks/*/test_*.txt",
               "models/umi_dev_models/model_configs.json", "models/umi_dev_models/requirements.txt"]
 
 "brainscore.models.vjepa_v1.backbone" = ["LICENSE", "NOTICE.md"]

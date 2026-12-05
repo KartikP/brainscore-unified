@@ -107,19 +107,37 @@ def load_own_stimulus_set(participant: str, root=None):
 
 
 STIMULUS_SETS = {515: 'Allen2022_fmri_stim', 1000: 'Allen2022_fmri_4subj_stim'}
+FOLDS = Path(__file__).parent / 'folds.csv'     # made by data_packaging/folds.py
 
 
 def load_stimulus_set(n_images: int = 515):
     """Shared images of the NSD experiment, from the hosted stimulus sets of the brainscore_vision Allen2022
-    benchmarks: ``stimulus_id``, ``nsd_id``, ``image_path`` and ``split``, the split of those benchmarks.
+    benchmarks: ``stimulus_id``, ``nsd_id``, ``image_path`` and ``split``, the split of those benchmarks; from
+    ``folds.csv``: ``fold`` (1 to 5; fold 1 is the ``test`` images, folds 2 to 5 a fixed cut of the ``train``
+    images) and ``scene_group`` (1 to 5, groups of the shared images by their COCO labels).
 
     ``n_images=515``: the images that all 8 participants saw three times (412 ``train``, 103 ``test``).
     ``n_images=1000``: every shared image (800 ``train``, 200 ``test``); only participants 1, 2, 5 and 7 saw each
     of them three times."""
+    import pandas as pd
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    table = hosted_table(n_images)
+    folds = pd.read_csv(FOLDS, index_col='stimulus_id').loc[table['stimulus_id']]
+    table['fold'] = folds[f'fold_{n_images}'].to_numpy().astype(int)
+    table['scene_group'] = folds['scene_group'].to_numpy()
+    if not np.array_equal(table['fold'] == 1, table['split'] == 'test'):
+        raise ValueError(f'{FOLDS.name}: fold 1 of the {n_images} images is not the test images of the hosted split.')
+    stimuli = StimulusSet(table)
+    stimuli.identifier = NAME if n_images == 515 else f'{NAME}-{n_images}'
+    stimuli.stimulus_paths = dict(zip(table['stimulus_id'], table['image_path']))
+    return stimuli
+
+
+def hosted_table(n_images: int):
+    """The hosted stimulus sets of ``n_images`` as one table, ``train`` then ``test`` (``load_stimulus_set``)."""
     if n_images not in STIMULUS_SETS:
         raise ValueError(f'n_images is {n_images!r}; the hosted sets are {sorted(STIMULUS_SETS)}.')
     import pandas as pd
-    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
     from brainscore_vision import load_stimulus_set as load_vision_stimulus_set
     parts = []
     for split in ('train', 'test'):
@@ -127,8 +145,4 @@ def load_stimulus_set(n_images: int = 515):
         parts.append(pd.DataFrame({'stimulus_id': hosted['stimulus_id'].values, 'nsd_id': hosted['nsd_id'].values,
                                    'image_path': [str(hosted.get_stimulus(i)) for i in hosted['stimulus_id']],
                                    'split': split}))
-    table = pd.concat(parts, ignore_index=True)
-    stimuli = StimulusSet(table)
-    stimuli.identifier = NAME if n_images == 515 else f'{NAME}-{n_images}'
-    stimuli.stimulus_paths = dict(zip(table['stimulus_id'], table['image_path']))
-    return stimuli
+    return pd.concat(parts, ignore_index=True)

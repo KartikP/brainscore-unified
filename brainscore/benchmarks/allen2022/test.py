@@ -233,6 +233,27 @@ def test_the_loader_keeps_the_vertices_above_the_noise_ceiling(packaged):
     assert nsd_data.load_trials('subj01', root=packaged).shape[1] == N_VERTICES
 
 
+def test_the_committed_folds_cut_each_form_into_five_equal_folds():
+    table = pd.read_csv(nsd_data.FOLDS)
+    assert len(table) == 1000 and table['stimulus_id'].is_unique
+    for n_images in (515, 1000):
+        fold = table[f'fold_{n_images}'].dropna().astype(int)
+        assert len(fold) == n_images and list(np.bincount(fold)[1:]) == [n_images // 5] * 5
+    assert set(table['scene_group']) == {1, 2, 3, 4, 5}
+
+
+def test_the_stimulus_set_has_the_folds_and_refuses_a_fold_1_that_is_not_the_test_images(monkeypatch):
+    table = pd.read_csv(nsd_data.FOLDS).head(30)
+    hosted = pd.DataFrame({'stimulus_id': table['stimulus_id'], 'nsd_id': 0, 'image_path': 'x.png',
+                           'split': np.where(table['fold_1000'] == 1, 'test', 'train')})
+    monkeypatch.setattr(nsd_data, 'hosted_table', lambda n_images: hosted.copy())
+    stimuli = nsd_data.load_stimulus_set(1000)
+    assert list(stimuli['fold']) == list(table['fold_1000']) and list(stimuli['scene_group']) == list(table['scene_group'])
+    hosted['split'] = 'train'
+    with pytest.raises(ValueError, match='fold 1 of the 1000 images is not the test images'):
+        nsd_data.load_stimulus_set(1000)
+
+
 def test_the_ceiling_is_the_reliability_of_the_mean_of_three_and_uses_the_images_a_vertex_has():
     rng = np.random.default_rng(0)
     signal = rng.standard_normal((2000, 1, 3))
