@@ -47,6 +47,7 @@ import numpy as np
 
 from brainscore import load_dataset, load_stimulus_set
 from brainscore_core.benchmarks import BenchmarkBase
+from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.metrics import Score
 from brainscore_core.contract import TaskContext
 from brainscore_core.responses import Choice
@@ -310,7 +311,7 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
 def _one_vector_per_word(assembly, channel: str):
     """The (presentation, neuroid) features of a region recording; a time axis is refused."""
     if 'time_bin' in assembly.dims:
-        raise ValueError(
+        raise ExecutionNotFeasibleError(
             f"{channel}: the recording keeps a time axis (time_bin), and the readout of this benchmark "
             "fits one feature vector per word; it does not reduce over time. Map the region to a layer "
             "whose recording has no time axis.")

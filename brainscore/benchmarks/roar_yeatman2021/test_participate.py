@@ -112,7 +112,8 @@ def test_the_readout_variant_reads_a_subject_with_no_choice(synthetic_roar):
 
 
 def test_the_readout_variant_refuses_a_recording_with_a_time_axis(synthetic_roar):
-    with pytest.raises(ValueError, match='time axis'):
+    from brainscore_core.compatibility import ExecutionNotFeasibleError
+    with pytest.raises(ExecutionNotFeasibleError, match='time axis'):
         _readout()(_noisy_model(time_axis=True))
 
 
