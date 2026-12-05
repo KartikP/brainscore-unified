@@ -60,6 +60,11 @@ def test_cortex_names_the_vision_blocks_of_qwen_and_a_session_answers_it(monkeyp
     monkeypatch.setattr(qwen, 'load_qwen', lambda identifier, size: (torch.nn.Linear(1, 1), None, {}))
     monkeypatch.setattr(qwen, 'picture_extractor', lambda model, processor, identifier:
                         _StandInExtractor(f'{identifier}-vision', [f'blocks.{i}' for i in range(32)]))
+    # The text extractor and the answering parts read the network; the stand-in has none, and cortex needs neither.
+    monkeypatch.setattr(qwen, 'text_extractor', lambda model, processor, identifier:
+                        _UncalledExtractor(f'{identifier}-text', [family.LANGUAGE_LAYER]))
+    monkeypatch.setattr(qwen, 'answering_parts', lambda model, processor: dict.fromkeys(
+        ('answer', 'reply', 'likelihood'), lambda *args, **kwargs: None))
     monkeypatch.setattr(_shared, 'build_audio_wrapper', lambda identifier, random_init=False: (
         _UncalledExtractor(f'{identifier}-audio', [f'encoder.layers.{i}' for i in range(12)]), None))
     subject = family.get_model('qwen2.5-vl-wav2vec2')
@@ -78,7 +83,8 @@ def _assert_nsd_takes_the_image_only(subject):
     from brainscore_core.compatibility import check_compatibility
     from brainscore.benchmarks.allen2022.benchmark import Allen2022Cortex
     assert subject.output_inputs['neural:cortex'] == frozenset({'vision:image'})
-    for identifier, n_images in (('Allen2022-fMRI-nsd-cortex', 515), ('Allen2022-fMRI-nsd-cortex-4subj', 1000)):
+    for identifier, n_images in (('Allen2022-fMRI-nsd-cortex-shared515', 515),
+                                 ('Allen2022-fMRI-nsd-cortex-shared1000', 1000)):
         match = check_compatibility(subject, Allen2022Cortex(identifier=identifier, root='/nothing-packaged-here',
                                                              n_images=n_images))
         assert match.consumed_inputs == {'vision:image'} and match.kind == 'full'

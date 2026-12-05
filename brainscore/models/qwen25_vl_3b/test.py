@@ -99,7 +99,8 @@ def _assert_nsd_takes_the_image_only(subject):
     from brainscore_core.compatibility import check_compatibility
     from brainscore.benchmarks.allen2022.benchmark import Allen2022Cortex
     assert subject.output_inputs['neural:cortex'] == frozenset({'vision:image'})
-    for identifier, n_images in (('Allen2022-fMRI-nsd-cortex', 515), ('Allen2022-fMRI-nsd-cortex-4subj', 1000)):
+    for identifier, n_images in (('Allen2022-fMRI-nsd-cortex-shared515', 515),
+                                 ('Allen2022-fMRI-nsd-cortex-shared1000', 1000)):
         match = check_compatibility(subject, Allen2022Cortex(identifier=identifier, root='/nothing-packaged-here',
                                                              n_images=n_images))
         assert match.consumed_inputs == {'vision:image'} and match.kind == 'full'

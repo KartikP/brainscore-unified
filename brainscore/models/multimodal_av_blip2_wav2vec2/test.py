@@ -60,6 +60,11 @@ def test_cortex_names_the_vision_blocks_of_blip2_and_a_session_answers_it(monkey
     monkeypatch.setattr(blip2, 'load_blip2', lambda identifier: (torch.nn.Linear(1, 1), None))
     monkeypatch.setattr(blip2, 'picture_extractor', lambda model, processor, identifier, backbone_id=None:
                         _StandInExtractor(identifier, [f'encoder.layers.{i}' for i in range(39)]))
+    # The text extractor and the answering parts read the network; the stand-in has none, and cortex needs neither.
+    monkeypatch.setattr(blip2, 'text_extractor', lambda model, processor, identifier:
+                        _UncalledExtractor(f'{identifier}-text', [family.REGION_LAYER_MAP['language_system']]))
+    monkeypatch.setattr(blip2, 'answering_parts', lambda model, processor: dict.fromkeys(
+        ('answer', 'reply', 'likelihood'), lambda *args, **kwargs: None))
     monkeypatch.setattr(family, 'build_audio_wrapper', lambda identifier, random_init=False: (
         _UncalledExtractor(f'{identifier}-audio', [f'encoder.layers.{i}' for i in range(12)]), None))
     subject = family.get_model('blip2-wav2vec2')
@@ -78,7 +83,8 @@ def _assert_nsd_takes_the_image_only(subject):
     from brainscore_core.compatibility import check_compatibility
     from brainscore.benchmarks.allen2022.benchmark import Allen2022Cortex
     assert subject.output_inputs['neural:cortex'] == frozenset({'vision:image'})
-    for identifier, n_images in (('Allen2022-fMRI-nsd-cortex', 515), ('Allen2022-fMRI-nsd-cortex-4subj', 1000)):
+    for identifier, n_images in (('Allen2022-fMRI-nsd-cortex-shared515', 515),
+                                 ('Allen2022-fMRI-nsd-cortex-shared1000', 1000)):
         match = check_compatibility(subject, Allen2022Cortex(identifier=identifier, root='/nothing-packaged-here',
                                                              n_images=n_images))
         assert match.consumed_inputs == {'vision:image'} and match.kind == 'full'
