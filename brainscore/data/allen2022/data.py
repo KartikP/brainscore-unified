@@ -123,6 +123,11 @@ def load_stimulus_set(n_images: int = 515):
     from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
     table = hosted_table(n_images)
     folds = pd.read_csv(FOLDS, index_col='stimulus_id').loc[table['stimulus_id']]
+    for column in (f'fold_{n_images}', 'scene_group'):      # an empty value is NaN, which is not in 1 to 5
+        unknown = folds.index[~folds[column].isin(range(1, 6))]
+        if len(unknown):
+            raise ValueError(f'{FOLDS.name}: {column} of {len(unknown)} of the {n_images} images is empty or not 1 to '
+                             f'5 (for example {unknown[0]}: {folds.loc[unknown[0], column]}).')
     table['fold'] = folds[f'fold_{n_images}'].to_numpy().astype(int)
     table['scene_group'] = folds['scene_group'].to_numpy()
     if not np.array_equal(table['fold'] == 1, table['split'] == 'test'):

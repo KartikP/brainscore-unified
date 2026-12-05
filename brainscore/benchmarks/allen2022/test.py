@@ -339,6 +339,20 @@ def test_the_stimulus_set_has_the_folds_and_refuses_a_fold_1_that_is_not_the_tes
         nsd_data.load_stimulus_set(1000)
 
 
+@pytest.mark.parametrize('column, value', [('fold_1000', 6), ('fold_1000', 0), ('fold_1000', np.nan),
+                                           ('scene_group', np.nan)])
+def test_the_stimulus_set_refuses_an_unknown_or_empty_fold(monkeypatch, tmp_path, column, value):
+    table = pd.read_csv(nsd_data.FOLDS).head(30)
+    hosted = pd.DataFrame({'stimulus_id': table['stimulus_id'], 'nsd_id': 0, 'image_path': 'x.png',
+                           'split': np.where(table['fold_1000'] == 1, 'test', 'train')})
+    table.loc[table['fold_1000'] != 1, column] = value         # not fold 1: the test images stay as they are
+    table.to_csv(tmp_path / 'folds.csv', index=False)
+    monkeypatch.setattr(nsd_data, 'FOLDS', tmp_path / 'folds.csv')
+    monkeypatch.setattr(nsd_data, 'hosted_table', lambda n_images: hosted.copy())
+    with pytest.raises(ValueError, match=f'{column} of .* images is empty or not 1 to 5'):
+        nsd_data.load_stimulus_set(1000)
+
+
 def test_the_ceiling_is_the_reliability_of_the_mean_of_three_and_uses_the_images_a_vertex_has():
     rng = np.random.default_rng(0)
     signal = rng.standard_normal((2000, 1, 3))
