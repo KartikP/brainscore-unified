@@ -106,6 +106,8 @@ print(sorted(model.out_channels))                # the declared outputs
 # Without that line, 'behavior:choice' is not in the list.
 ```
 
+An ImageNet classifier that answers by its own output classes (`answer=imagenet_answer(extractor)`, from `brainscore.model_helpers.classifier`) states `behavior_map={'behavior:choice': 'classifier'}`: the model then declares the trait `choice:imagenet_labels` only, and a benchmark whose labels are its own choice is N/A before any compute.
+
 Pass the same `net` object to the extractor and to `model=`, so recording and interventions act on the same network.
 
 Layer paths are relative to the module the extractor wraps (`extractor.layer_names()` lists them). A path the extractor does not have fails when you build the model, with close matches; a session that requests a region the map does not name is refused before any compute.

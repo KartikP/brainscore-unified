@@ -60,4 +60,7 @@ def get_model() -> BrainScoreModel:
         # The readout gives probabilities. For a model that must answer a choice task, also state
         # that its choice is the most probable option:
         # behavior_map={'behavior:choice': ('readout', 'argmax')},
+        # An ImageNet classifier that answers by its own classes
+        # (answer=imagenet_answer(vision_extractor), from brainscore.model_helpers.classifier)
+        # states instead: behavior_map={'behavior:choice': 'classifier'}.
     )
