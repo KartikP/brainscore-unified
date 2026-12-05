@@ -234,7 +234,7 @@ def test_roar_benchmark_resolves_data_via_registry(monkeypatch):
     monkeypatch.setattr(roar, 'load_stimulus_set', fake_load_stimulus_set)
     monkeypatch.setattr(roar, 'load_dataset', fake_load_dataset)
 
-    benchmark = roar.Yeatman2021LexicalDecision(channels=('vision:image',), identifier='Yeatman2021-lexical_decision-image')
+    benchmark = roar.Yeatman2021LexicalDecision(channels=('vision:image',), identifier='Yeatman2021-lexical_decision_answer-image')
 
     assert benchmark._human_accuracy == 1.0
     assert calls == [

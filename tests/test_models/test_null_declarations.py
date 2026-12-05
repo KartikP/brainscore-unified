@@ -30,7 +30,7 @@ def test_chance_baseline_scores_the_chance_floor_on_roar(synthetic_roar):
     sessions = []
     participate = model.participate
     model.participate = lambda session: sessions.append(session) or participate(session)
-    score = Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision-text')(model)
+    score = Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision_answer-text')(model)
     assert float(score.attrs['raw']) == 0.5
     assert (score.attrs['accuracy_real'], score.attrs['accuracy_pseudo']) == (1.0, 0.0)
     record = sessions[0].collect('behavior:choice').attrs['response']
@@ -47,7 +47,7 @@ def test_random_vit_gives_no_choice_and_is_not_applicable_on_roar_image(monkeypa
     subject = BUILDERS['random-vit-b-32'](monkeypatch).get_model('random-vit-b-32')
     assert 'behavior:choice' not in subject.out_channels
     with pytest.raises(CompatibilityError, match='behavior:choice'):
-        check_compatibility(subject, Yeatman2021LexicalDecision(channels=('vision:image',), identifier='Yeatman2021-lexical_decision-image'))
+        check_compatibility(subject, Yeatman2021LexicalDecision(channels=('vision:image',), identifier='Yeatman2021-lexical_decision_answer-image'))
 
 
 def _session(rows, labels):

@@ -1,54 +1,93 @@
-"""ROAR lexical decision declares what it sends and asks for, and reads a
-participate-only subject through a session. Synthetic words; no ROAR data."""
+"""ROAR lexical decision, in its two variants (ADR-0088), declares what it sends and asks for,
+and reads a participate-only subject through a session. Synthetic words; no ROAR data."""
+import numpy as np
 import pytest
 
+import brainscore
 from brainscore.benchmarks.roar_yeatman2021.benchmark import Yeatman2021LexicalDecision
+from brainscore_core.compatibility import CompatibilityError, check_channel_compatibility
 from tests.benchmark_declarations import assert_declares, assert_preflight
 from brainscore.benchmarks.induced_dyslexia.test import synthetic_roar  # noqa: F401  (fixture)
 
 
+def _answer(word='text'):
+    return Yeatman2021LexicalDecision(channels=(word,), identifier='Yeatman2021-test')
+
+
+def _readout(word='text', region='language_system'):
+    return Yeatman2021LexicalDecision(channels=(word,), region=region, identifier='Yeatman2021-test')
+
+
 @pytest.mark.parametrize('word', ['vision:image', 'text'])
-def test_declares_the_word_and_the_question_in_and_the_choice_out(synthetic_roar, word):
-    benchmark = Yeatman2021LexicalDecision(channels=(word,), identifier='Yeatman2021-test')
+def test_the_answer_variant_declares_the_word_and_the_question_in_and_the_choice_out(synthetic_roar, word):
+    benchmark = _answer(word)
     assert_declares(benchmark, {word, 'instruction'}, {'behavior:choice'})
+    assert benchmark.required_traits == {'choice:any_labels'}
     assert_preflight(benchmark)
 
 
-def _noisy_readout_model():
-    """A readout subject whose features carry the label only weakly, so its accuracy is
-    neither 0 nor 1 (deterministic: seeded by each word's number)."""
-    import numpy as np
+@pytest.mark.parametrize('word, region', [('vision:image', 'IT'), ('text', 'language_system')])
+def test_the_readout_variant_declares_the_word_in_and_the_region_out(synthetic_roar, word, region):
+    benchmark = _readout(word, region)
+    assert_declares(benchmark, {word}, {f'neural:{region}'})
+    assert not benchmark.required_traits
+    assert_preflight(benchmark)
+
+
+def test_the_answer_variant_gives_no_fitting_stimuli(synthetic_roar):
+    task = _answer().task
+    assert task.fitting_stimuli is None and task.instruction
+
+
+def test_the_registered_variants_read_the_regions_of_the_record():
+    loaders = brainscore.benchmark_registry
+    assert loaders['Yeatman2021-lexical_decision_readout-image'].keywords['region'] == 'IT'
+    assert loaders['Yeatman2021-lexical_decision_readout-text'].keywords['region'] == 'language_system'
+    assert 'region' not in loaders['Yeatman2021-lexical_decision_answer-image'].keywords
+    assert 'Yeatman2021-lexical_decision-image' not in loaders     # the old names are removed
+
+
+def _noisy_model(calls=None, statement=True, time_axis=False):
+    """A subject whose layer carries the label only weakly, so its accuracy is neither 0 nor 1
+    (deterministic: seeded by each word's number). The layer is its language_system region and
+    its readout layer."""
     from brainscore import BrainScoreModel
     from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+    calls = [] if calls is None else calls
 
     def extract(stimuli, layers, **kwargs):
+        calls.append(len(stimuli))
         ids = list(stimuli['stimulus_id'])
         rows = []
         for word in stimuli['sentence']:
             kind, number = word.split('-')
             rng = np.random.default_rng(int(number))
             rows.append(rng.normal(size=4) + (0.6 if kind == 'real' else -0.6))
-        return NeuroidAssembly(np.array(rows), dims=['presentation', 'neuroid'], coords={
-            'stimulus_id': ('presentation', ids), 'sentence': ('presentation', list(stimuli['sentence'])),
-            'neuroid_id': ('neuroid', [f'n{i}' for i in range(4)]), 'layer': ('neuroid', [layers[0]] * 4)})
-    return BrainScoreModel('noisy-readout', extractor={'text': extract}, in_channels={'text'},
-                           behavioral_readout_layer='late',
-                           behavior_map={'behavior:choice': ('readout', 'argmax')})
+        values, dims = np.array(rows), ['presentation', 'neuroid']
+        coords = {'stimulus_id': ('presentation', ids), 'sentence': ('presentation', list(stimuli['sentence'])),
+                  'neuroid_id': ('neuroid', [f'n{i}' for i in range(4)]), 'layer': ('neuroid', [layers[0]] * 4)}
+        if time_axis:
+            values, dims = values[:, :, None], dims + ['time_bin']
+            coords.update({'time_bin_start': ('time_bin', [0]), 'time_bin_end': ('time_bin', [10])})
+        return NeuroidAssembly(values, dims=dims, coords=coords)
+    return BrainScoreModel('noisy', extractor={'text': extract}, in_channels={'text'},
+                           region_layer_map={'language_system': 'late'}, behavioral_readout_layer='late',
+                           **({'behavior_map': {'behavior:choice': ('readout', 'argmax')}} if statement else {}))
 
 
-def test_the_choice_request_scores_what_the_legacy_request_scored(synthetic_roar):
-    """ROAR asks for behavior:choice. A readout's derived choice is the argmax of its own
-    probability rows (behavior:probabilities)."""
-    import numpy as np
+def test_the_readout_variant_scores_what_the_model_readout_scored(synthetic_roar):
+    """The benchmark fits the readout on the region that is the model's readout layer: the
+    accuracy equals the argmax of the model readout's own probabilities on the same task."""
     from brainscore_core.contract import TaskContext
     from brainscore_core.responses import Choice
     from brainscore_core.streaming_helpers import stimulus_session
-    benchmark = Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision-text')
-    new = float(benchmark(_noisy_readout_model()).attrs['raw'])
+    benchmark = _readout()
+    score = benchmark(_noisy_model())
+    new = float(score.attrs['raw'])
     task = TaskContext(response=Choice(['real', 'pseudo']), fitting_stimuli=benchmark._train_stimuli,
                        instruction='Is this a real word or a pseudo word?')
     session = stimulus_session(benchmark.stimulus_set, ['behavior:probabilities'], task)
-    _noisy_readout_model().participate(session)
+    _noisy_model().participate(session)
     rows = session.collect('behavior:probabilities')
     labels = list(rows['choice'].values)
     truth = dict(zip(benchmark.stimulus_set['stimulus_id'], benchmark.stimulus_set['image_label']))
@@ -56,13 +95,60 @@ def test_the_choice_request_scores_what_the_legacy_request_scored(synthetic_roar
                          zip(rows['stimulus_id'].values, np.asarray(rows.values).argmax(axis=1))]))
     assert 0.5 < new < 1.0
     assert new == old
+    assert score.attrs['region'] == 'language_system'
 
 
-def test_a_readout_without_its_choice_statement_is_not_applicable(synthetic_roar):
+def test_the_readout_variant_records_the_fitting_words_and_the_test_words_in_two_calls(synthetic_roar):
+    calls = []
+    _readout()(_noisy_model(calls, statement=False))
+    assert calls == [400, 100]
+
+
+def test_the_readout_variant_reads_a_subject_with_no_choice(synthetic_roar):
+    """No answering part and no choice statement: the region alone is enough."""
+    model = _noisy_model(statement=False)
+    assert 'behavior:choice' not in model.out_channels
+    assert 0.5 < float(brainscore.score(model, _readout(), check_mem=False).attrs['raw']) < 1.0
+
+
+def test_the_readout_variant_refuses_a_recording_with_a_time_axis(synthetic_roar):
+    with pytest.raises(ValueError, match='time axis'):
+        _readout()(_noisy_model(time_axis=True))
+
+
+def test_a_subject_without_the_region_is_not_applicable_on_the_readout_variant_before_any_call(synthetic_roar):
+    calls = []
+    model = _noisy_model(calls)
+    score = brainscore.score(model, _readout(region='IT'), check_mem=False)
+    assert score.attrs['status'] == 'N/A' and 'neural:IT' in score.attrs['reason']
+    assert calls == []
+
+
+def test_a_stated_readout_choice_is_not_applicable_on_the_answer_variant_before_any_call(synthetic_roar):
+    """A readout owner gives no choice trait: it needs fitting stimuli (rule 5.10)."""
+    calls = []
+    score = brainscore.score(_noisy_model(calls), _answer(), check_mem=False)
+    assert score.attrs['status'] == 'N/A' and 'choice:any_labels' in score.attrs['reason']
+    assert calls == []
+
+
+def test_a_readout_without_its_choice_statement_is_not_applicable_on_the_answer_variant(synthetic_roar):
+    with pytest.raises(CompatibilityError, match='behavior:choice'):
+        check_channel_compatibility(_noisy_model(statement=False), _answer())
+
+
+def test_a_classifier_is_not_applicable_on_the_answer_variant_and_takes_part_in_the_readout_variant(synthetic_roar):
+    """An ImageNet classifier declares choice:imagenet_labels only (ADR-0088 decision 5); the
+    readout variant reads its region like any other subject's."""
     from brainscore import BrainScoreModel
-    from brainscore_core.compatibility import CompatibilityError, check_channel_compatibility
-    model = BrainScoreModel('readout-no-statement', extractor={'text': lambda *a, **k: None},
-                            in_channels={'text'}, behavioral_readout_layer='late')
-    import pytest as _pytest
-    with _pytest.raises(CompatibilityError, match='behavior:choice'):
-        check_channel_compatibility(model, Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision-text'))
+    calls = []
+    noisy = _noisy_model(calls)
+    model = BrainScoreModel('classifier', extractor=noisy.extractor, in_channels={'text'},
+                            region_layer_map={'language_system': 'late'}, behavioral_readout_layer='late',
+                            answer=lambda stimulus_row, instruction, label_set: calls.append('answer') or 'n01440764',
+                            behavior_map={'behavior:choice': 'classifier'})
+    assert model.traits == {'choice:imagenet_labels'}
+    score = brainscore.score(model, _answer(), check_mem=False)
+    assert score.attrs['status'] == 'N/A' and 'choice:any_labels' in score.attrs['reason']
+    assert calls == []
+    assert 0.5 < float(brainscore.score(model, _readout(), check_mem=False).attrs['raw']) < 1.0

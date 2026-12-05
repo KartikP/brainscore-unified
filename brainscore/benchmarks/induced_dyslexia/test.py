@@ -91,7 +91,7 @@ class _Reader:
 def _make(accs, monkeypatch, canned):
     cand = _Subject()
     reader = _Reader(accs)
-    bench = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia-text', n_units=3, channels=('text',),
+    bench = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia_answer-text', n_units=3, channels=('text',),
                             reading_benchmark=reader, localizer_stimuli=None)
     monkeypatch.setattr(bench, '_localize', lambda c: canned)
     return bench, cand, reader
@@ -209,7 +209,7 @@ class TestScoring:
 
 class TestPreflight:
     def _bench(self):
-        return InducedDyslexia(identifier='Yeatman2021-induced_dyslexia-text', channels=('text',), reading_benchmark=_Reader({}),
+        return InducedDyslexia(identifier='Yeatman2021-induced_dyslexia_answer-text', channels=('text',), reading_benchmark=_Reader({}),
                                localizer_stimuli=None)
 
     def test_declares_what_it_sends_and_needs(self):
@@ -225,7 +225,7 @@ class TestPreflight:
     def test_a_subject_without_the_words_is_na(self):
         # The lesion input is not the stimulus: a subject that cannot take the word
         # pictures never sees the words, so the pair is N/A.
-        bench = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia-image',
+        bench = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia_answer-image',
                                 channels=('vision:image',), reading_benchmark=_Reader({}),
                                 localizer_stimuli=None)
         with pytest.raises(CompatibilityError, match='vision:image'):
@@ -315,7 +315,7 @@ class TestCompositeLocalize:
 
     def test_picks_real_selective_per_layer(self):
         cand = _Subject(recording=self._assembly())
-        bench = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia-text', localizer_region='VWFA', n_units=1, channels=('text',),
+        bench = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia_answer-text', localizer_region='VWFA', n_units=1, channels=('text',),
                                 reading_benchmark=_Reader({}),
                                 localizer_stimuli=self._stimuli())
         sels = bench._localize(cand)
@@ -328,7 +328,7 @@ class TestCompositeLocalize:
 
     def test_recording_without_layer_is_refused_before_any_lesion(self):
         cand = _Subject(recording=self._assembly(with_layer=False))
-        bench = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia-text', n_units=1, channels=('text',), reading_benchmark=_Reader({}),
+        bench = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia_answer-text', n_units=1, channels=('text',), reading_benchmark=_Reader({}),
                                 localizer_stimuli=self._stimuli())
         with pytest.raises(ValueError, match="no 'layer' coord"):
             bench._localize(cand)
@@ -417,7 +417,7 @@ def synthetic_roar(monkeypatch):
 
 def test_participate_only_subject_runs_the_benchmark(synthetic_roar):
     subject = _ReaderSubject()
-    bench = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia-text', n_units=2, channels=('text',))
+    bench = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia_answer-text', n_units=2, channels=('text',))
     check_compatibility(subject, bench)
     score = bench(subject)
     assert score.attrs['baseline_accuracy'] == 1.0
@@ -440,5 +440,5 @@ def test_a_registered_factory_passes_positional_arguments_to_the_class(monkeypat
     from brainscore.benchmarks.induced_dyslexia import benchmark as module
     received = []
     monkeypatch.setattr(module, 'InducedDyslexia', lambda *a, **k: received.append((a, k)))
-    brainscore.benchmark_registry['Yeatman2021-induced_dyslexia-text']('VWFA', 10)
+    brainscore.benchmark_registry['Yeatman2021-induced_dyslexia_answer-text']('VWFA', 10)
     assert received[0][0] == ('VWFA', 10)

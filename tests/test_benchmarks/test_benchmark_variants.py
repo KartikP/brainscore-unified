@@ -63,10 +63,12 @@ REGISTERED = [
     'LeBel2023-UTS03-encoding-contextwindow',
     'LeBel2023-UTS03-encoding-languagemask',
     'LeBel2023-UTS03-encoding-smoke',
-    'Yeatman2021-induced_dyslexia-image',
-    'Yeatman2021-induced_dyslexia-text',
-    'Yeatman2021-lexical_decision-image',
-    'Yeatman2021-lexical_decision-text',
+    'Yeatman2021-induced_dyslexia_answer-image',
+    'Yeatman2021-induced_dyslexia_answer-text',
+    'Yeatman2021-lexical_decision_answer-image',
+    'Yeatman2021-lexical_decision_answer-text',
+    'Yeatman2021-lexical_decision_readout-image',
+    'Yeatman2021-lexical_decision_readout-text',
 ]
 
 # Registry identifier -> (built identifier, version, trial memory, inputs, outputs). A benchmark that
@@ -140,22 +142,30 @@ BUILT = {
         'LeBel2023-UTS03-encoding-smoke', 1, 'none',
         ['text'],
         ['neural:language_system']),
-    'Yeatman2021-induced_dyslexia-image': (
-        'Yeatman2021-induced_dyslexia-image', 1, 'none',
+    'Yeatman2021-induced_dyslexia_answer-image': (
+        'Yeatman2021-induced_dyslexia_answer-image', 1, 'none',
         ['instruction', 'lesion', 'vision:image'],
         ['behavior:choice', 'neural:VWFA', 'perturbation']),
-    'Yeatman2021-induced_dyslexia-text': (
-        'Yeatman2021-induced_dyslexia-text', 1, 'none',
+    'Yeatman2021-induced_dyslexia_answer-text': (
+        'Yeatman2021-induced_dyslexia_answer-text', 1, 'none',
         ['instruction', 'lesion', 'text'],
         ['behavior:choice', 'neural:VWFA', 'perturbation']),
-    'Yeatman2021-lexical_decision-image': (
-        'Yeatman2021-lexical_decision-image', 1, 'none',
+    'Yeatman2021-lexical_decision_answer-image': (
+        'Yeatman2021-lexical_decision_answer-image', 1, 'none',
         ['instruction', 'vision:image'],
         ['behavior:choice']),
-    'Yeatman2021-lexical_decision-text': (
-        'Yeatman2021-lexical_decision-text', 1, 'none',
+    'Yeatman2021-lexical_decision_answer-text': (
+        'Yeatman2021-lexical_decision_answer-text', 1, 'none',
         ['instruction', 'text'],
         ['behavior:choice']),
+    'Yeatman2021-lexical_decision_readout-image': (
+        'Yeatman2021-lexical_decision_readout-image', 1, 'none',
+        ['vision:image'],
+        ['neural:IT']),
+    'Yeatman2021-lexical_decision_readout-text': (
+        'Yeatman2021-lexical_decision_readout-text', 1, 'none',
+        ['text'],
+        ['neural:language_system']),
 }
 
 def test_the_pinned_identifiers_stay_registered():
@@ -192,7 +202,8 @@ def test_a_registry_line_builds_the_pinned_benchmark(identifier, request):
 # The benchmarks that keep the table and task they present; pre-flight reads their inputs from them.
 # The others declare: their data loads at the run (LeBel, Lahner, Algonauts), their tables are
 # built per batch (EWoK), they send an environment (GridGame) or a lesion (induced dyslexia).
-TABLE_AND_TASK = ['Yeatman2021-lexical_decision-image', 'Yeatman2021-lexical_decision-text']
+TABLE_AND_TASK = ['Yeatman2021-lexical_decision_answer-image', 'Yeatman2021-lexical_decision_answer-text',
+                  'Yeatman2021-lexical_decision_readout-image', 'Yeatman2021-lexical_decision_readout-text']
 
 
 def test_a_kept_table_and_task_give_the_pinned_inputs_and_a_declaration_equals_them(request):

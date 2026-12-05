@@ -3,9 +3,10 @@
 Protocol replicates Honarmand et al. (2026 ICLR): 400 train / 100 test,
 accuracy metric, 65% dyslexia threshold.
 
-Per the April 30, 2026 design decision, ROAR is registered as two pinned
-variants: ``Yeatman2021-lexical_decision-image`` and
-``Yeatman2021-lexical_decision-text``. The old alias is no longer registered.
+ROAR is registered in two variants (ADR-0088), each for word images and word strings:
+``Yeatman2021-lexical_decision_answer-*`` (the subject states the label) and
+``Yeatman2021-lexical_decision_readout-*`` (the benchmark fits the readout on a region).
+The old names are no longer registered.
 """
 
 
@@ -23,7 +24,7 @@ slow = pytest.mark.slow
 
 def test_a_participate_only_subject_gets_a_score(synthetic_roar):
     subject = _ReaderSubject()
-    score = Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision-text')(subject)
+    score = Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision_answer-text')(subject)
     assert float(score.attrs['raw']) == 1.0
     assert score.attrs['n_trials'] == 100
 
@@ -33,7 +34,7 @@ class TestRoarYeatman2021:
     @pytest.fixture(scope='class')
     def benchmark(self):
         import brainscore
-        return brainscore.load_benchmark('Yeatman2021-lexical_decision-image')
+        return brainscore.load_benchmark('Yeatman2021-lexical_decision_readout-image')
 
     def test_split_sizes(self, benchmark):
         assert len(benchmark._train_stimuli) == 400
@@ -59,7 +60,7 @@ class TestRoarYeatman2021:
         assert DYSLEXIA_THRESHOLD == 0.65
 
     def test_score_clip(self, benchmark):
-        """End-to-end: fit behavioral readout on CLIP train set, measure
+        """End-to-end: the benchmark fits its readout on CLIP's IT layer, measures
         test accuracy, check metric structure."""
         import brainscore
         import brainscore_vision  # register CLIP
@@ -72,7 +73,7 @@ class TestRoarYeatman2021:
 
         # Accuracy is in [0, 1]
         assert 0.0 <= raw <= 1.0
-        assert score.attrs['n_trials'] == 100
+        assert score.attrs['region'] == 'IT'
         # Human accuracy is ceiling
         assert 0.6 < ceiling < 0.95
         # Ceiled score is raw / ceiling
@@ -100,14 +101,14 @@ class TestParameterizedChannels:
         from brainscore.benchmarks.roar_yeatman2021.benchmark import (
             Yeatman2021LexicalDecision,
         )
-        bm = Yeatman2021LexicalDecision(identifier='Yeatman2021-lexical_decision-image')
+        bm = Yeatman2021LexicalDecision(identifier='Yeatman2021-lexical_decision_answer-image')
         assert benchmark_required_input_channels(bm) == {'vision:image', 'instruction'}
 
     def test_vision_variant_columns(self):
         from brainscore.benchmarks.roar_yeatman2021.benchmark import (
             Yeatman2021LexicalDecision,
         )
-        bm = Yeatman2021LexicalDecision(channels=('vision:image',), identifier='Yeatman2021-lexical_decision-image')
+        bm = Yeatman2021LexicalDecision(channels=('vision:image',), identifier='Yeatman2021-lexical_decision_answer-image')
         assert benchmark_required_input_channels(bm) == {'vision:image', 'instruction'}
         assert 'image_file_name' in bm._train_stimuli.columns
         assert 'sentence' not in bm._train_stimuli.columns
@@ -118,7 +119,7 @@ class TestParameterizedChannels:
         from brainscore.benchmarks.roar_yeatman2021.benchmark import (
             Yeatman2021LexicalDecision,
         )
-        bm = Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision-text')
+        bm = Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision_answer-text')
         assert benchmark_required_input_channels(bm) == {'text', 'instruction'}
         assert 'sentence' in bm._train_stimuli.columns
         assert 'image_file_name' not in bm._train_stimuli.columns
@@ -138,8 +139,8 @@ class TestParameterizedChannels:
         from brainscore.benchmarks.roar_yeatman2021.benchmark import (
             Yeatman2021LexicalDecision,
         )
-        bm_vision = Yeatman2021LexicalDecision(channels=('vision:image',), identifier='Yeatman2021-lexical_decision-image')
-        bm_text = Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision-text')
+        bm_vision = Yeatman2021LexicalDecision(channels=('vision:image',), identifier='Yeatman2021-lexical_decision_answer-image')
+        bm_text = Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision_answer-text')
         assert (sorted(bm_vision._train_stimuli['stimulus_id'].values)
                 == sorted(bm_text._train_stimuli['stimulus_id'].values))
         assert (sorted(bm_vision.stimulus_set['stimulus_id'].values)
@@ -147,10 +148,10 @@ class TestParameterizedChannels:
 
     def test_variant_identifiers_distinct(self):
         import brainscore
-        bm_vision = brainscore.load_benchmark('Yeatman2021-lexical_decision-image')
-        bm_text = brainscore.load_benchmark('Yeatman2021-lexical_decision-text')
-        assert bm_vision.identifier == 'Yeatman2021-lexical_decision-image'
-        assert bm_text.identifier == 'Yeatman2021-lexical_decision-text'
+        bm_vision = brainscore.load_benchmark('Yeatman2021-lexical_decision_answer-image')
+        bm_text = brainscore.load_benchmark('Yeatman2021-lexical_decision_answer-text')
+        assert bm_vision.identifier == 'Yeatman2021-lexical_decision_answer-image'
+        assert bm_text.identifier == 'Yeatman2021-lexical_decision_answer-text'
 
     def test_variants_share_ceiling(self):
         """Both variants are scored against the same human accuracy on the
@@ -158,14 +159,16 @@ class TestParameterizedChannels:
         from brainscore.benchmarks.roar_yeatman2021.benchmark import (
             Yeatman2021LexicalDecision,
         )
-        bm_vision = Yeatman2021LexicalDecision(channels=('vision:image',), identifier='Yeatman2021-lexical_decision-image')
-        bm_text = Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision-text')
+        bm_vision = Yeatman2021LexicalDecision(channels=('vision:image',), identifier='Yeatman2021-lexical_decision_answer-image')
+        bm_text = Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision_answer-text')
         assert np.isclose(bm_vision._human_accuracy, bm_text._human_accuracy)
 
 
 @slow
-def test_the_retired_alias_is_not_registered():
-    """``Yeatman2021-lexical_decision`` is gone; the two pinned variants remain."""
+@pytest.mark.parametrize('retired', ['Yeatman2021-lexical_decision', 'Yeatman2021-lexical_decision-image',
+                                     'Yeatman2021-lexical_decision-text'])
+def test_the_retired_names_are_not_registered(retired):
+    """The old names are gone; the variants remain."""
     import brainscore
     with pytest.raises(KeyError):
-        brainscore.load_benchmark('Yeatman2021-lexical_decision')
+        brainscore.load_benchmark(retired)

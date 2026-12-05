@@ -104,7 +104,7 @@ def registered_toy(monkeypatch, tmp_path):
 def test_registered_model_benchmark_path_and_hook_cleanup(registered_toy):
     net, stimuli = registered_toy
     subject = brainscore.load_model('qwen2.5-vl-3b-vwfa')
-    benchmark = brainscore.load_benchmark('Yeatman2021-induced_dyslexia-image')
+    benchmark = brainscore.load_benchmark('Yeatman2021-induced_dyslexia_answer-image')
     assert subject.region_layer_selectors['VWFA'].layer_path == 'blocks.28'
     # The benchmark addresses each lesion by the layer the recording reports.
     recording = neural_response(subject, stimuli, ['neural:VWFA'])
