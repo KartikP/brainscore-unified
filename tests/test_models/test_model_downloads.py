@@ -12,8 +12,8 @@ from brainscore.models import _downloads as downloads
 
 @pytest.fixture
 def cache(tmp_path, monkeypatch):
-    from transformers.utils import hub
-    monkeypatch.setattr(hub, 'TRANSFORMERS_CACHE', str(tmp_path / 'hub'), raising=False)
+    from huggingface_hub import constants
+    monkeypatch.setattr(constants, 'HF_HUB_CACHE', str(tmp_path / 'hub'))
     monkeypatch.delenv(downloads.SKIP_ENV, raising=False)
     monkeypatch.setattr('builtins.input', Mock(side_effect=AssertionError('prompted')))
     monkeypatch.setattr(downloads.shutil, 'disk_usage',
@@ -56,15 +56,6 @@ def test_failed_disk_check_is_actionable(cache, monkeypatch):
     monkeypatch.setattr(downloads.shutil, 'disk_usage', Mock(side_effect=OSError('unreadable')))
     with pytest.raises(downloads.ModelDownloadRequired, match='Could not check free disk'):
         downloads.hf_preflight('large', 'example/large', 15.5)
-
-
-def test_modern_transformers_cache_without_legacy_constant(cache, monkeypatch):
-    from huggingface_hub import constants
-    from transformers.utils import hub
-    monkeypatch.delattr(hub, 'TRANSFORMERS_CACHE')
-    monkeypatch.setattr(constants, 'HF_HUB_CACHE', str(cache))
-    monkeypatch.setenv(downloads.SKIP_ENV, '1')
-    assert downloads.hf_preflight('large', 'example/large', 15.5) == {'cache_dir': str(cache)}
 
 
 @pytest.mark.parametrize('weights', ['model.safetensors', 'pytorch_model.bin'])

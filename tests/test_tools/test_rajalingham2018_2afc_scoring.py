@@ -95,3 +95,40 @@ def test_the_csv_files_are_read_from_the_data_plugin():
     assert data.TRIALS_CSV.is_file() and data.TOKENS_CSV.is_file()
     assert B.TRIALS_CSV == data.TRIALS_CSV
     assert len(B.load_trials()) == 5018 and len(B.load_tokens()) == 24
+
+
+def test_similarity_chooser_picks_the_token_that_is_the_sample(monkeypatch, tmp_path):
+    """The CLIP chooser embeds through the network on every transformers release."""
+    import torch
+    import transformers
+    from PIL import Image
+    from brainscore.tools.rajalingham2018_2afc import score_2afc
+    config = transformers.CLIPConfig(
+        text_config=dict(vocab_size=32, hidden_size=8, intermediate_size=16, num_hidden_layers=1,
+                         num_attention_heads=2, max_position_embeddings=32),
+        vision_config=dict(image_size=8, patch_size=4, hidden_size=8, intermediate_size=16,
+                           num_hidden_layers=1, num_attention_heads=2),
+        projection_dim=4)
+    torch.manual_seed(0)
+    network = transformers.CLIPModel(config).eval()
+
+    class _Pixels(dict):
+        def to(self, device):
+            return _Pixels({key: value.to(device) for key, value in self.items()})
+
+    class _Processor:
+        def __call__(self, images, return_tensors):
+            array = np.asarray(images, dtype=np.float32) / 255
+            return _Pixels(pixel_values=torch.from_numpy(array).permute(2, 0, 1)[None])
+
+    monkeypatch.setattr(transformers.CLIPModel, 'from_pretrained', staticmethod(lambda _: network))
+    monkeypatch.setattr(transformers.CLIPProcessor, 'from_pretrained', staticmethod(lambda _: _Processor()))
+    monkeypatch.setattr(score_2afc, 'pin_image_processor', lambda processor, _: processor)
+    paths = []
+    for seed in range(2):
+        path = tmp_path / f'{seed}.png'
+        Image.fromarray(np.random.RandomState(seed).randint(0, 255, (8, 8, 3), dtype=np.uint8)).save(path)
+        paths.append(str(path))
+    choose, _ = score_2afc.build_similarity_chooser('tiny')
+    assert choose({'sample_path': paths[0], 'left_path': paths[1], 'right_path': paths[0]}) == 'RIGHT'
+    assert choose({'sample_path': paths[1], 'left_path': paths[1], 'right_path': paths[0]}) == 'LEFT'

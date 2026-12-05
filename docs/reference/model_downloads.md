@@ -23,10 +23,9 @@ This bypasses both the opt-in and the disk estimate and restores the existing
 loader behaviour. Hugging Face offline settings still apply. Unset the variable
 to restore the guard. Alternatively, populate the checkpoint cache yourself.
 
-Hugging Face destinations follow the installed Transformers cache configuration
+Hugging Face destinations follow the Hub cache configuration
 (`HF_HUB_CACHE`, `HF_HOME`, `XDG_CACHE_HOME`, or the default
-`~/.cache/huggingface/hub`; a `TRANSFORMERS_CACHE` override takes precedence where
-supported by the installed Transformers version). Set these before starting
+`~/.cache/huggingface/hub`). Set these before starting
 Python. The exact path checked is passed to the loaders. A complete cached
 weight set and config loads with
 `local_files_only=True`, including processor loads, so an upstream revision

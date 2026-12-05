@@ -54,7 +54,7 @@ def load_clip(random_init: bool = False):
     """CLIP ViT-B/32 and its processor (image part pinned): the one load of the family.
 
     ``random_init`` gives the untrained null: the same architecture from the
-    checkpoint's config, weights initialised by the model with torch seed 0.
+    checkpoint's config, with the weights of ``_random_clip_state`` (torch seed 0).
     """
     # Pin the image-processor implementation: transformers 5 rebinds the class
     # names, moving the default from PIL to torchvision and shifting pixels.
@@ -62,9 +62,91 @@ def load_clip(random_init: bool = False):
     clip_processor = pin_image_processor(clip_processor, 'openai/clip-vit-base-patch32')
     if random_init:
         config = CLIPConfig.from_pretrained('openai/clip-vit-base-patch32')
-        torch.manual_seed(0)
-        return CLIPModel(config), clip_processor
+        clip_model = CLIPModel(config)
+        clip_model.load_state_dict(_random_clip_state(config))
+        return clip_model, clip_processor
     return CLIPModel.from_pretrained('openai/clip-vit-base-patch32'), clip_processor
+
+
+def _random_clip_state(config: CLIPConfig, seed: int = 0) -> dict:
+    """The untrained CLIP weights, made here so that they do not depend on the transformers release.
+
+    The draws are those of ``CLIPModel(config)`` after ``torch.manual_seed(seed)`` on
+    transformers 4.57.6, in the same order: each tower is built (the torch default draws
+    of its layers) and then initialised (the normal draws of CLIP's ``_init_weights``),
+    text tower first, then the two projections. Transformers 5 initialises the whole model
+    once after it is built, so the same seed gives other weights there.
+    """
+    torch.manual_seed(seed)
+    state = {}
+    factor = config.initializer_factor
+
+    def built(name, module):
+        state.update({f'{name}.{key}': value for key, value in module.state_dict().items()})
+
+    def norm(name, width):
+        built(name, torch.nn.LayerNorm(width))
+
+    def tower(prefix, tower_config, embeddings, init_embeddings, final_norms):
+        width, layers = tower_config.hidden_size, tower_config.num_hidden_layers
+        embeddings()
+        for layer in range(layers):
+            block = f'{prefix}.encoder.layers.{layer}'
+            for projection in ('k_proj', 'v_proj', 'q_proj', 'out_proj'):
+                built(f'{block}.self_attn.{projection}', torch.nn.Linear(width, width))
+            norm(f'{block}.layer_norm1', width)
+            built(f'{block}.mlp.fc1', torch.nn.Linear(width, tower_config.intermediate_size))
+            built(f'{block}.mlp.fc2', torch.nn.Linear(tower_config.intermediate_size, width))
+            norm(f'{block}.layer_norm2', width)
+        for name in final_norms:
+            norm(f'{prefix}.{name}', width)
+        init_embeddings()
+        in_std = width ** -0.5 * (2 * layers) ** -0.5 * factor
+        for layer in range(layers):
+            block = f'{prefix}.encoder.layers.{layer}'
+            for projection, std in (('q_proj', in_std), ('k_proj', in_std), ('v_proj', in_std),
+                                    ('out_proj', width ** -0.5 * factor)):
+                torch.nn.init.normal_(state[f'{block}.self_attn.{projection}.weight'], std=std)
+            torch.nn.init.normal_(state[f'{block}.mlp.fc1.weight'], std=(2 * width) ** -0.5 * factor)
+            torch.nn.init.normal_(state[f'{block}.mlp.fc2.weight'], std=in_std)
+        for name, value in state.items():
+            if name.startswith(f'{prefix}.encoder.') and name.endswith('.bias'):
+                value.zero_()   # the layer biases (the norm biases are zero already)
+
+    text, vision = config.text_config, config.vision_config
+    text_embeddings = 'text_model.embeddings'
+    vision_embeddings = 'vision_model.embeddings'
+
+    def build_text_embeddings():
+        built(f'{text_embeddings}.token_embedding', torch.nn.Embedding(text.vocab_size, text.hidden_size))
+        built(f'{text_embeddings}.position_embedding',
+              torch.nn.Embedding(text.max_position_embeddings, text.hidden_size))
+
+    def init_text_embeddings():
+        for name in ('token_embedding', 'position_embedding'):
+            torch.nn.init.normal_(state[f'{text_embeddings}.{name}.weight'], std=factor * 0.02)
+
+    def build_vision_embeddings():
+        state[f'{vision_embeddings}.class_embedding'] = torch.randn(vision.hidden_size)
+        built(f'{vision_embeddings}.patch_embedding', torch.nn.Conv2d(
+            vision.num_channels, vision.hidden_size, vision.patch_size, vision.patch_size, bias=False))
+        positions = (vision.image_size // vision.patch_size) ** 2 + 1
+        built(f'{vision_embeddings}.position_embedding', torch.nn.Embedding(positions, vision.hidden_size))
+        norm('vision_model.pre_layrnorm', vision.hidden_size)
+
+    def init_vision_embeddings():
+        torch.nn.init.normal_(state[f'{vision_embeddings}.class_embedding'], std=vision.hidden_size ** -0.5 * factor)
+        for name in ('patch_embedding', 'position_embedding'):
+            torch.nn.init.normal_(state[f'{vision_embeddings}.{name}.weight'], std=vision.initializer_range * factor)
+
+    tower('text_model', text, build_text_embeddings, init_text_embeddings, ('final_layer_norm',))
+    tower('vision_model', vision, build_vision_embeddings, init_vision_embeddings, ('post_layernorm',))
+    built('visual_projection', torch.nn.Linear(vision.hidden_size, config.projection_dim, bias=False))
+    built('text_projection', torch.nn.Linear(text.hidden_size, config.projection_dim, bias=False))
+    torch.nn.init.normal_(state['text_projection.weight'], std=text.hidden_size ** -0.5 * factor)
+    torch.nn.init.normal_(state['visual_projection.weight'], std=vision.hidden_size ** -0.5 * factor)
+    state['logit_scale'] = torch.tensor(config.logit_scale_init_value)
+    return state
 
 
 def picture_extractor(clip_model, clip_processor, identifier: str, backbone_id=None) -> PytorchWrapper:

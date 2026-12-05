@@ -479,3 +479,29 @@ def test_zero_shot_receives_no_instruction(monkeypatch, stand_ins, tmp_path):
     _choice(subject, _pictures(tmp_path, 'told', 2),
             TaskContext(response=Choice(LABELS), instruction='Name the animal.'))
     assert received == [None, None]
+
+
+def test_the_random_weights_do_not_depend_on_the_transformers_release():
+    """The untrained weights are those of ``CLIPModel(config)`` on transformers 4.57.6 with seed 0.
+
+    The digest was taken from that release's own initialisation (two blocks per tower, so
+    the order of the layers counts); the plugin makes the weights itself, so the digest
+    holds on every release that loads the state.
+    """
+    import hashlib
+    from transformers import CLIPConfig, CLIPModel as _Network
+    from .model import _random_clip_state
+    config = CLIPConfig(
+        text_config=dict(vocab_size=32, hidden_size=8, intermediate_size=16, num_hidden_layers=2,
+                         num_attention_heads=2, max_position_embeddings=32),
+        vision_config=dict(image_size=8, patch_size=4, hidden_size=8, intermediate_size=16,
+                           num_hidden_layers=2, num_attention_heads=2),
+        projection_dim=4)
+    network = _Network(config)
+    network.load_state_dict(_random_clip_state(config))
+    state = network.state_dict()
+    digest = hashlib.sha256()
+    for key in sorted(state):
+        digest.update(key.encode())
+        digest.update(state[key].detach().cpu().contiguous().numpy().tobytes())
+    assert digest.hexdigest()[:16] == '1f894985e89c9f04'

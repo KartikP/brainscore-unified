@@ -225,7 +225,8 @@ def build_similarity_chooser(model_id):
         img = Image.open(path).convert('RGB')
         inputs = proc(images=img, return_tensors='pt').to(device)
         with torch.no_grad():
-            f = model.get_image_features(**inputs)
+            # The projected pooled output: what get_image_features returns on 4.x (5.x wraps it).
+            f = model.visual_projection(model.vision_model(**inputs).pooler_output)
         f = (f / f.norm(dim=-1, keepdim=True)).cpu().numpy().ravel()
         cache[path] = f
         return f

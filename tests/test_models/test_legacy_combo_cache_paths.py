@@ -33,12 +33,25 @@ class _Checkpoint(torch.nn.Module):
         super().__init__()
         self.vision_model = _Tower()
 
+    def load_state_dict(self, state_dict, strict=True):
+        """The stand-in keeps its own weights: the cache path does not depend on them."""
+
 
 class _Processor:
     """A stand-in image processor the cache key can describe."""
 
     def __call__(self, images, return_tensors='pt'):
         return {'pixel_values': torch.zeros(len(images), 2)}
+
+
+def _tiny_config():
+    from transformers import CLIPConfig
+    return CLIPConfig(
+        text_config=dict(vocab_size=32, hidden_size=8, intermediate_size=16, num_hidden_layers=1,
+                         num_attention_heads=2, max_position_embeddings=32),
+        vision_config=dict(image_size=8, patch_size=4, hidden_size=8, intermediate_size=16,
+                           num_hidden_layers=1, num_attention_heads=2),
+        projection_dim=4)
 
 
 def _audio():
@@ -84,7 +97,7 @@ def test_clip_combination_keeps_its_legacy_cache_path(identifier, tmp_path, monk
         from_pretrained = staticmethod(lambda *args, **kwargs: _Checkpoint())
 
     with patch.object(family, 'CLIPModel', _CLIPModel), \
-            patch.object(family, 'CLIPConfig', MagicMock()), \
+            patch.object(family.CLIPConfig, 'from_pretrained', return_value=_tiny_config()), \
             patch.object(family.CLIPProcessor, 'from_pretrained', return_value=_Processor()), \
             patch.object(family, 'pin_image_processor', side_effect=lambda p, *a, **k: p), \
             patch.object(registration, 'build_audio_wrapper', side_effect=lambda *a, **k: _audio()):

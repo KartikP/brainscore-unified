@@ -30,7 +30,18 @@ class _Extractor:
 
 
 def _network(*args, **kwargs):
-    return SimpleNamespace(vision_model=object(), text_model=object())
+    # load_state_dict takes the untrained weights; the stand-in keeps none.
+    return SimpleNamespace(vision_model=object(), text_model=object(), load_state_dict=lambda state: None)
+
+
+def _tiny_config():
+    from transformers import CLIPConfig
+    return CLIPConfig(
+        text_config=dict(vocab_size=32, hidden_size=8, intermediate_size=16, num_hidden_layers=1,
+                         num_attention_heads=2, max_position_embeddings=32),
+        vision_config=dict(image_size=8, patch_size=4, hidden_size=8, intermediate_size=16,
+                           num_hidden_layers=1, num_attention_heads=2),
+        projection_dim=4)
 
 
 def _loader(make):
@@ -53,7 +64,7 @@ def _clip(monkeypatch, module_name):
     monkeypatch.setattr(family, 'CLIPProcessor', _loader(lambda: SimpleNamespace(tokenizer=object())))
     monkeypatch.setattr(family, 'pin_image_processor', lambda processor, name: processor)
     monkeypatch.setattr(family, 'PytorchWrapper', _Extractor)
-    monkeypatch.setattr(family, 'CLIPConfig', _loader(object))
+    monkeypatch.setattr(family, 'CLIPConfig', _loader(_tiny_config))
     monkeypatch.setattr(family, 'CLIPModel', _CLIPModel)
     monkeypatch.setattr(module, 'TextWrapper', _Extractor)
     return module
