@@ -553,7 +553,7 @@ def _judged(monkeypatch, available, refuse_above=None):
     def check(subject, benchmark, feature_dim=None):
         judged.append((benchmark.execution_plan.layers_per_pass, feature_dim))
         if refuse_above is not None and benchmark.execution_plan.layers_per_pass > refuse_above:
-            raise MemoryError('made-up refusal')
+            raise memory.MemoryError('made-up refusal')     # the error class of core
         return 'estimated'
     monkeypatch.setattr(memory, 'get_host_available_memory', lambda: available)
     monkeypatch.setattr(memory, 'check_memory', check)

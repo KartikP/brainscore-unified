@@ -226,7 +226,7 @@ class VoxelBenchmark(BenchmarkBase):
             try:
                 memory.check_memory(subject, self, feature_dim=count * width)
                 return count
-            except MemoryError:
+            except memory.MemoryError:          # the error class of core, not the built-in one
                 continue
         return 1
 

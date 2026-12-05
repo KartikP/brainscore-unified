@@ -425,7 +425,7 @@ def _counts(monkeypatch, refuse=False):
     def check(subject, benchmark, feature_dim=None):
         judged.append(benchmark.execution_plan.layers_per_pass)
         if refuse:
-            raise MemoryError('made-up refusal')
+            raise memory.MemoryError('made-up refusal')     # the error class of core
         return 'estimated'
     monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 10 ** 12)
     monkeypatch.setattr(memory, 'check_memory', check)
