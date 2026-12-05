@@ -250,7 +250,7 @@ def _behavior_model(features, model_cls=BrainScoreModel):
         region_layer_map={},
         extractor={"vision": _fake_preprocessor_returning(features)},
         behavioral_readout_layer="some_layer",
-        answer_owners={"behavior:choice": ("readout", "argmax")},
+        behavior_map={"behavior:choice": ("readout", "argmax")},
     )
 
 

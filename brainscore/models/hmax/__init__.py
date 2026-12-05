@@ -7,4 +7,4 @@ model_registry['hmax'] = lambda: BrainScoreModel(
     region_layer_map=REGION_LAYER_MAP,
     behavioral_readout_layer=BEHAVIORAL_READOUT_LAYER,
     # The readout derives the choice from its probabilities by argmax.
-    answer_owners={'behavior:choice': ('readout', 'argmax')})
+    behavior_map={'behavior:choice': ('readout', 'argmax')})

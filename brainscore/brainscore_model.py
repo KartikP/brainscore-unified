@@ -65,7 +65,7 @@ class BrainScoreModel(Subject):
         in_channels: Optional[Iterable[str]] = None,
         required_channels: Optional[Iterable[str]] = None,
         visual_degrees: int = 8,
-        answer_owners: Optional[Mapping[str, Any]] = None,
+        behavior_map: Optional[Mapping[str, Any]] = None,
         output_inputs: Optional[Mapping[str, Iterable[str]]] = None,
     ) -> None:
         """A model (or, in principle, a human) evaluated through the unified interface.
@@ -175,7 +175,7 @@ class BrainScoreModel(Subject):
             also claims.
         :param visual_degrees: the visual field legacy vision benchmarks place
             stimuli in; ignored by other benchmarks.
-        :param answer_owners: the owner of answer formats, for example ``{'behavior:rating':
+        :param behavior_map: the owner of answer formats, for example ``{'behavior:rating':
             'generation', 'behavior:probabilities': ('likelihood', 'softmax')}``. A part (``'generation'``, which is
             ``answer``/``reply``; ``'likelihood'``; ``'readout'``; ``'similarity'``,
             an ``answer`` that chooses by the similarity of an input to each
@@ -241,7 +241,7 @@ class BrainScoreModel(Subject):
 
         self._recording_request = RecordingRequest(self)
         self._behavioral = BehavioralReadout(self)
-        self._behavioral.owners = owners.answer_owners(self, answer_owners)
+        self._behavioral.owners = owners.behavior_map(self, behavior_map)
         self._interventions = Interventions(self)
         self._shared_calls = None       # set by dispatch.one_call_per_extractor
         self._session_plan = None       # the running session's plan (_model/plan.py), set in participate

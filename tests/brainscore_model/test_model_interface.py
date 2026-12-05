@@ -381,8 +381,8 @@ class TestBehavioralPathDispatch:
             extractor={'vision': _XArrayActivationsModel()},
             behavioral_readout_layer='layer4' if has_readout else None,
             **answer,
-            **({'answer_owners': {}} if answer and has_readout else {}),
-            **({'answer_owners': {'behavior:choice': ('readout', 'argmax')}}
+            **({'behavior_map': {}} if answer and has_readout else {}),
+            **({'behavior_map': {'behavior:choice': ('readout', 'argmax')}}
                if has_readout and not answer else {}),
         )
 

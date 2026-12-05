@@ -33,7 +33,7 @@ One line per term, alphabetical. For how the terms fit together, read [Core conc
 | **`intervention`** | A change to a subject while it runs (a lesion, a stimulation, a drug), and the `BrainScoreModel` part that applies it: `StateChange -> (PerturbationApplied, undo_function)`. The channel name (`lesion`, `stimulation`, `pharmacological`) says the kind. |
 | **Layer path** | A module's name in the network, such as `layer3.0.conv1`; list them with `named_modules()`. |
 | **`LayerSelector`** | One layer as a region; `modality=` picks the extractor when the layer name alone does not: in a model with several extractor objects, the name is found in extractors of two input families (an extractor that cannot list its layers counts as having every layer). A tuple, such as `('text', 'vision')`, names the recording extractor first and then the other inputs that reach the layer. |
-| **`likelihood`** | A `BrainScoreModel` part: `(prompt, candidates) -> {candidate: log probability}`. Scores each option as the reply, without generating; gives `behavior:log_probabilities`, and `behavior:probabilities` (`softmax`) and `behavior:choice` (`softmax_argmax`) when `answer_owners` names them. |
+| **`likelihood`** | A `BrainScoreModel` part: `(prompt, candidates) -> {candidate: log probability}`. Scores each option as the reply, without generating; gives `behavior:log_probabilities`, and `behavior:probabilities` (`softmax`) and `behavior:choice` (`softmax_argmax`) when `behavior_map` names them. |
 | **Metric** | The calculation that compares model outputs with measured data. |
 | **Modality** | A kind of sensory input: `vision` (pictures), `video`, `text`, `audio`. A modality is not a channel. Pictures arrive on `vision:image` and video on `vision:video`. |
 | **N/A** | Not applicable: the pair was not run because declarations do not fit. Never the same as a zero score. |
@@ -48,7 +48,7 @@ One line per term, alphabetical. For how the terms fit together, read [Core conc
 | **`process(row)`** | The one-row call of `BrainScoreModel`: a loop that a simulator owns calls the model one step at a time, and the model may record its regions during that step. Not part of the contract. |
 | **Prompt** | One trial as a replying model sees it, in order: the instruction, the stimulus parts (in `present` order), then the response's directive. |
 | **Protocol** | The procedure of an experiment: which conditions, how many repetitions, where sessions begin and end, and when the subject is reset. |
-| **Readout** | A classifier fitted on one layer's activity (`behavioral_readout_layer`). It gives probabilities; its choice is the most probable option, which the registration names with `answer_owners={'behavior:choice': ('readout', 'argmax')}`. |
+| **Readout** | A classifier fitted on one layer's activity (`behavioral_readout_layer`). It gives probabilities; its choice is the most probable option, which the registration names with `behavior_map={'behavior:choice': ('readout', 'argmax')}`. |
 | **`record`** | To read activity from a subject; a saved run is a `RunRecord`. What to record is a requested output (`neural:<region>`), never a separate argument. |
 | **Region** | A brain area a benchmark names, such as `IT`. A benchmark requests it as the channel `neural:<region>`. |
 | **`region_layer_map`** | Which layer (or units) stands in for each brain region. A hypothesis that benchmarks test. |

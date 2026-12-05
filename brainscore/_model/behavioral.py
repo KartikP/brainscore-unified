@@ -70,7 +70,7 @@ class BehavioralReadout:
         # Dropped when the model changes or is reset.
         self._remembered: Optional[Dict[str, Any]] = None
         # The part that owns each answer output several parts can give (rule 4.11),
-        # stated at registration and checked by ``answer_owners``.
+        # stated at registration and checked by ``behavior_map``.
         self.owners: Dict[str, str] = {}
         self._changes = 0   # counts invalidations, so a session can see one happen
         self._resets = 0    # counts resets, so a session does not undo one
@@ -425,7 +425,7 @@ class BehavioralReadout:
         """The owner of the answer format ``output``, when it can serve ``task`` (rule 4.11).
 
         The owner is the stated part, or the one part that gives the format natively
-        (``answer_owners``). A part that only derives the format owns it only by a
+        (``behavior_map``). A part that only derives the format owns it only by a
         statement. When the owner cannot serve the task form, the task is refused before
         any compute: no other part answers a format it does not own. ``None``: no part gives it.
 
@@ -489,7 +489,7 @@ class BehavioralReadout:
         (the response kind's own format: choice, rating or text) and, when
         ``formats`` request probabilities or a reaction time, its implied
         probabilities by the owner of ``behavior:probabilities`` (rule 4.11,
-        ``answer_owners``); an owner that cannot serve the task's settings
+        ``behavior_map``); an owner that cannot serve the task's settings
         (``can`` below) is refused, no other part stands in. When the choice and the
         probabilities have two owners, a likelihood and a readout, one pass
         cannot give both: formats on one side are answered by that side's

@@ -389,7 +389,7 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
         behavioral_readout_layer=region_layer_map['IT'],
         # A model without video takes the screen task's last screen only (no vision:video).
         **_policy(reply, identifier, {**_position_settings(identifier), **(turn_settings or {})}, config['video']),
-        answer_owners={'behavior:rating': 'generation', 'behavior:probabilities': 'readout'},
+        behavior_map={'behavior:rating': 'generation', 'behavior:probabilities': 'readout'},
         **parts)
     depths = ', '.join(f'{region} {f:.2f}' for table in DEPTH_TABLE.values() for region, f in table.items())
     depths += f"; cortex {', '.join(cortex_layers(vision_blocks))}"

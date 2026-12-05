@@ -155,7 +155,7 @@ def build_causal_lm_subject(identifier: str, model: Any, tokenizer: Any, *,
         reply=parts.reply,
         likelihood=parts.likelihood,
         # The reply gives the choice natively; the likelihood derives the probabilities.
-        answer_owners={'behavior:probabilities': ('likelihood', 'softmax')},
+        behavior_map={'behavior:probabilities': ('likelihood', 'softmax')},
         # The grid game from the text board (``text``), asked through the reply.
         policy=api_policy(reply_client(parts.reply), identifier),
         policy_in_channels=('observation', 'text'),

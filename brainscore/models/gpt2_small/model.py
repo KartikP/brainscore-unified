@@ -75,5 +75,5 @@ def get_model(identifier: str) -> BrainScoreModel:
         likelihood=CausalLMParts(language_model, tokenizer, sliding_window=True).likelihood,
         # The readout derives the choice from its probabilities by argmax; the readout
         # also gives the probabilities and the rating.
-        answer_owners={'behavior:choice': ('readout', 'argmax')},
+        behavior_map={'behavior:choice': ('readout', 'argmax')},
     )

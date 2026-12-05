@@ -83,7 +83,7 @@ def get_model(identifier: str) -> BrainScoreModel:
         answer=answering['answer'],
         reply=answering['reply'],
         likelihood=answering['likelihood'],
-        answer_owners={'behavior:probabilities': ('likelihood', 'softmax')},
+        behavior_map={'behavior:probabilities': ('likelihood', 'softmax')},
         # The answering parts read the picture and the text, not the sound. The instruction is not listed:
         # it is not a stimulus, so a benchmark that sends only sound and an instruction is N/A (rule 5.2).
         output_inputs={output: {'vision:image', 'text'} for output in ANSWERED},

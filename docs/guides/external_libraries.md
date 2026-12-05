@@ -108,7 +108,7 @@ def likelihood(prompt, candidates):
 
 # Three stand-in models: likelihood, reply, unsure reply
 scorer = BrainScoreModel(identifier='likelihood-stand-in', in_channels={'text'}, likelihood=likelihood,
-                         answer_owners={
+                         behavior_map={
                              'behavior:choice': ('likelihood', 'softmax_argmax')})
 replier = BrainScoreModel(identifier='reply-stand-in', in_channels={'text'},
                           reply=lambda prompt: prompt.response.labels[0])   # always the first option

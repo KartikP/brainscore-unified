@@ -147,7 +147,7 @@ def test_begin_keeps_the_task_setup_in_a_session():
             'stimulus_id': ('presentation', ids), 'neuroid_id': ('neuroid', [0, 1]),
             'layer': ('neuroid', [layers[0]] * 2)})
     model = BrainScoreModel('kept-setup', extractor={'text': extract}, behavioral_readout_layer='L',
-                            answer_owners={'behavior:choice': ('readout', 'argmax')})
+                            behavior_map={'behavior:choice': ('readout', 'argmax')})
     fitting = StimulusSet({'stimulus_id': ['f0', 'f1', 'f2', 'f3'], 'sentence': ['real a', 'fake b'] * 2,
                            'label': ['real', 'fake'] * 2})
     fitting.identifier = 'kept-setup-fitting'

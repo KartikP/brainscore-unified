@@ -38,5 +38,5 @@ def get_model(identifier: str) -> BrainScoreModel:
         },
         behavioral_readout_layer='encoder.layers.10',
         # The readout derives the choice from its probabilities by argmax.
-        answer_owners={'behavior:choice': ('readout', 'argmax')},
+        behavior_map={'behavior:choice': ('readout', 'argmax')},
     )

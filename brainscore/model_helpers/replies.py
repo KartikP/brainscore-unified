@@ -2,7 +2,7 @@
 
     reply, likelihood = chat_parts(model, processor, chat_template_kwargs={'enable_thinking': False})
     BrainScoreModel(..., reply=reply, likelihood=likelihood,
-                    answer_owners={
+                    behavior_map={
                         'behavior:probabilities': ('likelihood', 'softmax')})
 
 Both receive a ``brainscore_core.responses.Prompt``: the trial's parts in order

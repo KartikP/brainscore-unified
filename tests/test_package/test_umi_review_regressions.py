@@ -269,7 +269,7 @@ def test_reset_and_readout_clear_composite_recording():
     model = BrainScoreModel('composite-reset',
         region_layer_map={'IT': CompositeSelector((('L', (0,)),))},
         extractor={'text': _Extractor(np.ones((4, 2)))}, behavioral_readout_layer='L',
-        answer_owners={'behavior:choice': ('readout', 'argmax')})
+        behavior_map={'behavior:choice': ('readout', 'argmax')})
     task = TaskContext(response=Choice(['real', 'pseudo']), fitting_stimuli=_stimuli())
 
     def read_out():

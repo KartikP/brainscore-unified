@@ -64,7 +64,7 @@ def test_session_reading_matches_the_benchmark_score():
         # As the registered readout-only models (CLIP, random ViT, GPT-2) state it.
         return BrainScoreModel(identifier='readout', extractor={'text': extractor},
                                region_layer_map={}, behavioral_readout_layer='L',
-                               answer_owners={
+                               behavior_map={
                                    'behavior:choice': ('readout', 'argmax')})
 
     benchmark = _benchmark()

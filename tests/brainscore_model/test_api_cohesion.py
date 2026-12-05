@@ -220,7 +220,7 @@ def test_the_model_parts_choose_the_behavioral_path(parts):
     model = BrainScoreModel(
         identifier='dual-path', in_channels={'text'}, behavioral_readout_layer='layer',
         extractor={'text': Extractor()}, **answer,
-        answer_owners={} if answer
+        behavior_map={} if answer
                            else {'behavior:choice': ('readout', 'argmax')},
     )
     fitting = StimulusSet({'stimulus_id': ['a', 'b'], 'sentence': ['hello', 'bye'],
