@@ -45,7 +45,7 @@ from transformers import AutoProcessor, Blip2ForConditionalGeneration
 
 from brainscore.model_helpers.replies import generation_settings, plain_text_scores, segment_log_probabilities
 from brainscore.model_helpers.text_wrapper import TextWrapper
-from brainscore import BrainScoreModel
+from brainscore import BrainScoreModel, CompositeSelector
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.responses import Choice, Prompt, Text
 from brainscore_vision.model_helpers.activations.pca import LayerPCA
@@ -63,6 +63,11 @@ REGION_LAYER_MAP = {
     # Language region — relative to language_model.model.decoder (TextWrapper root)
     'language_system': 'layers.28',
 }
+
+# The region cortex: every k-th block of the vision part, at most 12 (the rule of the study models);
+# of 39 ViT-G blocks, every 4th. No layer of the Q-Former or of the OPT decoder.
+CORTEX_LAYERS = tuple(f'encoder.layers.{i}' for i in range(3, 39, 4))
+CORTEX = CompositeSelector(tuple((layer, None) for layer in CORTEX_LAYERS), modality='vision')
 
 
 def _make_answer(blip_model, blip_processor, max_new_tokens: int = 8):
@@ -277,7 +282,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     return BrainScoreModel(
         identifier=identifier,
         model=blip_model,
-        region_layer_map=REGION_LAYER_MAP,
+        region_layer_map={**REGION_LAYER_MAP, 'cortex': CORTEX},
         extractor={
             'vision': vision_wrapper,
             'text': text_wrapper,
