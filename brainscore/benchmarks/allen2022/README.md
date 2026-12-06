@@ -89,5 +89,13 @@ whole response to rounding. Each participant's per-vertex values are in `per_par
 not selected is fitted with the penalty chosen on the selected ones, which can lower its r; read its r, not a
 normalized value. A vertex with no response has no prediction.
 
+## Each unit scaled (a trial option)
+
+`Allen2022Cortex(..., unit_scale=True)` scales each unit of each layer to mean 0 and standard deviation 1 on the
+training images of each fit before the band, and applies the same numbers to the test images. A unit that is
+constant on the training images is 0. Each layer is then scaled to the same total variance, as without the option.
+No registered benchmark uses it. The score states it in `fit`. The band takes one product of each layer per fit,
+so it takes longer; it holds no more memory.
+
 Beside the value, each participant states `median_of_vertex_values`: each selected vertex normalized by its
 own internal consistency, then the median. It has more noise than the value.

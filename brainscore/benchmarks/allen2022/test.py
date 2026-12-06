@@ -680,3 +680,119 @@ def test_the_plan_reads_the_noise_ceiling_files_once(packaged, monkeypatch):
     benchmark.execution_plan
     benchmark.execution_plan
     assert reads.count('allen2022-nsd-noise-ceiling') == 2           # one per participant, for both plan reads
+
+
+# unit_scale: each unit scaled on the training images of each fit (a trial option; no registered benchmark uses it).
+
+class _UnitsExtractor:
+    """A made-up model of named units: ``'<layer>:<kind>'``. Kind ``signal<k>`` is the latent feature k of the image,
+    ``loud`` has a variance 10,000 times larger and no signal, ``noise<k>`` has the variance of a latent feature and
+    no signal, ``constant`` is the same on every image, ``flat`` differs only by a few float32 roundings."""
+
+    identifier = 'made-up-nsd-units'
+
+    def __init__(self, units):
+        self.units = units
+
+    def __call__(self, stimuli, layers):
+        units = [unit for unit in self.units if unit.split(':')[0] in layers]
+        rows = []
+        for image in stimuli['stimulus_id']:
+            noise = np.random.default_rng(zlib.crc32(image.encode())).standard_normal(2 + N_NOISE)
+            kinds = {'loud': 100 * noise[0], 'constant': 5.0, 'flat': 5.0 + 2e-6 * noise[1],
+                     **{f'signal{k}': LATENT[image][k] for k in range(N_LATENT)},
+                     **{f'noise{k}': noise[2 + k] for k in range(N_NOISE)}}
+            rows.append([kinds[unit.split(':')[1]] for unit in units])
+        return NeuroidAssembly(np.array(rows, dtype=np.float32), dims=['presentation', 'neuroid'], coords={
+            **{column: ('presentation', list(stimuli[column])) for column in stimuli.columns},
+            'layer': ('neuroid', [unit.split(':')[0] for unit in units]),
+            'neuroid_id': ('neuroid', [f'{unit}.{index}' for index, unit in enumerate(units)])})
+
+
+# Two units of one layer carry two latent features under a loud unit; another layer carries the other four among
+# units with no signal: the one penalty of the fit must hold these back, and it also holds back the two units that
+# the loud unit makes small (the case of the large ViT models).
+N_NOISE = 40
+LOUD = ('block:signal0', 'block:signal1', 'block:loud') + tuple(f'other:signal{k}' for k in range(2, N_LATENT)) + tuple(
+    f'other:noise{k}' for k in range(N_NOISE))
+
+
+def _units_model(units=LOUD):
+    from brainscore.selection import CompositeSelector
+    layers = tuple(dict.fromkeys(unit.split(':')[0] for unit in units))
+    return BrainScoreModel('made-up-nsd-units', extractor={'vision': _UnitsExtractor(units)},
+                           region_layer_map={'cortex': CompositeSelector(tuple((layer, None) for layer in layers))})
+
+
+def _scaled(root, participants=('subj01', 'subj02'), **options):
+    return Allen2022Cortex(participants, identifier='Allen2022-fMRI-nsd-cortex-shared515', root=root, unit_scale=True,
+                           **options)
+
+
+def test_the_unit_scale_is_off_by_default_and_off_gives_the_same_score(packaged):
+    default = brainscore.score(_units_model(), _benchmark(packaged), check_mem=False)
+    off = brainscore.score(_units_model(), Allen2022Cortex(('subj01', 'subj02'), identifier='Allen2022-fMRI-nsd-cortex-shared515',
+                                                           root=packaged, unit_scale=False), check_mem=False)
+    _equal_bit_for_bit(off, default)
+    assert off.attrs['fit'] == default.attrs['fit'] == nsd_benchmark.STATED['fit']
+
+
+def test_the_unit_scale_lifts_the_signal_under_a_loud_unit_and_the_score_states_it(packaged):
+    plain = brainscore.score(_units_model(), _benchmark(packaged), check_mem=False)
+    scaled = brainscore.score(_units_model(), _scaled(packaged), check_mem=False)
+    assert float(scaled.attrs['raw']) > float(plain.attrs['raw']) + 0.1 and float(scaled) > float(plain)
+    assert 'each unit of each layer scaled to mean 0' in scaled.attrs['fit']
+    assert 'each unit' not in plain.attrs['fit']
+    # Without the loud unit the scale has little to repair: the two values are near each other.
+    quiet = [float(brainscore.score(_units_model(tuple(u for u in LOUD if u != 'block:loud')), benchmark,
+                                    check_mem=False).attrs['raw'])
+             for benchmark in (_benchmark(packaged), _scaled(packaged))]
+    assert quiet[1] == pytest.approx(quiet[0], abs=0.02) and float(scaled.attrs['raw']) == pytest.approx(quiet[1], abs=0.02)
+
+
+def test_a_constant_unit_and_one_constant_to_rounding_are_zero_with_the_unit_scale(packaged):
+    without = brainscore.score(_units_model(LOUD), _scaled(packaged), check_mem=False)
+    with_constant = brainscore.score(_units_model(LOUD[:1] + ('block:constant', 'block:flat') + LOUD[1:]), _scaled(packaged),
+                                     check_mem=False)
+    assert np.isfinite(float(with_constant))
+    assert float(with_constant) == pytest.approx(float(without), rel=1e-9)
+    assert np.allclose(with_constant.attrs['per_vertex']['subj01']['r'], without.attrs['per_vertex']['subj01']['r'],
+                       atol=1e-7)
+
+
+def test_the_unit_scale_gives_the_same_values_in_parts_and_whole(packaged):
+    model = lambda: _model(cortex=('early', 'middle', 'late'))
+    parts = brainscore.score(model(), _scaled(packaged, layers_per_pass=1), check_mem=False)
+    whole = brainscore.score(model(), _scaled(packaged), check_mem=False)
+    _equal_bit_for_bit(parts, whole)
+    assert parts.attrs['neuroid_parts'] == 3
+
+
+def test_the_unit_scale_of_each_fit_uses_its_training_rows_only():
+    rng = np.random.default_rng(1)
+    features = rng.standard_normal((20, 5)) * np.array([1.0, 3.0, 0.1, 50.0, 2.0])
+    features[:4] += 40 * rng.standard_normal((4, 5))       # the test rows of the second fit are far off
+    features[:, 4] = 7.0                                    # a constant unit
+    cuts = [np.arange(20) >= 15, np.arange(20) < 4]
+    add, finish = nsd_benchmark._band(cuts, unit_scale=True)
+    add(features, np.array(['a'] * 5), np.arange(20))
+    bands, _ = finish()
+    for band, cut in zip(bands.transpose(1, 0, 2), cuts):
+        train = ~cut
+
+        def scaled(rows):
+            spread = features[rows].std(axis=0)
+            units = (features - features[rows].mean(axis=0)) / np.where(spread > 0, spread, 1)
+            units[:, spread == 0] = 0
+            return units / np.sqrt(4)                       # then the layer at total variance 1 (4 units vary)
+        assert np.allclose(band @ band.T, scaled(train) @ scaled(train).T)
+        assert not np.allclose(band @ band.T, scaled(np.ones(20, bool)) @ scaled(np.ones(20, bool)).T)
+
+
+def test_the_own_images_form_takes_the_unit_scale_in_blocks(packaged_own, monkeypatch):
+    whole = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=True), check_mem=False)
+    monkeypatch.setattr(nsd_benchmark, 'COLUMN_BLOCK', 2)
+    blocked = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=True), check_mem=False)
+    plain = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
+    assert float(blocked) == pytest.approx(float(whole), rel=1e-9) and float(whole) > float(plain)
+    assert 'each unit of each layer' in whole.attrs['fit']
