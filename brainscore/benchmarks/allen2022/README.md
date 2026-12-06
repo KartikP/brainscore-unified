@@ -97,5 +97,10 @@ constant on the training images is 0. Each layer is then scaled to the same tota
 No registered benchmark uses it. The score states it in `fit`. The band takes one product of each layer per fit,
 so it takes longer; it holds no more memory.
 
+Two limits of the scale can be tried. `unit_scale=f`, a number between 0 and 1, takes no standard deviation of a
+unit below `f` times the median standard deviation of the units of its layer, so no unit gets more than `1/f` times
+the gain of a typical unit. `unit_scale='range'` limits each scaled value of a test image to the range of that unit
+on the training images of the fit. Both use the training images only, and the score states the limit in `fit`.
+
 Beside the value, each participant states `median_of_vertex_values`: each selected vertex normalized by its
 own internal consistency, then the median. It has more noise than the value.

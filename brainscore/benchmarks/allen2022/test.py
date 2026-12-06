@@ -687,7 +687,8 @@ def test_the_plan_reads_the_noise_ceiling_files_once(packaged, monkeypatch):
 class _UnitsExtractor:
     """A made-up model of named units: ``'<layer>:<kind>'``. Kind ``signal<k>`` is the latent feature k of the image,
     ``loud`` has a variance 10,000 times larger and no signal, ``noise<k>`` has the variance of a latent feature and
-    no signal, ``constant`` is the same on every image, ``flat`` differs only by a few float32 roundings."""
+    no signal, ``constant`` is the same on every image, ``flat`` differs only by a few float32 roundings, ``rare`` is
+    almost silent (SD 1e-3) on every image except the first image of fold 2, where it is 3."""
 
     identifier = 'made-up-nsd-units'
 
@@ -696,10 +697,12 @@ class _UnitsExtractor:
 
     def __call__(self, stimuli, layers):
         units = [unit for unit in self.units if unit.split(':')[0] in layers]
+        rare = stimuli['stimulus_id'][stimuli['fold'] == 2].iloc[0] if 'fold' in stimuli.columns else None
         rows = []
         for image in stimuli['stimulus_id']:
             noise = np.random.default_rng(zlib.crc32(image.encode())).standard_normal(2 + N_NOISE)
             kinds = {'loud': 100 * noise[0], 'constant': 5.0, 'flat': 5.0 + 2e-6 * noise[1],
+                     'rare': 3.0 if image == rare else 1e-3 * noise[1],
                      **{f'signal{k}': LATENT[image][k] for k in range(N_LATENT)},
                      **{f'noise{k}': noise[2 + k] for k in range(N_NOISE)}}
             rows.append([kinds[unit.split(':')[1]] for unit in units])
@@ -724,10 +727,16 @@ def _units_model(units=LOUD):
                            region_layer_map={'cortex': CompositeSelector(tuple((layer, None) for layer in layers))})
 
 
-def _scaled(root, participants=('subj01', 'subj02'), **options):
+# A unit almost silent on the training rows of a fit and large on one of its test rows, beside the units of the loud
+# case without the loud unit (the case of the models with a fold that breaks with the scale on).
+RARE = ('block:signal0', 'block:signal1', 'block:rare') + LOUD[3:]
+SCALES = (True, 0.1, 0.5, 'range')      # the scale as built and its two limits (the gain limit at two values)
+
+
+def _scaled(root, participants=('subj01', 'subj02'), unit_scale=True, **options):
     """The registered benchmark with the scale on: an option of its registration, no other name."""
     return brainscore.load_benchmark('Allen2022-fMRI-nsd-cortex-shared515', participants=participants, root=root,
-                                     unit_scale=True, **options)
+                                     unit_scale=unit_scale, **options)
 
 
 def test_the_unit_scale_is_off_by_default_and_off_gives_the_same_score(packaged):
@@ -738,16 +747,17 @@ def test_the_unit_scale_is_off_by_default_and_off_gives_the_same_score(packaged)
     assert off.attrs['fit'] == default.attrs['fit'] == nsd_benchmark.STATED['fit']
 
 
-def test_the_unit_scale_lifts_the_signal_under_a_loud_unit_and_the_score_states_it(packaged):
+@pytest.mark.parametrize('unit_scale', SCALES)
+def test_the_unit_scale_lifts_the_signal_under_a_loud_unit_and_the_score_states_it(packaged, unit_scale):
     plain = brainscore.score(_units_model(), _benchmark(packaged), check_mem=False)
-    scaled = brainscore.score(_units_model(), _scaled(packaged), check_mem=False)
+    scaled = brainscore.score(_units_model(), _scaled(packaged, unit_scale=unit_scale), check_mem=False)
     assert float(scaled.attrs['raw']) > float(plain.attrs['raw']) + 0.1 and float(scaled) > float(plain)
     assert 'each unit of each layer scaled to mean 0' in scaled.attrs['fit']
     assert 'each unit' not in plain.attrs['fit']
     # Without the loud unit the scale has little to repair: the two values are near each other.
     quiet = [float(brainscore.score(_units_model(tuple(u for u in LOUD if u != 'block:loud')), benchmark,
                                     check_mem=False).attrs['raw'])
-             for benchmark in (_benchmark(packaged), _scaled(packaged))]
+             for benchmark in (_benchmark(packaged), _scaled(packaged, unit_scale=unit_scale))]
     assert quiet[1] == pytest.approx(quiet[0], abs=0.02) and float(scaled.attrs['raw']) == pytest.approx(quiet[1], abs=0.02)
 
 
@@ -761,39 +771,79 @@ def test_a_constant_unit_and_one_constant_to_rounding_are_zero_with_the_unit_sca
                        atol=1e-7)
 
 
-def test_the_unit_scale_gives_the_same_values_in_parts_and_whole(packaged):
+@pytest.mark.parametrize('unit_scale', SCALES)
+def test_the_unit_scale_gives_the_same_values_in_parts_and_whole(packaged, unit_scale):
     model = lambda: _model(cortex=('early', 'middle', 'late'))
-    parts = brainscore.score(model(), _scaled(packaged, layers_per_pass=1), check_mem=False)
-    whole = brainscore.score(model(), _scaled(packaged), check_mem=False)
+    parts = brainscore.score(model(), _scaled(packaged, unit_scale=unit_scale, layers_per_pass=1), check_mem=False)
+    whole = brainscore.score(model(), _scaled(packaged, unit_scale=unit_scale), check_mem=False)
     _equal_bit_for_bit(parts, whole)
     assert parts.attrs['neuroid_parts'] == 3
 
 
-def test_the_unit_scale_of_each_fit_uses_its_training_rows_only():
+@pytest.mark.parametrize('unit_scale', SCALES)
+def test_the_unit_scale_of_each_fit_uses_its_training_rows_only(unit_scale):
     rng = np.random.default_rng(1)
-    features = rng.standard_normal((20, 5)) * np.array([1.0, 3.0, 0.1, 50.0, 2.0])
+    features = rng.standard_normal((20, 5)) * np.array([1.0, 3.0, 0.01, 50.0, 2.0])
     features[:4] += 40 * rng.standard_normal((4, 5))       # the test rows of the second fit are far off
     features[:, 4] = 7.0                                    # a constant unit
     cuts = [np.arange(20) >= 15, np.arange(20) < 4]
-    add, finish = nsd_benchmark._band(cuts, unit_scale=True)
+    add, finish = nsd_benchmark._band(cuts, unit_scale=unit_scale)
     add(features, np.array(['a'] * 5), np.arange(20))
     bands, _ = finish()
+    fraction = unit_scale if isinstance(unit_scale, float) else 0.0
     for band, cut in zip(bands.transpose(1, 0, 2), cuts):
         train = ~cut
 
         def scaled(rows):
             spread = features[rows].std(axis=0)
-            units = (features - features[rows].mean(axis=0)) / np.where(spread > 0, spread, 1)
-            units[:, spread == 0] = 0
-            return units / np.sqrt(4)                       # then the layer at total variance 1 (4 units vary)
+            varies = spread > 0
+            # the gain limit: no SD below fraction x the median SD of the units that vary
+            spread = np.where(varies, np.maximum(spread, fraction * np.median(spread[varies])), 1)
+            units = (features - features[rows].mean(axis=0)) / spread
+            units[:, ~varies] = 0
+            if unit_scale == 'range':           # the range limit: the range of each unit on the rows
+                units = np.clip(units, units[rows].min(axis=0), units[rows].max(axis=0))
+            return units / np.sqrt((units[rows] ** 2).sum() / rows.sum())   # then the layer at total variance 1
         assert np.allclose(band @ band.T, scaled(train) @ scaled(train).T)
         assert not np.allclose(band @ band.T, scaled(np.ones(20, bool)) @ scaled(np.ones(20, bool)).T)
 
 
-def test_the_own_images_form_takes_the_unit_scale_in_blocks(packaged_own, monkeypatch):
-    whole = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=True), check_mem=False)
+@pytest.mark.parametrize('unit_scale', SCALES)
+def test_the_own_images_form_takes_the_unit_scale_in_blocks(packaged_own, monkeypatch, unit_scale):
+    whole = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=unit_scale),
+                             check_mem=False)
     monkeypatch.setattr(nsd_benchmark, 'COLUMN_BLOCK', 2)
-    blocked = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=True), check_mem=False)
+    blocked = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=unit_scale),
+                               check_mem=False)
     plain = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
     assert float(blocked) == pytest.approx(float(whole), rel=1e-9) and float(whole) > float(plain)
     assert 'each unit of each layer' in whole.attrs['fit']
+
+
+def _collapsed(folds) -> bool:
+    """A fold below 60 percent of the median of the other four (the per-fold check of the cloud runs)."""
+    return any(fold < 0.6 * np.median(np.delete(folds, k)) for k, fold in enumerate(folds))
+
+
+def test_a_unit_silent_on_the_training_rows_and_large_on_a_test_row_breaks_the_scale_and_the_limits_lift_it(packaged):
+    without = brainscore.score(_units_model(tuple(u for u in RARE if u != 'block:rare')), _scaled(packaged),
+                               check_mem=False)
+    built = brainscore.score(_units_model(RARE), _scaled(packaged), check_mem=False)
+    # The fit of fold 2 holds the large row as a test image: with the scale as built that fold breaks.
+    assert _collapsed(built.attrs['fold_values']) and not _collapsed(without.attrs['fold_values'])
+    limited = {unit_scale: brainscore.score(_units_model(RARE), _scaled(packaged, unit_scale=unit_scale),
+                                            check_mem=False) for unit_scale in SCALES[1:]}
+    for unit_scale in (0.5, 'range'):       # the strong gain limit and the range limit: no fold breaks
+        assert not _collapsed(limited[unit_scale].attrs['fold_values'])
+    # The gain limit 0.1 lets this unit (SD 1e-3 of the median of its layer) have 10 times the gain of the median
+    # unit, not 1,000 times: the fold rises but is not saved.
+    assert limited[0.1].attrs['fold_values'][1] > built.attrs['fold_values'][1] + 0.05
+    for score in limited.values():
+        assert score.attrs['fit'] != built.attrs['fit'] and 'each unit of each layer scaled' in score.attrs['fit']
+    assert 'median SD' in limited[0.1].attrs['fit'] and 'range of its unit' in limited['range'].attrs['fit']
+
+
+@pytest.mark.parametrize('unit_scale', (0, 1, 1.5, -0.1, 'other', None))
+def test_a_unit_scale_that_is_not_an_option_is_refused(packaged, unit_scale):
+    with pytest.raises(ValueError, match='unit_scale'):
+        _scaled(packaged, unit_scale=unit_scale)

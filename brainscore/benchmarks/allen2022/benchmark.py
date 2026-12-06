@@ -94,7 +94,13 @@ normalized value.
 each layer scaled before the band: per fit, each unit gets mean 0 and standard deviation 1 on the training images of
 that fit, and the same numbers are applied to its test images; a unit that is constant on the training images (a
 standard deviation at most ``UNIT_FLOOR`` of its root mean square there) is 0. Then each layer is scaled to the same
-total variance, as without the option. No registered benchmark uses it; the score states it in ``fit``. Each fit
+total variance, as without the option. Two limits of the scale (trial options, 2026-12-06): ``unit_scale=f`` (a
+number between 0 and 1) does not take the standard deviation of a unit below ``f`` times the median standard
+deviation of the units of its layer that are not constant (on the training images of the fit), so no unit gets more
+than ``1/f`` times the gain of a typical unit of its layer (the median, not the root mean square: a few loud units
+set the root mean square, and a floor from it would undo the scale for the other units); ``unit_scale='range'`` limits each scaled value of a test
+image to the range of that unit on the training images of the fit. No registered benchmark uses the option; the score
+states it in ``fit``. Each fit
 needs its own products of each layer (one product per fit, not one per layer), so the band takes about as many
 times the products' time as there are fits; it holds no more than one layer in float64, as without the option.
 
@@ -210,6 +216,10 @@ UNIT_SCALE_FIT = ('one ridge on the whole response for cortex, each unit of each
                   'deviation 1 on the training images of each fit (a unit constant there, SD at most 1e-6 of its root '
                   'mean square, is 0), then each layer scaled to the same total variance on the training images, no '
                   'reduction; one penalty for all vertices of a participant')
+UNIT_SCALE_LIMITS = {
+    'gain': ('; the SD of a unit is not taken below {f:g} times the median SD of the units of its layer that are not '
+             'constant, on the training images of the fit'),
+    'range': '; each scaled value of a test image is limited to the range of its unit on the training images of the fit'}
 SURFACE_MAP = ('per_vertex holds every surface vertex; `selected` marks the vertices of the score (voxel_selection). A '
                'vertex that is not selected was fitted with the penalty chosen on the selected ones, which is too '
                'small for a vertex with little signal and can lower its r, by an amount that differs between models; '
@@ -219,7 +229,7 @@ SURFACE_MAP = ('per_vertex holds every surface vertex; `selected` marks the vert
 
 def Allen2022Cortex(participants=None, *, identifier: str, root=None,
                     all_vertices: bool = False, n_images: int = 515,
-                    layers_per_pass: Optional[int] = None, unit_scale: bool = False) -> VoxelBenchmark:
+                    layers_per_pass: Optional[int] = None, unit_scale=False) -> VoxelBenchmark:
     """Predict the responses of the reliable cortex vertices to natural scenes (module docstring).
 
     Args:
@@ -232,8 +242,10 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
         layers_per_pass: ask the response in parts of this many layers (step 4); None: the whole response.
         n_images: 515 (the shared images that all 8 participants saw three times) or 1000 (every shared image;
             for participants 1, 2, 5 and 7).
-        unit_scale: scale each unit on the training images of each fit before the band (module docstring).
+        unit_scale: scale each unit on the training images of each fit before the band: True, a gain limit ``f``
+            (a number between 0 and 1) or ``'range'`` (module docstring); False: no scale.
     """
+    _unit_scale_rule(unit_scale)
     if n_images not in WITH_EVERY_IMAGE:
         raise ValueError(f'n_images is {n_images!r}; the forms are {sorted(WITH_EVERY_IMAGE)}.')
     participants = WITH_EVERY_IMAGE[n_images] if participants is None else participants
@@ -253,7 +265,7 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
 
 def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier: str, root=None, images_root=None,
                              all_vertices: bool = False, layers_per_pass='memory',
-                             unit_scale: bool = False) -> VoxelBenchmark:
+                             unit_scale=False) -> VoxelBenchmark:
     """The full form (``Allen2022-fMRI-nsd-cortex-full``): fit on the about 9,000 images that only that
     participant saw, score on the 1,000 shared images (module docstring, "The full form"). Reserved by the owner
     for gated scoring; the code has no mark for it yet.
@@ -268,6 +280,7 @@ def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier
             probe of the widest layer on one image; or a number; or None (the whole response).
         unit_scale: as ``Allen2022Cortex``.
     """
+    _unit_scale_rule(unit_scale)
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
                           participant_stimuli=partial(load_stimulus_set, f'{DATA}-images', root=images_root),
                           data=partial(_data, root=root, all_vertices=all_vertices, own=True),
@@ -309,11 +322,11 @@ def _value_with_vertices(benchmark, r, part) -> tuple:
     return value, median_r, ceiling, {**facts, 'per_vertex': _per_vertex(part, r)}
 
 
-def _stated_own_images(layers, fitted, *, all_vertices: bool = False, unit_scale: bool = False) -> dict:
+def _stated_own_images(layers, fitted, *, all_vertices: bool = False, unit_scale=False) -> dict:
     # One fit, no folds; the per-vertex values are per participant: per_participant[<participant>]['per_vertex'].
     stated = dict(ceiling_aggregation='median_over_vertices', layers=layers, **STATED)
-    if unit_scale:
-        stated['fit'] = UNIT_SCALE_FIT
+    if unit_scale is not False:
+        stated['fit'] = _unit_scale_fit(unit_scale)
     if all_vertices:
         stated['surface_map'] = SURFACE_MAP.replace('per_vertex holds',
                                                     "per_participant[<participant>]['per_vertex'] holds")
@@ -547,7 +560,7 @@ def _per_vertex(part, r) -> dict:
             **({'cut': np.array(CUTS), 'fold': part['fold'][scored]} if several else {})}
 
 
-def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False, unit_scale: bool = False) -> dict:
+def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False, unit_scale=False) -> dict:
     per_vertex = {participant: _per_vertex(part, r) for participant, (part, r) in fitted.items()}
     values = np.array([part['values'] for part, _ in fitted.values()])        # participants x fits (CUTS)
     of_participant = values[:, :N_FOLDS].mean(axis=1)
@@ -569,12 +582,12 @@ def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False, 
                    f'{len(fitted)} of the 8 participants')
     if all_vertices:
         stated['surface_map'] = SURFACE_MAP
-    if unit_scale:
-        stated['fit'] = UNIT_SCALE_FIT
+    if unit_scale is not False:
+        stated['fit'] = _unit_scale_fit(unit_scale)
     return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **stated)
 
 
-def _one_band(stimuli, unit_scale: bool = False) -> tuple:
+def _one_band(stimuli, unit_scale=False) -> tuple:
     """``(add, finish)`` (the benchmark's ``consume``): the response as one band per fit (``_cuts``) of at most as
     many columns as images, equal for a ridge to the layers side by side, each centred and scaled to unit mean
     variance on the training rows of that fit.
@@ -588,21 +601,24 @@ def _one_band(stimuli, unit_scale: bool = False) -> tuple:
     return _band(_cuts(stimuli), unit_scale=unit_scale)
 
 
-def _one_band_in_blocks(part, unit_scale: bool = False) -> tuple:
+def _one_band_in_blocks(part, unit_scale=False) -> tuple:
     """``_one_band`` for each participant's own images (``consume(part)``), with each layer centred and multiplied
     in blocks of ``COLUMN_BLOCK`` units: the run holds one layer in float32 and one block in float64, not the layer
     in float64. The sums of a product run in another order than in ``_one_band``: the values agree to rounding."""
     return _band(part['cuts'], COLUMN_BLOCK, unit_scale)
 
 
-def _band(cuts, block=None, unit_scale: bool = False) -> tuple:
+def _band(cuts, block=None, unit_scale=False) -> tuple:
     """``(add, finish)`` of ``_one_band`` for the fits whose test rows are ``cuts``; ``block``: the units of one
     product. Each layer is centred on the training rows of the first fit and multiplied once; for each other fit
     its products are centred on the training rows of that fit (the same values as centring the layer, to
     rounding). ``finish`` returns images x fits x columns: the columns of each fit, then zero columns.
     ``unit_scale``: for each fit, each unit of the layer is scaled on the training rows of that fit
     (``_unit_scaled``) and the layer multiplied again, since a scale per unit is not a step on the products.
-    A layer comes whole in one ``add``, so the scale is the same for one part and for many."""
+    A layer comes whole in one ``add``, so the scale is the same for one part and for many. A gain limit
+    (``_unit_scale_rule``) reads the units of the whole layer first (``_layer_sd``: their median SD), then scales
+    them."""
+    fraction, clip = _unit_scale_rule(unit_scale)
     rows, train = len(cuts[0]), ~cuts[0]
     products = np.zeros((len(cuts), rows, rows))
     names = []
@@ -615,14 +631,15 @@ def _band(cuts, block=None, unit_scale: bool = False) -> tuple:
             if name in names:
                 raise ValueError(f'the response gave layer {name!r} twice.')
             names.append(name)
-            if unit_scale:
+            if unit_scale is not False:
                 columns = np.flatnonzero(layers == name)
                 step = block or len(columns)
                 for index, cut in enumerate(cuts):
+                    floor = fraction * _layer_sd(features, columns, step, ~cut) if fraction else 0.0
                     of_layer = np.zeros((rows, rows))
                     for first in range(0, len(columns), step):
                         layer = _unit_scaled(np.asarray(features[:, columns[first:first + step]], dtype=np.float64),
-                                             ~cut)
+                                             ~cut, floor, clip)
                         of_layer += layer @ layer.T
                     spread = of_layer.diagonal()[~cut].sum() / (~cut).sum()     # the units that are not constant
                     if spread > 0:
@@ -670,17 +687,58 @@ def _band(cuts, block=None, unit_scale: bool = False) -> tuple:
     return add, finish
 
 
-def _unit_scaled(layer: np.ndarray, train: np.ndarray) -> np.ndarray:
-    """``layer`` (rows x units, float64) changed in place: each unit at mean 0 and standard deviation 1 on the rows
-    ``train``, the same numbers applied to the other rows; a unit with a standard deviation at most ``UNIT_FLOOR`` of
-    its root mean square on ``train`` (constant there, to the rounding of float32) is 0. The sums over ``train`` are
-    weighted sums, so no copy of the training rows is made."""
-    weights = train / train.sum()
+def _unit_scale_rule(unit_scale) -> tuple:
+    """``(f, clip)`` of a ``unit_scale`` value: True (the scale), a number ``f`` between 0 and 1 (the gain limit) or
+    ``'range'`` (the range limit); False (no scale) gives ``(0.0, False)`` too. Any other value is refused."""
+    if unit_scale is False or unit_scale is True:
+        return 0.0, False
+    if unit_scale == 'range':
+        return 0.0, True
+    if isinstance(unit_scale, (int, float)) and not isinstance(unit_scale, bool) and 0 < unit_scale < 1:
+        return float(unit_scale), False
+    raise ValueError(f"unit_scale is {unit_scale!r}; give False, True, a gain limit between 0 and 1, or 'range'.")
+
+
+def _unit_scale_fit(unit_scale) -> str:
+    """The ``fit`` text of a score with the scale on."""
+    fraction, clip = _unit_scale_rule(unit_scale)
+    limit = UNIT_SCALE_LIMITS['gain'].format(f=fraction) if fraction else UNIT_SCALE_LIMITS['range'] if clip else ''
+    return UNIT_SCALE_FIT.replace(' is 0), then', f' is 0{limit}), then')
+
+
+def _centred(layer: np.ndarray, weights: np.ndarray) -> tuple:
+    """Each unit of ``layer`` centred in place on the rows with a weight; ``(variance, constant)`` of each unit there,
+    constant: a standard deviation at most ``UNIT_FLOOR`` of its root mean square (constant to the rounding of float32).
+    The sums over the rows are weighted sums, so no copy of the rows is made."""
     square = np.einsum('i,ij,ij->j', weights, layer, layer)
     layer -= weights @ layer
     variance = np.einsum('i,ij,ij->j', weights, layer, layer)
-    constant = variance <= UNIT_FLOOR ** 2 * square
+    return variance, variance <= UNIT_FLOOR ** 2 * square
+
+
+def _layer_sd(features, columns, step: int, train: np.ndarray) -> float:
+    """The median standard deviation, on the rows ``train``, of the units ``columns`` of ``features`` that are not
+    constant there (0 when every unit is constant); read ``step`` units at a time."""
+    weights, varying = train / train.sum(), []
+    for first in range(0, len(columns), step):
+        variance, constant = _centred(np.asarray(features[:, columns[first:first + step]], dtype=np.float64), weights)
+        varying.append(variance[~constant])
+    varying = np.concatenate(varying)
+    return float(np.median(np.sqrt(varying))) if len(varying) else 0.0
+
+
+def _unit_scaled(layer: np.ndarray, train: np.ndarray, floor: float = 0.0, clip: bool = False) -> np.ndarray:
+    """``layer`` (rows x units, float64) changed in place: each unit at mean 0 and standard deviation 1 on the rows
+    ``train``, the same numbers applied to the other rows; a unit constant on ``train`` (``_centred``) is 0. ``floor``:
+    a standard deviation below it is taken as ``floor`` (the gain limit). ``clip``: each value limited to the range of
+    its unit on ``train`` (the range limit; a copy of the training rows is made for it)."""
+    variance, constant = _centred(layer, train / train.sum())
+    if floor:
+        variance = np.maximum(variance, floor ** 2)
     layer *= np.where(constant, 0.0, 1 / np.sqrt(np.where(constant, 1.0, variance)))
+    if clip:
+        trained = layer[train]
+        np.clip(layer, trained.min(axis=0), trained.max(axis=0), out=layer)
     return layer
 
 
