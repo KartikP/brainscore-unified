@@ -725,8 +725,9 @@ def _units_model(units=LOUD):
 
 
 def _scaled(root, participants=('subj01', 'subj02'), **options):
-    return Allen2022Cortex(participants, identifier='Allen2022-fMRI-nsd-cortex-shared515', root=root, unit_scale=True,
-                           **options)
+    """The registered benchmark with the scale on: an option of its registration, no other name."""
+    return brainscore.load_benchmark('Allen2022-fMRI-nsd-cortex-shared515', participants=participants, root=root,
+                                     unit_scale=True, **options)
 
 
 def test_the_unit_scale_is_off_by_default_and_off_gives_the_same_score(packaged):
