@@ -20,6 +20,9 @@ chosen on one held-out fold of training categories from a random search of the g
 in parts of layers (``layers_per_pass='memory'``: as many layers per pass as the host memory holds); each layer
 is reduced for every participant as it comes and then dropped, so the run holds one part of the response, not
 all of it, with the values of the whole response. The other steps are those of the region form.
+Limit: each layer is reduced for one participant at a time in float64, about 25 bytes per value of the layer's
+rows; a model whose widest layer needs more than the host memory at 4320 images is refused by the memory check (on
+62 GB, a layer of more than about 400,000 units, for example the first blocks of resnext101_32x48d_wsl).
 
 For each participant:
 
@@ -110,6 +113,8 @@ def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identi
     # The cortex form reduces one layer for one participant at a time: 25 bytes per value of its rows (a float64
     # copy and the centred training rows; 24.8 measured on a test). The fit sees 100 columns per layer, counted for
     # 40 layers (the most of a reference plugin).
+    # Limit: the memory plan counts the fit for 40 layers (4000 columns); the fit of a model with more layers is larger
+    # than the plan counts.
     parts = dict(consume=_bands, layers_per_pass='memory',
                  execution_plan={'metric_feature_width': 40 * BAND_COMPONENTS, 'part_copy_bytes': 25}) if cortex else {}
     return VoxelBenchmark(identifier, region=region, participants=participants, bibtex=BIBTEX,

@@ -146,6 +146,10 @@ def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) ->
         # width (twice width x 1000 float32, 4 bytes per value of a session of 2000 TRs): 12 bytes (measured on a
         # test). The kept matrices of other widths are not counted. The fit sees 100 columns per layer, counted for
         # 40 layers (the most of a reference plugin).
+        # Limit: the memory plan counts the fit for 40 layers (4000 columns); the fit of a model with more layers is
+        # larger than the plan counts.
+        # Limit: the memory plan does not count the projected bands of every layer (TRs x 1000 float32 each, held
+        # until the fit) and the projection matrices kept for up to 12 layer widths (width x 1000 float32 each).
         execution_plan={'metric_feature_width': 40 * BAND_COMPONENTS, 'part_copy_bytes': 12},
         value=lambda benchmark, r, part: (None, summarize(r)[1], None, {}),
         stated=lambda layers, fitted: {
