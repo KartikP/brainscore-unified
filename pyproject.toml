@@ -5,7 +5,7 @@
 [project]
 name = "brainscore"
 version = "0.3.0rc1"
-description = "Unified Brain-Score model interface: register a model once and score it across vision, language, audio, video, multimodal, perturbation, and embodied benchmarks."
+description = "Unified Brain-Score model interface: register a model once and score it across vision, language, audio, video, multimodal and embodied benchmarks."
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 authors = [{ name = "Kartik Pradeepan" }]
