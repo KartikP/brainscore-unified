@@ -89,5 +89,18 @@ whole response to rounding. Each participant's per-vertex values are in `per_par
 not selected is fitted with the penalty chosen on the selected ones, which can lower its r; read its r, not a
 normalized value. A vertex with no response has no prediction.
 
+## Scaled forms, for comparison
+
+The standard form applies no scale to the units: the unit values are the model's own, and a model that wants a scale
+applies it in its own extractor. The scaled forms are for comparison only: `unit_scale=True` (each unit at mean 0 and
+standard deviation 1 on the training images of each fit, the same numbers applied to the test images; a unit constant on
+the training images is 0), `unit_scale=f` with `f` between 0 and 1 (the same, and no unit gets more than `1/f` times the
+gain of the median unit of its layer: the median of the units that are not constant, on the training images of the fit)
+and `unit_scale='range'` (the same, and each scaled value of a test image is limited to the range of its unit on the
+training images of the fit). Each layer is then scaled to the same total variance, as in the standard form. With
+`unit_scale=True`, one fold of four models on the 515 images broke (measured on 2026-12-06); the two limits removed
+those breaks. Each score states its form in `fit` and in the attribute `unit_scale` (False, True, `f` or `'range'`). A
+scale takes one product of each layer per fit, so the band takes longer.
+
 Beside the value, each participant states `median_of_vertex_values`: each selected vertex normalized by its
 own internal consistency, then the median. It has more noise than the value.
