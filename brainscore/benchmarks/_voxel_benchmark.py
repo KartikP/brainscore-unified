@@ -374,8 +374,17 @@ def _add_response(response, stimuli, positions, add, subject, channel) -> None:
 def _check_finite(response, ids, subject, channel) -> None:
     """Refuse a response with a value that is not a number (NaN or infinite), before any fit: an invalid response
     is never corrected (Contract Rule 6.2). The error names the subject, the region, the layers, the stimuli and
-    the time bins of the bad values."""
-    if np.isfinite(np.asarray(response.values)).all():
+    the time bins of the bad values. A response with no time bin is an error too (its time mean has no value).
+
+    The check reads the rows in blocks of about 8 MB of booleans, so it adds no peak that the memory plan would have
+    to state (one boolean array of the whole response is a quarter of a float32 part)."""
+    if response.sizes.get('time_bin') == 0:
+        raise ValueError(
+            f'{subject.identifier}: the response on {channel} has no time bin (an empty time_bin axis), so it has no '
+            'value to score. Repair the model so that it gives at least one time bin.')
+    values = np.asarray(response.values)
+    step = max(1, (8 << 20) // max(1, values.size // max(1, len(values))))     # rows per block of about 8 MB
+    if all(np.isfinite(values[start:start + step]).all() for start in range(0, len(values), step)):
         return
     bad = ~np.isfinite(response)
     where = {dim: np.asarray(bad.any([other for other in bad.dims if other != dim]).values) for dim in bad.dims}

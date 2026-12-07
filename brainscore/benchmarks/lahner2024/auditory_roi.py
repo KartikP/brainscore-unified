@@ -51,8 +51,11 @@ def build_auditory_mask(label_indices: Iterable[int] = None) -> np.ndarray:
     from brainscore.data.local import data_home
     # One named place in the data home, as every local data set; nilearn fetches it there once.
     folder = data_home() / 'destrieux-atlas'
+    dataset = folder / 'destrieux_surface'                  # nilearn's folder of the data set
+    if dataset.exists():            # files on disk: checked before nilearn parses them
+        _check_atlas_files(dataset)
     atlas = fetch_atlas_surf_destrieux(data_dir=str(folder))
-    _check_atlas_files(folder / 'destrieux_surface')        # nilearn's folder of the data set
+    _check_atlas_files(dataset)     # and the files of a new fetch
     left = atlas['map_left']
     right = atlas['map_right']
     if left.shape[0] != 10242 or right.shape[0] != 10242:

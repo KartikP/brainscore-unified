@@ -181,7 +181,8 @@ def test_every_split_declares_vision_in_and_the_named_regions_out(split, tmp_pat
     assert_preflight(benchmark)
 
 
-def test_a_whole_score_comes_from_a_participate_only_subject(tmp_path, monkeypatch):
+def _whole_benchmark(tmp_path, monkeypatch):
+    """A benchmark of 8 synthetic runs of 10 TRs that shows synthetic frames."""
     benchmark = Algonauts2025(identifier='Algonauts2025-test', participant=1, assembly_root=tmp_path, stimulus_window=2,
                                      hrf_delay=1, excluded_samples_start=2, excluded_samples_end=0)
     stimulus = [clip for clip in CLIPS for _ in range(TRS)]
@@ -198,6 +199,11 @@ def test_a_whole_score_comes_from_a_participate_only_subject(tmp_path, monkeypat
     frames.identifier = 'synthetic-algonauts-frames'
     frames.stimulus_paths = {row['stimulus_id']: row['image_file_name'] for row in rows}
     _show(monkeypatch, frames)
+    return benchmark
+
+
+def test_a_whole_score_comes_from_a_participate_only_subject(tmp_path, monkeypatch):
+    benchmark = _whole_benchmark(tmp_path, monkeypatch)
 
     class Frames(Recorder):
         def participate(self, session):
@@ -217,6 +223,32 @@ def test_a_whole_score_comes_from_a_participate_only_subject(tmp_path, monkeypat
     assert np.isfinite(float(score))
     assert subject.requests == [['neural:IT', 'neural:V1', 'neural:V4']]
     assert score.attrs['bands'] == ['IT', 'V1', 'V4'] and 'mode' not in score.attrs
+
+
+def test_a_nan_in_one_time_bin_is_an_error_of_the_run_not_a_score(tmp_path, monkeypatch):
+    """The time mean skips a NaN: the check before it refuses the response (Contract Rule 6.2)."""
+    import brainscore
+
+    class Spoiled(Recorder):
+        def participate(self, session):
+            stimuli = session_stimuli(session, drain_session_inputs(session))
+            ids = [str(stimulus_id) for stimulus_id in stimuli['stimulus_id']]
+            for channel in session.outputs:
+                values = np.random.default_rng(1).normal(size=(len(ids), 3, 2))
+                if channel == 'neural:V4':
+                    values[5, 0, 1] = np.nan
+                session.respond(StreamEvent(channel, NeuroidAssembly(
+                    values, coords={'stimulus_id': ('presentation', ids),
+                                    'neuroid_id': ('neuroid', ['u0', 'u1', 'u2']),
+                                    'time_bin_start': ('time_bin', [0, 745]),
+                                    'time_bin_end': ('time_bin', [745, 1490])},
+                    dims=['presentation', 'neuroid', 'time_bin']), t_ms=None))
+
+    with pytest.raises(ValueError) as error:
+        brainscore.score(Spoiled(), _whole_benchmark(tmp_path, monkeypatch), check_mem=False)
+    message = str(error.value)
+    assert 'participate-only: the response on neural:V4' in message and 'holds 1 values that are not numbers' in message
+    assert 'in 1 of 2 time bins' in message and "['clip0_t0005']" in message
 
 
 # ── The video form ───────────────────────────────────────────────

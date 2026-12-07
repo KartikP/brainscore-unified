@@ -3,6 +3,8 @@
 Synthetic data behind the registered loaders (``tests/lahner_synthetic.py``);
 real forward passes run on EC2.
 """
+import sys
+
 import numpy as np
 import pytest
 import xarray as xr
@@ -128,5 +130,9 @@ def test_an_atlas_file_with_another_sha256_is_an_error_and_the_files_are_only_re
     assert np.isfinite(float(brainscore.score(subject(), brainscore.load_benchmark(name), check_mem=False)))
     assert {path.name: path.read_bytes() for path in folder.iterdir()} == before
     (folder / 'right.aparc.a2009s.annot').write_bytes(b'another atlas')
+
+    def parse(**kwargs):            # nilearn parses the cached files: the check comes before it
+        raise ValueError('cannot reshape array of size 2')
+    monkeypatch.setattr(sys.modules['nilearn.datasets'], 'fetch_atlas_surf_destrieux', parse)
     with pytest.raises(ValueError, match=r'right\.aparc\.a2009s\.annot has sha256 .* Delete the folder'):
         brainscore.score(subject(), brainscore.load_benchmark(name), check_mem=False)

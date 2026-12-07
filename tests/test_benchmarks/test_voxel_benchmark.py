@@ -562,9 +562,10 @@ def test_a_response_that_does_not_answer_each_stimulus_once_is_refused():
 
 # A response with a value that is not a number is an error of the run (Contract Rule 6.2).
 
-def _binned_model(time_bins=0, spoil=None):
+def _binned_model(time_bins=None, spoil=None):
     """The made-up model; ``time_bins=2`` answers with two equal time bins (their mean is the answer without a
-    time axis, bit for bit); ``spoil(values)`` writes on the answer of the layer 'late'."""
+    time axis, bit for bit), ``time_bins=0`` with an empty time axis; ``spoil(values)`` writes on the answer of the
+    layer 'late'."""
     from brainscore.selection import CompositeSelector
 
     class Binned(_Extractor):
@@ -574,7 +575,7 @@ def _binned_model(time_bins=0, spoil=None):
                       'layer': ('neuroid', list(answer['layer'].values)),
                       'neuroid_id': ('neuroid', list(answer['neuroid_id'].values))}
             values, dims = answer.values.astype(float), ['presentation', 'neuroid']
-            if time_bins:
+            if time_bins is not None:
                 values, dims = np.repeat(values[:, :, None], time_bins, axis=2), dims + ['time_bin']
                 coords.update(time_bin_start=('time_bin', [70 + 50 * i for i in range(time_bins)]),
                               time_bin_end=('time_bin', [120 + 50 * i for i in range(time_bins)]))
@@ -603,7 +604,7 @@ def _parts_benchmark(layers_per_pass):
 
 
 @pytest.mark.parametrize('layers_per_pass', [None, 1])
-@pytest.mark.parametrize('time_bins', [0, 2])
+@pytest.mark.parametrize('time_bins', [None, 2])
 def test_a_finite_response_gives_the_same_value_in_one_event_and_in_parts_with_and_without_time_bins(
         time_bins, layers_per_pass):
     plain = brainscore.score(_binned_model(), _parts_benchmark(None), check_mem=False)
@@ -612,8 +613,8 @@ def test_a_finite_response_gives_the_same_value_in_one_event_and_in_parts_with_a
 
 
 @pytest.mark.parametrize('layers_per_pass', [None, 1])
-@pytest.mark.parametrize('time_bins, bad_value, bins', [(2, np.nan, 'in 1 of 2 time bins'), (0, np.inf, ''),
-                                                        (0, -np.inf, '')])
+@pytest.mark.parametrize('time_bins, bad_value, bins', [(2, np.nan, 'in 1 of 2 time bins'), (None, np.inf, ''),
+                                                        (None, -np.inf, '')])
 def test_a_value_that_is_not_a_number_is_an_error_of_the_run_not_a_score(time_bins, bad_value, bins,
                                                                          layers_per_pass):
     def spoil(values):          # the last unit (of 'late') for one stimulus (and in the second time bin)
@@ -623,3 +624,9 @@ def test_a_value_that_is_not_a_number_is_an_error_of_the_run_not_a_score(time_bi
     message = str(error.value)
     assert 'made-up-voxel' in message and 'neural:IT' in message and "['late']" in message
     assert 'holds 1 values that are not numbers' in message and bins in message and "['image_36']" in message
+
+
+@pytest.mark.parametrize('layers_per_pass', [None, 1])
+def test_a_response_with_an_empty_time_axis_is_an_error_of_the_run_not_a_score(layers_per_pass):
+    with pytest.raises(ValueError, match=r'made-up-voxel: the response on neural:IT has no time bin'):
+        brainscore.score(_binned_model(0), _parts_benchmark(layers_per_pass), check_mem=False)
