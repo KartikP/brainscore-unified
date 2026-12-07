@@ -737,14 +737,15 @@ def _unit_scaled(layer: np.ndarray, train: np.ndarray, floor: float = 0.0, clip:
     """``layer`` (rows x units, float64) changed in place: each unit at mean 0 and standard deviation 1 on the rows
     ``train``, the same numbers applied to the other rows; a unit constant on ``train`` (``_centred``) is 0. ``floor``:
     a standard deviation below it is taken as ``floor`` (the gain limit). ``clip``: each value limited to the range of
-    its unit on ``train`` (the range limit; a copy of the training rows is made for it)."""
+    its unit on ``train`` (the range limit; the minimum and maximum read only the rows ``train``, with no copy of them)."""
     variance, constant = _centred(layer, train / train.sum())
     if floor:
         variance = np.maximum(variance, floor ** 2)
     layer *= np.where(constant, 0.0, 1 / np.sqrt(np.where(constant, 1.0, variance)))
     if clip:
-        trained = layer[train]
-        np.clip(layer, trained.min(axis=0), trained.max(axis=0), out=layer)
+        rows = train[:, None]
+        np.clip(layer, np.min(layer, axis=0, where=rows, initial=np.inf),
+                np.max(layer, axis=0, where=rows, initial=-np.inf), out=layer)
     return layer
 
 

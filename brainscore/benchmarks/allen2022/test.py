@@ -849,3 +849,20 @@ def test_a_unit_silent_on_the_training_rows_and_large_on_a_test_row_breaks_the_s
 def test_a_unit_scale_that_is_not_an_option_is_refused(packaged, unit_scale):
     with pytest.raises(ValueError, match='unit_scale'):
         _scaled(packaged, unit_scale=unit_scale)
+
+
+def test_the_range_limit_holds_no_more_memory_than_the_scale_without_a_limit():
+    import tracemalloc
+    rows, units = 100, 20000
+    features = np.random.default_rng(3).standard_normal((rows, units)).astype(np.float32)
+    cuts, names = [np.arange(rows) % 5 == k for k in range(5)], np.array(['layer'] * units)
+    peaks = {}
+    for unit_scale in (True, 'range'):
+        add, _ = nsd_benchmark._band(cuts, unit_scale=unit_scale)
+        tracemalloc.start()
+        add(features, names, np.arange(rows))
+        peaks[unit_scale] = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+    # The range limit reads the minimum and maximum of the training rows in place: no copy of them.
+    assert peaks['range'] <= 1.05 * peaks[True]
+    assert peaks['range'] < 1.7 * rows * units * 8          # one layer in float64 and its float32 columns
