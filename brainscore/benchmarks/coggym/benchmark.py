@@ -20,7 +20,8 @@ from . import EXPERIMENTS
 ANSWER_POLICY = ("the number is CogGym's own fit; a value CogGym parsed enters the fit only when "
                  'CogGym has human data for it; every requested answer of each repetition has a '
                  "state, by CogGym's own parser: an answer is valid when CogGym's parser gave it a "
-                 'value (also a value CogGym clamped to the scale or took from prose) and missing '
+                 'value (also a value CogGym clamped to the scale or took from prose); for a '
+                 "`textbox`, when CogGym's scorer took a number from the text and missing "
                  'when it gave none, and a missing answer stays out of the fit; a trial with no '
                  'written answer reaches CogGym as a failed call (its own record of a call with no '
                  'reply), so its answers are missing and in no fit; a written answer that core '

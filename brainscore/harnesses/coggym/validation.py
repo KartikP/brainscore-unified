@@ -34,9 +34,9 @@ def validate_responses(trials: Sequence[Any], results: Sequence[dict]) -> dict:
     takes the number: the answer is valid when CogGym's scorer marks it scorable (its fit
     uses it), so text with no number is ``not_read_by_coggym``.
 
-    Limit: a CogGym answer is valid when CogGym's own parser gives it a value, so a value that
-    CogGym clamps to the scale or takes from prose counts as valid, and the score carries no
-    mark for it.
+    Limit: a CogGym answer is valid when CogGym's own parser gives it a value (for a `textbox`,
+    when CogGym's scorer takes a number from the text), so a value that CogGym clamps to the scale
+    or takes from prose counts as valid, and the score carries no mark for it.
 
     Each other answer is an issue with ``response_state`` ``missing`` (Contract Rule 6.2) and a
     ``reason``: ``no_answer`` for no reply (CogGym's entry of a failed call, whose reason
