@@ -71,6 +71,13 @@ def pearson(Y, P):
         return np.where(den > 0, (Yc * Pc).sum(0) / den, np.nan)
 
 
+def _keep_rows(monkeypatch, rows):
+    """The registered BOLDMoments table, with the rows that ``rows`` keeps."""
+    full = brainscore.load_stimulus_set('BOLDMoments')
+    monkeypatch.delitem(brainscore.stimulus_set_registry, 'BOLDMoments')    # a registry refuses a second entry
+    monkeypatch.setitem(brainscore.stimulus_set_registry, 'BOLDMoments', lambda *a, **k: rows(full))
+
+
 def test_the_test_set_is_the_videos_above_1000():
     assert boldmoments_test_set(glm_assembly()['stimulus_id'].values) == sorted(TEST_CLIPS)
 
@@ -85,8 +92,7 @@ def test_a_benchmark_refuses_an_assembly_without_one_of_the_sets(monkeypatch, tm
     part = glm_assembly(values).isel(presentation=rows)
     monkeypatch.delitem(brainscore.data_registry, 'Lahner2024-fMRI')
     monkeypatch.setitem(brainscore.data_registry, 'Lahner2024-fMRI', lambda *a, **k: part)
-    monkeypatch.setattr(lahner.Lahner2024BOLDMoments, 'stimulus_set', property(
-        lambda self: (lambda s: s[s['stimulus_id'].isin(kept)])(brainscore.load_stimulus_set('BOLDMoments'))))
+    _keep_rows(monkeypatch, lambda s: s[s['stimulus_id'].isin(kept)])
     subject = Recorder({'vision:video'})
     with pytest.raises(ValueError, match=message):
         brainscore.load_benchmark('Lahner2024-fMRI-naturalistic')(subject)
@@ -106,9 +112,7 @@ def test_a_benchmark_refuses_a_table_and_an_assembly_that_differ(monkeypatch, tm
     part = glm_assembly(values).isel(presentation=rows)
     monkeypatch.delitem(brainscore.data_registry, 'Lahner2024-fMRI')
     monkeypatch.setitem(brainscore.data_registry, 'Lahner2024-fMRI', lambda *a, **k: part)
-    monkeypatch.setattr(lahner.Lahner2024BOLDMoments, 'stimulus_set', property(
-        lambda self: (lambda s: s[~s['stimulus_id'].isin(table_lacks)])(
-            brainscore.load_stimulus_set('BOLDMoments'))))
+    _keep_rows(monkeypatch, lambda s: s[~s['stimulus_id'].isin(table_lacks)])
     subject = Recorder({'vision:video'})
     with pytest.raises(ValueError) as error:
         brainscore.load_benchmark(VISUAL_ROI)(subject)
@@ -134,11 +138,10 @@ def test_one_rule_gives_the_test_set_reliability():
 def test_the_mask_follows_the_training_videos(monkeypatch, tmp_path, identifier, channels,
                                               regions):
     values = glm_values()
-    _, benchmark, _, _ = _score(monkeypatch, tmp_path / 'a', identifier, channels, regions,
-                                values)
-    _, other, _, _ = _score(monkeypatch, tmp_path / 'b', identifier, channels, regions,
+    score, _, _, _ = _score(monkeypatch, tmp_path / 'a', identifier, channels, regions, values)
+    other, _, _, _ = _score(monkeypatch, tmp_path / 'b', identifier, channels, regions,
                             _replace(values, CLIPS, seed=12))
-    assert not np.array_equal(other.voxel_mask, benchmark.voxel_mask)
+    assert not np.array_equal(other.attrs['voxel_mask_indices'], score.attrs['voxel_mask_indices'])
 
 
 def test_one_fit_on_the_training_rows_and_r_on_the_test_rows(monkeypatch, tmp_path):
@@ -167,12 +170,10 @@ def test_no_test_response_reaches_the_fit_or_the_mask(monkeypatch, tmp_path, ide
                                                       channels, regions):
     """Random test-set betas leave the mask and the predictions equal; the score moves."""
     values = glm_values()
-    score, benchmark, _, spy = _score(monkeypatch, tmp_path / 'a', identifier, channels,
-                                      regions, values)
-    other, other_benchmark, _, other_spy = _score(monkeypatch, tmp_path / 'b', identifier,
-                                                  channels, regions,
-                                                  _replace(values, TEST_CLIPS, seed=11))
-    np.testing.assert_array_equal(other_benchmark.voxel_mask, benchmark.voxel_mask)
+    score, _, _, spy = _score(monkeypatch, tmp_path / 'a', identifier, channels, regions, values)
+    other, _, _, other_spy = _score(monkeypatch, tmp_path / 'b', identifier, channels, regions,
+                                    _replace(values, TEST_CLIPS, seed=11))
+    np.testing.assert_array_equal(other.attrs['voxel_mask_indices'], score.attrs['voxel_mask_indices'])
     np.testing.assert_array_equal(other_spy.fits[0][1], spy.fits[0][1])
     assert not np.array_equal(other.attrs['per_voxel_r'], score.attrs['per_voxel_r'])
 
@@ -214,7 +215,7 @@ def test_mask_from_the_training_videos_ceilings_from_the_test_videos(monkeypatch
                                     regions, values)
     assembly = glm_assembly(values)
     mask = _split_half_reliability(assembly, stimuli=CLIPS) >= 0.3
-    np.testing.assert_array_equal(benchmark.voxel_mask, mask)
+    np.testing.assert_array_equal(score.attrs['voxel_mask_indices'], np.flatnonzero(mask))
     ceiling = np.clip(reliability_on_test_set(assembly)[mask], 0.0, 1.0)
     r = score.attrs['per_voxel_r']
     counts = np.isfinite(r) & (ceiling > 0)
@@ -223,7 +224,9 @@ def test_mask_from_the_training_videos_ceilings_from_the_test_videos(monkeypatch
     assert float(score.attrs['ceiling']) == pytest.approx(np.median(ceiling[counts]), rel=1e-12)
     m = np.median(r[counts])
     assert float(score) == pytest.approx(np.sign(m) * m ** 2 / np.median(ceiling[counts]), rel=1e-12)
-    assert float(benchmark.ceiling) == VISUAL_ROI_CEILING
+    # The class reports the constant; the voxel benchmark states the ceiling on each score only.
+    assert float(benchmark.ceiling) == (VISUAL_ROI_CEILING if identifier == MULTIMODAL_ROI else
+                                        pytest.approx(np.nan, nan_ok=True))
 
 
 GLM_VARIANTS = [

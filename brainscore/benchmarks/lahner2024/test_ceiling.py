@@ -18,7 +18,9 @@ from tests.lahner_synthetic import N_VOXELS, Recorder, install
 
 @pytest.mark.unit
 def test_visual_roi_ceiling_is_applied_not_one():
-    bench = brainscore.benchmark_registry['Lahner2024-fMRI-naturalistic-visualROI']()
+    # The class of the multimodal variant reports the constant; the visual-only variant is a
+    # VoxelBenchmark and states its ceiling on each score (test below).
+    bench = brainscore.benchmark_registry['Lahner2024-fMRI-naturalistic-multimodal-visualROI']()
     assert float(bench.ceiling) == pytest.approx(VISUAL_ROI_CEILING)
     assert float(bench.ceiling) != 1.0, (
         "visual-ROI reverted to an undivided score; its numbers are then not "

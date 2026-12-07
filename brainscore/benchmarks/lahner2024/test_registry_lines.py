@@ -40,5 +40,5 @@ def test_a_registered_factory_passes_positional_arguments_to_the_class(monkeypat
     from brainscore.benchmarks.lahner2024 import benchmark as module
     received = []
     monkeypatch.setattr(module, 'Lahner2024BOLDMoments', lambda *a, **k: received.append((a, k)))
-    brainscore.benchmark_registry['Lahner2024-fMRI-naturalistic'](('vision:video',))
-    assert received[0][0] == (('vision:video',),)
+    brainscore.benchmark_registry['Lahner2024-fMRI-naturalistic-multimodal'](('vision:video', 'audio'))
+    assert received[0][0] == (('vision:video', 'audio'),)
