@@ -31,6 +31,7 @@ def scored_reference(reference, tmp_path, monkeypatch):
 
 _SLIDER = "SimpleNamespace(tag='rating', type='single-slider', slider_config={'min': 0, 'max': 100}, option=[])"
 _CHOICE = "SimpleNamespace(tag='pick', type='multi-choice', slider_config=None, option=['A', 'B'])"
+_TEXTBOX = "SimpleNamespace(tag='know', type='textbox', slider_config=None, option=[])"
 
 
 # Replies that CogGym's parser reads although they are not a plain JSON rating, with its value.
@@ -46,6 +47,12 @@ def _native(i, state, query=_SLIDER):
         return {'trial_id': f'trial-{i}', 'response': 'A' if index == 0 else 'neither',
                 'parsed': {'pick': {'selected_index': index}},
                 'scores': {'pick': {'scorable': index == 0}}}
+    if query == _TEXTBOX:      # CogGym's parser keeps the text; its scorer fits only a number
+        text = 'I cannot say.' if state == 'missing' else 'About 5.'
+        score = ({'scorable': False, 'type': 'textbox', 'text': text} if state == 'missing'
+                 else {'scorable': True, 'model_value': 5.0, 'human_mean': 5.0})
+        return {'trial_id': f'trial-{i}', 'response': text, 'parsed': {'know': {'text': text}},
+                'scores': {'know': score}}
     response, value = {**_READ, 'missing': ('I cannot say.', None)}.get(state, ('{"answer": 42}', 42))
     return {'trial_id': f'trial-{i}', 'response': response, 'parsed': {'rating': {'value': value}},
             'scores': {'rating': {'scorable': value is not None}}}
@@ -663,6 +670,17 @@ def test_a_choice_only_experiment_counts_every_answer(scored_reference, tmp_path
     root, stand_in = scored_reference
     _runs(stand_in, {(0, 'missing'), (1, 'missing')}, query=_CHOICE)
     score = _score(make_subject(reply_with_trial), root, tmp_path)
+    assert (score.attrs['n_trials'], score.attrs['n_valid'], score.attrs['n_missing']) == (10, 8, 2)
+    assert score.attrs['result_validity'] == 'invalid'
+    assert score.attrs['response_validation']['reason_counts'] == {'not_read_by_coggym': 2}
+
+
+def test_a_textbox_answer_is_valid_only_when_coggyms_fit_uses_it(scored_reference, tmp_path):
+    """Text with no number is in CogGym's parse but not in its fit: it is missing."""
+    root, stand_in = scored_reference
+    _runs(stand_in, {(0, 'missing'), (1, 'missing')}, query=_TEXTBOX)
+    score = _score(make_subject(reply_with_trial), root, tmp_path)
+    assert float(score) == 0.375                          # CogGym's own number
     assert (score.attrs['n_trials'], score.attrs['n_valid'], score.attrs['n_missing']) == (10, 8, 2)
     assert score.attrs['result_validity'] == 'invalid'
     assert score.attrs['response_validation']['reason_counts'] == {'not_read_by_coggym': 2}
