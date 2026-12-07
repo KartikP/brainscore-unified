@@ -104,7 +104,7 @@ almost silent on the training images, and this can break the fit of a fold (four
 
 The other forms stay for comparison: `unit_scale=False` (no scale; the values before 2026-12-06), `unit_scale=True`
 (no limit) and `unit_scale=f` with `f` between 0 and 1 (no unit gets more than `1/f` times the gain of the median unit
-of its layer). Each score states its form in `fit`. A scale takes one product of each layer per fit, so the band takes
+of its layer). Each score states its form in `fit` and in the attribute `unit_scale` (False, True, `f` or `'range'`). A scale takes one product of each layer per fit, so the band takes
 longer; it holds no more memory.
 
 Beside the value, each participant states `median_of_vertex_values`: each selected vertex normalized by its

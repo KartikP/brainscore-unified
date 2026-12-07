@@ -746,6 +746,18 @@ def test_the_unit_scale_is_the_range_limit_by_default_and_each_form_states_its_f
     _equal_bit_for_bit(ranged, default)
     assert default.attrs['fit'] == ranged.attrs['fit'] and 'range of its unit' in default.attrs['fit']
     assert off.attrs['fit'] == nsd_benchmark.STATED['fit']
+    assert default.attrs['unit_scale'] == 'range' and off.attrs['unit_scale'] is False
+
+
+@pytest.mark.parametrize('unit_scale, stated', [(False, False), (True, True), (0.1, 0.1), (0.5, 0.5),
+                                                 ('range', 'range')])
+@pytest.mark.parametrize('form', ('packaged', 'packaged_own'))
+def test_each_form_of_the_unit_scale_states_its_own_value(request, form, unit_scale, stated):
+    root = request.getfixturevalue(form)
+    benchmark = (_benchmark(root, unit_scale=unit_scale) if form == 'packaged'
+                 else _own(root, layers_per_pass=None, unit_scale=unit_scale))
+    score = brainscore.score(_units_model(), benchmark, check_mem=False)
+    assert score.attrs['unit_scale'] == stated and type(score.attrs['unit_scale']) is type(stated)
 
 
 @pytest.mark.parametrize('unit_scale', SCALES)

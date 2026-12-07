@@ -104,7 +104,8 @@ other forms stay for comparison: ``unit_scale=False`` (no scale, the form of the
 ``unit_scale=True`` (the scale with no limit) and ``unit_scale=f``, a number between 0 and 1 (a gain limit: the
 standard deviation of a unit is not taken below ``f`` times the median standard deviation of the units of its layer
 that are not constant, on the training images of the fit; the median, not the root mean square, since a few loud
-units set the root mean square). The score states its form in ``fit``. With a scale, each fit needs its own products
+units set the root mean square). The score states its form in ``fit`` and in the attribute ``unit_scale`` (False,
+True, ``f`` or ``'range'``). With a scale, each fit needs its own products
 of each layer (one product per fit, not one per layer), so the band takes about as many times the products' time as
 there are fits; it holds no more than one layer in float64, as without the scale.
 
@@ -331,6 +332,7 @@ def _value_with_vertices(benchmark, r, part) -> tuple:
 def _stated_own_images(layers, fitted, *, all_vertices: bool = False, unit_scale=False) -> dict:
     # One fit, no folds; the per-vertex values are per participant: per_participant[<participant>]['per_vertex'].
     stated = dict(ceiling_aggregation='median_over_vertices', layers=layers, **STATED)
+    stated['unit_scale'] = _unit_scale_value(unit_scale)       # the form of the scale, as given: no text to read
     if unit_scale is not False:
         stated['fit'] = _unit_scale_fit(unit_scale)
     if all_vertices:
@@ -588,6 +590,7 @@ def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False, 
                    f'{len(fitted)} of the 8 participants')
     if all_vertices:
         stated['surface_map'] = SURFACE_MAP
+    stated['unit_scale'] = _unit_scale_value(unit_scale)       # the form of the scale, as given: no text to read
     if unit_scale is not False:
         stated['fit'] = _unit_scale_fit(unit_scale)
     return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **stated)
@@ -703,6 +706,13 @@ def _unit_scale_rule(unit_scale) -> tuple:
     if isinstance(unit_scale, (int, float)) and not isinstance(unit_scale, bool) and 0 < unit_scale < 1:
         return float(unit_scale), False
     raise ValueError(f"unit_scale is {unit_scale!r}; give False, True, a gain limit between 0 and 1, or 'range'.")
+
+
+def _unit_scale_value(unit_scale):
+    """The ``unit_scale`` attribute of a score: False, True, the gain limit as a float, or ``'range'``; one value per
+    form, so that a value of one form is not taken for a value of another."""
+    fraction, clip = _unit_scale_rule(unit_scale)
+    return fraction if fraction else 'range' if clip else bool(unit_scale)
 
 
 def _unit_scale_fit(unit_scale) -> str:
