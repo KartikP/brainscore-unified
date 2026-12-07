@@ -1,11 +1,11 @@
-"""Sessions that each ask one region of the same stored table share one model pass.
+"""A session records the layers of the regions it asks, and no other, with the store on.
 
 A benchmark family often asks one region per identifier on one stimulus set
-(V1, V2, V4, IT). With the store on, the first session's pass records every
-region of the map that its extractor records, and the store keeps each layer
-apart; the next session reads its region from the store. Each payload equals
-the payload of a pass for that region alone, and an entry that a pass for one
-region wrote is read as before.
+(V1, V2, V4, IT). Each such session makes its own pass for its region's layers:
+a pass that also recorded the other regions of the map held all their layers
+at once (hmax: 43 layers for one, out of memory on a 64 GB machine). The store
+keeps each layer apart, so an entry that one pass wrote is read as before, and
+a session that asks several regions still shares one call among them.
 """
 import numpy as np
 import pytest
@@ -71,12 +71,28 @@ def _payload(model, stimuli, region):
     return event.payload
 
 
-@pytest.mark.parametrize('kind', ['text', 'vlm_vision'])
-def test_two_sessions_of_one_region_each_take_one_pass(tmp_path, store, kind):
-    model, stimuli, passes = _model(kind, tmp_path, store)
+def _calls(wrapper, monkeypatch):
+    """The layers of each call of ``wrapper``."""
+    calls = []
+    call = type(wrapper).__call__
+    monkeypatch.setattr(type(wrapper), '__call__',
+                        lambda self, stimuli, layers, **kwargs: calls.append(list(layers)) or call(
+                            self, stimuli, layers, **kwargs))
+    return calls
+
+
+@pytest.mark.parametrize('kind', ['text', 'vlm_vision', 'video'])
+def test_a_session_of_one_region_records_only_its_layers_with_the_store_on(tmp_path, store, monkeypatch, kind):
+    wrapper, stimuli, regions, network = tiny_wrappers.FACTORIES[kind](tmp_path)
+    passes = []
+    store(wrapper, network, passes)
+    calls = _calls(wrapper, monkeypatch)
+    model = BrainScoreModel(f'tiny-{kind}', extractor={tiny_wrappers.MODALITY[kind]: wrapper},
+                            region_layer_map=regions)
     _payload(model, stimuli, 'V1')
     _payload(model, stimuli, 'IT')
-    assert len(passes) == len(stimuli)           # batch size 1: one pass per stimulus, for both regions
+    assert calls == [list(regions['V1'].layer_paths), list(regions['IT'].layer_paths)]
+    assert len(passes) == 2 * len(stimuli)       # batch size 1: one pass per stimulus for each session
 
 
 @pytest.mark.parametrize('kind', ['text', 'vlm_vision', 'video'])
@@ -98,7 +114,7 @@ def test_each_region_equals_a_pass_for_that_region_alone(tmp_path, store, monkey
 
 
 @pytest.mark.parametrize('kind', ['text', 'vlm_vision'])
-def test_an_entry_of_one_region_is_read_and_completed_in_one_pass(tmp_path, store, monkeypatch, kind):
+def test_an_entry_of_one_region_is_read_and_each_new_region_takes_its_pass(tmp_path, store, monkeypatch, kind):
     monkeypatch.setenv(VARIABLE, 'one')          # writes the entry a pass for one region writes
     model, stimuli, passes = _model(kind, tmp_path, store)
     alone = _payload(model, stimuli, 'V1')
@@ -107,9 +123,10 @@ def test_an_entry_of_one_region_is_read_and_completed_in_one_pass(tmp_path, stor
     model, stimuli, passes = _model(kind, tmp_path, store)
     read = _payload(model, stimuli, 'V1')
     assert_same_output(read, alone)
+    assert passes == []                          # the entry's layer is read
     _payload(model, stimuli, 'V4')
     _payload(model, stimuli, 'IT')
-    assert len(passes) == len(stimuli)           # the entry's layer is read; the missing ones in one pass
+    assert len(passes) == 2 * len(stimuli)       # each missing region in its own pass
 
 
 @pytest.mark.parametrize('kind', ['text', 'vlm_vision'])
@@ -127,16 +144,12 @@ def test_a_stored_region_is_read_in_cached_only_mode(tmp_path, store, monkeypatc
 
 
 def test_an_extractor_without_a_layer_store_keeps_its_own_call(tmp_path, monkeypatch):
-    """An extractor that states ``independent_layers`` but always runs the network gains nothing from
-    a wider pass: it records only the layers the session asks."""
+    """An extractor that states ``independent_layers`` and keeps no store records the layers the session
+    asks."""
     monkeypatch.delenv('RESULTCACHING_DISABLE', raising=False)
     monkeypatch.delenv(VARIABLE, raising=False)
     wrapper, stimuli, regions, _ = tiny_wrappers.vlm_video(tmp_path)
-    calls = []
-    call = type(wrapper).__call__
-    monkeypatch.setattr(type(wrapper), '__call__',
-                        lambda self, stimuli, layers, **kwargs: calls.append(list(layers)) or call(
-                            self, stimuli, layers, **kwargs))
+    calls = _calls(wrapper, monkeypatch)
     model = BrainScoreModel('tiny-vlm-video', extractor={'video': wrapper}, region_layer_map=regions)
     _payload(model, stimuli, 'V1')
     assert calls == [list(regions['V1'].layer_paths)]
@@ -187,19 +200,14 @@ def test_three_regions_asked_together_keep_the_layout_of_one_joint_call(tmp_path
 @pytest.mark.parametrize('switch', ['1', 'prefix'])
 def test_a_store_that_the_switch_turns_off_gives_a_one_region_session_its_own_layers(
         tmp_path, store, monkeypatch, switch):
-    """'1' and a prefix that names the extractor's store both turn that store off: the store, the
-    cache key and the one-pass choice give the same answer, so the session records only its region
-    and nothing is written."""
+    """'1' and a prefix that names the extractor's store both turn that store off: the session records
+    only its region and nothing is written."""
     from brainscore.model_helpers.extractors import kind
     from brainscore_core.extraction_cache import store_enabled
     wrapper, stimuli, regions, network = tiny_wrappers.vlm_vision(tmp_path)
     store(wrapper, network, [])
     monkeypatch.setenv('RESULTCACHING_DISABLE', '1' if switch == '1' else f'other.module,{kind(wrapper)}')
-    calls = []
-    call = type(wrapper).__call__
-    monkeypatch.setattr(type(wrapper), '__call__',
-                        lambda self, stimuli, layers, **kwargs: calls.append(list(layers)) or call(
-                            self, stimuli, layers, **kwargs))
+    calls = _calls(wrapper, monkeypatch)
     model = BrainScoreModel('tiny-vlm_vision', extractor={'vision': wrapper}, region_layer_map=regions)
     _payload(model, stimuli, 'V1')
     assert not store_enabled(kind(wrapper))
