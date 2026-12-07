@@ -230,7 +230,9 @@ SURFACE_MAP = ('per_vertex holds every surface vertex in a cortex area (an HCP_M
                'vertex that is not selected was fitted with the penalty chosen on the selected ones, which is too '
                'small for a vertex with little signal and can lower its r, by an amount that differs between models; '
                'read its r, not r squared over its ceiling; a vertex with no response has no prediction, r or '
-               'ceiling. The value, raw and ceiling are of the selected vertices only.')
+               'ceiling. The value, raw and ceiling are of the selected vertices only. Limit: the cortex of the map '
+               'is the HCP_MMP1 atlas of fsaverage (a label above 0); the FreeSurfer cortex label differs from it on '
+               '7,371 of 327,684 vertices, and a vertex outside the atlas has no map value unless it is scored.')
 
 
 def Allen2022Cortex(participants=None, *, identifier: str, root=None,
