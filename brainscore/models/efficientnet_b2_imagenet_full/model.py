@@ -63,8 +63,6 @@ def get_model():
     model.load_state_dict(state_dict, strict=True)
     preprocessing = functools.partial(_load_preprocess_images, resize_size=288, crop_size=288)
     wrapper = PytorchWrapper(identifier='efficientnet_b2_imagenet_full', model=model, preprocessing=preprocessing)
-    # Each layer has the same values recorded alone or with others: PytorchWrapper runs the network in eval
-    # mode with no gradient on every call, and nothing in the network keeps a state between calls.
     wrapper.independent_layers = True
     return wrapper
 

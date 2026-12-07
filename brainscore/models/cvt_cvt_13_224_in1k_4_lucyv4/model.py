@@ -42,8 +42,6 @@ def get_model():
     model = CvtForImageClassification.from_pretrained('microsoft/cvt-13')
     preprocessing = functools.partial(load_preprocess_images, processor=processor, image_size=image_size)
     wrapper = PytorchWrapper(identifier='cvt_cvt-13-224-in1k_4_LucyV4', model=model, preprocessing=preprocessing)
-    # Each layer has the same values recorded alone or with others: PytorchWrapper runs the network in eval
-    # mode with no gradient on every call, and nothing in the network keeps a state between calls.
     wrapper.independent_layers = True
     wrapper.image_size = image_size
     return wrapper

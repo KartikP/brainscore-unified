@@ -124,8 +124,6 @@ def get_model(identifier: str) -> BrainScoreModel:
     # Limit: batch_size=1: PytorchWrapper pads a batch to its size, and a recording during a step keeps the padded rows.
     extractor = PytorchWrapper(model=network, preprocessing=load_inputs, identifier=identifier, device='cpu',
                                batch_size=1)
-    # Each layer has the same values recorded alone or with others: PytorchWrapper runs the network in eval
-    # mode with no gradient on every call, and nothing in the network keeps a state between calls.
     extractor.independent_layers = True
     return BrainScoreModel(
         identifier=identifier,

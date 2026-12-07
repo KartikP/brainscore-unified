@@ -79,8 +79,6 @@ def picture_extractor(clip_model, clip_processor, identifier: str, backbone_id=N
         model=clip_model.vision_model,
         preprocessing=functools.partial(_load_preprocess_images, processor=clip_processor),
     )
-    # Each layer has the same values recorded alone or with others: PytorchWrapper runs the network in eval
-    # mode with no gradient on every call, and nothing in the network keeps a state between calls.
     wrapper.independent_layers = True
     return wrapper
 

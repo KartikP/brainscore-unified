@@ -44,8 +44,6 @@ def get_model():
         ssl._create_default_https_context = checked
     preprocessing = functools.partial(load_preprocess_images, image_size=model.image_size[0])
     wrapper = PytorchWrapper(identifier='ViT_L_32_imagenet1k', model=model, preprocessing=preprocessing)
-    # Each layer has the same values recorded alone or with others: PytorchWrapper runs the network in eval
-    # mode with no gradient on every call, and nothing in the network keeps a state between calls.
     wrapper.independent_layers = True
     wrapper.image_size = model.image_size[0]
     return wrapper

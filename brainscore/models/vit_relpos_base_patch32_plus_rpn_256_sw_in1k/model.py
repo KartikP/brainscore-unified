@@ -43,8 +43,6 @@ def get_model():
     transforms = timm.data.create_transform(**data_config, is_training=False)
     preprocessing = functools.partial(_load_preprocess_images, transforms=transforms)
     wrapper = PytorchWrapper(identifier='vit_relpos_base_patch32_plus_rpn_256:sw_in1k', model=model, preprocessing=preprocessing)
-    # Each layer has the same values recorded alone or with others: PytorchWrapper runs the network in eval
-    # mode with no gradient on every call, and nothing in the network keeps a state between calls.
     wrapper.independent_layers = True
     return wrapper
 
