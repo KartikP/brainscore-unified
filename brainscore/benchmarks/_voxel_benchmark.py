@@ -15,7 +15,8 @@ every such benchmark; the parts do the steps that belong to one data set:
    the facts that ``fit`` and ``value`` return (they are written in ``per_participant``), not through ``stated``.
 2. The class asks the subject for ``neural:<region>`` on the inputs the plugin states (``inputs``: image,
    video, sound), in one session over the stimuli, or one session per ``rows_per_session`` rows; it averages
-   the time bins and puts each session's rows in table order. ``consume(part)`` (optional) returns
+   the time bins and puts each session's rows in table order. A response with a value that is not a number
+   (NaN or infinite) is an error of the run, before any fit (Contract Rule 6.2). ``consume(part)`` (optional) returns
    ``(add, finish)``: ``add(values, layers, positions)`` takes each session's response (``positions``: its rows
    in the table) and keeps what the fit needs, so a long session is not held whole; ``finish()`` returns
    ``(features, layers)``, the features of the fit. With shared stimuli ``consume`` gets the stimulus set
@@ -174,7 +175,7 @@ class VoxelBenchmark(BenchmarkBase):
                 chunk.identifier = f'{stimuli.identifier}-{start}'
             positions = np.arange(start, start + len(chunk))
             if self._layers_per_pass is None:
-                _add_response(neural_response(subject, chunk, [channel]), chunk, positions, add)
+                _add_response(neural_response(subject, chunk, [channel]), chunk, positions, add, subject, channel)
                 continue
             if self._layers_per_pass == 'memory' and self._chosen is None:     # once for the run
                 self._chosen = self._from_memory(subject, chunk)
@@ -192,7 +193,7 @@ class VoxelBenchmark(BenchmarkBase):
                 if sum(_row_count(e.payload) for e in events) >= len(chunk):
                     del waiting[part]
                     given.append(part)
-                    _add_response(_joined_events(channel, events), chunk, positions, add)
+                    _add_response(_joined_events(channel, events), chunk, positions, add, subject, channel)
             with session.observe(on_output=take):
                 subject.participate(session)
             if not given and not waiting:
@@ -350,8 +351,12 @@ def _joined_events(channel, events):
         'neuroid_id': ('neuroid', [f'{channel}.{i}' for i in range(values.shape[1])])})
 
 
-def _add_response(response, stimuli, positions, add) -> None:
-    """Give one response (an assembly of every row of ``stimuli``, time bins averaged) to ``add`` in table order."""
+def _add_response(response, stimuli, positions, add, subject, channel) -> None:
+    """Give one response (an assembly of every row of ``stimuli``, time bins averaged) to ``add`` in table order.
+    A response with a value that is not a number is an error (``_check_finite``), so the mean skips none."""
+    from brainscore.presentation import response_stimulus_ids     # each stimulus shown, answered once
+    ids = np.asarray(response_stimulus_ids(response, stimuli['stimulus_id'])).astype(str)
+    _check_finite(response, ids, subject, channel)
     if 'time_bin' in response.dims:
         response = response.mean('time_bin')
     response = response.transpose('presentation', 'neuroid')
@@ -359,13 +364,32 @@ def _add_response(response, stimuli, positions, add) -> None:
         layers = np.asarray(response['layer'].values).astype(str)
     except KeyError:
         layers = np.full(response.sizes['neuroid'], 'response')
-    from brainscore.presentation import response_stimulus_ids     # each stimulus shown, answered once
-    rows = _rows(np.asarray(response_stimulus_ids(response, stimuli['stimulus_id'])).astype(str),
-                 stimuli['stimulus_id'], 'the response (a response answers every stimulus shown)')
+    rows = _rows(ids, stimuli['stimulus_id'], 'the response (a response answers every stimulus shown)')
     values = np.asarray(response.values)
     if not np.array_equal(rows, np.arange(len(rows))):      # rows in another order: put them in order
         values = values[rows]
     add(values, layers, positions)
+
+
+def _check_finite(response, ids, subject, channel) -> None:
+    """Refuse a response with a value that is not a number (NaN or infinite), before any fit: an invalid response
+    is never corrected (Contract Rule 6.2). The error names the subject, the region, the layers, the stimuli and
+    the time bins of the bad values."""
+    if np.isfinite(np.asarray(response.values)).all():
+        return
+    bad = ~np.isfinite(response)
+    where = {dim: np.asarray(bad.any([other for other in bad.dims if other != dim]).values) for dim in bad.dims}
+    try:
+        layers = sorted(set(np.asarray(response['layer'].values)[where['neuroid']].astype(str)))
+    except KeyError:
+        layers = ['response']
+    stimuli = ids[where['presentation']]
+    bins = (f' in {int(where["time_bin"].sum())} of {len(where["time_bin"])} time bins'
+            if 'time_bin' in where else '')
+    raise ValueError(
+        f'{subject.identifier}: the response on {channel} (layers {layers}) holds {int(bad.sum())} values that are '
+        f'not numbers (NaN or infinite){bins}, for {len(stimuli)} stimuli (for example {list(stimuli[:3])}). '
+        'Repair the model so that each value it gives for the region is a finite number.')
 
 
 def _joined(part):
