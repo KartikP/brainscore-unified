@@ -48,5 +48,8 @@ def get_model():
     preprocessing = functools.partial(load_preprocess_images, image_size=224)
     wrapper = PytorchWrapper(identifier='mobilenet_v2_1_4_224', model=model, preprocessing=preprocessing,
                              batch_size=4)
+    # Each layer has the same values recorded alone or with others: PytorchWrapper runs the network in eval
+    # mode with no gradient on every call, and nothing in the network keeps a state between calls.
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper

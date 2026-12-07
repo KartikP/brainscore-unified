@@ -35,6 +35,9 @@ def get_model():
     # the default batch of 64 does not fit a 24 GB GPU. The batch size does not change a value.
     wrapper = PytorchWrapper(identifier='cvt_cvt-w24-384-in22k_finetuned-in1k_4', model=model,
                              preprocessing=preprocessing, batch_size=8)
+    # Each layer has the same values recorded alone or with others: PytorchWrapper runs the network in eval
+    # mode with no gradient on every call, and nothing in the network keeps a state between calls.
+    wrapper.independent_layers = True
     wrapper.image_size = image_size
     return wrapper
 

@@ -82,5 +82,8 @@ def get_model():
     preprocessing = functools.partial(load_preprocess_custom_model, image_size=224)
     wrapper = PytorchWrapper(identifier='custom_model_cv_18_dagger_408', model=model,
                              preprocessing=preprocessing, batch_size=BATCH_SIZE)
+    # Each layer has the same values recorded alone or with others: PytorchWrapper runs the network in eval
+    # mode with no gradient on every call, and nothing in the network keeps a state between calls.
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper

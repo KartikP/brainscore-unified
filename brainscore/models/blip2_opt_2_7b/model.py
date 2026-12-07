@@ -235,6 +235,10 @@ def picture_extractor(blip_model, blip_processor, identifier: str, backbone_id=N
         model=blip_model.vision_model,
         preprocessing=functools.partial(_load_preprocess_images, processor=blip_processor),
     )
+    # Each layer has the same values recorded alone or with others: PytorchWrapper runs the network in eval
+    # mode with no gradient on every call, and nothing in the network keeps a state between calls. The LayerPCA
+    # hook below fits each layer's components on that layer alone (random_state=0) and applies them layer by layer.
+    vision_wrapper.independent_layers = True
     # ViT-G hook outputs (batch, 257, 1408) flatten to 361K features per image.
     # That's too many for sklearn PLS at scoring time. LayerPCA(1000) is the
     # convention used by LayerSelection / Layer Mapping Explorer — it fits a

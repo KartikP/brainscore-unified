@@ -20,6 +20,7 @@ LATENT = dict(zip(IMAGES, np.random.default_rng(0).standard_normal((40, 4))))
 
 class _Extractor:
     identifier = 'made-up-voxel-extractor'
+    independent_layers = True        # each layer has the same values recorded alone (a fixed projection)
 
     def __call__(self, stimuli, layers):
         latent = np.array([LATENT[i] for i in stimuli['stimulus_id']])

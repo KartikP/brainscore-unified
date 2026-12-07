@@ -127,9 +127,10 @@ def run_neural_channels(model, stimuli, channel_regions: Sequence[Tuple[str, str
 def _part_layers(model, stimuli, region: str, layers_per_pass) -> List[Tuple[str, ...]]:
     """The layers of each part of ``region`` (its required layers, in order), or ``[]`` when the region is
     answered in one event: no setting; a selector that does not choose units layer by layer
-    (``splits_by_layer``) or names a layer twice; an extractor that says its layers depend on each other
-    (``independent_layers = False``) or keeps a state between calls (``reset``); no more layers than one
-    part holds. The values are then the same as in one event, which holds the whole response."""
+    (``splits_by_layer``) or names a layer twice; an extractor that does not declare
+    ``independent_layers = True`` (the one reader, ``_declares_independent_layers``, as for a shared call); no
+    more layers than one part holds. The values are then the same as in one event, which holds the whole
+    response."""
     if layers_per_pass is None:
         return []
     selector = region_selector(model, region)
@@ -139,8 +140,7 @@ def _part_layers(model, stimuli, region: str, layers_per_pass) -> List[Tuple[str
         return []
     modality = region_modality(model, region)
     extractor = None if modality is None else extractor_for(model, modality, stimuli, layers)
-    if (extractor is None or getattr(extractor, 'independent_layers', None) is False
-            or callable(getattr(extractor, 'reset', None))):
+    if extractor is None or not _declares_independent_layers(extractor):
         return []
     return [tuple(layers[start:start + layers_per_pass]) for start in range(0, len(layers), layers_per_pass)]
 

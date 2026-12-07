@@ -24,6 +24,7 @@ def _extractor(calls):
             'layer': ('neuroid', [layer for layer in WIDTH if layer in layers for _ in range(WIDTH[layer])]),
             'neuroid_id': ('neuroid', [f'{layer}.{u}' for layer in WIDTH if layer in layers
                                        for u in range(WIDTH[layer])])})
+    extract.independent_layers = True       # a layer's values do not depend on the other layers asked
     return extract
 
 
@@ -95,8 +96,8 @@ def test_a_selector_that_cannot_be_split_answers_in_one_event(selector):
     assert np.array_equal(session.collect('neural:cortex').values, whole.values)
 
 
-@pytest.mark.parametrize('declaration', [{'independent_layers': False}, {'reset': lambda self: None}])
-def test_an_extractor_with_dependent_layers_or_a_state_answers_in_one_event(declaration):
+@pytest.mark.parametrize('declaration', [{}, {'independent_layers': False}, {'reset': lambda self: None}])
+def test_an_extractor_that_does_not_declare_independent_layers_answers_in_one_event(declaration):
     calls = []
     extractor = type('Extractor', (), {'__call__': lambda self, stimuli, layers: _extractor(calls)(stimuli, layers),
                                        **declaration})()
@@ -105,6 +106,23 @@ def test_an_extractor_with_dependent_layers_or_a_state_answers_in_one_event(decl
     session = stimulus_session(STIMULI, ['neural:cortex'], layers_per_pass=1)
     model.participate(session)
     assert len(session.emitted) == 1 and calls == [['a', 'b']]
+
+
+@pytest.mark.parametrize('declared', [True, False])
+def test_one_declaration_decides_both_the_parts_and_the_shared_call(declared):
+    # The one reader: a declared extractor is split into parts and shares one call across regions;
+    # an undeclared one does neither.
+    calls = []
+    extractor = type('Extractor', (), {'__call__': lambda self, stimuli, layers: _extractor(calls)(stimuli, layers),
+                                       **({'independent_layers': True} if declared else {})})()
+    model = BrainScoreModel('parts', region_layer_map={'cortex': CompositeSelector((('a', None), ('b', None))),
+                                                       'V1': 'c'}, extractor={'vision': extractor})
+    session = stimulus_session(STIMULI, ['neural:cortex'], layers_per_pass=1)
+    model.participate(session)
+    assert len(session.emitted) == (2 if declared else 1)
+    calls.clear()
+    model.participate(stimulus_session(STIMULI, ['neural:cortex', 'neural:V1']))
+    assert len(calls) == (1 if declared else 2)
 
 
 def test_gather_units_still_refuses_a_missing_layer_of_a_unit_subset():
@@ -121,6 +139,7 @@ def test_parts_of_different_dtypes_are_refused():
     def extract(stimuli, layers):
         out = _extractor(calls)(stimuli, layers)
         return out.astype('float32') if layers == ['b'] else out
+    extract.independent_layers = True
     model = BrainScoreModel('parts', region_layer_map={'cortex': CompositeSelector((('a', None), ('b', None)))},
                             extractor={'vision': extract})
     with pytest.raises(ValueError, match='one dtype'):
@@ -135,6 +154,7 @@ def test_a_part_reaches_the_observer_without_a_copy():
     def extract(stimuli, layers):
         returned.append(_extractor([])(stimuli, layers))
         return returned[-1]
+    extract.independent_layers = True
     model = BrainScoreModel('parts', region_layer_map={'cortex': CompositeSelector((('a', None), ('b', None)))},
                             extractor={'vision': extract})
     session = stimulus_session(STIMULI, ['neural:cortex'], layers_per_pass=1)

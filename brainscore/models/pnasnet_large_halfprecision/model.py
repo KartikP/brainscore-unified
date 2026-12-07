@@ -43,5 +43,8 @@ def get_model():
         ssl._create_default_https_context = checked
     preprocessing = functools.partial(load_preprocess_images, image_size=331, preprocess_type='inception')
     wrapper = PytorchWrapper(identifier='pnasnet_large_half', model=model, preprocessing=preprocessing, batch_size=8)
+    # Each layer has the same values recorded alone or with others: PytorchWrapper runs the network in eval
+    # mode with no gradient on every call, and nothing in the network keeps a state between calls.
+    wrapper.independent_layers = True
     wrapper.image_size = 331
     return wrapper
