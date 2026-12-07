@@ -9,7 +9,7 @@ import xarray as xr
 
 import brainscore
 from brainscore.benchmarks.lahner2024._util import read_stimulus_ids
-from tests.lahner_synthetic import N_VOXELS, Recorder, install
+from tests.lahner_synthetic import N_VOXELS, Recorder, install, unit_values
 
 
 def _tr_multimodal():
@@ -74,3 +74,44 @@ def test_read_stimulus_ids_from_multiindex():
     )
     assert list(read_stimulus_ids(arr.set_index(presentation=['stimulus_id', 'extra']))) == ['s0', 's1']
     assert list(read_stimulus_ids(arr)) == ['s0', 's1']
+
+
+# A response with a value that is not a number is an error of the run (Contract Rule 6.2), on both routes.
+
+_MULTIMODAL = ['Lahner2024-fMRI-naturalistic-multimodal', 'Lahner2024-fMRI-naturalistic-multimodal-visualROI',
+               'Lahner2024-fMRI-naturalistic-multimodal-auditoryROI']
+_ROUTES = {'sound': {'vision:video', 'audio'}, 'one-stream': {'vision:video'}}
+
+
+@pytest.mark.parametrize('route', list(_ROUTES))
+@pytest.mark.parametrize('identifier', _MULTIMODAL)
+def test_a_finite_response_in_two_equal_time_bins_gives_the_value_without_time_bins(monkeypatch, tmp_path,
+                                                                                    identifier, route):
+    install(monkeypatch, tmp_path)
+    benchmark = brainscore.load_benchmark(identifier)      # one object: the synthetic auditory mask is drawn per load
+    plain = brainscore.score(Recorder(_ROUTES[route], regions=('IT', 'A1')), benchmark, check_mem=False)
+    binned = Recorder(_ROUTES[route], regions=('IT', 'A1'), values=lambda stimulus_id, channel: np.repeat(
+        unit_values(stimulus_id, channel), 2, axis=0), time_bins=2)
+    assert float(brainscore.score(binned, benchmark, check_mem=False)).hex() == float(plain).hex()
+
+
+@pytest.mark.parametrize('route', list(_ROUTES))
+@pytest.mark.parametrize('identifier', _MULTIMODAL)
+def test_a_nan_in_one_time_bin_is_an_error_of_the_run_not_a_score(monkeypatch, tmp_path, identifier, route):
+    """On the sound route the NaN is in the response to the sound; on the one-stream route in the clips."""
+    install(monkeypatch, tmp_path)
+    spoiled = []
+
+    def values(stimulus_id, channel):
+        block = unit_values(stimulus_id, channel, n_bins=3)
+        if 'audio' in subject.seen[-1][0] or route == 'one-stream':
+            if not spoiled:
+                block[1, 0] = np.nan
+                spoiled.append(stimulus_id)
+        return block
+    subject = Recorder(_ROUTES[route], regions=('IT', 'A1'), values=values, time_bins=3)
+    with pytest.raises(ValueError) as error:
+        brainscore.score(subject, brainscore.load_benchmark(identifier), check_mem=False)
+    message = str(error.value)
+    assert 'synthetic-recorder' in message and 'holds 1 values that are not numbers' in message
+    assert 'in 1 of 3 time bins' in message and spoiled[0] in message
