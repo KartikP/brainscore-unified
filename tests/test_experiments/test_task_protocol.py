@@ -885,3 +885,14 @@ def test_a_network_tool_is_refused_with_an_intact_fit_that_a_session_sets(tmp_pa
     with pytest.raises(ExecutionNotFeasibleError, match="readout_fit='current'"):
         experiment.run()
     assert net.passes == 0
+
+
+@pytest.mark.parametrize('kind', ['stimulation', 'pharmacological'])
+def test_an_intervention_on_a_channel_the_subject_does_not_declare_is_refused_before_any_condition(kind, tmp_path):
+    net = Net()
+    change = StateChange(kind=kind, target=Selection(layer='early'), perturbation=Perturbation(kind='scale', scale=0.5))
+    experiment = Experiment(subject=_subject(net), protocol=TaskProtocol(STIMULI, TASK, conditions=['intact', 'drug']),
+                            tools=[RecordBehavior(), Intervene(change, conditions=['drug'])], output_dir=tmp_path / 'x')
+    with pytest.raises(ValueError, match=kind):
+        experiment.validate()
+    assert net.passes == 0
