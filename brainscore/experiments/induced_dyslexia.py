@@ -42,7 +42,8 @@ def induced_dyslexia(subject, channel: str = 'vision:image', *, region: str = 'V
     subject's region whose units are localized; ``seed`` draws the random control. A subject that
     does not take the words or ``lesion``, or does not give ``behavior:choice``,
     ``neural:<region>`` and ``perturbation``, or answers only ImageNet labels, is refused with
-    ``CompatibilityError`` before the localizer records anything.
+    ``CompatibilityError`` before the localizer records anything; so is a subject that requires an
+    input the readings do not send. An ``output_dir`` that exists raises ``FileExistsError`` then too.
     """
     import brainscore
     if channel not in READING_TESTS:
@@ -53,6 +54,13 @@ def induced_dyslexia(subject, channel: str = 'vision:image', *, region: str = 'V
         requested_output_channels={'behavior:choice', f'neural:{region}', 'perturbation'},
         required_traits={'choice:any_labels'}))
     reading = brainscore.load_benchmark(READING_TESTS[channel])
+    protocol = TaskProtocol(reading.stimulus_set, reading.task, identifier='induced_dyslexia',
+                            conditions=('intact', 'lesion', 'random_control'),
+                            required_traits={'choice:any_labels'})
+    # Every check of the run (the reading sessions, the output folder) passes before the localizer
+    # records anything, and the localizer measures the reset subject that each reading starts from.
+    Experiment(subject=subject, protocol=protocol, tools=[RecordBehavior()], output_dir=output_dir).validate()
+    subject.reset()
     lesions = FunctionalSelection(region, reading._train_stimuli, contrast=(['real'], ['pseudo']),
                                   contrast_column='image_label', n_units=n_units).resolve_layers(subject)
     controls = [RandomSelection(layer=s.layer, n_units=len(s.indices), axis=s.axis,
@@ -63,7 +71,4 @@ def induced_dyslexia(subject, channel: str = 'vision:image', *, region: str = 'V
                        conditions=[condition], name=f'{condition}:{selection.layer}')
              for condition, selections in (('lesion', lesions), ('random_control', controls))
              for selection in selections]
-    protocol = TaskProtocol(reading.stimulus_set, reading.task, identifier='induced_dyslexia',
-                            conditions=('intact', 'lesion', 'random_control'),
-                            required_traits={'choice:any_labels'})
     return Experiment(subject=subject, protocol=protocol, tools=[RecordBehavior(), *tools], output_dir=output_dir)
