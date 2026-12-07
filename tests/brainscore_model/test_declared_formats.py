@@ -27,7 +27,7 @@ from tests.brainscore_model.test_behavior_paths import FITTING, STIMULI, _featur
 from tests.brainscore_model.stage2_answers_baseline import RATINGS
 from tests.test_model_helpers.test_causal_lm import subject as causal_lm  # noqa: F401  (fixture)
 from brainscore.benchmarks.ewok.test import native, prepared  # noqa: F401  (fixtures)
-from brainscore.benchmarks.induced_dyslexia.test import synthetic_roar  # noqa: F401  (fixture)
+from brainscore.benchmarks.roar_yeatman2021.test import synthetic_roar  # noqa: F401  (fixture)
 
 pytestmark = pytest.mark.unit
 
@@ -61,13 +61,13 @@ DECLARED = {
     'tools/rajalingham2018_2afc/score_2afc.py': ({B, CH}, {B, CH}),
     **{where: (set(), set()) for where in NEURAL_ONLY},
 }
-# The requested outputs and inputs of the benchmarks (their declarations; the
-# test below checks ROAR and EWoK against the real classes).
+# The requested outputs and inputs of the benchmarks and of the induced dyslexia
+# experiment (their declarations; the test below checks ROAR and EWoK against the real classes).
 BENCHMARKS = {
     'ROAR image': ({'vision:image', 'instruction'}, {CH}),
     'ROAR text': ({'text', 'instruction'}, {CH}),
-    'dyslexia image': ({'vision:image', 'instruction', 'lesion'}, {CH, 'neural:VWFA', 'perturbation'}),
-    'dyslexia text': ({'text', 'instruction', 'lesion'}, {CH, 'neural:VWFA', 'perturbation'}),
+    'dyslexia experiment image': ({'vision:image', 'instruction', 'lesion'}, {CH, 'neural:VWFA', 'perturbation'}),
+    'dyslexia experiment text': ({'text', 'instruction', 'lesion'}, {CH, 'neural:VWFA', 'perturbation'}),
     'EWoK choice': ({'text'}, {CH}),
     'EWoK logprobs': ({'text'}, {LP}),
     'CogGym': ({'instruction', 'text'}, {TE}),
@@ -162,7 +162,7 @@ def test_each_library_call_is_compatible_where_the_matrix_says(where):
 
 def test_the_matrix_changes_only_where_the_declarations_change():
     """The changed cells: causal_lm loses bare behavior, so
-    it is N/A on the facade; ROAR and dyslexia now request
+    it is N/A on the facade; ROAR and the dyslexia experiment now request
     behavior:choice, which causal_lm gives through its reply, so those cells are
     applicable again (the stand-in maps a VWFA region; the real registration does not). The readout-only
     registrations state no choice since ADR-0088, so every benchmark that requests behavior:choice

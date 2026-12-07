@@ -15,7 +15,95 @@ import pytest
 
 from brainscore_core.compatibility import benchmark_required_input_channels
 from brainscore.benchmarks.roar_yeatman2021.benchmark import Yeatman2021LexicalDecision
-from brainscore.benchmarks.induced_dyslexia.test import _ReaderSubject, synthetic_roar  # noqa: F401  (fixture)
+from brainscore_core import Subject
+from brainscore_core.events import PerturbationApplied
+from brainscore_core.streaming import StreamEvent
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+
+# -- shared stand-ins: a participate-only reader and synthetic ROAR words ----
+
+class _ReaderSubject(Subject):
+    """Reads ``real-N`` / ``pseudo-N`` strings through ten units in one layer.
+
+    Units 0 and 1 carry word form; with both silenced the subject calls every
+    string real. It speaks only through ``participate``: neural activity as one
+    assembly with a ``layer`` coord, answers as one choice cell per trial,
+    lesions as records.
+    """
+    identifier = 'participate-only-reader'
+    in_channels = {'text', 'lesion'}
+    out_channels = {'behavior:choice', 'neural:VWFA', 'perturbation'}
+    traits = {'choice:any_labels', 'choice:imagenet_labels'}
+
+    def __init__(self):
+        self.silenced = {}
+        self.applied = []
+
+    @staticmethod
+    def _units(word):
+        kind, number = word.split('-')
+        units = np.sin((np.arange(10) + 1) * (int(number) + 1))
+        units[:2] += 5.0 * (kind == 'real')
+        return units
+
+    def participate(self, session):
+        requested = set(session.outputs)
+        if requested == {'perturbation'}:
+            change = session.next_input().payload
+            if change.kind == 'reset':
+                del self.silenced[change.handle_id]
+                session.respond(StreamEvent('perturbation', None, 0.0,
+                                            {'handle_id': change.handle_id}))
+                return
+            handle = f'h{len(self.applied)}'
+            self.applied.append(change.target)
+            self.silenced[handle] = set(change.target.indices)
+            session.respond(StreamEvent('perturbation', PerturbationApplied(
+                handle, change.target, change.perturbation), 0.0, {}))
+            return
+        events = []
+        while (event := session.next_input()) is not None:
+            if event.channel == 'text':
+                events.append(event)
+        if requested == {'neural:VWFA'}:
+            rows = np.stack([self._units(event.payload) for event in events])
+            session.respond(StreamEvent('neural:VWFA', NeuroidAssembly(
+                rows, dims=['presentation', 'neuroid'],
+                coords={'stimulus_id': ('presentation', [e.meta['stimulus_id'] for e in events]),
+                        'stimulus_index': ('presentation', list(range(len(events)))),
+                        'layer': ('neuroid', ['L'] * 10),
+                        'neuroid_id': ('neuroid', list(range(10)))}), 0.0, {}))
+            return
+        silenced = set().union(*self.silenced.values())
+        for event in events:
+            real = self._reads_real(event.payload, silenced)
+            session.respond(StreamEvent('behavior:choice', 'real' if real else 'pseudo',
+                                        event.t_ms, {'stimulus_id': event.meta['stimulus_id']}))
+
+    @staticmethod
+    def _reads_real(word, silenced):
+        return word.startswith('real') or {0, 1} <= silenced
+
+    def reset(self):
+        self.silenced.clear()
+
+
+@pytest.fixture
+def synthetic_roar(monkeypatch):
+    from brainscore.benchmarks.roar_yeatman2021 import benchmark as roar
+    ids = [f's{i}' for i in range(500)]
+    labels = ['real'] * 250 + ['pseudo'] * 250
+    words = [f'{label}-{i}' for i, label in enumerate(labels)]
+    # As the data plugin gives it: the word as an image file and as a string.
+    stimuli = StimulusSet({'stimulus_id': ids, 'image_file_name': [f'{sid}.png' for sid in ids],
+                           'sentence': words, 'image_label': labels})
+    stimuli.identifier = 'synthetic-roar-dyslexia'
+    stimuli.stimulus_paths = {sid: sid for sid in ids}
+    monkeypatch.setattr(roar, 'load_stimulus_set', lambda identifier: stimuli)
+    monkeypatch.setattr(roar, 'load_dataset', lambda identifier: None)
+    monkeypatch.setattr(roar, '_human_accuracy_on_stimuli', lambda *a, **k: 1.0)
+
 
 # The cases marked slow load CLIP and the ROAR benchmark data (run on demand). The first case
 # uses synthetic words, so the offline run of this file has a test.

@@ -17,7 +17,8 @@ def test_the_glm_variants_are_registered_and_no_time_resolved_one():
     # The time-resolved class is not registered (see `lahner2024/__init__.py`).
     assert not [key for key in brainscore.benchmark_registry if 'timeresolved' in key]
     glm = {'Lahner2024-fMRI-naturalistic' + suffix for suffix in (
-        '', '-visualROI', '-multimodal', '-multimodal-visualROI', '-multimodal-auditoryROI')}
+        '', '-visualROI', '-frames', '-frames-visualROI', '-multimodal', '-multimodal-visualROI',
+        '-multimodal-auditoryROI')}
     assert glm <= set(LAHNER), f'GLM variants no longer registered: {sorted(glm - set(LAHNER))}'
 
 
@@ -40,5 +41,5 @@ def test_a_registered_factory_passes_positional_arguments_to_the_class(monkeypat
     from brainscore.benchmarks.lahner2024 import benchmark as module
     received = []
     monkeypatch.setattr(module, 'Lahner2024BOLDMoments', lambda *a, **k: received.append((a, k)))
-    brainscore.benchmark_registry['Lahner2024-fMRI-naturalistic'](('vision:video',))
-    assert received[0][0] == (('vision:video',),)
+    brainscore.benchmark_registry['Lahner2024-fMRI-naturalistic-multimodal'](('vision:video', 'audio'))
+    assert received[0][0] == (('vision:video', 'audio'),)
