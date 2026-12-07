@@ -8,7 +8,7 @@ import torch
 from torch import nn
 
 from brainscore_core.streaming_helpers import apply_state_change, neural_response, stimulus_session
-from brainscore import BrainScoreModel, CompositeSelector, LayerSelector, RandomSelection
+from brainscore import BrainScoreModel, CompositeSelector, FunctionalSelection, LayerSelector, RandomSelection
 from brainscore_core.contract import TaskContext
 from brainscore_core.events import StateChange, Perturbation
 from brainscore_core.supported_data_standards.brainio.assemblies import (
@@ -234,7 +234,6 @@ def test_shared_layer_names_keep_towers_and_regions_separate(composite):
 @pytest.mark.parametrize('layers', [('L',), ('L', 'M')])
 def test_localized_and_random_lesions_use_original_subset_indices(layers):
     from brainscore.model_helpers.intervention import pytorch_intervention
-    from brainscore.benchmarks.induced_dyslexia.benchmark import InducedDyslexia
     net = nn.Module()
     for layer in layers:
         linear = nn.Linear(5, 5, bias=False)
@@ -247,9 +246,8 @@ def test_localized_and_random_lesions_use_original_subset_indices(layers):
         region_layer_map={'VWFA': CompositeSelector(tuple((layer, (4, 1)) for layer in layers))},
         extractor={'text': _Extractor(lambda: net.L(x).detach().numpy())},
         intervention={'lesion': pytorch_intervention(net)})
-    localizer = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia_answer-text', n_units=1, channels=('text',),
-        reading_benchmark=object(), localizer_stimuli=_stimuli())
-    selections = localizer._localize(model)
+    selections = FunctionalSelection('VWFA', _stimuli(), contrast=(['real'], ['pseudo']),
+                                     contrast_column='image_label', n_units=1).resolve_layers(model)
     for selected in selections:
         assert selected.indices == [4]
         assert selected.metadata['unit_population'] == [4, 1]

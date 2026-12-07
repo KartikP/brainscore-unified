@@ -84,10 +84,11 @@ participants: the 1,000 shared images in 5 folds of 200 (fold 1 the score images
 brainscore_vision benchmarks on these images, 800 for the fit and 200 for the score) of participants 1, 2, 5 and 7,
 who saw each of them three times.
 
-``Allen2022Cortex(..., all_vertices=True)`` is the same benchmark with a map of the whole surface: the fit, the
+``Allen2022Cortex(..., all_vertices=True)`` is the same benchmark with a map of the cortex surface: the fit, the
 penalty and the score are those of the reliable vertices (step 3), equal to the benchmark without the option;
-the other vertices are then predicted with the penalty chosen there, and ``per_vertex`` holds every vertex, with
-``selected`` true for the reliable ones. A vertex below the limit has a ceiling near 0: read its r, not a
+the other vertices are then predicted with the penalty chosen there, and ``per_vertex`` holds every vertex in a
+cortex area (an HCP_MMP1 label above 0: the medial wall is left out) and every reliable vertex, with ``selected``
+true for the reliable ones. A vertex below the limit has a ceiling near 0: read its r, not a
 normalized value.
 
 The standard form applies no scale to the units: the unit values are the model's own, and a model that wants a scale
@@ -120,6 +121,7 @@ another order than in the other forms, which agree with it to rounding. The scor
 """
 import functools
 import numbers
+from pathlib import Path
 import warnings
 from typing import Optional
 from functools import partial
@@ -222,11 +224,16 @@ UNIT_SCALE_LIMITS = {
     'gain': ('; the SD of a unit is not taken below {f:g} times the median SD of the units of its layer that are not '
              'constant, on the training images of the fit'),
     'range': '; each scaled value of a test image is limited to the range of its unit on the training images of the fit'}
-SURFACE_MAP = ('per_vertex holds every surface vertex; `selected` marks the vertices of the score (voxel_selection). A '
+SURFACE_MAP = ('per_vertex holds every surface vertex in a cortex area (an HCP_MMP1 label above 0 in `vertices.npz`: '
+               'the medial wall is left out) and every selected vertex; per participant, n_vertices_in_map counts them '
+               'and n_vertices_selected_outside_cortex counts the selected vertices with the label 0, which stay in '
+               'the score. `selected` marks the vertices of the score (voxel_selection). A '
                'vertex that is not selected was fitted with the penalty chosen on the selected ones, which is too '
                'small for a vertex with little signal and can lower its r, by an amount that differs between models; '
-               'read its r, not r squared over its ceiling; a vertex with no response (the medial wall) has no '
-               'prediction, r or ceiling. The value, raw and ceiling are of the selected vertices only.')
+               'read its r, not r squared over its ceiling; a vertex with no response has no prediction, r or '
+               'ceiling. The value, raw and ceiling are of the selected vertices only. Limit: the cortex of the map '
+               'is the HCP_MMP1 atlas of fsaverage (a label above 0); the FreeSurfer cortex label differs from it on '
+               '7,371 of 327,684 vertices, and a vertex outside the atlas has no map value unless it is selected.')
 
 
 def Allen2022Cortex(participants=None, *, identifier: str, root=None,
@@ -239,8 +246,8 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
             for 1000).
         identifier: the registry key.
         root: the packaged folder (default: the place ``package_data`` writes).
-        all_vertices: also predict the vertices below the noise ceiling limit, for a map of the whole
-            surface. The score does not change (module docstring).
+        all_vertices: also predict the vertices below the noise ceiling limit, for a map of the cortex surface
+            (the medial wall left out). The score does not change (module docstring).
         layers_per_pass: ask the response in parts of this many layers (step 4); None: the whole response.
         n_images: 515 (the shared images that all 8 participants saw three times) or 1000 (every shared image;
             for participants 1, 2, 5 and 7).
@@ -298,23 +305,24 @@ def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier
                           stated=partial(_stated_own_images, all_vertices=all_vertices, unit_scale=unit_scale))
 
 
-def _with_own_images(shared, participant, stimuli, test, root, all_vertices: bool) -> np.ndarray:
+def _with_own_images(shared, participant, stimuli, test, root, all_vertices: bool, columns) -> np.ndarray:
     """The target before its z-score, in stimulus-set order: the shared (test) images from their repetitions
-    (``shared``), each own image its mean over its repetitions."""
+    (``shared``), each own image its mean over its repetitions; the vertices ``columns`` of those read (``_data``)."""
     own = np.asarray(stimuli['stimulus_id'][~test]).astype(str)
     if set(own) & set(np.asarray(stimuli['stimulus_id'][test]).astype(str)):
         raise ValueError(f'{participant}: an image is both an own (fit) and a shared (score) image.')
     means = load_dataset(f'{DATA}-means', participant, -1.0 if all_vertices else NC_THRESHOLD, root=root)
     rows = _rows(means['stimulus_id'].values.astype(str), own, participant)
+    values = means.values[np.ix_(rows, columns)]
     # As every shared image (each of its repetitions has data): each own image seen three times and with a response.
-    lacking = (means['n_repetitions'].values[rows] < REPETITIONS) | np.isnan(means.values[rows]).all(axis=1)
+    lacking = (means['n_repetitions'].values[rows] < REPETITIONS) | np.isnan(values).all(axis=1)
     if lacking.any():
         raise ValueError(f'{participant} did not see {int(lacking.sum())} of its {len(own)} own images three times '
                          f'with a response (for example {own[np.flatnonzero(lacking)[0]]}): the own images are for '
                          'participants 1, 2, 5 and 7, or the packaged files are not those of the NSD experiment.')
     target = np.empty((len(stimuli), shared.shape[1]), dtype=shared.dtype)
     target[test] = shared
-    target[~test] = means.values[rows]
+    target[~test] = values
     return target
 
 
@@ -351,24 +359,27 @@ def _stated_own_images(layers, fitted, *, all_vertices: bool = False, unit_scale
 
 def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool = False) -> dict:
     """The benchmark's own arrays for the memory check (``ExecutionPlan`` ``data_bytes`` and ``data_peak_bytes``),
-    as functions read with the plan; ``T`` is the most vertices of one participant (``_n_targets``), 4 bytes each.
+    as functions read with the plan; ``T`` is the most vertices of one participant (``_n_targets``), 4 bytes each,
+    and ``R`` those the loaders read (T; with the map every surface vertex, the map leaving some out after the reading).
 
     Shared images: the mean response of every participant is kept (P x images x T), and a run keeps the prediction
     and the target of every image of every participant (2 x P x images x T); the reading of the last participant
-    adds the repetitions of the 1,000 shared images (3,000 x T) and its cube (images x 3 x T), and then, with the
+    adds the repetitions of the 1,000 shared images (3,000 x R) and its cube (images x 3 x T), and then, with the
     repetitions freed, the cube, the mean (images x T) and the image bootstrap of the error (``_draw_bytes``).
     Own images: one participant at a time: its target (images x T) and two float64 copies of a block of the band
-    (images x COLUMN_BLOCK x 16 bytes); the reading adds the means of all its images, the repetitions and the cube of
-    the shared images. The float64 copies of one layer in the band of the shared forms are ``part_copy_bytes`` (16)."""
+    (images x COLUMN_BLOCK x 16 bytes); the reading holds at its peak the means of all its images (images x R), the
+    target, a copy of the own images, the cube of the shared images, its copy of the selected vertices and their
+    mean (at most (2 x images + 6 x 1,000) x T); the repetitions (3,000 x R) are freed before. The float64 copies of
+    one layer in the band of the shared forms are ``part_copy_bytes`` (16)."""
     vertices = functools.lru_cache(maxsize=1)(partial(_n_targets, participants, root, all_vertices))   # ncsnr read once
-    shared_reads = lambda: (3 * SHARED_IMAGES + 3 * SHARED_IMAGES) * vertices() * 4
+    read = functools.lru_cache(maxsize=1)(lambda: _cortex_areas(root).size if all_vertices else vertices())
     if own:
         return {'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 16),
-                'data_peak_bytes': lambda: 2 * n_images * vertices() * 4 + shared_reads()}
+                'data_peak_bytes': lambda: ((2 * n_images + 6 * SHARED_IMAGES) * vertices() + n_images * read()) * 4}
     kept = lambda: 3 * len(participants) * n_images * vertices() * 4
     return {'data_bytes': kept,
-            'data_peak_bytes': lambda: kept() + vertices() * max(3 * SHARED_IMAGES * 4 + 3 * n_images * 4,
-                                                                 4 * n_images * 4 + _draw_bytes(n_images))}
+            'data_peak_bytes': lambda: kept() + max(3 * SHARED_IMAGES * 4 * read() + 3 * n_images * 4 * vertices(),
+                                                    vertices() * (4 * n_images * 4 + _draw_bytes(n_images)))}
 
 
 def _draw_bytes(n_images: int) -> int:
@@ -380,10 +391,26 @@ def _draw_bytes(n_images: int) -> int:
 
 
 def _n_targets(participants, root, all_vertices: bool) -> int:
-    """The most vertices one participant has in the fit, from the noise ceiling files alone (the memory check)."""
-    return max(int(ceiling.size if all_vertices else (ceiling > NC_THRESHOLD).sum())
-               for ceiling in (load_dataset(f'{DATA}-noise-ceiling', participant, root=root)
-                               for participant in participants))
+    """The most vertices one participant has in the fit, from the noise ceiling files alone (the memory check); with
+    the map, those in a cortex area or selected (the HCP_MMP1 label of ``vertices.npz`` too)."""
+    ceilings = [load_dataset(f'{DATA}-noise-ceiling', participant, root=root) for participant in participants]
+    in_area = _cortex_areas(root) > 0 if all_vertices else False
+    return max(int((in_area | (ceiling > NC_THRESHOLD)).sum()) for ceiling in ceilings)
+
+
+def _cortex_areas(root) -> np.ndarray:
+    """The HCP_MMP1 label of each surface vertex in the order of the packaged files (0: in no cortex area), from
+    ``vertices.npz``; read for the map only."""
+    from brainscore.data.local import data_home
+    path = (Path(root) if root is not None else data_home() / 'packaged' / DATA) / 'vertices.npz'
+    with np.load(path) as vertices:
+        if 'HCP_MMP1' not in vertices.files:
+            raise ValueError(f"{path} has no HCP_MMP1 label: the map (all_vertices=True) "
+                             'needs it to leave out the vertices in no cortex area. These files were packaged before '
+                             'the packaging wrote the label. Package the data again into a new folder, one call per '
+                             "participant: `brainscore.data.package_data('allen2022-nsd', output=<new folder>, "
+                             "part='subj01')`, and give that folder as root; or score without all_vertices.")
+        return vertices['HCP_MMP1']
 
 
 def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: bool = False) -> dict:
@@ -400,11 +427,17 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
     if not selected.any():
         raise ValueError(f'{participant} has no vertex with a noise ceiling above {NC_THRESHOLD:g} percent: '
                          'nothing to score.')
-    image = trials['stimulus_id'].values.astype(str)
-    cube = np.stack([trials.values[trials['repetition'].values == repetition][
-        _rows(image[trials['repetition'].values == repetition], shown['stimulus_id'], participant)]
-        for repetition in range(1, REPETITIONS + 1)], axis=1)                # images x repetitions x vertices
-    place = {key: trials[key].values for key in ('hemisphere', 'vertex_index', 'vertex')}
+    # The vertices kept: each in a cortex area (an HCP_MMP1 label above 0; the map leaves out the medial wall) and
+    # each selected one, which stays in the score where it is. Without the map every vertex read is selected.
+    in_area = _cortex_areas(root)[trials['vertex'].values] > 0 if all_vertices else selected
+    columns = np.flatnonzero(in_area | selected)
+    outside = int((selected & ~in_area).sum())
+    image, repetition = trials['stimulus_id'].values.astype(str), trials['repetition'].values
+    cube = np.stack([trials.values[np.ix_(np.flatnonzero(repetition == number)[
+        _rows(image[repetition == number], shown['stimulus_id'], participant)], columns)]
+        for number in range(1, REPETITIONS + 1)], axis=1)                # images x repetitions x vertices
+    place = {key: trials[key].values[columns] for key in ('hemisphere', 'vertex_index', 'vertex')}
+    selected = selected[columns]
     del trials                                                  # every shared image by repetition: not needed again
     of_selected = cube if selected.all() else cube[:, :, selected]
     if np.isnan(of_selected).all(axis=2).any():
@@ -416,7 +449,7 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
         warnings.simplefilter('ignore', RuntimeWarning)     # a vertex without data: its mean is NaN
         mean = np.nanmean(cube, axis=1)
     if own:
-        mean = _with_own_images(mean, participant, stimuli, test, root, all_vertices)
+        mean = _with_own_images(mean, participant, stimuli, test, root, all_vertices, columns)
         drawn = {}
     else:       # the image part of the error: the ceiling of each fold in each draw, on its complete vertices
         counts = _draw_counts(len(stimuli))
@@ -428,7 +461,9 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
             **place, 'selected': selected,
             'facts': {'n_vertices_selected': int(selected.sum()), 'n_images_fitted': int((~test).sum()),
                       'n_images_scored': int(test.sum()),
-                      'n_vertices_without_data_in_a_repetition': int(np.isnan(of_selected).any(axis=(0, 1)).sum())}}
+                      'n_vertices_without_data_in_a_repetition': int(np.isnan(of_selected).any(axis=(0, 1)).sum()),
+                      **({'n_vertices_in_map': len(columns), 'n_vertices_selected_outside_cortex': outside}
+                         if all_vertices else {})}}
 
 
 def _cuts(stimuli) -> list:
@@ -438,7 +473,7 @@ def _cuts(stimuli) -> list:
 
 def _z_scored(mean, test) -> tuple:
     """The target of one fit (step 2) and the vertices with a value on a training image (false: a vertex with no
-    response, the medial wall)."""
+    response)."""
     with np.errstate(invalid='ignore'), warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)     # a vertex without data: its mean is NaN
         spread = np.nanstd(mean[~test], axis=0)
@@ -484,7 +519,7 @@ def _one_fit(band, target, test, selected, with_data) -> np.ndarray:
     fitted = selected
     if selected.all():
         held[:], _ = fit([band[train]], target[train], [band[test]], groups)
-    else:       # a map of the whole surface: the other vertices take the penalty chosen on the selected ones
+    else:       # a map of the cortex surface: the other vertices take the penalty chosen on the selected ones
         target = target[train]          # a selection of columns is copied in row order, as the fit above reads it
         held[:, selected], chosen = fit(
             [band[train]], np.ascontiguousarray(target[:, selected]), [band[test]], groups)

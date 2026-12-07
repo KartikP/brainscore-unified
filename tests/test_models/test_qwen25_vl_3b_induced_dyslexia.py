@@ -1,4 +1,4 @@
-"""Registered model -> registered benchmark, with CPU toy weights and data."""
+"""The registered model in the induced dyslexia experiment, with CPU toy weights and data."""
 import numpy as np
 import pytest
 import torch
@@ -8,6 +8,7 @@ import brainscore
 from brainscore_core.events import StateChange, Selection, Perturbation
 from brainscore_core.streaming_helpers import apply_state_change, neural_response
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+from brainscore.experiments.induced_dyslexia import induced_dyslexia
 
 pytestmark = pytest.mark.integration
 
@@ -96,23 +97,21 @@ def registered_toy(monkeypatch, tmp_path):
     monkeypatch.setattr(roar, 'load_dataset', lambda identifier: object())
     monkeypatch.setattr(roar, '_human_accuracy_on_stimuli', lambda *a, **k: 1.)
     # Shrink only the data split; keep real generation, localization, ablation,
-    # matched random controls, and benchmark scoring orchestration intact.
+    # matched random controls, and the experiment intact.
     monkeypatch.setattr(roar, '_split_train_test', lambda stimuli: (stimuli, stimuli))
     return net, stimuli
 
 
-def test_registered_model_benchmark_path_and_hook_cleanup(registered_toy):
+def test_registered_model_experiment_path_and_hook_cleanup(registered_toy):
     net, stimuli = registered_toy
     subject = brainscore.load_model('qwen2.5-vl-3b-vwfa')
-    benchmark = brainscore.load_benchmark('Yeatman2021-induced_dyslexia_answer-image')
     assert subject.region_layer_selectors['VWFA'].layer_path == 'blocks.28'
-    # The benchmark addresses each lesion by the layer the recording reports.
+    # The experiment addresses each lesion by the layer the recording reports.
     recording = neural_response(subject, stimuli, ['neural:VWFA'])
     assert set(recording['layer'].values) == {'blocks.28'}
-    score = benchmark(subject)
-    assert np.isfinite(float(score))
-    assert score.attrs['leaderboard_eligible'] is False and 'experiment' in score.attrs['leaderboard_reason']
-    assert set(('baseline_accuracy', 'lesioned_accuracy', 'random_control_accuracy')).issubset(score.attrs)
+    trials = induced_dyslexia(subject, 'vision:image').run().trials()
+    accuracy = (trials['choice'] == trials['image_label']).groupby(trials['condition']).mean()
+    assert accuracy.to_dict() == {'intact': 1.0, 'lesion': 0.5, 'random_control': 0.5}
     assert len(net.generated_features) == 3 * len(stimuli)  # one reading per condition
     baseline, lesion, control = np.split(torch.cat(net.generated_features).numpy(), 3)
     assert baseline.any()
@@ -121,7 +120,7 @@ def test_registered_model_benchmark_path_and_hook_cleanup(registered_toy):
     assert not subject._interventions.active_interventions
     # Root agreement is checked explicitly: recording and generate() use the
     # same module, and a selective perturbation reaches both paths. Sessions
-    # only: the reading task the benchmark configured must not change what a
+    # only: the reading task the experiment configured must not change what a
     # later recording measures (rule 4.5).
     np.testing.assert_array_equal(neural_response(subject, stimuli, ['neural:VWFA']), recording)
     applied = apply_state_change(subject, StateChange(

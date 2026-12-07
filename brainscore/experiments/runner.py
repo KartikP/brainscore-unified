@@ -503,8 +503,11 @@ def _answer_columns(channel, rows, keys, columns):
             return source.payload
         values = np.asarray(source.values)
         if 'choice' in source.dims and fmt not in ('probabilities', 'log_probabilities'):
-            labels = list(source['choice'].values)
-            return labels[int(np.argmax(values[row]))] if np.isfinite(values[row]).all() else None
+            # A row core states as not valid (no option, or not exactly one) has no choice.
+            state = per_trial[id(source)].get('response_state')
+            if not np.isfinite(values[row]).all() or (state is not None and state[row] != 'valid'):
+                return None
+            return list(source['choice'].values)[int(np.argmax(values[row]))]
         return values[row]
     if any(item is not None and item[1] is not None and 'choice' in item[0].dims
            for item in picked) and fmt in ('probabilities', 'log_probabilities'):
