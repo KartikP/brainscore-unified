@@ -179,6 +179,7 @@ def test_sessions_of_fewer_rows_give_the_same_score_and_one_participant_is_read_
     whole = float(brainscore.score(_model(), _benchmark(packaged), check_mem=False))
     monkeypatch.setattr(mario_benchmark, 'CHUNK_ROWS', 150)          # 400 rows per participant: 3 sessions
     reads = []
+    monkeypatch.setattr(mario_benchmark, '_series_shape', lambda participants, root: (len(RUNS) * N_TRS, N_PARCELS))
     real = mario_benchmark.load_dataset
     monkeypatch.setattr(mario_benchmark, 'load_dataset', lambda *a, **k: reads.append(a[1]) or real(*a, **k))
     benchmark = _benchmark(packaged)
@@ -200,3 +201,84 @@ def test_sessions_in_parts_of_one_layer_give_the_values_of_one_pass(packaged, mo
     for name in ('sub-01', 'sub-02'):
         assert (parts.attrs['per_participant'][name]['per_parcel_r']
                 == whole.attrs['per_participant'][name]['per_parcel_r'])
+
+
+# The outside review of pull request 210.
+
+class _WideExtractor(_Extractor):
+    """Layer ``i`` has 1001 + i units: each layer is projected, with a matrix of its own width."""
+
+    def __call__(self, stimuli, layers):
+        latent = np.array([LATENT[i] for i in stimuli['stimulus_id']])
+        widths = [1001 + int(layer[5:]) for layer in layers]
+        blocks = [latent @ np.random.default_rng(zlib.crc32(layer.encode())).standard_normal((N_LATENT, width))
+                  for layer, width in zip(layers, widths)]
+        return NeuroidAssembly(np.concatenate(blocks, axis=1), dims=['presentation', 'neuroid'], coords={
+            **{column: ('presentation', list(stimuli[column])) for column in stimuli.columns},
+            'layer': ('neuroid', [layer for layer, width in zip(layers, widths) for _ in range(width)]),
+            'neuroid_id': ('neuroid', [f'{layer}.{unit}' for layer, width in zip(layers, widths) for unit in range(width)])})
+
+
+def test_projected_layers_of_more_widths_than_the_kept_matrices_in_parts_give_the_values_of_one_pass(
+        packaged, monkeypatch):
+    import brainscore_core.memory as memory
+    from brainscore.selection import CompositeSelector
+    model = lambda: BrainScoreModel('made-up-mario', extractor={'vision': _WideExtractor()},
+                                    region_layer_map={'cortex': CompositeSelector(tuple((l, None) for l in THIRTEEN))})
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 10 ** 12)
+    whole = brainscore.score(model(), _benchmark(packaged), check_mem=False)
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 1)       # the host holds one layer at most
+    parts = brainscore.score(model(), _benchmark(packaged), check_mem=False)
+    assert whole.attrs['neuroid_parts'] == 1 and parts.attrs['neuroid_parts'] == 13
+    assert float(parts).hex() == float(whole).hex()
+    assert whole.attrs['per_participant']['sub-01']['components_per_band'] == {layer: 100 for layer in THIRTEEN}
+
+
+def _parts_subject(parts_of_session):
+    """A subject that answers ``neural:cortex`` in parts after it read every row: ``parts_of_session(rows)`` gives
+    the ``(part, layer)`` pairs of a session (``layer`` None: no layer coordinate)."""
+    from brainscore_core import Subject
+    from brainscore_core.streaming import StreamEvent
+
+    class Parts(Subject):
+        identifier = 'parts'
+        in_channels, out_channels, required_channels = {'vision:image'}, {'neural:cortex'}, set()
+
+        def participate(self, session):
+            rows = [event.meta['stimulus_id'] for event in iter(session.next_input, None)
+                    if event.channel == 'vision:image']
+            values = _Extractor()(pd.DataFrame({'stimulus_id': rows}), ['early']).values
+            for part, layer in parts_of_session(rows):
+                answer = NeuroidAssembly(values, dims=['presentation', 'neuroid'], coords={
+                    'stimulus_id': ('presentation', rows),
+                    'neuroid_id': ('neuroid', [f'{part}.{unit}' for unit in range(values.shape[1])]),
+                    **({'layer': ('neuroid', [layer] * values.shape[1])} if layer else {})})
+                session.respond(StreamEvent('neural:cortex', answer, None, {'neuroid_part': part}))
+
+        def reset(self):
+            pass
+    return Parts()
+
+
+@pytest.mark.parametrize('layers', [('early', 'early'), (None, None)])
+def test_a_layer_given_twice_in_a_session_is_an_error_not_an_overwrite(packaged, layers):
+    subject = _parts_subject(lambda rows: [(f'part{i}', layer) for i, layer in enumerate(layers)])
+    with pytest.raises(ValueError, match='twice'):
+        brainscore.score(subject, _benchmark(packaged), check_mem=False)
+
+
+def test_a_layer_given_for_some_sessions_only_is_an_error(packaged, monkeypatch):
+    monkeypatch.setattr(mario_benchmark, 'CHUNK_ROWS', 150)          # 400 rows per participant: 3 sessions
+    sessions = []           # the recorded sessions (the width probe shows one row)
+
+    def parts_of(rows):
+        sessions.extend([rows] if len(rows) > 1 else [])
+        return [('part0', 'early')] + ([('part1', 'late')] if len(sessions) == 1 and len(rows) > 1 else [])
+    subject = _parts_subject(parts_of)
+    with pytest.raises(ValueError, match='some sessions only'):
+        brainscore.score(subject, _benchmark(packaged), check_mem=False)
+
+
+def test_the_memory_plan_counts_every_tr_and_parcel_of_a_participant(packaged):
+    benchmark = _benchmark(packaged)
+    assert benchmark.execution_plan.metric_observations == len(RUNS) * N_TRS and benchmark.n_targets == N_PARCELS

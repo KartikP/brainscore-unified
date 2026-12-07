@@ -35,10 +35,12 @@ every such benchmark; the parts do the steps that belong to one data set:
    other layers; a subject that answers in one event gives it once with every layer. The answers of one
    part (or of no part) are kept until they hold every row of the session, so a subject that answers one
    row per event is joined as before; a part that never gets every row, or no answer at all, is an error.
+   The parts go to ``add`` in the order of their first answer, the order of the whole response.
    ``layers_per_pass='memory'``: the class picks one count for the run, before it records the first stimuli:
-   one picture in parts of one layer gives the widest layer ``w`` (a probe outside the score's record: it is
-   not a measurement); the count is the largest ``k`` with ``rows * k * w * activation_dtype_bytes * 2``
-   (a part held twice while the extractor joins its batches) within 70 percent of the available host memory
+   one picture in parts of one layer gives the widest layer ``w`` (its values of one row: neuroids times time
+   bins; a probe outside the score's record: it is not a measurement); the count is the largest ``k`` with
+   ``rows * k * w * activation_dtype_bytes * 2`` (``rows``: ``rows_per_session`` when stated, else the rows
+   shown; a part held twice while the extractor joins its batches) within 70 percent of the available host memory
    (30 percent kept for the band, the fit and the rest of the process), and at most the count of layers. Then
    the memory check of core judges that count (``check_memory`` with the plan's ``layers_per_pass = k`` and the
    width ``k * w``) when it is above 1; a count it refuses is lowered. One layer per pass is the plan that
@@ -63,6 +65,7 @@ every such benchmark; the parts do the steps that belong to one data set:
 """
 import dataclasses
 from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Callable, Iterable, Optional, Union
 
 import numpy as np
@@ -188,11 +191,15 @@ class VoxelBenchmark(BenchmarkBase):
                 if 'presentation' not in getattr(event.payload, 'dims', ()) and np.ndim(event.payload) != 1:
                     raise ValueError(f'{channel}: raw neural event payloads must be 1-D; got shape '
                                      f'{np.shape(event.payload)}.')     # the refusal of Session.collect
-                events = waiting.setdefault(part, [])
-                events.append(event)
-                if sum(_row_count(e.payload) for e in events) >= len(chunk):
-                    del waiting[part]
-                    given.append(part)
+                waiting.setdefault(part, []).append(event)
+                # The parts go to add in the order of their first answer (the order of the whole response,
+                # Session.collect): a part that has every row waits for the parts that began before it.
+                while waiting:
+                    first, events = next(iter(waiting.items()))
+                    if sum(_row_count(e.payload) for e in events) < len(chunk):
+                        break
+                    del waiting[first]
+                    given.append(first)
                     _add_response(_joined_events(channel, events), chunk, positions, add)
             with session.observe(on_output=take):
                 subject.participate(session)
@@ -219,10 +226,10 @@ class VoxelBenchmark(BenchmarkBase):
         session.source.history_limit = 0
         widths = []
 
-        def probe():
+        def probe():          # the values of one row of a layer: its neuroids times its time bins, if any
             with session.observe(on_output=lambda event: widths.append(
-                    event.payload.sizes['neuroid'] if 'neuroid' in getattr(event.payload, 'sizes', {})
-                    else np.shape(event.payload)[-1])):
+                    int(np.prod([size for dim, size in event.payload.sizes.items() if dim != 'presentation']))
+                    if 'neuroid' in getattr(event.payload, 'sizes', {}) else np.shape(event.payload)[-1])):
                 subject.participate(session)
         # Outside the score's record (the probe is not a measurement); every other context value is kept.
         context = contextvars.copy_context()
@@ -233,7 +240,9 @@ class VoxelBenchmark(BenchmarkBase):
             raise ValueError(f'The probe of the layer width of neural:{self._region} gave no neuroid '
                              f'(widths {widths}).')
         width = max(widths)
-        held = len(stimuli) * width * self._plan.get('activation_dtype_bytes', 4) * _TRANSIENT
+        # the rows of the largest session (a later participant's first session can have more rows than this one)
+        rows = self._rows_per_session or len(stimuli)
+        held = rows * width * self._plan.get('activation_dtype_bytes', 4) * _TRANSIENT
         count = max(1, min(len(widths),           # no more than the layers there are (one width per layer)
                            int(memory.get_host_available_memory() * (1 - _RESERVE) // held)))
         # The memory check of core judges a count above 1, and a refused count is lowered. One layer per pass is
@@ -252,7 +261,8 @@ class VoxelBenchmark(BenchmarkBase):
         if self._consume is None:
             add, finish = _joined()
         else:
-            add, finish = self._consume(stimuli, self._parts) if self._stimuli is not None else self._consume(part)
+            add, finish = (self._consume(stimuli, MappingProxyType(self._parts)) if self._stimuli is not None
+                           else self._consume(part))
         self._record(subject, stimuli, add)
         return finish()
 

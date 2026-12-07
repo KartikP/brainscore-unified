@@ -136,6 +136,7 @@ def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) ->
     the general voxel class with the parts of this data set. One participant at a time is read, recorded in
     sessions of ``CHUNK_ROWS`` TRs (each layer projected into one buffer of its TRs) and fitted."""
     participants = tuple(participants)
+    shape = lru_cache(maxsize=1)(partial(_series_shape, participants, root))     # read once
     return VoxelBenchmark(
         identifier, region='cortex', participants=participants, bibtex=BIBTEX,
         inputs=('vision:video', 'vision:image', 'audio'), metric='median_per_parcel_pearson_r',
@@ -150,11 +151,21 @@ def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) ->
         # larger than the plan counts.
         # Limit: the memory plan does not count the projected bands of every layer (TRs x 1000 float32 each, held
         # until the fit) and the projection matrices kept for up to 12 layer widths (width x 1000 float32 each).
-        execution_plan={'metric_feature_width': 40 * BAND_COMPONENTS, 'part_copy_bytes': 12},
+        # The fit sees every TR of a participant and every parcel (_series_shape).
+        execution_plan={'metric_feature_width': 40 * BAND_COMPONENTS, 'part_copy_bytes': 12,
+                        'metric_observations': lambda: shape()[0]},
+        n_targets=lambda: shape()[1],
         value=lambda benchmark, r, part: (None, summarize(r)[1], None, {}),
         stated=lambda layers, fitted: {
             'bands': layers, **STATED,
             **({'references': REFERENCES} if set(participants) == set(PARTICIPANTS) else {})})
+
+
+def _series_shape(participants, root) -> tuple:
+    """``(TRs, parcels)``: the most of one participant, for the memory plan (each time series is read once and only
+    its size is kept; the run reads it again)."""
+    shapes = [load_dataset(DATA, participant, root=root).shape for participant in participants]
+    return max(trs for trs, _ in shapes), max(parcels for _, parcels in shapes)
 
 
 def _participant(participant, media, root=None) -> dict:
@@ -180,15 +191,28 @@ def _participant(participant, media, root=None) -> dict:
 
 def _bands(part):
     """``(add, finish)``: each session's response, each layer projected (``project``), written at its TRs into
-    one ``{layer: (TRs x units)}`` buffer (0 at a TR without a row)."""
-    bands, rows = {}, part['rows']
+    one ``{layer: (TRs x units)}`` buffer (0 at a TR without a row). A layer must come once for each session: a
+    layer given twice for a session, or not for every session, is an error."""
+    bands, rows, given = {}, part['rows'], {}      # given: the media rows written, per layer
 
     def add(values, layers, positions):
         for layer in dict.fromkeys(layers):
+            written = given.setdefault(layer, np.zeros(len(rows), bool))
+            if written[positions].any():    # two parts with one layer name, or two parts without a layer coordinate
+                raise ValueError(f'the response gave layer {layer!r} twice for one session (a response without a '
+                                 'layer coordinate is one layer, named response).')
+            written[positions] = True
             reduced = project(values[:, layers == layer])
             band = bands.setdefault(layer, np.zeros((part['n_rows'], reduced.shape[1]), np.float32))
             band[rows[positions]] = reduced
-    return add, lambda: (bands, np.array(list(bands)))
+
+    def finish():
+        missing = [layer for layer, written in given.items() if not written.all()]
+        if missing:
+            raise ValueError(f'the response gave layer {missing[0]!r} for some sessions only: each session must '
+                             'give every layer.')
+        return bands, np.array(list(bands))
+    return add, finish
 
 
 def _fit(bands, layers, part) -> tuple:

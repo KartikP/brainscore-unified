@@ -557,3 +557,77 @@ def test_a_response_that_does_not_answer_each_stimulus_once_is_refused():
         brainscore.score(_answering(lambda shown: IMAGES[0]), _benchmark(), check_mem=False)
     answered = brainscore.score(_answering(lambda shown: shown), _benchmark(), check_mem=False)
     assert float(answered) == float(brainscore.score(_model(), _benchmark(), check_mem=False))
+
+
+# The outside review of pull request 210.
+
+def test_parts_go_to_consume_in_the_order_of_their_first_answer():
+    """``late`` gets every row before ``early``; ``early`` answered first, so it is the first band."""
+    from brainscore_core import Subject
+    from brainscore_core.streaming import StreamEvent
+
+    class LateFirst(Subject):
+        identifier = 'late-first'
+        in_channels, out_channels, required_channels = {'vision:image'}, {'neural:IT'}, set()
+
+        def participate(self, session):
+            rows = [event.meta['stimulus_id'] for event in iter(session.next_input, None)
+                    if event.channel == 'vision:image']
+            table = _stimuli().set_index('stimulus_id', drop=False)
+
+            def answer(layer, at):
+                session.respond(StreamEvent('neural:IT', _Extractor()(table.loc[at], [layer]), None,
+                                            {'neuroid_part': layer}))
+            answer('early', rows[:-1])
+            answer('late', rows)
+            answer('early', rows[-1:])
+
+        def reset(self):
+            pass
+    given = []
+
+    def consume(stimuli, parts):
+        add, finish = _joined_consumer()
+        return (lambda values, layers, positions: given.append(layers[0]) or add(values, layers, positions)), finish
+    benchmark = lambda **options: VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {'layers': layers}, bibtex='', **options)
+    score = brainscore.score(LateFirst(), benchmark(layers_per_pass=1, consume=consume), check_mem=False)
+    whole = brainscore.score(_two_layer_model(), benchmark(consume=_joined_consumer), check_mem=False)
+    assert given == ['early', 'late'] and score.attrs['layers'] == ['early', 'late']
+    assert float(score).hex() == float(whole).hex()
+
+
+def _joined_consumer(stimuli=None, parts=None):
+    blocks = []
+
+    def add(values, layers, positions):
+        blocks.append((values, layers))
+    return add, lambda: (np.concatenate([v for v, _ in blocks], axis=1), np.concatenate([l for _, l in blocks]))
+
+
+def test_the_layer_width_of_the_memory_plan_counts_the_time_bins(monkeypatch):
+    import brainscore_core.memory as memory
+
+    class Timed(_Extractor):
+        def __call__(self, stimuli, layers):
+            response = super().__call__(stimuli, layers)
+            return response.expand_dims(time_bin=5).transpose('presentation', 'time_bin', 'neuroid')
+    judged = []
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 10 ** 12)
+    monkeypatch.setattr(memory, 'check_memory', lambda subject, benchmark, feature_dim=None: judged.append(feature_dim))
+    brainscore.score(_two_layer_model(Timed()), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert judged == [2 * 8 * 5]            # two layers of 8 neuroids and 5 time bins
+
+
+def test_the_layers_per_pass_are_sized_for_the_largest_session(monkeypatch):
+    """A participant shows 40 rows; a session can hold up to 1000 rows (``rows_per_session``)."""
+    import brainscore_core.memory as memory
+    judged = _counts(monkeypatch)
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: int(1000 * 2 * 8 * 4 * 2 / 0.7) + 1)
+    small = _own_benchmark(_data, consume=lambda part: _joined_consumer(), rows_per_session=1000,
+                           layers_per_pass='memory')
+    assert brainscore.score(_two_layer_model(), small, check_mem=False).attrs['layers_per_pass'] == 2
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: int(1000 * 2 * 8 * 4 * 2 / 0.7) - 1)
+    assert brainscore.score(_two_layer_model(), small, check_mem=False).attrs['layers_per_pass'] == 1
+    assert judged == [2]

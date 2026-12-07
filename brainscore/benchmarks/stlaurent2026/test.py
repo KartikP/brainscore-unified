@@ -48,10 +48,10 @@ def _region(rng, name, atlas, n_voxels, signal=True, test_only=False):
     return name, atlas, n_voxels, signal_of
 
 
-def _package(root, participant, regions, seed):
+def _package(root, participant, regions, seed, images=IMAGES):
     """Two sessions of ``trials.nc``; each image three times, every trial answered."""
     rng = np.random.default_rng(seed)
-    order = rng.permutation(np.repeat(IMAGES, 3))
+    order = rng.permutation(np.repeat(images, 3))
     neuroid = pd.concat([pd.DataFrame({'neuroid_id': [f'{atlas}.{name}.{v}' for v in range(n)], 'region': name,
                                        'atlas': atlas, 'voxel': np.arange(n), 'i': 0, 'j': 0, 'k': 0})
                          for name, atlas, n, _ in regions], ignore_index=True)
@@ -89,11 +89,11 @@ def packaged(tmp_path, monkeypatch):
     return root
 
 
-def _model(regions=('V1', 'V4', 'FFA', 'EBA', 'PPA'), cortex=('early', 'late'), units=12):
+def _model(regions=('V1', 'V4', 'FFA', 'EBA', 'PPA'), cortex=('early', 'late'), units=12, extractor=None):
     from brainscore.selection import CompositeSelector
     layers = {region: 'early' for region in regions}
     layers['cortex'] = CompositeSelector(tuple((layer, None) for layer in cortex))
-    return BrainScoreModel('made-up-things', region_layer_map=layers, extractor={'vision': _Extractor(units)})
+    return BrainScoreModel('made-up-things', region_layer_map=layers, extractor={'vision': extractor or _Extractor(units)})
 
 
 def _benchmark(region, root, participants=('sub-01', 'sub-02')):
@@ -207,6 +207,18 @@ def test_the_cortex_form_in_parts_of_one_layer_gives_the_values_of_one_pass(pack
                 == float(whole.attrs['per_participant'][name]['median_r']).hex())
 
 
+def _release(packaged, participants=('sub-01', 'sub-02')):
+    """The cortex form with the fit of the release on the whole response (``_release_fit``)."""
+    from functools import partial
+    from brainscore import load_stimulus_set
+    from brainscore.benchmarks import VoxelBenchmark
+    return VoxelBenchmark(
+        'StLaurent2026-fMRI-things-cortex', region='cortex', participants=participants, bibtex='',
+        stimuli=partial(load_stimulus_set, things_benchmark.DATA, root=packaged), fit=_release_fit,
+        data=partial(things_benchmark._data, region='cortex', root=packaged, participants=participants),
+        value=things_benchmark._normalized, stated=lambda layers, fitted: {})
+
+
 def _release_fit(features, layers, part):
     """The cortex fit of the release (unified b8d3f43a) on the whole response, kept as the reference: the value of a
     subject of 12 layers or fewer does not move."""
@@ -222,18 +234,10 @@ def _release_fit(features, layers, part):
 
 
 def test_the_cortex_form_gives_the_value_of_the_release_fit_on_the_whole_response(packaged):
-    from functools import partial
-    from brainscore import load_stimulus_set
-    from brainscore.benchmarks import VoxelBenchmark
     participants = ('sub-01', 'sub-02')
     model = lambda: _model(cortex=('early', 'middle', 'late', 'last'), units=150)    # 150 units: reduced to 100
-    reference = VoxelBenchmark(
-        'StLaurent2026-fMRI-things-cortex', region='cortex', participants=participants, bibtex='',
-        stimuli=partial(load_stimulus_set, things_benchmark.DATA, root=packaged), fit=_release_fit,
-        data=partial(things_benchmark._data, region='cortex', root=packaged, participants=participants),
-        value=things_benchmark._normalized, stated=lambda layers, fitted: {})
     score, expected = (brainscore.score(model(), benchmark, check_mem=False)
-                       for benchmark in (_benchmark('cortex', packaged), reference))
+                       for benchmark in (_benchmark('cortex', packaged), _release(packaged)))
     assert float(score).hex() == float(expected).hex()
     for name in participants:
         assert score.attrs['per_participant'][name]['components_per_band'] == dict.fromkeys(
@@ -248,3 +252,104 @@ def test_every_region_is_registered_with_its_request():
         benchmark = brainscore.load_benchmark(f'StLaurent2026-fMRI-things-{region}')
         assert benchmark.requested_output_channels == {f'neural:{region}'}
         assert benchmark.required_input_channels == {'vision:image'}
+
+
+# The outside review of pull request 210.
+
+class _NaNExtractor(_Extractor):
+    """The made-up model with one value that is not a number: unit 0 of layer ``early`` on the first image."""
+
+    def __call__(self, stimuli, layers):
+        response = super().__call__(stimuli, layers)
+        at = np.flatnonzero(np.asarray(stimuli['stimulus_id']) == sorted(IMAGES)[0])
+        if len(at) and 'early' in layers:
+            response.values[at[0], list(layers).index('early') * self.units] = np.nan
+        return response
+
+
+def test_a_nan_of_the_response_is_not_taken_for_a_column_of_no_participant(packaged):
+    model = lambda: _model(regions=(), extractor=_NaNExtractor())
+    score, expected = (brainscore.score(model(), benchmark, check_mem=False)
+                       for benchmark in (_benchmark('cortex', packaged), _release(packaged)))
+    assert score.attrs['per_participant']['sub-01']['components_per_band'] == {'early': 12, 'late': 12}
+    assert float(score).hex() == float(expected).hex()
+
+
+def test_ragged_bands_reduced_in_parts_give_the_values_of_the_release_fit(tmp_path, packaged, monkeypatch):
+    """sub-02 saw 90 images (54 for the fit): its bands of 150 units have 54 components, those of sub-01 100."""
+    import brainscore_core.memory as memory
+    rng = np.random.default_rng(5)
+    root = tmp_path / 'ragged'
+    _package(root, 'sub-01', [_region(rng, 'cortex', 'aparcaseg', 80)], seed=3)
+    _package(root, 'sub-02', [_region(rng, 'cortex', 'aparcaseg', 80)], seed=4, images=IMAGES[:90])
+    model = lambda: _model(cortex=('early', 'middle', 'late'), units=150)
+    expected = brainscore.score(model(), _release(root), check_mem=False)
+    whole = brainscore.score(model(), _benchmark('cortex', root), check_mem=False)
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 1)       # the host holds one layer at most
+    parts = brainscore.score(model(), _benchmark('cortex', root), check_mem=False)
+    assert parts.attrs['neuroid_parts'] == 3 and whole.attrs['neuroid_parts'] == 1
+    assert whole.attrs['per_participant']['sub-02']['components_per_band'] == dict.fromkeys(('early', 'middle', 'late'), 54)
+    for score in (whole, parts):
+        assert float(score).hex() == float(expected).hex()
+        for name in ('sub-01', 'sub-02'):
+            assert (score.attrs['per_participant'][name]['components_per_band']
+                    == whole.attrs['per_participant'][name]['components_per_band'])
+            assert (float(score.attrs['per_participant'][name]['median_r']).hex()
+                    == float(expected.attrs['per_participant'][name]['median_r']).hex())
+
+
+def _two_parts_of(layer_names):
+    """A subject that answers ``neural:cortex`` in two parts after it read every row; part ``i`` has the layer
+    ``layer_names[i]`` (``None``: no layer coordinate)."""
+    from brainscore_core import Subject
+    from brainscore_core.streaming import StreamEvent
+
+    class TwoParts(Subject):
+        identifier = 'two-parts'
+        in_channels, out_channels, required_channels = {'vision:image'}, {'neural:cortex'}, set()
+
+        def participate(self, session):
+            rows = [event.meta['stimulus_id'] for event in iter(session.next_input, None)
+                    if event.channel == 'vision:image']
+            values = _Extractor()(pd.DataFrame({'stimulus_id': rows}), ['early']).values
+            for index, name in enumerate(layer_names):
+                answer = NeuroidAssembly(values, dims=['presentation', 'neuroid'], coords={
+                    'stimulus_id': ('presentation', rows),
+                    'neuroid_id': ('neuroid', [f'part{index}.{unit}' for unit in range(values.shape[1])]),
+                    **({'layer': ('neuroid', [name] * values.shape[1])} if name else {})})
+                session.respond(StreamEvent('neural:cortex', answer, None, {'neuroid_part': f'part{index}'}))
+
+        def reset(self):
+            pass
+    return TwoParts()
+
+
+@pytest.mark.parametrize('names', [('early', 'early'), (None, None)])
+def test_a_layer_given_twice_is_an_error_not_an_overwrite(packaged, names):
+    with pytest.raises(ValueError, match='twice'):
+        brainscore.score(_two_parts_of(names), _benchmark('cortex', packaged), check_mem=False)
+
+
+def test_a_participant_named_twice_counts_once(packaged):
+    twice = StLaurent2026Things('cortex', ('sub-01', 'sub-01', 'sub-02'), identifier='twice', root=packaged)
+    score = brainscore.score(_model(), twice, check_mem=False)
+    assert float(score).hex() == float(brainscore.score(_model(), _benchmark('cortex', packaged), check_mem=False)).hex()
+
+
+def test_the_memory_plan_counts_the_target_and_the_data_it_reads(tmp_path, packaged):
+    """2000 cortex voxels (at 80 a fixed cost of the reading, about 0.14 MB, is a large part of the peak)."""
+    import tracemalloc
+    rng = np.random.default_rng(5)
+    root = tmp_path / 'wide'
+    for name, seed in (('sub-01', 3), ('sub-02', 4)):
+        _package(root, name, [_region(rng, 'V1', 'retinoVisionNpythy', 60), _region(rng, 'cortex', 'aparcaseg', 2000)],
+                 seed=seed)
+    benchmark = _benchmark('cortex', root)
+    plan = benchmark.execution_plan
+    assert benchmark.n_targets == 2000                       # the cortex voxels of the made-up participants
+    tracemalloc.start()
+    kept = [things_benchmark._data(name, None, region='cortex', root=root, participants=('sub-01', 'sub-02'))
+            for name in ('sub-01', 'sub-02')]
+    held, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert len(kept) == 2 and held <= plan.data_bytes and peak <= plan.data_peak_bytes
