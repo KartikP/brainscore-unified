@@ -55,6 +55,8 @@ REGISTERED = [
     'GridGame-reach-5x5',
     'GridGame-reach-5x5-text',
     'Lahner2024-fMRI-naturalistic',
+    'Lahner2024-fMRI-naturalistic-frames',
+    'Lahner2024-fMRI-naturalistic-frames-visualROI',
     'Lahner2024-fMRI-naturalistic-multimodal',
     'Lahner2024-fMRI-naturalistic-multimodal-auditoryROI',
     'Lahner2024-fMRI-naturalistic-multimodal-visualROI',
@@ -108,7 +110,15 @@ BUILT = {
         ['motor']),
     'Lahner2024-fMRI-naturalistic': (
         'Lahner2024-fMRI-naturalistic', 2, 'none',
-        ['vision:image', 'vision:video'],
+        ['vision:video'],
+        ['neural:IT']),
+    'Lahner2024-fMRI-naturalistic-frames': (
+        'Lahner2024-fMRI-naturalistic-frames', 2, 'none',
+        ['vision:image'],
+        ['neural:IT']),
+    'Lahner2024-fMRI-naturalistic-frames-visualROI': (
+        'Lahner2024-fMRI-naturalistic-frames-visualROI', 2, 'none',
+        ['vision:image'],
         ['neural:IT']),
     'Lahner2024-fMRI-naturalistic-multimodal': (
         'Lahner2024-fMRI-naturalistic-multimodal', 2, 'none',
@@ -124,7 +134,7 @@ BUILT = {
         ['neural:A1', 'neural:IT']),
     'Lahner2024-fMRI-naturalistic-visualROI': (
         'Lahner2024-fMRI-naturalistic-visualROI', 2, 'none',
-        ['vision:image', 'vision:video'],
+        ['vision:video'],
         ['neural:IT']),
     'LeBel2023-UTS03-encoding': (
         'LeBel2023-UTS03-encoding', 1, 'none',

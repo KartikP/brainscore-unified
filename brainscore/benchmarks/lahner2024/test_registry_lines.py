@@ -17,7 +17,8 @@ def test_the_glm_variants_are_registered_and_no_time_resolved_one():
     # The time-resolved class is not registered (see `lahner2024/__init__.py`).
     assert not [key for key in brainscore.benchmark_registry if 'timeresolved' in key]
     glm = {'Lahner2024-fMRI-naturalistic' + suffix for suffix in (
-        '', '-visualROI', '-multimodal', '-multimodal-visualROI', '-multimodal-auditoryROI')}
+        '', '-visualROI', '-frames', '-frames-visualROI', '-multimodal', '-multimodal-visualROI',
+        '-multimodal-auditoryROI')}
     assert glm <= set(LAHNER), f'GLM variants no longer registered: {sorted(glm - set(LAHNER))}'
 
 

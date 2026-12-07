@@ -45,8 +45,10 @@ Taken from brain-score/vision PR #1249 (YingtianDt):
     - BOLDMoments as the stimulus-set identifier
     - Citation
 
-Two builders share these steps. The two visual-only variants are
-``VoxelBenchmark``s (``_visual_benchmark``): the participant mean is one entry
+Two builders share these steps. The four visual-only variants are
+``VoxelBenchmark``s (``_visual_benchmark``), one input form each: the clips
+(``-naturalistic``, ``-visualROI``) or 3 frames of each clip (``-frames``,
+``-frames-visualROI``). The participant mean is one entry
 (``participant-mean``), and the frames of a clip are averaged by the part
 ``_per_clip``. The three multimodal variants are the class
 ``Lahner2024BOLDMoments``. Every score states the fit and its target
@@ -84,12 +86,12 @@ Scoring pipeline:
 
 ## IMPORTANT: what the frame route does NOT measure
 
-For a stills-only subject the benchmark is **frame-aggregated**: for each
+On the ``-frames`` variants (and in the class, for a stills-only subject) the benchmark is **frame-aggregated**: for each
 3-second video the subject sees N static frames (default 3: at 0.5s / 1.5s /
 2.5s), each as an independent image, and the N responses are **mean-pooled**
 before regression. The subject does NOT see motion, temporal ordering or
 event dynamics; two videos that differ only in temporal order give the same
-features. A subject that declares ``vision:video`` sees the whole clip.
+features. The clip variants show the whole clip on ``vision:video``.
 
 The score attrs include ``input_adaptation`` (``None`` for clips) so the route
 is explicit on every one-stream result; the visual-only variants also state
@@ -319,14 +321,15 @@ _VOXEL_ATTRS = ('ceiling_aggregation', 'unit', 'median_of_voxel_values', 'mean_r
                 'n_voxels_excluded', 'per_voxel_r')
 
 
-def _visual_benchmark(*, identifier: str, reliability_threshold: Optional[float] = None,
-                     sample_times_ms: Sequence[float] = DEFAULT_SAMPLE_TIMES_MS):
+def _visual_benchmark(*, identifier: str, form: str, reliability_threshold: Optional[float] = None,
+                      sample_times_ms: Sequence[float] = DEFAULT_SAMPLE_TIMES_MS):
     """A visual-only Lahner2024 benchmark: ``VoxelBenchmark`` with the parts of this data set.
 
-    The clips go on ``vision:video`` to a subject that takes them; any other subject sees
-    the frames at ``sample_times_ms`` of each clip on ``vision:image``, and the frames of a
-    clip are averaged (Contract Rule 5.9; the score states ``input_adaptation``). The target
-    is the mean of the 10 participants (one entry, ``participant-mean``); the fit is ``_FIT``.
+    One input form per benchmark (Contract Rule 5.1): with ``form='clips'`` the clips go on
+    ``vision:video``; with ``form='frames'`` the frames at ``sample_times_ms`` of each clip go
+    on ``vision:image`` and the frames of a clip are averaged (Contract Rule 5.9; the score
+    states ``input_adaptation``). The target is the mean of the 10 participants (one entry,
+    ``participant-mean``); the fit is ``_FIT``.
     With ``reliability_threshold`` only the voxels whose split-half reliability on the
     training-set videos is at least that value are scored, and the score is normalized by
     the reliability of each voxel on the test-set videos (``voxel_score``); without it every
@@ -335,18 +338,28 @@ def _visual_benchmark(*, identifier: str, reliability_threshold: Optional[float]
     from brainscore.benchmarks import VoxelBenchmark
     from brainscore.presentation import frames_from_clip
     times = list(sample_times_ms)
+    forms = {'clips': ('vision:video', lambda stimuli: clip_table(stimuli, f'{stimuli.identifier}-videos'), None, 1),
+             'frames': ('vision:image', lambda stimuli: _pictures_only(frame_table(stimuli, times)), frames_from_clip(times),
+                        len(times))}
+    channel, show, adaptation, rows_per_clip = forms[form]
     benchmark = VoxelBenchmark(
         identifier, region='IT', participants=('participant-mean',), bibtex=BIBTEX, version=2,
         stimuli=lambda: load_stimulus_set('BOLDMoments'),
-        inputs={'vision:video': (lambda stimuli: clip_table(stimuli, f'{stimuli.identifier}-videos'), None),
-                'vision:image': (lambda stimuli: frame_table(stimuli, times), frames_from_clip(times))},
+        inputs={channel: (show, adaptation)},
         data=lambda participant, stimuli: _visual_data(stimuli, reliability_threshold),
         consume=_per_clip, fit=_visual_fit, value=_visual_value,
         stated=lambda layers, fitted: _visual_stated(fitted, reliability_threshold),
-        # the frames hold the most rows; a clip subject holds fewer
-        execution_plan={'n_extraction_presentations': lambda: len(benchmark.stimulus_set) * len(times),
+        execution_plan={'n_extraction_presentations': lambda: len(benchmark.stimulus_set) * rows_per_clip,
                         'metric_observations': lambda: len(benchmark.stimulus_set)})
     return benchmark
+
+
+def _pictures_only(frames):
+    """The frame table without the clip column: a subject that takes clips too sees only the
+    pictures. The identifier (the activation store key) and the picture paths stay."""
+    shown = frames.drop(columns='video_path')
+    shown.identifier, shown.stimulus_paths = frames.identifier, frames.stimulus_paths
+    return shown
 
 
 def _visual_data(stimuli, reliability_threshold) -> dict:

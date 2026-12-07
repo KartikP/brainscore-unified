@@ -27,12 +27,14 @@ def _load_visual(**configuration):
 VISUAL_ROI_CEILING = 0.7251658433647332
 
 # One registry line per variant: the builder, the full identifier (the registry key) and the parts
-# that make the variant. Every variant fits GLM betas (one estimate per clip). The two visual-only
+# that make the variant. Every variant fits GLM betas (one estimate per clip). The four visual-only
 # variants are `VoxelBenchmark`s (`benchmark._visual_benchmark`); the three multimodal variants are the
 # class `Lahner2024BOLDMoments`.
 # The parts:
-# - `channels`: the visual stream only (records neural:IT), or the visual stream
-#   and the sound track (also records neural:A1);
+# - `form` (visual-only variants, one input form each, Contract Rule 5.1): `'clips'` shows the clips on
+#   vision:video; `'frames'` (`-frames`) shows 3 frames of each clip on vision:image and averages them;
+# - `channels` (multimodal variants): the visual stream and the sound track (records
+#   neural:IT and neural:A1);
 # - the voxels: all, `reliability_threshold=0.3` (`-visualROI`: split-half
 #   reliability at least 0.3, chosen by reliability anywhere on the cortex, not by
 #   an atlas), or `voxel_mask_fn=build_auditory_mask` (`-auditoryROI`: early
@@ -40,7 +42,7 @@ VISUAL_ROI_CEILING = 0.7251658433647332
 # The class follows the protocol of the data set for every variant: one fit on the
 # 933 training-set videos of the assembly, the correlation on the 93 test-set videos
 # (id above 1000), and the mask from the reliability on the training-set videos.
-# Only the two visual-ROI variants normalize by a measured ceiling:
+# Only the three visual-ROI variants normalize by a measured ceiling:
 # per voxel, the split-half reliability on the videos they score (the 93
 # test-set videos, each shown 10 times to a participant); the other variants return
 # the raw correlation. Every line is version 2 (see the module docstring of
@@ -48,9 +50,13 @@ VISUAL_ROI_CEILING = 0.7251658433647332
 _AUDIOVISUAL = ('vision:image', 'vision:video', 'audio')
 
 benchmark_registry['Lahner2024-fMRI-naturalistic'] = partial(
-    _load_visual, identifier='Lahner2024-fMRI-naturalistic')
+    _load_visual, form='clips', identifier='Lahner2024-fMRI-naturalistic')
 benchmark_registry['Lahner2024-fMRI-naturalistic-visualROI'] = partial(
-    _load_visual, reliability_threshold=0.3, identifier='Lahner2024-fMRI-naturalistic-visualROI')
+    _load_visual, form='clips', reliability_threshold=0.3, identifier='Lahner2024-fMRI-naturalistic-visualROI')
+benchmark_registry['Lahner2024-fMRI-naturalistic-frames'] = partial(
+    _load_visual, form='frames', identifier='Lahner2024-fMRI-naturalistic-frames')
+benchmark_registry['Lahner2024-fMRI-naturalistic-frames-visualROI'] = partial(
+    _load_visual, form='frames', reliability_threshold=0.3, identifier='Lahner2024-fMRI-naturalistic-frames-visualROI')
 benchmark_registry['Lahner2024-fMRI-naturalistic-multimodal'] = partial(
     _load, channels=_AUDIOVISUAL, identifier='Lahner2024-fMRI-naturalistic-multimodal')
 benchmark_registry['Lahner2024-fMRI-naturalistic-multimodal-visualROI'] = partial(

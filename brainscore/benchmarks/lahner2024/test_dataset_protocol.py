@@ -231,8 +231,9 @@ def test_mask_from_the_training_videos_ceilings_from_the_test_videos(monkeypatch
 
 GLM_VARIANTS = [
     ('Lahner2024-fMRI-naturalistic', {'vision:video'}, ('IT',)),
-    ('Lahner2024-fMRI-naturalistic', {'vision:image'}, ('IT',)),          # picture route
-    (VISUAL_ROI, {'vision:image'}, ('IT',)),
+    ('Lahner2024-fMRI-naturalistic-frames', {'vision:image'}, ('IT',)),   # picture form
+    (VISUAL_ROI, {'vision:video'}, ('IT',)),
+    ('Lahner2024-fMRI-naturalistic-frames-visualROI', {'vision:image'}, ('IT',)),
     ('Lahner2024-fMRI-naturalistic-multimodal', {'vision:video', 'audio'}, ('IT', 'A1')),
     ('Lahner2024-fMRI-naturalistic-multimodal', {'audio'}, ('IT', 'A1')),  # sound route alone
     (MULTIMODAL_ROI, {'vision:image', 'audio'}, ('IT', 'A1')),
