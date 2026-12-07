@@ -82,3 +82,17 @@ def test_the_reader_finds_a_missing_statement_in_each_form(tmp_path):
     path.write_text(source)
     assert [entry.split(' ')[1] for entry in _unstated(path)] == ['unstated', 'Extended']
 
+
+def test_blip2_fits_its_pca_one_layer_at_a_time(monkeypatch):
+    """A call that records many layers (a shared call) fits them in one layer's memory: each fit sees one layer."""
+    from types import SimpleNamespace
+    import torch
+    from brainscore_vision.model_helpers.activations.pca import LayerPCA
+    from brainscore.models.blip2_opt_2_7b.model import picture_extractor
+    seen = []
+    monkeypatch.setattr(LayerPCA, '_compute_pcas',
+                        lambda self, identifier, layers, *args: seen.append(list(layers)) or {l: None for l in layers})
+    wrapper = picture_extractor(SimpleNamespace(vision_model=torch.nn.Linear(2, 2)), None, 'made-up-blip2')
+    [pca] = [hook for hook in wrapper._extractor._batch_activations_hooks.values() if isinstance(hook, LayerPCA)]
+    pca._compute_pcas('made-up-blip2', ['a', 'b', 'c'], 3, 'fingerprint')
+    assert wrapper.independent_layers is True and seen == [['a'], ['b'], ['c']]

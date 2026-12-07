@@ -9,6 +9,7 @@ from pathlib import Path
 
 from brainscore.model_helpers.screen import SCREEN_FORMS, SCREEN_INPUTS, screen_and_grid_parts
 from brainscore.model_helpers.provenance import ProvenanceSubject
+from brainscore.models._shared import _one_layer_pca
 
 MODEL_CONFIGS = json.loads((Path(__file__).parent / 'model_configs.json').read_text())
 # Comparison registrations: the same weights with every frame of a 16-frame Sun2025 clip (min_frames 16);
@@ -268,24 +269,6 @@ def _pixel_extractor(token_pool=None):
                 target_dict[name] = activity if token_pool is None else _pool_tokens(activity, token_pool)
             return hook(layer, layer_name, keep)
     return Float32Export
-
-
-def _one_layer_pca():
-    """``LayerPCA`` that extracts and fits the corpus activations of one layer at a time, so the fit holds
-    one layer in memory (four layers fitted together ended at 63 GB on a 64 GB machine). A layer's
-    components depend on that layer alone (the same pictures, order, number format and random state):
-    they are the same bits as a fit of several layers together.
-
-    Limit: two processes that fit the same reduction entry of one model on an empty store at one time
-    collide in the store package's temporary file name, and the second fails. Run the first pair of a
-    model alone, so that it fills the store before other pairs start."""
-    from brainscore_vision.model_helpers.activations.pca import LayerPCA
-
-    class OneLayerPCA(LayerPCA):
-        def _compute_pcas(self, identifier, layers, n_components, extraction_fingerprint):
-            return {layer: super(OneLayerPCA, self)._compute_pcas(
-                identifier, [layer], n_components, extraction_fingerprint)[layer] for layer in layers}
-    return OneLayerPCA
 
 
 # How a model writes positions in its answers, when not in pixels (its own convention; the act policy scales them

@@ -48,10 +48,9 @@ from brainscore.model_helpers.text_wrapper import TextWrapper
 from brainscore import BrainScoreModel, CompositeSelector
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.responses import Choice, Prompt, Text
-from brainscore_vision.model_helpers.activations.pca import LayerPCA
 from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 from brainscore_core.hf_compat import pin_image_processor
-from brainscore.models._shared import _load_preprocess_images
+from brainscore.models._shared import _load_preprocess_images, _one_layer_pca
 
 
 REGION_LAYER_MAP = {
@@ -235,16 +234,18 @@ def picture_extractor(blip_model, blip_processor, identifier: str, backbone_id=N
         model=blip_model.vision_model,
         preprocessing=functools.partial(_load_preprocess_images, processor=blip_processor),
     )
-    # Each layer has the same values recorded alone or with others: PytorchWrapper runs the network in eval
-    # mode with no gradient on every call, and nothing in the network keeps a state between calls. The LayerPCA
-    # hook below fits each layer's components on that layer alone (random_state=0) and applies them layer by layer.
+    # The PCA below fits each layer's components on that layer alone (random_state=0), one layer at a time, and
+    # applies them layer by layer, so a layer has the same values recorded alone or with others. One layer at a
+    # time: a call that records several layers (a shared call, about 13 layers) fits them in one layer's memory;
+    # plain LayerPCA held all 13 and ended at 63 GB on a 64 GB machine.
     vision_wrapper.independent_layers = True
     # ViT-G hook outputs (batch, 257, 1408) flatten to 361K features per image.
     # That's too many for sklearn PLS at scoring time. LayerPCA(1000) is the
     # convention used by LayerSelection / Layer Mapping Explorer — it fits a
     # PCA on 1000 ImageNet validation images and reduces hook output to 1000D.
     # First-time overhead is ~1-2 min per layer; result cached to disk.
-    LayerPCA.hook(vision_wrapper, n_components=1000)
+    pca = _one_layer_pca()(vision_wrapper, n_components=1000)
+    pca.handle = vision_wrapper.register_batch_activations_hook(pca)
     return vision_wrapper
 
 
