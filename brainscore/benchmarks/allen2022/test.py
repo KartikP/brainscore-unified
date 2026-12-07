@@ -79,8 +79,8 @@ def _model(cortex=('early', 'late')):
     return BrainScoreModel('made-up-nsd', region_layer_map=layers, extractor={'vision': _Extractor()})
 
 
-def _benchmark(root, participants=('subj01', 'subj02')):
-    return Allen2022Cortex(participants, identifier='Allen2022-fMRI-nsd-cortex-shared515', root=root)
+def _benchmark(root, participants=('subj01', 'subj02'), **options):
+    return Allen2022Cortex(participants, identifier='Allen2022-fMRI-nsd-cortex-shared515', root=root, **options)
 
 
 def test_a_model_whose_layers_carry_the_signal_scores_near_its_ceiling(packaged):
@@ -682,7 +682,7 @@ def test_the_plan_reads_the_noise_ceiling_files_once(packaged, monkeypatch):
     assert reads.count('allen2022-nsd-noise-ceiling') == 2           # one per participant, for both plan reads
 
 
-# unit_scale: each unit scaled on the training images of each fit (a trial option; no registered benchmark uses it).
+# unit_scale: each unit scaled on the training images of each fit; 'range' is the default, the others are for comparison.
 
 class _UnitsExtractor:
     """A made-up model of named units: ``'<layer>:<kind>'``. Kind ``signal<k>`` is the latent feature k of the image,
@@ -739,17 +739,18 @@ def _scaled(root, participants=('subj01', 'subj02'), unit_scale=True, **options)
                                      unit_scale=unit_scale, **options)
 
 
-def test_the_unit_scale_is_off_by_default_and_off_gives_the_same_score(packaged):
+def test_the_unit_scale_is_the_range_limit_by_default_and_each_form_states_its_fit(packaged):
     default = brainscore.score(_units_model(), _benchmark(packaged), check_mem=False)
-    off = brainscore.score(_units_model(), Allen2022Cortex(('subj01', 'subj02'), identifier='Allen2022-fMRI-nsd-cortex-shared515',
-                                                           root=packaged, unit_scale=False), check_mem=False)
-    _equal_bit_for_bit(off, default)
-    assert off.attrs['fit'] == default.attrs['fit'] == nsd_benchmark.STATED['fit']
+    ranged = brainscore.score(_units_model(), _benchmark(packaged, unit_scale='range'), check_mem=False)
+    off = brainscore.score(_units_model(), _benchmark(packaged, unit_scale=False), check_mem=False)
+    _equal_bit_for_bit(ranged, default)
+    assert default.attrs['fit'] == ranged.attrs['fit'] and 'range of its unit' in default.attrs['fit']
+    assert off.attrs['fit'] == nsd_benchmark.STATED['fit']
 
 
 @pytest.mark.parametrize('unit_scale', SCALES)
 def test_the_unit_scale_lifts_the_signal_under_a_loud_unit_and_the_score_states_it(packaged, unit_scale):
-    plain = brainscore.score(_units_model(), _benchmark(packaged), check_mem=False)
+    plain = brainscore.score(_units_model(), _benchmark(packaged, unit_scale=False), check_mem=False)
     scaled = brainscore.score(_units_model(), _scaled(packaged, unit_scale=unit_scale), check_mem=False)
     assert float(scaled.attrs['raw']) > float(plain.attrs['raw']) + 0.1 and float(scaled) > float(plain)
     assert 'each unit of each layer scaled to mean 0' in scaled.attrs['fit']
@@ -757,7 +758,7 @@ def test_the_unit_scale_lifts_the_signal_under_a_loud_unit_and_the_score_states_
     # Without the loud unit the scale has little to repair: the two values are near each other.
     quiet = [float(brainscore.score(_units_model(tuple(u for u in LOUD if u != 'block:loud')), benchmark,
                                     check_mem=False).attrs['raw'])
-             for benchmark in (_benchmark(packaged), _scaled(packaged, unit_scale=unit_scale))]
+             for benchmark in (_benchmark(packaged, unit_scale=False), _scaled(packaged, unit_scale=unit_scale))]
     assert quiet[1] == pytest.approx(quiet[0], abs=0.02) and float(scaled.attrs['raw']) == pytest.approx(quiet[1], abs=0.02)
 
 
@@ -771,7 +772,7 @@ def test_a_constant_unit_and_one_constant_to_rounding_are_zero_with_the_unit_sca
                        atol=1e-7)
 
 
-@pytest.mark.parametrize('unit_scale', SCALES)
+@pytest.mark.parametrize('unit_scale', (False,) + SCALES)
 def test_the_unit_scale_gives_the_same_values_in_parts_and_whole(packaged, unit_scale):
     model = lambda: _model(cortex=('early', 'middle', 'late'))
     parts = brainscore.score(model(), _scaled(packaged, unit_scale=unit_scale, layers_per_pass=1), check_mem=False)
@@ -815,7 +816,8 @@ def test_the_own_images_form_takes_the_unit_scale_in_blocks(packaged_own, monkey
     monkeypatch.setattr(nsd_benchmark, 'COLUMN_BLOCK', 2)
     blocked = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=unit_scale),
                                check_mem=False)
-    plain = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
+    plain = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=False),
+                             check_mem=False)
     assert float(blocked) == pytest.approx(float(whole), rel=1e-9) and float(whole) > float(plain)
     assert 'each unit of each layer' in whole.attrs['fit']
 

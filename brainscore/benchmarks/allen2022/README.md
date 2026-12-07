@@ -89,18 +89,23 @@ whole response to rounding. Each participant's per-vertex values are in `per_par
 not selected is fitted with the penalty chosen on the selected ones, which can lower its r; read its r, not a
 normalized value. A vertex with no response has no prediction.
 
-## Each unit scaled (a trial option)
+## Each unit scaled
 
-`Allen2022Cortex(..., unit_scale=True)` scales each unit of each layer to mean 0 and standard deviation 1 on the
-training images of each fit before the band, and applies the same numbers to the test images. A unit that is
-constant on the training images is 0. Each layer is then scaled to the same total variance, as without the option.
-No registered benchmark uses it. The score states it in `fit`. The band takes one product of each layer per fit,
-so it takes longer; it holds no more memory.
+Before the band, each unit of each layer is scaled to mean 0 and standard deviation 1 on the training images of each
+fit, and the same numbers are applied to the test images. The default and the preferred form is
+`unit_scale='range'`: each scaled value of a test image is also limited to the range of that unit on the training
+images of the fit. Each layer is then scaled to the same total variance. A unit that is constant on the training
+images is 0.
 
-Two limits of the scale can be tried. `unit_scale=f`, a number between 0 and 1, takes no standard deviation of a
-unit below `f` times the median standard deviation of the units of its layer, so no unit gets more than `1/f` times
-the gain of a typical unit. `unit_scale='range'` limits each scaled value of a test image to the range of that unit
-on the training images of the fit. Both use the training images only, and the score states the limit in `fit`.
+Why: with no scale, a few units of very large variance hold back the other units of their layer (the large ViT models
+score 0.09 to 0.20 lower). The scale with no limit (`unit_scale=True`) gives a very large gain to a unit that is
+almost silent on the training images, and this can break the fit of a fold (four models on the 515 images; report
+`nsd-scale-repair-trial-report.md`, 2026-12-06). The range limit removes those breaks.
+
+The other forms stay for comparison: `unit_scale=False` (no scale; the values before 2026-12-06), `unit_scale=True`
+(no limit) and `unit_scale=f` with `f` between 0 and 1 (no unit gets more than `1/f` times the gain of the median unit
+of its layer). Each score states its form in `fit`. A scale takes one product of each layer per fit, so the band takes
+longer; it holds no more memory.
 
 Beside the value, each participant states `median_of_vertex_values`: each selected vertex normalized by its
 own internal consistency, then the median. It has more noise than the value.
