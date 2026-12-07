@@ -10,13 +10,14 @@ task, ``act`` for a policy step, ``Interventions.process`` for a change.
 """
 
 from contextlib import ExitStack
+from types import SimpleNamespace
 
 import pandas as pd
 
 from .base import Capability
 from .._model.owners import ANSWER_METHODS, _declared_formats
 from .._model.dispatch import act
-from ..model_helpers.intervention import INTERVENTION_CHANNELS
+from .._model.intervention import region_layers
 from .._model.recording import (open_recordings, planned_recordings, records_while_answering,
                                 region_selector, trial_regions)
 from brainscore_core import streaming_helpers as _drivers
@@ -200,7 +201,7 @@ class InterventionSessions(Capability):
     identifier = 'intervention-sessions'
 
     def declared_input_channels(self, subject):
-        return set(INTERVENTION_CHANNELS)
+        return set(subject._intervention)
 
     def declared_output_channels(self, subject):
         return {'perturbation'}
@@ -209,7 +210,11 @@ class InterventionSessions(Capability):
         return set(channels) == {'perturbation'}
 
     def participate(self, subject, session) -> None:
-        _drivers.drive_state_change_session(subject._interventions, session)
+        # The part of the channel the change came on applies it; the session delivers only declared channels.
+        channels = []
+        with session.observe(on_input=lambda event: channels.append(event.channel)):
+            _drivers.drive_state_change_session(SimpleNamespace(
+                process=lambda change: subject._interventions.process(change, channels[-1])), session)
 
 
 _NEURAL, _BEHAVIOR, _MOTOR = NeuralSessions(), BehaviorSessions(), MotorSessions()
@@ -229,7 +234,8 @@ def built_in_capabilities(subject) -> list:
                          or subject._answer is not None
                          or subject._reply is not None or subject._likelihood is not None),
              _MOTOR: subject._policy is not None,
-             _INTERVENTION: subject._intervention is not None}
+             # Like a region map with no extractor: a part with no region layer to target declares nothing.
+             _INTERVENTION: subject._intervention is not None and bool(region_layers(subject))}
     return [capability for capability, on in wired.items() if on]
 
 

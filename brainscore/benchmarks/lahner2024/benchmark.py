@@ -30,7 +30,7 @@ the training-set videos, the videos that the fit sees; no test-set response
 reaches the selection. The per-voxel ceilings are the reliabilities on the
 scored videos, the test-set videos (``reliability_on_test_set``): the ceiling is
 the reliability of the data that is predicted, it is not a parameter of the
-fit, and the voxels were selected on other videos. Both ``-visualROI`` variants
+fit, and the voxels were selected on other videos. The three ``-visualROI`` variants
 normalize by these ceilings in the one unit of ``voxel_score`` (the median r,
 squared with its sign, over the median reliability); whole cortex,
 ``-multimodal`` and ``-multimodal-auditoryROI`` report the raw correlation.
@@ -45,8 +45,19 @@ Taken from brain-score/vision PR #1249 (YingtianDt):
     - BOLDMoments as the stimulus-set identifier
     - Citation
 
+Two builders share these steps. The four visual-only variants are
+``VoxelBenchmark``s (``_visual_benchmark``), one input form each: the clips
+(``-naturalistic``, ``-visualROI``) or 3 frames of each clip (``-frames``,
+``-frames-visualROI``). The participant mean is one entry
+(``participant-mean``), and the frames of a clip are averaged by the part
+``_per_clip``. The three multimodal variants are the class
+``Lahner2024BOLDMoments``. Every score states the fit and its target
+(``fit``).
+
 Scoring pipeline:
     1. Record ``neural:IT`` through ``participate`` (``neural_response``): a
+       visual-only variant shows its one form (clips, or the frames of each
+       clip averaged per clip by ``_per_clip``). In a multimodal variant a
        subject that declares ``vision:video`` sees whole clips; any other
        subject sees N frames sampled from each clip, pooled per clip
        (``temporal_bin``). With the ``audio`` channel, ``neural:A1`` is also
@@ -77,16 +88,17 @@ Scoring pipeline:
 
 ## IMPORTANT: what the frame route does NOT measure
 
-For a stills-only subject the benchmark is **frame-aggregated**: for each
+On the ``-frames`` variants (and in the class, for a stills-only subject) the benchmark is **frame-aggregated**: for each
 3-second video the subject sees N static frames (default 3: at 0.5s / 1.5s /
 2.5s), each as an independent image, and the N responses are **mean-pooled**
 before regression. The subject does NOT see motion, temporal ordering or
 event dynamics; two videos that differ only in temporal order give the same
-features. A subject that declares ``vision:video`` sees the whole clip.
+features. The clip variants show the whole clip on ``vision:video``.
 
-The score attrs include ``pipeline`` (``frame_aggregation`` or
-``video_native``) and ``input_adaptation`` so the route is explicit on every
-one-stream result.
+The score attrs include ``input_adaptation`` (``None`` for clips) so the route
+is explicit on every one-stream result; the visual-only variants also state
+``scored_inputs``, and the class also states ``pipeline`` (``frame_aggregation``
+or ``video_native``).
 """
 
 from typing import Callable, List, Optional, Sequence, Tuple
@@ -260,18 +272,151 @@ def _select_voxels(reliability_threshold: Optional[float], voxel_mask_fn: Option
     return None
 
 
-def _mask_attrs(benchmark) -> dict:
+def _mask_attrs(mask, reliability_threshold=None, voxel_mask_fn=None) -> dict:
     """The voxel mask of a Lahner2024 score: its size, the kept voxels and the rule that chose them."""
-    mask = benchmark.voxel_mask
     if mask is None:
         return {}
     attrs = {'voxel_mask_n_total': int(mask.size), 'voxel_mask_n_kept': int(mask.sum()),
              'voxel_mask_indices': np.flatnonzero(mask)}
-    if benchmark._reliability_threshold is not None:
-        attrs['reliability_threshold'] = float(benchmark._reliability_threshold)
-    if benchmark._voxel_mask_fn is not None:
-        attrs['voxel_mask_source'] = benchmark._voxel_mask_fn.__name__
+    if reliability_threshold is not None:
+        attrs['reliability_threshold'] = float(reliability_threshold)
+    if voxel_mask_fn is not None:
+        attrs['voxel_mask_source'] = voxel_mask_fn.__name__
     return attrs
+
+
+def _split(assembly, stimuli) -> Tuple[List[str], List[str]]:
+    """``(training-set ids, test-set ids)`` of the assembly. The presented table
+    and the assembly must hold the same videos (a video of the assembly that is not
+    presented would enter the mask and the ceilings but not the fit or the score),
+    and both sets must be present; otherwise this raises, before any subject runs."""
+    ids = {str(i) for i in assembly['stimulus_id'].values}
+    table = {str(i) for i in stimuli['stimulus_id']}
+    no_bold, not_presented = sorted(table - ids), sorted(ids - table)
+    if no_bold or not_presented:
+        raise ValueError(
+            'The stimulus table and the assembly must hold the same videos: '
+            f'{len(no_bold)} stimuli of the table have no BOLD in the assembly '
+            f'(for example {no_bold[:3]}), and {len(not_presented)} videos of the '
+            f'assembly are not in the table (for example {not_presented[:3]}).')
+    test = boldmoments_test_set(ids)
+    if not test:
+        raise ValueError('The assembly holds no test-set video (id above 1000): '
+                         'there is nothing to score.')
+    train = sorted(ids - set(test))
+    if not train:
+        raise ValueError('The assembly holds no training-set video: there is nothing to fit.')
+    return train, test
+
+
+def _participant_mean(assembly, ids) -> np.ndarray:
+    """``(videos, voxels)``: the mean of the participants for each video of ``ids``, in that order."""
+    neural = assembly.squeeze('time_bin', drop=True).groupby('stimulus_id').mean('presentation')
+    return neural.sel(stimulus_id=list(ids)).transpose('stimulus_id', 'neuroid').values
+
+
+# The fit of every Lahner2024 benchmark, as the score states it (the protocol of the data set).
+_FIT = ('scikit-learn ridge, penalty fixed at 1, on the raw features (no scaler), to the mean of the 10 '
+        'participants for each video; one fit on the training-set videos (id up to 1000), the Pearson r of '
+        'each voxel on the test-set videos (id above 1000)')
+_VOXEL_ATTRS = ('ceiling_aggregation', 'unit', 'median_of_voxel_values', 'mean_r', 'n_voxels_scored',
+                'n_voxels_excluded', 'per_voxel_r')
+
+
+def _visual_benchmark(*, identifier: str, form: str, reliability_threshold: Optional[float] = None,
+                      sample_times_ms: Sequence[float] = DEFAULT_SAMPLE_TIMES_MS):
+    """A visual-only Lahner2024 benchmark: ``VoxelBenchmark`` with the parts of this data set.
+
+    One input form per benchmark (Contract Rule 5.1): with ``form='clips'`` the clips go on
+    ``vision:video``; with ``form='frames'`` the frames at ``sample_times_ms`` of each clip go
+    on ``vision:image`` and the frames of a clip are averaged (Contract Rule 5.9; the score
+    states ``input_adaptation``). The target is the mean of the 10 participants (one entry,
+    ``participant-mean``); the fit is ``_FIT``.
+    With ``reliability_threshold`` only the voxels whose split-half reliability on the
+    training-set videos is at least that value are scored, and the score is normalized by
+    the reliability of each voxel on the test-set videos (``voxel_score``); without it every
+    voxel is scored and the score is the median r.
+    """
+    from brainscore.benchmarks import VoxelBenchmark
+    from brainscore.presentation import frames_from_clip
+    times = list(sample_times_ms)
+    forms = {'clips': ('vision:video', lambda stimuli: clip_table(stimuli, f'{stimuli.identifier}-videos'), None, 1),
+             'frames': ('vision:image', lambda stimuli: _pictures_only(frame_table(stimuli, times)), frames_from_clip(times),
+                        len(times))}
+    channel, show, adaptation, rows_per_clip = forms[form]
+    benchmark = VoxelBenchmark(
+        identifier, region='IT', participants=('participant-mean',), bibtex=BIBTEX, version=2,
+        stimuli=lambda: load_stimulus_set('BOLDMoments'),
+        inputs={channel: (show, adaptation)},
+        data=lambda participant, stimuli: _visual_data(stimuli, reliability_threshold),
+        consume=lambda table, parts: _per_clip(table), fit=_visual_fit, value=_visual_value,
+        stated=lambda layers, fitted: _visual_stated(fitted, reliability_threshold),
+        execution_plan={'n_extraction_presentations': lambda: len(benchmark.stimulus_set) * rows_per_clip,
+                        'metric_observations': lambda: len(benchmark.stimulus_set)})
+    return benchmark
+
+
+def _pictures_only(frames):
+    """The frame table without the clip column: a subject that takes clips too sees only the
+    pictures. The identifier (the activation store key) and the picture paths stay."""
+    shown = frames.drop(columns='video_path')
+    shown.identifier, shown.stimulus_paths = frames.identifier, frames.stimulus_paths
+    return shown
+
+
+def _visual_data(stimuli, reliability_threshold) -> dict:
+    """The target, the split, the voxel mask and the ceilings of the participant mean."""
+    assembly = load_dataset('Lahner2024-fMRI')
+    train, test_ids = _split(assembly, stimuli)
+    ids = [str(stimulus_id) for stimulus_id in stimuli['stimulus_id']]
+    mask = _select_voxels(reliability_threshold, None,
+                          lambda: _split_half_reliability(assembly, stimuli=train))
+    target, ceiling = _participant_mean(assembly, ids), None
+    if mask is not None:
+        target = target[:, mask]
+        ceiling = np.clip(np.asarray(reliability_on_test_set(assembly), dtype=float)[mask], 0.0, 1.0)
+    test = np.isin(np.asarray(ids, dtype=str), test_ids)
+    return {'facts': {'n_videos_fitted': int((~test).sum()), 'n_videos_scored': int(test.sum())},
+            'stimulus_id': ids, 'test': test, 'target': target, 'ceiling': ceiling, 'mask': mask}
+
+
+def _per_clip(table):
+    """``(add, finish)``: the response of each clip, in table order. On the frame table
+    (``clip_id``) the frames of a clip are averaged, as ``temporal_bin`` averages them."""
+    kept = {}
+
+    def add(values, layers, positions):
+        kept['values'], kept['layers'] = values, layers         # one session over every row
+
+    def finish():
+        values = kept['values']
+        if 'clip_id' not in table.columns:
+            return values, kept['layers']
+        clips = np.asarray(table['clip_id']).astype(str)
+        return (np.stack([values[clips == clip].mean(axis=0) for clip in dict.fromkeys(clips)]),
+                kept['layers'])
+    return add, finish
+
+
+def _visual_fit(features, layers, part) -> tuple:
+    """One ridge fit on the training-set videos, the r of each voxel on the test-set videos (``_FIT``)."""
+    return cross_validated_r(features, part['target'], [(~part['test'], part['test'])],
+                             ridge(1.0, SklearnRidge()))[0], {}
+
+
+def _visual_value(benchmark, r, part) -> tuple:
+    """``voxel_score`` of the participant mean; its voxel attributes are kept on ``part``."""
+    score = voxel_score(benchmark, r, part['ceiling'])
+    part['voxel'] = {key: score.attrs[key] for key in _VOXEL_ATTRS if key in score.attrs}
+    measured = part['ceiling'] is not None
+    return (float(score) if measured else None, float(score.attrs['raw']),
+            float(score.attrs['ceiling']) if measured else None, {})
+
+
+def _visual_stated(fitted, reliability_threshold) -> dict:
+    (part, _), = fitted.values()
+    return dict(part['voxel'], **part['facts'], **_mask_attrs(part['mask'], reliability_threshold),
+                fit=_FIT)
 
 
 class Lahner2024BOLDMoments(BenchmarkBase):
@@ -361,27 +506,8 @@ class Lahner2024BOLDMoments(BenchmarkBase):
         return self._ceiling_rel
 
     def _split(self) -> Tuple[List[str], List[str]]:
-        """``(training-set ids, test-set ids)`` of the assembly. The presented table
-        and the assembly must hold the same videos (a video of the assembly that is not
-        presented would enter the mask and the ceilings but not the fit or the score),
-        and both sets must be present; otherwise this raises, before any subject runs."""
-        ids = {str(i) for i in self.assembly['stimulus_id'].values}
-        table = {str(i) for i in self.stimulus_set['stimulus_id']}
-        no_bold, not_presented = sorted(table - ids), sorted(ids - table)
-        if no_bold or not_presented:
-            raise ValueError(
-                'The stimulus table and the assembly must hold the same videos: '
-                f'{len(no_bold)} stimuli of the table have no BOLD in the assembly '
-                f'(for example {no_bold[:3]}), and {len(not_presented)} videos of the '
-                f'assembly are not in the table (for example {not_presented[:3]}).')
-        test = boldmoments_test_set(ids)
-        if not test:
-            raise ValueError('The assembly holds no test-set video (id above 1000): '
-                             'there is nothing to score.')
-        train = sorted(ids - set(test))
-        if not train:
-            raise ValueError('The assembly holds no training-set video: there is nothing to fit.')
-        return train, test
+        """``(training-set ids, test-set ids)``: the module function ``_split`` on this benchmark's data."""
+        return _split(self.assembly, self.stimulus_set)
 
     @property
     def voxel_mask(self) -> Optional[np.ndarray]:
@@ -528,8 +654,7 @@ class Lahner2024BOLDMoments(BenchmarkBase):
         features, clip_ids, route_attrs = self._features(subject)
 
         # Average the participants; align to the response order; keep the scored voxels.
-        neural = self.assembly.squeeze('time_bin', drop=True).groupby('stimulus_id').mean('presentation')
-        neural_mat = neural.sel(stimulus_id=list(clip_ids)).transpose('stimulus_id', 'neuroid').values
+        neural_mat = _participant_mean(self.assembly, clip_ids)
         mask = self.voxel_mask
         if mask is not None:
             neural_mat = neural_mat[:, mask]
@@ -543,8 +668,8 @@ class Lahner2024BOLDMoments(BenchmarkBase):
         per_voxel_r, _ = cross_validated_r(
             features, neural_mat, [(~test, test)], ridge(1.0, SklearnRidge()))
         score = voxel_score(self, per_voxel_r, self._per_voxel_ceiling(mask))
-        score.attrs.update(_mask_attrs(self))
+        score.attrs.update(_mask_attrs(self.voxel_mask, self._reliability_threshold, self._voxel_mask_fn))
         score.attrs['n_videos_fitted'] = int((~test).sum())
         score.attrs['n_videos_scored'] = int(test.sum())
-        score.attrs.update(route_attrs)
+        score.attrs.update(route_attrs, fit=_FIT)
         return score

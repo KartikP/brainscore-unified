@@ -90,7 +90,8 @@ def registered(monkeypatch):
     monkeypatch.setattr(downloads, 'hf_preflight', lambda *args, **kwargs: {})
     monkeypatch.setattr(hf_compat, 'pin_image_processor', lambda processor, *args, **kwargs: processor)
     # Qwen2.5-VL: the checkpoint loader, the picture tower and the answer part.
-    stand_in = types.SimpleNamespace(model=types.SimpleNamespace(visual='visual', language_model='decoder'))
+    stand_in = types.SimpleNamespace(model=types.SimpleNamespace(visual=types.SimpleNamespace(blocks='blocks'),
+                                                                 language_model=types.SimpleNamespace(layers='layers')))
     processor = types.SimpleNamespace(tokenizer='tokenizer')
     monkeypatch.setattr(qwen25, 'load_qwen', lambda identifier, size: (stand_in, processor, {}))
     monkeypatch.setattr(qwen25, 'picture_extractor',

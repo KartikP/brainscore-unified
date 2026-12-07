@@ -119,8 +119,8 @@ def test_begin_keeps_interventions_and_clears_episode_state():
         return PerturbationApplied(handle_id='h', target=change.target,
                                    perturbation=change.perturbation, applied_at=0), cleanup
 
-    model = BrainScoreModel('s', extractor={'text': Extractor()}, policy=Policy(),
-                            intervention=intervention, memory='trial_history')
+    model = BrainScoreModel('s', extractor={'text': Extractor()}, policy=Policy(), region_layer_map={'X': 'x'},
+                            intervention=None if intervention is None else {'lesion': intervention}, memory='trial_history')
     apply_state_change(model, StateChange(kind='ablation', target=Selection(layer='x'),
                                           perturbation=Perturbation(kind='zero')))
     model.participate(Session([begin_event()], ('motor',)))             # what a begin does:
@@ -187,7 +187,7 @@ def test_replay_keeps_a_lesion_and_clears_the_policy_between_episodes():
         return PerturbationApplied(handle_id='h', target=change.target,
                                    perturbation=change.perturbation, applied_at=0), cleanup
 
-    model = BrainScoreModel('s', policy=inner, intervention=intervention)
+    model = BrainScoreModel('s', policy=inner, region_layer_map={'X': 'x'}, intervention=None if intervention is None else {'lesion': intervention})
     apply_state_change(model, StateChange(kind='ablation', target=Selection(layer='x'),
                                           perturbation=Perturbation(kind='zero')))
     steps = [{'observation': {'state': i}} for i in range(3)]
@@ -220,7 +220,7 @@ def _lesionable(handles):
         handles.append(handle)
         return PerturbationApplied(handle_id=handle, target=change.target,
                                    perturbation=change.perturbation, applied_at=0), lambda: None
-    return BrainScoreModel('lesionable', in_channels={'text'}, intervention=intervention)
+    return BrainScoreModel('lesionable', in_channels={'text'}, region_layer_map={'X': 'x'}, intervention=None if intervention is None else {'lesion': intervention})
 
 
 def test_a_benchmark_that_leaves_its_lesion_fails_and_one_that_undoes_it_passes():

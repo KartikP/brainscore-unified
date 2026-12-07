@@ -458,3 +458,102 @@ def test_the_width_probe_keeps_the_context_of_the_caller(monkeypatch):
     setting.set('set by the caller')
     brainscore.score(_two_layer_model(Reading()), _row_benchmark(layers_per_pass='memory'), check_mem=False)
     assert (1, 'set by the caller') in seen and (1, 'unset') not in seen
+
+
+def _frames(stimuli):
+    """Each image shown as two frames (``clip_id``: the image), in the order of the stimulus set."""
+    rows = [(f'{image}-f{frame}', image, f'{image}.png') for image in stimuli['stimulus_id'] for frame in (0, 1)]
+    frames = StimulusSet(pd.DataFrame(rows, columns=['stimulus_id', 'clip_id', 'image_path']))
+    frames.identifier = f'{stimuli.identifier}-frames'
+    frames.stimulus_paths = dict(zip(frames['stimulus_id'], frames['image_path']))
+    return frames
+
+
+class _FrameExtractor(_Extractor):
+    """The latent of a frame is the latent of its image; ``seen`` counts the rows extracted."""
+
+    def __init__(self, seen):
+        self.seen = seen
+
+    def __call__(self, stimuli, layers):
+        self.seen.append(list(stimuli['stimulus_id']))
+        images = super().__call__(_stimuli().set_index('stimulus_id', drop=False).loc[list(stimuli['clip_id'])], layers)
+        return NeuroidAssembly(images.values, dims=['presentation', 'neuroid'], coords={
+            'stimulus_id': ('presentation', list(stimuli['stimulus_id'])),
+            **{name: ('neuroid', images[name].values) for name in ('layer', 'neuroid_id')}})
+
+
+def _per_image(frames, parts):
+    """``consume`` of the frame table: the mean of the frames of each image, in the order of the stimulus set."""
+    kept = {}
+
+    def finish():
+        images = np.asarray(frames['clip_id'])
+        return (np.stack([kept['values'][images == image].mean(axis=0) for image in dict.fromkeys(images)]),
+                kept['layers'])
+    return (lambda values, layers, positions: kept.update(values=values, layers=layers)), finish
+
+
+def _form_benchmark(inputs=None, **options):
+    return VoxelBenchmark('made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data,
+                          fit=_fit, value=_value, stated=lambda layers, fitted: {}, bibtex='', consume=_per_image,
+                          inputs={'vision:image': (_frames, 'two frames of each image')} if inputs is None else inputs,
+                          **options)
+
+
+def test_a_form_of_the_input_is_shown_probed_counted_and_stated():
+    seen = []
+    model = BrainScoreModel('made-up-voxel', region_layer_map={'IT': 'early'},
+                            extractor={'vision': _FrameExtractor(seen)})
+    benchmark = _form_benchmark(execution_plan={'n_extraction_presentations': 80})
+    plan = benchmark.execution_plan
+    assert plan.n_extraction_presentations == 80 and _form_benchmark().execution_plan.n_extraction_presentations == 40
+    assert list(plan.probe_stimuli(model)['stimulus_id']) == ['image_39-f0']     # the first row of the shown table
+    score = brainscore.score(model, benchmark, check_mem=False)
+    assert seen == [list(_frames(_stimuli())['stimulus_id'])]                     # the frames, once for both
+    assert score.attrs['scored_inputs'] == ['vision:image']
+    assert score.attrs['input_adaptation'] == 'two frames of each image'
+    plain = brainscore.score(_model(), _benchmark(participants=('p1', 'p2')), check_mem=False)
+    assert float(score) == float(plain)          # two equal frames average to their image
+
+
+def test_a_benchmark_shows_one_form_of_its_input():
+    """Contract Rule 5.1: one input format per benchmark; a form needs the shared stimuli."""
+    with pytest.raises(ValueError, match='one input'):
+        _form_benchmark(inputs={'vision:video': (_stimuli, None), 'vision:image': (_frames, 'frames')})
+    with pytest.raises(ValueError, match='one input'):
+        _form_benchmark(inputs={})
+    with pytest.raises(ValueError, match='stimuli every participant saw'):
+        VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), participant_stimuli=lambda p: _stimuli(),
+                       data=_data, fit=_fit, value=_value, stated=lambda layers, fitted: {}, bibtex='',
+                       inputs={'vision:image': (_frames, 'frames')})
+
+
+def _answering(stimulus_id):
+    """A subject whose answer to each image names the stimulus ``stimulus_id(shown)``."""
+    from brainscore_core import Subject
+    from brainscore_core.streaming import StreamEvent
+
+    class Answering(Subject):
+        identifier = 'answering'
+        in_channels, out_channels, required_channels = {'vision:image'}, {'neural:IT'}, set()
+
+        def participate(self, session):
+            while (event := session.next_input()) is not None:
+                if event.channel != 'vision:image':
+                    continue
+                shown = event.meta['stimulus_id']
+                row = _stimuli().set_index('stimulus_id', drop=False).loc[[shown]]
+                session.respond(StreamEvent('neural:IT', np.asarray(_Extractor()(row, ['early']).values[0]), None,
+                                            dict(event.meta, stimulus_id=stimulus_id(shown))))
+
+        def reset(self):
+            pass
+    return Answering()
+
+
+def test_a_response_that_does_not_answer_each_stimulus_once_is_refused():
+    with pytest.raises(ValueError, match='exactly once'):
+        brainscore.score(_answering(lambda shown: IMAGES[0]), _benchmark(), check_mem=False)
+    answered = brainscore.score(_answering(lambda shown: shown), _benchmark(), check_mem=False)
+    assert float(answered) == float(brainscore.score(_model(), _benchmark(), check_mem=False))

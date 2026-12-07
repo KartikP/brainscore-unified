@@ -236,9 +236,10 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
     if identifier in VARIANTS:
         from brainscore.model_helpers.intervention import pytorch_intervention
         layers['VWFA'] = VWFA_LAYER
-        # Selection paths are relative to the extraction root. The same
-        # visual module is also used by the full model's generate().
-        variant_kwargs = dict(intervention=pytorch_intervention(qwen_model.model.visual))
+        # One root per tower, named as the region map names their layers (blocks.N, layers.N), so every
+        # region layer is reachable. The same modules are used by the full model's generate().
+        variant_kwargs = dict(intervention=dict.fromkeys(('lesion', 'stimulation'), pytorch_intervention(
+            {'blocks': qwen_model.model.visual.blocks, 'layers': qwen_model.model.language_model.layers})))
     subject = BrainScoreModel(
         identifier=identifier,
         model=qwen_model,
@@ -246,7 +247,7 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
         # Limit: clips (vision:video) are left out, though the network takes them (the study registrations
         # qwen2.5-vl-*_UMI-dev wire them). A clip extractor is chosen before the picture extractor when a table
         # brings both, so wiring it would change what IT records on benchmarks that offer pictures and clips
-        # (Lahner2024-fMRI-naturalistic); the owner decides that change.
+        # (the Lahner2024-fMRI-naturalistic-multimodal variants); the owner decides that change.
         extractor={
             'vision': vision_wrapper,
             'text': text_wrapper,

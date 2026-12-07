@@ -19,8 +19,8 @@ def test_extractor_is_a_mapping():
 
 
 def test_each_part_declares_its_channels():
-    model = BrainScoreModel('id', policy=_f, intervention=_f, answer=_f,
-                            in_channels={'text'})
+    model = BrainScoreModel('id', policy=_f, intervention={'lesion': _f}, answer=_f,
+                            in_channels={'text'}, region_layer_map={'X': 'x'})
     assert {'motor', 'perturbation', 'behavior:choice'} <= model.out_channels
     assert {'text', 'instruction', 'observation', 'lesion'} <= model.in_channels
 

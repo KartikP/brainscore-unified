@@ -26,9 +26,10 @@ def _make_model(intervention=None):
     return BrainScoreModel(
         identifier='test-state-change',
         model=None,
-        region_layer_map={},
+        # A change is declared on these layers and the modules under them.
+        region_layer_map={'A': 'blocks', 'B': 'layer1', 'C': 'model'},
         in_channels={'vision:image'},
-        intervention=intervention,
+        intervention=None if intervention is None else {'lesion': intervention},
     )
 
 

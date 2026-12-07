@@ -55,7 +55,7 @@ def get_model() -> BrainScoreModel:
         # --- optional capability slots (see templates/new_capability/) ---
         # answer=build_answer(...),
         # policy=build_policy(...),
-        # intervention=build_intervention(...),
+        # intervention={'lesion': build_intervention(...)},
         # behavioral_readout_layer='TODO.layer',
         # The readout gives probabilities. For a model that must answer a choice task, also state
         # that its choice is the most probable option:
