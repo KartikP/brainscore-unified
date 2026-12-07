@@ -739,14 +739,20 @@ def _scaled(root, participants=('subj01', 'subj02'), unit_scale=True, **options)
                                      unit_scale=unit_scale, **options)
 
 
-def test_the_unit_scale_is_the_range_limit_by_default_and_each_form_states_its_fit(packaged):
+def test_the_standard_form_applies_no_scale_and_each_form_states_its_fit(packaged):
     default = brainscore.score(_units_model(), _benchmark(packaged), check_mem=False)
-    ranged = brainscore.score(_units_model(), _benchmark(packaged, unit_scale='range'), check_mem=False)
     off = brainscore.score(_units_model(), _benchmark(packaged, unit_scale=False), check_mem=False)
-    _equal_bit_for_bit(ranged, default)
-    assert default.attrs['fit'] == ranged.attrs['fit'] and 'range of its unit' in default.attrs['fit']
-    assert off.attrs['fit'] == nsd_benchmark.STATED['fit']
-    assert default.attrs['unit_scale'] == 'range' and off.attrs['unit_scale'] is False
+    ranged = brainscore.score(_units_model(), _benchmark(packaged, unit_scale='range'), check_mem=False)
+    _equal_bit_for_bit(off, default)
+    assert default.attrs['fit'] == nsd_benchmark.STATED['fit'] and default.attrs['unit_scale'] is False
+    assert 'range of its unit' in ranged.attrs['fit'] and ranged.attrs['unit_scale'] == 'range'
+
+
+def test_the_standard_form_keeps_the_value_of_the_release(packaged):
+    # The value of this synthetic case on release fd33078c, which has no unit scale (equal there bit for bit on the
+    # Mac; the tolerance only allows the rounding of another machine).
+    score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    assert float(score) == pytest.approx(0.9978443691359264, rel=1e-9)
 
 
 @pytest.mark.parametrize('unit_scale, stated', [(False, False), (True, True), (0.1, 0.1), (0.5, 0.5),
@@ -882,12 +888,11 @@ def test_a_layer_constant_on_the_training_rows_adds_nothing_and_alone_is_refused
         finish()
 
 
-def test_the_own_images_form_takes_the_range_limit_by_default(packaged_own):
+def test_the_own_images_form_applies_no_scale_by_default(packaged_own):
     default = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
-    ranged = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale='range'),
-                              check_mem=False)
-    assert float(default) == float(ranged) and default.attrs['fit'] == ranged.attrs['fit']
-    assert default.attrs['unit_scale'] == 'range'
+    off = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=False), check_mem=False)
+    assert float(default) == float(off) and default.attrs['fit'] == off.attrs['fit'] == nsd_benchmark.STATED['fit']
+    assert default.attrs['unit_scale'] is False
 
 
 def _collapsed(folds) -> bool:

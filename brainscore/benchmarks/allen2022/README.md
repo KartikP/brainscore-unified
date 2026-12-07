@@ -24,21 +24,22 @@ every cortex vertex that has a reliable response, inside and outside the regions
 
 ## The score
 
-The images, the split, the vertex rule and the steps of the target are those of the brainscore_vision Allen2022 surface
-benchmarks. Per participant: the 515 shared images that all 8 participants saw three times, in 5 folds of 103 images.
-Fold 1 is the split of brainscore_vision (412 for the fit, 103 for the score); folds 2 to 5 are a fixed cut of its fit
-images (`folds.csv` of the data plugin). Each fold is scored by a fit on the other four. The target is the mean of the
-repetitions; the vertices with a released NSD noise ceiling above 30 percent; one ridge on the model's whole response
-for `cortex`, each unit scaled (see "Each unit scaled") and each layer scaled to the same total variance on the training
-images, no layer reduced, one penalty for all vertices; Pearson r per vertex on the test images of the fold. The model
-runs once for all folds. The value of a fold is the squared median r over the vertices, with the sign of the median,
-divided by the ceiling; the value of a participant is the mean of its 5 fold values. The ceiling is the internal
-consistency of the same test images for the mean of three repetitions: per vertex, the mean of the Pearson r between
-each pair of repetitions, then the Spearman-Brown step for the count of repetitions; then the median over the vertices.
-It is a reliability (a share of variance), so the squared r is divided by it, as in brainscore_vision. A vertex whose
-internal consistency is 0 stays in both medians; the other unified voxel benchmarks (`voxel_score`) leave a voxel with a
-reliability at or below 0 out of both. A test image without data is left out of the r of that vertex. The benchmark
-value is the mean over the participants.
+The images, the split, the vertex rule and the steps of the target are those of the brainscore_vision
+Allen2022 surface benchmarks. Per participant: the 515 shared images that all 8 participants saw three
+times, in 5 folds of 103 images. Fold 1 is the split of brainscore_vision (412 for the fit, 103 for the
+score); folds 2 to 5 are a fixed cut of its fit images (`folds.csv` of the data plugin). Each fold is
+scored by a fit on the other four. The target is the mean of the repetitions; the vertices with a
+released NSD noise ceiling above 30 percent; one ridge on the model's whole response for `cortex`, each
+layer scaled to the same total variance on the training images, no layer reduced, one penalty for all
+vertices; Pearson r per vertex on the test images of the fold. The model runs once for all folds. The
+value of a fold is the squared median r over the vertices, with the sign of the median, divided by the
+ceiling; the value of a participant is the mean of its 5 fold values. The ceiling is the internal consistency of the same test images for the mean of
+three repetitions: per vertex, the mean of the Pearson r between each pair of repetitions, then the
+Spearman-Brown step for the count of repetitions; then the median over the vertices. It is a reliability
+(a share of variance), so the squared r is divided by it, as in brainscore_vision. A vertex whose internal
+consistency is 0 stays in both medians; the other unified voxel benchmarks (`voxel_score`) leave a voxel with a
+reliability at or below 0 out of both. A test image without
+data is left out of the r of that vertex. The benchmark value is the mean over the participants.
 
 The score states each participant's value, raw median r, ceiling and counts, the value of each fold
 (`fold_values`), the value of fold 1 alone under its own name (`value_on_the_brainscore_vision_split`,
@@ -88,28 +89,18 @@ whole response to rounding. Each participant's per-vertex values are in `per_par
 not selected is fitted with the penalty chosen on the selected ones, which can lower its r; read its r, not a
 normalized value. A vertex with no response has no prediction.
 
-## Each unit scaled
+## Scaled forms, for comparison
 
-Before the band, each unit of each layer is scaled to mean 0 and standard deviation 1 on the training images of each
-fit, and the same numbers are applied to the test images. The default and the preferred form is
-`unit_scale='range'`: each scaled value of a test image is also limited to the range of that unit on the training
-images of the fit. Each layer is then scaled to the same total variance. A unit that is constant on the training
-images is 0.
-
-Why: with no scale, a few units of very large variance hold back the other units of their layer (the large ViT models
-score 0.09 to 0.20 lower). With the scale with no limit (`unit_scale=True`), one fold of four models on the 515 images
-broke (for three, a fold below 60 percent of their other folds; for one, a fold that fell alone against the same fold
-with no scale); with the range limit, none did (measured on 2026-12-06). The cause is argued, not measured on those
-models: a unit that is almost silent on the training images gets a very large gain, so one large value of it on a test
-image moves the prediction of that image. A test with such a unit gives the same break, and the range limit keeps that
-value in the range of the training images.
-
-The other forms stay for comparison: `unit_scale=False` (no scale; the values before 2026-12-06), `unit_scale=True` (no
-limit) and `unit_scale=f` with `f` between 0 and 1 (no unit gets more than `1/f` times the gain of the median unit of
-its layer: the median of the units that are not constant, on the training images of the fit). Each score states its form
-in `fit` and in the attribute `unit_scale` (False, True, `f` or `'range'`). A scale takes one product of each layer per
-fit, so the band takes longer. Its memory is no more than without the scale: at most two float64 copies of one layer (on
-a test, 1.5 times one layer in float64 with any form of the scale, 1.8 times without it); the memory plan counts two.
+The standard form applies no scale to the units: the unit values are the model's own, and a model that wants a scale
+applies it in its own extractor. The scaled forms are for comparison only: `unit_scale=True` (each unit at mean 0 and
+standard deviation 1 on the training images of each fit, the same numbers applied to the test images; a unit constant on
+the training images is 0), `unit_scale=f` with `f` between 0 and 1 (the same, and no unit gets more than `1/f` times the
+gain of the median unit of its layer: the median of the units that are not constant, on the training images of the fit)
+and `unit_scale='range'` (the same, and each scaled value of a test image is limited to the range of its unit on the
+training images of the fit). Each layer is then scaled to the same total variance, as in the standard form. With
+`unit_scale=True`, one fold of four models on the 515 images broke (measured on 2026-12-06); the two limits removed
+those breaks. Each score states its form in `fit` and in the attribute `unit_scale` (False, True, `f` or `'range'`). A
+scale takes one product of each layer per fit, so the band takes longer.
 
 Beside the value, each participant states `median_of_vertex_values`: each selected vertex normalized by its
 own internal consistency, then the median. It has more noise than the value.

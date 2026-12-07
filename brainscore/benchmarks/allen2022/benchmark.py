@@ -5,14 +5,14 @@ Eight participants saw natural scene images (COCO), each image up to three times
 fsaverage surface (version 3, betas_fithrf_GLMdenoise_RR), packaged locally with
 ``package_data('allen2022-nsd')``.
 
-``Allen2022-fMRI-nsd-cortex-shared515`` asks ``neural:cortex`` on ``vision:image``. The target is every cortex vertex of
-a participant with a reliable response, inside and outside the four regions of the brainscore_vision Allen2022
-benchmarks. The model's ``cortex`` selector names its layers, as many as it wants. The region is one band (Contract Rule
-5.1a): each unit is scaled (``unit_scale``, below) and each layer is centred and scaled to the same total variance on
-the training images, so a wide layer does not outweigh a narrow one, and one ridge with one penalty for all vertices of
-a participant maps the whole response to the vertices. The penalty is chosen on one held-out fold of training images. No
-layer is reduced: the fit is done on the image-by-image products of the response, which hold the same information for a
-ridge.
+``Allen2022-fMRI-nsd-cortex-shared515`` asks ``neural:cortex`` on ``vision:image``. The target is every cortex vertex
+of a participant with a reliable response, inside and outside the four regions of the brainscore_vision
+Allen2022 benchmarks. The model's ``cortex`` selector names its layers, as many as it wants. The region is
+one band (Contract Rule 5.1a): each layer is centred and scaled to the same total variance on the training
+images, so a wide layer does not outweigh a narrow one, and one ridge with one penalty for all vertices of a
+participant maps the whole response to the vertices. The penalty is chosen on one held-out fold of training
+images. No layer is reduced: the fit is done on the image-by-image products of the response, which hold the
+same information for a ridge.
 
 The benchmark uses a part of the data set: 515 of the 1,000 shared images, and none of the about 9,000 images
 that only one participant saw.
@@ -90,27 +90,20 @@ the other vertices are then predicted with the penalty chosen there, and ``per_v
 ``selected`` true for the reliable ones. A vertex below the limit has a ceiling near 0: read its r, not a
 normalized value.
 
-Each unit of each layer is scaled before the band (``unit_scale``, in ``Allen2022Cortex`` and
-``Allen2022CortexOwnImages``). The default and the preferred form is ``unit_scale='range'``: per fit, each unit gets
-mean 0 and standard deviation 1 on the training images of that fit, the same numbers are applied to its test images, and
-each scaled value of a test image is limited to the range of that unit on the training images of the fit. Then each
-layer is scaled to the same total variance, as without the scale. A unit that is constant on the training images (a
-standard deviation at most ``UNIT_FLOOR`` of its root mean square there) is 0. Why: without a scale a few units of very
-large variance hold back the other units of a layer under the one penalty (the large ViT models score 0.09 to 0.20
-lower); with the scale with no limit (``unit_scale=True``) one fold of four models on form 515 broke (for three, a fold
-below 60 percent of their other folds; for one, a fold that fell alone against the same fold with no scale), and with
-the range limit none did (measured on 2026-12-06). The cause is argued, not measured on those models: a unit almost
-silent on the training images gets a very large gain, so one large value of it on a test image moves the prediction of
-that image; a test with such a unit gives the same break, and the range limit keeps that value in the range of the
-training images. The other forms stay for comparison: ``unit_scale=False`` (no scale, the form of the values before
-2026-12-06), ``unit_scale=True`` (the scale with no limit) and ``unit_scale=f``, a number between 0 and 1 (a gain limit:
-the standard deviation of a unit is not taken below ``f`` times the median standard deviation of the units of its layer
-that are not constant, on the training images of the fit; the median, not the root mean square, since a few loud units
-set the root mean square). The score states its form in ``fit`` and in the attribute ``unit_scale`` (False, True, ``f``
-or ``'range'``). With a scale, each fit needs its own products of each layer (one product per fit, not one per layer),
-so the band takes about as many times the products' time as there are fits. Its memory is no more than without the
-scale: at most two float64 copies of one layer (measured on a test: 1.5 times one layer in float64 with any form of the
-scale, 1.8 times without it, which copies the training rows).
+The standard form applies no scale to the units: the unit values are the model's own, and a model that wants a scale
+applies it in its own extractor. The scaled forms of ``unit_scale`` (in ``Allen2022Cortex`` and
+``Allen2022CortexOwnImages``) are for comparison only: ``unit_scale=True`` gives each unit mean 0 and standard deviation
+1 on the training images of each fit and applies the same numbers to its test images (a unit constant there, a standard
+deviation at most ``UNIT_FLOOR`` of its root mean square, is 0); ``unit_scale=f``, a number between 0 and 1, does the
+same with a gain limit (the standard deviation of a unit is not taken below ``f`` times the median standard deviation of
+the units of its layer that are not constant, on the training images of the fit); ``unit_scale='range'`` does the same
+and limits each scaled value of a test image to the range of its unit on the training images of the fit. Each layer is
+then scaled to the same total variance, as in the standard form. With ``unit_scale=True`` one fold of four models on
+form 515 broke (measured on 2026-12-06); the two limits removed those breaks. The score states its form in ``fit`` and
+in the attribute ``unit_scale`` (False, True, ``f`` or ``'range'``). With a scale, each fit needs its own products of
+each layer, so the band takes about as many times the products' time as there are fits. The band holds at most two
+float64 copies of one layer with any form (measured on a test: 1.8 times one layer in float64 without a scale, which
+copies the training rows, 1.5 times with a scale).
 
 The full form (``Allen2022CortexOwnImages``, ``Allen2022-fMRI-nsd-cortex-full``; reserved by the owner for gated
 scoring, which the code does not mark yet: no gate is built): participants 1, 2, 5 and 7 saw each of their 10,000
@@ -238,7 +231,7 @@ SURFACE_MAP = ('per_vertex holds every surface vertex; `selected` marks the vert
 
 def Allen2022Cortex(participants=None, *, identifier: str, root=None,
                     all_vertices: bool = False, n_images: int = 515,
-                    layers_per_pass: Optional[int] = None, unit_scale='range') -> VoxelBenchmark:
+                    layers_per_pass: Optional[int] = None, unit_scale=False) -> VoxelBenchmark:
     """Predict the responses of the reliable cortex vertices to natural scenes (module docstring).
 
     Args:
@@ -251,10 +244,9 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
         layers_per_pass: ask the response in parts of this many layers (step 4); None: the whole response.
         n_images: 515 (the shared images that all 8 participants saw three times) or 1000 (every shared image;
             for participants 1, 2, 5 and 7).
-        unit_scale: ``'range'`` (the default, preferred): each unit scaled on the training images of each fit
-            before the band, each scaled test value limited to the range of its unit there; for comparison True (no
-            limit, can break a fold), a gain limit ``f`` (a number between 0 and 1) or False (no scale). Module
-            docstring.
+        unit_scale: False (the default): no scale, the unit values of the model. For comparison only: True (each
+            unit scaled on the training images of each fit), a gain limit ``f`` (a number between 0 and 1) or
+            ``'range'`` (each scaled test value limited to the range of its unit there). Module docstring.
     """
     _unit_scale_rule(unit_scale)
     if n_images not in WITH_EVERY_IMAGE:
@@ -277,7 +269,7 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
 
 def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier: str, root=None, images_root=None,
                              all_vertices: bool = False, layers_per_pass='memory',
-                             unit_scale='range') -> VoxelBenchmark:
+                             unit_scale=False) -> VoxelBenchmark:
     """The full form (``Allen2022-fMRI-nsd-cortex-full``): fit on the about 9,000 images that only that
     participant saw, score on the 1,000 shared images (module docstring, "The full form"). Reserved by the owner
     for gated scoring; the code has no mark for it yet.
