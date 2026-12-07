@@ -103,7 +103,7 @@ def _model(net, extractor_type=ToyExtractor, **kwargs):
     return BrainScoreModel(identifier='toy', extractor={'text': extractor_type(net)},
                            region_layer_map={'A': LayerSelector('early', modality='text'),
                                              'B': LayerSelector('late', modality='text')},
-                           answer=answer, intervention=intervention, **kwargs,
+                           answer=answer, intervention=None if intervention is None else {'lesion': intervention}, **kwargs,
                            behavior_map=(
                                {'behavior:choice': ('readout', 'argmax')}
                                if 'behavioral_readout_layer' in kwargs else {}))

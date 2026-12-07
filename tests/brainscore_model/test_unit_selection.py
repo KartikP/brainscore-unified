@@ -188,7 +188,7 @@ def _make_model(intervention=None, region_layer_map=None):
         identifier='test-unit-selection', model=None,
         region_layer_map=region_layer_map or {},
         in_channels={'vision:image'},
-        intervention=intervention,
+        intervention=None if intervention is None else {'lesion': intervention},
     )
 
 
@@ -204,7 +204,7 @@ def _capturing_intervention(captured):
 def test_plain_selection_reaches_the_intervention_unchanged():
     from brainscore_core.streaming_helpers import apply_state_change
     captured = {}
-    model = _make_model(intervention=_capturing_intervention(captured))
+    model = _make_model(intervention=_capturing_intervention(captured), region_layer_map={'A': 'b'})
     sc = StateChange(kind='ablation',
                      target=Selection(layer='b', indices=[0]),
                      perturbation=Perturbation(kind='zero'))
@@ -221,7 +221,7 @@ def test_an_unresolved_selection_is_refused_with_the_fix(target):
     """The localizer is its own session, so the target is resolved first."""
     from brainscore_core.streaming_helpers import apply_state_change
     captured = {}
-    model = _make_model(intervention=_capturing_intervention(captured))
+    model = _make_model(intervention=_capturing_intervention(captured), region_layer_map={'IT': 'blocks.10'})
     sc = StateChange(kind='ablation', target=target, perturbation=Perturbation(kind='zero'))
     with pytest.raises(TypeError, match=r'selection\.resolve\(subject\)'):
         apply_state_change(model, sc)
@@ -251,7 +251,7 @@ def test_a_resolved_functional_selection_is_applied_through_a_session():
     captured = {}
     model = BrainScoreModel('functional-then-intervene', region_layer_map={'IT': 'enc.5'},
                             extractor={'text': _Extractor()},
-                            intervention=_capturing_intervention(captured))
+                            intervention={'lesion': _capturing_intervention(captured)})
     units = FunctionalSelection('IT', _localizer_stimuli(), (['word'], ['nonword']),
                                 n_units=3).resolve(model)
     applied = apply_state_change(model, StateChange('ablation', target=units,

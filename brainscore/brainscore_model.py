@@ -14,6 +14,7 @@ from ._model import dispatch
 from brainscore_core import io_catalog
 from brainscore_core.io_catalog import MODALITY_TO_INPUT_CHANNEL, canonical_modality
 from ._model.intervention import Interventions
+from .model_helpers.intervention import INTERVENTION_CHANNELS
 from ._model.recording import RecordingRequest
 from .selection import UnitSelector, _promote_to_selector, _with_modality
 from brainscore_core.extraction_cache import weight_fingerprint_scope
@@ -59,7 +60,7 @@ class BrainScoreModel(Subject):
         policy: Optional[Callable] = None,
         policy_in_channels: Iterable[str] = ('observation',),
         policy_out_channels: Iterable[str] = ('motor',),
-        intervention: Optional[Callable] = None,
+        intervention: Optional[Mapping[str, Callable]] = None,
         capabilities: Iterable[Any] = (),
         memory: Optional[str] = None,
         in_channels: Optional[Iterable[str]] = None,
@@ -142,10 +143,14 @@ class BrainScoreModel(Subject):
         :param policy_out_channels: the output channels the policy answers on
             (default ``('motor',)``); a benchmark may request any of them. Each
             is a registered output channel; another name is refused here.
-        :param intervention: ``StateChange -> (PerturbationApplied, cleanup)``;
-            applies an intervention and returns its undo function. It declares
-            the ``lesion``, ``stimulation`` and ``pharmacological`` inputs and
-            the ``perturbation`` output; send changes with ``apply_state_change``.
+        :param intervention: a mapping of intervention channel (``lesion``,
+            ``stimulation``, ``pharmacological``) to its part, a
+            ``StateChange -> (PerturbationApplied, cleanup)`` that applies a change
+            and returns its undo function. It declares the channels it names and
+            the ``perturbation`` output; a change on another channel, or on a
+            target outside the layers of ``region_layer_map`` and the modules and
+            parameters under them, is refused before the part runs. With no region
+            layer it declares nothing. Send changes with ``apply_state_change``.
         :param memory: ``'trial_history'``: the model keeps earlier trials, earlier
             steps and its responses from ``begin`` until ``end``; each trial's
             prompt and reply reach ``reply`` and ``likelihood`` as
@@ -162,7 +167,8 @@ class BrainScoreModel(Subject):
         :param in_channels: input channels taken without an extractor, for
             example by a closed-weight ``answer`` function (``'text'``,
             ``'vision:image'``). Extractor mappings already declare their
-            inputs; do not repeat them here.
+            inputs; do not repeat them here. An intervention channel comes
+            only from ``intervention``.
         :param required_channels: leave it out. State it only for one network
             that cannot run unless it gets all of the listed inputs together
             (for example a joint extractor); a model made of separate
@@ -238,7 +244,16 @@ class BrainScoreModel(Subject):
         self._policy = policy
         self._policy_in_channels = frozenset(policy_in_channels)
         self._policy_out_channels = frozenset(policy_out_channels)
-        self._intervention = intervention
+        if intervention is not None and not (
+                isinstance(intervention, Mapping) and set(intervention) <= set(INTERVENTION_CHANNELS)
+                and all(map(callable, intervention.values()))):
+            raise TypeError(f"intervention= takes a mapping of channel to part, each channel one of "
+                            f"{list(INTERVENTION_CHANNELS)}, for example {{'lesion': part}}; got {intervention!r}.")
+        self._intervention = dict(intervention or {}) or None
+        stated = sorted(_channels(in_channels) & set(INTERVENTION_CHANNELS))
+        if stated:
+            raise ValueError(f"in_channels names {stated}: an intervention channel is declared by its "
+                             f"part, intervention={{channel: part}}, not in in_channels.")
         self._capabilities = tuple(capabilities)
 
         self._recording_request = RecordingRequest(self)
@@ -355,9 +370,10 @@ class BrainScoreModel(Subject):
                   if c.supports_session(self, channels)]
         if not claims:
             missing = sorted(channels - set(self.out_channels))
-            hint = (' It has no intervention part: an intervention needs BrainScoreModel('
-                    'intervention=...), a callable intervention(state_change) -> '
-                    '(PerturbationApplied, undo_function).'
+            hint = (' It has no intervention part, or no region layer for one to target: an '
+                    "intervention needs BrainScoreModel(intervention={'lesion': part}), a "
+                    'part(state_change) -> (PerturbationApplied, undo_function), and a '
+                    'region_layer_map, whose layers are the targets.'
                     if 'perturbation' in missing else '') + statement_hint(self, missing)
             raise ExecutionNotFeasibleError(
                 f"Subject {self.identifier!r} cannot answer {sorted(channels)} in one session: "
