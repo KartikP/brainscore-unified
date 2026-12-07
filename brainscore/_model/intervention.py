@@ -8,6 +8,12 @@ from ..model_helpers.selection import split_site
 from ..selection import require_resolved
 
 
+def region_layers(owner) -> list:
+    """The layers of ``region_layer_map`` that give their region units: the targets of an intervention."""
+    return sorted({name for selector in owner._region_layer_selectors.values()
+                   for name in selector.required_layers})
+
+
 class Interventions:
     """Owns the active interventions of one BrainScoreModel instance.
 
@@ -171,18 +177,31 @@ class Interventions:
 
     def _refuse_outside_regions(self, state_change) -> None:
         """Refuse, before the part runs, a target that is not a layer of ``region_layer_map``
-        or a module or parameter under one (the address strings of recording, Contract Rule 7.3)."""
+        or a module or parameter under one (the address strings of recording, Contract Rule 7.3).
+
+        A region layer with ``:input`` declares that input only. A call name (``-t<n>``) is
+        refused: a change acts on every call of a module (Contract Rule 7.5)."""
         owner = self.owner
+        layers = region_layers(owner)
         layer = getattr(state_change.target, 'layer', None)
-        if layer is not None:
-            path = split_site(layer)[0]
-            layers = sorted({split_site(name)[0] for selector in owner._region_layer_selectors.values()
-                             for name in selector.layer_paths})
-            if not any(path == name or path.startswith(name + '.') for name in layers):
-                raise ValueError(
-                    f"Subject '{owner.identifier}' declares interventions on the layers of its "
-                    f"region_layer_map and the modules and parameters under them: {layers}. "
-                    f"The target {layer!r} is not one of them.")
+        if not isinstance(layer, str):
+            raise ValueError(
+                f"Subject '{owner.identifier}' takes a change whose target names a layer, "
+                f"Selection(layer=...), one of {layers} or a module or parameter under one; "
+                f"got target {state_change.target!r}.")
+        path, site, call = split_site(layer)
+        if call is not None:
+            raise ValueError(
+                f"Subject '{owner.identifier}': an intervention on {layer!r} acts on every call of the "
+                f"module, and a layer name with '-t<n>' names one call; name the module as {path!r}.")
+        if '' in path.split('.') or not any(
+                (path, site) == (name, name_site) if name_site == 'input'
+                else path == name or path.startswith(name + '.')
+                for name, name_site, _ in map(split_site, layers)):
+            raise ValueError(
+                f"Subject '{owner.identifier}' declares interventions on the layers of its "
+                f"region_layer_map and the modules and parameters under them: {layers}. "
+                f"The target {layer!r} is not one of them.")
 
     @staticmethod
     def _returned(result) -> str:

@@ -17,6 +17,7 @@ import pandas as pd
 from .base import Capability
 from .._model.owners import ANSWER_METHODS, _declared_formats
 from .._model.dispatch import act
+from .._model.intervention import region_layers
 from .._model.recording import (open_recordings, planned_recordings, records_while_answering,
                                 region_selector, trial_regions)
 from brainscore_core import streaming_helpers as _drivers
@@ -233,7 +234,8 @@ def built_in_capabilities(subject) -> list:
                          or subject._answer is not None
                          or subject._reply is not None or subject._likelihood is not None),
              _MOTOR: subject._policy is not None,
-             _INTERVENTION: subject._intervention is not None}
+             # Like a region map with no extractor: a part with no region layer to target declares nothing.
+             _INTERVENTION: subject._intervention is not None and bool(region_layers(subject))}
     return [capability for capability, on in wired.items() if on]
 
 

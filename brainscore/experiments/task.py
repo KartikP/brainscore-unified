@@ -207,11 +207,12 @@ class Intervene(Tool):
     def validate(self, experiment):
         require_resolved(self.change)
         subject = experiment.subject
-        if not set(INTERVENTION_CHANNELS) & set(subject.in_channels) \
-                or 'perturbation' not in subject.out_channels:
-            raise ValueError(f'{subject.identifier!r} declares no intervention: it needs one of '
-                             f'{list(INTERVENTION_CHANNELS)} in in_channels and perturbation in '
-                             f'out_channels, as BrainScoreModel(intervention=...) declares.')
+        # The channel the change goes on: its kind when that is a channel, else lesion (Contract Rule 3.1).
+        channel = self.change.kind if self.change.kind in INTERVENTION_CHANNELS else 'lesion'
+        if channel not in subject.in_channels or 'perturbation' not in subject.out_channels:
+            raise ValueError(f'{subject.identifier!r} does not take this change: it needs {channel!r} in '
+                             f'in_channels and perturbation in out_channels, as '
+                             f'BrainScoreModel(intervention={{{channel!r}: part}}) declares.')
 
     @contextmanager
     def attach(self, context):

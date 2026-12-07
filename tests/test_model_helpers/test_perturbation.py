@@ -793,3 +793,59 @@ def test_a_target_outside_the_region_layers_is_refused_before_any_forward_call()
                                perturbation=Perturbation(kind='zero'))):
         assert isinstance(apply_state_change(subject, change), PerturbationApplied)
     subject.reset()
+
+
+# ── The target rule holds for every target (Contract Rules 7.3, 7.5) ──
+
+@pytest.mark.parametrize('target', [None, Selection(layer=None, indices=[0]), 'blocks.1',
+                                    Selection('blocks.1-t0', [0]), Selection('blocks.1.', [0]),
+                                    Selection('blocks.1..weight', [0])],
+                         ids=['none', 'no-layer', 'not-a-selection', 'call-name', 'trailing-dot', 'empty-part'])
+def test_a_missing_or_malformed_target_is_refused_before_the_part_runs(target):
+    runs = []
+    subject = BrainScoreModel('lesion-only', region_layer_map={'IT': 'blocks.1'},
+                              intervention={'lesion': _counting_part(runs)})
+    with pytest.raises(ValueError, match='Subject'):
+        apply_state_change(subject, StateChange(kind='ablation', target=target,
+                                                perturbation=Perturbation(kind='zero')))
+    assert not runs
+
+
+def test_a_region_layer_input_declares_that_input_only():
+    from brainscore.selection import CompositeSelector
+    runs = []
+    subject = BrainScoreModel('input-site', region_layer_map={
+        'MLP': 'blocks.1.down:input', 'IT': CompositeSelector((('blocks.2', (0, 1)), ('blocks.3', ())))},
+        intervention={'lesion': _counting_part(runs)})
+    # The module's output and parameters, and a layer from which the region takes no unit, are not declared.
+    for layer in ('blocks.1.down', 'blocks.1.down.weight', 'blocks.3'):
+        with pytest.raises(ValueError, match='is not one of them'):
+            apply_state_change(subject, StateChange(kind='ablation', target=Selection(layer, [0]),
+                                                    perturbation=Perturbation(kind='zero')))
+    assert not runs
+    for layer in ('blocks.1.down:input', 'blocks.2', 'blocks.2.weight'):
+        apply_state_change(subject, StateChange(kind='ablation', target=Selection(layer, [0]),
+                                                perturbation=Perturbation(kind='zero')))
+    assert len(runs) == 3
+
+
+def test_an_intervention_channel_comes_only_from_a_part():
+    part = _counting_part([])
+    for channels in ({'stimulation'}, {'lesion'}):
+        with pytest.raises(ValueError, match='intervention='):
+            BrainScoreModel('stated', region_layer_map={'IT': 'blocks.1'}, in_channels=channels,
+                            intervention={'lesion': part})
+    # With no region layer there is no target, so no intervention channel is declared.
+    subject = BrainScoreModel('no-regions', intervention={'lesion': part})
+    assert 'lesion' not in subject.in_channels and 'perturbation' not in subject.out_channels
+
+
+@pytest.mark.parametrize('kind, layer', [('weights', 'blocks.1.weight:input'),
+                                         ('attention_heads', 'blocks.1:input')])
+def test_a_parameter_or_head_change_refuses_an_input_site(kind, layer):
+    net = _TwoTowers()
+    subject = BrainScoreModel('two-towers', model=net, region_layer_map={'IT': 'blocks.1'}, intervention={
+        'lesion': pytorch_intervention({'blocks': net.visual.blocks})})
+    with pytest.raises(ValueError, match="':input'"):
+        apply_state_change(subject, StateChange(kind=kind, target=Selection(layer, [0]),
+                                                perturbation=Perturbation(kind='zero')))

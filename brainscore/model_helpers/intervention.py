@@ -21,7 +21,7 @@ Usage::
         identifier='clip-with-ablation',
         model=clip_model,
         ...,
-        intervention=pytorch_intervention(clip_model),
+        intervention={'lesion': pytorch_intervention(clip_model)},
     )
 
     # Apply: zero units 0-99 at the last text-encoder block
@@ -362,15 +362,18 @@ def pytorch_intervention(model: Any) -> Callable:
                 f"pytorch_intervention requires both target and "
                 f"perturbation to be set."
             )
-        if state_change.kind == 'weights':
-            return _change_weights(state_change)
-        if state_change.kind == 'attention_heads':
-            return _change_heads(state_change)
         path, site, call = split_site(state_change.target.layer)
         if call is not None:
             raise ValueError(
                 f"An intervention on {state_change.target.layer!r} acts on every call of the module, "
                 f"and a layer name with '-t<n>' names one call; name the module as {path!r}.")
+        if state_change.kind in ('weights', 'attention_heads'):
+            if site == 'input':
+                raise ValueError(
+                    f"StateChange(kind={state_change.kind!r}) names a parameter or an attention module, "
+                    f"and ':input' in {state_change.target.layer!r} names an activation; change it with "
+                    f"kind='ablation' or 'stimulation'.")
+            return (_change_weights if state_change.kind == 'weights' else _change_heads)(state_change)
         if state_change.perturbation.kind not in _ACTIVATION_KINDS:
             raise ValueError(
                 f"Perturbation(kind={state_change.perturbation.kind!r}) cannot change the activity of "

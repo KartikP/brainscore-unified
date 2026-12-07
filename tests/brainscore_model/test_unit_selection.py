@@ -221,7 +221,7 @@ def test_an_unresolved_selection_is_refused_with_the_fix(target):
     """The localizer is its own session, so the target is resolved first."""
     from brainscore_core.streaming_helpers import apply_state_change
     captured = {}
-    model = _make_model(intervention=_capturing_intervention(captured))
+    model = _make_model(intervention=_capturing_intervention(captured), region_layer_map={'IT': 'blocks.10'})
     sc = StateChange(kind='ablation', target=target, perturbation=Perturbation(kind='zero'))
     with pytest.raises(TypeError, match=r'selection\.resolve\(subject\)'):
         apply_state_change(model, sc)
