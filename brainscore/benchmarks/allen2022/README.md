@@ -105,7 +105,8 @@ almost silent on the training images, and this can break the fit of a fold (four
 The other forms stay for comparison: `unit_scale=False` (no scale; the values before 2026-12-06), `unit_scale=True`
 (no limit) and `unit_scale=f` with `f` between 0 and 1 (no unit gets more than `1/f` times the gain of the median unit
 of its layer). Each score states its form in `fit` and in the attribute `unit_scale` (False, True, `f` or `'range'`). A scale takes one product of each layer per fit, so the band takes
-longer; it holds no more memory.
+longer. Its memory is no more than without the scale: at most two float64 copies of one layer (on a test, 1.5 times
+one layer in float64 with any form of the scale, 1.8 times without it); the memory plan counts two.
 
 Beside the value, each participant states `median_of_vertex_values`: each selected vertex normalized by its
 own internal consistency, then the median. It has more noise than the value.

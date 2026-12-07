@@ -107,7 +107,9 @@ that are not constant, on the training images of the fit; the median, not the ro
 units set the root mean square). The score states its form in ``fit`` and in the attribute ``unit_scale`` (False,
 True, ``f`` or ``'range'``). With a scale, each fit needs its own products
 of each layer (one product per fit, not one per layer), so the band takes about as many times the products' time as
-there are fits; it holds no more than one layer in float64, as without the scale.
+there are fits. Its memory is no more than without the scale: at most two float64 copies of one layer (measured on a
+test: 1.5 times one layer in float64 with any form of the scale, 1.8 times without it, which copies the training
+rows).
 
 The full form (``Allen2022CortexOwnImages``, ``Allen2022-fMRI-nsd-cortex-full``; reserved by the owner for gated
 scoring, which the code does not mark yet: no gate is built): participants 1, 2, 5 and 7 saw each of their 10,000
@@ -260,9 +262,10 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
                           stimuli=partial(load_stimulus_set, DATA, n_images),
                           data=partial(_data, root=root, all_vertices=all_vertices),
                           consume=partial(_one_band, unit_scale=unit_scale), layers_per_pass=layers_per_pass,
-                          # The fit sees at most one column per image; the band makes a float64 copy of one layer
-                          # (or one part) at a time (part_copy_bytes); the plan states the participants' data.
-                          execution_plan={'metric_feature_width': n_images, 'part_copy_bytes': 8,
+                          # The fit sees at most one column per image; the band holds at most two float64 copies of
+                          # one layer at a time (part_copy_bytes 16: the layer and, without a scale, its training rows;
+                          # measured 1.5 to 1.8 times the layer in float64); the plan states the participants' data.
+                          execution_plan={'metric_feature_width': n_images, 'part_copy_bytes': 16,
                                           **_data_plan(participants, root, all_vertices, n_images)},
                           n_targets=partial(_n_targets, participants, root, all_vertices),
                           fit=_fit, value=_signed_r_squared_over_ceiling,
@@ -293,7 +296,7 @@ def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier
                           data=partial(_data, root=root, all_vertices=all_vertices, own=True),
                           consume=partial(_one_band_in_blocks, unit_scale=unit_scale), layers_per_pass=layers_per_pass,
                           # The fit sees at most one column per image; the run holds one part in float32 (the
-                          # float64 copy is one block of COLUMN_BLOCK units).
+                          # float64 copies are of one block of COLUMN_BLOCK units: at most two, as in the shared forms).
                           execution_plan={'metric_feature_width': OWN_IMAGES,
                                           **_data_plan(participants, root, all_vertices, OWN_IMAGES, own=True)},
                           n_targets=partial(_n_targets, participants, root, all_vertices),
@@ -360,13 +363,13 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
     and the target of every image of every participant (2 x P x images x T); the reading of the last participant
     adds the repetitions of the 1,000 shared images (3,000 x T) and its cube (images x 3 x T), and then, with the
     repetitions freed, the cube, the mean (images x T) and the image bootstrap of the error (``_draw_bytes``).
-    Own images: one participant at a time: its target (images x T) and the float64 block of the band (images x
-    COLUMN_BLOCK); the reading adds the means of all its images, the repetitions and the cube of the shared images.
-    The float64 copy of one layer in the band of the shared forms is ``part_copy_bytes`` (8)."""
+    Own images: one participant at a time: its target (images x T) and two float64 copies of a block of the band
+    (images x COLUMN_BLOCK x 16 bytes); the reading adds the means of all its images, the repetitions and the cube of
+    the shared images. The float64 copies of one layer in the band of the shared forms are ``part_copy_bytes`` (16)."""
     vertices = functools.lru_cache(maxsize=1)(partial(_n_targets, participants, root, all_vertices))   # ncsnr read once
     shared_reads = lambda: (3 * SHARED_IMAGES + 3 * SHARED_IMAGES) * vertices() * 4
     if own:
-        return {'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 8),
+        return {'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 16),
                 'data_peak_bytes': lambda: 2 * n_images * vertices() * 4 + shared_reads()}
     kept = lambda: 3 * len(participants) * n_images * vertices() * 4
     return {'data_bytes': kept,

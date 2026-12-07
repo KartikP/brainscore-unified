@@ -465,7 +465,7 @@ def test_the_memory_check_takes_the_largest_part(packaged):
     assert _benchmark(packaged).execution_plan.layers_per_pass is None       # registered: the whole response
     benchmark = _parts_benchmark(packaged)
     plan = benchmark.execution_plan
-    assert plan.layers_per_pass == 1 and plan.part_copy_bytes == 8 and plan.metric_feature_width == 515
+    assert plan.layers_per_pass == 1 and plan.part_copy_bytes == 16 and plan.metric_feature_width == 515
     original = nsd_benchmark.load_dataset
     nsd_benchmark.load_dataset = lambda name, *args, **kwargs: (
         original(name, *args, **kwargs) if name == 'allen2022-nsd-noise-ceiling'
@@ -643,7 +643,7 @@ def test_the_image_means_name_each_vertex_as_the_trials_do(packaged_own):
 
 def test_the_plan_states_the_data_of_the_participants(packaged):
     plan = _benchmark(packaged).execution_plan               # 2 participants, the 515 images, 60 reliable vertices
-    assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 and plan.part_copy_bytes == 8
+    assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 and plan.part_copy_bytes == 16
     reading, draws = 3 * 1000 * 4 + 3 * 515 * 4, 4 * 515 * 4 + nsd_benchmark._draw_bytes(515)
     assert plan.data_peak_bytes == plan.data_bytes + 60 * max(reading, draws)
 
@@ -668,7 +668,7 @@ def test_the_plan_bounds_the_arrays_of_the_image_bootstrap(n_images):
 
 def test_the_own_images_plan_states_one_participant_and_the_work_block(packaged_own):
     own = _own(packaged_own).execution_plan                  # one participant at a time, 10,000 images
-    assert own.data_bytes == 10_000 * (60 * 4 + nsd_benchmark.COLUMN_BLOCK * 8) and own.part_copy_bytes is None
+    assert own.data_bytes == 10_000 * (60 * 4 + nsd_benchmark.COLUMN_BLOCK * 16) and own.part_copy_bytes is None
 
 
 def test_the_plan_reads_the_noise_ceiling_files_once(packaged, monkeypatch):
@@ -875,13 +875,13 @@ def test_a_unit_scale_that_is_not_an_option_is_refused(packaged, unit_scale):
         _scaled(packaged, unit_scale=unit_scale)
 
 
-def test_the_range_limit_holds_no_more_memory_than_the_scale_without_a_limit():
+def test_the_band_holds_no_more_memory_than_its_plan_and_the_range_limit_no_more_than_no_limit(packaged):
     import tracemalloc
     rows, units = 100, 20000
     features = np.random.default_rng(3).standard_normal((rows, units)).astype(np.float32)
     cuts, names = [np.arange(rows) % 5 == k for k in range(5)], np.array(['layer'] * units)
     peaks = {}
-    for unit_scale in (True, 'range'):
+    for unit_scale in (False,) + SCALES:
         add, _ = nsd_benchmark._band(cuts, unit_scale=unit_scale)
         tracemalloc.start()
         add(features, names, np.arange(rows))
@@ -890,3 +890,5 @@ def test_the_range_limit_holds_no_more_memory_than_the_scale_without_a_limit():
     # The range limit reads the minimum and maximum of the training rows in place: no copy of them.
     assert peaks['range'] <= 1.05 * peaks[True]
     assert peaks['range'] < 1.7 * rows * units * 8          # one layer in float64 and its float32 columns
+    copy_bytes = _benchmark(packaged).execution_plan.part_copy_bytes
+    assert max(peaks.values()) <= rows * units * copy_bytes      # the plan holds every form, with no scale too
