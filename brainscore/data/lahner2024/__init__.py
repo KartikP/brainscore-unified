@@ -43,9 +43,11 @@ _SOUND_COMMAND = 'python -m brainscore.data.lahner2024.data_packaging.prepare_au
 _CLIPS_SOURCE = ('https://openneuro.org/datasets/ds005165 (BOLD Moments; the clips are the '
                  'hosted stimulus set BOLDMoments, which brainscore.load_stimulus_set fetches)')
 
-# Both assets are needed only by the route a subject takes (frames for a subject
-# that takes vision:image and not vision:video, sound for one that takes audio),
-# so no benchmark identifier is listed: the benchmark checks them when it reads them.
+# The frames are needed by the -frames variants and by a multimodal variant for a
+# subject that takes vision:image and not vision:video; the sound by a subject that
+# takes audio. No benchmark identifier is listed: score() checks the assets of a
+# listed identifier before pre-flight, so a subject that does not fit would get an
+# error for a missing asset instead of N/A. The benchmark checks them when it reads them.
 LAHNER_FRAMES = local.register(local.LocalAsset(
     name='lahner2024-frames',
     kind='stimuli',

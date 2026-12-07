@@ -15,7 +15,7 @@ from tests.lahner_synthetic import Recorder, install
 
 @pytest.mark.parametrize('identifier, inputs, regions, shown', [
     ('Lahner2024-fMRI-naturalistic', {'vision:video'}, ('IT',), ['vision:video']),
-    ('Lahner2024-fMRI-naturalistic', {'vision:image'}, ('IT',), ['vision:image']),
+    ('Lahner2024-fMRI-naturalistic-frames', {'vision:image'}, ('IT',), ['vision:image']),
     ('Lahner2024-fMRI-naturalistic-multimodal', {'vision:video', 'audio'}, ('IT', 'A1'),
      ['audio', 'vision:video']),
     ('Lahner2024-fMRI-naturalistic-multimodal', {'audio'}, ('IT', 'A1'), ['audio']),
@@ -72,7 +72,7 @@ class _ReadsImagePaths(Recorder):
 
 
 @pytest.mark.parametrize('identifier, inputs, regions', [
-    ('Lahner2024-fMRI-naturalistic', {'vision:image'}, ('IT',)),
+    ('Lahner2024-fMRI-naturalistic-frames', {'vision:image'}, ('IT',)),
     ('Lahner2024-fMRI-naturalistic-multimodal', {'vision:image', 'audio'}, ('IT', 'A1')),
 ], ids=['frame', 'frame-and-sound'])
 def test_the_probe_names_its_pictures_for_every_extractor(monkeypatch, tmp_path,

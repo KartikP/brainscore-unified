@@ -133,11 +133,17 @@ def test_lahner_old_and_new_benchmark_paths_agree(monkeypatch, tmp_path, identif
     """The same synthetic data through the old and the new builder: value, raw,
     flag and (where measured) ceiling are byte-identical."""
     import brainscore.benchmarks._score as shared_score     # voxel_score builds the Lahner score there
+    from brainscore.benchmarks.lahner2024 import VISUAL_ROI_CEILING
+    from brainscore.benchmarks.lahner2024.benchmark import Lahner2024BOLDMoments
     install(monkeypatch, tmp_path)
-    new = brainscore.load_benchmark(identifier)(Recorder({'vision:video'}))
+    # The class (the multimodal variants' builder): voxel_score makes its final score. The registered
+    # visual variants are VoxelBenchmarks, whose final score is built by the class of every voxel benchmark.
+    build = lambda: Lahner2024BOLDMoments(identifier=identifier, **(
+        dict(reliability_threshold=0.3, ceiling=VISUAL_ROI_CEILING) if measured else {}))
+    new = build()(Recorder({'vision:video'}))
     with monkeypatch.context() as patch:
         patch.setattr(shared_score, 'benchmark_score', _old_lahner_builder)
-        old = brainscore.load_benchmark(identifier)(Recorder({'vision:video'}))
+        old = build()(Recorder({'vision:video'}))
     assert _same(new, old)
     assert _same(new.attrs['raw'], old.attrs['raw'])
     assert new.attrs['normalized'] is old.attrs['normalized'] is measured

@@ -80,7 +80,8 @@ def test_events_without_task_column_raise(monkeypatch, tmp_path):
 # ── Version ───────────────────────────────────────────────────────
 
 GLM_IDENTIFIERS = tuple(PREFIX + suffix for suffix in (
-    '', '-visualROI', '-multimodal', '-multimodal-visualROI', '-multimodal-auditoryROI'))
+    '', '-visualROI', '-frames', '-frames-visualROI', '-multimodal', '-multimodal-visualROI',
+    '-multimodal-auditoryROI'))
 
 
 @pytest.mark.parametrize('identifier', GLM_IDENTIFIERS)

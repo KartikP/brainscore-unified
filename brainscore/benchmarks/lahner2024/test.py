@@ -312,8 +312,11 @@ from tests.lahner_synthetic import (
 
 # GLM lines from the registry; the time-resolved class from its seven configurations
 # (``tests/lahner_synthetic.py``), built directly: the class is not registered.
-SINGLE_TOWER = ['Lahner2024-fMRI-naturalistic', 'Lahner2024-fMRI-naturalistic-visualROI',
-                *TIME_RESOLVED_SINGLE_TOWER]
+# The visual-only GLM lines take one input form each (Contract Rule 5.1).
+ONE_FORM = {'Lahner2024-fMRI-naturalistic': 'vision:video', 'Lahner2024-fMRI-naturalistic-visualROI': 'vision:video',
+            'Lahner2024-fMRI-naturalistic-frames': 'vision:image',
+            'Lahner2024-fMRI-naturalistic-frames-visualROI': 'vision:image'}
+SINGLE_TOWER = [*ONE_FORM, *TIME_RESOLVED_SINGLE_TOWER]
 TWO_TOWERS = ['Lahner2024-fMRI-naturalistic-multimodal',
               'Lahner2024-fMRI-naturalistic-multimodal-visualROI',
               'Lahner2024-fMRI-naturalistic-multimodal-auditoryROI',
@@ -342,7 +345,8 @@ def test_a_time_resolved_configuration_builds_what_its_registry_line_built(name)
 @pytest.mark.parametrize('name', SINGLE_TOWER)
 def test_single_tower_variants_declare_vision_in_and_it_out(name):
     benchmark = _built(name)
-    assert_declares(benchmark, {'vision:image', 'vision:video'}, {'neural:IT'})
+    inputs = {ONE_FORM[name]} if name in ONE_FORM else {'vision:image', 'vision:video'}
+    assert_declares(benchmark, inputs, {'neural:IT'})
     assert_preflight(benchmark)
 
 
