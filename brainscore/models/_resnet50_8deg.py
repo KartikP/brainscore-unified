@@ -1,4 +1,5 @@
-"""The ResNet-50 of the brainscore_vision plugins resnet50-VITO-8deg-cc (helpers/resnet.py, helpers/spatialattn.py)
+"""The ResNet-50 of the two unified plugins resnet50_vito_8deg_cc and resnet50_moclr8deg, one copy for both: the one of
+the brainscore_vision plugins resnet50-VITO-8deg-cc (helpers/resnet.py, helpers/spatialattn.py)
 and resnet50-moclr8deg (helpers/helpers.py): a torchvision ResNet with timm's Conv2dSame convolutions and, for
 VITO, an attention pooling in place of the average pooling. The classes are copied unchanged; left out are the
 parts these two models do not use (the torchvision weight tables, BasicBlock, the blur pooling, the

@@ -24,7 +24,7 @@ def get_model():
     import torch
     from brainscore_core.supported_data_standards.brainio.s3 import load_weight_file
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper, load_preprocess_images
-    from .helpers.resnet import resnet50
+    from brainscore.models._resnet50_8deg import resnet50
 
     model = resnet50(attn_pool=False)
     weights_path = load_weight_file(bucket="brainscore-storage", folder_name="brainscore-vision/models",
