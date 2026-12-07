@@ -374,6 +374,40 @@ class TestModelFeaturesSeam:
         assert np.array_equal(out, expected)
 
 
+def test_a_value_that_is_not_a_number_is_an_error_of_the_run_not_a_score():
+    """A NaN in the response stops the run before the delays and the fit (Contract Rule 6.2)."""
+    import brainscore
+    from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+    from brainscore.benchmarks.lebel2023.benchmark import LeBel2023Encoding
+
+    ids = [f'i{i}' for i in range(60)]
+    assembly = NeuroidAssembly(
+        np.random.default_rng(0).normal(size=(60, 4)), dims=('presentation', 'neuroid'),
+        coords={'stimulus_id': ('presentation', ids),
+                'story_id': ('presentation', np.repeat([f's{i}' for i in range(6)], 10)),
+                'neuroid_id': ('neuroid', [f'v{i}' for i in range(4)])})
+
+    class Synthetic(LeBel2023Encoding):
+        def _data(self):
+            return _text_stimuli(ids), assembly
+
+    class Spoiled(_ParticipateOnlyListener):
+        def participate(self, session):
+            respond = session.respond
+
+            def spoil(event):           # one unit of one stimulus
+                event.payload.values[2, 1] = np.nan
+                respond(event)
+            session.respond = spoil
+            super().participate(session)
+
+    with pytest.raises(ValueError) as error:
+        brainscore.score(Spoiled(), Synthetic(identifier='synthetic', n_splits=3), check_mem=False)
+    message = str(error.value)
+    assert 'participate-only-listener: the response on neural:language_system' in message
+    assert 'holds 1 values that are not numbers' in message and "['fixture']" in message
+
+
 class TestRegistration:
     def test_all_variants_are_registered(self):
         from brainscore import benchmark_registry
