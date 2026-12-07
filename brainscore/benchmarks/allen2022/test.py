@@ -151,12 +151,16 @@ def _without_an_area(root) -> np.ndarray:
     return np.flatnonzero((labels > 0) | RELIABLE)
 
 
-def test_the_map_leaves_out_the_vertices_in_no_cortex_area_and_keeps_the_score_bit_for_bit(packaged):
-    mapped = lambda: brainscore.score(_model(), _benchmark(packaged, all_vertices=True), check_mem=False)
+@pytest.mark.parametrize('layers_per_pass', [None, 1])
+def test_the_map_leaves_out_the_vertices_in_no_cortex_area_and_keeps_the_score_bit_for_bit(packaged, layers_per_pass):
+    mapped = lambda: brainscore.score(_model(cortex=('early', 'middle', 'late')), _benchmark(
+        packaged, all_vertices=True, layers_per_pass=layers_per_pass), check_mem=False)
     every = mapped()                                            # every vertex is in an area
     in_map = _without_an_area(packaged)
     masked = mapped()
-    assert float(masked).hex() == float(every).hex() and masked.attrs['fold_values'] == every.attrs['fold_values']
+    assert float(masked).hex() == float(every).hex()
+    for key in ('fold_values', 'scene_group_values', 'error', 'error_participants', 'error_images'):
+        assert masked.attrs[key] == every.attrs[key], key
     assert 'HCP_MMP1 label above 0' in masked.attrs['surface_map']
     for participant in ('subj01', 'subj02'):
         some, all_of_them = masked.attrs['per_vertex'][participant], every.attrs['per_vertex'][participant]
@@ -578,15 +582,46 @@ def test_the_own_images_form_fits_on_own_images_and_scores_the_shared_ones(packa
     assert kept['r'].shape == (60,) and 'fold_values' not in score.attrs and 'fold' not in kept     # one fit
 
 
-def test_the_own_images_form_maps_the_cortex_areas_and_keeps_its_value(packaged_own):
-    plain = brainscore.score(_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
+@pytest.mark.parametrize('layers_per_pass', [None, 'memory'])
+def test_the_own_images_form_maps_the_cortex_areas_and_keeps_its_value(packaged_own, layers_per_pass):
+    model = lambda: _model(cortex=('early', 'middle', 'late'))
+    plain = brainscore.score(model(), _own(packaged_own, layers_per_pass=layers_per_pass), check_mem=False)
     in_map = _without_an_area(packaged_own)
-    masked = brainscore.score(_model(), _own(packaged_own, layers_per_pass=None, all_vertices=True), check_mem=False)
+    masked = brainscore.score(model(), _own(packaged_own, layers_per_pass=layers_per_pass, all_vertices=True),
+                              check_mem=False)
     assert float(masked).hex() == float(plain).hex()
+    assert 'HCP_MMP1 label above 0' in masked.attrs['surface_map']
     for participant in ('subj01', 'subj02'):
-        some = masked.attrs['per_participant'][participant]['per_vertex']
-        assert list(some['vertex']) == list(in_map)
-        assert np.array_equal(some['r'][some['selected']], plain.attrs['per_participant'][participant]['per_vertex']['r'])
+        facts, before = (s.attrs['per_participant'][participant] for s in (masked, plain))
+        some, selected = facts['per_vertex'], facts['per_vertex']['selected']
+        assert list(some['vertex']) == list(in_map) and list(some['vertex'][selected]) == list(np.flatnonzero(RELIABLE))
+        assert facts['n_vertices_in_map'] == len(in_map) and facts['n_vertices_selected_outside_cortex'] == 1
+        assert np.array_equal(some['r'][selected], before['per_vertex']['r'])
+        assert np.array_equal(some['ceiling'][selected], before['per_vertex']['ceiling'])
+        for key in ('prediction', 'target'):
+            assert np.array_equal(some[key][:, selected], before['per_vertex'][key]), key
+        for key in ('value', 'median_r', 'ceiling', 'n_vertices_scored'):
+            assert facts[key] == before[key], key
+
+
+@pytest.mark.parametrize('form', ['shared', 'own'])
+def test_data_packaged_without_the_cortex_label_scores_as_before_and_the_map_names_the_remedy(request, form):
+    root = request.getfixturevalue('packaged' if form == 'shared' else 'packaged_own')
+    benchmark = (lambda **options: _benchmark(root, **options)) if form == 'shared' else (
+        lambda **options: _own(root, layers_per_pass=None, **options))
+    with_label = brainscore.score(_model(), benchmark(), check_mem=False)
+    np.savez(root / 'vertices.npz', **{key: value for key, value in np.load(root / 'vertices.npz').items()
+                                       if key != 'HCP_MMP1'})
+    without = brainscore.score(_model(), benchmark(), check_mem=False)
+    assert float(without).hex() == float(with_label).hex()
+    first, second = ((s.attrs['per_vertex'] if form == 'shared' else
+                      {p: f['per_vertex'] for p, f in s.attrs['per_participant'].items()}) for s in (without, with_label))
+    for participant, kept in first.items():
+        for key, value in kept.items():
+            assert np.array_equal(value, second[participant][key]), key
+    for check_mem in (False, True):
+        with pytest.raises(ValueError, match="no HCP_MMP1 label.*package_data\\('allen2022-nsd'"):
+            brainscore.score(_model(), benchmark(all_vertices=True), check_mem=check_mem)
 
 
 def test_the_own_images_form_gives_the_same_values_in_parts_and_whole(packaged_own):
@@ -706,6 +741,14 @@ def test_the_plan_bounds_the_arrays_of_the_image_bootstrap(n_images):
         finally:
             tracemalloc.stop()
     assert max(peaks) <= nsd_benchmark._draw_bytes(n_images) * vertices
+
+
+def test_the_plan_of_the_map_holds_the_vertices_of_the_map_and_reads_every_vertex(packaged):
+    in_map = _without_an_area(packaged)
+    benchmark = _benchmark(packaged, all_vertices=True)
+    plan = benchmark.execution_plan
+    assert benchmark.n_targets == len(in_map) and plan.data_bytes == 3 * 2 * 515 * len(in_map) * 4
+    assert plan.data_peak_bytes >= plan.data_bytes + 3 * 1000 * N_VERTICES * 4          # the repetitions read
 
 
 def test_the_own_images_plan_states_one_participant_and_the_work_block(packaged_own):
