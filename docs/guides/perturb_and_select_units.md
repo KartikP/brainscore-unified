@@ -60,7 +60,7 @@ An intervention changes the subject while it runs: a lesion, a stimulation or a 
 | `Perturbation(kind='zero' \| 'scale' \| 'drive' \| 'replace', scale=..., amount=...)` | How to change them. An ablation of activity takes `zero`, `scale` or `drive`; `replace` changes weights or attention heads only, and an activity ablation with it fails at the first forward pass. |
 | `StateChange(kind='ablation', target=..., perturbation=...)` | The intervention. `StateChange(kind='reset', handle_id=...)` undoes one. |
 
-A `BrainScoreModel` applies an intervention with its `intervention` parts, a mapping of channel (`lesion`, `stimulation`, `pharmacological`) to part: it declares the channels it names. A change on another channel is refused before a part runs, and so is a target that is not a layer of `region_layer_map` or a module or parameter under one. For PyTorch networks, build the part with forward hooks. There is one way to send an intervention: a session on the declared channel. `apply_state_change` builds that session:
+A `BrainScoreModel` applies an intervention with its `intervention` parts, a mapping of channel (`lesion`, `stimulation`, `pharmacological`) to part: it declares the channels it names. A change on another channel is refused before a part runs, and so is a target that is not a layer of `region_layer_map` or a module or parameter under one. A region layer with `:input` declares that input only, and a call name (`-t<n>`) is refused. A subject with no region layer declares no intervention channel. For PyTorch networks, build the part with forward hooks. There is one way to send an intervention: a session on the declared channel. `apply_state_change` builds that session:
 
 ```python
 from brainscore import BrainScoreModel
