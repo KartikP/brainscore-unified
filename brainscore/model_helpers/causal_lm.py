@@ -151,7 +151,7 @@ def build_causal_lm_subject(identifier: str, model: Any, tokenizer: Any, *,
         extractor={'text': TextWrapper(model, tokenizer, identifier=identifier,
                                        layer_aggregation=layer_aggregation, batch_size=batch_size,
                                        provenance=provenance)},
-        intervention=pytorch_intervention(model),
+        intervention=dict.fromkeys(('lesion', 'stimulation'), pytorch_intervention(model)),
         reply=parts.reply,
         likelihood=parts.likelihood,
         # The reply gives the choice natively; the likelihood derives the probabilities.

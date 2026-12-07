@@ -228,7 +228,7 @@ def _r12(log, monkeypatch, tmp_path):
         return PerturbationApplied(handle_id='h', target=change.target, perturbation=change.perturbation,
                                    applied_at=0), lambda: None
     model = _subject(log, parts=('behavioral_readout_layer',), owners={'behavior:choice': ('readout', 'argmax')},
-                     intervention=intervention)
+                     regions={'A': 'late'}, intervention={'lesion': intervention})
     apply_state_change(model, StateChange(kind='ablation', target=Selection(layer='late'),
                                           perturbation=Perturbation(kind='zero')))
     task = TaskContext(instruction='Which?', response=Choice(['cat', 'dog']), fitting_stimuli=FITTING,
@@ -517,7 +517,7 @@ def _intervened(log, result=None):
         log.append('intervention')
         return result if result is not None else (PerturbationApplied(
             handle_id='h', target=change.target, perturbation=change.perturbation, applied_at=0), lambda: None)
-    return _subject(log, intervention=intervention)
+    return _subject(log, regions={'A': 'late'}, intervention={'lesion': intervention})
 
 
 @row('R29 reset without handle', r"StateChange\(kind='reset'\) requires handle_id")

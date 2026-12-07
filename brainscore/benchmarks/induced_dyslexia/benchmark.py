@@ -53,6 +53,10 @@ from brainscore_core.events import StateChange, Selection, Perturbation
 from brainscore_core.streaming_helpers import apply_state_change
 from brainscore.benchmarks._score import benchmark_score, not_estimated
 
+# An experiment, not a board benchmark: each score states this reason. The values stay.
+NOT_ON_LEADERBOARD = ('an experiment: the model is compared with itself and a threshold, '
+                      'with no causal reference measured in a brain')
+
 from ..roar_yeatman2021.benchmark import (
     Yeatman2021LexicalDecision, DYSLEXIA_THRESHOLD, BIBTEX, _CHANNEL_COLUMNS,
 )
@@ -73,6 +77,7 @@ class InducedDyslexia(BenchmarkBase):
 
     # One lesion experiment is one pass; the reading trials inside it are independent.
     trial_memory = 'none'
+    leaderboard_eligible = False        # NOT_ON_LEADERBOARD
     # The reading test's labels are its own choice (rule 5.10).
     required_traits = frozenset({'choice:any_labels'})
 
@@ -205,7 +210,8 @@ class InducedDyslexia(BenchmarkBase):
         score = benchmark_score(self, raw=lesioned_acc, metric='lesioned_reading_accuracy',
                                 answers={'intact': baseline, 'lesion': lesioned,
                                          'random_control': random_control},
-                                answer_policy=lesioned.attrs['answer_policy'])
+                                answer_policy=lesioned.attrs['answer_policy'],
+                                leaderboard_reason=NOT_ON_LEADERBOARD)
         score.attrs['baseline_accuracy'] = baseline_acc
         score.attrs['lesioned_accuracy'] = lesioned_acc
         score.attrs['random_control_accuracy'] = random_acc

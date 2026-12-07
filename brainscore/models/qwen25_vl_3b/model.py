@@ -236,9 +236,10 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
     if identifier in VARIANTS:
         from brainscore.model_helpers.intervention import pytorch_intervention
         layers['VWFA'] = VWFA_LAYER
-        # Selection paths are relative to the extraction root. The same
-        # visual module is also used by the full model's generate().
-        variant_kwargs = dict(intervention=pytorch_intervention(qwen_model.model.visual))
+        # One root per tower, named as the region map names their layers (blocks.N, layers.N), so every
+        # region layer is reachable. The same modules are used by the full model's generate().
+        variant_kwargs = dict(intervention=dict.fromkeys(('lesion', 'stimulation'), pytorch_intervention(
+            {'blocks': qwen_model.model.visual.blocks, 'layers': qwen_model.model.language_model.layers})))
     subject = BrainScoreModel(
         identifier=identifier,
         model=qwen_model,

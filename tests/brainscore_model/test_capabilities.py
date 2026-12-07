@@ -89,7 +89,8 @@ def test_a_state_change_is_applied_and_undone_through_sessions():
 
     model = BrainScoreModel(
         identifier='perturbed',
-        intervention=intervention,
+        region_layer_map={'IT': 'layer4'},
+        intervention={'lesion': intervention},
     )
     apply_event = StateChange(
         kind='ablation',
@@ -167,9 +168,9 @@ def test_participate_selects_the_part_once_and_never_calls_process():
                       behavioral_readout_layer='layer4', policy=lambda row: {'motor': 0},
                       # The readout derives the choice; the statement declares it (rule 4.11).
                       behavior_map={'behavior:choice': ('readout', 'argmax')},
-                      intervention=lambda change: (PerturbationApplied(
+                      intervention={'lesion': lambda change: (PerturbationApplied(
                           handle_id='h', target=change.target, perturbation=change.perturbation),
-                          lambda: None))
+                          lambda: None)})
     stimuli = StimulusSet({'stimulus_id': ['a', 'b'], 'image_path': ['a.png', 'b.png'],
                            'image_label': ['x', 'y']})
     stimuli.identifier = 'once'

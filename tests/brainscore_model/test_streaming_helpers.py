@@ -119,9 +119,9 @@ def _native_state_change_model(intervention, model_cls=BrainScoreModel):
     return model_cls(
         identifier="native-state-change",
         model=None,
-        region_layer_map={},
+        region_layer_map={"A": "blocks"},
         in_channels={"vision:image"},
-        intervention=intervention,
+        intervention=None if intervention is None else {'lesion': intervention},
     )
 
 

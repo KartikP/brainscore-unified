@@ -54,7 +54,7 @@ def _model(calls):
 
     return BrainScoreModel('all-parts', region_layer_map={'IT': 'layer'},
                            extractor={'vision': extractor}, behavioral_readout_layer='layer',
-                           policy=policy, intervention=intervention,
+                           policy=policy, intervention=dict.fromkeys(('lesion', 'stimulation'), intervention),
                            # The readout derives the choice; the statement declares it (rule 4.11).
                            behavior_map={
                                'behavior:choice': ('readout', 'argmax')})

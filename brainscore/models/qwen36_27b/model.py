@@ -50,16 +50,6 @@ def _placement_budget(torch):
     return budget
 
 
-def _tower_root(visual, language_model):
-    """One module whose attribute paths match the region map, so an
-    intervention named by a region's layer (``blocks.N`` or ``layers.N``)
-    reaches the right tower. The modules are shared, not copied, so the
-    change is seen by recording and by ``generate()`` alike."""
-    import torch
-    return torch.nn.ModuleDict({'blocks': visual.blocks,
-                                'layers': language_model.layers})
-
-
 def _make_answer(model, processor, max_new_tokens: int = 16):
     """``answer(stimulus_row, instruction, label_set) -> text`` for behavioral
     tasks: the row's picture and text, then the prompt. Thinking is switched off
@@ -177,6 +167,8 @@ def get_model(identifier: str) -> BrainScoreModel:
         behavior_map={
             'behavior:rating': 'generation',
             'behavior:probabilities': 'readout'},
-        intervention=pytorch_intervention(_tower_root(visual, language_model)),
+        # One root per tower, named as the region map names their layers (blocks.N, layers.N).
+        intervention=dict.fromkeys(('lesion', 'stimulation'), pytorch_intervention(
+            {'blocks': visual.blocks, 'layers': language_model.layers})),
         **acts,
     )
