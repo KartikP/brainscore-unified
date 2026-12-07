@@ -15,19 +15,18 @@ from brainscore.harnesses.coggym import CogGymRunner
 
 from . import EXPERIMENTS
 
-# What the score does with each answer (Contract Rule 6.2). CogGym parses the text (rule
-# 3.9); the check coggym-slider-v1 gives each slider answer a state.
+# What the score does with each answer (Contract Rule 6.2). CogGym parses the text, and its
+# parser alone decides validity (rule 3.9).
 ANSWER_POLICY = ("the number is CogGym's own fit; a value CogGym parsed enters the fit only when "
                  'CogGym has human data for it; every requested answer of each repetition has a '
-                 'state; a slider answer that coggym-slider-v1 rejects but CogGym read (a number '
-                 'taken from prose, a clamped value, a duplicate key) is invalid and stays in the '
-                 'fit as CogGym read it; an answer of another type is valid when CogGym parsed a '
-                 'value for it; an answer CogGym could not read is missing and stays out of the '
-                 'fit; a trial with no written answer reaches CogGym as a failed call (its own '
-                 'record of a call with no reply), so its answers are missing and in no fit; a '
-                 'written answer that core stores as invalid reaches CogGym as its text and is '
-                 'counted invalid; above 10 percent invalid and missing answers, or when CogGym '
-                 'makes no fit, the result is marked invalid')
+                 "state, by CogGym's own parser: an answer is valid when CogGym's parser gave it a "
+                 'value (also a value CogGym clamped to the scale or took from prose) and missing '
+                 'when it gave none, and a missing answer stays out of the fit; a trial with no '
+                 'written answer reaches CogGym as a failed call (its own record of a call with no '
+                 'reply), so its answers are missing and in no fit; a written answer that core '
+                 'stores as invalid reaches CogGym as its text and is counted invalid; above 10 '
+                 'percent invalid and missing answers, or when CogGym makes no fit, the result is '
+                 'marked invalid')
 # The share of invalid and missing answers above which the result is marked invalid.
 INVALID_LIMIT = 0.1
 
@@ -69,12 +68,12 @@ class CogGymBenchmark(BenchmarkBase):
     cause.
 
     The score is CogGym's own fit. Every requested answer of each repetition has a state,
-    and no value changes: a slider answer goes through the check ``coggym-slider-v1``
-    (``invalid`` when CogGym read a value the check rejects; it stays in the fit as CogGym
-    read it); any other answer is ``valid`` when CogGym parsed a value; ``missing`` when
-    CogGym has none (also a trial with no written answer, which reaches CogGym as a failed
-    call). The score carries the counts and ``answer_policy``; ``response_validation``
-    carries the detector's findings counted by reason. Above 10 percent invalid and missing
+    and no value changes. CogGym's own parser decides validity: an answer is ``valid`` when
+    CogGym parsed a value for it (also a value it clamped or took from prose), ``missing``
+    when CogGym has none (also a trial with no written answer, which reaches CogGym as a
+    failed call); a written answer that core stores as invalid is ``invalid``. The score
+    carries the counts and ``answer_policy``; ``response_validation`` carries the answers
+    that are not valid, counted by reason. Above 10 percent invalid and missing
     answers, or when CogGym makes no fit (no answer it could fit, fewer than 5 scorable
     items, ratings with no variance), the result is returned with ``result_validity ==
     'invalid'``, its reason and NaN for no fit, without an error (Contract Rule 6.2). An
