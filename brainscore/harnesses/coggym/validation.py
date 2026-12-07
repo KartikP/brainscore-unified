@@ -29,6 +29,10 @@ def validate_responses(trials: Sequence[Any], results: Sequence[dict]) -> dict:
     value for it, as CogGym's fit uses it (Contract Rule 3.9). A value that CogGym clamps to
     the scale or takes from prose is thus valid.
 
+    Limit: a CogGym answer is valid when CogGym's own parser gives it a value, so a value that
+    CogGym clamps to the scale or takes from prose counts as valid, and the score carries no
+    mark for it.
+
     Each other answer is an issue with ``response_state`` ``missing`` (Contract Rule 6.2) and a
     ``reason``: ``no_answer`` for no reply (CogGym's entry of a failed call, whose reason
     Brain-Score's adapter replaces with core's reason), ``not_read_by_coggym`` when its parser
