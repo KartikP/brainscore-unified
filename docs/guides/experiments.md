@@ -77,10 +77,10 @@ def answer(*, stimulus_row, instruction, label_set):
         return label_set[int(net(images)[0, 0] > 0)]
 
 
-subject = BrainScoreModel(identifier='my-cnn', model=net, region_layer_map={'IT': 'layer4'},
+subject = BrainScoreModel(identifier='my-cnn', model=net, region_layer_map={'V4': 'layer3', 'IT': 'layer4'},
                           extractor={'vision': PytorchWrapper(identifier='my-cnn', model=net,
                                                               preprocessing=preprocess)},
-                          answer=answer, intervention=pytorch_intervention(net))
+                          answer=answer, intervention={'lesion': pytorch_intervention(net)})
 task = TaskContext(instruction='Animal or vehicle?', response=Choice(['animal', 'vehicle']))
 lesion = StateChange(kind='ablation', target=Selection(layer='layer3'),   # all of layer3
                      perturbation=Perturbation(kind='zero'))

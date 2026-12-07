@@ -36,9 +36,9 @@ def model_with_ablation():
     bs = BrainScoreModel(
         identifier='two-layer-test',
         model=net,
-        region_layer_map={},
+        region_layer_map={'V1': 'fc1', 'IT': 'fc2'},
         extractor={'vision': lambda stimuli, layers=None: stimuli},
-        intervention=pytorch_intervention(net),
+        intervention=dict.fromkeys(('lesion', 'stimulation'), pytorch_intervention(net)),
     )
     return bs, net
 
@@ -233,9 +233,9 @@ class TestIntactSwitchesChangesInPlace:
             handle = net.fc1.register_forward_hook(lambda _m, _i, out: out * 0)
             return PerturbationApplied(handle_id='own', target=change.target,
                                        perturbation=change.perturbation), handle.remove
-        bs = BrainScoreModel('own', model=net, region_layer_map={},
+        bs = BrainScoreModel('own', model=net, region_layer_map={'A': 'fc1'},
                              extractor={'vision': lambda stimuli, layers=None: stimuli},
-                             intervention=intervention)
+                             intervention=None if intervention is None else {'lesion': intervention})
         apply_state_change(bs, StateChange(kind='ablation', target=Selection(layer='fc1'),
                                            perturbation=Perturbation(kind='zero')))
         x = torch.ones(1, 4)
@@ -256,7 +256,7 @@ class TestLayerResolution:
         with pytest.raises(AttributeError, match='Cannot resolve layer path'):
             apply_state_change(bs, StateChange(
                 kind='ablation',
-                target=Selection(layer='nonexistent.layer'),
+                target=Selection(layer='fc1.nonexistent'),
                 perturbation=Perturbation(kind='zero'),
             ))
 
@@ -270,9 +270,9 @@ class TestLayerResolution:
         bs = BrainScoreModel(
             identifier='seq-test',
             model=net,
-            region_layer_map={},
+            region_layer_map={'A': '0'},
             extractor={'vision': lambda stimuli, layers=None: stimuli},
-            intervention=pytorch_intervention(net),
+            intervention={'lesion': pytorch_intervention(net)},
         )
         with torch.no_grad():                   # fixed weights: layer 0 passes its input on
             net[0].weight.copy_(torch.eye(4))
@@ -372,8 +372,8 @@ class TestIndexValidation:
         # zero spatial column 5. This would fail against c5879b1.
         from brainscore_core.events import PerturbationApplied
         net = torch.nn.Sequential(torch.nn.Conv2d(3, 4, 3))  # output (N, 4, H-2, W-2)
-        bs = BrainScoreModel('conv', net, {}, extractor={'vision': lambda stimuli, layers=None: stimuli},
-                             intervention=pytorch_intervention(net))
+        bs = BrainScoreModel('conv', net, {'A': '0'}, extractor={'vision': lambda stimuli, layers=None: stimuli},
+                             intervention={'lesion': pytorch_intervention(net)})
         applied = apply_state_change(bs, StateChange(
             kind='ablation',
             target=Selection(layer='0', indices=[5]),  # > out_channels, < width
@@ -412,8 +412,8 @@ class TestKindValidation:
             def forward(self, x):
                 return self.o_proj(x)
         net = torch.nn.Sequential(Attention())
-        bs = BrainScoreModel(identifier='heads-test', model=net, region_layer_map={},
-                             intervention=pytorch_intervention(net))
+        bs = BrainScoreModel(identifier='heads-test', model=net, region_layer_map={'A': '0'},
+                             intervention={'lesion': pytorch_intervention(net)})
         x = torch.ones(1, 4)
         baseline = net(x).detach().clone()
         with pytest.raises(ValueError, match="'zero', 'scale', 'drive' or 'replace'"):
@@ -464,8 +464,8 @@ class _GatedMLP(torch.nn.Module):
 class TestInputSite:
 
     def _bs(self, net):
-        return BrainScoreModel(identifier='gated-mlp-test', model=net, region_layer_map={},
-                               intervention=pytorch_intervention(net))
+        return BrainScoreModel(identifier='gated-mlp-test', model=net, region_layer_map={'A': 'down_proj'},
+                               intervention={'lesion': pytorch_intervention(net)})
 
     def _steer(self, bs, layer, perturbation, indices=None):
         return apply_state_change(bs, StateChange(kind='steer', perturbation=perturbation,
@@ -727,8 +727,8 @@ def test_a_lesion_named_by_a_region_layer_reaches_either_tower_and_its_undo_is_e
             'stimulus_id': ('presentation', ids), 'neuroid_id': ('neuroid', [f'{l}-{i}' for l in layers for i in range(4)]),
             'layer': ('neuroid', [l for l in layers for _ in range(4)])})
     subject = BrainScoreModel('two-towers', model=net, region_layer_map=regions, extractor={'vision': extract},
-                              intervention=pytorch_intervention({'blocks': net.visual.blocks,
-                                                                 'layers': net.text.layers}))
+                              intervention={'lesion': pytorch_intervention({'blocks': net.visual.blocks,
+                                                                 'layers': net.text.layers})})
     stimuli = StimulusSet({'stimulus_id': ['a', 'b', 'c'], 'image_path': ['a.png', 'b.png', 'c.png']})
     stimuli.identifier = 'two-towers'
 
@@ -746,3 +746,50 @@ def test_a_lesion_named_by_a_region_layer_reaches_either_tower_and_its_undo_is_e
     apply_state_change(subject, StateChange(kind='reset', handle_id=applied.handle_id))
     restored = record()
     assert all(np.array_equal(restored[r], intact[r]) for r in regions)
+
+
+def _counting_part(runs):
+    def part(change):
+        runs.append(change)
+        return (PerturbationApplied(handle_id=str(len(runs)), target=change.target,
+                                    perturbation=change.perturbation), lambda: None)
+    return part
+
+
+def test_a_subject_takes_a_change_only_on_the_channels_its_intervention_mapping_names():
+    runs = []
+    with pytest.raises(TypeError, match='mapping of channel to part'):
+        BrainScoreModel('bare-part', region_layer_map={'IT': 'blocks.1'}, intervention=_counting_part(runs))
+    subject = BrainScoreModel('lesion-only', region_layer_map={'IT': 'blocks.1'},
+                              intervention={'lesion': _counting_part(runs)})
+    assert 'lesion' in subject.in_channels
+    assert not {'stimulation', 'pharmacological'} & set(subject.in_channels)
+    with pytest.raises(ValueError):
+        apply_state_change(subject, StateChange(kind='stimulation', target=Selection('blocks.1', [0]),
+                                                perturbation=Perturbation(kind='drive', amount=1.0)))
+    assert not runs
+    apply_state_change(subject, StateChange(kind='ablation', target=Selection('blocks.1', [0]),
+                                            perturbation=Perturbation(kind='zero')))
+    assert len(runs) == 1
+
+
+def test_a_target_outside_the_region_layers_is_refused_before_any_forward_call():
+    net = _TwoTowers()
+    calls = []
+    for module in net.modules():
+        module.register_forward_pre_hook(lambda *args: calls.append(1))
+    subject = BrainScoreModel('two-towers', model=net, region_layer_map={'IT': 'blocks.1'}, intervention={
+        'lesion': pytorch_intervention({'blocks': net.visual.blocks, 'layers': net.text.layers})})
+    # Another layer of the same tower, a layer of the other tower, a name that only starts like the region layer.
+    for layer in ('blocks.0', 'layers.1', 'blocks.10'):
+        with pytest.raises(ValueError, match='is not one of them'):
+            apply_state_change(subject, StateChange(kind='ablation', target=Selection(layer, [0]),
+                                                    perturbation=Perturbation(kind='zero')))
+    assert not calls
+    # The region layer's input and a parameter under it are inside the declaration.
+    for change in (StateChange(kind='ablation', target=Selection('blocks.1:input', [0]),
+                               perturbation=Perturbation(kind='zero')),
+                   StateChange(kind='weights', target=Selection('blocks.1.weight', [0]),
+                               perturbation=Perturbation(kind='zero'))):
+        assert isinstance(apply_state_change(subject, change), PerturbationApplied)
+    subject.reset()

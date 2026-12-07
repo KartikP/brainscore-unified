@@ -45,8 +45,10 @@ def stand_ins(monkeypatch):
     from . import model as family
     network = torch.nn.Module()
     network.model = torch.nn.Module()
-    network.model.visual = torch.nn.Linear(1, 1)
-    network.model.language_model = torch.nn.Linear(1, 1)
+    network.model.visual = torch.nn.Module()
+    network.model.visual.blocks = torch.nn.ModuleList(torch.nn.Linear(1, 1) for _ in range(32))
+    network.model.language_model = torch.nn.Module()
+    network.model.language_model.layers = torch.nn.ModuleList(torch.nn.Linear(1, 1) for _ in range(36))
     monkeypatch.setattr(family, 'load_qwen', lambda identifier, size: (network, SimpleNamespace(tokenizer=None), {}))
     monkeypatch.setattr(family, '_bf16_provenance', lambda model, processor, download: {})
     monkeypatch.setattr(family, 'picture_extractor', lambda model, processor, identifier:

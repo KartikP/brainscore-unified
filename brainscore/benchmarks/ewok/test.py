@@ -691,8 +691,8 @@ def _stateful_intervened_subject():
         return PerturbationApplied(handle_id='lesion', target=change.target,
                                    perturbation=change.perturbation, applied_at=0), cleanup
 
-    model = BrainScoreModel('stateful-fixture', in_channels={'text'},
-                            likelihood=likelihood, intervention=intervention,
+    model = BrainScoreModel('stateful-fixture', in_channels={'text'}, region_layer_map={'A': 'projection'},
+                            likelihood=likelihood, intervention=None if intervention is None else {'lesion': intervention},
                             behavior_map={'behavior:probabilities': ('likelihood', 'softmax')})
     return model, state
 

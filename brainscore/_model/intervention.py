@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from typing import Callable, Dict
 
 from brainscore_core.events import PerturbationApplied
+from ..model_helpers.selection import split_site
 from ..selection import require_resolved
 
 
@@ -114,8 +115,8 @@ class Interventions:
                 f"The handles remain registered and reset() can be retried: "
                 f"{detail}") from failures[0][1]
 
-    def process(self, state_change):
-        """Apply a StateChange with the subject's ``intervention`` part, or undo one by handle.
+    def process(self, state_change, channel: str):
+        """Apply a StateChange with the subject's ``intervention`` part of ``channel``, or undo one by handle.
 
         The subject changes under the readout, so the next task fits
         again, even for the task already configured. Refused inside ``intact()``.
@@ -145,18 +146,10 @@ class Interventions:
             self.active_interventions.pop(handle_id, None)
             return None
 
-        if owner._intervention is None:
-            raise NotImplementedError(
-                f"Subject '{owner.identifier}' has no intervention part. "
-                f"An intervention needs BrainScoreModel(intervention=...), a "
-                f"callable intervention(state_change) -> (PerturbationApplied, "
-                f"undo_function). "
-                f"Received: StateChange(kind={state_change.kind!r})."
-            )
-
         require_resolved(state_change)
+        self._refuse_outside_regions(state_change)
         owner._behavioral.invalidate()      # the model changes from here on (a refused event did not)
-        result = owner._intervention(state_change)
+        result = owner._intervention[channel](state_change)
         # The part has already run, so a rejected return may leave the model
         # changed: undo it with the returned cleanup, if there is one.
         cleanup = (result[1] if isinstance(result, tuple) and len(result) == 2
@@ -175,6 +168,21 @@ class Interventions:
             ))
         self.active_interventions[applied.handle_id] = cleanup
         return applied
+
+    def _refuse_outside_regions(self, state_change) -> None:
+        """Refuse, before the part runs, a target that is not a layer of ``region_layer_map``
+        or a module or parameter under one (the address strings of recording, Contract Rule 7.3)."""
+        owner = self.owner
+        layer = getattr(state_change.target, 'layer', None)
+        if layer is not None:
+            path = split_site(layer)[0]
+            layers = sorted({split_site(name)[0] for selector in owner._region_layer_selectors.values()
+                             for name in selector.layer_paths})
+            if not any(path == name or path.startswith(name + '.') for name in layers):
+                raise ValueError(
+                    f"Subject '{owner.identifier}' declares interventions on the layers of its "
+                    f"region_layer_map and the modules and parameters under them: {layers}. "
+                    f"The target {layer!r} is not one of them.")
 
     @staticmethod
     def _returned(result) -> str:

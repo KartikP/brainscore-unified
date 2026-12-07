@@ -370,9 +370,10 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
     # Limit: interventions (lesion, stimulation, pharmacological) are left out for SmolVLM2, InternVL3, Gemma 3 and
     # Janus-Pro: a lesion addresses module units, and a layer recorded as PCA components cannot select them.
     # A change names a layer as the region map does: each part's blocks under the first name of its block path.
-    parts = {} if pixels is not None else {'intervention': pytorch_intervention({
-        blocks.split('.')[0]: model.get_submodule(f"{root}.{blocks.split('.')[0]}")
-        for root, blocks in (config['vision'], config['language'])})}
+    parts = {} if pixels is not None else {'intervention': dict.fromkeys(
+        ('lesion', 'stimulation'), pytorch_intervention({
+            blocks.split('.')[0]: model.get_submodule(f"{root}.{blocks.split('.')[0]}")
+            for root, blocks in (config['vision'], config['language'])}))}
     subject = BrainScoreModel(
         identifier, model, region_layer_map, extractor=extractor, reply=reply, likelihood=likelihood,
         behavioral_readout_layer=region_layer_map['IT'],

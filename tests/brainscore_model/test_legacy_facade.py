@@ -290,10 +290,10 @@ def test_repeated_task_refits_after_a_state_change():
         'lesioned', region_layer_map={'IT': 'layer'}, extractor={'vision': extractor},
         behavioral_readout_layer='layer',
         behavior_map={'behavior:choice': ('readout', 'argmax')},
-        intervention=lambda change: (
+        intervention={'lesion': lambda change: (
             PerturbationApplied(handle_id='h', target=change.target,
                                 perturbation=change.perturbation),
-            lambda: None))
+            lambda: None)})
     task = TaskContext(response=CHOICE, fitting_stimuli=_labelled_images())
     behavioral_response(model, _images(), task)
     behavioral_response(model, _images(), task)

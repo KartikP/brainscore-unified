@@ -60,7 +60,7 @@ An intervention changes the subject while it runs: a lesion, a stimulation or a 
 | `Perturbation(kind='zero' \| 'scale' \| 'drive' \| 'replace', scale=..., amount=...)` | How to change them. An ablation of activity takes `zero`, `scale` or `drive`; `replace` changes weights or attention heads only, and an activity ablation with it fails at the first forward pass. |
 | `StateChange(kind='ablation', target=..., perturbation=...)` | The intervention. `StateChange(kind='reset', handle_id=...)` undoes one. |
 
-A `BrainScoreModel` applies an intervention with its `intervention` part, which declares the `lesion`, `stimulation` and `pharmacological` inputs. For PyTorch networks, build the part with forward hooks. There is one way to send an intervention: a session on the declared channel. `apply_state_change` builds that session:
+A `BrainScoreModel` applies an intervention with its `intervention` parts, a mapping of channel (`lesion`, `stimulation`, `pharmacological`) to part: it declares the channels it names. A change on another channel is refused before a part runs, and so is a target that is not a layer of `region_layer_map` or a module or parameter under one. For PyTorch networks, build the part with forward hooks. There is one way to send an intervention: a session on the declared channel. `apply_state_change` builds that session:
 
 ```python
 from brainscore import BrainScoreModel
@@ -70,8 +70,8 @@ from brainscore.model_helpers.intervention import pytorch_intervention
 
 # Model with an intervention part (forward hooks)
 model = BrainScoreModel(identifier='my-cnn', model=net, extractor={'vision': vision},
-                        region_layer_map={'IT': 'layer4'},
-                        intervention=pytorch_intervention(net))
+                        region_layer_map={'V4': 'layer3', 'IT': 'layer4'},
+                        intervention={'lesion': pytorch_intervention(net)})
 
 # Silence channels 0, 5 and 9 of layer3
 applied = apply_state_change(model, StateChange(kind='ablation',
@@ -97,7 +97,7 @@ In an experiment with several conditions, attach the `Intervene` tool: it sends 
 
 **Axes.** `axis=-1` indexes the last tensor axis (units of a linear layer). For convolution outputs `(batch, channels, height, width)`, `axis=1` selects channels and `axis=None` indexes the flattened features.
 
-**A custom intervention part.** `intervention=` takes any function `StateChange -> (PerturbationApplied, cleanup)`. The model does the following around it:
+**A custom intervention part.** A part of `intervention=` is any function `StateChange -> (PerturbationApplied, cleanup)`. The model does the following around it:
 
 - It keeps the cleanup under the returned `handle_id`, which must be new for each call. Another return is refused: the model runs the returned cleanup, if there is one, and raises.
 - Each apply and each undo makes the behavioral readout fit again at the next task; a readout fitted with `TaskContext(readout_fit='intact')` stays. That fit can switch off only changes made by `pytorch_intervention`; with a custom change active, that fit stops with `ExecutionNotFeasibleError`.

@@ -168,6 +168,7 @@ def get_model(identifier: str) -> BrainScoreModel:
             'behavior:rating': 'generation',
             'behavior:probabilities': 'readout'},
         # One root per tower, named as the region map names their layers (blocks.N, layers.N).
-        intervention=pytorch_intervention({'blocks': visual.blocks, 'layers': language_model.layers}),
+        intervention=dict.fromkeys(('lesion', 'stimulation'), pytorch_intervention(
+            {'blocks': visual.blocks, 'layers': language_model.layers})),
         **acts,
     )

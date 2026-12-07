@@ -84,7 +84,7 @@ def _subject(net):
 
     return BrainScoreModel(identifier='toy', extractor={'text': Extractor(net)},
                            region_layer_map={'A': LayerSelector('early', modality='text')},
-                           answer=answer, intervention=intervention)
+                           answer=answer, intervention=None if intervention is None else {'lesion': intervention})
 
 
 def test_one_presentation_gives_behavior_and_activity_per_condition(tmp_path):
@@ -802,7 +802,7 @@ def test_intervention_is_undone_when_its_publish_raises(tmp_path):
                                     perturbation=change.perturbation),
                 lambda: undone.append('h-publish'))
 
-    subject = BrainScoreModel('publish-raises', intervention=intervention)
+    subject = BrainScoreModel('publish-raises', region_layer_map={'X': 'x'}, intervention=None if intervention is None else {'lesion': intervention})
     tool = Intervene(StateChange(kind='lesion', target=Selection('x'),
                                  perturbation=Perturbation(kind='zero')))
     context = RunContext(SimpleNamespace(run_directory=tmp_path, tools=[tool], subject=subject),
