@@ -367,8 +367,8 @@ def _add_response(response, stimuli, positions, add) -> None:
     """Give one response (an assembly of every row of ``stimuli``, time bins averaged) to ``add`` in table order."""
     # Limit: for a response with a time axis, the mean over time of a response that comes in parts can differ in the
     # last digits of a 32-bit number from the mean of a whole response, because the order of the sum depends on the
-    # memory layout; the value of a video model can so differ in its last digits between machines with different
-    # memory.
+    # memory layout; the value of a video or sound model can so differ in its last digits between machines with
+    # different memory.
     if 'time_bin' in response.dims:
         response = response.mean('time_bin')
     response = response.transpose('presentation', 'neuroid')
