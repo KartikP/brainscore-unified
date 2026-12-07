@@ -2,8 +2,11 @@
 from typing import Any, Sequence
 
 
-def _native_value(parsed, query):
+def _native_value(parsed, query, score):
     """Whether CogGym's parser gave this answer a value (CogGym fits only such answers)."""
+    if query.type == 'textbox':
+        # CogGym's parser keeps the text; its scorer takes the number and decides (scorer.py).
+        return isinstance(score, dict) and bool(score.get('scorable'))
     if not isinstance(parsed, dict):
         return False
     if query.type == 'single-slider':
@@ -18,7 +21,7 @@ def _native_value(parsed, query):
         return len(parsed.get('binary') or []) == len(query.option)
     if query.type == 'ranking':
         return len(parsed.get('ranking') or []) >= len(query.option)
-    return bool(str(parsed.get('text') or '').strip())      # textbox
+    return False
 
 
 def validate_responses(trials: Sequence[Any], results: Sequence[dict]) -> dict:
@@ -27,9 +30,9 @@ def validate_responses(trials: Sequence[Any], results: Sequence[dict]) -> dict:
     Each question of a trial that is not an instruction is one requested answer, counted
     once. Validity is CogGym's own parser: an answer is ``valid`` when CogGym's parse has a
     value for it (Contract Rule 3.9). A value that CogGym clamps to the scale or takes from
-    prose is thus valid. For a ``textbox`` the value is any text: CogGym's scorer takes a
-    number from it and leaves text with no number out of its fit, and that answer counts as
-    valid here.
+    prose is thus valid. For a ``textbox`` CogGym's parser keeps the text and its scorer
+    takes the number: the answer is valid when CogGym's scorer marks it scorable (its fit
+    uses it), so text with no number is ``not_read_by_coggym``.
 
     Limit: a CogGym answer is valid when CogGym's own parser gives it a value, so a value that
     CogGym clamps to the scale or takes from prose counts as valid, and the score carries no
@@ -56,11 +59,13 @@ def validate_responses(trials: Sequence[Any], results: Sequence[dict]) -> dict:
         replied = isinstance(result, dict) and 'error' not in result
         parsed_answers = result.get('parsed') if replied else None
         parsed_answers = parsed_answers if isinstance(parsed_answers, dict) else {}
+        scores = result.get('scores') if replied else None
+        scores = scores if isinstance(scores, dict) else {}
         for query in queries:
             checked += 1
             if not replied:
                 reason = 'no_answer'
-            elif not _native_value(parsed_answers.get(query.tag), query):
+            elif not _native_value(parsed_answers.get(query.tag), query, scores.get(query.tag)):
                 reason = 'not_read_by_coggym'
             else:
                 continue
