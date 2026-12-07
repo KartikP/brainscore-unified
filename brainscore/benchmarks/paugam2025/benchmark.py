@@ -13,10 +13,12 @@ participant's own play, it does not play. For each participant:
    ``vision:video`` (60 frames per second, up to 1.49 s), its middle frame on ``vision:image`` and its
    sound on ``audio`` (16 kHz, mono). A subject gets the channels it declares (``audio`` is optional). A
    TR without a repetition (between plays, the questionnaire) gets no row; its features are 0.
-2. Features: the response to ``neural:cortex``, one band per layer (at most 12); each layer is first
+2. Features: the response to ``neural:cortex``, one band per layer the model names; each layer is first
    reduced to at most 1000 units by one fixed Gaussian projection (seed 0, no fit, no data), then to at
    most 100 components on the training TRs (``prepare_bands``); each band is convolved per run with the
-   canonical SPM double-gamma HRF (``brainscore.temporal.hrf_convolve``, at the TR rate).
+   canonical SPM double-gamma HRF (``brainscore.temporal.hrf_convolve``, at the TR rate). The response is
+   asked in parts of layers (``layers_per_pass='memory'``: as many layers per pass as the host memory holds);
+   each layer is projected as it comes, so a session holds one part of the response, with the same values.
 3. Split by run, one fixed list (``test_runs.txt``: 88 of 483 runs, about 20 percent of each
    participant's runs, drawn once with seed 2026 within groups of the run's main level). The paper
    used an 80/10/10 split of the plays, balanced by level.
@@ -72,7 +74,6 @@ PARTICIPANTS = ('sub-01', 'sub-02', 'sub-03', 'sub-05', 'sub-06')
 TEST_RUNS = frozenset((Path(__file__).parent / 'test_runs.txt').read_text().split())
 TR_SECONDS = 1.49
 ALPHA_GRID = tuple(float(10.0 ** e) for e in range(-2, 9))
-MAX_BANDS = 12
 LAYER_UNITS = 1000          # the fixed projection of each layer before the fit
 BAND_COMPONENTS = 100
 BANDED_CANDIDATES = 60
@@ -82,7 +83,7 @@ STATED = {
                  'fMRIPrep outputs with cneuromod_extract_tseries',
     'input': 'per TR with a play: its clip (vision:video, 60 fps), its middle frame (vision:image), its sound '
              '(audio, 16 kHz mono); the participant\'s own play; a TR without a play has features 0',
-    'features': f'one band per layer (at most {MAX_BANDS}); each layer projected to at most {LAYER_UNITS} units by '
+    'features': f'one band per layer; each layer projected to at most {LAYER_UNITS} units by '
                 f'a fixed Gaussian matrix (seed 0), then at most {BAND_COMPONENTS} components on the training '
                 'TRs; SPM double-gamma HRF per run',
     'target': 'each parcel z-scored within each run',
@@ -124,7 +125,7 @@ def project(values: np.ndarray) -> np.ndarray:
     return values.astype(np.float32) @ _matrix(values.shape[1])
 
 
-@lru_cache(maxsize=MAX_BANDS)
+@lru_cache(maxsize=12)      # the matrices of 12 widths; a matrix of another width is drawn again, the same
 def _matrix(width: int) -> np.ndarray:
     matrix = np.random.default_rng(0).standard_normal((width, LAYER_UNITS), dtype=np.float32)
     return matrix / np.float32(np.sqrt(LAYER_UNITS))
@@ -135,15 +136,42 @@ def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) ->
     the general voxel class with the parts of this data set. One participant at a time is read, recorded in
     sessions of ``CHUNK_ROWS`` TRs (each layer projected into one buffer of its TRs) and fitted."""
     participants = tuple(participants)
+    shape = lru_cache(maxsize=1)(partial(_series_shape, participants, root))     # read once
     return VoxelBenchmark(
         identifier, region='cortex', participants=participants, bibtex=BIBTEX,
         inputs=('vision:video', 'vision:image', 'audio'), metric='median_per_parcel_pearson_r',
         participant_stimuli=lambda participant: load_stimulus_set(DATA, participant, root=root),
         data=partial(_participant, root=root), rows_per_session=CHUNK_ROWS, consume=_bands, fit=_fit,
+        layers_per_pass='memory',
+        # Per value of one layer of a session: its columns and their float32 copy, and the matrix drawn for its
+        # width (twice width x 1000 float32, 4 bytes per value of a session of 2000 TRs): 12 bytes (measured on a
+        # test). The kept matrices of other widths are not counted. The fit sees 100 columns per layer, counted for
+        # 40 layers (the most of a reference plugin).
+        # Limit: the memory plan counts the fit for 40 layers (4000 columns); the fit of a model with more layers is
+        # larger than the plan counts.
+        # Limit: the memory plan does not count the projected bands of every layer (TRs x 1000 float32 each, held
+        # until the fit) and the projection matrices kept for up to 12 layer widths (width x 1000 float32 each).
+        # Limit: for a subject that answers all its layers in one event, the memory check counts the copy of one layer
+        # for the width of the whole response, so such a subject can be refused when it would fit; check_mem=False
+        # overrides the check.
+        # Limit: the memory check of core counts a response by its neuroids: the time bins of a video or sound model
+        # are not counted, so the response it holds can be as many times larger as the model has time bins; the
+        # choice of the layers per pass counts them.
+        # The fit sees every TR of a participant and every parcel (_series_shape).
+        execution_plan={'metric_feature_width': 40 * BAND_COMPONENTS, 'part_copy_bytes': 12,
+                        'metric_observations': lambda: shape()[0]},
+        n_targets=lambda: shape()[1],
         value=lambda benchmark, r, part: (None, summarize(r)[1], None, {}),
         stated=lambda layers, fitted: {
-            'band_cap': MAX_BANDS, **STATED,
+            'bands': layers, **STATED,
             **({'references': REFERENCES} if set(participants) == set(PARTICIPANTS) else {})})
+
+
+def _series_shape(participants, root) -> tuple:
+    """``(TRs, parcels)``: the most of one participant, for the memory plan (each time series is read once and only
+    its size is kept; the run reads it again)."""
+    shapes = [load_dataset(DATA, participant, root=root).shape for participant in participants]
+    return max(trs for trs, _ in shapes), max(parcels for _, parcels in shapes)
 
 
 def _participant(participant, media, root=None) -> dict:
@@ -169,20 +197,28 @@ def _participant(participant, media, root=None) -> dict:
 
 def _bands(part):
     """``(add, finish)``: each session's response, each layer projected (``project``), written at its TRs into
-    one ``{layer: (TRs x units)}`` buffer (0 at a TR without a row); more than ``MAX_BANDS`` layers are refused
-    at the first session."""
-    bands, rows = {}, part['rows']
+    one ``{layer: (TRs x units)}`` buffer (0 at a TR without a row). A layer must come once for each session: a
+    layer given twice for a session, or not for every session, is an error."""
+    bands, rows, given = {}, part['rows'], {}      # given: the media rows written, per layer
 
     def add(values, layers, positions):
-        if len(set(layers)) > MAX_BANDS:
-            raise ValueError(f'the response for neural:cortex comes from {len(set(layers))} layers; the '
-                             f'benchmark fits at most {MAX_BANDS} bands, one per layer. Map cortex to at most '
-                             f'{MAX_BANDS} layers (for example every k-th block).')
         for layer in dict.fromkeys(layers):
+            written = given.setdefault(layer, np.zeros(len(rows), bool))
+            if written[positions].any():    # two parts with one layer name, or two parts without a layer coordinate
+                raise ValueError(f'the response gave layer {layer!r} twice for one session (a response without a '
+                                 'layer coordinate is one layer, named response).')
+            written[positions] = True
             reduced = project(values[:, layers == layer])
             band = bands.setdefault(layer, np.zeros((part['n_rows'], reduced.shape[1]), np.float32))
             band[rows[positions]] = reduced
-    return add, lambda: (bands, np.array(list(bands)))
+
+    def finish():
+        missing = [layer for layer, written in given.items() if not written.all()]
+        if missing:
+            raise ValueError(f'the response gave layer {missing[0]!r} for some sessions only: each session must '
+                             'give every layer.')
+        return bands, np.array(list(bands))
+    return add, finish
 
 
 def _fit(bands, layers, part) -> tuple:
