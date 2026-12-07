@@ -668,6 +668,8 @@ def test_the_stated_paths_are_block_lists_of_the_real_classes(model_class):
     for row in (c for c in study.MODEL_CONFIGS.values() if c['model_class'] == model_class):
         for root, blocks in (row['vision'], row['language']):
             assert isinstance(network.get_submodule(f'{root}.{blocks}'), torch.nn.ModuleList)
+        # A lesion names a layer under the first name of its block path: the two names differ.
+        assert row['vision'][1].split('.')[0] != row['language'][1].split('.')[0]
 
 
 # --- with the real weights ------------------------------------------------------------------

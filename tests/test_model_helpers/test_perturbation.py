@@ -683,3 +683,66 @@ def test_an_intervention_refuses_a_pass_name_with_the_remedy(model_with_ablation
         apply_state_change(bs, StateChange(kind='ablation', target=Selection(layer='fc1-t1'),
                                            perturbation=Perturbation(kind='zero')))
     assert "'fc1'" in str(error.value)
+
+
+# ── A mapping of roots: a network whose region layers are in two towers ──
+
+class _TwoTowers(torch.nn.Module):
+    """A picture tower (``visual.blocks``) whose output goes through a text tower (``text.layers``)."""
+
+    def __init__(self):
+        super().__init__()
+        torch.manual_seed(0)
+        self.visual, self.text = torch.nn.Module(), torch.nn.Module()
+        self.visual.blocks = torch.nn.ModuleList(torch.nn.Linear(4, 4) for _ in range(2))
+        self.text.layers = torch.nn.ModuleList(torch.nn.Linear(4, 4) for _ in range(2))
+
+    def forward(self, x):
+        for module in (*self.visual.blocks, *self.text.layers):
+            x = torch.tanh(module(x))
+        return x
+
+
+@pytest.mark.parametrize('region', ['IT', 'language_system'])
+def test_a_lesion_named_by_a_region_layer_reaches_either_tower_and_its_undo_is_exact(region):
+    from brainscore_core.contract import TaskContext
+    from brainscore_core.streaming_helpers import stimulus_session
+    from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    net = _TwoTowers()
+    regions = {'IT': 'blocks.1', 'language_system': 'layers.1'}
+    modules = {**dict(net.visual.named_modules()), **dict(net.text.named_modules())}
+
+    def extract(stimuli, layers, **kwargs):
+        captured = {}
+        hooks = [modules[layer].register_forward_hook(lambda _m, _i, out, layer=layer: captured.update({layer: out}))
+                 for layer in layers]
+        with torch.no_grad():
+            net(torch.arange(4.0 * len(stimuli)).reshape(-1, 4) / 10)
+        for hook in hooks:
+            hook.remove()
+        ids = list(stimuli['stimulus_id'])
+        return NeuroidAssembly(torch.cat([captured[layer] for layer in layers], 1).numpy(),
+                               dims=['presentation', 'neuroid'], coords={
+            'stimulus_id': ('presentation', ids), 'neuroid_id': ('neuroid', [f'{l}-{i}' for l in layers for i in range(4)]),
+            'layer': ('neuroid', [l for l in layers for _ in range(4)])})
+    subject = BrainScoreModel('two-towers', model=net, region_layer_map=regions, extractor={'vision': extract},
+                              intervention=pytorch_intervention({'blocks': net.visual.blocks,
+                                                                 'layers': net.text.layers}))
+    stimuli = StimulusSet({'stimulus_id': ['a', 'b', 'c'], 'image_path': ['a.png', 'b.png', 'c.png']})
+    stimuli.identifier = 'two-towers'
+
+    def record():
+        session = stimulus_session(stimuli, [f'neural:{r}' for r in regions], TaskContext(task_type='passive'))
+        subject.participate(session)
+        return {r: session.collect(f'neural:{r}').values for r in regions}
+
+    intact = record()
+    applied = apply_state_change(subject, StateChange(
+        kind='ablation', target=Selection(layer=regions[region], indices=[0, 1]), perturbation=Perturbation(kind='zero')))
+    lesioned = record()
+    assert (lesioned[region][:, :2] == 0).all() and np.array_equal(lesioned[region][:, 2:], intact[region][:, 2:])
+    assert not np.array_equal(lesioned['language_system'], intact['language_system'])   # downstream of both
+    apply_state_change(subject, StateChange(kind='reset', handle_id=applied.handle_id))
+    restored = record()
+    assert all(np.array_equal(restored[r], intact[r]) for r in regions)

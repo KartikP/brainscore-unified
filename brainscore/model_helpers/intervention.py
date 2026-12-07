@@ -38,6 +38,7 @@ Usage::
     apply_state_change(subject, StateChange(kind='reset', handle_id=applied.handle_id))
 """
 
+from collections.abc import Mapping
 from typing import Any, Callable, Tuple
 import dataclasses
 import uuid
@@ -127,10 +128,16 @@ def pytorch_intervention(model: Any) -> Callable:
     first element and leaves the rest untouched — adequate for typical
     transformer blocks.
 
-    :param model: The torch ``nn.Module`` whose layers will be ablated.
+    :param model: The torch ``nn.Module`` whose layers will be changed, or a mapping of
+        root names to modules (for a network whose region layers are in two towers): a path
+        then starts with a root name, so ``{'blocks': visual.blocks, 'layers': text.layers}``
+        reaches ``'blocks.31'`` and ``'layers.20'``. The modules are shared, not copied, so
+        recording and generation see the change.
     :returns: An intervention part for ``BrainScoreModel(intervention=...)``.
     """
     import torch  # local import: keeps this module's import-time cheap
+    if isinstance(model, Mapping):
+        model = torch.nn.ModuleDict(model)
 
     def _resolve_layer(layer_path: str) -> torch.nn.Module:
         layer = model
