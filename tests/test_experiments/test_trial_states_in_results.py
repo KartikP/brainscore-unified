@@ -343,3 +343,24 @@ def test_an_older_saved_run_with_several_assembly_events_has_one_row_each(tmp_pa
     assert _rows(trials, 'stimulus_id', 'choice', 'rows_from') == [
         ('cat', 'animal', 'observed events'), ('boat', 'vehicle', 'observed events'),
         ('unknown', 'animal', 'observed events')]
+
+
+def test_a_finite_choice_row_that_is_not_one_choice_has_no_value(tmp_path):
+    """Core states such a row invalid; the table gives it no choice, as for any invalid trial."""
+    class _Rows(Subject):
+        identifier, in_channels, out_channels, required_channels = 'rows', {'text'}, {'behavior:choice'}, set()
+
+        def participate(self, session):
+            while session.next_input() is not None:
+                pass
+            session.respond(StreamEvent('behavior:choice', BehavioralAssembly(
+                np.array([[1, 0], [0, 0], [1, 1]], dtype=np.float32), dims=['presentation', 'choice'],
+                coords={'stimulus_id': ('presentation', ['cat', 'boat', 'unknown']),
+                        'choice': ['animal', 'vehicle']},
+                attrs={'response': response_record('behavior:choice', 'test')}), None))
+
+        def reset(self):
+            pass
+    trials = _experiment(_Rows(), TaskContext(response=CHOICE), tmp_path / 'run').trials()
+    assert _rows(trials, 'stimulus_id', 'choice', 'choice_state') == [
+        ('cat', 'animal', 'valid'), ('boat', None, 'invalid'), ('unknown', None, 'invalid')]

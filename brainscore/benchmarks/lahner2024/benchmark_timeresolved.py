@@ -523,7 +523,7 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
                                               participant_per_obs)
 
         score = voxel_score(self, per_voxel_r)
-        score.attrs.update(_mask_attrs(self))
+        score.attrs.update(_mask_attrs(self.voxel_mask, self._reliability_threshold, self._voxel_mask_fn))
         score.attrs['n_runs'] = assembly.sizes['presentation']
         score.attrs['n_observations'] = int(len(Y_flat))
         score.attrs['motion_regressed'] = bool(self._confounds)

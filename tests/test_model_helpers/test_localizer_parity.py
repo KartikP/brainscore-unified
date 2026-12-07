@@ -1,8 +1,8 @@
 """The one Cohen's d localizer selects the same units as the two copies it replaced.
 
 Before, ``FunctionalSelection.resolve`` recorded with ``start_recording`` +
-``process`` and the induced-dyslexia benchmark had its own per-layer copy of
-the statistic. Both copies are kept here, as they were at commit f6e2a59, as
+``process`` and the induced-dyslexia benchmark (now an experiment) had its own
+per-layer copy of the statistic. Both copies are kept here, as they were at commit f6e2a59, as
 the reference. The localizer now records through a session. On a small fake
 model, both give the same layer, unit indices, unit population and tensor
 layout, so a lesion built from either selects the same units.
@@ -14,7 +14,6 @@ from torch import nn
 
 from brainscore_core.streaming_helpers import apply_state_change
 from brainscore import BrainScoreModel, CompositeSelector, FunctionalSelection
-from brainscore.benchmarks.induced_dyslexia.benchmark import InducedDyslexia
 from brainscore.model_helpers.intervention import pytorch_intervention
 from brainscore.selection import UnitSelector, selection_coordinates, selection_unit_indices
 from brainscore_core.events import Perturbation, Selection, StateChange
@@ -171,12 +170,11 @@ def test_functional_selection_selects_the_units_of_the_process_copy(sign, n_unit
     (('M', (11, 0, 5, 7, 2)), ('L', (3, 9, 1, 4))),
     (('L', (6, 2, 10)), ('M', ())),
 ])
-def test_benchmark_localizer_selects_the_units_of_its_old_copy(layers):
+def test_per_layer_localizer_selects_the_units_of_its_old_copy(layers):
     net, model = _model({'VWFA': CompositeSelector(layers)})
     old = _reference_localize(model, 'VWFA', _stimuli(), n_units=2)
-    bench = InducedDyslexia(identifier='Yeatman2021-induced_dyslexia_answer-text', n_units=2, channels=('text',), reading_benchmark=object(),
-                            localizer_stimuli=_stimuli())
-    new = bench._localize(model)
+    new = FunctionalSelection('VWFA', _stimuli(), contrast=(['real'], ['pseudo']),
+                              contrast_column='image_label', n_units=2).resolve_layers(model)
     assert [s.layer for s in new] == [s.layer for s in old]
     for new_selection, old_selection in zip(new, old):
         _same(new_selection, old_selection)

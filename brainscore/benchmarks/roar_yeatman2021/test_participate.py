@@ -7,7 +7,7 @@ import brainscore
 from brainscore.benchmarks.roar_yeatman2021.benchmark import Yeatman2021LexicalDecision
 from brainscore_core.compatibility import CompatibilityError, check_channel_compatibility
 from tests.benchmark_declarations import assert_declares, assert_preflight
-from brainscore.benchmarks.induced_dyslexia.test import synthetic_roar  # noqa: F401  (fixture)
+from brainscore.benchmarks.roar_yeatman2021.test import synthetic_roar  # noqa: F401  (fixture)
 
 
 def _answer(word='text'):
