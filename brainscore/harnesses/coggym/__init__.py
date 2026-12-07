@@ -55,7 +55,6 @@ from brainscore.harnesses._child_process import ChildFailed, ChildProcess
 from brainscore.harnesses._environment_folder import (Library, _RUNTIME_VARIABLES, _command_environment,
                                                       environment_python, ready_folder)
 from brainscore.harnesses.adapter import run_request
-from brainscore.harnesses.coggym.validation import SLIDER_VALIDATION_POLICY
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.contract import TaskContext
 from brainscore_core.responses import Text
@@ -458,7 +457,6 @@ class CogGymRunner:
             'clock': 'no physical clock; provider_call is an attempt index',
             'reset': ('caller-supplied callback before each repetition' if self.reset_given
                       else 'none (each trial is its own session with no trial memory)'),
-            'slider_validation': SLIDER_VALIDATION_POLICY,
             'evaluator_environment': dict(self._environment),
         }
 
@@ -530,7 +528,7 @@ class CogGymRunner:
                 raise adapter.refusal
             results = ran['results']
             # Keep reference parsing and scoring intact. The state of each requested answer
-            # comes from the check; an answer core stored as invalid keeps core's state.
+            # comes from CogGym's parse; an answer core stored as invalid keeps core's state.
             answers = {} if adapter is None else adapter.answers
             validation = _core_states(ran['validation'], results, answers)
             validations.append(validation)
@@ -612,10 +610,9 @@ class CogGymRunner:
                   'repetitions': coverage,
                   # CogGym's own count of the queries its fit can use, over the repetitions.
                   'n_scorable_queries': scorable}
-        # The detector's findings, counted by reason; the validity of the score is the
+        # The answers that are not valid, counted by reason; the validity of the score is the
         # benchmark's decision.
         result['response_validation'] = {
-            'policy': SLIDER_VALIDATION_POLICY,
             'checked_queries': sum(report['checked_queries'] for report in validations),
             'reason_counts': dict(Counter(issue['reason'] for report in validations
                                           for issue in report['issues'])),

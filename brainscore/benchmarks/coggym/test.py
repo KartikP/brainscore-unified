@@ -32,15 +32,20 @@ _SLIDER = "SimpleNamespace(tag='rating', type='single-slider', slider_config={'m
 _CHOICE = "SimpleNamespace(tag='pick', type='multi-choice', slider_config=None, option=['A', 'B'])"
 
 
+# Replies that CogGym's parser reads although they are not a plain JSON rating, with its value.
+_READ = {'placeholder': ('{"answer": <number between 0 and 100>}', 0),
+         'prose': ('Maybe 20, but perhaps 40.', 20),
+         'clamped': ('{"answer": 150}', 100)}      # CogGym clamps a value outside the scale
+
+
 def _native(i, state, query=_SLIDER):
-    """CogGym's result entry for trial ``i`` with an answer ``valid``, ``invalid`` or ``missing``."""
+    """CogGym's result entry for trial ``i`` with an answer ``valid``, ``missing`` or a form of ``_READ``."""
     if query == _CHOICE:
         index = -1 if state == 'missing' else 0
         return {'trial_id': f'trial-{i}', 'response': 'A' if index == 0 else 'neither',
                 'parsed': {'pick': {'selected_index': index}},
                 'scores': {'pick': {'scorable': index == 0}}}
-    response, value = {'invalid': ('{"answer": <number between 0 and 100>}', 0),   # read from a placeholder
-                       'missing': ('I cannot say.', None)}.get(state, ('{"answer": 42}', 42))
+    response, value = {**_READ, 'missing': ('I cannot say.', None)}.get(state, ('{"answer": 42}', 42))
     return {'trial_id': f'trial-{i}', 'response': response, 'parsed': {'rating': {'value': value}},
             'scores': {'rating': {'scorable': value is not None}}}
 
@@ -63,9 +68,9 @@ def _run_experiment(*args, **kwargs):
     return native
 
 
-def _slider_run(stand_in, invalid=(), missing=(), trials=10):
-    """One repetition of ``trials`` slider trials: answers by index invalid, missing or valid."""
-    run = {(i, 'invalid') for i in invalid} | {(i, 'missing') for i in missing}
+def _slider_run(stand_in, read=(), missing=(), trials=10, form='placeholder'):
+    """One repetition of ``trials`` slider trials: answers by index read from ``form``, missing or valid."""
+    run = {(i, form) for i in read} | {(i, 'missing') for i in missing}
     return _runs(stand_in, run, trials=trials)[0]
 
 
@@ -74,9 +79,9 @@ def _registered(root, tmp_path, repetitions=1):
                                      reset=lambda repetition: None, output_dir=tmp_path / 'registered')
 
 
-def test_slider_check_leaves_native_results_unchanged(scored_reference, tmp_path):
+def test_answer_states_leave_native_results_unchanged(scored_reference, tmp_path):
     root, stand_in = scored_reference
-    native = _slider_run(stand_in, invalid={0}, missing={1})
+    native = _slider_run(stand_in, read={0}, missing={1})
     direct = coggym.CogGymRunner(root, model='fixture', repetitions=1).run(
         SimpleNamespace(complete_with_metadata=lambda *args: None),
         output_dir=tmp_path / 'direct', reset=lambda repetition: None,
@@ -87,14 +92,23 @@ def test_slider_check_leaves_native_results_unchanged(scored_reference, tmp_path
     assert saved['umi']['response_validation'] == direct['response_validation']['repetitions'][0]
 
 
-def test_one_invalid_answer_of_many_gives_a_score_with_the_counts(scored_reference, tmp_path):
+@pytest.mark.parametrize('form', sorted(_READ))
+def test_an_answer_that_coggyms_parser_reads_is_valid(scored_reference, tmp_path, form):
     root, stand_in = scored_reference
-    _slider_run(stand_in, invalid={0})
+    _slider_run(stand_in, read={0, 1}, form=form)
     score = _registered(root, tmp_path)(make_subject(reply_with_trial))
     assert float(score) == 0.375                          # CogGym's own number
-    assert (score.attrs['n_valid'], score.attrs['n_invalid'], score.attrs['n_missing']) == (9, 1, 0)
-    assert score.attrs['result_validity'] == 'valid'      # 1 of 10 is not above 10 percent
-    assert 'coggym-slider-v1' in score.attrs['answer_policy']
+    assert (score.attrs['n_valid'], score.attrs['n_invalid'], score.attrs['n_missing']) == (10, 0, 0)
+    assert score.attrs['result_validity'] == 'valid'
+    assert "CogGym's own parser" in score.attrs['answer_policy']
+
+
+def test_two_questions_with_one_tag_are_a_fault_of_the_run(scored_reference, tmp_path):
+    """One parsed value would stand for both answers: refused before any call."""
+    root, stand_in = scored_reference
+    _runs(stand_in, set(), query=f'{_SLIDER}, {_SLIDER}')
+    with pytest.raises(Exception, match='one tag'):
+        _registered(root, tmp_path)(make_subject(reply_with_trial))
 
 
 def test_a_missing_answer_is_counted_missing(scored_reference, tmp_path):
@@ -108,7 +122,7 @@ def test_a_missing_answer_is_counted_missing(scored_reference, tmp_path):
 @pytest.mark.parametrize('r2', ['0.375', 'None'])
 def test_a_share_above_the_limit_is_returned_marked_invalid(scored_reference, tmp_path, r2):
     root, stand_in = scored_reference
-    _slider_run(stand_in, invalid={0}, missing={1}, trials=5)
+    _slider_run(stand_in, missing={0, 1}, trials=5)
     stand_in.analyze(f'''
 def analyze(*args, **kwargs):
     return [{{'model': 'fixture', 'experiment': 'Hu2023Fine/exp1', 'r2': {r2}}}], [], []
@@ -116,7 +130,7 @@ def analyze(*args, **kwargs):
     score = _registered(root, tmp_path)(make_subject(reply_with_trial))   # raises nothing
     assert score.attrs['result_validity'] == 'invalid'
     assert score.attrs['result_validity_reason']
-    assert (score.attrs['n_invalid'], score.attrs['n_missing']) == (1, 1)
+    assert (score.attrs['n_invalid'], score.attrs['n_missing']) == (0, 2)
     if r2 == 'None':      # no fit: the result is still returned, marked invalid
         assert math.isnan(float(score))
     else:
@@ -571,11 +585,11 @@ def test_valid_answers_with_no_human_data_and_no_row_are_a_result_marked_invalid
     assert 'scorable' in score.attrs['result_validity_reason']
 
 
-def test_invalid_sliders_that_coggym_scores_need_a_row(scored_reference, tmp_path):
-    """Every slider fails the strict check, but CogGym read numbers and scores them: no row is
-    then a fault of the analysis, not a result."""
+def test_sliders_read_from_prose_that_coggym_scores_need_a_row(scored_reference, tmp_path):
+    """Every slider is read from prose, and CogGym scores the numbers: no row is then a fault
+    of the analysis, not a result."""
     root, stand_in = scored_reference
-    _slider_run(stand_in, invalid=range(10))
+    _slider_run(stand_in, read=range(10), form='prose')
     _no_row(stand_in)
     with pytest.raises(RuntimeError, match='scorable'):
         _registered(root, tmp_path)(make_subject(reply_with_trial))
@@ -617,8 +631,8 @@ def test_a_choice_only_experiment_counts_every_answer(scored_reference, tmp_path
 
 
 @pytest.mark.parametrize('runs, validity', [
-    (({(1, 'missing')}, {(1, 'missing'), (2, 'invalid')}), 'invalid'),    # 3 of 20
-    (({(1, 'missing'), (2, 'invalid')}, set()), 'valid'),                 # 2 of 20, one repetition at 20 percent
+    (({(1, 'missing')}, {(1, 'missing'), (2, 'missing')}), 'invalid'),    # 3 of 20
+    (({(1, 'missing'), (2, 'missing')}, set()), 'valid'),                 # 2 of 20, one repetition at 20 percent
 ])
 def test_the_share_is_over_all_answers_of_all_repetitions(scored_reference, tmp_path, runs, validity):
     root, stand_in = scored_reference
