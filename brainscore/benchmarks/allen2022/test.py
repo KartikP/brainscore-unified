@@ -61,7 +61,7 @@ def packaged(tmp_path, monkeypatch):
     for seed, name in enumerate(('subj01', 'subj02')):
         _participant(root, name, seed)
     np.savez(root / 'vertices.npz', hemisphere=np.repeat(['lh', 'rh'], N_VERTICES // 2),
-             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2))
+             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2), HCP_MMP1=np.arange(1, N_VERTICES + 1))
     table = pd.DataFrame({'stimulus_id': IMAGES[::-1], 'nsd_id': NSD_IDS[::-1],      # not the packaged order
                           'image_path': [str(tmp_path / f'{i}.jpg') for i in IMAGES[::-1]],
                           'split': ['test'] * 15 + ['train'] * 45,
@@ -138,6 +138,37 @@ def test_a_map_of_all_vertices_keeps_the_score_and_the_values_of_the_selected_ve
         for key in ('value', 'median_r', 'ceiling', 'n_vertices_selected', 'n_vertices_scored',
                     'n_vertices_without_data_in_a_repetition', 'median_of_vertex_values'):
             assert facts[key] == plain_facts[key], key
+
+
+NO_AREA = [5, 70, 71, N_VERTICES - 1]      # the HCP_MMP1 label 0 (the medial wall); vertex 5 is selected
+
+
+def _without_an_area(root) -> np.ndarray:
+    """Give the vertices ``NO_AREA`` the label 0; the vertices of the map: those in an area and the selected ones."""
+    labels = np.arange(1, N_VERTICES + 1)
+    labels[NO_AREA] = 0
+    np.savez(root / 'vertices.npz', **{**np.load(root / 'vertices.npz'), 'HCP_MMP1': labels})
+    return np.flatnonzero((labels > 0) | RELIABLE)
+
+
+def test_the_map_leaves_out_the_vertices_in_no_cortex_area_and_keeps_the_score_bit_for_bit(packaged):
+    mapped = lambda: brainscore.score(_model(), _benchmark(packaged, all_vertices=True), check_mem=False)
+    every = mapped()                                            # every vertex is in an area
+    in_map = _without_an_area(packaged)
+    masked = mapped()
+    assert float(masked).hex() == float(every).hex() and masked.attrs['fold_values'] == every.attrs['fold_values']
+    assert 'HCP_MMP1 label above 0' in masked.attrs['surface_map']
+    for participant in ('subj01', 'subj02'):
+        some, all_of_them = masked.attrs['per_vertex'][participant], every.attrs['per_vertex'][participant]
+        assert list(some['vertex']) == list(in_map)            # no vertex outside an area, but the selected one
+        assert list(some['vertex'][some['selected']]) == list(np.flatnonzero(RELIABLE))
+        for key in ('r', 'ceiling', 'prediction', 'target'):
+            assert np.array_equal(some[key][:, some['selected']], all_of_them[key][:, all_of_them['selected']])
+        facts, before = masked.attrs['per_participant'][participant], every.attrs['per_participant'][participant]
+        assert facts['n_vertices_in_map'] == len(in_map) and facts['n_vertices_selected_outside_cortex'] == 1
+        assert before['n_vertices_in_map'] == N_VERTICES and before['n_vertices_selected_outside_cortex'] == 0
+        for key in ('value', 'median_r', 'ceiling', 'n_vertices_scored', 'median_of_vertex_values'):
+            assert facts[key] == before[key], key
 
 
 def test_a_vertex_without_data_in_one_repetition_uses_the_others_and_one_without_data_is_left_out(packaged):
@@ -525,7 +556,7 @@ def packaged_own(tmp_path, monkeypatch):
         stimuli.stimulus_paths = dict(zip(table['stimulus_id'], table['image_path']))
         tables[name] = stimuli
     np.savez(root / 'vertices.npz', hemisphere=np.repeat(['lh', 'rh'], N_VERTICES // 2),
-             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2))
+             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2), HCP_MMP1=np.arange(1, N_VERTICES + 1))
     monkeypatch.setattr(nsd_benchmark, 'load_stimulus_set', lambda name, participant, root=None: tables[participant])
     return root
 
@@ -545,6 +576,17 @@ def test_the_own_images_form_fits_on_own_images_and_scores_the_shared_ones(packa
     assert 'own images' in score.attrs['split'] and 'per_vertex' not in score.attrs
     assert 'blocks of units' in score.attrs['differs_from_the_shared_forms']
     assert kept['r'].shape == (60,) and 'fold_values' not in score.attrs and 'fold' not in kept     # one fit
+
+
+def test_the_own_images_form_maps_the_cortex_areas_and_keeps_its_value(packaged_own):
+    plain = brainscore.score(_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
+    in_map = _without_an_area(packaged_own)
+    masked = brainscore.score(_model(), _own(packaged_own, layers_per_pass=None, all_vertices=True), check_mem=False)
+    assert float(masked).hex() == float(plain).hex()
+    for participant in ('subj01', 'subj02'):
+        some = masked.attrs['per_participant'][participant]['per_vertex']
+        assert list(some['vertex']) == list(in_map)
+        assert np.array_equal(some['r'][some['selected']], plain.attrs['per_participant'][participant]['per_vertex']['r'])
 
 
 def test_the_own_images_form_gives_the_same_values_in_parts_and_whole(packaged_own):

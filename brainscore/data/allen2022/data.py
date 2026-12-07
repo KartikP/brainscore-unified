@@ -47,6 +47,7 @@ def load_trials(participant: str, noise_ceiling: float = 0.0, root=None):
         'vertex': ('neuroid', kept),        # the column in the packaged files: left hemisphere, then right
         'hemisphere': ('neuroid', vertices['hemisphere'][kept]),
         'vertex_index': ('neuroid', vertices['vertex_index'][kept]),
+        'HCP_MMP1': ('neuroid', vertices['HCP_MMP1'][kept]),      # the cortex area; 0: none (the medial wall)
         'noise_ceiling': ('neuroid', ceiling[kept])})
 
 
@@ -82,7 +83,8 @@ def load_image_means(participant: str, noise_ceiling: float = 0.0, root=None):
         'neuroid_id': ('neuroid', [f'{participant}_{h}_{v}' for h, v in
                                    zip(vertices['hemisphere'][kept], vertices['vertex_index'][kept])]),
         'vertex': ('neuroid', kept), 'hemisphere': ('neuroid', vertices['hemisphere'][kept]),
-        'vertex_index': ('neuroid', vertices['vertex_index'][kept]), 'noise_ceiling': ('neuroid', ceiling[kept])})
+        'vertex_index': ('neuroid', vertices['vertex_index'][kept]), 'HCP_MMP1': ('neuroid', vertices['HCP_MMP1'][kept]),
+        'noise_ceiling': ('neuroid', ceiling[kept])})
 
 
 IMAGES = f'{NAME}-images'

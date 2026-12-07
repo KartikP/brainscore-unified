@@ -82,10 +82,13 @@ same target, vertex rule, ceiling and value, and one fit (no folds). The images 
 of as many layers as the host memory holds, and each layer is multiplied in blocks: the values agree with a
 whole response to rounding. Each participant's per-vertex values are in `per_participant`.
 
-## A map of the whole surface
+## A map of the cortex surface
 
-`Allen2022Cortex(..., all_vertices=True)` keeps a prediction, an r and a ceiling for every surface vertex in
-`per_vertex`, with `selected` true for the vertices of the score. The value does not change. A vertex that is
+`Allen2022Cortex(..., all_vertices=True)` keeps a prediction, an r and a ceiling in `per_vertex` for every surface
+vertex in a cortex area (an HCP_MMP1 label above 0 in `vertices.npz` of the packaged data; the medial wall is left
+out) and for every vertex of the score, with `selected` true for the vertices of the score. A selected vertex with
+the label 0 stays in the score; each participant states `n_vertices_in_map` and
+`n_vertices_selected_outside_cortex`. The value does not change. A vertex that is
 not selected is fitted with the penalty chosen on the selected ones, which can lower its r; read its r, not a
 normalized value. A vertex with no response has no prediction.
 
