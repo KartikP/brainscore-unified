@@ -55,6 +55,8 @@ def test_unambiguous_single_rating_matches_native_value(raw):
     '{"Question 1": {"answer": 42}, "Question 2": {"answer": 61}}',
     '{"Question 2": 61, "Question 1": 42}',
     'Question 1: 42\nQuestion 2: 61',
+    # One fenced object for each question, the form CogGym's parser splits by position.
+    '```json\n{"answer": 42}\n```\n```json\n{"answer": 61}\n```',
 ])
 def test_multiple_answers_are_assigned_explicitly(raw):
     report = validate(raw, {'left': {'value': 42}, 'right': {'value': 61}}, [query('left'), query('right')])
@@ -72,6 +74,8 @@ def test_multiple_answers_are_assigned_explicitly(raw):
     '{"Question 1": 42, "2": 61}',
     '{"Question 1": 42, "Question 2": 61, "Question 3": 80}',
     '{"Question 1": 42, "Question 1": 61}',
+    '```json\n{"answer": 42}\n```',
+    '```json\n{"answer": 42}\n```\nand then\n```json\n{"answer": 61}\n```',
 ])
 def test_ambiguous_multi_question_answers_are_rejected(raw):
     report = validate(raw, {'left': {'value': 42}, 'right': {'value': 61}}, [query('left'), query('right')])

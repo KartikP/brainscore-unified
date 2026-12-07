@@ -58,9 +58,21 @@ def _segments(raw, queries):
 
 
 def _unfenced(text):
+    """The contents of a reply that is only fenced blocks, in order; any other text unchanged.
+
+    A reply with nothing but white space outside its fences is read as the contents of its
+    blocks, one after the other. One fenced object for each question thus gives one JSON
+    document for each question, assigned by position. This equals CogGym's own reading at
+    commit a1cd9df1 for such a reply: ``_segments_from_json`` (evaluation/response_parser.py,
+    lines 120-123) takes the top-level objects that ``_split_json_objects`` (lines 41-74)
+    finds and assigns them by position when their count equals the count of questions.
+    CogGym also reads objects with prose around or between them; this check does not.
+    """
     text = text.strip()
-    fence = re.fullmatch(r'```(?:json)?\s*\n?(.*?)\s*```', text, flags=re.DOTALL)
-    return fence[1] if fence else text
+    parts = re.split(r'```(?:json)?\s*(.*?)\s*```', text, flags=re.DOTALL)
+    if len(parts) > 1 and not ''.join(parts[::2]).strip():
+        return '\n'.join(parts[1::2])
+    return text
 
 
 def _numbered_part(text, query):
