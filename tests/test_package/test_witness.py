@@ -145,8 +145,8 @@ def test_witness_on_real_brainscoremodel_preserves_output():
 def test_witness_sees_an_intervention():
     from brainscore_core.events import Perturbation, PerturbationApplied, Selection, StateChange
     from brainscore_core.streaming_helpers import apply_state_change
-    model = BrainScoreModel('witness-intervention', intervention=lambda change: (
-        PerturbationApplied('h', change.target, change.perturbation), lambda: None))
+    model = BrainScoreModel('witness-intervention', region_layer_map={'A': 'L'}, intervention={'lesion': lambda change: (
+        PerturbationApplied('h', change.target, change.perturbation), lambda: None)})
     with Witness(model) as w:
         apply_state_change(model, StateChange('ablation', Selection('L', [0]), Perturbation('zero')))
     (ev,) = w.events

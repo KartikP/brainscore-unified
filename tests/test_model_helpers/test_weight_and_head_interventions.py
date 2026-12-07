@@ -30,8 +30,8 @@ class Net(torch.nn.Module):
 
 
 def _subject(net):
-    return BrainScoreModel('net', model=net, in_channels={'vision:image'},
-                           intervention=pytorch_intervention(net))
+    return BrainScoreModel('net', model=net, in_channels={'vision:image'}, region_layer_map={'A': 'proj', 'B': 'attn'},
+                           intervention={'lesion': pytorch_intervention(net)})
 
 
 def test_a_weight_edit_changes_outputs_and_undo_restores_it_exactly():

@@ -167,8 +167,8 @@ def test_an_intervention_refits_only_a_readout_fitted_on_the_current_model(reado
         return (PerturbationApplied(handle_id=f'h{len(lesioned)}', target=change.target,
                                     perturbation=change.perturbation, applied_at=0),
                 lambda: lesioned.pop())
-    model = BrainScoreModel('restore', extractor={'vision': extractor},
-                            behavioral_readout_layer='layer', intervention=intervention,
+    model = BrainScoreModel('restore', extractor={'vision': extractor}, region_layer_map={'IT': 'layer'},
+                            behavioral_readout_layer='layer', intervention=None if intervention is None else {'lesion': intervention},
                             behavior_map={'behavior:choice': ('readout', 'argmax')})
     task = _task()
     task.readout_fit = readout_fit

@@ -43,7 +43,7 @@ def test_intervention_cleanup_on_reset():
         return PerturbationApplied(handle_id='one', target=change.target,
                                    perturbation=change.perturbation), active.clear
 
-    subject = BrainScoreModel(identifier='intervention', intervention=intervene)
+    subject = BrainScoreModel(identifier='intervention', region_layer_map={'A': 'layer'}, intervention={'lesion': intervene})
     from brainscore_core.streaming_helpers import apply_state_change
     apply_state_change(subject, StateChange(kind='ablation', target=Selection(layer='layer'),
                                             perturbation=Perturbation(kind='zero')))

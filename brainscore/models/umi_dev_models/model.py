@@ -303,25 +303,11 @@ def _policy(reply, identifier, turn_settings, clips):
     return screen_and_grid_parts(screen, api_policy(reply_client(reply), identifier), clips=clips)
 
 
-def _intervention(model, vision, language):
-    """``pytorch_intervention`` on one module that holds each part's blocks under the first name of its
-    block path, so a change names a layer as the region map does (the modules are shared)."""
-    import torch
-    from brainscore.model_helpers.intervention import pytorch_intervention
-    roots = {}
-    for root, blocks in (vision, language):
-        name = blocks.split('.')[0]
-        if name in roots:
-            raise ValueError(f'The two parts have block paths that start with {name!r}: a change named by a '
-                             f'layer would be ambiguous.')
-        roots[name] = model.get_submodule(f'{root}.{name}')
-    return pytorch_intervention(torch.nn.ModuleDict(roots))
-
-
 def get_model(identifier: str, turn_settings: Optional[dict] = None):
     """The study model ``identifier``. ``turn_settings`` are the act policy's settings for a task on a screen
     (``brainscore.harnesses.nodekit.policy.act_policy``: ``temperature``, ``seed``, ``max_tokens``, ...)."""
     from brainscore import BrainScoreModel
+    from brainscore.model_helpers.intervention import pytorch_intervention
     from brainscore.model_helpers.replies import chat_parts
     from brainscore.model_helpers.text_wrapper import TextWrapper
     from brainscore.selection import CompositeSelector, LayerSelector
@@ -366,7 +352,11 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
     reply, likelihood = chat_parts(model, processor if pixels is None else _StatedProcessor(processor, pixels))
     # Limit: interventions (lesion, stimulation, pharmacological) are left out for SmolVLM2, InternVL3, Gemma 3 and
     # Janus-Pro: a lesion addresses module units, and a layer recorded as PCA components cannot select them.
-    parts = {} if pixels is not None else {'intervention': _intervention(model, config['vision'], config['language'])}
+    # A change names a layer as the region map does: each part's blocks under the first name of its block path.
+    parts = {} if pixels is not None else {'intervention': dict.fromkeys(
+        ('lesion', 'stimulation'), pytorch_intervention({
+            blocks.split('.')[0]: model.get_submodule(f"{root}.{blocks.split('.')[0]}")
+            for root, blocks in (config['vision'], config['language'])}))}
     subject = BrainScoreModel(
         identifier, model, region_layer_map, extractor=extractor, reply=reply, likelihood=likelihood,
         behavioral_readout_layer=region_layer_map['IT'],

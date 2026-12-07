@@ -56,7 +56,8 @@ def demo(out):
 
     model = BrainScoreModel('synthetic-robot-policy', model=network, policy=policy,
                             policy_in_channels=('vision:image', 'proprioception', 'instruction'),
-                            intervention=pytorch_intervention(network))
+                            region_layer_map={'motor': '0'},
+                            intervention={'lesion': pytorch_intervention(network)})
     spec = ActionSpec(tuple(f'component_{i}' for i in range(7)), ('normalized',)*7,
                       'synthetic_fixture', 50, (-1.,)*7, (1.,)*7)
     rows = []

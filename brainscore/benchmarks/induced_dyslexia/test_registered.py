@@ -111,6 +111,7 @@ def test_registered_model_benchmark_path_and_hook_cleanup(registered_toy):
     assert set(recording['layer'].values) == {'blocks.28'}
     score = benchmark(subject)
     assert np.isfinite(float(score))
+    assert score.attrs['leaderboard_eligible'] is False and 'experiment' in score.attrs['leaderboard_reason']
     assert set(('baseline_accuracy', 'lesioned_accuracy', 'random_control_accuracy')).issubset(score.attrs)
     assert len(net.generated_features) == 3 * len(stimuli)  # one reading per condition
     baseline, lesion, control = np.split(torch.cat(net.generated_features).numpy(), 3)
@@ -130,6 +131,9 @@ def test_registered_model_benchmark_path_and_hook_cleanup(registered_toy):
     np.testing.assert_array_equal(after.values[:, 1], recording.values[:, 1])
     apply_state_change(subject, StateChange(kind='reset', handle_id=applied.handle_id))
     np.testing.assert_array_equal(neural_response(subject, stimuli, ['neural:VWFA']), recording)
+    # Every region layer is reachable, the language_system layer too (its tower is a root of the part).
+    language = StateChange('ablation', target=Selection('layers.28', [0]), perturbation=Perturbation('zero'))
+    apply_state_change(subject, StateChange(kind='reset', handle_id=apply_state_change(subject, language).handle_id))
 
 
 def test_original_registration_is_unchanged(registered_toy):

@@ -84,7 +84,7 @@ def _subject(net):
 
     return BrainScoreModel(identifier='toy', extractor={'text': Extractor(net)},
                            region_layer_map={'A': LayerSelector('early', modality='text')},
-                           answer=answer, intervention=intervention)
+                           answer=answer, intervention=None if intervention is None else {'lesion': intervention})
 
 
 def test_one_presentation_gives_behavior_and_activity_per_condition(tmp_path):
@@ -802,7 +802,7 @@ def test_intervention_is_undone_when_its_publish_raises(tmp_path):
                                     perturbation=change.perturbation),
                 lambda: undone.append('h-publish'))
 
-    subject = BrainScoreModel('publish-raises', intervention=intervention)
+    subject = BrainScoreModel('publish-raises', region_layer_map={'X': 'x'}, intervention=None if intervention is None else {'lesion': intervention})
     tool = Intervene(StateChange(kind='lesion', target=Selection('x'),
                                  perturbation=Perturbation(kind='zero')))
     context = RunContext(SimpleNamespace(run_directory=tmp_path, tools=[tool], subject=subject),
@@ -884,4 +884,15 @@ def test_a_network_tool_is_refused_with_an_intact_fit_that_a_session_sets(tmp_pa
                             output_dir=tmp_path / 'run')
     with pytest.raises(ExecutionNotFeasibleError, match="readout_fit='current'"):
         experiment.run()
+    assert net.passes == 0
+
+
+@pytest.mark.parametrize('kind', ['stimulation', 'pharmacological'])
+def test_an_intervention_on_a_channel_the_subject_does_not_declare_is_refused_before_any_condition(kind, tmp_path):
+    net = Net()
+    change = StateChange(kind=kind, target=Selection(layer='early'), perturbation=Perturbation(kind='scale', scale=0.5))
+    experiment = Experiment(subject=_subject(net), protocol=TaskProtocol(STIMULI, TASK, conditions=['intact', 'drug']),
+                            tools=[RecordBehavior(), Intervene(change, conditions=['drug'])], output_dir=tmp_path / 'x')
+    with pytest.raises(ValueError, match=kind):
+        experiment.validate()
     assert net.passes == 0

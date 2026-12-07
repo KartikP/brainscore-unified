@@ -171,7 +171,6 @@ def test_qwen36_plays_the_grid_game_and_keeps_its_clips(monkeypatch):
     monkeypatch.setattr(text_wrapper, 'TextWrapper', lambda **k: Tower('text', ['layers.40'], log))
     monkeypatch.setattr(replies, 'chat_parts', lambda *a, **k: (reply, lambda *a, **k: None))
     monkeypatch.setattr(intervention, 'pytorch_intervention', lambda module: (lambda change: None))
-    monkeypatch.setattr(registration, '_tower_root', lambda *a: None)
     subject = brainscore.model_registry['qwen3.6-27b']()
     assert {'motor', 'motor:key', 'motor:pointer'} <= subject.out_channels and 'vision:video' in subject.in_channels
     assert play_grid(subject).payload == 1 and reply.prompts

@@ -362,7 +362,6 @@ class TorchInstrumentation:
 
     @contextmanager
     def _perturb(self, targets, perturbation):
-        import torch
         from brainscore.model_helpers.intervention import pytorch_intervention
         self.validate('ablate', targets)
         with ExitStack() as stack:
@@ -370,8 +369,7 @@ class TorchInstrumentation:
                 selection = _selection(target)
                 module = self.targets[selection.layer]
                 # An auxiliary root provides a stable path without modifying the model.
-                root = torch.nn.ModuleDict({'target': module})
-                apply = pytorch_intervention(root)
+                apply = pytorch_intervention({'target': module})
                 _, cleanup = apply(StateChange(kind='ablation',
                     target=Selection(layer='target', indices=selection.indices,
                                      axis=selection.axis, expected_shape=selection.expected_shape),

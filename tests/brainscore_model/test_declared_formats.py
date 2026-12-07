@@ -101,7 +101,7 @@ def _stand_in(wired, stated, calls=None):
     parts = {name: (lambda f, name: lambda *a, **k: calls.append(name) or f(*a, **k))(PARTS[name], name)
              if callable(PARTS[name]) else PARTS[name] for name in wired}
     return BrainScoreModel('stand-in', extractor={'text': extract, 'vision': extract},
-                           region_layer_map={'VWFA': 'late'}, intervention=lambda *a, **k: None,
+                           region_layer_map={'VWFA': 'late'}, intervention={'lesion': lambda *a, **k: None},
                            behavior_map=stated, **parts)
 
 
