@@ -207,7 +207,7 @@ def _written_answer(answer) -> tuple[str | None, str, str]:
 
 
 def _core_states(validation, results, answers):
-    """The check's report with core's states: ``answers`` holds core's stored row of each trial
+    """The validation report with core's states: ``answers`` holds core's stored row of each trial
     whose written answer core stored as missing or invalid. Each answer of a missing trial
     (CogGym's entry of a call with no reply) keeps core's reason; each answer of an invalid
     trial is counted ``invalid`` for core's reason."""

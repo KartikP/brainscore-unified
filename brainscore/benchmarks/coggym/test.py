@@ -22,8 +22,9 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
-def scored_reference(reference, monkeypatch):
+def scored_reference(reference, tmp_path, monkeypatch):
     root, stand_in = reference
+    monkeypatch.setenv('RESULTCACHING_HOME', str(tmp_path / 'cache'))
     stand_in.analyze(ANALYZE_ROW)
     return root, stand_in
 
@@ -61,7 +62,9 @@ def _selected_trials(*args, **kwargs):
     return [SimpleNamespace(id=trial, queries=[{query}]) for trial in TRIALS]
 
 
-def _run_experiment(*args, **kwargs):
+def _run_experiment(experiment, selected, provider, *args):
+    for trial in selected:      # every trial reaches the subject; CogGym's parse is scripted
+        provider.complete_with_metadata(*build_messages(trial, experiment), *args)
     RUNS.append(1)
     return {native!r}[len(RUNS) - 1]
 ''')
@@ -77,6 +80,10 @@ def _slider_run(stand_in, read=(), missing=(), trials=10, form='placeholder'):
 def _registered(root, tmp_path, repetitions=1):
     return brainscore.load_benchmark('CogGym.Hu2023Fine.exp1', folder=root, repetitions=repetitions,
                                      reset=lambda repetition: None, output_dir=tmp_path / 'registered')
+
+
+def _score(subject, root, tmp_path, repetitions=1):
+    return brainscore.score(subject, _registered(root, tmp_path, repetitions), check_mem=False)
 
 
 def test_answer_states_leave_native_results_unchanged(scored_reference, tmp_path):
@@ -96,25 +103,56 @@ def test_answer_states_leave_native_results_unchanged(scored_reference, tmp_path
 def test_an_answer_that_coggyms_parser_reads_is_valid(scored_reference, tmp_path, form):
     root, stand_in = scored_reference
     _slider_run(stand_in, read={0, 1}, form=form)
-    score = _registered(root, tmp_path)(make_subject(reply_with_trial))
+    subject = _ParticipateOnlySubject()
+    score = _score(subject, root, tmp_path)
+    assert len(subject.requests) >= 10
+    assert score.attrs['compatibility']['match'] == 'full'
     assert float(score) == 0.375                          # CogGym's own number
     assert (score.attrs['n_valid'], score.attrs['n_invalid'], score.attrs['n_missing']) == (10, 0, 0)
     assert score.attrs['result_validity'] == 'valid'
     assert "CogGym's own parser" in score.attrs['answer_policy']
 
 
-def test_two_questions_with_one_tag_are_a_fault_of_the_run(scored_reference, tmp_path):
+def test_two_questions_with_one_tag_are_a_fault_of_the_run(reference, tmp_path, monkeypatch):
     """One parsed value would stand for both answers: refused before any call."""
+    monkeypatch.setenv('BRAINSCORE_ENVIRONMENTS_HOME', str(tmp_path / 'folders'))
+    monkeypatch.setenv('RESULTCACHING_HOME', str(tmp_path / 'cache'))
+    write_ready_folder(default_place(tmp_path / 'folders'), analyze=ANALYZE_ROW, cli=f"""
+def _selected_trials(*args, **kwargs):
+    return [SimpleNamespace(id=trial, queries=[{_SLIDER}, {_SLIDER}]) for trial in TRIALS]
+""")
+    subject = _ParticipateOnlySubject()
+    with pytest.raises(RuntimeError, match='one tag'):
+        brainscore.score(subject, 'CogGym.Hu2023Fine.exp1', check_mem=False)
+    assert subject.requests == []
+
+
+def test_each_question_is_one_answer_and_an_instruction_is_none(scored_reference, tmp_path):
+    """Three queries a trial: an instruction, a choice CogGym read, and a multi-slider with
+    one rating it did not read."""
     root, stand_in = scored_reference
-    _runs(stand_in, set(), query=f'{_SLIDER}, {_SLIDER}')
-    with pytest.raises(Exception, match='one tag'):
-        _registered(root, tmp_path)(make_subject(reply_with_trial))
+    stand_in.cli("""
+def _selected_trials(*args, **kwargs):
+    queries = [SimpleNamespace(tag='note', type='text-instruction'),
+               SimpleNamespace(tag='pick', type='multi-choice', option=['A', 'B']),
+               SimpleNamespace(tag='ratings', type='multi-slider', option=['A', 'B'])]
+    return [SimpleNamespace(id=trial, queries=queries) for trial in TRIALS]
+
+
+def _run_experiment(experiment, selected, provider, *args):
+    parsed = {'pick': {'selected_index': 0}, 'ratings': {'values': {'A': 10, 'B': None}}}
+    return [{'trial_id': trial.id, 'parsed': parsed, 'scores': {'pick': {'scorable': True}},
+             'response': provider.complete_with_metadata(*build_messages(trial, experiment), *args)['text']}
+            for trial in selected]
+""")
+    score = _score(_ParticipateOnlySubject(), root, tmp_path)
+    assert (score.attrs['n_trials'], score.attrs['n_valid'], score.attrs['n_missing']) == (6, 3, 3)
 
 
 def test_a_missing_answer_is_counted_missing(scored_reference, tmp_path):
     root, stand_in = scored_reference
     _slider_run(stand_in, missing={3})
-    score = _registered(root, tmp_path)(make_subject(reply_with_trial))
+    score = _score(make_subject(reply_with_trial), root, tmp_path)
     assert (score.attrs['n_invalid'], score.attrs['n_missing']) == (0, 1)
     assert score.attrs['result_validity'] == 'valid'
 
@@ -127,7 +165,7 @@ def test_a_share_above_the_limit_is_returned_marked_invalid(scored_reference, tm
 def analyze(*args, **kwargs):
     return [{{'model': 'fixture', 'experiment': 'Hu2023Fine/exp1', 'r2': {r2}}}], [], []
 ''')
-    score = _registered(root, tmp_path)(make_subject(reply_with_trial))   # raises nothing
+    score = _score(make_subject(reply_with_trial), root, tmp_path)   # raises nothing
     assert score.attrs['result_validity'] == 'invalid'
     assert score.attrs['result_validity_reason']
     assert (score.attrs['n_invalid'], score.attrs['n_missing']) == (0, 2)
@@ -145,7 +183,7 @@ def analyze(*args, **kwargs):
     return [{'model': 'fixture', 'experiment': 'Hu2023Fine/exp2', 'r2': 0.5}], [], []
 ''')
     with pytest.raises(RuntimeError, match='requested model and experiment'):
-        _registered(root, tmp_path)(make_subject(reply_with_trial))
+        _score(make_subject(reply_with_trial), root, tmp_path)
 
 
 def test_public_experiments_are_registered_lazily():
@@ -534,7 +572,7 @@ def test_all_answers_missing_and_no_row_is_a_result_marked_invalid(scored_refere
     root, stand_in = scored_reference
     _trial_queries(stand_in)
     _no_row(stand_in)          # CogGym makes no row when no answer is scorable
-    score = _registered(root, tmp_path)(_Answers())
+    score = _score(_Answers(), root, tmp_path)
     assert math.isnan(float(score))
     assert (score.attrs['n_trials'], score.attrs['n_missing']) == (3, 3)
     assert score.attrs['result_validity'] == 'invalid'
@@ -557,7 +595,7 @@ def test_an_absent_row_that_the_counts_do_not_explain_is_a_fault_of_the_run(scor
     _trial_queries(stand_in)
     _no_row(stand_in)
     with pytest.raises(RuntimeError, match='scorable'):
-        _registered(root, tmp_path)(_Answers(omit=lambda trial: False))
+        _score(_Answers(omit=lambda trial: False), root, tmp_path)
 
 
 def test_scorable_queries_in_one_repetition_only_need_a_row(scored_reference, tmp_path):
@@ -570,7 +608,7 @@ def test_scorable_queries_in_one_repetition_only_need_a_row(scored_reference, tm
                  "    SUMMARIES.append(rows)\n"
                  "    return {'n_scorable_queries': 2 if len(SUMMARIES) == 2 else 0}\n")
     with pytest.raises(RuntimeError, match='scorable'):
-        _registered(root, tmp_path, repetitions=2)(_Answers(omit=lambda trial: False))
+        _score(_Answers(omit=lambda trial: False), root, tmp_path, repetitions=2)
 
 
 def test_valid_answers_with_no_human_data_and_no_row_are_a_result_marked_invalid(scored_reference, tmp_path):
@@ -578,7 +616,7 @@ def test_valid_answers_with_no_human_data_and_no_row_are_a_result_marked_invalid
     root, stand_in = scored_reference
     _trial_queries(stand_in, scorable=False)
     _no_row(stand_in)
-    score = _registered(root, tmp_path)(_Answers(omit=lambda trial: False))
+    score = _score(_Answers(omit=lambda trial: False), root, tmp_path)
     assert math.isnan(float(score))
     assert (score.attrs['n_trials'], score.attrs['n_valid']) == (3, 3)
     assert score.attrs['result_validity'] == 'invalid'
@@ -592,13 +630,13 @@ def test_sliders_read_from_prose_that_coggym_scores_need_a_row(scored_reference,
     _slider_run(stand_in, read=range(10), form='prose')
     _no_row(stand_in)
     with pytest.raises(RuntimeError, match='scorable'):
-        _registered(root, tmp_path)(make_subject(reply_with_trial))
+        _score(make_subject(reply_with_trial), root, tmp_path)
 
 
 def test_omitted_answer_events_are_counted_missing(scored_reference, tmp_path):
     root, stand_in = scored_reference
     _trial_queries(stand_in)
-    score = _registered(root, tmp_path)(_Answers(omit=lambda trial: trial == 'trial-1'))
+    score = _score(_Answers(omit=lambda trial: trial == 'trial-1'), root, tmp_path)
     assert float(score) == 0.375
     assert (score.attrs['n_trials'], score.attrs['n_valid'], score.attrs['n_missing']) == (3, 2, 1)
     assert score.attrs['result_validity'] == 'invalid'    # 1 of 3 is above 10 percent
@@ -611,7 +649,7 @@ def test_constant_answers_give_no_fit_marked_invalid(scored_reference, tmp_path)
 def analyze(*args, **kwargs):
     return [{'model': 'fixture', 'experiment': 'Hu2023Fine/exp1', 'r2': None, 'n_items': 10}], [], []
 """)
-    score = _registered(root, tmp_path)(make_subject(reply_with_trial))
+    score = _score(make_subject(reply_with_trial), root, tmp_path)
     assert math.isnan(float(score))
     assert (score.attrs['n_valid'], score.attrs['n_invalid'], score.attrs['n_missing']) == (10, 0, 0)
     assert score.attrs['result_validity'] == 'invalid'
@@ -624,7 +662,7 @@ def analyze(*args, **kwargs):
 def test_a_choice_only_experiment_counts_every_answer(scored_reference, tmp_path):
     root, stand_in = scored_reference
     _runs(stand_in, {(0, 'missing'), (1, 'missing')}, query=_CHOICE)
-    score = _registered(root, tmp_path)(make_subject(reply_with_trial))
+    score = _score(make_subject(reply_with_trial), root, tmp_path)
     assert (score.attrs['n_trials'], score.attrs['n_valid'], score.attrs['n_missing']) == (10, 8, 2)
     assert score.attrs['result_validity'] == 'invalid'
     assert score.attrs['response_validation']['reason_counts'] == {'not_read_by_coggym': 2}
@@ -637,7 +675,7 @@ def test_a_choice_only_experiment_counts_every_answer(scored_reference, tmp_path
 def test_the_share_is_over_all_answers_of_all_repetitions(scored_reference, tmp_path, runs, validity):
     root, stand_in = scored_reference
     _runs(stand_in, *runs)
-    score = _registered(root, tmp_path, repetitions=2)(make_subject(reply_with_trial))
+    score = _score(make_subject(reply_with_trial), root, tmp_path, repetitions=2)
     assert score.attrs['n_trials'] == 20
     assert score.attrs['result_validity'] == validity
     saved = _saved_score(tmp_path)

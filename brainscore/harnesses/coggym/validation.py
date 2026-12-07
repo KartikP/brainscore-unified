@@ -26,8 +26,10 @@ def validate_responses(trials: Sequence[Any], results: Sequence[dict]) -> dict:
 
     Each question of a trial that is not an instruction is one requested answer, counted
     once. Validity is CogGym's own parser: an answer is ``valid`` when CogGym's parse has a
-    value for it, as CogGym's fit uses it (Contract Rule 3.9). A value that CogGym clamps to
-    the scale or takes from prose is thus valid.
+    value for it (Contract Rule 3.9). A value that CogGym clamps to the scale or takes from
+    prose is thus valid. For a ``textbox`` the value is any text: CogGym's scorer takes a
+    number from it and leaves text with no number out of its fit, and that answer counts as
+    valid here.
 
     Limit: a CogGym answer is valid when CogGym's own parser gives it a value, so a value that
     CogGym clamps to the scale or takes from prose counts as valid, and the score carries no
