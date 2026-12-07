@@ -39,7 +39,7 @@ VISUAL_ROI_CEILING = 0.7251658433647332
 #   reliability at least 0.3, chosen by reliability anywhere on the cortex, not by
 #   an atlas), or `voxel_mask_fn=build_auditory_mask` (`-auditoryROI`: early
 #   auditory cortex, lateral STG and the planum, Destrieux atlas on fsaverage5).
-# The class follows the protocol of the data set for every variant: one fit on the
+# Every variant follows the protocol of the data set: one fit on the
 # 933 training-set videos of the assembly, the correlation on the 93 test-set videos
 # (id above 1000), and the mask from the reliability on the training-set videos.
 # Only the three visual-ROI variants normalize by a measured ceiling:

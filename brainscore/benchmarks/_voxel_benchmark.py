@@ -22,13 +22,12 @@ every such benchmark; the parts do the steps that belong to one data set:
    (the features are made once for all participants), with own stimuli the participant's part. Without it
    the sessions are joined and the features are the response. A response without a ``layer`` coordinate is
    one layer, named ``response``.
-   ``inputs`` can map each input channel to ``(show, adaptation)``, in the order of preference, for a
-   benchmark that shows its stimuli in more than one form (shared stimuli only; Contract Rule 5.9): the run
-   shows ``show(stimuli)``, the table of the first of these inputs that the subject takes, and its first row
-   is the probe of the memory check. ``consume`` then gets that table, and its ``finish`` gives one row per
-   stimulus of the stimulus set, in its order (for example the mean of the frames of each clip). The score
-   states the input shown (``scored_inputs``) and ``adaptation`` (``input_adaptation``: ``None`` for the
-   form people saw, else the record of the adaptation).
+   ``inputs`` can map its one input channel to ``(show, adaptation)``, for a benchmark that shows its stimuli
+   in a form of its own (shared stimuli only; one input format per benchmark, Contract Rules 5.1 and 5.9): the
+   run shows ``show(stimuli)``, and its first row is the probe of the memory check. ``consume`` then gets that
+   table, and its ``finish`` gives one row per stimulus of the stimulus set, in its order (for example the
+   mean of the frames of each clip). The score states the input (``scored_inputs``) and ``adaptation``
+   (``input_adaptation``: ``None`` for the form people saw, else the record of the adaptation).
 3. ``layers_per_pass`` (optional, with ``consume``): the class asks the response in parts of at most that
    many layers (``Session(layers_per_pass=...)``) and gives each part to ``add`` as it comes, so one part is
    held at a time, not the whole response. ``add`` then gets the same rows once per part, each time with
@@ -85,7 +84,8 @@ class VoxelBenchmark(BenchmarkBase):
         participant_stimuli: returns the stimulus table of one participant.
         data, consume, fit, value, stated: the parts (module docstring).
         bibtex: the reference of the data.
-        inputs: the input channels the benchmark sends, or a mapping of each to ``(show, adaptation)`` (step 2).
+        inputs: the input channels the benchmark sends, or a mapping of its one input to ``(show, adaptation)``
+            (step 2).
         rows_per_session: the rows of one session; ``None``: one session over all rows.
         layers_per_pass: ask the response in parts of at most this many layers (module docstring, step 3).
         execution_plan: fields of the execution plan that the plugin states (module docstring, step 3).
@@ -110,11 +110,13 @@ class VoxelBenchmark(BenchmarkBase):
         if layers_per_pass is not None and consume is None:
             raise ValueError('layers_per_pass gives each part of the response to consume as it comes; '
                              'give consume, which keeps what the fit needs of each part')
+        if isinstance(inputs, Mapping) and len(inputs) != 1:
+            raise ValueError(f'a benchmark shows one input in its form (Contract Rule 5.1); got {list(inputs)}')
         if isinstance(inputs, Mapping) and stimuli is None:
-            raise ValueError('a form for each input (a mapping of inputs) needs the stimuli every participant '
-                             'saw (stimuli)')
+            raise ValueError('a form of the input needs the stimuli every participant saw (stimuli)')
         self._region = region
-        self._forms = dict(inputs) if isinstance(inputs, Mapping) else None
+        # (channel, (show, adaptation)) of the one input shown in a form of the benchmark, else None
+        self._form = next(iter(inputs.items())) if isinstance(inputs, Mapping) else None
         self.required_input_channels = frozenset(inputs)
         self.requested_output_channels = frozenset({f'neural:{region}'})
         self._participants = tuple(participants)
@@ -149,17 +151,9 @@ class VoxelBenchmark(BenchmarkBase):
                 for name, value in self._plan.items()}
         if 'n_extraction_presentations' not in plan:
             plan['n_extraction_presentations'] = self._rows_per_session or len(self.stimulus_set)
-        probe = (self.stimulus_set.iloc[:1] if self._forms is None else
-                 lambda subject: self._forms[self._shown(subject)][0](self.stimulus_set).iloc[:1])
+        probe = (self.stimulus_set.iloc[:1] if self._form is None else     # the shown table, made when probed
+                 lambda subject: self._form[1][0](self.stimulus_set).iloc[:1])
         return ExecutionPlan(probe_stimuli=probe, layers_per_pass=self._per_pass(), **plan)
-
-    def _shown(self, subject) -> str:
-        """The input of ``inputs`` (a mapping) that the run shows ``subject``: the first that it takes."""
-        from brainscore_core.streaming import channel_declared
-        for channel in self._forms:
-            if channel_declared(channel, subject.in_channels):
-                return channel
-        raise ValueError(f'{subject.identifier!r} takes none of the inputs {list(self._forms)}.')
 
     @property
     def n_targets(self) -> Optional[int]:
@@ -259,9 +253,8 @@ class VoxelBenchmark(BenchmarkBase):
         self._record(subject, stimuli, add)
         return finish()
 
-    def _parts_of(self, subject, shown=None):
-        """``(participant, part, features, layers)`` of each participant, in order (module docstring, step 1);
-        ``shown``: the input whose form the run shows (``inputs`` a mapping)."""
+    def _parts_of(self, subject):
+        """``(participant, part, features, layers)`` of each participant, in order (module docstring, step 1)."""
         if self._stimuli is None:           # each participant's own stimuli: one at a time, not kept
             for participant in self._participants:
                 stimuli = self._participant_stimuli(participant)
@@ -283,7 +276,7 @@ class VoxelBenchmark(BenchmarkBase):
                 yield participant, part, None, None
                 continue
             if shared is None:
-                table = stimuli if shown is None else self._forms[shown][0](stimuli)
+                table = stimuli if self._form is None else self._form[1][0](stimuli)
                 shared = self._features_of(subject, table, None)
             yield participant, part, shared[0][_rows(order, part['stimulus_id'], 'the stimulus set')], shared[1]
 
@@ -297,9 +290,8 @@ class VoxelBenchmark(BenchmarkBase):
     def _score(self, subject) -> Score:
         by_participant, fitted, values, raws, ceilings, layers = {}, {}, [], [], [], None
         own = self._stimuli is None         # a participant's own stimuli: its part is freed after its value
-        shown = None if self._forms is None else self._shown(subject)
-        form = {} if shown is None else {'scored_inputs': [shown], 'input_adaptation': self._forms[shown][1]}
-        for participant, part, features, part_layers in self._parts_of(subject, shown):
+        form = {} if self._form is None else {'scored_inputs': [self._form[0]], 'input_adaptation': self._form[1][1]}
+        for participant, part, features, part_layers in self._parts_of(subject):
             if 'excluded' in part:
                 by_participant[participant] = dict(part['facts'], excluded=part['excluded'])
                 continue

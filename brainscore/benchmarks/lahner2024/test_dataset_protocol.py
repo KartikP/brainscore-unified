@@ -22,7 +22,9 @@ from tests.lahner_synthetic import (
 
 VISUAL_ROI = 'Lahner2024-fMRI-naturalistic-visualROI'
 MULTIMODAL_ROI = 'Lahner2024-fMRI-naturalistic-multimodal-visualROI'
+FRAMES_ROI = 'Lahner2024-fMRI-naturalistic-frames-visualROI'
 MASK_VARIANTS = [(VISUAL_ROI, {'vision:video'}, ('IT',)),
+                 (FRAMES_ROI, {'vision:image'}, ('IT',)),
                  (MULTIMODAL_ROI, {'vision:video', 'audio'}, ('IT', 'A1'))]
 
 
@@ -60,7 +62,7 @@ def _score(monkeypatch, folder, identifier, channels, regions, values):
     spy = _Spy(monkeypatch)
     subject = Recorder(channels, regions=regions)
     benchmark = brainscore.load_benchmark(identifier)
-    return benchmark(subject), benchmark, subject, spy
+    return brainscore.score(subject, benchmark, check_mem=False), benchmark, subject, spy
 
 
 def pearson(Y, P):
@@ -207,7 +209,7 @@ def test_ceilings_follow_the_test_videos(monkeypatch, tmp_path):
 def test_mask_from_the_training_videos_ceilings_from_the_test_videos(monkeypatch, tmp_path,
                                                                      identifier, channels,
                                                                      regions):
-    """Both visual-ROI variants: the mask is reliability >= 0.3 on the training-set
+    """Each visual-ROI variant: the mask is reliability >= 0.3 on the training-set
     videos, the ceiling of each voxel is its reliability on the test-set videos, and a
     voxel whose ceiling is not positive is left out and counted in ``n_voxels_excluded``."""
     values = glm_values()
@@ -233,7 +235,7 @@ GLM_VARIANTS = [
     ('Lahner2024-fMRI-naturalistic', {'vision:video'}, ('IT',)),
     ('Lahner2024-fMRI-naturalistic-frames', {'vision:image'}, ('IT',)),   # picture form
     (VISUAL_ROI, {'vision:video'}, ('IT',)),
-    ('Lahner2024-fMRI-naturalistic-frames-visualROI', {'vision:image'}, ('IT',)),
+    (FRAMES_ROI, {'vision:image'}, ('IT',)),
     ('Lahner2024-fMRI-naturalistic-multimodal', {'vision:video', 'audio'}, ('IT', 'A1')),
     ('Lahner2024-fMRI-naturalistic-multimodal', {'audio'}, ('IT', 'A1')),  # sound route alone
     (MULTIMODAL_ROI, {'vision:image', 'audio'}, ('IT', 'A1')),

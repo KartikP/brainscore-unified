@@ -30,7 +30,7 @@ the training-set videos, the videos that the fit sees; no test-set response
 reaches the selection. The per-voxel ceilings are the reliabilities on the
 scored videos, the test-set videos (``reliability_on_test_set``): the ceiling is
 the reliability of the data that is predicted, it is not a parameter of the
-fit, and the voxels were selected on other videos. Both ``-visualROI`` variants
+fit, and the voxels were selected on other videos. The three ``-visualROI`` variants
 normalize by these ceilings in the one unit of ``voxel_score`` (the median r,
 squared with its sign, over the median reliability); whole cortex,
 ``-multimodal`` and ``-multimodal-auditoryROI`` report the raw correlation.
@@ -56,6 +56,8 @@ Two builders share these steps. The four visual-only variants are
 
 Scoring pipeline:
     1. Record ``neural:IT`` through ``participate`` (``neural_response``): a
+       visual-only variant shows its one form (clips, or the frames of each
+       clip averaged per clip by ``_per_clip``). In a multimodal variant a
        subject that declares ``vision:video`` sees whole clips; any other
        subject sees N frames sampled from each clip, pooled per clip
        (``temporal_bin``). With the ``audio`` channel, ``neural:A1`` is also
