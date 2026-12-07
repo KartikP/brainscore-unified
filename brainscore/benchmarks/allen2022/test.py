@@ -863,6 +863,25 @@ def test_the_unit_scale_in_blocks_reads_the_median_of_the_whole_layer(unit_scale
     assert np.allclose(products[0], products[1], rtol=1e-9, atol=1e-12)
 
 
+@pytest.mark.parametrize('block', (None, 2))
+@pytest.mark.parametrize('unit_scale', SCALES)
+def test_a_layer_constant_on_the_training_rows_adds_nothing_and_alone_is_refused(unit_scale, block):
+    features = np.random.default_rng(7).standard_normal((20, 7))
+    features[:, 4:] = [1.0, -2.0, 0.0]                  # layer b: three constant units
+    features[2, 4:] = 9.0                               # a test row of the fit: still constant on the training rows
+    bands = []
+    for units, names in ((7, ['a'] * 4 + ['b'] * 3), (4, ['a'] * 4)):
+        add, finish = nsd_benchmark._band([np.arange(20) < 4], block, unit_scale)
+        add(features[:, :units], np.array(names), np.arange(20))
+        bands.append(finish()[0][:, 0])
+    # The band divides by the count of layers, so the constant layer halves the products and adds no direction.
+    assert np.allclose(bands[0] @ bands[0].T, (bands[1] @ bands[1].T) / 2, atol=1e-10)
+    add, finish = nsd_benchmark._band([np.arange(20) < 4], block, unit_scale)
+    add(features[:, 4:], np.array(['b'] * 3), np.arange(20))
+    with pytest.raises(ValueError, match='constant'):
+        finish()
+
+
 def test_the_own_images_form_takes_the_range_limit_by_default(packaged_own):
     default = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
     ranged = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale='range'),
@@ -907,7 +926,8 @@ def test_the_unit_scale_refuses_a_value_that_is_not_finite(unit_scale, value, ro
 
 
 @pytest.mark.parametrize('form', (nsd_benchmark.Allen2022Cortex, nsd_benchmark.Allen2022CortexOwnImages))
-@pytest.mark.parametrize('unit_scale', (0, 1, 1.5, -0.1, np.nan, 'other', 'Range', None, np.float32(2.0)))
+@pytest.mark.parametrize('unit_scale', (0, 1, 1.5, -0.1, np.nan, np.inf, 'other', 'Range', None, np.float32(2.0),
+                                        np.bool_(True)))
 def test_a_unit_scale_that_is_not_an_option_is_refused(form, unit_scale):
     with pytest.raises(ValueError, match='unit_scale'):
         form(identifier='made-up', unit_scale=unit_scale)
