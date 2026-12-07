@@ -15,7 +15,7 @@ See `EXTENDING.md` (Seam 2) for the contract.
 
 ## Variants
 
-A variant of a benchmark is one more registry line: `benchmark_registry['<id>-<suffix>'] = partial(_load, <arguments>)` (or `lambda: _load(<arguments>)`). Put the arguments that make the variant in that line, for example `channels=('text',)` for a variant that sends text. The registry line names the identifier too: a class with variants takes it as an argument, `identifier='<id>-<suffix>'`, as ROAR, induced dyslexia and Algonauts2025 do, and does not build it from a table of suffixes. When an argument changes what the variant requests, the class sets `self.requested_output_channels` in `__init__` from it (an instance attribute), before `super().__init__(...)`. Do not write a subclass or another factory function that only passes arguments. Write a subclass only when it adds behavior. The identifier of a variant stays fixed once registered.
+A variant of a benchmark is one more registry line: `benchmark_registry['<id>-<suffix>'] = partial(_load, <arguments>)` (or `lambda: _load(<arguments>)`). Put the arguments that make the variant in that line, for example `channels=('text',)` for a variant that sends text. The registry line names the identifier too: a class with variants takes it as an argument, `identifier='<id>-<suffix>'`, as ROAR and Algonauts2025 do, and does not build it from a table of suffixes. When an argument changes what the variant requests, the class sets `self.requested_output_channels` in `__init__` from it (an instance attribute), before `super().__init__(...)`. Do not write a subclass or another factory function that only passes arguments. Write a subclass only when it adds behavior. The identifier of a variant stays fixed once registered.
 
 From the `templates/` folder, the template benchmark scores the template model
 offline:
@@ -40,6 +40,5 @@ Before opening a pull request, go through the
 ## Worked references (read these)
 
 - `brainscore/benchmarks/roar_yeatman2021/`: behavioral (generation + readout paths).
-- `brainscore/benchmarks/induced_dyslexia/`: intervention (`apply_state_change` + random null).
 - `brainscore/benchmarks/lahner2024/`: naturalistic fMRI encoding (temporal kit, ROI variants).
 - `brainscore/benchmarks/algonauts2025/`: movie fMRI (one frame, one clip, or the clip with its sound for each scan; banded ridge).
