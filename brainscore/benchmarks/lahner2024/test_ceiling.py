@@ -18,7 +18,9 @@ from tests.lahner_synthetic import N_VOXELS, Recorder, install
 
 @pytest.mark.unit
 def test_visual_roi_ceiling_is_applied_not_one():
-    bench = brainscore.benchmark_registry['Lahner2024-fMRI-naturalistic-visualROI']()
+    # The class of the multimodal variant reports the constant; the visual-only variant is a
+    # VoxelBenchmark and states its ceiling on each score (test below).
+    bench = brainscore.benchmark_registry['Lahner2024-fMRI-naturalistic-multimodal-visualROI']()
     assert float(bench.ceiling) == pytest.approx(VISUAL_ROI_CEILING)
     assert float(bench.ceiling) != 1.0, (
         "visual-ROI reverted to an undivided score; its numbers are then not "
@@ -51,21 +53,24 @@ def test_whole_cortex_variant_does_not_borrow_the_roi_ceiling():
     assert ceiling.attrs['status'] == 'not_estimated'
 
 
-def test_whole_cortex_takes_the_scalar_path(monkeypatch, tmp_path):
+@pytest.mark.parametrize('identifier, inputs', [('Lahner2024-fMRI-naturalistic', {'vision:video'}),
+                                               ('Lahner2024-fMRI-naturalistic-frames', {'vision:image'})])
+def test_whole_cortex_takes_the_scalar_path(monkeypatch, tmp_path, identifier, inputs):
     install(monkeypatch, tmp_path)
-    score = brainscore.load_benchmark('Lahner2024-fMRI-naturalistic')(Recorder({'vision:video'}))
+    score = brainscore.score(Recorder(inputs), brainscore.load_benchmark(identifier), check_mem=False)
     assert score.attrs['ceiling_aggregation'] == 'scalar'
     assert score.attrs['normalized'] is False
     assert float(score) == float(score.attrs['raw'])
 
 
-def test_roi_normalizes_per_voxel_and_names_the_scored_voxels(monkeypatch, tmp_path):
+@pytest.mark.parametrize('identifier, inputs', [('Lahner2024-fMRI-naturalistic-visualROI', {'vision:video'}),
+                                               ('Lahner2024-fMRI-naturalistic-frames-visualROI', {'vision:image'})])
+def test_roi_normalizes_per_voxel_and_names_the_scored_voxels(monkeypatch, tmp_path, identifier, inputs):
     """The value is sign(m) m^2 / C (median r, median reliability: voxel_score); the
     per-voxel scores are ordered over the kept voxels, and the indices place them back
     on the surface."""
     install(monkeypatch, tmp_path)
-    score = brainscore.load_benchmark('Lahner2024-fMRI-naturalistic-visualROI')(
-        Recorder({'vision:video'}))
+    score = brainscore.score(Recorder(inputs), brainscore.load_benchmark(identifier), check_mem=False)
     assert score.attrs['ceiling_aggregation'] == 'median_over_voxels'
     assert score.attrs['normalized'] is True
     indices = score.attrs['voxel_mask_indices']
