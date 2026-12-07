@@ -221,23 +221,6 @@
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
   {
-   "subject": "qwen2.5-vl-3b-vwfa",
-   "benchmark": "Yeatman2021-induced_dyslexia_answer-image",
-   "value": 0.79,
-   "kind": "reference",
-   "environment": "reference-2026-11-15",
-   "tolerance": 0.0,
-   "runs": [
-    "clean13",
-    "clean15",
-    "clean16",
-    "reference2-run1",
-    "reference2-run2",
-    "one-voxel-unit-run1"
-   ],
-   "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
-  },
-  {
    "subject": "clip-vit-b-32",
    "benchmark": "Lahner2024-fMRI-naturalistic-visualROI",
    "value": 0.4634699038941978,

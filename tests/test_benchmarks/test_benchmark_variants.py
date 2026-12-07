@@ -18,7 +18,7 @@ import pytest
 import brainscore
 import brainscore.benchmarks  # noqa: F401  (registers the unified benchmarks)
 from brainscore_core.compatibility import benchmark_required_input_channels
-from brainscore.benchmarks.induced_dyslexia.test import synthetic_roar  # noqa: F401  (fixture)
+from brainscore.benchmarks.roar_yeatman2021.test import synthetic_roar  # noqa: F401  (fixture)
 
 
 REGISTERED = [
@@ -63,8 +63,6 @@ REGISTERED = [
     'LeBel2023-UTS03-encoding-contextwindow',
     'LeBel2023-UTS03-encoding-languagemask',
     'LeBel2023-UTS03-encoding-smoke',
-    'Yeatman2021-induced_dyslexia_answer-image',
-    'Yeatman2021-induced_dyslexia_answer-text',
     'Yeatman2021-lexical_decision_answer-image',
     'Yeatman2021-lexical_decision_answer-text',
     'Yeatman2021-lexical_decision_readout-image',
@@ -142,14 +140,6 @@ BUILT = {
         'LeBel2023-UTS03-encoding-smoke', 1, 'none',
         ['text'],
         ['neural:language_system']),
-    'Yeatman2021-induced_dyslexia_answer-image': (
-        'Yeatman2021-induced_dyslexia_answer-image', 1, 'none',
-        ['instruction', 'lesion', 'vision:image'],
-        ['behavior:choice', 'neural:VWFA', 'perturbation']),
-    'Yeatman2021-induced_dyslexia_answer-text': (
-        'Yeatman2021-induced_dyslexia_answer-text', 1, 'none',
-        ['instruction', 'lesion', 'text'],
-        ['behavior:choice', 'neural:VWFA', 'perturbation']),
     'Yeatman2021-lexical_decision_answer-image': (
         'Yeatman2021-lexical_decision_answer-image', 1, 'none',
         ['instruction', 'vision:image'],
@@ -201,7 +191,7 @@ def test_a_registry_line_builds_the_pinned_benchmark(identifier, request):
 
 # The benchmarks that keep the table and task they present; pre-flight reads their inputs from them.
 # The others declare: their data loads at the run (LeBel, Lahner, Algonauts), their tables are
-# built per batch (EWoK), they send an environment (GridGame) or a lesion (induced dyslexia).
+# built per batch (EWoK), or they send an environment (GridGame).
 TABLE_AND_TASK = ['Yeatman2021-lexical_decision_answer-image', 'Yeatman2021-lexical_decision_answer-text',
                   'Yeatman2021-lexical_decision_readout-image', 'Yeatman2021-lexical_decision_readout-text']
 
@@ -285,8 +275,7 @@ def test_a_registry_line_names_its_key_as_the_identifier(key):
 
 def test_the_benchmark_classes_need_an_identifier():
     from brainscore.benchmarks.algonauts2025.benchmark import Algonauts2025
-    from brainscore.benchmarks.induced_dyslexia.benchmark import InducedDyslexia
     from brainscore.benchmarks.roar_yeatman2021.benchmark import Yeatman2021LexicalDecision
-    for build in (lambda: Algonauts2025(participant=1), InducedDyslexia, Yeatman2021LexicalDecision):
+    for build in (lambda: Algonauts2025(participant=1), Yeatman2021LexicalDecision):
         with pytest.raises(TypeError, match='identifier'):
             build()
