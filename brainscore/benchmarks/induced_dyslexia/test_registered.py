@@ -111,6 +111,7 @@ def test_registered_model_benchmark_path_and_hook_cleanup(registered_toy):
     assert set(recording['layer'].values) == {'blocks.28'}
     score = benchmark(subject)
     assert np.isfinite(float(score))
+    assert score.attrs['leaderboard_eligible'] is False and 'experiment' in score.attrs['leaderboard_reason']
     assert set(('baseline_accuracy', 'lesioned_accuracy', 'random_control_accuracy')).issubset(score.attrs)
     assert len(net.generated_features) == 3 * len(stimuli)  # one reading per condition
     baseline, lesion, control = np.split(torch.cat(net.generated_features).numpy(), 3)
