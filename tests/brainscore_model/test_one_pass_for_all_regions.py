@@ -96,6 +96,17 @@ def test_a_session_of_one_region_records_only_its_layers_with_the_store_on(tmp_p
 
 
 @pytest.mark.parametrize('kind', ['text', 'vlm_vision', 'video'])
+def test_a_session_of_several_regions_keeps_its_layers_per_pass(tmp_path, monkeypatch, kind):
+    monkeypatch.delenv(VARIABLE, raising=False)
+    wrapper, stimuli, regions, _ = tiny_wrappers.FACTORIES[kind](tmp_path)
+    calls = _calls(wrapper, monkeypatch)
+    model = BrainScoreModel(f'tiny-{kind}', extractor={tiny_wrappers.MODALITY[kind]: wrapper},
+                            region_layer_map=regions)
+    model.participate(stimulus_session(stimuli, ['neural:V1', 'neural:IT'], layers_per_pass=1))
+    assert calls == [list(regions['V1'].layer_paths), list(regions['IT'].layer_paths)]
+
+
+@pytest.mark.parametrize('kind', ['text', 'vlm_vision', 'video'])
 def test_each_region_equals_a_pass_for_that_region_alone(tmp_path, store, monkeypatch, kind):
     model, stimuli, _ = _model(kind, tmp_path, store)
     shared = {region: _payload(model, stimuli, region) for region in ('V1', 'IT')}

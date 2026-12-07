@@ -91,7 +91,8 @@ def run_neural_channels(model, stimuli, channel_regions: Sequence[Tuple[str, str
     whose selector gathers units of more layers than that is recorded in parts, one pass per
     ``layers_per_pass`` layers, in the selector's order; its payload is then an iterator of
     ``(part, assembly)`` that records each part when it is read (``_record_parts``), and no
-    call is shared. Every other region is recorded as before.
+    call is shared; a call shared by several regions holds no more than ``layers_per_pass`` layers, else each
+    region has its own call. Every other region is recorded as before.
     """
     regions = [region for _, region in channel_regions]
     if planned is None:     # a batch with no plan of its own: checked and planned here, before its first pass
@@ -104,6 +105,8 @@ def run_neural_channels(model, stimuli, channel_regions: Sequence[Tuple[str, str
         split = {region: _part_layers(model, stimuli, region, layers_per_pass) for region in order}
         if any(split.values()):
             shared = []         # a shared call would record every layer in one pass
+        if layers_per_pass is not None:     # a shared call is one pass: no more layers than the setting
+            shared = [(extractor, layers) for extractor, layers in shared if len(layers) <= layers_per_pass]
         with one_call_per_extractor(model, stimuli, shared):
             for region in order:
                 if split[region]:
