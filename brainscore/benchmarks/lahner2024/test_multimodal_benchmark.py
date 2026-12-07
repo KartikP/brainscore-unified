@@ -115,3 +115,18 @@ def test_a_nan_in_one_time_bin_is_an_error_of_the_run_not_a_score(monkeypatch, t
     message = str(error.value)
     assert 'synthetic-recorder' in message and 'holds 1 values that are not numbers' in message
     assert 'in 1 of 3 time bins' in message and spoiled[0] in message
+
+
+# The atlas files of the auditory mask are checked by their sha256; the check only reads them.
+
+def test_an_atlas_file_with_another_sha256_is_an_error_and_the_files_are_only_read(monkeypatch, tmp_path):
+    install(monkeypatch, tmp_path)
+    folder = tmp_path / 'destrieux-atlas' / 'destrieux_surface'
+    before = {path.name: path.read_bytes() for path in folder.iterdir()}
+    subject = lambda: Recorder({'vision:video', 'audio'}, regions=('IT', 'A1'))
+    name = 'Lahner2024-fMRI-naturalistic-multimodal-auditoryROI'
+    assert np.isfinite(float(brainscore.score(subject(), brainscore.load_benchmark(name), check_mem=False)))
+    assert {path.name: path.read_bytes() for path in folder.iterdir()} == before
+    (folder / 'right.aparc.a2009s.annot').write_bytes(b'another atlas')
+    with pytest.raises(ValueError, match=r'right\.aparc\.a2009s\.annot has sha256 .* Delete the folder'):
+        brainscore.score(subject(), brainscore.load_benchmark(name), check_mem=False)

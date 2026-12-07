@@ -140,6 +140,15 @@ def install(monkeypatch, tmp_path, runs=None, bold=None, events=None, glm=None):
     left, right = atlas.integers(0, 76, 10242), atlas.integers(0, 76, 10242)
     datasets = types.ModuleType('nilearn.datasets')
     datasets.fetch_atlas_surf_destrieux = lambda **kwargs: {'map_left': left.copy(), 'map_right': right.copy()}
+    # Its two files, where nilearn keeps them, and their stated sha256 (the real files have their own).
+    from brainscore.benchmarks.lahner2024 import auditory_roi
+    atlas_folder = tmp_path / 'destrieux-atlas' / 'destrieux_surface'
+    atlas_folder.mkdir(parents=True)
+    for name, labels in (('left.aparc.a2009s.annot', left), ('right.aparc.a2009s.annot', right)):
+        (atlas_folder / name).write_bytes(labels.tobytes())
+    monkeypatch.setattr(auditory_roi, 'DESTRIEUX_SHA256', {
+        name: hashlib.sha256((atlas_folder / name).read_bytes()).hexdigest()
+        for name in ('left.aparc.a2009s.annot', 'right.aparc.a2009s.annot')})
     package = types.ModuleType('nilearn')
     package.datasets = datasets
     monkeypatch.setitem(sys.modules, 'nilearn', package)
