@@ -725,8 +725,12 @@ def _unit_scale_fit(unit_scale) -> str:
 def _centred(layer: np.ndarray, weights: np.ndarray) -> tuple:
     """Each unit of ``layer`` centred in place on the rows with a weight; ``(variance, constant)`` of each unit there,
     constant: a standard deviation at most ``UNIT_FLOOR`` of its root mean square (constant to the rounding of float32).
-    The sums over the rows are weighted sums, so no copy of the rows is made."""
+    The sums over the rows are weighted sums, so no copy of the rows is made. A value that is not finite is refused:
+    a weight of 0 does not keep it out of a sum (0 x NaN is NaN), so a test row would enter the training sums."""
     square = np.einsum('i,ij,ij->j', weights, layer, layer)
+    if not np.isfinite(square).all():
+        raise ValueError(f'the response has a value that is not finite (NaN or Inf) in '
+                         f'{int((~np.isfinite(square)).sum())} units; the unit scale needs finite values.')
     layer -= weights @ layer
     variance = np.einsum('i,ij,ij->j', weights, layer, layer)
     return variance, variance <= UNIT_FLOOR ** 2 * square

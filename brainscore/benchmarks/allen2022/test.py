@@ -857,6 +857,18 @@ def test_a_unit_silent_on_the_training_rows_and_large_on_a_test_row_breaks_the_s
     assert 'median SD' in limited[0.1].attrs['fit'] and 'range of its unit' in limited['range'].attrs['fit']
 
 
+@pytest.mark.parametrize('block', (None, 2))
+@pytest.mark.parametrize('row', (0, 19))           # a test row of the first fit and a training row
+@pytest.mark.parametrize('value', (np.nan, np.inf, -np.inf))
+@pytest.mark.parametrize('unit_scale', SCALES)
+def test_the_unit_scale_refuses_a_value_that_is_not_finite(unit_scale, value, row, block):
+    features = np.random.default_rng(2).standard_normal((20, 5))
+    features[row, 3] = value
+    add, _ = nsd_benchmark._band([np.arange(20) < 4, np.arange(20) >= 16], block, unit_scale)
+    with pytest.raises(ValueError, match='not finite'):
+        add(features, np.array(['a'] * 5), np.arange(20))
+
+
 @pytest.mark.parametrize('unit_scale', (0, 1, 1.5, -0.1, 'other', None))
 def test_a_unit_scale_that_is_not_an_option_is_refused(packaged, unit_scale):
     with pytest.raises(ValueError, match='unit_scale'):
