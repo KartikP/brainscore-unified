@@ -30,8 +30,9 @@ every such benchmark; the parts do the steps that belong to one data set:
    row per event is joined as before; a part that never gets every row, or no answer at all, is an error.
    ``layers_per_pass='memory'``: the class picks one count for the run, before it records the first stimuli:
    one picture in parts of one layer gives the widest layer ``w`` (a probe outside the score's record: it is
-   not a measurement); the count is the largest ``k`` with ``rows * k * w * activation_dtype_bytes * 2``
-   (a part held twice while the extractor joins its batches) within 70 percent of the available host memory
+   not a measurement); the count is the largest ``k`` with ``rows * k * w * b * 2`` (``b`` the plan's
+   ``activation_dtype_bytes``, or the probed layer's item size when larger, 8 for float64; a part held
+   twice while the extractor joins its batches) within 70 percent of the available host memory
    (30 percent kept for the band, the fit and the rest of the process), and at most the count of layers. Then
    the memory check of core judges that count (``check_memory`` with the plan's ``layers_per_pass = k`` and the
    width ``k * w``) when it is above 1; a count it refuses is lowered. One layer per pass is the plan that
@@ -108,7 +109,7 @@ class VoxelBenchmark(BenchmarkBase):
         self._stimuli, self._participant_stimuli, self._stimulus_set, self._parts = (
             stimuli, participant_stimuli, None, None)
         self._data, self._consume, self._layers_per_pass = data, consume, layers_per_pass
-        self._chosen = None
+        self._chosen = self._itemsize = None
         self._plan = {'metric_category': 'ridge', 'runs_ceiling_metric': False, **(execution_plan or {})}
         fields = {field.name for field in dataclasses.fields(ExecutionPlan)} - _PLAN_OF_THE_CLASS
         if set(self._plan) - fields:
@@ -135,9 +136,15 @@ class VoxelBenchmark(BenchmarkBase):
         stimuli = self.stimulus_set
         return ExecutionPlan(n_extraction_presentations=self._rows_per_session or len(stimuli),
                              probe_stimuli=stimuli.iloc[:1],
-                             # a value given as a function is read now (it may read small files of the data)
-                             **{name: value() if callable(value) else value for name, value in self._plan.items()},
-                             layers_per_pass=self._per_pass())
+                             **self._plan_fields(), layers_per_pass=self._per_pass())
+
+    def _plan_fields(self) -> dict:
+        """The plan fields of the plugin, a value given as a function read now (it may read small files of the
+        data); the item size of the layer that the count from memory probed, when it is larger."""
+        fields = {name: value() if callable(value) else value for name, value in self._plan.items()}
+        if self._itemsize is not None:
+            fields['activation_dtype_bytes'] = max(fields.get('activation_dtype_bytes', 4), self._itemsize)
+        return fields
 
     @property
     def n_targets(self) -> Optional[int]:
@@ -200,12 +207,14 @@ class VoxelBenchmark(BenchmarkBase):
         one.identifier = f'{stimuli.identifier}-layer-width'
         session = stimulus_session(one, [f'neural:{self._region}'], layers_per_pass=1)
         session.source.history_limit = 0
-        widths = []
+        widths, items = [], []
 
         def probe():
-            with session.observe(on_output=lambda event: widths.append(
-                    event.payload.sizes['neuroid'] if 'neuroid' in getattr(event.payload, 'sizes', {})
-                    else np.shape(event.payload)[-1])):
+            def note(event):
+                widths.append(event.payload.sizes['neuroid'] if 'neuroid' in getattr(event.payload, 'sizes', {})
+                              else np.shape(event.payload)[-1])
+                items.append(np.asarray(event.payload).dtype.itemsize)
+            with session.observe(on_output=note):
                 subject.participate(session)
         # Outside the score's record (the probe is not a measurement); every other context value is kept.
         context = contextvars.copy_context()
@@ -216,7 +225,8 @@ class VoxelBenchmark(BenchmarkBase):
             raise ValueError(f'The probe of the layer width of neural:{self._region} gave no neuroid '
                              f'(widths {widths}).')
         width = max(widths)
-        held = len(stimuli) * width * self._plan.get('activation_dtype_bytes', 4) * _TRANSIENT
+        self._itemsize = max(items)     # a float64 layer holds 8 bytes a value: the plan and the check count it
+        held = len(stimuli) * width * self._plan_fields()['activation_dtype_bytes'] * _TRANSIENT
         count = max(1, min(len(widths),           # no more than the layers there are (one width per layer)
                            int(memory.get_host_available_memory() * (1 - _RESERVE) // held)))
         # The memory check of core judges a count above 1, and a refused count is lowered. One layer per pass is
@@ -264,11 +274,11 @@ class VoxelBenchmark(BenchmarkBase):
             yield participant, part, shared[0][_rows(order, part['stimulus_id'], 'the stimulus set')], shared[1]
 
     def __call__(self, subject) -> Score:
-        self._chosen = None                         # layers_per_pass='memory': chosen once for this run
+        self._chosen = self._itemsize = None        # layers_per_pass='memory': chosen once for this run
         try:
             return self._score(subject)
         finally:
-            self._chosen = None                     # a benchmark used again starts from the plan of one layer
+            self._chosen = self._itemsize = None    # a benchmark used again starts from the plan of one layer
 
     def _score(self, subject) -> Score:
         by_participant, fitted, values, raws, ceilings, layers = {}, {}, [], [], [], None

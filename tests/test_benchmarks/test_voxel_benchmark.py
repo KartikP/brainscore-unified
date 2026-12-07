@@ -459,3 +459,18 @@ def test_the_width_probe_keeps_the_context_of_the_caller(monkeypatch):
     setting.set('set by the caller')
     brainscore.score(_two_layer_model(Reading()), _row_benchmark(layers_per_pass='memory'), check_mem=False)
     assert (1, 'set by the caller') in seen and (1, 'unset') not in seen
+
+
+@pytest.mark.parametrize('dtype, held', [('float32', 4), ('float64', 8)])
+def test_the_count_from_memory_holds_the_item_size_of_the_probed_layer(monkeypatch, dtype, held):
+    import brainscore_core.memory as memory
+    judged = []
+
+    class Typed(_Extractor):
+        def __call__(self, stimuli, layers):
+            return NeuroidAssembly(super().__call__(stimuli, layers).astype(dtype))
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 10 ** 12)
+    monkeypatch.setattr(memory, 'check_memory', lambda subject, benchmark, feature_dim=None: judged.append(
+        benchmark.execution_plan.activation_dtype_bytes) or 'estimated')
+    brainscore.score(_two_layer_model(Typed()), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert judged == [held]
