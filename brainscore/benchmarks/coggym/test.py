@@ -49,8 +49,10 @@ def _native(i, state, query=_SLIDER):
                 'scores': {'pick': {'scorable': index == 0}}}
     if query == _TEXTBOX:      # CogGym's parser keeps the text; its scorer fits only a number
         text = 'I cannot say.' if state == 'missing' else 'About 5.'
+        score = ({'scorable': False, 'type': 'textbox', 'text': text} if state == 'missing'
+                 else {'scorable': True, 'model_value': 5.0, 'human_mean': 5.0})
         return {'trial_id': f'trial-{i}', 'response': text, 'parsed': {'know': {'text': text}},
-                'scores': {'know': {'scorable': state != 'missing', 'type': 'textbox'}}}
+                'scores': {'know': score}}
     response, value = {**_READ, 'missing': ('I cannot say.', None)}.get(state, ('{"answer": 42}', 42))
     return {'trial_id': f'trial-{i}', 'response': response, 'parsed': {'rating': {'value': value}},
             'scores': {'rating': {'scorable': value is not None}}}

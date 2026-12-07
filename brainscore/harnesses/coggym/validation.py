@@ -1,9 +1,10 @@
-"""Give each CogGym answer a state from CogGym's own parser, without changing its parse or scores."""
+"""Give each CogGym answer a state from CogGym's own parser (a ``textbox``: its scorer), without changing its parse or scores."""
 from typing import Any, Sequence
 
 
 def _native_value(parsed, query, score):
-    """Whether CogGym's parser gave this answer a value (CogGym fits only such answers)."""
+    """Whether CogGym's parser gave this answer a value, or, for a ``textbox``, whether
+    CogGym's scorer marks it scorable."""
     if query.type == 'textbox':
         # CogGym's parser keeps the text; its scorer takes the number and decides (scorer.py).
         return isinstance(score, dict) and bool(score.get('scorable'))
@@ -31,17 +32,19 @@ def validate_responses(trials: Sequence[Any], results: Sequence[dict]) -> dict:
     once. Validity is CogGym's own parser: an answer is ``valid`` when CogGym's parse has a
     value for it (Contract Rule 3.9). A value that CogGym clamps to the scale or takes from
     prose is thus valid. For a ``textbox`` CogGym's parser keeps the text and its scorer
-    takes the number: the answer is valid when CogGym's scorer marks it scorable (its fit
-    uses it), so text with no number is ``not_read_by_coggym``.
+    takes the number: the answer is valid when CogGym's scorer marks it scorable (the text has a
+    number and the human data of that question is numeric; its fit uses it), so text with no
+    number is ``not_read_by_coggym``.
 
     Limit: a CogGym answer is valid when CogGym's own parser gives it a value (for a `textbox`,
-    when CogGym's scorer takes a number from the text), so a value that CogGym clamps to the scale
-    or takes from prose counts as valid, and the score carries no mark for it.
+    when CogGym's scorer marks it scorable: the text has a number and the human data of that
+    question is numeric), so a value that CogGym clamps to the scale or takes from prose counts as
+    valid, and the score carries no mark for it.
 
     Each other answer is an issue with ``response_state`` ``missing`` (Contract Rule 6.2) and a
     ``reason``: ``no_answer`` for no reply (CogGym's entry of a failed call, whose reason
     Brain-Score's adapter replaces with core's reason), ``not_read_by_coggym`` when its parser
-    read no value. CogGym leaves such an answer out of its fit. Whether the result is valid is
+    read no value (a ``textbox``: its scorer does not mark it scorable). CogGym leaves such an answer out of its fit. Whether the result is valid is
     the benchmark's decision.
 
     A trial with two questions of one tag is refused (``ValueError``): one parsed value

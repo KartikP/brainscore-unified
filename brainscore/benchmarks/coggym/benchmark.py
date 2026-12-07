@@ -21,8 +21,8 @@ ANSWER_POLICY = ("the number is CogGym's own fit; a value CogGym parsed enters t
                  'CogGym has human data for it; every requested answer of each repetition has a '
                  "state, by CogGym's own parser: an answer is valid when CogGym's parser gave it a "
                  'value (also a value CogGym clamped to the scale or took from prose); for a '
-                 "`textbox`, when CogGym's scorer took a number from the text and missing "
-                 'when it gave none, and a missing answer stays out of the fit; a trial with no '
+                 "`textbox`, when CogGym's scorer marks it scorable (the text has a number and the "
+                 'human data of that question is numeric) and missing when it gave none, and a missing answer stays out of the fit; a trial with no '
                  'written answer reaches CogGym as a failed call (its own record of a call with no '
                  'reply), so its answers are missing and in no fit; a written answer that core '
                  'stores as invalid reaches CogGym as its text and is counted invalid; above 10 '
@@ -70,8 +70,9 @@ class CogGymBenchmark(BenchmarkBase):
 
     The score is CogGym's own fit. Every requested answer of each repetition has a state,
     and no value changes. CogGym's own parser decides validity: an answer is ``valid`` when
-    CogGym parsed a value for it (also a value it clamped or took from prose), ``missing``
-    when CogGym has none (also a trial with no written answer, which reaches CogGym as a
+    CogGym parsed a value for it (also a value it clamped or took from prose; for a
+    ``textbox``, when CogGym's scorer marks it scorable: the text has a number and the human
+    data of that question is numeric), ``missing`` when CogGym has none (also a trial with no written answer, which reaches CogGym as a
     failed call); a written answer that core stores as invalid is ``invalid``. The score
     carries the counts and ``answer_policy``; ``response_validation`` carries the answers
     that are not valid, counted by reason. Above 10 percent invalid and missing
