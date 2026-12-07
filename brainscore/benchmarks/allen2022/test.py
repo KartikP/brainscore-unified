@@ -774,10 +774,11 @@ def test_the_unit_scale_lifts_the_signal_under_a_loud_unit_and_the_score_states_
     assert quiet[1] == pytest.approx(quiet[0], abs=0.02) and float(scaled.attrs['raw']) == pytest.approx(quiet[1], abs=0.02)
 
 
-def test_a_constant_unit_and_one_constant_to_rounding_are_zero_with_the_unit_scale(packaged):
-    without = brainscore.score(_units_model(LOUD), _scaled(packaged), check_mem=False)
-    with_constant = brainscore.score(_units_model(LOUD[:1] + ('block:constant', 'block:flat') + LOUD[1:]), _scaled(packaged),
-                                     check_mem=False)
+@pytest.mark.parametrize('unit_scale', SCALES)
+def test_a_constant_unit_and_one_constant_to_rounding_are_zero_with_the_unit_scale(packaged, unit_scale):
+    without = brainscore.score(_units_model(LOUD), _scaled(packaged, unit_scale=unit_scale), check_mem=False)
+    with_constant = brainscore.score(_units_model(LOUD[:1] + ('block:constant', 'block:flat') + LOUD[1:]),
+                                     _scaled(packaged, unit_scale=unit_scale), check_mem=False)
     assert np.isfinite(float(with_constant))
     assert float(with_constant) == pytest.approx(float(without), rel=1e-9)
     assert np.allclose(with_constant.attrs['per_vertex']['subj01']['r'], without.attrs['per_vertex']['subj01']['r'],
@@ -834,6 +835,42 @@ def test_the_own_images_form_takes_the_unit_scale_in_blocks(packaged_own, monkey
     assert 'each unit of each layer' in whole.attrs['fit']
 
 
+@pytest.mark.parametrize('block', (None, 2))
+@pytest.mark.parametrize('unit_scale', SCALES)
+def test_a_unit_constant_on_the_training_rows_is_zero_on_its_test_rows_too(unit_scale, block):
+    features = np.random.default_rng(5).standard_normal((20, 6))
+    features[:, 5] = 2.0
+    features[1, 5] = 1e6                            # a test row of the fit
+    bands = []
+    for units in (6, 5):                            # with the unit and without it
+        add, finish = nsd_benchmark._band([np.arange(20) < 4], block, unit_scale)
+        add(features[:, :units], np.array(['a'] * units), np.arange(20))
+        bands.append(finish()[0][:, 0])
+    assert np.allclose(bands[0] @ bands[0].T, bands[1] @ bands[1].T, atol=1e-10)
+
+
+@pytest.mark.parametrize('unit_scale', SCALES)
+def test_the_unit_scale_in_blocks_reads_the_median_of_the_whole_layer(unit_scale):
+    # Blocks of 3 units: one of loud units, one mixed, one of quiet units and a unit almost silent; the median SD of
+    # each block differs from that of the layer, so a gain limit read per block would give another band.
+    features = np.random.default_rng(4).standard_normal((30, 9)) * np.array([100.0] * 4 + [1.0] * 4 + [1e-3])
+    products = []
+    for block in (None, 3):
+        add, finish = nsd_benchmark._band([np.arange(30) >= 24], block, unit_scale)
+        add(features, np.array(['a'] * 9), np.arange(30))
+        band = finish()[0][:, 0]
+        products.append(band @ band.T)
+    assert np.allclose(products[0], products[1], rtol=1e-9, atol=1e-12)
+
+
+def test_the_own_images_form_takes_the_range_limit_by_default(packaged_own):
+    default = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
+    ranged = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale='range'),
+                              check_mem=False)
+    assert float(default) == float(ranged) and default.attrs['fit'] == ranged.attrs['fit']
+    assert default.attrs['unit_scale'] == 'range'
+
+
 def _collapsed(folds) -> bool:
     """A fold below 60 percent of the median of the other four (the per-fold check of the cloud runs)."""
     return any(fold < 0.6 * np.median(np.delete(folds, k)) for k, fold in enumerate(folds))
@@ -869,10 +906,12 @@ def test_the_unit_scale_refuses_a_value_that_is_not_finite(unit_scale, value, ro
         add(features, np.array(['a'] * 5), np.arange(20))
 
 
-@pytest.mark.parametrize('unit_scale', (0, 1, 1.5, -0.1, 'other', None))
-def test_a_unit_scale_that_is_not_an_option_is_refused(packaged, unit_scale):
+@pytest.mark.parametrize('form', (nsd_benchmark.Allen2022Cortex, nsd_benchmark.Allen2022CortexOwnImages))
+@pytest.mark.parametrize('unit_scale', (0, 1, 1.5, -0.1, np.nan, 'other', 'Range', None, np.float32(2.0)))
+def test_a_unit_scale_that_is_not_an_option_is_refused(form, unit_scale):
     with pytest.raises(ValueError, match='unit_scale'):
-        _scaled(packaged, unit_scale=unit_scale)
+        form(identifier='made-up', unit_scale=unit_scale)
+
 
 
 def test_the_band_holds_no_more_memory_than_its_plan_and_the_range_limit_no_more_than_no_limit(packaged):
