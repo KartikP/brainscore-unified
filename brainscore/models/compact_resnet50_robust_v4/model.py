@@ -45,6 +45,7 @@ def get_model():
     model.eval()
     preprocessing = functools.partial(_load_preprocess_images_float64, image_size=224)
     wrapper = PytorchWrapper(identifier='compact_resnet50_robust_V4', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper
 

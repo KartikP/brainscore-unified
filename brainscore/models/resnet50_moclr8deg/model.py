@@ -35,4 +35,6 @@ def get_model():
     model.load_state_dict(torch.load(weights_path, map_location='cpu'), strict=False)
     model.eval()
     preprocessing = functools.partial(load_preprocess_images, image_size=224)
-    return PytorchWrapper(identifier='resnet50-moclr8deg', model=model, preprocessing=preprocessing)
+    wrapper = PytorchWrapper(identifier='resnet50-moclr8deg', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
+    return wrapper

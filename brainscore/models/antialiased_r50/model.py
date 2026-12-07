@@ -27,5 +27,6 @@ def get_model():
     model = antialiased_cnns.resnet50(pretrained=True)
     preprocessing = functools.partial(load_preprocess_images, image_size=224)
     wrapper = PytorchWrapper(identifier='antialiased-r50', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper
