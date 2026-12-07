@@ -31,6 +31,7 @@ from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.metrics import Score
 from brainscore_core.streaming_helpers import neural_response
 from brainscore.benchmarks._score import benchmark_score, not_estimated
+from brainscore.benchmarks._voxel_benchmark import _check_finite
 
 from ...metrics.encoding import (
     NormalEquations, cross_validated_r, grid_search, group_kfold,
@@ -58,8 +59,11 @@ def _record(subject, stimuli, region):
     region can be scored. The old path also passed ``recording_type='fMRI'``.
     No session field is needed for it: ``BrainScoreModel`` ignores the value,
     and the language legacy adapter records with ``'fMRI'`` when none is given.
+    A value that is not a number is an error before the delays and the fit.
     """
-    return neural_response(subject, stimuli, [f'neural:{region}'])
+    response = neural_response(subject, stimuli, [f'neural:{region}'])
+    _check_finite(response, np.asarray(response['stimulus_id'].values).astype(str), subject, f'neural:{region}')
+    return response
 
 
 def _delay_within_stories(features, story_ids, delays):
