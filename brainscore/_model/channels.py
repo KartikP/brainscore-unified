@@ -212,6 +212,11 @@ def _shared_layers(model, stimuli, regions: List[str]) -> List[Tuple[object, Lis
     registration keys that hold different extractors never share. A region
     whose input is not named, when several inputs could serve it, shares nothing.
     A call records only the layers of the regions the session asks.
+
+    Limit: with the store on, sessions that each ask one region of the same
+    stimuli make one pass each (a benchmark family asked region by region, V1,
+    V2, V4 and IT, runs the network once per region); no pass records a region
+    that its session did not ask. The cost is time, no value.
     """
     groups: Dict[int, Tuple[object, List[str], int]] = {}
     for region in regions:
