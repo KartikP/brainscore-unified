@@ -710,6 +710,34 @@ def test_the_layer_width_of_the_memory_plan_counts_the_time_bins(monkeypatch):
     assert judged == [2 * 8 * 5]            # two layers of 8 neuroids and 5 time bins
 
 
+@pytest.mark.parametrize('layers_per_pass, one_bin', [(None, 12.8), (1, 6.4)])
+def test_the_memory_estimate_holds_the_time_bins_of_each_neuroid(monkeypatch, caplog, layers_per_pass, one_bin):
+    """The memory check of core counts the held response with its time bins: 5 time bins hold 5 times the response
+    of one (10^8 rows; two layers of 8 float64 neuroids, the widest part one layer)."""
+    import logging
+    import re
+    import brainscore_core.memory as memory
+
+    class Timed(_Extractor):
+        def __init__(self, bins):
+            self.bins = bins
+
+        def __call__(self, stimuli, layers):
+            response = super().__call__(stimuli, layers)
+            return response.expand_dims(time_bin=self.bins).transpose('presentation', 'time_bin', 'neuroid')
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 10 ** 15)
+    held = []
+    for bins in (1, 5):
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger='brainscore_core.memory'):
+            memory.check_memory(_two_layer_model(Timed(bins)), _row_benchmark(
+                layers_per_pass=layers_per_pass, execution_plan={'n_extraction_presentations': 10 ** 8}))
+        line = next(record.getMessage() for record in caplog.records
+                    if record.getMessage().startswith('Memory estimate'))
+        held.append(float(re.search(r'held activations: ([\d.]+) GB', line).group(1)))
+    assert held == [one_bin, 5 * one_bin]
+
+
 def test_the_layers_per_pass_are_sized_for_the_largest_session(monkeypatch):
     """A participant shows 40 rows; a session can hold up to 1000 rows (``rows_per_session``). The made-up
     layers are float64: 8 bytes a value (the item size of the probed layer)."""
