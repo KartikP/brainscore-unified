@@ -123,9 +123,13 @@ def test_a_model_without_a_cortex_layer_is_not_applicable_before_any_data_is_rea
     assert 'neural:cortex' in str(score.attrs)
 
 
-def test_more_than_12_layers_are_refused(packaged):
-    with pytest.raises(ValueError, match='at most 12'):
-        brainscore.score(_model(cortex=tuple(f'layer{i}' for i in range(13))), _benchmark(packaged), check_mem=False)
+THIRTEEN = tuple(f'layer{i}' for i in range(13))
+
+
+def test_every_layer_the_model_names_is_one_band(packaged):
+    score = brainscore.score(_model(cortex=THIRTEEN), _benchmark(packaged), check_mem=False)
+    assert score.attrs['bands'] == list(THIRTEEN) and np.isfinite(float(score))
+    assert score.attrs['per_participant']['sub-01']['components_per_band'] == {layer: 12 for layer in THIRTEEN}
 
 
 def test_missing_media_name_the_command_that_makes_them(packaged):
@@ -183,12 +187,16 @@ def test_sessions_of_fewer_rows_give_the_same_score_and_one_participant_is_read_
     assert reads == ['sub-01', 'sub-02'] * 2                        # read when scored, not kept on the benchmark
 
 
-def test_more_than_12_layers_are_refused_at_the_first_session(packaged, monkeypatch):
-    from brainscore_core import streaming_helpers
-    monkeypatch.setattr(mario_benchmark, 'CHUNK_ROWS', 150)
-    sessions = []
-    real = streaming_helpers.neural_response
-    monkeypatch.setattr(streaming_helpers, 'neural_response', lambda *a, **k: sessions.append(1) or real(*a, **k))
-    with pytest.raises(ValueError, match='at most 12'):
-        brainscore.score(_model(cortex=tuple(f'layer{i}' for i in range(13))), _benchmark(packaged), check_mem=False)
-    assert len(sessions) == 1
+def test_sessions_in_parts_of_one_layer_give_the_values_of_one_pass(packaged, monkeypatch):
+    import brainscore_core.memory as memory
+    monkeypatch.setattr(mario_benchmark, 'CHUNK_ROWS', 150)          # 400 rows per participant: 3 sessions
+    benchmark = _benchmark(packaged)
+    assert benchmark.execution_plan.layers_per_pass == 1        # the plan score() judges before the run
+    whole = brainscore.score(_model(cortex=THIRTEEN), benchmark, check_mem=True)        # the check passes the plan
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 1)       # the host holds one layer at most
+    parts = brainscore.score(_model(cortex=THIRTEEN), benchmark, check_mem=False)
+    assert whole.attrs['neuroid_parts'] == 1 and (parts.attrs['layers_per_pass'], parts.attrs['neuroid_parts']) == (1, 13)
+    assert float(parts).hex() == float(whole).hex()
+    for name in ('sub-01', 'sub-02'):
+        assert (parts.attrs['per_participant'][name]['per_parcel_r']
+                == whole.attrs['per_participant'][name]['per_parcel_r'])

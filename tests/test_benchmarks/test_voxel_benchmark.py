@@ -267,7 +267,7 @@ def test_parts_go_to_consume_one_at_a_time_with_shared_stimuli():
     from brainscore.selection import CompositeSelector
     given = []
 
-    def consume(stimuli):
+    def consume(stimuli, parts):
         blocks = {}
 
         def add(values, layers, positions):
@@ -312,7 +312,7 @@ def _row_subject(raw=False, silent=False):
 
 
 def _consumer():
-    def consume(stimuli):
+    def consume(stimuli, parts):
         kept = {}
         return (lambda values, layers, positions: kept.update(values=values, layers=layers),
                 lambda: (kept['values'], kept['layers']))

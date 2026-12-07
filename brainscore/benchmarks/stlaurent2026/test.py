@@ -27,14 +27,17 @@ class _Extractor:
 
     identifier = 'made-up-things-extractor'
 
+    def __init__(self, units=12):
+        self.units = units
+
     def __call__(self, stimuli, layers):
         latent = np.array([LATENT[i] for i in stimuli['stimulus_id']])
-        blocks = [latent @ np.random.default_rng(zlib.crc32(layer.encode())).standard_normal((N_LATENT, 12))
+        blocks = [latent @ np.random.default_rng(zlib.crc32(layer.encode())).standard_normal((N_LATENT, self.units))
                   for layer in layers]
         return NeuroidAssembly(np.concatenate(blocks, axis=1), dims=['presentation', 'neuroid'], coords={
             **{column: ('presentation', list(stimuli[column])) for column in stimuli.columns},
-            'layer': ('neuroid', [layer for layer in layers for _ in range(12)]),
-            'neuroid_id': ('neuroid', [f'{layer}.{unit}' for layer in layers for unit in range(12)])})
+            'layer': ('neuroid', [layer for layer in layers for _ in range(self.units)]),
+            'neuroid_id': ('neuroid', [f'{layer}.{unit}' for layer in layers for unit in range(self.units)])})
 
 
 def _region(rng, name, atlas, n_voxels, signal=True, test_only=False):
@@ -86,11 +89,11 @@ def packaged(tmp_path, monkeypatch):
     return root
 
 
-def _model(regions=('V1', 'V4', 'FFA', 'EBA', 'PPA'), cortex=('early', 'late')):
+def _model(regions=('V1', 'V4', 'FFA', 'EBA', 'PPA'), cortex=('early', 'late'), units=12):
     from brainscore.selection import CompositeSelector
     layers = {region: 'early' for region in regions}
     layers['cortex'] = CompositeSelector(tuple((layer, None) for layer in cortex))
-    return BrainScoreModel('made-up-things', region_layer_map=layers, extractor={'vision': _Extractor()})
+    return BrainScoreModel('made-up-things', region_layer_map=layers, extractor={'vision': _Extractor(units)})
 
 
 def _benchmark(region, root, participants=('sub-01', 'sub-02')):
@@ -181,10 +184,63 @@ def test_the_cortex_form_fits_one_band_per_layer_of_the_cortex_selector(packaged
     assert float(score) > 0.8 and score.attrs['per_participant']['sub-01']['atlas'] == 'aparcaseg'
 
 
-def test_the_cortex_form_refuses_more_than_12_layers(packaged):
-    model = _model(cortex=tuple(f'layer{i}' for i in range(13)))
-    with pytest.raises(ValueError, match='at most 12'):
-        brainscore.score(model, _benchmark('cortex', packaged), check_mem=False)
+THIRTEEN = tuple(f'layer{i}' for i in range(13))
+
+
+def test_the_cortex_form_takes_every_layer_the_model_names(packaged):
+    score = brainscore.score(_model(cortex=THIRTEEN), _benchmark('cortex', packaged), check_mem=False)
+    assert score.attrs['bands'] == list(THIRTEEN) and np.isfinite(float(score))
+    assert score.attrs['per_participant']['sub-01']['components_per_band'] == {layer: 12 for layer in THIRTEEN}
+
+
+def test_the_cortex_form_in_parts_of_one_layer_gives_the_values_of_one_pass(packaged, monkeypatch):
+    import brainscore_core.memory as memory
+    benchmark = _benchmark('cortex', packaged)
+    assert benchmark.execution_plan.layers_per_pass == 1        # the plan score() judges before the run
+    whole = brainscore.score(_model(cortex=THIRTEEN), benchmark, check_mem=True)        # the check passes the plan
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 1)       # the host holds one layer at most
+    parts = brainscore.score(_model(cortex=THIRTEEN), benchmark, check_mem=False)
+    assert whole.attrs['neuroid_parts'] == 1 and (parts.attrs['layers_per_pass'], parts.attrs['neuroid_parts']) == (1, 13)
+    assert float(parts).hex() == float(whole).hex()
+    for name in ('sub-01', 'sub-02'):
+        assert (float(parts.attrs['per_participant'][name]['median_r']).hex()
+                == float(whole.attrs['per_participant'][name]['median_r']).hex())
+
+
+def _release_fit(features, layers, part):
+    """The cortex fit of the release (unified b8d3f43a) on the whole response, kept as the reference: the value of a
+    subject of 12 layers or fewer does not move."""
+    from functools import partial
+    from brainscore.metrics.encoding import (
+        NormalEquations, cross_validated_r, grid_search, group_kfold, penalty_grid, prepare_bands, ridge)
+    bands = {layer: (features[:, layers == layer], None) for layer in dict.fromkeys(layers)}
+    prepared, _ = prepare_bands(bands, ~part['test'], 100)
+    fit = ridge(grid_search(penalty_grid(things_benchmark.ALPHA_GRID, len(prepared), 60),
+                            partial(group_kfold, n_splits=5, n_used=1)), NormalEquations())
+    return cross_validated_r(list(prepared.values()), part['target'], [(~part['test'], part['test'])], fit,
+                             groups=things_benchmark.category(part['stimulus_id']))[0], {}
+
+
+def test_the_cortex_form_gives_the_value_of_the_release_fit_on_the_whole_response(packaged):
+    from functools import partial
+    from brainscore import load_stimulus_set
+    from brainscore.benchmarks import VoxelBenchmark
+    participants = ('sub-01', 'sub-02')
+    model = lambda: _model(cortex=('early', 'middle', 'late', 'last'), units=150)    # 150 units: reduced to 100
+    reference = VoxelBenchmark(
+        'StLaurent2026-fMRI-things-cortex', region='cortex', participants=participants, bibtex='',
+        stimuli=partial(load_stimulus_set, things_benchmark.DATA, root=packaged), fit=_release_fit,
+        data=partial(things_benchmark._data, region='cortex', root=packaged, participants=participants),
+        value=things_benchmark._normalized, stated=lambda layers, fitted: {})
+    score, expected = (brainscore.score(model(), benchmark, check_mem=False)
+                       for benchmark in (_benchmark('cortex', packaged), reference))
+    assert float(score).hex() == float(expected).hex()
+    for name in participants:
+        assert score.attrs['per_participant'][name]['components_per_band'] == dict.fromkeys(
+            ('early', 'middle', 'late', 'last'), 100)
+        for fact in ('value', 'median_r'):
+            assert (float(score.attrs['per_participant'][name][fact]).hex()
+                    == float(expected.attrs['per_participant'][name][fact]).hex())
 
 
 def test_every_region_is_registered_with_its_request():

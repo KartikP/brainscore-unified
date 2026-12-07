@@ -15,11 +15,12 @@ every such benchmark; the parts do the steps that belong to one data set:
    the facts that ``fit`` and ``value`` return (they are written in ``per_participant``), not through ``stated``.
 2. The class asks the subject for ``neural:<region>`` on the inputs the plugin states (``inputs``: image,
    video, sound), in one session over the stimuli, or one session per ``rows_per_session`` rows; it averages
-   the time bins and puts each session's rows in table order. ``consume(part)`` (optional) returns
+   the time bins and puts each session's rows in table order. ``consume`` (optional) returns
    ``(add, finish)``: ``add(values, layers, positions)`` takes each session's response (``positions``: its rows
    in the table) and keeps what the fit needs, so a long session is not held whole; ``finish()`` returns
-   ``(features, layers)``, the features of the fit. With shared stimuli ``consume`` gets the stimulus set
-   (the features are made once for all participants), with own stimuli the participant's part. Without it
+   ``(features, layers)``, the features of the fit. With shared stimuli ``consume(stimuli, parts)`` gets the
+   stimulus set and the kept part of each participant (read only; the features are made once for all
+   participants), with own stimuli ``consume(part)`` the participant's part. Without it
    the sessions are joined and the features are the response. A response without a ``layer`` coordinate is
    one layer, named ``response``.
 3. ``layers_per_pass`` (optional, with ``consume``): the class asks the response in parts of at most that
@@ -232,8 +233,10 @@ class VoxelBenchmark(BenchmarkBase):
 
     def _features_of(self, subject, stimuli, part) -> tuple:
         """The features of the fit: of one participant (``part``), or, with shared stimuli, of all."""
-        part = stimuli if self._stimuli is not None else part
-        add, finish = (self._consume or _joined)(part)
+        if self._consume is None:
+            add, finish = _joined()
+        else:
+            add, finish = self._consume(stimuli, self._parts) if self._stimuli is not None else self._consume(part)
         self._record(subject, stimuli, add)
         return finish()
 
@@ -349,8 +352,8 @@ def _add_response(response, stimuli, positions, add) -> None:
     add(values, layers, positions)
 
 
-def _joined(part):
-    """The default ``consume``: the sessions' responses joined in table order."""
+def _joined():
+    """Without ``consume``: the sessions' responses joined in table order."""
     blocks, kept = [], {}
 
     def add(values, layers, positions):

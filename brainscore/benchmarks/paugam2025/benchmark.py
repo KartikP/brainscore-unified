@@ -13,10 +13,12 @@ participant's own play, it does not play. For each participant:
    ``vision:video`` (60 frames per second, up to 1.49 s), its middle frame on ``vision:image`` and its
    sound on ``audio`` (16 kHz, mono). A subject gets the channels it declares (``audio`` is optional). A
    TR without a repetition (between plays, the questionnaire) gets no row; its features are 0.
-2. Features: the response to ``neural:cortex``, one band per layer (at most 12); each layer is first
+2. Features: the response to ``neural:cortex``, one band per layer the model names; each layer is first
    reduced to at most 1000 units by one fixed Gaussian projection (seed 0, no fit, no data), then to at
    most 100 components on the training TRs (``prepare_bands``); each band is convolved per run with the
-   canonical SPM double-gamma HRF (``brainscore.temporal.hrf_convolve``, at the TR rate).
+   canonical SPM double-gamma HRF (``brainscore.temporal.hrf_convolve``, at the TR rate). The response is
+   asked in parts of layers (``layers_per_pass='memory'``: as many layers per pass as the host memory holds);
+   each layer is projected as it comes, so a session holds one part of the response, with the same values.
 3. Split by run, one fixed list (``test_runs.txt``: 88 of 483 runs, about 20 percent of each
    participant's runs, drawn once with seed 2026 within groups of the run's main level). The paper
    used an 80/10/10 split of the plays, balanced by level.
@@ -72,7 +74,6 @@ PARTICIPANTS = ('sub-01', 'sub-02', 'sub-03', 'sub-05', 'sub-06')
 TEST_RUNS = frozenset((Path(__file__).parent / 'test_runs.txt').read_text().split())
 TR_SECONDS = 1.49
 ALPHA_GRID = tuple(float(10.0 ** e) for e in range(-2, 9))
-MAX_BANDS = 12
 LAYER_UNITS = 1000          # the fixed projection of each layer before the fit
 BAND_COMPONENTS = 100
 BANDED_CANDIDATES = 60
@@ -82,7 +83,7 @@ STATED = {
                  'fMRIPrep outputs with cneuromod_extract_tseries',
     'input': 'per TR with a play: its clip (vision:video, 60 fps), its middle frame (vision:image), its sound '
              '(audio, 16 kHz mono); the participant\'s own play; a TR without a play has features 0',
-    'features': f'one band per layer (at most {MAX_BANDS}); each layer projected to at most {LAYER_UNITS} units by '
+    'features': f'one band per layer; each layer projected to at most {LAYER_UNITS} units by '
                 f'a fixed Gaussian matrix (seed 0), then at most {BAND_COMPONENTS} components on the training '
                 'TRs; SPM double-gamma HRF per run',
     'target': 'each parcel z-scored within each run',
@@ -124,7 +125,7 @@ def project(values: np.ndarray) -> np.ndarray:
     return values.astype(np.float32) @ _matrix(values.shape[1])
 
 
-@lru_cache(maxsize=MAX_BANDS)
+@lru_cache(maxsize=12)      # the matrices of 12 widths; a matrix of another width is drawn again, the same
 def _matrix(width: int) -> np.ndarray:
     matrix = np.random.default_rng(0).standard_normal((width, LAYER_UNITS), dtype=np.float32)
     return matrix / np.float32(np.sqrt(LAYER_UNITS))
@@ -140,9 +141,15 @@ def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) ->
         inputs=('vision:video', 'vision:image', 'audio'), metric='median_per_parcel_pearson_r',
         participant_stimuli=lambda participant: load_stimulus_set(DATA, participant, root=root),
         data=partial(_participant, root=root), rows_per_session=CHUNK_ROWS, consume=_bands, fit=_fit,
+        layers_per_pass='memory',
+        # Per value of one layer of a session: its columns and their float32 copy, and the matrix drawn for its
+        # width (twice width x 1000 float32, 4 bytes per value of a session of 2000 TRs): 12 bytes (measured on a
+        # test). The kept matrices of other widths are not counted. The fit sees 100 columns per layer, counted for
+        # 40 layers (the most of a reference plugin).
+        execution_plan={'metric_feature_width': 40 * BAND_COMPONENTS, 'part_copy_bytes': 12},
         value=lambda benchmark, r, part: (None, summarize(r)[1], None, {}),
         stated=lambda layers, fitted: {
-            'band_cap': MAX_BANDS, **STATED,
+            'bands': layers, **STATED,
             **({'references': REFERENCES} if set(participants) == set(PARTICIPANTS) else {})})
 
 
@@ -169,15 +176,10 @@ def _participant(participant, media, root=None) -> dict:
 
 def _bands(part):
     """``(add, finish)``: each session's response, each layer projected (``project``), written at its TRs into
-    one ``{layer: (TRs x units)}`` buffer (0 at a TR without a row); more than ``MAX_BANDS`` layers are refused
-    at the first session."""
+    one ``{layer: (TRs x units)}`` buffer (0 at a TR without a row)."""
     bands, rows = {}, part['rows']
 
     def add(values, layers, positions):
-        if len(set(layers)) > MAX_BANDS:
-            raise ValueError(f'the response for neural:cortex comes from {len(set(layers))} layers; the '
-                             f'benchmark fits at most {MAX_BANDS} bands, one per layer. Map cortex to at most '
-                             f'{MAX_BANDS} layers (for example every k-th block).')
         for layer in dict.fromkeys(layers):
             reduced = project(values[:, layers == layer])
             band = bands.setdefault(layer, np.zeros((part['n_rows'], reduced.shape[1]), np.float32))

@@ -15,7 +15,7 @@ the model's response to each participant's own play with the participant's brain
   mono). A model gets the channels it declares; `audio` is optional. The subject watches the play;
   it does not play.
 - Output: `neural:cortex`. A model takes part when its `region_layer_map` names its layers for
-  `cortex` (at most 12, one band each); without them, the pair is not applicable and nothing runs.
+  `cortex` (one band each); without them, the pair is not applicable and nothing runs.
 - Trial memory: `none`.
 
 ## Data
