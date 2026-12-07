@@ -126,6 +126,7 @@ another order than in the other forms, which agree with it to rounding. The scor
 (``differs_from_the_shared_forms``) and holds the per-vertex values in ``per_participant``.
 """
 import functools
+import numbers
 import warnings
 from typing import Optional
 from functools import partial
@@ -707,7 +708,7 @@ def _unit_scale_rule(unit_scale) -> tuple:
         return 0.0, False
     if unit_scale == 'range':
         return 0.0, True
-    if isinstance(unit_scale, (int, float)) and not isinstance(unit_scale, bool) and 0 < unit_scale < 1:
+    if isinstance(unit_scale, numbers.Real) and not isinstance(unit_scale, (bool, np.bool_)) and 0 < unit_scale < 1:
         return float(unit_scale), False
     raise ValueError(f"unit_scale is {unit_scale!r}; give False, True, a gain limit between 0 and 1, or 'range'.")
 

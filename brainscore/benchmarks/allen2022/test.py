@@ -913,6 +913,11 @@ def test_a_unit_scale_that_is_not_an_option_is_refused(form, unit_scale):
         form(identifier='made-up', unit_scale=unit_scale)
 
 
+def test_a_gain_limit_may_be_a_numpy_number(packaged):
+    assert nsd_benchmark._unit_scale_value(np.float32(0.5)) == 0.5
+    assert type(nsd_benchmark._unit_scale_value(np.float32(0.5))) is float
+    _scaled(packaged, unit_scale=np.float64(0.1))
+
 
 def test_the_band_holds_no_more_memory_than_its_plan_and_the_range_limit_no_more_than_no_limit(packaged):
     import tracemalloc
