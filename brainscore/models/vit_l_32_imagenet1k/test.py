@@ -17,3 +17,34 @@ def test_has_identifier_and_takes_pictures():
     model = load_model('ViT_L_32_imagenet1k')
     assert model.identifier == 'ViT_L_32_imagenet1k' and 'vision:image' in model.in_channels
     assert {'neural:V1', 'neural:V2', 'neural:V4', 'neural:IT', 'neural:cortex'} <= set(model.out_channels)
+
+
+def test_each_cortex_layer_is_the_gelu_of_a_block_with_its_units_and_no_weights():
+    torch = pytest.importorskip('torch')
+    vit = pytest.importorskip('pytorch_pretrained_vit')
+    from brainscore.models.vit_l_32_imagenet1k.model import LAYERS, add_activation_modules
+    with torch.device('meta'):
+        network = vit.ViT('L_32_imagenet1k', pretrained=False)
+    add_activation_modules(network)
+    shapes = {}
+    for name in LAYERS:
+        network.get_submodule(name).register_forward_hook(
+            lambda module, inputs, output, name=name: shapes.__setitem__(name, tuple(output.shape)))
+    with torch.no_grad():
+        network.eval()(torch.zeros(1, 3, 384, 384, device='meta'))
+    assert {shapes[name] for name in LAYERS} == {(1, 145, 4096)}
+
+
+@pytest.mark.slow
+def test_the_gelu_modules_keep_every_value_of_the_network():
+    torch = pytest.importorskip('torch')
+    vit = pytest.importorskip('pytorch_pretrained_vit')
+    from brainscore.models.vit_l_32_imagenet1k.model import add_activation_modules
+    torch.manual_seed(0)
+    network = vit.ViT('L_32_imagenet1k', pretrained=False).eval()
+    images = torch.randn(2, 3, 384, 384)
+    with torch.no_grad():
+        before = network(images)
+        add_activation_modules(network)
+        after = network(images)
+    assert torch.equal(before, after)

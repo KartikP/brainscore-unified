@@ -11,8 +11,10 @@ BIBTEX = """@inproceedings{
                 url={https://openreview.net/forum?id=YicbFdNTTy}
                 }"""
 
-# The output of each of the 24 transformer blocks, from the first to the last before the final norm and head.
-LAYERS = [f'transformer.blocks.{i}' for i in range(24)]
+# The MLP hidden layer of each of the 24 transformer blocks, after the GELU (owner, 2026-12-08): 145 tokens x 4,096
+# units a layer. pytorch_pretrained_vit applies the GELU as a function, so ``get_model`` gives each block's
+# feed-forward part the GELU as a module ``act`` (``add_activation_modules``).
+LAYERS = [f'transformer.blocks.{i}.pwff.act' for i in range(24)]
 
 # The four regions as brainscore_vision committed them for this network, and cortex: every layer above.
 REGION_LAYER_MAP = {
@@ -24,6 +26,18 @@ REGION_LAYER_MAP = {
 }
 # The last layer of the legacy layer list.
 BEHAVIORAL_READOUT_LAYER = 'transformer.blocks.23.pwff.fc2'
+
+
+def add_activation_modules(model) -> None:
+    """Give each block's feed-forward part its GELU as a module ``act``, so that a hook can record the hidden layer.
+
+    pytorch_pretrained_vit computes ``fc2(F.gelu(fc1(x)))``; ``torch.nn.GELU()`` calls the same function with the
+    same arguments, so every value of the model stays the same (a test compares the outputs)."""
+    import torch
+    for block in model.transformer.blocks:
+        feed_forward = block.pwff
+        feed_forward.act = torch.nn.GELU()
+        feed_forward.forward = lambda x, part=feed_forward: part.fc2(part.act(part.fc1(x)))
 
 
 def get_model():
@@ -42,6 +56,7 @@ def get_model():
         model = ViT('L_32_imagenet1k', pretrained=True)
     finally:
         ssl._create_default_https_context = checked
+    add_activation_modules(model)
     preprocessing = functools.partial(load_preprocess_images, image_size=model.image_size[0])
     wrapper = PytorchWrapper(identifier='ViT_L_32_imagenet1k', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
