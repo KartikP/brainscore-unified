@@ -1,5 +1,5 @@
 {
-  "note": "Rows of tests/fixtures/reference-scores.json that tools/score_regression.py scores again, in three cumulative tiers (each tier lists every row of the tier below it). A row id is <kind>:<subject>:<benchmark>; seconds is the measured runtime of the row (null when not measured); mode report scores the row and records its value without a comparison. The planned entries of large are not run: their values are not in the table yet.",
+  "note": "Rows of tests/fixtures/reference-scores.json that tools/score_regression.py scores again, in three cumulative tiers (each tier lists every row of the tier below it). A row id is <kind>:<subject>:<benchmark>; seconds is the measured runtime of the row (null when not measured); every row has mode compare (mode report scores a row and records its value without a comparison). The planned entries of large are not run: their values are not in the table yet.",
   "measured": "2026-12-08",
   "tiers": {
     "small": {
@@ -231,19 +231,19 @@
         {
           "id": "production:legacy/hmax:MajajHong2015.IT-pls",
           "machine": "g5.4xlarge",
-          "mode": "report",
+          "mode": "compare",
           "seconds": null
         },
         {
           "id": "production:legacy/hmax:MajajHong2015.V4-pls",
           "machine": "g5.4xlarge",
-          "mode": "report",
+          "mode": "compare",
           "seconds": null
         },
         {
           "id": "production:legacy/hmax:Rajalingham2018-i2n",
           "machine": "g5.4xlarge",
-          "mode": "report",
+          "mode": "compare",
           "seconds": null
         },
         {
@@ -459,19 +459,19 @@
         {
           "id": "production:legacy/hmax:MajajHong2015.IT-pls",
           "machine": "g5.4xlarge",
-          "mode": "report",
+          "mode": "compare",
           "seconds": null
         },
         {
           "id": "production:legacy/hmax:MajajHong2015.V4-pls",
           "machine": "g5.4xlarge",
-          "mode": "report",
+          "mode": "compare",
           "seconds": null
         },
         {
           "id": "production:legacy/hmax:Rajalingham2018-i2n",
           "machine": "g5.4xlarge",
-          "mode": "report",
+          "mode": "compare",
           "seconds": null
         },
         {

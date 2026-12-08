@@ -6,6 +6,7 @@ import importlib.util
 import json
 import math
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -50,10 +51,24 @@ def _scorer(values=None, software=None, raises=()):
     return scorer
 
 
-def _run(tmp_path, rows, scorer, *flags):
+REFERENCE_ENVIRONMENT = TABLE['environments']['reference-2026-11-15']
+
+
+def _probe(**change):
+    """A fake probe of the environment: the reference machine, with changes."""
+    software = {'environment_fingerprint': REFERENCE_ENVIRONMENT['fingerprint'],
+                'accelerator': REFERENCE_ENVIRONMENT['accelerator'], 'math_threads': 'torch=8'}
+    software.update(change)
+    return lambda: {'software': software, 'code_commits': COMMITS}
+
+
+def _main(argv, scorer, probe=None):
+    return regression.main(argv, scorer=scorer, probe=probe or _probe())
+
+
+def _run(tmp_path, rows, scorer, *flags, probe=None):
     output = tmp_path / 'out.json'
-    code = regression.main(['--tier', 'large', '--rows', ','.join(rows), '--output', str(output), *flags],
-                           scorer=scorer)
+    code = _main(['--tier', 'large', '--rows', ','.join(rows), '--output', str(output), *flags], scorer, probe)
     return code, (json.loads(output.read_text()) if output.is_file() else None)
 
 
@@ -86,26 +101,35 @@ def test_tiers_are_cumulative_with_their_budgets_and_lanes():
 
 
 @pytest.mark.unit
-def test_a_production_row_without_match_true_is_reported_and_never_changes_the_exit_code(tmp_path):
-    for name in regression.TIER_NAMES:
-        for entry in TIERS[name]['rows']:
-            row = BY_ID[entry['id']]
-            expected = 'compare' if row['kind'] == 'reference' or row.get('match') is True else 'report'
-            assert entry['mode'] == expected, (name, entry['id'])
-    hmax = [entry['id'] for entry in TIERS['medium']['rows'] if entry['mode'] == 'report']
-    assert len(hmax) == 3 and all(':legacy/hmax:' in identifier for identifier in hmax)
-    output = tmp_path / 'out.json'
-    scorer = _scorer(values={identifier: 99.0 for identifier in hmax}, raises={hmax[0]})
-    assert regression.main(['--tier', 'medium', '--output', str(output)], scorer=scorer) == 0
-    statuses = {row['id']: row['status'] for row in json.loads(output.read_text())['rows']}
-    assert [statuses[identifier] for identifier in hmax] == ['error', 'reported', 'reported']
+def test_a_production_row_without_match_true_is_compared_with_its_value_and_tolerance(tmp_path):
+    hmax = [identifier for identifier in _ids('medium') if ':legacy/hmax:' in identifier]
+    assert len(hmax) == 3
+    for identifier in hmax:
+        row = BY_ID[identifier]
+        assert row.get('match') is not True and row['tolerance'] == 0.001 and row['evidence']
+    assert all(entry['mode'] == 'compare' for name in regression.TIER_NAMES for entry in TIERS[name]['rows'])
+    value = BY_ID[hmax[0]]['value']
+    code, output = _run(tmp_path, hmax, _scorer(values={hmax[0]: value + 5.7e-5}))
+    assert code == 0 and [row['status'] for row in output['rows']] == ['within_tolerance', 'equal', 'equal']
+    assert output['rows'][0]['drift'] == pytest.approx(5.7e-5) and output['rows'][1]['drift'] == 0.0
+    code, output = _run(tmp_path, hmax[:1], _scorer(values={hmax[0]: value + 0.002}))
+    assert code == 1 and output['rows'][0]['status'] == 'different'
+
+
+@pytest.mark.unit
+def test_a_production_row_records_its_drift_from_the_stored_value(tmp_path):
+    row = BY_ID[PRODUCTION]
+    new = row['production_baseline'] + row['tolerance'] / 2
+    code, output = _run(tmp_path, [PRODUCTION], _scorer(values={PRODUCTION: new}))
+    assert code == 0 and output['rows'][0]['status'] == 'within_tolerance'
+    assert output['rows'][0]['drift'] == new - row['value']
 
 
 @pytest.mark.unit
 def test_with_two_lanes_each_row_runs_exactly_once(tmp_path):
     scorer = _scorer()
     output = tmp_path / 'out.json'
-    assert regression.main(['--tier', 'medium', '--output', str(output)], scorer=scorer) == 0
+    assert _main(['--tier', 'medium', '--output', str(output)], scorer) == 0
     assert sorted(scorer.seen) == sorted(_ids('medium'))
     result = json.loads(output.read_text())
     assert result['lanes'] == 2 and [row['id'] for row in result['rows']] == _ids('medium')
@@ -117,12 +141,12 @@ def test_with_two_lanes_each_row_runs_exactly_once(tmp_path):
 def test_lanes_and_machine_options(tmp_path):
     scorer = _scorer()
     output = tmp_path / 'out.json'
-    assert regression.main(['--tier', 'small', '--lanes', '3', '--output', str(output)], scorer=scorer) == 0
+    assert _main(['--tier', 'small', '--lanes', '3', '--output', str(output)], scorer) == 0
     assert sorted(scorer.seen) == sorted(_ids('small')) and json.loads(output.read_text())['lanes'] == 3
     scorer = _scorer()
-    assert regression.main(['--tier', 'small', '--machine', 'g6e.8xlarge', '--output', str(output)],
-                           scorer=scorer) == 2
-    assert regression.main(['--tier', 'small', '--lanes', '0', '--output', str(output)], scorer=scorer) == 2
+    assert _main(['--tier', 'small', '--machine', 'g6e.8xlarge', '--output', str(output)],
+                           scorer) == 2
+    assert _main(['--tier', 'small', '--lanes', '0', '--output', str(output)], scorer) == 2
     assert scorer.seen == []
 
 
@@ -130,7 +154,7 @@ def test_lanes_and_machine_options(tmp_path):
 def test_a_large_run_lists_the_planned_entries_and_does_not_run_them(tmp_path):
     scorer = _scorer()
     output = tmp_path / 'out.json'
-    assert regression.main(['--tier', 'large', '--output', str(output)], scorer=scorer) == 0
+    assert _main(['--tier', 'large', '--output', str(output)], scorer) == 0
     result = json.loads(output.read_text())
     assert len(scorer.seen) == 37 and len(result['planned']) == 5
     assert {item['status'] for item in result['planned']} == {'planned, not run'}
@@ -142,15 +166,15 @@ def test_a_pair_the_table_does_not_hold_is_reported_with_its_full_digits(tmp_pat
     value = 0.12345678901234567
     scorer = _scorer(values={f'pair:{pair}': value})
     output = tmp_path / 'out.json'
-    assert regression.main(['--tier', 'small', '--pairs', pair, '--output', str(output)], scorer=scorer) == 0
+    assert _main(['--tier', 'small', '--pairs', pair, '--output', str(output)], scorer) == 0
     row = json.loads(output.read_text())['rows'][0]
     assert scorer.seen == [f'pair:{pair}'] and row['status'] == 'reported' and row['table_value'] is None
     assert float.fromhex(row['new_value']) == value and float(row['new_value_decimal']) == value
     scorer = _scorer(raises={f'pair:{pair}'})                  # a failed pair never changes the exit code
-    assert regression.main(['--tier', 'small', '--pairs', pair, '--output', str(output)], scorer=scorer) == 0
+    assert _main(['--tier', 'small', '--pairs', pair, '--output', str(output)], scorer) == 0
     scorer = _scorer()                                         # a pair in the table: use --rows
-    assert regression.main(['--tier', 'small', '--pairs', 'gpt2-small:LeBel2023-UTS03-encoding-smoke',
-                            '--output', str(output)], scorer=scorer) == 2
+    assert _main(['--tier', 'small', '--pairs', 'gpt2-small:LeBel2023-UTS03-encoding-smoke',
+                            '--output', str(output)], scorer) == 2
     assert scorer.seen == []
 
 
@@ -158,7 +182,7 @@ def test_a_pair_the_table_does_not_hold_is_reported_with_its_full_digits(tmp_pat
 def test_equal_rows_give_exit_0_and_the_output_keys(tmp_path):
     code, output = _run(tmp_path, [REFERENCE, PRODUCTION], _scorer())
     assert code == 0 and output['lanes'] == 2
-    assert [row['status'] for row in output['rows']] == ['equal', 'within_tolerance']
+    assert [row['status'] for row in output['rows']] == ['equal', 'equal']     # bit for bit equal to value
     assert output['code_commits'] == COMMITS and output['budget_minutes'] == 600
     assert output['environment_fingerprint'] == TABLE['environments']['reference-2026-11-15']['fingerprint']
     assert {'accelerator', 'math_threads', 'total_runtime_sec', 'within_budget', 'counts', 'exit_code',
@@ -215,7 +239,7 @@ def test_a_row_whose_scorer_raises_is_an_error_and_the_others_still_run(tmp_path
     code, output = _run(tmp_path, [REFERENCE, OTHER_REFERENCE, PRODUCTION], scorer, '--lanes', '1')
     assert code == 1
     assert scorer.seen == [REFERENCE, OTHER_REFERENCE, PRODUCTION]
-    assert [row['status'] for row in output['rows']] == ['error', 'equal', 'within_tolerance']
+    assert [row['status'] for row in output['rows']] == ['error', 'equal', 'equal']
     assert 'weights not found' in output['rows'][0]['error']
     assert output['counts']['error'] == 1
 
@@ -227,14 +251,15 @@ def test_a_row_whose_scorer_raises_is_an_error_and_the_others_still_run(tmp_path
 def test_a_row_that_cannot_be_selected_exits_2_before_any_scoring(tmp_path, rows):
     scorer = _scorer()
     code, output = _run(tmp_path, rows, scorer)
-    assert code == 2 and scorer.seen == [] and output is None
+    assert code == 2 and scorer.seen == [] and output['exit_code'] == 2 and output['rows'] == []
+    assert output['error']
 
 
 @pytest.mark.unit
 def test_a_usage_error_exits_2(tmp_path):
     scorer = _scorer()
-    assert regression.main(['--tier', 'huge', '--output', str(tmp_path / 'o.json')], scorer=scorer) == 2
-    assert regression.main(['--tier', 'small'], scorer=scorer) == 2
+    assert _main(['--tier', 'huge', '--output', str(tmp_path / 'o.json')], scorer) == 2
+    assert _main(['--tier', 'small'], scorer) == 2
     assert scorer.seen == []
 
 
@@ -242,7 +267,7 @@ def test_a_usage_error_exits_2(tmp_path):
 def test_a_tier_scores_its_rows_in_order(tmp_path):
     scorer = _scorer()
     output = tmp_path / 'out.json'
-    assert regression.main(['--tier', 'small', '--output', str(output)], scorer=scorer) == 0
+    assert _main(['--tier', 'small', '--output', str(output)], scorer) == 0
     assert scorer.seen == _ids('small')
     assert json.loads(output.read_text())['selection'] == 'tier'
 
@@ -251,14 +276,14 @@ def test_a_tier_scores_its_rows_in_order(tmp_path):
 def test_each_row_runs_in_a_new_process_with_a_new_store(monkeypatch):
     calls = []
 
-    def fake_run(command, env, check):
+    def fake_run(command, env, check, timeout):
         store = Path(env['RESULTCACHING_HOME'])
         assert store.is_dir() and not any(store.iterdir())
         calls.append((command, store))
         Path(command[-1]).write_text(json.dumps({'value_hex': (0.5).hex(), 'software': {}, 'code_commits': {}}))
         return type('Completed', (), {'returncode': 0})()
     monkeypatch.setattr(regression.subprocess, 'run', fake_run)
-    rows = [BY_ID[REFERENCE], BY_ID[OTHER_REFERENCE]]
+    rows = [dict(BY_ID[REFERENCE], seconds=10), dict(BY_ID[OTHER_REFERENCE], seconds=None)]
     assert [regression.score_in_process(row)['value_hex'] for row in rows] == [(0.5).hex()] * 2
     assert calls[0][1] != calls[1][1] and not any(store.exists() for _, store in calls)
     assert calls[0][0][2:5] == ['--score-one', 'gpt2-small', 'LeBel2023-UTS03-encoding-smoke']
@@ -266,9 +291,72 @@ def test_each_row_runs_in_a_new_process_with_a_new_store(monkeypatch):
 
 @pytest.mark.unit
 def test_a_failed_scoring_process_raises(monkeypatch):
-    def fake_run(command, env, check):
+    def fake_run(command, env, check, timeout):
         Path(command[-1]).write_text(json.dumps({'error': 'KeyError: x'}))
         return type('Completed', (), {'returncode': 1})()
     monkeypatch.setattr(regression.subprocess, 'run', fake_run)
     with pytest.raises(RuntimeError, match='KeyError: x'):
-        regression.score_in_process(BY_ID[REFERENCE])
+        regression.score_in_process(dict(BY_ID[REFERENCE], seconds=None))
+
+
+@pytest.mark.unit
+def test_a_row_process_at_its_time_limit_is_an_error(monkeypatch, tmp_path):
+    limits = []
+
+    def fake_run(command, env, check, timeout):
+        limits.append(timeout)
+        raise subprocess.TimeoutExpired(command, timeout)
+    monkeypatch.setattr(regression.subprocess, 'run', fake_run)
+    for seconds in (10, None):
+        with pytest.raises(RuntimeError, match='time limit'):
+            regression.score_in_process(dict(BY_ID[REFERENCE], seconds=seconds), timeout_factor=3.0)
+    assert limits == [30.0, 3600]
+    code, output = _run(tmp_path, [REFERENCE, OTHER_REFERENCE], None, '--row-timeout-factor', '2')
+    assert code == 1 and [row['status'] for row in output['rows']] == ['error', 'error']
+    assert limits[2:] == [2.0 * 125, 3600]          # the smoke row has 125 s; the other row is not measured
+
+
+@pytest.mark.unit
+def test_a_row_whose_thread_record_differs_is_not_comparable_and_the_other_rows_run(tmp_path):
+    row = BY_ID[REFERENCE]
+    scorer = _scorer(software={REFERENCE: _environment(row, math_threads='openblas=8,openmp=8,torch=4')})
+    code, output = _run(tmp_path, [REFERENCE, OTHER_REFERENCE], scorer, '--require-bit-for-bit')
+    assert code == 3 and scorer.seen == [REFERENCE, OTHER_REFERENCE]
+    assert [entry['status'] for entry in output['rows']] == ['not_comparable', 'equal']
+    assert output['rows'][0]['software']['math_threads'] != output['rows'][0]['stored_math_threads']
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('change', [{'environment_fingerprint': 'f' * 64}, {'accelerator': 'NVIDIA L40S'},
+                                    {'environment_fingerprint': 'unavailable: no metadata'}])
+def test_an_environment_that_is_not_comparable_stops_before_any_scoring(tmp_path, change):
+    scorer = _scorer()
+    code, output = _run(tmp_path, [REFERENCE, PRODUCTION], scorer, '--require-bit-for-bit',
+                        probe=_probe(**change))
+    assert code == 3 and scorer.seen == []
+    assert [row['status'] for row in output['rows']] == ['not_comparable', 'not_comparable']
+    assert output['environment_mismatch'] == [REFERENCE] and output['code_commits'] == COMMITS
+    code, output = _run(tmp_path, [REFERENCE], scorer, probe=_probe(**change))   # without the flag: scored
+    assert code == 0 and scorer.seen == [REFERENCE]
+
+
+@pytest.mark.unit
+def test_the_probe_compares_neither_commits_nor_threads(tmp_path):
+    scorer = _scorer()
+    probe = lambda: {'software': _probe(math_threads='torch=1')()['software'], 'code_commits': {'brainscore': None}}
+    code, output = _run(tmp_path, [REFERENCE], scorer, '--require-bit-for-bit', probe=probe)
+    assert code == 0 and output['environment_mismatch'] == [] and scorer.seen == [REFERENCE]
+
+
+@pytest.mark.unit
+def test_the_candidate_table_changes_only_the_different_rows(tmp_path):
+    value = BY_ID[REFERENCE]['value']
+    moved = math.nextafter(value, 2.0)
+    candidate = tmp_path / 'candidate.json'
+    code, output = _run(tmp_path, [REFERENCE, OTHER_REFERENCE], _scorer(values={REFERENCE: moved}),
+                        '--candidate-table', str(candidate))
+    assert code == 1 and output['candidate_table']['changed_rows'] == [REFERENCE]
+    old, new = regression.TABLE.read_text().splitlines(), candidate.read_text().splitlines()
+    changed = [(a, b) for a, b in zip(old, new) if a != b]
+    assert len(old) == len(new) and changed == [(f'   "value": {value!r},', f'   "value": {moved!r},')]
+    assert json.loads(regression.TABLE.read_text()) == TABLE      # the table in the checkout is unchanged
