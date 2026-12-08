@@ -22,7 +22,8 @@ import re
 import numpy as np
 
 from brainscore import BrainScoreModel, LayerSelector
-from brainscore.models._shared import build_audio_wrapper, fit_frames
+from brainscore.model_helpers.video_wrapper import fit_frames
+from brainscore.models._shared import build_audio_wrapper
 
 
 REGION_LAYER_MAP = {

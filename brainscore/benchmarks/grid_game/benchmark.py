@@ -25,7 +25,7 @@ from brainscore import BrainScoreModel
 from brainscore.harnesses.grid_game import (
     GridGameEnv, play_game, greedy_oracle_policy, random_action_policy,
 )
-from brainscore.benchmarks._score import benchmark_score
+from brainscore.benchmarks import benchmark_score
 
 
 # What the metric does with an invalid move (rule 4.12; decided 2026-11-19).

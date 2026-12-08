@@ -151,7 +151,7 @@ def _load(identifier, config):
     import torch
     import transformers
     from brainscore_core.hf_compat import pin_image_processor
-    from brainscore.models._downloads import hf_preflight
+    from brainscore.model_helpers.downloads import hf_preflight
     pinned = {} if config['revision'] == 'not pinned' else {'revision': config['revision']}
     download = hf_preflight(identifier, config['hf_id'], config['download_gb'], **pinned)
     processor = pin_image_processor(transformers.AutoProcessor.from_pretrained(config['hf_id'], **download),

@@ -62,7 +62,7 @@ from scipy.stats import spearmanr
 
 from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.metrics import Score
-from brainscore.benchmarks._score import benchmark_score
+from brainscore.benchmarks import benchmark_score
 from brainscore.benchmarks.nodekit import data
 
 ANSWER_POLICY = ('A trial the subject did not reach is missing; a run that does not complete has no trial '

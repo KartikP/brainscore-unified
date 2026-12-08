@@ -30,7 +30,7 @@ import numpy as np
 from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.metrics import Score
 from brainscore_core.streaming_helpers import neural_response
-from brainscore.benchmarks._score import benchmark_score, not_estimated
+from brainscore.benchmarks import benchmark_score, not_estimated
 from brainscore.benchmarks._voxel_benchmark import _check_finite
 
 from ...metrics.encoding import (

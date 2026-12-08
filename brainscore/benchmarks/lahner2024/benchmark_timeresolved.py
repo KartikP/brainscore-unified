@@ -155,7 +155,7 @@ from brainscore.temporal import (
 )
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.metrics.encoding import SklearnRidge, cross_validated_r, ridge
-from brainscore.benchmarks._score import benchmark_score, not_estimated, voxel_score
+from brainscore.benchmarks import benchmark_score, not_estimated, voxel_score
 
 from .benchmark import (
     BIBTEX,

@@ -26,10 +26,11 @@ The reader is a person who registers a model.
 
 - `__init__.py`: the module note on the extractors; it holds no code.
 - `device.py`: the device choice that the wrappers share.
+- `downloads.py`: the local check of a large checkpoint before its download (`hf_preflight`, `file_preflight`, `ModelDownloadRequired`).
 - `extractors.py`: the code that every recording shares: layer lookup, hooks (`LiveRecording`), batching, the cache key (`CachingExtractor`), and the check that a recording reads only inputs it knows.
 - `text_wrapper.py`: the extractor for text models.
 - `vlm_vision_wrapper.py`: the extractor for pictures in a vision-language model.
-- `video_wrapper.py`: the extractor for video models.
+- `video_wrapper.py`: the extractor for video models, and the clip helpers `fit_frames` (a fixed frame count) and `tubelet_spatial_mean` (a tubelet model's hook output over time).
 - `vlm_video_wrapper.py`: the extractor for clips in a vision-language model.
 - `audio_wrapper.py`: the extractor for audio models.
 - `replies.py`: the reply and likelihood parts of a chat model, and the prompt-to-input step they use.

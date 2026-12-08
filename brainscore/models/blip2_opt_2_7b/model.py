@@ -206,7 +206,7 @@ def load_blip2(identifier: str):
 
     ``identifier`` names the registration in the download check.
     """
-    from brainscore.models._downloads import hf_preflight
+    from brainscore.model_helpers.downloads import hf_preflight
     download = hf_preflight(identifier, 'Salesforce/blip2-opt-2.7b', 15.5)
     blip_model = Blip2ForConditionalGeneration.from_pretrained(
         'Salesforce/blip2-opt-2.7b',

@@ -507,7 +507,7 @@ def test_every_registration_states_a_commit_of_its_hub_files():
 
 def test_a_pinned_revision_reaches_every_load(monkeypatch):
     """The revision a model states reaches the download check, its processor and its weights."""
-    import brainscore.models._downloads as downloads
+    import brainscore.model_helpers.downloads as downloads
     import brainscore_core.hf_compat as hf_compat
     live, seen = sys.modules['transformers'], []
 

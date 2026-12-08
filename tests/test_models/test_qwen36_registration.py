@@ -16,7 +16,7 @@ from brainscore_core.streaming_helpers import stimulus_session
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 from brainscore_core.streaming_helpers import apply_state_change
 
-import brainscore.models._downloads as downloads
+import brainscore.model_helpers.downloads as downloads
 import brainscore.model_helpers.text_wrapper as text_wrapper
 import brainscore.model_helpers.vlm_vision_wrapper as vlm_vision_wrapper
 import brainscore_core.hf_compat as hf_compat

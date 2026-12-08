@@ -159,7 +159,7 @@ def test_qwen36_plays_the_grid_game_and_keeps_its_clips(monkeypatch):
     import transformers  # noqa: F401  (the stand-in class goes into the loaded package)
     import brainscore
     from brainscore.model_helpers import replies, text_wrapper, vlm_vision_wrapper, vlm_video_wrapper, intervention
-    from brainscore.models import _downloads
+    from brainscore.model_helpers import downloads as _downloads
     from brainscore.models.qwen36_27b import model as registration
     reply, log, blocks = Reply(), [], [f'blocks.{i}' for i in range(27)]
     monkeypatch.setattr(_downloads, 'hf_preflight', lambda *a, **k: {})

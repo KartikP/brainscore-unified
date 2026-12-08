@@ -91,7 +91,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     (``brainscore.harnesses.nodekit.policy``), against Contract Rules 3.8; the redesign of the act
     outputs removes this import."""
     assert identifier == 'qwen3.6-27b'
-    from brainscore.models._downloads import hf_preflight
+    from brainscore.model_helpers.downloads import hf_preflight
     download = hf_preflight(identifier, HF_IDENTIFIER, 55.6)
     # Imported here, not at module scope: importing brainscore must not pull in
     # torch or transformers, which is asserted by tests/test_package/test_import_hygiene.py.

@@ -147,7 +147,7 @@ def load_qwen(identifier: str, size: str):
     """
     bf16 = identifier == BF16_IDENTIFIER
     hf_id, download_gb, _ = SIZES[size]
-    from brainscore.models._downloads import hf_preflight
+    from brainscore.model_helpers.downloads import hf_preflight
     selection = {'revision': BF16_REVISION} if bf16 else {}
     download = hf_preflight(identifier, hf_id, download_gb, **selection)
     if bf16:

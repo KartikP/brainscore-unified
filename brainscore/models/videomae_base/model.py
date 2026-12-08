@@ -34,7 +34,7 @@ import numpy as np
 import torch
 
 from brainscore import BrainScoreModel
-from brainscore.models._shared import tubelet_spatial_mean
+from brainscore.model_helpers.video_wrapper import tubelet_spatial_mean
 
 
 REGION_LAYER_MAP = {

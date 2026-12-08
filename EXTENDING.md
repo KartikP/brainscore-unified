@@ -114,7 +114,7 @@ infer the wrapper, layers, and a provisional `region_layer_map`, then refine wit
 layer-mapping explorer.
 
 Factories that fetch multi-gigabyte checkpoints should use the local pre-download
-guard before any loader call; see [model downloads](docs/reference/model_downloads.md) and
+guard of `brainscore.model_helpers.downloads` before any loader call; see [model downloads](docs/reference/model_downloads.md) and
 `brainscore/models/blip2_opt_2_7b/model.py` for the pattern.
 
 A custom extractor should expose output-affecting state through `cache_config()`.

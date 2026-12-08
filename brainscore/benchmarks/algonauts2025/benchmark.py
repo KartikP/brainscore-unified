@@ -63,7 +63,7 @@ from brainscore.data.algonauts2025 import (
 )
 from brainscore.metrics.encoding import summarize
 
-from brainscore.benchmarks._score import benchmark_score, not_estimated
+from brainscore.benchmarks import benchmark_score, not_estimated
 from brainscore.benchmarks._voxel_benchmark import _check_finite
 from brainscore.presentation import response_stimulus_ids
 from .scoring import PENALTY_PROTOCOL, PROJECTION_PROTOCOL, score_banded

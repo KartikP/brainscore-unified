@@ -1,8 +1,5 @@
 """Family plumbing shared by the model registrations, each part once.
 
-- Tubelet video models (V-JEPA 1 and 2, VideoMAE): ``tubelet_spatial_mean``
-  (the ``post_hook_fn``) and ``fit_frames`` (pads or subsamples a clip to the
-  frame count of the model).
 - Wav2Vec2-base: ``build_audio_wrapper`` and its wav loader, for the audio
   extractors and the random-init null.
 - HuggingFace image processors (CLIP, BLIP-2): the image loader of their
@@ -11,51 +8,12 @@
 
 A registration then names its network, layers and real choices only.
 """
-from typing import List
-
 import numpy as np
 from PIL import Image
 
 
 AUDIO_HF_ID = 'facebook/wav2vec2-base'
 AUDIO_LAYER = 'encoder.layers.6'
-
-
-def tubelet_spatial_mean(arr: np.ndarray, temporal_steps: int, spatial_patches: int) -> np.ndarray:
-    """A tubelet model's hook output ``(B, T*S, H)`` as ``(B, T, H)``: the mean over the spatial patches.
-
-    Tokens are ordered all spatial patches at time 0, then time 1, and so on.
-    ``temporal_steps`` and ``spatial_patches`` are the model's configuration;
-    another sequence length is read as ``T`` steps of ``spatial_patches``, else
-    ``temporal_steps`` steps.
-    """
-    B, seq_len, hidden = arr.shape
-    if seq_len == temporal_steps * spatial_patches:
-        t_steps, s_steps = temporal_steps, spatial_patches
-    elif seq_len % spatial_patches == 0:
-        t_steps, s_steps = seq_len // spatial_patches, spatial_patches
-    elif seq_len % temporal_steps == 0:
-        t_steps, s_steps = temporal_steps, seq_len // temporal_steps
-    else:
-        raise ValueError(f"tubelet post-hook: unable to infer (T, S) from seq_len={seq_len}.")
-    return arr.reshape(B, t_steps, s_steps, hidden).mean(axis=2)
-
-
-def fit_frames(frames, count: int) -> List[np.ndarray]:
-    """Exactly ``count`` frames: the last frame repeated for a short clip, an even subsample of a long one.
-
-    The default frame sampler gives fewer frames for a clip with fewer than
-    ``num_frames`` (Lahner2024 has clips at 15 fps x 3 s), and a fixed count
-    keeps one number of tubelets per clip.
-    """
-    frames = list(frames)
-    if len(frames) == 0:
-        raise ValueError("preprocess received an empty frame list")
-    if len(frames) < count:
-        return frames + [frames[-1]] * (count - len(frames))
-    if len(frames) > count:
-        return [frames[int(round(i * (len(frames) - 1) / (count - 1)))] for i in range(count)]
-    return frames
 
 
 def _load_preprocess_images(image_filepaths, processor):
