@@ -16,8 +16,9 @@ The lane plan is fixed: all ``gpu_heavy`` rows in lane 0, so that two of them ne
 same time. In a run of more than one lane, a ``different`` row is run again alone after the
 lanes end; that run gives the verdict, and ``lane_effect`` says whether the two values differ.
 
-A reference row is compared with ``bit_for_bit_comparable`` (the code commits are the code under
-test, so the reference side takes those of the new score); a production row by its tolerance,
+A reference row is compared when its fingerprint, accelerator and thread record are stated and
+equal on both sides and all four commits of the code under test are known; the commits of the
+code under test and of the stored runs are recorded, not compared. A production row by its tolerance,
 against ``production_baseline`` when ``match`` is true, else against ``value``. ``drift`` is the
 new value minus ``value``; ``leaderboard_delta`` the new value minus ``production_baseline``. ``--candidate-table`` writes a copy of the table with the new value
 of each ``different`` row. A compared row that returns N/A or a value that is not finite is
@@ -145,25 +146,46 @@ def select_rows(table: dict, tiers: dict, tier: str, rows: Optional[List[str]] =
     return selected
 
 
-def _reference_attrs(row: dict, environments: dict, code_commits) -> dict:
-    """The attrs of a reference row's measurement, for ``bit_for_bit_comparable``."""
+COMMITS_NOTE = ('The commits of the code under test and of the stored runs were recorded and were '
+                'not compared. A reference row is compared when its environment fingerprint, accelerator '
+                'and thread record are stated and equal, and all four commits of the code under test are known.')
+
+
+def _reference_software(row: dict, environments: dict) -> dict:
+    """The environment values of a reference row's stored measurement."""
     environment = environments.get(row['environment']) or {}
-    return {'software': {'environment_fingerprint': environment.get('fingerprint'),
-                         'accelerator': environment.get('accelerator'),
-                         'math_threads': row.get('math_threads')},
-            'code_commits': code_commits}
+    return {'environment_fingerprint': environment.get('fingerprint'),
+            'accelerator': environment.get('accelerator'), 'math_threads': row.get('math_threads')}
+
+
+# Interim rule, replaced by the planned core argument of ``bit_for_bit_comparable`` that leaves
+# the code commits out: until then this tool compares the environment values itself. ``stated``
+# is the rule of ``bit_for_bit_comparable`` (only a private, nested function in core).
+def _stated(value) -> bool:
+    from brainscore_core.environment_check import UNAVAILABLE
+    return isinstance(value, str) and 'not stated' not in value and not value.startswith(UNAVAILABLE)
+
+
+def same_environment(first: dict, second: dict, keys=('environment_fingerprint', 'accelerator', 'math_threads')) -> bool:
+    """Whether each of ``keys`` is stated and equal in the two ``software`` mappings."""
+    return all(_stated(first.get(key)) and first.get(key) == second.get(key) for key in keys)
+
+
+def commits_known(code_commits) -> bool:
+    """Whether the commit of each of the four packages is known."""
+    return all(isinstance((code_commits or {}).get(package), str) and code_commits[package]
+               for package in PACKAGES)
 
 
 def compare(row: dict, environments: dict, scored: dict) -> dict:
     """The status of one scored row. ``scored`` has ``value_hex``, ``software`` and ``code_commits``."""
-    from brainscore_core.environment_check import bit_for_bit_comparable
     new = float.fromhex(scored['value_hex'])
     if row['mode'] == 'report':
         return {'status': 'reported', 'comparable': False}
     same = row['value'] is not None and new.hex() == float(row['value']).hex()
     if row['kind'] == 'reference':
-        comparable = bit_for_bit_comparable(
-            _reference_attrs(row, environments, scored.get('code_commits')), scored)
+        comparable = (same_environment(_reference_software(row, environments), scored.get('software') or {})
+                      and commits_known(scored.get('code_commits')))
         status = ('equal' if same else 'different') if comparable else 'not_comparable'
         return {'status': status, 'comparable': comparable}
     anchor = row['production_baseline'] if row.get('match') is True else row['value']
@@ -174,19 +196,10 @@ def compare(row: dict, environments: dict, scored: dict) -> dict:
 
 def environment_mismatch(rows: List[dict], environments: dict, probed: dict) -> List[str]:
     """The compared reference rows whose fingerprint or accelerator differs from the probed one."""
-    from brainscore_core.environment_check import bit_for_bit_comparable
     software = probed.get('software') or {}
-    same_code = {'code': 'not compared before scoring'}
-    mismatched = []
-    for row in rows:
-        if row['kind'] != 'reference' or row['mode'] != 'compare':
-            continue
-        here = {'software': {'environment_fingerprint': software.get('environment_fingerprint'),
-                             'accelerator': software.get('accelerator'),
-                             'math_threads': row.get('math_threads')}, 'code_commits': same_code}
-        if not bit_for_bit_comparable(_reference_attrs(row, environments, same_code), here):
-            mismatched.append(row['id'])
-    return mismatched
+    return [row['id'] for row in rows if row['kind'] == 'reference' and row['mode'] == 'compare'
+            and not same_environment(_reference_software(row, environments), software,
+                                     keys=('environment_fingerprint', 'accelerator'))]
 
 
 def _child(argv: List[str]) -> int:
@@ -300,7 +313,8 @@ def _entry(row: dict, lane: Optional[int]) -> dict:
             'table_value': value, 'table_value_hex': None if value is None else float(value).hex(),
             'new_value': None, 'drift': None, 'leaderboard_delta': None, 'tolerance': row.get('tolerance'),
             'status': 'error', 'comparable': False, 'expected_seconds': row.get('seconds'), 'runtime_sec': None,
-            'gpu_heavy': row.get('gpu_heavy', False), 'table_run_commits': row.get('table_run_commits')}
+            'gpu_heavy': row.get('gpu_heavy', False), 'code_commits': None,
+            'table_run_commits': row.get('table_run_commits')}
 
 
 def _run_row(row: dict, environments: dict, scorer: Callable[[dict], dict], lane: int) -> dict:
@@ -363,8 +377,9 @@ def run_rows(rows: List[dict], environments: dict, scorer: Callable[[dict], dict
     for index, first in enumerate(results):
         if len(plan) > 1 and first['status'] == 'different':
             alone = _run_row(rows[index], environments, scorer, first['lane'])
+            # an alone run that ends with an error keeps its status ``error`` (exit 1) and both values
             alone.update(alone_run=True, lane_value=first['new_value'], lane_status=first['status'],
-                         lane_effect=alone['new_value'] != first['new_value'])
+                         lane_effect=None if alone['new_value'] is None else alone['new_value'] != first['new_value'])
             results[index] = alone
     return results
 
@@ -450,7 +465,7 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
     output.update({
         'selection': 'tier' if args.rows is None and args.pairs is None else 'rows', 'lanes': lanes,
         'budget_minutes': tiers[args.tier]['budget_minutes'],
-        'code_commits': probed.get('code_commits'),
+        'code_commits': probed.get('code_commits'), 'commits_note': COMMITS_NOTE,
         **{key: software.get(key) for key in ('environment_fingerprint', 'accelerator', 'math_threads')},
         **machine_record(), 'store_root': args.store_root,
         'lane_plan': [[rows[index]['id'] for index in lane] for lane in lane_plan(rows, lanes)],
@@ -462,7 +477,8 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
     if args.require_bit_for_bit and output['environment_mismatch']:
         print('error: the environment is not comparable with the reference rows; nothing is scored',
               file=sys.stderr)
-        results = [dict(_entry(row, None), status='not_comparable') for row in rows]
+        results = [dict(_entry(row, None), status='not_comparable', code_commits=probed.get('code_commits'))
+                   for row in rows]
         code = EXIT_NOT_COMPARABLE
     else:
         scorer = scorer or functools.partial(score_in_process, timeout_factor=args.row_timeout_factor,

@@ -538,3 +538,70 @@ def test_the_result_holds_the_machine_the_leaderboard_delta_and_the_table_run_co
     assert production['table_run_commits'] is None
     runs = BY_ID[REFERENCE]['runs']
     assert reference['table_run_commits'] == {run: TABLE['runs'][run]['commits'] for run in runs}
+
+
+@pytest.mark.unit
+def test_a_reference_row_is_compared_without_its_stored_commits_and_without_made_up_commits(tmp_path, monkeypatch):
+    import brainscore_core.environment_check as environment_check
+
+    def refused(*arguments):
+        raise AssertionError('bit_for_bit_comparable is not called with made-up commits')
+    monkeypatch.setattr(environment_check, 'bit_for_bit_comparable', refused)
+    stored = {run: TABLE['runs'][run]['commits'] for run in BY_ID[REFERENCE]['runs']}
+    assert all(commits != COMMITS for commits in stored.values())          # the stored runs have other commits
+    code, output = _run(tmp_path, [REFERENCE], _scorer())
+    assert code == 0 and output['rows'][0]['status'] == 'equal'
+    assert output['rows'][0]['code_commits'] == COMMITS and output['rows'][0]['table_run_commits'] == stored
+    moved = math.nextafter(BY_ID[REFERENCE]['value'], 2.0)
+    code, output = _run(tmp_path, [REFERENCE], _scorer(values={REFERENCE: moved}), '--require-bit-for-bit')
+    assert code == 1 and output['rows'][0]['status'] == 'different'
+
+
+@pytest.mark.unit
+def test_the_result_says_that_the_commits_were_recorded_and_not_compared(tmp_path):
+    code, output = _run(tmp_path, [REFERENCE], _scorer())
+    assert 'were recorded and were not compared' in output['commits_note']
+    code, output = _run(tmp_path, [REFERENCE], _scorer(), '--require-bit-for-bit',
+                        probe=_probe(accelerator='cpu'))
+    assert code == 3 and output['commits_note'] == regression.COMMITS_NOTE
+    assert output['rows'][0]['code_commits'] == COMMITS and output['rows'][0]['table_run_commits']
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('side', ['stored', 'new'])
+def test_a_thread_record_not_stated_on_one_side_is_not_comparable(side):
+    row = dict(BY_ID[REFERENCE], id=REFERENCE, mode='compare')
+    software = _environment(row)
+    if side == 'stored':
+        row['math_threads'] = 'pools=not stated,torch=8'
+    else:
+        software['math_threads'] = 'pools=not stated,torch=8'
+    scored = {'value_hex': float(row['value']).hex(), 'software': software, 'code_commits': COMMITS}
+    assert regression.compare(row, TABLE['environments'], scored)['status'] == 'not_comparable'
+    assert regression.compare(dict(BY_ID[REFERENCE], id=REFERENCE, mode='compare'), TABLE['environments'],
+                              dict(scored, software=_environment(BY_ID[REFERENCE])))['status'] == 'equal'
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('commits', [dict(COMMITS, brainscore=None), {k: v for k, v in COMMITS.items()
+                                                                      if k != 'brainscore_language'}, {}, None])
+def test_each_of_the_four_commits_must_be_known(commits):
+    assert regression.commits_known(COMMITS) and not regression.commits_known(commits)
+
+
+@pytest.mark.unit
+def test_a_different_row_whose_alone_run_fails_is_an_error_with_both_values(tmp_path):
+    moved = math.nextafter(BY_ID[REFERENCE]['value'], 2.0)
+    calls = []
+
+    def fails_alone(row):
+        calls.append(regression.row_id(row))
+        if regression.row_id(row) == REFERENCE and calls.count(REFERENCE) == 2:
+            raise RuntimeError('stopped at the time limit of 10 s')
+        return _scorer(values={REFERENCE: moved})(row)
+    code, output = _run(tmp_path, [REFERENCE, OTHER_REFERENCE], fails_alone)
+    row = output['rows'][0]
+    assert code == 1 and calls.count(REFERENCE) == 2
+    assert row['status'] == 'error' and row['alone_run'] and row['lane_status'] == 'different'
+    assert row['lane_value'] == moved.hex() and row['new_value'] is None and 'time limit' in row['error']
+    assert row['lane_effect'] is None
