@@ -138,7 +138,7 @@ THIRTEEN = tuple(f'layer{i}' for i in range(13))
 
 def test_every_layer_the_model_names_is_one_band(packaged):
     score = brainscore.score(_model(cortex=THIRTEEN), _benchmark(packaged), check_mem=False)
-    assert score.attrs['bands'] == list(THIRTEEN) and np.isfinite(float(score))
+    assert score.attrs['bands'] == sorted(THIRTEEN) and np.isfinite(float(score))
     assert score.attrs['per_participant']['sub-01']['components_per_band'] == {layer: 12 for layer in THIRTEEN}
 
 

@@ -191,7 +191,7 @@ THIRTEEN = tuple(f'layer{i}' for i in range(13))
 
 def test_the_cortex_form_takes_every_layer_the_model_names(packaged):
     score = brainscore.score(_model(cortex=THIRTEEN), _benchmark('cortex', packaged), check_mem=False)
-    assert score.attrs['bands'] == list(THIRTEEN) and np.isfinite(float(score))
+    assert score.attrs['bands'] == sorted(THIRTEEN) and np.isfinite(float(score))
 
 
 def test_the_cortex_form_in_parts_of_one_layer_gives_the_values_of_one_pass(packaged, monkeypatch):

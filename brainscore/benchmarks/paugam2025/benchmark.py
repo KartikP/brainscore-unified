@@ -224,7 +224,7 @@ def _bands(part):
         if missing:
             raise ValueError(f'the response gave layer {missing[0]!r} for some sessions only: each session must '
                              'give every layer.')
-        return bands, np.array(list(bands))
+        return bands, np.array(sorted(bands))
     return add, finish
 
 
@@ -235,7 +235,9 @@ def _fit(bands, layers, part) -> tuple:
     labels, train, test = part['labels'], part['train'], part['test']
     shown = np.zeros(part['n_rows'], bool)
     shown[part['rows']] = True
-    prepared, _ = prepare_bands({layer: (band, None) for layer, band in bands.items()}, train & shown,
+    # The bands in the order of the layer names: the random search draws the band weights by the place of a band, so
+    # the order in which the parts of a response come does not change the value.
+    prepared, _ = prepare_bands({layer: (bands[layer], None) for layer in sorted(bands)}, train & shown,
                                 BAND_COMPONENTS)
     fitted = []
     for band in prepared.values():

@@ -518,7 +518,9 @@ def layer_products(n_rows: int, *, centre=None, block: Optional[int] = None, dty
     not grow with the width of a layer. Each layer is centred on the rows ``centre`` (default: all rows) and multiplied
     in float64, ``block`` units at a time (default: the whole layer); the product is kept in ``dtype``. The centring
     only keeps the rounding small: the fit centres each kernel on its own training rows (an intercept). ``finish()``
-    returns rows x layers x rows and the layer names. A layer given twice is an error."""
+    returns rows x layers x rows and the layer names, the layers in the order of their names: the random search draws
+    the band weights by the place of a band, so the order in which the parts of a response come does not change the
+    value. A layer given twice is an error."""
     centre = np.ones(n_rows, dtype=bool) if centre is None else np.asarray(centre)
     products, names = [], []
 
@@ -543,11 +545,12 @@ def layer_products(n_rows: int, *, centre=None, block: Optional[int] = None, dty
     def finish():
         if not names:
             raise ValueError('the response gave no layer: nothing to fit.')
+        order = sorted(range(len(names)), key=names.__getitem__)
         kept = np.empty((n_rows, len(products), n_rows), dtype=dtype)
-        for index in range(len(products)):          # each product freed as it is copied: one copy at a time
-            kept[:, index] = products[index]
+        for place, index in enumerate(order):       # each product freed as it is copied: one copy at a time
+            kept[:, place] = products[index]
             products[index] = None
-        return kept, np.array(names)
+        return kept, np.array([names[index] for index in order])
     return add, finish
 
 

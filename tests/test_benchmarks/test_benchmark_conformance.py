@@ -80,13 +80,8 @@ NOT_COVERED = {     # registered, with the reason they are not a case of their o
 }
 
 
-def _known(check, fault, *names):
-    return {(name, check): fault for name in names}
-
-
 _ALL = tuple(BUILDERS)
-_F3 = 'F3 (cortex-210 M2): parts in another order change the value'
-KNOWN = _known('reversed', _F3, 'StLaurent2026-cortex', 'Paugam2025-cortex')
+KNOWN = {}
 
 
 class _StandIn(Subject):
