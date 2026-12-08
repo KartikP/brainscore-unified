@@ -3,7 +3,7 @@
     python tools/score_regression.py --tier small|medium|large [--rows <id>,...]
         [--pairs <subject>:<benchmark>,...] [--machine <type>] [--lanes <n>]
         [--row-timeout-factor <f>] [--candidate-table <path>] [--store-root <dir>]
-        --output <json> [--require-bit-for-bit]
+        --output <json> [--require-bit-for-bit | --baseline <result.json>]
 
 Rows: the tier's rows of ``--machine`` in ``tests/fixtures/regression-tiers.json``, or the ids
 ``<kind>:<subject>:<benchmark>`` of ``--rows``; ``--pairs`` adds pairs the table does not hold
@@ -31,7 +31,14 @@ row that expects a value and returns N/A or a value that is not finite is ``erro
 expects ``N/A`` is ``equal`` when N/A and ``different`` with a value. No value that is not finite is
 written. Exit codes: 0 no difference; 1 a compared row is ``different`` or
 ``error``; 2 usage or setup error; 3 with ``--require-bit-for-bit``, a reference row is
-``not_comparable``. Not part of the ``brainscore`` package and not a public name.
+``not_comparable``.
+
+``--baseline`` (mode ``rebuild``; else ``image``): the result of an image pass of the same rows and
+code commits (else exit 2, nothing scored). Each row is compared with its baseline value, not with
+the table: ``equal`` (same bits), ``drift`` (an absolute difference of at most the row's class: its
+``rebuild_tolerance``, else ``REBUILD_LIMIT``), ``changed`` (above it) or ``error`` (no value in this
+pass or in the baseline). The
+result is a report: exit 0, or 1 when a row is ``error``. Not part of the ``brainscore`` package and not a public name.
 """
 import argparse
 import copy
@@ -60,6 +67,10 @@ STATUSES = ('equal', 'within_tolerance', 'different', 'not_comparable', 'reporte
 DEFAULT_MACHINE = 'g5.4xlarge'
 UNMEASURED_TIMEOUT_SEC = 3600
 UNMEASURED_PLAN_SEC = 600  # the lane plan's estimate of a row that has no measured seconds
+REBUILD_VERDICTS = ('equal', 'drift', 'changed', 'error')
+# Owner decision of 2026-12-08: in a rebuild the class of a row does not exceed 0.001; a row
+# without ``rebuild_tolerance`` has this class (reference and production rows alike).
+REBUILD_LIMIT = 0.001
 EXIT_OK, EXIT_DIFFERENT, EXIT_USAGE, EXIT_NOT_COMPARABLE = 0, 1, 2, 3
 PACKAGES = ('brainscore_core', 'brainscore', 'brainscore_vision', 'brainscore_language')
 THREAD_VARIABLES = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS',
@@ -87,6 +98,9 @@ def check_row_rules(row: dict, environments: dict) -> None:
     """Raise ``SetupError`` for an ``expected_status`` or an ``exact`` that the tool cannot use."""
     if row.get('expected_status', 'value') not in EXPECTED_STATUSES:
         raise SetupError(f'{row_id(row)}: expected_status must be one of {", ".join(EXPECTED_STATUSES)}')
+    limit = row.get('rebuild_tolerance', 0.0)
+    if isinstance(limit, bool) or not isinstance(limit, (int, float)) or not 0 <= limit <= REBUILD_LIMIT:
+        raise SetupError(f'{row_id(row)}: rebuild_tolerance must be a number from 0 to {REBUILD_LIMIT}')
     exact = row.get('exact')
     if exact is None:
         return
@@ -390,7 +404,7 @@ def _run_row(row: dict, environments: dict, scorer: Callable[[dict], dict], lane
         entry['score_runtime_sec'] = scored.get('score_runtime_sec')
         entry['software'] = {key: (scored.get('software') or {}).get(key)
                              for key in ('environment_fingerprint', 'accelerator', 'math_threads')}
-        entry['stored_math_threads'] = row.get('math_threads')
+        entry['stored_math_threads'] = row.get('math_threads', (row.get('exact') or {}).get('math_threads'))
         entry['code_commits'] = scored.get('code_commits')
     except Exception as error:
         entry['status'], entry['error'] = 'error', f'{type(error).__name__}: {error}'
@@ -455,18 +469,24 @@ def _environment_key(environments: dict, software: dict) -> str:
                              'accelerator': environment.get('accelerator')}, software,
                             keys=('environment_fingerprint', 'accelerator')):
             return key
-    key = f"candidate-{software['environment_fingerprint'][:12]}"
-    environments.setdefault(key, {'description': 'the machine of a score regression run (candidate)',
+    key = base = f"candidate-{software['environment_fingerprint'][:12]}"
+    number = 2
+    while key in environments:   # an entry of this name with another accelerator: never reused
+        key, number = f'{base}-{number}', number + 1
+    environments[key] = ({'description': 'the machine of a score regression run (candidate)',
                                   'fingerprint': software['environment_fingerprint'],
                                   'accelerator': software['accelerator']})
     return key
 
 
-def write_candidate_table(table: dict, results: List[dict], path: Path) -> Dict[str, List[str]]:
+def write_candidate_table(table: dict, results: List[dict], path: Path, rebuild: bool = False) -> Dict[str, List[str]]:
     """Write a copy of the table with the new value of each ``different`` row, and an ``exact``
     from this run for each production row without one that gave a finite value in a stated
-    environment (fingerprint, accelerator and thread record). Return the ids of both."""
+    environment (fingerprint, accelerator and thread record). Return the ids of both. In a
+    ``rebuild`` run, a ``drift`` or ``changed`` row gets the new value."""
     candidate = copy.deepcopy(table)
+    if rebuild:
+        candidate = {'rebuild_note': REBUILD_NOTE, **candidate}
     by_id = {entry['id']: entry for entry in results
              if entry['new_value'] is not None and math.isfinite(float.fromhex(entry['new_value']))}
     changed, exact = [], []
@@ -474,7 +494,7 @@ def write_candidate_table(table: dict, results: List[dict], path: Path) -> Dict[
         entry = by_id.get(row_id(row))
         if entry is None:
             continue
-        if entry['status'] == 'different':
+        if entry['status'] in (('drift', 'changed') if rebuild else ('different',)):
             row['value'] = float.fromhex(entry['new_value'])
             changed.append(entry['id'])
         software = entry.get('software') or {}   # equal to itself: each of the three values is stated
@@ -485,6 +505,65 @@ def write_candidate_table(table: dict, results: List[dict], path: Path) -> Dict[
             exact.append(entry['id'])
     Path(path).write_text(json.dumps(candidate, indent=1, ensure_ascii=False, allow_nan=False) + '\n')
     return {'changed_rows': sorted(changed), 'exact_rows': sorted(exact)}
+
+
+REBUILD_NOTE = ('A rebuild run: the values come from a new environment. A person must add the entry of the '
+                'new environment (fingerprint, accelerator, package list) before a commit.')
+
+
+def load_baseline(path: str, rows: List[dict]) -> dict:
+    """The result file of an image pass; raises ``SetupError`` when its rows differ from ``rows``."""
+    try:
+        baseline = json.loads(Path(path).read_text())
+        ids = [entry['id'] for entry in baseline['rows']]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise SetupError(f'cannot read the baseline {path}: {error}')
+    if baseline.get('mode', 'image') != 'image' or baseline.get('exit_code') == EXIT_USAGE:
+        raise SetupError('the baseline is not the result of an image pass that scored its rows')
+    if sorted(ids) != sorted(row['id'] for row in rows):
+        raise SetupError('the baseline rows differ from the selected rows')
+    return baseline
+
+
+def rebuild_verdict(row: dict, entry: dict, base: Optional[dict]) -> dict:
+    """The drift line of one row: this pass against the baseline pass."""
+    limit = row.get('rebuild_tolerance', REBUILD_LIMIT)
+    line = {'id': entry['id'], 'baseline_hex': (base or {}).get('new_value'), 'new_hex': entry['new_value'],
+            'difference': None, 'tolerance_class': limit}
+    both_na = (entry['status'] == 'equal' and entry['new_value'] is None and (base or {}).get('status') == 'equal'
+               and (base or {}).get('new_value') is None)
+    if both_na:
+        return dict(line, verdict='equal')
+    if entry['status'] == 'error' or line['baseline_hex'] is None or line['new_hex'] is None:
+        return dict(line, verdict='error')
+    old, new = float.fromhex(line['baseline_hex']), float.fromhex(line['new_hex'])
+    if not math.isfinite(old):
+        return dict(line, verdict='error')
+    line['difference'] = new - old
+    if new.hex() == old.hex():
+        return dict(line, verdict='equal')
+    return dict(line, verdict='drift' if abs(new - old) <= limit else 'changed')
+
+
+def apply_baseline(rows: List[dict], results: List[dict], baseline: dict) -> List[dict]:
+    """Give each result its rebuild verdict as ``status`` (the table status is kept as
+    ``table_status``); return the drift table."""
+    by_id = {entry['id']: entry for entry in baseline['rows']}
+    drift_table = []
+    for row, entry in zip(rows, results):
+        line = rebuild_verdict(row, entry, by_id.get(entry['id']))
+        entry.update(table_status=entry['status'], status=line['verdict'], baseline_value=line['baseline_hex'],
+                     baseline_difference=line['difference'], tolerance_class=line['tolerance_class'])
+        drift_table.append(line)
+    return drift_table
+
+
+def package_differences(first: dict, second: dict) -> Optional[dict]:
+    """``{name: [baseline, new]}`` of each version that differs; None when a file holds no versions."""
+    if not first or not second:
+        return None
+    return {name: [first.get(name), second.get(name)] for name in sorted(set(first) | set(second))
+            if first.get(name) != second.get(name)}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -502,6 +581,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument('--output', required=True, help='path of the output JSON')
     parser.add_argument('--require-bit-for-bit', action='store_true',
                         help='exit 3 when a reference row is not comparable bit for bit')
+    parser.add_argument('--baseline', help='the result file of the image pass of the same rows and commits '
+                        '(mode rebuild: compare each row with its baseline value, not with the table)')
     return parser
 
 
@@ -515,8 +596,11 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
     except SystemExit as error:
         return EXIT_USAGE if error.code else EXIT_OK
     output = {'tier': args.tier, 'machine': args.machine, 'require_bit_for_bit': args.require_bit_for_bit,
-              'rows': [], 'exit_code': EXIT_USAGE}
+              'mode': 'rebuild' if args.baseline else 'image', 'rows': [], 'exit_code': EXIT_USAGE}
     try:
+        if args.baseline and args.require_bit_for_bit:
+            raise SetupError('--baseline compares two passes and is never bit for bit: '
+                             'do not give --require-bit-for-bit')
         if args.candidate_table and Path(args.candidate_table).resolve() == Path(table_path).resolve():
             raise SetupError('--candidate-table is the table itself; give another path')
         table, tiers = load_table(table_path), load_tiers(tiers_path)
@@ -534,7 +618,11 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
                 raise SetupError(f'--store-root {store_root} is not an empty folder')
             store_root.mkdir(parents=True, exist_ok=True)
         import brainscore_core.environment_check  # noqa: F401  (a setup error, before any scoring)
+        baseline = load_baseline(args.baseline, rows) if args.baseline else None
         probed = (probe or probe_environment)()
+        if baseline is not None and not (commits_known(probed.get('code_commits'))
+                                         and baseline.get('code_commits') == probed.get('code_commits')):
+            raise SetupError('the baseline has other code commits: a difference would not come from the packages only')
     except (SetupError, ImportError, RuntimeError) as error:
         print(f'error: {error}', file=sys.stderr)
         output['error'] = str(error)
@@ -547,6 +635,8 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
         'budget_minutes': tiers[args.tier]['budget_minutes'],
         'code_commits': probed.get('code_commits'), 'commits_note': COMMITS_NOTE,
         **{key: software.get(key) for key in ('environment_fingerprint', 'accelerator', 'math_threads')},
+        'software_versions': {key: value for key, value in software.items()
+                              if key not in ('environment_fingerprint', 'accelerator', 'math_threads')},
         **machine_record(), 'store_root': args.store_root,
         'lane_plan': [[rows[index]['id'] for index in lane] for lane in lane_plan(rows, lanes)],
         'environment_mismatch': environment_mismatch(rows, table['environments'], probed),
@@ -565,16 +655,26 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
                                              store_root=args.store_root)
         results = run_rows(rows, table['environments'], scorer, lanes)
         code = exit_code(results, args.require_bit_for_bit)
+    if baseline is not None:
+        drift_table = apply_baseline(rows, results, baseline)
+        code = EXIT_DIFFERENT if any(line['verdict'] == 'error' for line in drift_table) else EXIT_OK
+        output.update(drift_table=drift_table,
+                      baseline={'path': args.baseline, 'environment_fingerprint': baseline.get('environment_fingerprint'),
+                                'accelerator': baseline.get('accelerator'), 'math_threads': baseline.get('math_threads')},
+                      package_differences=package_differences(baseline.get('software_versions'),
+                                                              output['software_versions']))
     total = round(time.monotonic() - start, 2)
     output.update({
         'rows': results,
-        'counts': {status: sum(entry['status'] == status for entry in results) for status in STATUSES},
+        'counts': {status: sum(entry['status'] == status for entry in results)
+                   for status in (REBUILD_VERDICTS if baseline is not None else STATUSES)},
         'total_runtime_sec': total,
         'within_budget': total <= tiers[args.tier]['budget_minutes'] * 60,
         'exit_code': code})
     if args.candidate_table:
         output['candidate_table'] = {'path': args.candidate_table,
-                                     **write_candidate_table(table, results, args.candidate_table)}
+                                     **write_candidate_table(table, results, args.candidate_table,
+                                                             rebuild=baseline is not None)}
     Path(args.output).write_text(json.dumps(output, indent=2, allow_nan=False) + '\n')
     return code
 

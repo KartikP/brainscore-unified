@@ -751,3 +751,126 @@ def test_the_present_rows_state_no_new_key_and_compare_as_before(tmp_path):
     for row in rows:
         if row['kind'] == 'production':
             assert row['tolerance_verdict'] == 'within_tolerance' and row['exact_verdict'] == 'not_checked'
+
+
+def _image_pass(tmp_path, rows, scorer=None, table_change=None):
+    """The result file of an image pass of ``rows`` (the baseline of a rebuild pass)."""
+    folder = tmp_path / 'image'
+    folder.mkdir(exist_ok=True)
+    code, output = _run_table(folder, table_change or {}, rows, scorer or _scorer())
+    assert output['mode'] == 'image' and output['exit_code'] == code
+    return folder / 'out.json'
+
+
+def _rebuild(tmp_path, rows, scorer, baseline, change=None, *flags):
+    return _run_table(tmp_path, change or {}, rows, scorer, '--baseline', str(baseline), *flags)
+
+
+@pytest.mark.unit
+def test_a_rebuild_gives_equal_drift_and_changed_inside_and_outside_the_row_class(tmp_path):
+    rows = [PRODUCTION, HMAX, REFERENCE]
+    baseline = _image_pass(tmp_path, rows)
+    inside = BY_ID[PRODUCTION]['value'] + 5e-4      # the leaderboard tolerance (0.01) is not used
+    outside = BY_ID[HMAX]['value'] + 0.002
+    code, output = _rebuild(tmp_path, rows, _scorer(values={PRODUCTION: inside, HMAX: outside}), baseline)
+    assert code == 0 and output['mode'] == 'rebuild'
+    assert [row['status'] for row in output['rows']] == ['drift', 'changed', 'equal']
+    assert output['rows'][1]['table_status'] == 'different'      # the table verdict is kept, not used
+    line = output['drift_table'][0]
+    assert line == {'id': PRODUCTION, 'baseline_hex': float(BY_ID[PRODUCTION]['value']).hex(),
+                    'new_hex': inside.hex(), 'difference': inside - BY_ID[PRODUCTION]['value'],
+                    'tolerance_class': regression.REBUILD_LIMIT, 'verdict': 'drift'}
+    assert output['counts'] == {'equal': 1, 'drift': 1, 'changed': 1, 'error': 0}
+    assert [row['tolerance_class'] for row in output['rows']] == [0.001] * 3
+    assert output['baseline']['environment_fingerprint'] == output['environment_fingerprint']
+    assert output['package_differences'] is None      # the fake probe records no versions
+
+
+@pytest.mark.unit
+def test_a_row_in_a_rebuild_uses_its_rebuild_tolerance_or_the_limit_0_001(tmp_path):
+    value = BY_ID[REFERENCE]['value']
+    one_bit, far = math.nextafter(value, 2.0), value + 0.0011
+    baseline = _image_pass(tmp_path, [REFERENCE])
+    stated = {REFERENCE: {'rebuild_tolerance': 1e-6}}
+    for new, verdict in ((value, 'equal'), (one_bit, 'drift'), (far, 'changed')):
+        code, output = _rebuild(tmp_path, [REFERENCE], _scorer(values={REFERENCE: new}), baseline, stated)
+        assert code == 0 and output['rows'][0]['status'] == verdict and output['rows'][0]['tolerance_class'] == 1e-6
+    for new, verdict in ((value, 'equal'), (one_bit, 'drift'), (value + 9e-4, 'drift'), (far, 'changed')):
+        code, output = _rebuild(tmp_path, [REFERENCE], _scorer(values={REFERENCE: new}), baseline)
+        line = output['drift_table'][0]
+        assert code == 0 and line['verdict'] == verdict and line['tolerance_class'] == 0.001
+    assert line['difference'] == far - value and 'not_stated_note' not in output
+    for bad in (-1, 0.002, math.inf, 'small'):
+        scorer = _scorer()
+        code, output = _run_table(tmp_path, {REFERENCE: {'rebuild_tolerance': bad}}, [REFERENCE], scorer)
+        assert code == 2 and scorer.seen == [] and 'rebuild_tolerance' in output['error'], bad
+
+
+@pytest.mark.unit
+def test_a_rebuild_row_without_a_value_on_either_side_is_an_error(tmp_path):
+    rows = [REFERENCE, OTHER_REFERENCE]
+    baseline = _image_pass(tmp_path, rows, _scorer(raises={OTHER_REFERENCE}))
+    code, output = _rebuild(tmp_path, rows, _scorer(raises={REFERENCE}), baseline)
+    assert code == 1 and [row['status'] for row in output['rows']] == ['error', 'error']
+    code, output = _rebuild(tmp_path, rows[:1], _scorer(), _image_pass(tmp_path, rows[:1]))
+    assert code == 0
+
+
+@pytest.mark.unit
+def test_a_baseline_of_other_commits_or_rows_or_with_bit_for_bit_exits_2_before_any_scoring(tmp_path):
+    baseline = _image_pass(tmp_path, [REFERENCE, PRODUCTION])
+    written = json.loads(baseline.read_text())
+    other_commit = tmp_path / 'other-commit.json'
+    other_commit.write_text(json.dumps(dict(written, code_commits=dict(COMMITS, brainscore='e' * 40))))
+    rebuilt = tmp_path / 'rebuilt.json'
+    rebuilt.write_text(json.dumps(dict(written, mode='rebuild')))
+    cases = [([REFERENCE], baseline, ()), ([REFERENCE, PRODUCTION], other_commit, ()),
+             ([REFERENCE, PRODUCTION], rebuilt, ()), ([REFERENCE, PRODUCTION], tmp_path / 'none.json', ()),
+             ([REFERENCE, PRODUCTION], baseline, ('--require-bit-for-bit',))]
+    for rows, path, flags in cases:
+        scorer = _scorer()
+        code, output = _rebuild(tmp_path, rows, scorer, path, None, *flags)
+        assert code == 2 and scorer.seen == [] and output['error'] and output['mode'] == 'rebuild', path
+
+
+@pytest.mark.unit
+def test_a_rebuild_reports_the_package_differences_and_a_candidate_table_with_a_note(tmp_path):
+    rows = [REFERENCE, OTHER_REFERENCE, PRODUCTION]
+    baseline = _image_pass(tmp_path, rows)
+    written = json.loads(baseline.read_text())
+    written['software_versions'] = {'numpy': '1.26.4', 'torch': '2.6.0'}
+    baseline.write_text(json.dumps(written))
+    moved = math.nextafter(BY_ID[REFERENCE]['value'], 2.0)
+    far = BY_ID[PRODUCTION]['value'] + 1.0
+    probe = lambda: dict(_probe()(), software=dict(_probe()()['software'], numpy='2.0.0', torch='2.6.0'))
+    candidate = tmp_path / 'candidate.json'
+    output_path = tmp_path / 'out.json'
+    code = regression.main(['--tier', 'large', '--rows', ','.join(rows), '--output', str(output_path),
+                            '--baseline', str(baseline), '--candidate-table', str(candidate)],
+                           scorer=_scorer(values={REFERENCE: moved, PRODUCTION: far}), probe=probe)
+    output = json.loads(output_path.read_text())
+    assert code == 0 and output['package_differences'] == {'numpy': ['1.26.4', '2.0.0']}
+    assert output['candidate_table']['changed_rows'] == sorted([REFERENCE, PRODUCTION])
+    table = json.loads(candidate.read_text())
+    assert list(table)[0] == 'rebuild_note' and 'new environment' in table['rebuild_note']
+    values = {regression.row_id(row): row['value'] for row in table['scores']}
+    assert values[REFERENCE] == moved and values[PRODUCTION] == far
+    assert values[OTHER_REFERENCE] == BY_ID[OTHER_REFERENCE]['value']
+    assert json.loads(regression.TABLE.read_text()) == TABLE
+
+
+@pytest.mark.unit
+def test_a_candidate_key_of_another_accelerator_is_never_reused():
+    environments = {'candidate-eeeeeeeeeeee': {'fingerprint': 'e' * 64, 'accelerator': 'NVIDIA L4'}}
+    key = regression._environment_key(environments, dict(STATED, environment_fingerprint='e' * 64))
+    assert key == 'candidate-eeeeeeeeeeee-2' and environments[key]['accelerator'] == STATED['accelerator']
+    assert environments['candidate-eeeeeeeeeeee']['accelerator'] == 'NVIDIA L4'
+    assert regression._environment_key(environments, dict(STATED, environment_fingerprint='e' * 64)) == key
+
+
+@pytest.mark.unit
+def test_the_stored_thread_record_of_a_production_row_falls_back_to_its_exact(tmp_path):
+    code, output = _run_table(tmp_path, {PRODUCTION: {'exact': _exact(0.5, 'torch=4')}}, [PRODUCTION], _scorer())
+    assert output['rows'][0]['stored_math_threads'] == 'torch=4'
+    code, output = _run_table(tmp_path, {}, [REFERENCE], _scorer())
+    assert output['rows'][0]['stored_math_threads'] == BY_ID[REFERENCE]['math_threads']
