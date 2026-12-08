@@ -88,7 +88,7 @@ def test_each_tubelet_registration_reduces_as_its_old_copy(module, hook, tempora
 
 @pytest.mark.parametrize('count', [16, 64])
 def test_fit_frames_gives_the_old_frames(count):
-    from brainscore.models._shared import fit_frames
+    from brainscore.model_helpers.video_wrapper import fit_frames
     frames = [np.full((2, 2, 3), i, np.uint8) for i in range(70)]
     for n in (1, 10, count, 70):
         assert [f is g for f, g in zip(fit_frames(frames[:n], count), _old_fit(frames[:n], count))] == [True] * count

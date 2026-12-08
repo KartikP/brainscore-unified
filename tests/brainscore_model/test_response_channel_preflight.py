@@ -119,7 +119,7 @@ def test_the_plan_refuses_addressed_channels_without_a_response_before_task_setu
 
 def test_readout_without_a_response_refuses_addressed_channels_before_fitting():
     model, extractor = _readout_model()
-    task = TaskContext(task_type='probabilities', label_set=['cat', 'dog'], fitting_stimuli=STIMULI)
+    task = TaskContext(task_type='probabilities', fitting_stimuli=STIMULI)
     with pytest.raises(ExecutionNotFeasibleError, match='TaskContext'):
         _ask(model, task, ['behavior:probabilities'])
     assert extractor.calls == 0
@@ -151,10 +151,10 @@ def test_recording_during_a_reply_is_decided_in_pre_flight(records, network_laye
                             region_layer_map={'IT': 'late'}, reply=lambda prompt: 'cat')
     channels = {'behavior:choice', 'neural:IT'}
     if supported:
-        assert model.check_session_support(channels).identifier == 'behavior-sessions'
+        assert model._check_session_support(channels).identifier == 'behavior-sessions'
     else:
         with pytest.raises(ExecutionNotFeasibleError, match='no one part of it answers'):
-            model.check_session_support(channels)
+            model._check_session_support(channels)
     assert extractor.calls == 0
 
 
@@ -163,9 +163,9 @@ def test_a_policy_records_a_region_only_where_the_wiring_can():
     network = torch.nn.Sequential(torch.nn.Linear(2, 2))
     model = BrainScoreModel(identifier='toy-policy', model=network, extractor={'vision': _CountingExtractor()},
                             region_layer_map={'V4': '0', 'IT': 'head'}, policy=lambda row: {'motor': 0})
-    assert model.check_session_support({'motor', 'neural:V4'}).identifier == 'motor-sessions'
+    assert model._check_session_support({'motor', 'neural:V4'}).identifier == 'motor-sessions'
     with pytest.raises(ExecutionNotFeasibleError, match='no one part of it answers'):
-        model.check_session_support({'motor', 'neural:IT'})
+        model._check_session_support({'motor', 'neural:IT'})
 
 
 # ── A subject that cannot serve a session is N/A, by every path ──────────────
@@ -189,7 +189,7 @@ def test_a_subject_that_cannot_serve_a_session_is_refused_before_compute(policy,
     model = _audio_model(policy)
     named = re.escape(f"does not produce ['{missing}']")
     with pytest.raises(ExecutionNotFeasibleError, match=named):
-        model.check_session_support(outputs)
+        model._check_session_support(outputs)
     stimuli = StimulusSet({'stimulus_id': ['a'], 'audio_path': ['/no/such/file.wav']})
     stimuli.identifier = 'toy-audio-stimuli'
     task = (TaskContext(instruction='Is it loud?', response=Choice(['yes', 'no']))
@@ -212,7 +212,7 @@ def test_an_unknown_channel_is_refused_by_the_session_and_incompatible_in_pre_fl
     family = unregistered_family()
     model = _audio_model()
     with pytest.raises(ExecutionNotFeasibleError, match=re.escape(f"does not produce ['{family}']")):
-        model.check_session_support({family})
+        model._check_session_support({family})
     benchmark = SimpleNamespace(identifier='toy', required_input_channels=frozenset({'audio'}),
                                 requested_output_channels=frozenset({family}))
     with pytest.raises(ValueError, match=family):

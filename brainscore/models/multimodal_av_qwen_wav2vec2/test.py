@@ -68,10 +68,9 @@ def test_cortex_names_the_vision_blocks_of_qwen_and_a_session_answers_it(monkeyp
     monkeypatch.setattr(_shared, 'build_audio_wrapper', lambda identifier, random_init=False: (
         _UncalledExtractor(f'{identifier}-audio', [f'encoder.layers.{i}' for i in range(12)]), None))
     subject = family.get_model('qwen2.5-vl-wav2vec2')
-    assert subject.region_layer_selectors['cortex'].layer_paths == qwen.CORTEX_LAYERS
-    assert subject.region_layer_selectors['cortex'].modality == 'vision'
-    assert {r: s.layer_path for r, s in subject.region_layer_selectors.items()
-            if r in family.REGION_LAYER_MAP} == family.REGION_LAYER_MAP
+    assert subject.region_layer_map['cortex'].layer_paths == qwen.CORTEX_LAYERS
+    assert subject.region_layer_map['cortex'].modality == 'vision'
+    assert {r: _layer(subject.region_layer_map[r]) for r in family.REGION_LAYER_MAP} == family.REGION_LAYER_MAP
     response = neural_response(subject, _pictures(tmp_path), ['neural:cortex'])
     assert list(dict.fromkeys(np.asarray(response['layer'].values).astype(str))) == list(qwen.CORTEX_LAYERS)
     assert response.sizes['presentation'] == 3
@@ -88,3 +87,8 @@ def _assert_nsd_takes_the_image_only(subject):
         match = check_compatibility(subject, Allen2022Cortex(identifier=identifier, root='/nothing-packaged-here',
                                                              n_images=n_images))
         assert match.consumed_inputs == {'vision:image'} and match.kind == 'full'
+
+
+def _layer(value):
+    """The layer of a ``region_layer_map`` entry: a layer name, or a selector's ``layer_path``."""
+    return value if isinstance(value, str) else value.layer_path

@@ -73,7 +73,7 @@ def registered(monkeypatch):
     import brainscore.model_helpers.text_wrapper as text_wrapper
     import brainscore.model_helpers.vlm_video_wrapper as vlm_video_wrapper
     import brainscore.model_helpers.vlm_vision_wrapper as vlm_vision_wrapper
-    import brainscore.models._downloads as downloads
+    import brainscore.model_helpers.downloads as downloads
     import brainscore_core.hf_compat as hf_compat
     from brainscore.models.qwen25_vl_3b import model as qwen25
     from brainscore.models.qwen36_27b import model as qwen36
@@ -98,7 +98,7 @@ def registered(monkeypatch):
                         lambda model, processor, identifier: _Extractor(calls, f'{identifier}-vision'))
     monkeypatch.setattr(qwen25, '_make_answer', lambda *args, **kwargs: answer)
     monkeypatch.setattr(qwen25, '_bf16_provenance', lambda *args: {'checkpoint': 'stand-in'})
-    monkeypatch.setattr(intervention, 'pytorch_intervention', lambda module: (lambda change: None))
+    monkeypatch.setattr(intervention, 'build_pytorch_intervention', lambda module: (lambda change: None))
     # Qwen3.6: the checkpoint classes and the answer part.
     monkeypatch.setitem(sys.modules, 'transformers', types.SimpleNamespace(
         Qwen3_5ForConditionalGeneration=FakeVLM,

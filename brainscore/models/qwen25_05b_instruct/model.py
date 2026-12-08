@@ -23,7 +23,7 @@ def get_model() -> 'BrainScoreModel':
         source = str(Path(checkpoint).expanduser().resolve())
         settings = {'local_files_only': True}
     else:
-        from brainscore.models._downloads import hf_preflight
+        from brainscore.model_helpers.downloads import hf_preflight
         source = HF_IDENTIFIER
         settings = {**hf_preflight(IDENTIFIER, HF_IDENTIFIER, 1.0), 'revision': REVISION}
     device = select_device().type

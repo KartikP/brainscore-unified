@@ -208,7 +208,7 @@ class Recorder(EchoAgent):
         while (event := session.next_input()) is not None:
             if event.channel == 'control' and event.payload == 'respond':
                 answer = StreamEvent('behavior:text', f'{self.identifier} {turn}', event.t_ms)
-                neural = StreamEvent('neural:IT', np.full((1, 2), float(turn)), event.t_ms)
+                neural = StreamEvent('neural:IT', np.full(2, float(turn)), event.t_ms)     # one trial's row
                 for out in ([neural, answer] if self.neural_first else [answer, neural]):
                     if (turn, out.channel) != self.skip:
                         session.respond(out)
@@ -240,12 +240,12 @@ def test_each_turn_holds_its_own_outputs_in_either_order(neural_first):
             sent = {e.channel: e.payload for e in subject.sent[2 * entry['turn']:2 * entry['turn'] + 2]}
             assert entry['action'] == sent['behavior:text'] == f"{subject.identifier} {entry['turn']}"
             assert entry['neural:IT'] is sent['neural:IT']
-            assert entry['neural:IT'][0, 0] == entry['turn']
+            assert entry['neural:IT'][0] == entry['turn']
 
 
 def test_the_two_orders_can_mix_in_one_conversation():
     transcript = _run([Recorder('alice', True), Recorder('bob', False)])
-    assert [e['neural:IT'][0, 0] for e in transcript] == [0, 0, 1, 1]
+    assert [e['neural:IT'][0] for e in transcript] == [0, 0, 1, 1]
 
 
 @pytest.mark.parametrize('neural_first', [True, False])

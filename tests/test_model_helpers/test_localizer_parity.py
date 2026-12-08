@@ -14,8 +14,8 @@ from torch import nn
 
 from brainscore_core.streaming_helpers import apply_state_change
 from brainscore import BrainScoreModel, CompositeSelector, FunctionalSelection
-from brainscore.model_helpers.intervention import pytorch_intervention
-from brainscore.selection import UnitSelector, selection_coordinates, selection_unit_indices
+from brainscore.model_helpers.intervention import build_pytorch_intervention
+from brainscore.selection import UnitSelector
 from brainscore_core.events import Perturbation, Selection, StateChange
 from brainscore_core.streaming_helpers import neural_response
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
@@ -25,6 +25,59 @@ LABELS = ['real', 'pseudo', 'real', 'pseudo', 'real', 'pseudo', 'real', 'pseudo'
 
 
 # -- the two copies at f6e2a59 (reference only) ----------------------------
+
+def _validate_unit_indices(values):
+    import operator
+    try:
+        indices = np.asarray([operator.index(value) for value in values], dtype=int)
+    except TypeError as error:
+        raise ValueError('Original unit indices must be integers.') from error
+    if np.any(indices < 0) or len(np.unique(indices)) != len(indices):
+        raise ValueError('Original unit indices must be non-negative and unique within a layer.')
+    return indices
+
+
+def selection_unit_indices(assembly, model=None, recording_target=None):
+    """The unit addresses of a recording, as at f6e2a59 (the region read from ``region_layer_map``)."""
+    for name in ('unit_index', 'neuron_number_in_layer', 'neuroid_num'):
+        try:
+            coord = assembly[name]
+        except KeyError:
+            continue
+        if coord.dims != ('neuroid',):
+            raise ValueError(f'{name} must have dims (neuroid,) for unit selection.')
+        return _validate_unit_indices(coord.values)
+    selector = model.region_layer_map.get(recording_target)
+    if isinstance(selector, CompositeSelector) and any(indices is not None for _, indices in selector.layers):
+        raise ValueError('Subset recording has no original unit_index coordinates.')
+    return np.arange(assembly.sizes['neuroid'])
+
+
+def selection_coordinates(assembly):
+    """The tensor layout of a recording, as at f6e2a59."""
+    if 'unit_axis' in assembly.attrs:
+        axis = assembly.attrs['unit_axis']
+        return (None if axis == 'flattened' else int(axis),
+                assembly.attrs.get('unit_shape'))
+    coordinate_sets = (
+        ('channel_temporal', 'channel_x', 'channel_y', 'channel'),
+        ('channel', 'channel_x', 'channel_y'),
+        ('channel', 'embedding'),
+    )
+    for names in coordinate_sets:
+        try:
+            coordinates = [assembly[name].values for name in names]
+        except KeyError:
+            continue
+        if coordinates:
+            shape = tuple(int(np.nanmax(values)) + 1
+                          for values in coordinates if np.isfinite(values).any())
+            count = int(np.prod(shape))
+            if count != assembly.sizes['neuroid']:
+                raise ValueError('Subset spatial recordings require unit_axis and unit_shape metadata.')
+            return None, shape
+    return -1, None
+
 
 def _reference_functional_resolve(model, region, stimuli, contrast, contrast_column,
                                   n_units, threshold, sign):
@@ -142,7 +195,7 @@ def _model(region_layer_map):
     net = _net()
     return net, BrainScoreModel('parity', model=net, region_layer_map=region_layer_map,
                                 extractor={'text': _Extractor(net, _inputs())},
-                                intervention={'lesion': pytorch_intervention(net)})
+                                intervention={'lesion': build_pytorch_intervention(net)})
 
 
 def _same(new, old):

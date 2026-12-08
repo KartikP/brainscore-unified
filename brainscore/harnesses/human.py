@@ -106,8 +106,8 @@ class HumanSubject(Subject):
         Limit: one stated format per session (``respond_fn`` is not told the channel); a
         request for two is refused before any stimulus is presented."""
         from brainscore_core.compatibility import ExecutionNotFeasibleError
-        from brainscore_core.streaming_helpers import (
-            drain_session_inputs, drive_typed_session, refuse_variance, session_stimuli)
+        from brainscore_core.streaming_helpers import drain_session_inputs, session_stimuli
+        from brainscore_core.session_drivers import drive_typed_session, refuse_variance
         outputs = list(session.outputs or ())
         stated = [channel for channel in outputs if channel in self._behavior_channels - {'behavior'}]
         if stated:

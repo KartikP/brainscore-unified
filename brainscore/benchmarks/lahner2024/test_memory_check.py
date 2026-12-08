@@ -78,13 +78,13 @@ class _ReadsImagePaths(Recorder):
 def test_the_probe_names_its_pictures_for_every_extractor(monkeypatch, tmp_path,
                                                           identifier, inputs, regions):
     """The probe gives its frame in a column the old vision extractor reads too, so the
-    width comes from the first region and not from a later one after a failure."""
+    width comes from the first region (the declarations, sorted) and not from a later one after a failure."""
     install(monkeypatch, tmp_path)
     benchmark = brainscore.load_benchmark(identifier)
     subject = _ReadsImagePaths(inputs, regions=regions)
     monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 64_000_000_000)
     assert memory.check_memory(subject, benchmark) == 'estimated'
-    assert [outputs for _, outputs, _, _ in subject.seen] == [['neural:IT']]
+    assert [outputs for _, outputs, _, _ in subject.seen] == [[f'neural:{sorted(regions)[0]}']]
 
 
 @pytest.mark.parametrize('name, inputs, regions', [

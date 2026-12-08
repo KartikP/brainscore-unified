@@ -53,7 +53,7 @@ def test_external_input_output_state_reset_and_session():
     with pytest.raises(ValueError):
         Session([StreamEvent('test_request', 'bad', 5)], ('test_result',))
     with pytest.raises(ExecutionNotFeasibleError, match='cannot answer'):
-        model.check_session_support({'test_result', 'motor'})
+        model._check_session_support({'test_result', 'motor'})
 
 
 def test_external_modality_routes_without_host_modification():
@@ -100,7 +100,7 @@ def test_a_support_refusal_at_session_start_is_an_error_of_the_run():
     check_channel_compatibility(model, _Benchmark())     # declarations pass
     def refuse(channels):
         raise ExecutionNotFeasibleError('no driver', channels=channels)
-    model.check_session_support = refuse
+    model._check_session_support = refuse
     with pytest.raises(ExecutionNotFeasibleError, match=r"Session refused \(task type 'none'\): no driver") as caught:
         brainscore.score(model, _Benchmark(), check_mem=False)
     assert caught.value.channels == {'motor'}

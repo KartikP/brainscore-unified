@@ -82,11 +82,10 @@ def test_the_region_lists_every_stated_input_and_routes_by_the_first():
     assert model.output_inputs['neural:language_system'] == {'text', 'vision:image'}
     assert model.output_inputs['neural:VWFA'] == {'vision:image'}
     assert model._region_modality_map['language_system'] == 'text'
-    assert model.region_layer_selectors['language_system'].modality == 'text'
-    # Lossless: the configuration assigned back gives the same declarations.
+    # Lossless: a model built with the configuration it gives has the same declarations.
     given = model.region_layer_map
     assert given['language_system'].modality == ('text', 'vision')
-    model.region_layer_map = given
+    model = BrainScoreModel(model.identifier, extractor=dict(model.extractor), region_layer_map=given)
     assert model.output_inputs['neural:language_system'] == {'text', 'vision:image'}
 
 

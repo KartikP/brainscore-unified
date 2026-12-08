@@ -270,7 +270,7 @@ def test_random_selection_rejects_ambiguous_population(population):
 def test_subset_without_original_addresses_is_rejected():
     from brainscore.selection import CompositeSelector
     model = _FakeSubject(_localizer_assembly(n_neuro=2, discriminating=1))
-    model.region_layer_selectors = {'VWFA': CompositeSelector((('enc.5', (4, 1)),))}
+    model.region_layer_map = {'VWFA': CompositeSelector((('enc.5', (4, 1)),))}
     with pytest.raises(ValueError, match='original unit_index'):
         FunctionalSelection('VWFA', _localizer_stimuli(), (['word'], ['nonword']), n_units=1).resolve(model)
 

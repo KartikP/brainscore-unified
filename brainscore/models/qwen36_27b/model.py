@@ -91,7 +91,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     (``brainscore.harnesses.nodekit.policy``), against Contract Rules 3.8; the redesign of the act
     outputs removes this import."""
     assert identifier == 'qwen3.6-27b'
-    from brainscore.models._downloads import hf_preflight
+    from brainscore.model_helpers.downloads import hf_preflight
     download = hf_preflight(identifier, HF_IDENTIFIER, 55.6)
     # Imported here, not at module scope: importing brainscore must not pull in
     # torch or transformers, which is asserted by tests/test_package/test_import_hygiene.py.
@@ -107,7 +107,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     from brainscore_core.hf_compat import pin_image_processor
     from brainscore.model_helpers.text_wrapper import TextWrapper
     from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
-    from brainscore.model_helpers.intervention import pytorch_intervention
+    from brainscore.model_helpers.intervention import build_pytorch_intervention
     from brainscore.selection import LayerSelector
 
     # 56 GB at bf16, so placement is automatic. Left to itself accelerate packs
@@ -143,11 +143,11 @@ def get_model(identifier: str) -> BrainScoreModel:
     from brainscore.model_helpers.replies import chat_parts
     video = VLMVideoWrapper(visual, processor, identifier=f'{identifier}-video')
     reply, likelihood = chat_parts(full, processor, chat_template_kwargs={'enable_thinking': False})
-    # Acts: a task on a screen through NodeKit's act policy, the grid game through api_policy, both by the reply.
+    # Acts: a task on a screen through NodeKit's act policy, the grid game through build_api_policy, both by the reply.
     from brainscore.harnesses.nodekit.policy import act_policy
     from brainscore.model_helpers.screen import screen_and_grid_parts
-    from brainscore.model_helpers.api_behavioral import api_policy, reply_client
-    acts = screen_and_grid_parts(act_policy(reply), api_policy(reply_client(reply), identifier))
+    from brainscore.model_helpers.api_behavioral import build_api_policy, reply_client
+    acts = screen_and_grid_parts(act_policy(reply), build_api_policy(reply_client(reply), identifier))
 
     return BrainScoreModel(
         identifier=identifier,
@@ -168,7 +168,7 @@ def get_model(identifier: str) -> BrainScoreModel:
             'behavior:rating': 'generation',
             'behavior:probabilities': 'readout'},
         # One root per tower, named as the region map names their layers (blocks.N, layers.N).
-        intervention=dict.fromkeys(('lesion', 'stimulation'), pytorch_intervention(
+        intervention=dict.fromkeys(('lesion', 'stimulation'), build_pytorch_intervention(
             {'blocks': visual.blocks, 'layers': language_model.layers})),
         **acts,
     )

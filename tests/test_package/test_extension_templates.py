@@ -84,7 +84,7 @@ def _requests(module, *texts):
 
 def test_capability_runs_through_participate_with_state_and_reset(capability):
     subject = capability.build_model(min_length=3)
-    assert subject.check_session_support({capability.RESULT}).identifier == capability.IDENTIFIER
+    assert subject._check_session_support({capability.RESULT}).identifier == capability.IDENTIFIER
     for _ in range(2):   # the second round reuses the same subject after reset
         session = Session(_requests(capability, 'a red ball rolls', 'two cats'), [capability.RESULT])
         subject.participate(session)
@@ -100,7 +100,7 @@ def test_capability_is_opt_in_per_model(capability):
     plain = BrainScoreModel(identifier='plain')
     assert not {capability.REQUEST, capability.RESULT} & (plain.in_channels | plain.out_channels)
     with pytest.raises(ExecutionNotFeasibleError, match='does not produce'):
-        plain.check_session_support({capability.RESULT})
+        plain._check_session_support({capability.RESULT})
     opted = capability.build_model()
     assert capability.REQUEST in opted.in_channels and capability.RESULT in opted.out_channels
 

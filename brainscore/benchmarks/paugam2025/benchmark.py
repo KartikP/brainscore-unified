@@ -56,7 +56,7 @@ from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark
-from brainscore.benchmarks._score import benchmark_score, not_estimated
+from brainscore.benchmarks import benchmark_score, not_estimated
 from brainscore.metrics.encoding import (
     NormalEquations, cross_validated_r, grid_search, group_kfold, penalty_grid, prepare_bands, ridge, summarize)
 from brainscore.temporal import hrf_convolve
@@ -151,13 +151,9 @@ def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) ->
         # larger than the plan counts.
         # Limit: the memory plan does not count the projected bands of every layer (TRs x 1000 float32 each, held
         # until the fit) and the projection matrices kept for up to 12 layer widths (width x 1000 float32 each).
-        # Limit: for a subject that answers all its layers in one event, the memory check counts the copy of one layer
-        # for the width of the whole response, so such a subject can be refused when it would fit; check_mem=False
-        # overrides the check.
         # The fit sees every TR of a participant and every parcel (_series_shape).
         execution_plan={'metric_feature_width': 40 * BAND_COMPONENTS, 'part_copy_bytes': 12,
-                        'metric_observations': lambda: shape()[0]},
-        n_targets=lambda: shape()[1],
+                        'metric_observations': lambda: shape()[0], 'n_targets': lambda: shape()[1]},
         value=lambda benchmark, r, part: (None, summarize(r)[1], None, {}),
         stated=lambda layers, fitted: {
             'bands': layers, **STATED,

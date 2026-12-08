@@ -335,7 +335,7 @@ REMEDIES = {
     'R6 one Session class': 'do not subclass Session; vary the source and give it to Session(source, outputs, task)',
     'R7 response validation': 'respond through session.respond; the session checks each event',
     'R9 extractor choice': 'name the extractor by modality in the extractor= mapping of BrainScoreModel',
-    'R11 hooks on a network': 'attach hooks through an extractor or a pytorch_intervention; do not register them yourself',
+    'R11 hooks on a network': 'attach hooks through an extractor or a build_pytorch_intervention; do not register them yourself',
     'R12 intervention apply and undo': 'write weights through an intervention capability (it applies and undoes the change)',
     'R14 encoding regression': 'fit through the metrics of brainscore.metrics.encoding or load_metric; do not import a regressor',
     'R15 score construction': ('build a ceiling inside the ceiling= argument (or a ceiling property) '

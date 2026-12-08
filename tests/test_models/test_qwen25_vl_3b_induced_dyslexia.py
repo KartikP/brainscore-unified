@@ -105,7 +105,7 @@ def registered_toy(monkeypatch, tmp_path):
 def test_registered_model_experiment_path_and_hook_cleanup(registered_toy):
     net, stimuli = registered_toy
     subject = brainscore.load_model('qwen2.5-vl-3b-vwfa')
-    assert subject.region_layer_selectors['VWFA'].layer_path == 'blocks.28'
+    assert subject.region_layer_map['VWFA'] == 'blocks.28'
     # The experiment addresses each lesion by the layer the recording reports.
     recording = neural_response(subject, stimuli, ['neural:VWFA'])
     assert set(recording['layer'].values) == {'blocks.28'}

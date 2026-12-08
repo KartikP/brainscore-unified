@@ -44,7 +44,7 @@ class BrainScoreModel(Subject):
     :class:`~brainscore_core.legacy_facade.LegacyBenchmarkFacade`, which
     ``score()`` applies."""
 
-    MODALITY_PRIORITY: Tuple[str, ...] = ('vision', 'text', 'audio')
+    _MODALITY_PRIORITY: Tuple[str, ...] = ('vision', 'text', 'audio')
 
     def __init__(
         self,
@@ -354,7 +354,7 @@ class BrainScoreModel(Subject):
                 listed[f'neural:{region}'] = frozenset(channels)
         return {**listed, **self._answer_inputs}
 
-    def check_session_support(self, channels):
+    def _check_session_support(self, channels):
         """The one capability that runs a session requesting ``channels``.
 
         ``participate`` runs it when a session starts. Raises before any input
@@ -455,21 +455,14 @@ class BrainScoreModel(Subject):
         """Read-only, lossless recording configuration.
 
         Simple entries remain layer strings. Composite units and modality routing
-        remain selectors, so assigning this mapping back preserves every setting.
+        remain selectors, so a model built with this mapping has the same regions.
+        The mapping is a declaration: it is fixed at construction.
         """
         return MappingProxyType({
             # A selector that its own layer path promotes to is shown as that path.
             region: (selector.layer_path
                      if _promote_to_selector(selector.layer_path) == selector else selector)
             for region, selector in self._region_selectors_given.items()})
-
-    @region_layer_map.setter
-    def region_layer_map(self, region_layer_map) -> None:
-        self._install_region_layer_map(region_layer_map)
-
-    @property
-    def region_layer_selectors(self) -> Dict[str, "UnitSelector"]:
-        return dict(self._region_layer_selectors)
 
     def process(self, row: Mapping[str, Any]) -> Mapping[str, Any]:
         """Answer one step of a loop that a simulator owns: ``row`` maps each input channel
@@ -521,7 +514,7 @@ class BrainScoreModel(Subject):
         finally:
             self._session_plan = None
 
-    def detect_modalities(self, stimuli) -> Set[str]:
+    def _detect_modalities(self, stimuli) -> Set[str]:
         """Declared input modalities whose columns appear in ``stimuli``."""
         return dispatch.detect_modalities(self, stimuli)
 

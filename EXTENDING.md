@@ -114,7 +114,7 @@ infer the wrapper, layers, and a provisional `region_layer_map`, then refine wit
 layer-mapping explorer.
 
 Factories that fetch multi-gigabyte checkpoints should use the local pre-download
-guard before any loader call; see [model downloads](docs/reference/model_downloads.md) and
+guard of `brainscore.model_helpers.downloads` before any loader call; see [model downloads](docs/reference/model_downloads.md) and
 `brainscore/models/blip2_opt_2_7b/model.py` for the pattern.
 
 A custom extractor should expose output-affecting state through `cache_config()`.
@@ -344,10 +344,10 @@ def answer(*, stimulus_row, instruction, label_set):
 capability that runs through `subject.participate(session)`.
 
 Builders: a function that builds a part is called `build_<part>` and returns
-it, for example `build_policy()` returns the function passed as `policy=`. Three
-ready-made builders still carry the names of removed parts:
-`api_answer(...)` returns an `answer`, `api_policy(...)` a
-`policy`, and `pytorch_intervention(model)` an `intervention`.
+it, for example `build_policy()` returns the function passed as `policy=`. The
+ready-made builders follow the rule: `build_api_answer(...)` returns an `answer`,
+`build_api_policy(...)` a `policy`, and `build_pytorch_intervention(model)` an
+`intervention`.
 
 The interface evaluates checkpoints; it does not train. Register the checkpoint.
 For a discovery or analysis pipeline that produces no `Score`, run an

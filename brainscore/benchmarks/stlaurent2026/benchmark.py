@@ -51,10 +51,10 @@ from functools import lru_cache, partial
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, noise_ceiling, voxel_score
-from brainscore.benchmarks._voxel_benchmark import _rows
 from brainscore.metrics.encoding import (
     NormalEquations, cross_validated_r, grid_search, group_kfold, penalty_grid, prepare_bands, ridge)
 
@@ -116,9 +116,6 @@ def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identi
     # 40 layers (the most of a reference plugin).
     # Limit: the memory plan counts the fit for 40 layers (4000 columns); the fit of a model with more layers is larger
     # than the plan counts.
-    # Limit: for a subject that answers all its layers in one event, the memory check counts the copy of one layer for
-    # the width of the whole response, so such a subject can be refused when it would fit; check_mem=False overrides
-    # the check.
     # The data, from the sizes of the cortex trials (_cortex_sizes): the target of the fit is at most the cortex
     # voxels of a participant; each kept participant holds at most half of its trial values (trials x voxels x 4
     # bytes; 0.37 measured on a test), and the band array, its rows of one participant and their mask (9 bytes per
@@ -128,8 +125,9 @@ def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identi
     if cortex:
         sizes = lru_cache(maxsize=1)(partial(_cortex_sizes, participants, root))     # read once
         kept = lambda: sum(trials * voxels * 4 for trials, voxels in sizes()[0]) // 2
-        parts = dict(consume=_bands, layers_per_pass='memory', n_targets=lambda: max(v for _, v in sizes()[0]),
+        parts = dict(consume=_bands, layers_per_pass='memory',
                      execution_plan={
+                         'n_targets': lambda: max(v for _, v in sizes()[0]),
                          'metric_feature_width': 40 * BAND_COMPONENTS, 'part_copy_bytes': 25,
                          'data_bytes': lambda: kept() + 3 * sizes()[1] * len(participants) * 40 * BAND_COMPONENTS * 9,
                          'data_peak_bytes': lambda: kept() + 5 * max(t * v * 4 for t, v in sizes()[0])})
@@ -197,7 +195,9 @@ def _bands(stimuli, parts) -> tuple:
     comes twice is an error."""
     order = np.asarray(stimuli['stimulus_id']).astype(str)
     counted = [part for part in parts.values() if 'excluded' not in part]
-    rows = [_rows(order, part['stimulus_id'], 'the stimulus set') for part in counted]
+    rows = [pd.Index(order).get_indexer(part['stimulus_id']) for part in counted]   # each participant's images
+    if any((at < 0).any() for at in rows):
+        raise ValueError('the stimulus set has no row for an image of a participant.')
     bands = {}                  # layer: its band for each participant that counts
 
     def add(values, layers, positions):

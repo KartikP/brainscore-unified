@@ -9,10 +9,10 @@ encoding. Scoring requires the provider's API key in the environment
 user's AWS credentials with access to the model; registration + load do not. A model
 that takes pictures also has the NodeKit act policy (``brainscore.harnesses.nodekit.policy``),
 so it takes part in a task on a screen with the keyboard or the pointer. Every model plays the grid game
-through ``api_policy``, in the form of the board the benchmark sends: a text model plays only the text board.
+through ``build_api_policy``, in the form of the board the benchmark sends: a text model plays only the text board.
 """
 from brainscore import BrainScoreModel
-from brainscore.model_helpers.api_behavioral import api_answer, api_policy, build_api_reply
+from brainscore.model_helpers.api_behavioral import build_api_answer, build_api_policy, build_api_reply
 
 # identifier -> (provider, model id, declared input channels). Pin dated snapshots
 # where the provider offers them (OpenAI) so behavioral scores reproduce. Claude
@@ -105,7 +105,7 @@ def get_model(identifier: str) -> BrainScoreModel:
         raise ValueError(f"unknown closed-API model '{identifier}'; "
                          f"known: {sorted(REGISTRY)}")
     cfg = REGISTRY[identifier]
-    answer = api_answer(
+    answer = build_api_answer(
         provider=cfg['provider'],
         model=cfg['model'],
         max_tokens=16,
@@ -118,7 +118,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     # The grid game: the policy reads the board in the form the benchmark sends (a text model is N/A on the
     # picture board). Limit: the grid policy asks the provider with its own settings (no temperature for Claude,
     # else 0); it sends no request fields and no position grid of the registration.
-    grid = api_policy(cfg['provider'], cfg['model'])
+    grid = build_api_policy(cfg['provider'], cfg['model'])
     if screen:
         from brainscore.harnesses.nodekit.policy import act_policy
         from brainscore.model_helpers.screen import screen_and_grid_parts

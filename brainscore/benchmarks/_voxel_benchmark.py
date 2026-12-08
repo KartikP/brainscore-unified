@@ -53,8 +53,8 @@ every such benchmark; the parts do the steps that belong to one data set:
    a function with no argument, called when the plan is read (for example the bytes of the participants' data,
    ``data_bytes``, from small files of the data). ``n_extraction_presentations`` defaults to the rows of one
    session; a plugin whose shown table has more rows than its stimulus set states it.
-   ``n_targets`` (optional): the largest target (voxels or vertices) of one participant, or a function that
-   returns it from small files (no response is read), for the memory check.
+   The plan's ``n_targets``: the largest target (voxels or vertices) of one participant, or a function that
+   returns it from small files (no response is read); not stated, the memory check assumes 100 and says so.
 4. ``fit(features, layers, part)`` gets the rows of the participant's target and returns
    ``(held-out r per voxel, facts)``. The time steps of a time series (the response delay, the split by runs)
    are the plugin's parts, built from ``brainscore.temporal``.
@@ -95,7 +95,6 @@ class VoxelBenchmark(BenchmarkBase):
         rows_per_session: the rows of one session; ``None``: one session over all rows.
         layers_per_pass: ask the response in parts of at most this many layers (module docstring, step 3).
         execution_plan: fields of the execution plan that the plugin states (module docstring, step 3).
-        n_targets: the largest target of one participant, or a function that returns it (step 3).
         version, metric: the benchmark version and the name of the score's metric.
     """
 
@@ -106,7 +105,7 @@ class VoxelBenchmark(BenchmarkBase):
                  participant_stimuli: Optional[Callable] = None, consume: Optional[Callable] = None,
                  inputs: Union[Iterable[str], Mapping] = ('vision:image',), rows_per_session: Optional[int] = None,
                  layers_per_pass: Union[int, str, None] = None, execution_plan: Optional[dict] = None,
-                 n_targets=None, version: int = 1, metric: str = 'median_per_voxel_pearson_r'):
+                 version: int = 1, metric: str = 'median_per_voxel_pearson_r'):
         if (stimuli is None) == (participant_stimuli is None):
             raise ValueError('give the stimuli every participant saw (stimuli) or each participant\'s own '
                              '(participant_stimuli), one of the two')
@@ -135,7 +134,6 @@ class VoxelBenchmark(BenchmarkBase):
         if set(self._plan) - fields:
             raise ValueError(f'execution_plan takes {sorted(fields)}; got {sorted(set(self._plan) - fields)} (the '
                              f'class sets {sorted(_PLAN_OF_THE_CLASS)} itself).')
-        self._n_targets = n_targets
         self._fit, self._value, self._stated = fit, value, stated
         self._rows_per_session, self._metric = rows_per_session, metric
         super().__init__(identifier=identifier, version=version, parent='neural', ceiling=not_estimated(),
@@ -168,12 +166,6 @@ class VoxelBenchmark(BenchmarkBase):
             fields['activation_dtype_bytes'] = max(fields.get('activation_dtype_bytes', 4), self._itemsize)
         return fields
 
-    @property
-    def n_targets(self) -> Optional[int]:
-        """The largest target of one participant, as the plugin states it (``None``: not stated; the memory
-        check then assumes its default)."""
-        return self._n_targets() if callable(self._n_targets) else self._n_targets
-
     def _record(self, subject, stimuli, add) -> None:
         """One session over every row of ``stimuli``, or one per ``rows_per_session`` rows; each session's
         response, time-averaged and in table order, goes to ``add(values, layers, positions)``."""
@@ -196,10 +188,7 @@ class VoxelBenchmark(BenchmarkBase):
             waiting, given = {}, []
 
             def take(event, chunk=chunk, positions=positions):
-                part = (event.meta or {}).get('neuroid_part')
-                if 'presentation' not in getattr(event.payload, 'dims', ()) and np.ndim(event.payload) != 1:
-                    raise ValueError(f'{channel}: raw neural event payloads must be 1-D; got shape '
-                                     f'{np.shape(event.payload)}.')     # the refusal of Session.collect
+                part = (event.meta or {}).get('neuroid_part')      # a raw row of several values: refused at respond
                 waiting.setdefault(part, []).append(event)
                 # The parts go to add in the order of their first answer (the order of the whole response,
                 # Session.collect): a part that has every row waits for the parts that began before it.
@@ -243,6 +232,8 @@ class VoxelBenchmark(BenchmarkBase):
             with session.observe(on_output=note):
                 subject.participate(session)
         # Outside the score's record (the probe is not a measurement); every other context value is kept.
+        # Limit: the probe finds the score's record by the name of its context variable ('measure_record'), as core
+        # offers no public name for a run with no record; a core test pins that name.
         context = contextvars.copy_context()
         context.run(lambda: [variable.set(None) for variable in list(context)
                              if variable.name == 'measure_record'] and None)
@@ -378,10 +369,10 @@ def _joined_events(channel, events):
 
 def _add_response(response, stimuli, positions, add, subject, channel) -> None:
     """Give one response (an assembly of every row of ``stimuli``, time bins averaged) to ``add`` in table order.
-    A response with a value that is not a number is an error (``_check_finite``), so the mean skips none."""
+    A response with a value that is not a number never reaches here: the session refuses it (the channel catalog of
+    core), so the mean skips none."""
     from brainscore.presentation import response_stimulus_ids     # each stimulus shown, answered once
     ids = np.asarray(response_stimulus_ids(response, stimuli['stimulus_id'])).astype(str)
-    _check_finite(response, ids, subject, channel)
     # Limit: for a response with a time axis, the mean over time of a response that comes in parts can differ in the
     # last digits of a 32-bit number from the mean of a whole response, because the order of the sum depends on the
     # memory layout; the value of a video or sound model can so differ in its last digits between machines with
@@ -400,34 +391,6 @@ def _add_response(response, stimuli, positions, add, subject, channel) -> None:
     add(values, layers, positions)
 
 
-def _check_finite(response, ids, subject, channel) -> None:
-    """Refuse a response with a value that is not a number (NaN or infinite), before any fit: an invalid response
-    is never corrected (Contract Rule 6.2). The error names the subject, the region, the layers, the stimuli and
-    the time bins of the bad values. A response with no time bin is an error too (its time mean has no value).
-
-    The check reads the rows in blocks of about 8 MB of booleans, so it adds no peak that the memory plan would have
-    to state (one boolean array of the whole response is a quarter of a float32 part)."""
-    if response.sizes.get('time_bin') == 0:
-        raise ValueError(
-            f'{subject.identifier}: the response on {channel} has no time bin (an empty time_bin axis), so it has no '
-            'value to score. Repair the model so that it gives at least one time bin.')
-    values = np.asarray(response.values)
-    step = max(1, (8 << 20) // max(1, values.size // max(1, len(values))))     # rows per block of about 8 MB
-    if all(np.isfinite(values[start:start + step]).all() for start in range(0, len(values), step)):
-        return
-    bad = ~np.isfinite(response)
-    where = {dim: np.asarray(bad.any([other for other in bad.dims if other != dim]).values) for dim in bad.dims}
-    try:
-        layers = sorted(set(np.asarray(response['layer'].values)[where['neuroid']].astype(str)))
-    except KeyError:
-        layers = ['response']
-    stimuli = ids[where['presentation']]
-    bins = (f' in {int(where["time_bin"].sum())} of {len(where["time_bin"])} time bins'
-            if 'time_bin' in where else '')
-    raise ValueError(
-        f'{subject.identifier}: the response on {channel} (layers {layers}) holds {int(bad.sum())} values that are '
-        f'not numbers (NaN or infinite){bins}, for {len(stimuli)} stimuli (for example {list(stimuli[:3])}). '
-        'Repair the model so that each value it gives for the region is a finite number.')
 
 
 def _joined():

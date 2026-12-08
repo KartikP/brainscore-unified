@@ -25,7 +25,7 @@ from brainscore import BrainScoreModel
 from brainscore.harnesses.grid_game import (
     GridGameEnv, play_game, greedy_oracle_policy, random_action_policy,
 )
-from brainscore.benchmarks._score import benchmark_score
+from brainscore.benchmarks import benchmark_score
 
 
 # What the metric does with an invalid move (rule 4.12; decided 2026-11-19).
@@ -107,7 +107,10 @@ class GridGameBenchmark(BenchmarkBase):
     def _calibration(self):
         """The oracle rate and the random floor, measured at first use, not when the
         benchmark is built: a subject that is N/A waits for no episode. The episodes run
-        in an empty context, so they are not noted in the run record of a scored subject."""
+        in an empty context, so they are not noted in the run record of a scored subject.
+
+        Limit: the empty context holds no context value of the run, not only its record, as core offers no public
+        name for a run with no record; a context value that the calibration needs is not set there."""
         common = dict(n_episodes=self.n_episodes, size=self.size, max_steps=self.max_steps,
                       base_seed=self.base_seed, channels=self.channels)
 

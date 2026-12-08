@@ -18,14 +18,15 @@ class _TrialCounter(Subject):
     def participate(self, session):
         while session.next_input() is not None:
             pass
-        trials = (getattr(session, 'settings', None) or {}).get('number_of_trials', 1)
+        from brainscore_core.session_drivers import measurement_settings
+        trials = measurement_settings(session).get('number_of_trials', 1)
         session.respond(StreamEvent('behavior', BehavioralAssembly([trials], dims=['presentation']), None))
 
 
 @contextmanager
 def _factory(trial):
     session = Session([StreamEvent('text', 'hello', None)], ['behavior'])
-    session.settings = {'number_of_trials': 7, 'require_variance': True}
+    session._settings = {'number_of_trials': 7, 'require_variance': True}     # as the legacy facade sets it
     yield session
 
 

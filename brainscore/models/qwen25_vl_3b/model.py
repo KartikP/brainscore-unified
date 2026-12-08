@@ -147,7 +147,7 @@ def load_qwen(identifier: str, size: str):
     """
     bf16 = identifier == BF16_IDENTIFIER
     hf_id, download_gb, _ = SIZES[size]
-    from brainscore.models._downloads import hf_preflight
+    from brainscore.model_helpers.downloads import hf_preflight
     selection = {'revision': BF16_REVISION} if bf16 else {}
     download = hf_preflight(identifier, hf_id, download_gb, **selection)
     if bf16:
@@ -219,13 +219,13 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
     # The format a session requests selects the part that answers it (the statement below); there is no
     # fallback to another part.
     answering = answering_parts(qwen_model, qwen_processor)
-    # Acts: a task on a screen through NodeKit's act policy, the grid game through api_policy, both by the reply.
+    # Acts: a task on a screen through NodeKit's act policy, the grid game through build_api_policy, both by the reply.
     # The model takes no clips (above), so a screen task gives it the last screen only.
     from brainscore.harnesses.nodekit.policy import act_policy
     from brainscore.model_helpers.screen import screen_and_grid_parts
-    from brainscore.model_helpers.api_behavioral import api_policy, reply_client
+    from brainscore.model_helpers.api_behavioral import build_api_policy, reply_client
     reply = answering['reply']
-    acts = screen_and_grid_parts(act_policy(reply), api_policy(reply_client(reply), identifier), clips=False)
+    acts = screen_and_grid_parts(act_policy(reply), build_api_policy(reply_client(reply), identifier), clips=False)
 
     # The picture tokens enter the language model, so its layer is reached from text and from a
     # picture in an answering pass (rule 2.5); the text extractor records it.
@@ -234,11 +234,11 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
                   cortex=CORTEX)
     variant_kwargs = {}
     if identifier in VARIANTS:
-        from brainscore.model_helpers.intervention import pytorch_intervention
+        from brainscore.model_helpers.intervention import build_pytorch_intervention
         layers['VWFA'] = VWFA_LAYER
         # One root per tower, named as the region map names their layers (blocks.N, layers.N), so every
         # region layer is reachable. The same modules are used by the full model's generate().
-        variant_kwargs = dict(intervention=dict.fromkeys(('lesion', 'stimulation'), pytorch_intervention(
+        variant_kwargs = dict(intervention=dict.fromkeys(('lesion', 'stimulation'), build_pytorch_intervention(
             {'blocks': qwen_model.model.visual.blocks, 'layers': qwen_model.model.language_model.layers})))
     subject = BrainScoreModel(
         identifier=identifier,

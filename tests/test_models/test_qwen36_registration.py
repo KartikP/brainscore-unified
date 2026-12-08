@@ -16,7 +16,7 @@ from brainscore_core.streaming_helpers import stimulus_session
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 from brainscore_core.streaming_helpers import apply_state_change
 
-import brainscore.models._downloads as downloads
+import brainscore.model_helpers.downloads as downloads
 import brainscore.model_helpers.text_wrapper as text_wrapper
 import brainscore.model_helpers.vlm_vision_wrapper as vlm_vision_wrapper
 import brainscore_core.hf_compat as hf_compat
@@ -116,15 +116,15 @@ def test_both_towers_are_wired(built):
 
 def test_regions_route_to_their_tower(built):
     model, _ = built
-    selectors = model.region_layer_selectors
+    selectors = model.region_layer_map
     assert selectors['language_system'].name == 'layers.40'
     # The language model also reads the picture tokens; the text extractor records it.
     assert model.output_inputs['neural:language_system'] == {'text', 'vision:image'}
-    assert selectors['language_system'].modality == 'text'
-    assert model.region_layer_map['language_system'].modality == ('text', 'vision')
+    assert selectors['language_system'].modality == ('text', 'vision')
     for region in ('V1', 'V2', 'V4', 'IT'):
         assert model.output_inputs[f'neural:{region}'] == {'vision:image', 'vision:video'}
-        assert int(selectors[region].name.split('.')[1]) < 27
+        layer = selectors[region] if isinstance(selectors[region], str) else selectors[region].layer_path
+        assert int(layer.split('.')[1]) < 27
 
 
 @pytest.mark.parametrize('layer, tower, index', [('blocks.23', 'visual', 23),

@@ -128,7 +128,7 @@ def registered(monkeypatch):
     stand-in network writes.
     """
     import brainscore.model_helpers.device as device
-    import brainscore.models._downloads as downloads
+    import brainscore.model_helpers.downloads as downloads
     from brainscore.models.blip2_opt_2_7b import model as blip2
 
     calls, replies = [], ['real']

@@ -221,7 +221,7 @@ def _forward_hook(stack, module, hook):
     """Run ``hook`` on each forward call of ``module`` until ``stack`` closes.
 
     The one place the experiment tools hook a module; recording uses
-    ActivationWindow and interventions use pytorch_intervention.
+    ActivationWindow and interventions use build_pytorch_intervention.
     """
     stack.callback(module.register_forward_hook(hook).remove)
 
@@ -240,7 +240,7 @@ def _describe_target(target):
 class TorchInstrumentation:
     """Expose model layer paths or explicitly named modules to experiment tools.
 
-    Recording uses ActivationWindow; ablation uses pytorch_intervention.
+    Recording uses ActivationWindow; ablation uses build_pytorch_intervention.
     Selection.axis uses the same coordinates for recording and intervention.
     The default -1 indexes the last axis; None flattens non-batch dimensions.
     """
@@ -362,14 +362,14 @@ class TorchInstrumentation:
 
     @contextmanager
     def _perturb(self, targets, perturbation):
-        from brainscore.model_helpers.intervention import pytorch_intervention
+        from brainscore.model_helpers.intervention import build_pytorch_intervention
         self.validate('ablate', targets)
         with ExitStack() as stack:
             for target in targets:
                 selection = _selection(target)
                 module = self.targets[selection.layer]
                 # An auxiliary root provides a stable path without modifying the model.
-                apply = pytorch_intervention({'target': module})
+                apply = build_pytorch_intervention({'target': module})
                 _, cleanup = apply(StateChange(kind='ablation',
                     target=Selection(layer='target', indices=selection.indices,
                                      axis=selection.axis, expected_shape=selection.expected_shape),
