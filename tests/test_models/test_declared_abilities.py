@@ -130,7 +130,8 @@ def _qwen25_vl(identifier, monkeypatch, reply):
     monkeypatch.setattr(registration, 'load_qwen', lambda identifier, size: (MagicMock(), MagicMock(), {}))
     monkeypatch.setattr(registration, '_bf16_provenance', lambda *a: {})
     monkeypatch.setattr(vlm_vision_wrapper, 'VLMVisionWrapper',
-                        lambda **k: Tower('vision', [f'blocks.{i}' for i in range(32)], log))
+                        lambda **k: Tower('vision', [f'blocks.{i}{part}' for i in range(32)
+                                                     for part in ('', '.mlp.hidden')], log))
     monkeypatch.setattr(text_wrapper, 'TextWrapper', lambda **k: Tower('text', [f'layers.{i}' for i in range(36)], log))
     monkeypatch.setattr(replies, 'chat_parts', lambda *a, **k: (reply, lambda *a, **k: None))
     monkeypatch.setattr(intervention, 'build_pytorch_intervention', lambda module: (lambda change: None))
@@ -253,7 +254,7 @@ def _language_pair(identifier, monkeypatch, answered):
         answered.append(stimulus_row['stimulus_id'])
         return label_set[0]
     parts = {'answer': answer, 'reply': lambda prompt: 'x', 'likelihood': lambda prompt, candidates: {}}
-    vision_layers = ([f'blocks.{i}' for i in range(32)] if 'qwen' in identifier
+    vision_layers = ([f'blocks.{i}{part}' for i in range(32) for part in ('', '.mlp.hidden')] if 'qwen' in identifier
                      else [f'encoder.layers.{i}{part}' for i in range(40) for part in ('', '.mlp.activation_fn')])
     if 'qwen' in identifier:
         from brainscore.models.qwen25_vl_3b import model as family
