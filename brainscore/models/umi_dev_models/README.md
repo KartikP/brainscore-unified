@@ -25,9 +25,9 @@ text to a text prompt (`use_default_system_prompt` in the checkpoint's settings)
   OPA, MPA and EBA 0.90 (as IT); the language model language_system 0.67. The region `cortex`
   is every k-th block of the vision part (the k-th, 2k-th, ...), k the smallest step that gives at
   most 12 blocks (`CORTEX_BANDS`); each band is the MLP hidden layer of its block (`cortex_module`
-  of the configuration: the output of the activation of the block's feed-forward part). Qwen2.5-VL
-  states no `cortex_module`: its vision MLP is gated, so its band is the block output until the
-  owner decides. The version word is `depth hypothesis v3` (`DEPTH_TABLE` in `model.py`; v2 added
+  of the configuration: the output of the activation of the block's feed-forward part; for the gated
+  MLP of Qwen2.5-VL, `gated_mlp`, the product of its two branches, as an added module `mlp.hidden`
+  with equal outputs). The version word is `depth hypothesis v3` (`DEPTH_TABLE` in `model.py`; v2 added
   V3, the fLoc regions and `cortex`, v3 the MLP hidden layer of `cortex`; the depths hold); each score's
   provenance names it. No
   data chose a layer, so a score is a lower bound for the model, and a difference between two

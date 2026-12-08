@@ -896,6 +896,7 @@ VISION_TOWERS = {       # the vision part of each family as transformers builds 
     'google/gemma-3': ('siglip', 'SiglipVisionModel', 'SiglipVisionConfig'),
     'OpenGVLab/InternVL3': ('internvl', 'InternVLVisionModel', 'InternVLVisionConfig'),
     'deepseek-community/Janus': ('janus', 'JanusVisionModel', 'JanusVisionConfig'),
+    'Qwen/Qwen2.5-VL': ('qwen2_5_vl', 'Qwen2_5_VisionTransformerPretrainedModel', 'Qwen2_5_VLVisionConfig'),
 }
 
 
@@ -911,6 +912,29 @@ def test_the_stated_cortex_module_is_the_mlp_activation_of_a_vision_block(identi
     built = importlib.import_module(f'transformers.models.{module}.modeling_{module}')
     settings = getattr(importlib.import_module(f'transformers.models.{module}.configuration_{module}'), settings)
     with torch.device('meta'):
-        tower = getattr(built, network)(settings(**{'depth' if module == 'qwen3_vl' else 'num_hidden_layers': 2}))
+        tower = getattr(built, network)(settings(**{'depth' if module.startswith('qwen') else 'num_hidden_layers': 2}))
+    if config.get('gated_mlp'):         # the hidden layer of a gated MLP: the module the study adds
+        study.add_mlp_hidden_modules(tower.get_submodule(config['vision'][1]))
+        assert isinstance(tower.get_submodule(f"{config['vision'][1]}.0.{config['cortex_module']}"), torch.nn.Identity)
+        return
     activation = tower.get_submodule(f"{config['vision'][1]}.0.{config['cortex_module']}")
     assert type(activation).__module__ in ('transformers.activations', 'torch.nn.modules.activation')
+
+
+def test_the_hidden_module_of_a_gated_mlp_keeps_every_value_and_a_deep_copy_its_own_modules():
+    import copy
+    from types import SimpleNamespace
+    modeling = pytest.importorskip('transformers.models.qwen2_5_vl.modeling_qwen2_5_vl')
+    torch.manual_seed(0)
+    mlp = modeling.Qwen2_5_VLMLP(SimpleNamespace(hidden_size=8, intermediate_size=16, hidden_act='silu'), bias=True)
+    x = torch.randn(5, 8)
+    with torch.no_grad():
+        before = mlp(x)
+        study.add_mlp_hidden_modules([SimpleNamespace(mlp=mlp)])
+        seen = []
+        mlp.hidden.register_forward_hook(lambda module, inputs, output: seen.append(output.clone()))
+        assert torch.equal(mlp(x), before) and len(seen) == 1
+        assert torch.equal(seen[0], torch.nn.functional.silu(mlp.gate_proj(x)) * mlp.up_proj(x))
+        copied = copy.deepcopy(mlp)
+        mlp.up_proj.weight.add_(1.0)
+        assert torch.equal(copied(x), before)
