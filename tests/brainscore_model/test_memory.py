@@ -37,7 +37,7 @@ class TestProbeThroughParticipate:
 
         class Native(Subject):
             identifier = 'native'
-            in_channels = {'vision'}
+            in_channels = {'vision:image'}
             out_channels = {'neural:IT'}
             required_channels = set()
             sessions = []
@@ -70,7 +70,7 @@ class TestProbeThroughParticipate:
         model = BrainScoreModel('typed', region_layer_map={'V4': 'early', 'IT': 'late'},
                                 extractor={'vision': extractor})
         assert 'n_features: 5 ' in _probed_width(model)
-        assert layers_seen == [['early']]                 # one region, in region map order
+        assert layers_seen == [['late']]                  # one region, the first of the sorted declarations (IT)
         assert 'n_features: 5 ' in _probed_width(model, region='IT')
         assert layers_seen[-1] == ['late']                # the benchmark's region
 

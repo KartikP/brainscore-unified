@@ -61,7 +61,7 @@ def test_text_task_and_reset_delegate_without_discovering_model_abilities():
 
 def test_event_metadata_shares_values_without_mutating_source():
     from brainscore.model_helpers.provenance import ProvenanceSubject
-    assembly = NeuroidAssembly([[1., np.nan]], dims=['presentation', 'neuroid'], attrs={'original': True})
+    assembly = NeuroidAssembly([[1., 2.]], dims=['presentation', 'neuroid'], attrs={'original': True})
     event = StreamEvent('neural:IT', assembly, None, {'driver': 'fixture'})
 
     class Responder(Subject):

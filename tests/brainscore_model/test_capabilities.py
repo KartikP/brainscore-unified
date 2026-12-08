@@ -131,10 +131,10 @@ def test_an_added_session_capability_runs_a_session_a_built_in_one_also_claims()
 
     model = BrainScoreModel(identifier='added-session', region_layer_map={'IT': 'layer4'},
                             extractor={'vision': StubActivationsModel()}, capabilities=[Recorder()])
-    assert model.check_session_support({'neural:IT'}).identifier == 'test-added-neural-session'
+    assert model._check_session_support({'neural:IT'}).identifier == 'test-added-neural-session'
     other = BrainScoreModel(identifier='other', region_layer_map={'IT': 'layer4'},
                             extractor={'vision': StubActivationsModel()})
-    assert other.check_session_support({'neural:IT'}).identifier == 'neural-sessions'
+    assert other._check_session_support({'neural:IT'}).identifier == 'neural-sessions'
 
 
 def test_participate_selects_the_part_once_and_never_calls_process():
@@ -181,4 +181,4 @@ def test_participate_selects_the_part_once_and_never_calls_process():
     change = StateChange(kind='ablation', target=Selection(layer='layer4'),
                          perturbation=Perturbation(kind='zero'))
     assert apply_state_change(model, change).handle_id == 'h'
-    assert model.check_session_support({'neural:IT'}).identifier == 'neural-sessions'
+    assert model._check_session_support({'neural:IT'}).identifier == 'neural-sessions'

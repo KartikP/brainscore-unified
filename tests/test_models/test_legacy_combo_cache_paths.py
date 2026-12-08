@@ -108,7 +108,7 @@ def test_clip_combination_keeps_its_legacy_cache_path(identifier, tmp_path, monk
 def test_blip2_combination_keeps_its_legacy_cache_path(tmp_path, monkeypatch):
     import transformers
     from brainscore.models.multimodal_av_blip2_wav2vec2 import model as registration
-    with patch('brainscore.models._downloads.hf_preflight', return_value={}), \
+    with patch('brainscore.model_helpers.downloads.hf_preflight', return_value={}), \
             patch.object(transformers.Blip2ForConditionalGeneration, 'from_pretrained',
                          return_value=_Checkpoint()), \
             patch.object(transformers.AutoProcessor, 'from_pretrained', return_value=_Processor()), \

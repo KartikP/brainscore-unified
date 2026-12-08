@@ -1,5 +1,5 @@
 """The concrete subject exposes its observation configuration."""
-# -- Public observation surface: ``extractor`` + ``detect_modalities`` --------
+# -- Public observation surface: ``extractor`` -------------------------------
 # Core-only fakes (no framework). Observation tools read these instead of the
 # private ``extractors``; neither is a Subject member.
 
@@ -75,7 +75,7 @@ def test_reading_the_extractor_mapping_keeps_declarations():
 ])
 def test_detect_modalities_reads_the_columns(extractors, columns, expected):
     model = BrainScoreModel('m', extractor={key: _FakeExtractor(key) for key in extractors})
-    assert model.detect_modalities(_Columns(columns)) == expected
+    assert model._detect_modalities(_Columns(columns)) == expected
 
 
 def test_extractor_mapping_survives_reset_and_reuse():
@@ -98,7 +98,7 @@ def test_extractor_access_imports_no_framework():
         "import sys\n"
         "from brainscore import BrainScoreModel\n"
         "m = BrainScoreModel('m', extractor={'text': lambda stimuli, layers: None})\n"
-        "dict(m.extractor); m.detect_modalities(type('S', (), {'columns': ['sentence']})())\n"
+        "dict(m.extractor); m._detect_modalities(type('S', (), {'columns': ['sentence']})())\n"
         "bad = [n for n in ('torch', 'transformers', 'tensorflow', 'jax') if n in sys.modules]\n"
         "assert not bad, bad\n"
     )

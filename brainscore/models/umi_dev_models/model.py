@@ -9,7 +9,7 @@ from pathlib import Path
 
 from brainscore.model_helpers.screen import SCREEN_FORMS, SCREEN_INPUTS, screen_and_grid_parts
 from brainscore.model_helpers.provenance import ProvenanceSubject
-from brainscore.models._shared import _one_layer_pca
+from brainscore.models._shared import one_layer_pca
 
 MODEL_CONFIGS = json.loads((Path(__file__).parent / 'model_configs.json').read_text())
 # Comparison registrations: the same weights with every frame of a 16-frame Sun2025 clip (min_frames 16);
@@ -106,7 +106,7 @@ class _StudySubject(ProvenanceSubject):
         table or a plain listed source."""
         from brainscore_core.responses import PART_CHANNELS
         from brainscore_core.streaming import FixedSource
-        from brainscore_core.streaming_helpers import task_input_channels
+        from brainscore_core.session_drivers import task_input_channels
         task = session.task
         if session.stimuli is not None:
             shown = task_input_channels(session.stimuli, task)
@@ -151,7 +151,7 @@ def _load(identifier, config):
     import torch
     import transformers
     from brainscore_core.hf_compat import pin_image_processor
-    from brainscore.models._downloads import hf_preflight
+    from brainscore.model_helpers.downloads import hf_preflight
     pinned = {} if config['revision'] == 'not pinned' else {'revision': config['revision']}
     download = hf_preflight(identifier, config['hf_id'], config['download_gb'], **pinned)
     processor = pin_image_processor(transformers.AutoProcessor.from_pretrained(config['hf_id'], **download),
@@ -287,12 +287,12 @@ def _position_settings(identifier: str) -> dict:
 def _policy(reply, identifier, turn_settings, clips):
     """The policy parts for the study's two closed loops (``screen_and_grid_parts``): a screen goes to NodeKit's act
     policy with ``turn_settings`` (or, with ``action_format: 'computer_use'``, to Qwen3-VL's own trained interface,
-    ``computer_use.py``); the grid game's board (frame or text) goes to ``api_policy`` through the model's reply.
+    ``computer_use.py``); the grid game's board (frame or text) goes to ``build_api_policy`` through the model's reply.
 
     Limit: the act policy is imported from NodeKit's harness (``brainscore.harnesses.nodekit.policy``),
     against Contract Rules 3.8; the redesign of the act outputs removes this import."""
     from brainscore.harnesses.nodekit.policy import act_policy
-    from brainscore.model_helpers.api_behavioral import api_policy, reply_client
+    from brainscore.model_helpers.api_behavioral import build_api_policy, reply_client
     turn_settings = dict(turn_settings)
     if turn_settings.pop('action_format', None) == 'computer_use':    # the model's own trained interface
         from .computer_use import computer_use_policy
@@ -300,14 +300,14 @@ def _policy(reply, identifier, turn_settings, clips):
         screen = computer_use_policy(reply, **turn_settings)
     else:
         screen = act_policy(reply, **turn_settings)
-    return screen_and_grid_parts(screen, api_policy(reply_client(reply), identifier), clips=clips)
+    return screen_and_grid_parts(screen, build_api_policy(reply_client(reply), identifier), clips=clips)
 
 
 def get_model(identifier: str, turn_settings: Optional[dict] = None):
     """The study model ``identifier``. ``turn_settings`` are the act policy's settings for a task on a screen
     (``brainscore.harnesses.nodekit.policy.act_policy``: ``temperature``, ``seed``, ``max_tokens``, ...)."""
     from brainscore import BrainScoreModel
-    from brainscore.model_helpers.intervention import pytorch_intervention
+    from brainscore.model_helpers.intervention import build_pytorch_intervention
     from brainscore.model_helpers.replies import chat_parts
     from brainscore.model_helpers.text_wrapper import TextWrapper
     from brainscore.selection import CompositeSelector, LayerSelector
@@ -335,7 +335,7 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
             model=vision_module, identifier=f'{identifier}-vision' + (f'-pool{pool}' if pool else ''),
             device=_part_device(identifier, vision_module, 'vision'),
             preprocessing=partial(_whole_images, image_processor=processor.image_processor, settings=pixels))
-        pca = _one_layer_pca()(image, n_components=1000)
+        pca = one_layer_pca()(image, n_components=1000)
         pca.handle = image.register_batch_activations_hook(pca)
     extractor = {'vision': image, 'text': TextWrapper(
         model=language_module, tokenizer=processor.tokenizer, identifier=f'{identifier}-text',
@@ -354,7 +354,7 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
     # Janus-Pro: a lesion addresses module units, and a layer recorded as PCA components cannot select them.
     # A change names a layer as the region map does: each part's blocks under the first name of its block path.
     parts = {} if pixels is not None else {'intervention': dict.fromkeys(
-        ('lesion', 'stimulation'), pytorch_intervention({
+        ('lesion', 'stimulation'), build_pytorch_intervention({
             blocks.split('.')[0]: model.get_submodule(f"{root}.{blocks.split('.')[0]}")
             for root, blocks in (config['vision'], config['language'])}))}
     subject = BrainScoreModel(

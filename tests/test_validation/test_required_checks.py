@@ -55,6 +55,11 @@ def test_cpu_profile_applies_outside_unified(tmp_path, cpu_only, torch_present):
     ('import pytest\npytest.importorskip("missing_umi_test_dependency")', 5, 0, 1),
     ('def test_bad(): assert False', 1, 0, 0),
     ('', 5, 0, 0),
+    # a strict expected failure is a stated known fault, not a skip; its unexpected pass fails the run
+    ('import pytest\ndef test_ok(): pass\n@pytest.mark.xfail(strict=True, reason="known")\n'
+     'def test_known(): assert False', 0, 1, 0),
+    ('import pytest\ndef test_ok(): pass\n@pytest.mark.xfail(strict=True, reason="known")\n'
+     'def test_known(): pass', 1, 1, 0),
 ])
 def test_required_profile_exit_status(tmp_path, source, code, passed, unexpected):
     (tmp_path / 'test_sample.py').write_text(source)

@@ -125,11 +125,9 @@ class BehavioralReadout:
         benchmark's settings, which the configuration does not read.
         """
         fitting = task.fitting_stimuli
-        label_set = task.label_set
         present = task.present
         return (task.task_type, id(fitting), cls._fitting_content(fitting),
                 task.instruction,
-                tuple(label_set) if label_set is not None else None,
                 task.readout_fit,
                 repr(task.response),
                 tuple(present) if present is not None else None)
@@ -237,7 +235,7 @@ class BehavioralReadout:
                 self.mark_configured(self.configured_from or task)
             return
         from dataclasses import replace
-        from brainscore_core.streaming_helpers import declared_only
+        from brainscore_core.session_drivers import declared_only
         projected = declared_only(task.fitting_stimuli, self.owner.in_channels)
         declared = (task if projected is task.fitting_stimuli
                     else replace(task, fitting_stimuli=projected))
@@ -997,7 +995,7 @@ def answered_columns(owner, task, stimuli, channels):
     if not listed or None in listed or getattr(task, 'present', None) is not None or stimuli is None:
         return stimuli
     from brainscore_core.responses import PART_CHANNELS, part_columns
-    from brainscore_core.streaming_helpers import declared_only
+    from brainscore_core.session_drivers import declared_only
     kept = declared_only(stimuli, set().union(*listed))
     if kept is stimuli:
         return stimuli

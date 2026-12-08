@@ -20,7 +20,8 @@ from .._model.dispatch import act
 from .._model.intervention import region_layers
 from .._model.recording import (open_recordings, planned_recordings, records_while_answering,
                                 region_selector, trial_regions)
-from brainscore_core import streaming_helpers as _drivers
+from brainscore_core import session_drivers as _drivers
+from brainscore_core.streaming_helpers import drain_session_inputs, session_stimuli
 from brainscore_core.streaming import CONTROL_CHANNEL, RESPOND, StreamEvent, parse_channel
 
 class NeuralSessions(Capability):
@@ -272,9 +273,9 @@ def drive_behavior_and_neural_session(subject, session, driver: str = "interact"
     if plan.delivery != 'table':
         batches = enumerate(_drivers.stream_trials(session, task, on_begin=begin))
     else:
-        events = [event for event in _drivers.drain_session_inputs(session)
+        events = [event for event in drain_session_inputs(session)
                   if event.channel != 'instruction']
-        stimuli = (_drivers.session_stimuli(session, events)
+        stimuli = (session_stimuli(session, events)
                    if events or getattr(session, 'stimuli', None) is not None
                    else _drivers.behavior_stimuli_from_session(session, task))
         if stimuli is None:

@@ -15,7 +15,7 @@ from brainscore_core.compatibility import CompatibilityError, check_channel_comp
 from brainscore_core.contract import TaskContext
 from brainscore_core.events import Selection
 from brainscore_core.responses import Choice, Scale
-from brainscore_core.streaming_helpers import task_input_channels
+from brainscore_core.session_drivers import task_input_channels
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 from brainscore.experiments import Experiment, Intervene, RecordBehavior, RecordNeural, TaskProtocol
 

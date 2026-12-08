@@ -31,7 +31,7 @@ import pandas as pd
 import torch
 from PIL import Image
 from brainscore import BrainScoreModel
-from brainscore.model_helpers.intervention import pytorch_intervention
+from brainscore.model_helpers.intervention import build_pytorch_intervention
 from brainscore_core import Perturbation, Selection, StateChange, TaskContext
 from brainscore_core.responses import Choice
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
@@ -80,7 +80,7 @@ def answer(*, stimulus_row, instruction, label_set):
 subject = BrainScoreModel(identifier='my-cnn', model=net, region_layer_map={'V4': 'layer3', 'IT': 'layer4'},
                           extractor={'vision': PytorchWrapper(identifier='my-cnn', model=net,
                                                               preprocessing=preprocess)},
-                          answer=answer, intervention={'lesion': pytorch_intervention(net)})
+                          answer=answer, intervention={'lesion': build_pytorch_intervention(net)})
 task = TaskContext(instruction='Animal or vehicle?', response=Choice(['animal', 'vehicle']))
 lesion = StateChange(kind='ablation', target=Selection(layer='layer3'),   # all of layer3
                      perturbation=Perturbation(kind='zero'))
@@ -143,7 +143,7 @@ subject through its intervention part ([Perturb and select units](perturb_and_se
 the default). `TaskContext(..., readout_fit='intact')` fits it with every change switched
 off and tests the changed network, as an animal trained before a lesion is tested after it.
 Each change stays in place during the fit, so the order of the hooks on the network does
-not change. Only a change made by `pytorch_intervention` can be switched off; with
+not change. Only a change made by `build_pytorch_intervention` can be switched off; with
 another intervention part active, the fit stops with an error. A change made by a network
 tool (`Ablate`, `ScaleActivity`, `PatchActivity`) is not the subject's and cannot be switched
 off: the experiment refuses a network tool with `readout_fit='intact'` before any compute

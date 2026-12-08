@@ -22,7 +22,7 @@ the form of the board. A subject that does not take the form is N/A before any s
 
 ## A written answer
 
-A model that answers in words plays through `api_policy`
+A model that answers in words plays through `build_api_policy`
 (`brainscore/model_helpers/api_behavioral.py`). It reads the form the row holds; its two
 prompts differ only in the sentence that names the form. Both prompts ask the model to end
 its reply with a line `Action: <number>`. Its one reader, `read_action`, takes these forms,

@@ -53,7 +53,7 @@ from brainscore_core.contract import TaskContext
 from brainscore_core.responses import Choice
 from brainscore_core.response_formats import argmax
 from brainscore_core.streaming_helpers import neural_response, stimulus_session
-from brainscore.benchmarks._score import benchmark_score
+from brainscore.benchmarks import benchmark_score
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 

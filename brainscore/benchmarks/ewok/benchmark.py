@@ -45,7 +45,7 @@ from brainscore_core.metrics import Score
 from brainscore_core.contract import Subject
 from brainscore_core.responses import Choice
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-from brainscore.benchmarks._score import not_estimated
+from brainscore.benchmarks import not_estimated
 from brainscore.experiments import CallableProtocol
 from brainscore.harnesses.adapter import adapter_score, run_recorded, run_request
 from brainscore.presentation import response_stimulus_ids

@@ -63,9 +63,7 @@ from brainscore.data.algonauts2025 import (
 )
 from brainscore.metrics.encoding import summarize
 
-from brainscore.benchmarks._score import benchmark_score, not_estimated
-from brainscore.benchmarks._voxel_benchmark import _check_finite
-from brainscore.presentation import response_stimulus_ids
+from brainscore.benchmarks import benchmark_score, not_estimated
 from .scoring import PENALTY_PROTOCOL, PROJECTION_PROTOCOL, score_banded
 
 logger = logging.getLogger(__name__)
@@ -280,11 +278,10 @@ class Algonauts2025(BenchmarkBase):
                                    streaming=self._streaming)
         subject.participate(session)
         bands = {}
-        wanted = [str(stimulus_id) for stimulus_id in stimuli['stimulus_id'].values]
         for region, channel in zip(regions, channels):
+            # A value that is not a number was refused by the session (the channel catalog of core), before the
+            # time mean (which would skip a NaN).
             response = session.collect(channel)
-            # A value that is not a number is an error before the time mean (which would skip a NaN).
-            _check_finite(response, np.asarray(response_stimulus_ids(response, wanted)).astype(str), subject, channel)
             features, feature_ids = _features_in_order(response, stimuli)
             if features.shape[0] != len(stimuli):
                 raise ValueError(

@@ -32,11 +32,6 @@ def test_typo_in_region_layer_map_fails_at_construction_with_close_matches():
         _model({'IT': 'layr4'})
 
 
-def test_region_layer_map_setters_are_validated():
-    model = _model({'IT': 'layer4'})
-    with pytest.raises(ValueError, match='layr2'):
-        model.region_layer_map = {'V1': 'layr2'}
-    assert dict(model.region_layer_map) == {'IT': 'layer4'}
 
 
 

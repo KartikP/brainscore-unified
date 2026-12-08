@@ -292,12 +292,14 @@ def _validate_unit_indices(values):
     return indices
 
 
-def selection_unit_indices(assembly, subject=None, region=None):
+def _selection_unit_indices(assembly, subject=None, region=None):
     """Map recorded positions to original units in a single layer.
 
     Full-layer output retains the historical position convention. Subset
     recordings must carry addresses from before subsetting, never renumbered
     positions in the reduced assembly.
+    With no address coordinate, the region's entry in ``subject.region_layer_map``
+    states whether the recording keeps a subset of the layer's units.
     """
     import numpy as np
     for name in ('unit_index', 'neuron_number_in_layer', 'neuroid_num'):
@@ -308,8 +310,12 @@ def selection_unit_indices(assembly, subject=None, region=None):
         if coord.dims != ('neuroid',):
             raise ValueError(f'{name} must have dims (neuroid,) for unit selection.')
         return _validate_unit_indices(coord.values)
-    selector = getattr(subject, 'region_layer_selectors', {}).get(region)
-    if selector is not None and selector.keeps_unit_subset:
+    # The region's entry in the public region_layer_map states whether the recording keeps a subset of the
+    # layer's units. A subject with no region_layer_map (a plain Subject) states no subset: its
+    # positions are read as its units.
+    layer_map = getattr(subject, 'region_layer_map', None)
+    entry = layer_map.get(region) if layer_map is not None else None
+    if entry is not None and _promote_to_selector(entry).keeps_unit_subset:
         raise ValueError('Subset recording has no original unit_index coordinates.')
     return np.arange(assembly.sizes['neuroid'])
 
@@ -410,8 +416,8 @@ class FunctionalSelection(UnitSelection):
                 order = np.argsort(score)[::-1][:self.n_units]
             else:
                 order = np.where(score >= self.threshold)[0]
-            population = selection_unit_indices(recorded, subject, self.region)
-            axis, expected_shape = selection_coordinates(recorded)
+            population = _selection_unit_indices(recorded, subject, self.region)
+            axis, expected_shape = _selection_coordinates(recorded)
             indices = sorted(int(i) for i in population[order])
             selections.append(Selection(
                 layer=layer, indices=indices, axis=axis, expected_shape=expected_shape,
@@ -423,7 +429,7 @@ class FunctionalSelection(UnitSelection):
         return selections
 
 
-def selection_coordinates(assembly: Any) -> Tuple[Optional[int], Optional[Tuple[int, ...]]]:
+def _selection_coordinates(assembly: Any) -> Tuple[Optional[int], Optional[Tuple[int, ...]]]:
     """Recover tensor coordinates from unpooled extraction, without guessing axes.
 
     Vision extraction publishes the original non-batch coordinates. Text and
