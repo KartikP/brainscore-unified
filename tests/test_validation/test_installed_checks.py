@@ -111,7 +111,7 @@ def test_source_import_after_collection_fails_the_run(tmp_path, monkeypatch):
 def test_staging_keeps_fixtures_but_excludes_package_sources(tmp_path):
     checkout, stage = tmp_path / 'checkout', tmp_path / 'stage'
     stage.mkdir()
-    for name in ('tests/fixtures/input.csv', 'examples/demo.py', 'install/config.json', '.github/workflows/tests.yml',
+    for name in ('tests/fixtures/input.csv', 'tools/score_regression.py', 'examples/demo.py', 'install/config.json', '.github/workflows/tests.yml',
                  'notebooks/demo.ipynb', 'templates/new_model/model.py', 'docs/guides/guide.md',
                  'README.md', 'EXTENDING.md',
                  'brainscore/__init__.py', 'tests/__pycache__/test_demo.pyc'):
@@ -121,6 +121,7 @@ def test_staging_keeps_fixtures_but_excludes_package_sources(tmp_path):
     (checkout / 'pyproject.toml').write_text('')
     workspace.stage_tests(checkout, stage)
     assert (stage / 'tests/fixtures/input.csv').is_file()
+    assert (stage / 'tools/score_regression.py').is_file()   # the score regression tests load it by path
     assert (stage / 'examples/demo.py').is_file()
     assert (stage / 'pyproject.toml').is_file()
     assert (stage / '.github/workflows/tests.yml').is_file()

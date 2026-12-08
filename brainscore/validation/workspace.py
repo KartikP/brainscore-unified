@@ -127,7 +127,7 @@ def suite_arguments(repo, suite):
 
 def stage_tests(checkout: Path, destination: Path) -> None:
     """Copy test inputs without making repository packages importable."""
-    for name in ('tests', 'examples', 'notebooks', 'templates', 'docs', 'install', '.github'):
+    for name in ('tests', 'tools', 'examples', 'notebooks', 'templates', 'docs', 'install', '.github'):
         source = checkout / name
         if source.is_dir():
             shutil.copytree(source, destination / name,
