@@ -19,10 +19,17 @@ lanes end; that run gives the verdict, and ``lane_effect`` says whether the two 
 A reference row is compared when its fingerprint, accelerator and thread record are stated and
 equal on both sides and all four commits of the code under test are known; the commits of the
 code under test and of the stored runs are recorded, not compared. A production row by its tolerance,
-against ``production_baseline`` when ``match`` is true, else against ``value``. ``drift`` is the
-new value minus ``value``; ``leaderboard_delta`` the new value minus ``production_baseline``. ``--candidate-table`` writes a copy of the table with the new value
-of each ``different`` row. A compared row that returns N/A or a value that is not finite is
-``error``; no value that is not finite is written. Exit codes: 0 no difference; 1 a compared row is ``different`` or
+against ``production_baseline`` when ``match`` is true, else against ``value``. A production row
+with ``exact`` (``value_hex``, ``environment``, ``math_threads``) on a machine comparable with it is
+also equal bit for bit to ``exact.value_hex``; the result holds ``tolerance_verdict`` and
+``exact_verdict`` (``not_checked`` with ``exact_reason`` otherwise). ``drift`` is the
+new value minus ``value``; ``leaderboard_delta`` the new value minus ``production_baseline``.
+``--candidate-table`` writes a copy of the table with the new value of each ``different`` row and,
+in a stated environment, an ``exact`` from this run for each production row without one. The
+status is compared first: a row's ``expected_status`` is ``value`` (default) or ``N/A``. A compared
+row that expects a value and returns N/A or a value that is not finite is ``error``; a row that
+expects ``N/A`` is ``equal`` when N/A and ``different`` with a value. No value that is not finite is
+written. Exit codes: 0 no difference; 1 a compared row is ``different`` or
 ``error``; 2 usage or setup error; 3 with ``--require-bit-for-bit``, a reference row is
 ``not_comparable``. Not part of the ``brainscore`` package and not a public name.
 """
@@ -48,6 +55,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TABLE = ROOT / 'tests' / 'fixtures' / 'reference-scores.json'
 TIERS = ROOT / 'tests' / 'fixtures' / 'regression-tiers.json'
 TIER_NAMES = ('small', 'medium', 'large')
+EXPECTED_STATUSES = ('value', 'N/A')
 STATUSES = ('equal', 'within_tolerance', 'different', 'not_comparable', 'reported', 'error')
 DEFAULT_MACHINE = 'g5.4xlarge'
 UNMEASURED_TIMEOUT_SEC = 3600
@@ -72,7 +80,24 @@ def comparable_row(row: dict) -> bool:
     if row['kind'] == 'reference':
         return True
     return ((row.get('match') is True and row.get('production_baseline') is not None)
-            or bool(row.get('tolerance')))
+            or bool(row.get('tolerance')) or row.get('expected_status') == 'N/A')
+
+
+def check_row_rules(row: dict, environments: dict) -> None:
+    """Raise ``SetupError`` for an ``expected_status`` or an ``exact`` that the tool cannot use."""
+    if row.get('expected_status', 'value') not in EXPECTED_STATUSES:
+        raise SetupError(f'{row_id(row)}: expected_status must be one of {", ".join(EXPECTED_STATUSES)}')
+    exact = row.get('exact')
+    if exact is None:
+        return
+    if row['kind'] != 'production':
+        raise SetupError(f'{row_id(row)}: only a production row can state exact')
+    try:
+        valid = math.isfinite(float.fromhex(exact['value_hex'])) and isinstance(exact['math_threads'], str)
+    except (KeyError, TypeError, ValueError):
+        valid = False
+    if not valid or exact.get('environment') not in environments:
+        raise SetupError(f'{row_id(row)}: exact needs a finite value_hex, math_threads and a key of environments')
 
 
 def load_table(path: Path = TABLE) -> dict:
@@ -124,6 +149,7 @@ def select_rows(table: dict, tiers: dict, tier: str, rows: Optional[List[str]] =
         seconds = entries[identifier]['seconds'] if identifier in entries else None
         if mode == 'compare' and not comparable_row(by_id[identifier]):
             raise SetupError(f'{identifier} has no comparison rule (a production row without match true or a tolerance)')
+        check_row_rules(by_id[identifier], table.get('environments') or {})
         runs = by_id[identifier].get('runs')
         selected.append(dict(by_id[identifier], id=identifier, mode=mode, seconds=seconds,
                              gpu_heavy=bool(entries.get(identifier, {}).get('gpu_heavy')),
@@ -190,8 +216,28 @@ def compare(row: dict, environments: dict, scored: dict) -> dict:
         return {'status': status, 'comparable': comparable}
     anchor = row['production_baseline'] if row.get('match') is True else row['value']
     within = math.isfinite(new) and abs(new - anchor) < row['tolerance']
-    status = 'different' if not within else ('equal' if same else 'within_tolerance')
-    return {'status': status, 'comparable': False}
+    result = {'tolerance_verdict': 'within_tolerance' if within else 'different', 'comparable': False}
+    exact = row.get('exact')
+    if exact is None:
+        result.update(exact_verdict='not_checked', exact_reason='the row states no exact value')
+    elif not (same_environment(_exact_software(exact, environments), scored.get('software') or {})
+              and commits_known(scored.get('code_commits'))):
+        result.update(exact_verdict='not_checked', exact_reason='the machine is not comparable with exact')
+    else:
+        result.update(comparable=True,
+                      exact_verdict='equal' if new.hex() == float.fromhex(exact['value_hex']).hex() else 'different')
+    if not within or result['exact_verdict'] == 'different':
+        result['status'] = 'different'
+    else:
+        result['status'] = 'equal' if same or result['exact_verdict'] == 'equal' else 'within_tolerance'
+    return result
+
+
+def _exact_software(exact: dict, environments: dict) -> dict:
+    """The environment values of a production row's ``exact`` measurement."""
+    environment = environments.get(exact['environment']) or {}
+    return {'environment_fingerprint': environment.get('fingerprint'),
+            'accelerator': environment.get('accelerator'), 'math_threads': exact.get('math_threads')}
 
 
 def environment_mismatch(rows: List[dict], environments: dict, probed: dict) -> List[str]:
@@ -310,6 +356,7 @@ def score_in_process(row: dict, timeout_factor: float = 3.0, store_root: Optiona
 def _entry(row: dict, lane: Optional[int]) -> dict:
     value = row.get('value')
     return {'id': row['id'], 'kind': row['kind'], 'mode': row['mode'], 'lane': lane,
+            'expected_status': row.get('expected_status', 'value'),
             'table_value': value, 'table_value_hex': None if value is None else float(value).hex(),
             'new_value': None, 'drift': None, 'leaderboard_delta': None, 'tolerance': row.get('tolerance'),
             'status': 'error', 'comparable': False, 'expected_seconds': row.get('seconds'), 'runtime_sec': None,
@@ -323,7 +370,10 @@ def _run_row(row: dict, environments: dict, scorer: Callable[[dict], dict], lane
     try:
         scored = scorer(row)
         new = float.fromhex(scored['value_hex'])
-        if scored.get('status') == 'N/A' or not math.isfinite(new):
+        expect_na = row['mode'] == 'compare' and row.get('expected_status') == 'N/A'
+        if expect_na and scored.get('status') == 'N/A':
+            entry.update(status='equal', reason=f"N/A, as expected: {scored.get('reason')}")
+        elif scored.get('status') == 'N/A' or not math.isfinite(new):
             entry['reason'] = f"{scored.get('status') or 'not finite'} ({scored['value_hex']}): {scored.get('reason')}"
             entry['status'] = 'error' if row['mode'] == 'compare' else 'reported'
             if entry['status'] == 'error':
@@ -333,7 +383,10 @@ def _run_row(row: dict, environments: dict, scorer: Callable[[dict], dict], lane
                          drift=None if row.get('value') is None else new - row['value'])
             if row['kind'] == 'production' and row.get('production_baseline') is not None:
                 entry['leaderboard_delta'] = new - row['production_baseline']
-            entry.update(compare(row, environments, scored))
+            if expect_na:
+                entry.update(status='different', reason='N/A is expected; the row gave a value')
+            else:
+                entry.update(compare(row, environments, scored))
         entry['score_runtime_sec'] = scored.get('score_runtime_sec')
         entry['software'] = {key: (scored.get('software') or {}).get(key)
                              for key in ('environment_fingerprint', 'accelerator', 'math_threads')}
@@ -394,17 +447,44 @@ def exit_code(results: List[dict], require_bit_for_bit: bool) -> int:
     return EXIT_OK
 
 
-def write_candidate_table(table: dict, results: List[dict], path: Path) -> List[str]:
-    """Write a copy of the table with the new value of each ``different`` row; return their ids."""
+def _environment_key(environments: dict, software: dict) -> str:
+    """The key of the environment with the fingerprint and accelerator of ``software``; a new
+    entry ``candidate-<fingerprint>`` is added to ``environments`` when none has them."""
+    for key, environment in environments.items():
+        if same_environment({'environment_fingerprint': environment.get('fingerprint'),
+                             'accelerator': environment.get('accelerator')}, software,
+                            keys=('environment_fingerprint', 'accelerator')):
+            return key
+    key = f"candidate-{software['environment_fingerprint'][:12]}"
+    environments.setdefault(key, {'description': 'the machine of a score regression run (candidate)',
+                                  'fingerprint': software['environment_fingerprint'],
+                                  'accelerator': software['accelerator']})
+    return key
+
+
+def write_candidate_table(table: dict, results: List[dict], path: Path) -> Dict[str, List[str]]:
+    """Write a copy of the table with the new value of each ``different`` row, and an ``exact``
+    from this run for each production row without one that gave a finite value in a stated
+    environment (fingerprint, accelerator and thread record). Return the ids of both."""
     candidate = copy.deepcopy(table)
-    new = {entry['id']: float.fromhex(entry['new_value']) for entry in results
-           if entry['status'] == 'different' and entry['new_value'] is not None}
-    new = {identifier: value for identifier, value in new.items() if math.isfinite(value)}
+    by_id = {entry['id']: entry for entry in results
+             if entry['new_value'] is not None and math.isfinite(float.fromhex(entry['new_value']))}
+    changed, exact = [], []
     for row in candidate['scores']:
-        if row_id(row) in new:
-            row['value'] = new[row_id(row)]
+        entry = by_id.get(row_id(row))
+        if entry is None:
+            continue
+        if entry['status'] == 'different':
+            row['value'] = float.fromhex(entry['new_value'])
+            changed.append(entry['id'])
+        software = entry.get('software') or {}   # equal to itself: each of the three values is stated
+        if (row['kind'] == 'production' and 'exact' not in row and entry['status'] != 'error'
+                and row.get('expected_status', 'value') == 'value' and same_environment(software, software)):
+            row['exact'] = {'value_hex': entry['new_value'], 'math_threads': software['math_threads'],
+                            'environment': _environment_key(candidate['environments'], software)}
+            exact.append(entry['id'])
     Path(path).write_text(json.dumps(candidate, indent=1, ensure_ascii=False, allow_nan=False) + '\n')
-    return sorted(new)
+    return {'changed_rows': sorted(changed), 'exact_rows': sorted(exact)}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -494,7 +574,7 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
         'exit_code': code})
     if args.candidate_table:
         output['candidate_table'] = {'path': args.candidate_table,
-                                     'changed_rows': write_candidate_table(table, results, args.candidate_table)}
+                                     **write_candidate_table(table, results, args.candidate_table)}
     Path(args.output).write_text(json.dumps(output, indent=2, allow_nan=False) + '\n')
     return code
 

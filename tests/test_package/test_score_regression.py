@@ -605,3 +605,149 @@ def test_a_different_row_whose_alone_run_fails_is_an_error_with_both_values(tmp_
     assert row['status'] == 'error' and row['alone_run'] and row['lane_status'] == 'different'
     assert row['lane_value'] == moved.hex() and row['new_value'] is None and 'time limit' in row['error']
     assert row['lane_effect'] is None
+
+
+HMAX = 'production:legacy/hmax:MajajHong2015.IT-pls'
+STATED = {'environment_fingerprint': REFERENCE_ENVIRONMENT['fingerprint'],
+          'accelerator': REFERENCE_ENVIRONMENT['accelerator'], 'math_threads': 'torch=8'}
+
+
+def _exact(value, math_threads='torch=8'):
+    return {'value_hex': float(value).hex(), 'environment': 'reference-2026-11-15', 'math_threads': math_threads}
+
+
+def _run_table(tmp_path, change, rows, scorer, *flags):
+    """``_run`` on a temporary copy of the table; ``change`` maps a row id to the keys it gains."""
+    table = json.loads(regression.TABLE.read_text())
+    for row in table['scores']:
+        row.update(change.get(regression.row_id(row), {}))
+    path = tmp_path / 'table.json'
+    path.write_text(json.dumps(table))
+    output = tmp_path / 'out.json'
+    code = regression.main(['--tier', 'large', '--rows', ','.join(rows), '--output', str(output), *flags],
+                           scorer=scorer, probe=_probe(), table_path=path)
+    return code, json.loads(output.read_text())
+
+
+def _stated_scorer(values, software=STATED):
+    return _scorer(values=values, software={identifier: software for identifier in values})
+
+
+@pytest.mark.unit
+def test_a_production_row_one_bit_off_its_exact_value_on_a_comparable_machine_is_different(tmp_path):
+    row = BY_ID[PRODUCTION]
+    new = row['production_baseline'] + row['tolerance'] / 2
+    change = {PRODUCTION: {'exact': _exact(math.nextafter(new, 2.0))}}
+    code, output = _run_table(tmp_path, change, [PRODUCTION], _stated_scorer({PRODUCTION: new}))
+    entry = output['rows'][0]
+    assert code == 1 and entry['status'] == 'different' and entry['comparable'] is True
+    assert entry['tolerance_verdict'] == 'within_tolerance' and entry['exact_verdict'] == 'different'
+    code, output = _run_table(tmp_path, {PRODUCTION: {'exact': _exact(new)}}, [PRODUCTION],
+                              _stated_scorer({PRODUCTION: new}))
+    assert code == 0 and output['rows'][0]['status'] == 'equal' and output['rows'][0]['exact_verdict'] == 'equal'
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('software, commits', [(dict(STATED, math_threads='torch=4'), COMMITS),
+                                               (dict(STATED, accelerator='cpu'), COMMITS),
+                                               (STATED, dict(COMMITS, brainscore_vision=None))])
+def test_a_row_off_its_exact_value_on_a_machine_that_is_not_comparable_passes_on_tolerance(tmp_path, software, commits):
+    row = BY_ID[PRODUCTION]
+    new = row['production_baseline'] + row['tolerance'] / 2
+
+    def scorer(table_row):
+        return dict(_stated_scorer({PRODUCTION: new}, software)(table_row), code_commits=commits)
+    code, output = _run_table(tmp_path, {PRODUCTION: {'exact': _exact(math.nextafter(new, 2.0))}},
+                              [PRODUCTION], scorer)
+    entry = output['rows'][0]
+    assert code == 0 and entry['status'] == 'within_tolerance' and entry['comparable'] is False
+    assert entry['exact_verdict'] == 'not_checked' and 'not comparable' in entry['exact_reason']
+    code, output = _run_table(tmp_path, {PRODUCTION: {'exact': _exact(new)}}, [PRODUCTION],
+                              _stated_scorer({PRODUCTION: row['production_baseline'] + 0.001}, software))
+    assert code == 1 and output['rows'][0]['tolerance_verdict'] == 'different'   # the tolerance check stays
+
+
+@pytest.mark.unit
+def test_an_hmax_row_is_bit_for_bit_with_its_exact_value_and_else_within_0_001(tmp_path):
+    value = BY_ID[HMAX]['value']
+    new = value + 5e-4
+    code, output = _run_table(tmp_path, {HMAX: {'exact': _exact(new)}}, [HMAX], _stated_scorer({HMAX: new}))
+    entry = output['rows'][0]
+    assert code == 0 and entry['status'] == 'equal' and entry['exact_verdict'] == 'equal'
+    assert entry['leaderboard_delta'] == new - BY_ID[HMAX]['production_baseline']
+    code, output = _run_table(tmp_path, {HMAX: {'exact': _exact(new)}}, [HMAX],
+                              _stated_scorer({HMAX: math.nextafter(new, 2.0)}))
+    assert code == 1 and output['rows'][0]['exact_verdict'] == 'different'
+    code, output = _run_table(tmp_path, {}, [HMAX], _stated_scorer({HMAX: new}))
+    entry = output['rows'][0]
+    assert code == 0 and entry['status'] == 'within_tolerance' and entry['exact_verdict'] == 'not_checked'
+    code, output = _run_table(tmp_path, {}, [HMAX], _stated_scorer({HMAX: value + 0.002}))
+    assert code == 1 and output['rows'][0]['status'] == 'different'
+
+
+@pytest.mark.unit
+def test_a_row_that_expects_na_passes_with_na_and_is_different_with_a_value(tmp_path):
+    def na(row):
+        return dict(_scorer()(row), value_hex=math.nan.hex(), status='N/A', reason='no recording')
+    for identifier in (PRODUCTION, REFERENCE):
+        change = {identifier: {'expected_status': 'N/A'}}
+        code, output = _run_table(tmp_path, change, [identifier], na)
+        entry = output['rows'][0]
+        assert code == 0 and entry['status'] == 'equal' and entry['expected_status'] == 'N/A'
+        assert entry['new_value'] is None and 'no recording' in entry['reason']
+        code, output = _run_table(tmp_path, change, [identifier], _scorer())
+        assert code == 1 and output['rows'][0]['status'] == 'different'
+    code, output = _run_table(tmp_path, {PRODUCTION: {'expected_status': 'value'}}, [PRODUCTION], na)
+    assert code == 1 and output['rows'][0]['status'] == 'error'
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('change', [{'expected_status': 'n/a'}, {'exact': dict(_exact(0.5), environment='other')},
+                                    {'exact': {'value_hex': 'nan', 'environment': 'reference-2026-11-15',
+                                               'math_threads': 'torch=8'}},
+                                    {'exact': {'value_hex': (0.5).hex(), 'environment': 'reference-2026-11-15'}}])
+def test_a_row_with_an_unusable_expected_status_or_exact_exits_2_before_any_scoring(tmp_path, change):
+    scorer = _scorer()
+    code, output = _run_table(tmp_path, {PRODUCTION: change}, [PRODUCTION], scorer)
+    assert code == 2 and scorer.seen == [] and output['error']
+    scorer = _scorer()
+    code, output = _run_table(tmp_path, {REFERENCE: {'exact': _exact(0.5)}}, [REFERENCE], scorer)
+    assert code == 2 and scorer.seen == [] and 'only a production row' in output['error']
+
+
+@pytest.mark.unit
+def test_the_candidate_table_gains_exact_only_in_a_stated_environment_and_only_for_rows_without_one(tmp_path):
+    other = 'production:legacy/alexnet:MajajHong2015.IT-pls'
+    rows = [PRODUCTION, HMAX, other, REFERENCE]
+    scorer = _scorer(software={PRODUCTION: STATED, HMAX: STATED})       # ``other`` runs in a not stated one
+    candidate = tmp_path / 'candidate.json'
+    code, output = _run_table(tmp_path, {HMAX: {'exact': _exact(BY_ID[HMAX]['value'], 'torch=4')}}, rows, scorer,
+                              '--candidate-table', str(candidate))
+    assert code == 0 and output['candidate_table']['exact_rows'] == [PRODUCTION]
+    written = {regression.row_id(row): row for row in json.loads(candidate.read_text())['scores']}
+    assert written[PRODUCTION]['exact'] == _exact(BY_ID[PRODUCTION]['value'])
+    assert written[HMAX]['exact']['math_threads'] == 'torch=4'          # an exact row keeps its own
+    assert 'exact' not in written[other] and 'exact' not in written[REFERENCE]
+    assert json.loads(regression.TABLE.read_text()) == TABLE            # the table in the checkout is unchanged
+    new_machine = dict(STATED, environment_fingerprint='e' * 64)
+    code, output = _run_table(tmp_path, {}, [PRODUCTION], _scorer(software={PRODUCTION: new_machine}),
+                              '--candidate-table', str(candidate))
+    table = json.loads(candidate.read_text())
+    assert table['scores'][[regression.row_id(row) for row in table['scores']].index(PRODUCTION)]['exact'][
+        'environment'] == 'candidate-eeeeeeeeeeee'
+    assert table['environments']['candidate-eeeeeeeeeeee'] == {
+        'description': 'the machine of a score regression run (candidate)', 'fingerprint': 'e' * 64,
+        'accelerator': STATED['accelerator']}
+
+
+@pytest.mark.unit
+def test_the_present_rows_state_no_new_key_and_compare_as_before(tmp_path):
+    assert not any({'exact', 'expected_status'} & set(row) for row in TABLE['scores'])
+    output = tmp_path / 'out.json'
+    assert _main(['--tier', 'medium', '--output', str(output)], _scorer()) == 0
+    rows = json.loads(output.read_text())['rows']
+    assert len(rows) == 37 and {row['status'] for row in rows} == {'equal'}
+    assert all(row['expected_status'] == 'value' for row in rows)
+    for row in rows:
+        if row['kind'] == 'production':
+            assert row['tolerance_verdict'] == 'within_tolerance' and row['exact_verdict'] == 'not_checked'
