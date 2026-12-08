@@ -133,7 +133,7 @@ def _qwen25_vl(identifier, monkeypatch, reply):
                         lambda **k: Tower('vision', [f'blocks.{i}' for i in range(32)], log))
     monkeypatch.setattr(text_wrapper, 'TextWrapper', lambda **k: Tower('text', [f'layers.{i}' for i in range(36)], log))
     monkeypatch.setattr(replies, 'chat_parts', lambda *a, **k: (reply, lambda *a, **k: None))
-    monkeypatch.setattr(intervention, 'pytorch_intervention', lambda module: (lambda change: None))
+    monkeypatch.setattr(intervention, 'build_pytorch_intervention', lambda module: (lambda change: None))
     return brainscore.model_registry[identifier]()
 
 
@@ -159,7 +159,7 @@ def test_qwen36_plays_the_grid_game_and_keeps_its_clips(monkeypatch):
     import transformers  # noqa: F401  (the stand-in class goes into the loaded package)
     import brainscore
     from brainscore.model_helpers import replies, text_wrapper, vlm_vision_wrapper, vlm_video_wrapper, intervention
-    from brainscore.models import _downloads
+    from brainscore.model_helpers import downloads as _downloads
     from brainscore.models.qwen36_27b import model as registration
     reply, log, blocks = Reply(), [], [f'blocks.{i}' for i in range(27)]
     monkeypatch.setattr(_downloads, 'hf_preflight', lambda *a, **k: {})
@@ -170,7 +170,7 @@ def test_qwen36_plays_the_grid_game_and_keeps_its_clips(monkeypatch):
     monkeypatch.setattr(vlm_video_wrapper, 'VLMVideoWrapper', lambda *a, **k: Tower('video', blocks, log))
     monkeypatch.setattr(text_wrapper, 'TextWrapper', lambda **k: Tower('text', ['layers.40'], log))
     monkeypatch.setattr(replies, 'chat_parts', lambda *a, **k: (reply, lambda *a, **k: None))
-    monkeypatch.setattr(intervention, 'pytorch_intervention', lambda module: (lambda change: None))
+    monkeypatch.setattr(intervention, 'build_pytorch_intervention', lambda module: (lambda change: None))
     subject = brainscore.model_registry['qwen3.6-27b']()
     assert {'motor', 'motor:key', 'motor:pointer'} <= subject.out_channels and 'vision:video' in subject.in_channels
     assert play_grid(subject).payload == 1 and reply.prompts
@@ -219,7 +219,7 @@ def test_a_causal_lm_subject_plays_the_grid_game_from_the_text_board(monkeypatch
     reply = Reply()
     monkeypatch.setattr(causal_lm, 'CausalLMParts', lambda *a, **k: MagicMock(reply=reply))
     monkeypatch.setattr(causal_lm, 'TextWrapper', lambda *a, **k: Tower('text', ['model.layers.23'], []))
-    monkeypatch.setattr(causal_lm, 'pytorch_intervention', lambda module: (lambda change: None))
+    monkeypatch.setattr(causal_lm, 'build_pytorch_intervention', lambda module: (lambda change: None))
     subject = causal_lm.build_causal_lm_subject('made-up-lm', MagicMock(), MagicMock(),
                                                 region_layer_map={'language_system': 'model.layers.23'})
     assert 'motor' in subject.out_channels

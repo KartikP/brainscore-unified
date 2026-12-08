@@ -52,7 +52,7 @@ CLASS = {
 }
 
 CHOICE = TaskContext(instruction='Which?', response=Choice(['cat', 'dog']), fitting_stimuli=FITTING)
-LEGACY = TaskContext(task_type='probabilities', label_set=['cat', 'dog'], fitting_stimuli=FITTING)
+LEGACY = TaskContext(task_type='probabilities', fitting_stimuli=FITTING)
 
 
 @pytest.fixture
@@ -163,14 +163,16 @@ def _r8(log, monkeypatch, tmp_path):
 
 @row('R9 table', r"Subject 'logged' cannot produce trial-to-trial variance")
 def _r9_table(log, monkeypatch, tmp_path):
-    _subject(log, regions={'IT': 'late'}).participate(
-        stimulus_session(STIMULI, ['neural:IT'], settings={'require_variance': True}))
+    session = stimulus_session(STIMULI, ['neural:IT'])
+    session._settings = {'require_variance': True}       # as the legacy facade sets it
+    _subject(log, regions={'IT': 'late'}).participate(session)
 
 
 @row('R9 stream', r"Subject 'logged' cannot produce trial-to-trial variance")
 def _r9_stream(log, monkeypatch, tmp_path):
-    _subject(log, regions={'IT': 'late'}).participate(
-        stimulus_session(STIMULI, ['neural:IT'], settings={'require_variance': True}, streaming=True))
+    session = stimulus_session(STIMULI, ['neural:IT'], streaming=True)
+    session._settings = {'require_variance': True}       # as the legacy facade sets it
+    _subject(log, regions={'IT': 'late'}).participate(session)
 
 
 @row('R10 owner cannot serve', r"Subject 'logged': 'behavior:choice' is owned by 'generation', which cannot "
@@ -218,7 +220,7 @@ def _r11_fit(log, monkeypatch, tmp_path):
 
 @row('R11 task_type', r"task_type 'foo' states no response")
 def _r11_type(log, monkeypatch, tmp_path):
-    task = TaskContext(task_type='foo', label_set=['cat', 'dog'], fitting_stimuli=FITTING)
+    task = TaskContext(task_type='foo', fitting_stimuli=FITTING)
     _subject(log, parts=('behavioral_readout_layer',)).participate(stimulus_session(STIMULI, ['behavior'], task))
 
 

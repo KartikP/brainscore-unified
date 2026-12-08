@@ -1,4 +1,4 @@
-"""Tests for pytorch_intervention: interventions sent with
+"""Tests for build_pytorch_intervention: interventions sent with
 ``apply_state_change`` on a real torch.nn.Module, through forward-hook
 installation and removal.
 """
@@ -10,7 +10,7 @@ torch = pytest.importorskip('torch')
 
 from brainscore import BrainScoreModel
 from brainscore_core.events import Perturbation, PerturbationApplied, Selection, StateChange
-from brainscore.model_helpers.intervention import pytorch_intervention
+from brainscore.model_helpers.intervention import build_pytorch_intervention
 from brainscore_core.streaming_helpers import apply_state_change
 
 
@@ -38,7 +38,7 @@ def model_with_ablation():
         model=net,
         region_layer_map={'V1': 'fc1', 'IT': 'fc2'},
         extractor={'vision': lambda stimuli, layers=None: stimuli},
-        intervention=dict.fromkeys(('lesion', 'stimulation'), pytorch_intervention(net)),
+        intervention=dict.fromkeys(('lesion', 'stimulation'), build_pytorch_intervention(net)),
     )
     return bs, net
 
@@ -272,7 +272,7 @@ class TestLayerResolution:
             model=net,
             region_layer_map={'A': '0'},
             extractor={'vision': lambda stimuli, layers=None: stimuli},
-            intervention={'lesion': pytorch_intervention(net)},
+            intervention={'lesion': build_pytorch_intervention(net)},
         )
         with torch.no_grad():                   # fixed weights: layer 0 passes its input on
             net[0].weight.copy_(torch.eye(4))
@@ -373,7 +373,7 @@ class TestIndexValidation:
         from brainscore_core.events import PerturbationApplied
         net = torch.nn.Sequential(torch.nn.Conv2d(3, 4, 3))  # output (N, 4, H-2, W-2)
         bs = BrainScoreModel('conv', net, {'A': '0'}, extractor={'vision': lambda stimuli, layers=None: stimuli},
-                             intervention={'lesion': pytorch_intervention(net)})
+                             intervention={'lesion': build_pytorch_intervention(net)})
         applied = apply_state_change(bs, StateChange(
             kind='ablation',
             target=Selection(layer='0', indices=[5]),  # > out_channels, < width
@@ -413,7 +413,7 @@ class TestKindValidation:
                 return self.o_proj(x)
         net = torch.nn.Sequential(Attention())
         bs = BrainScoreModel(identifier='heads-test', model=net, region_layer_map={'A': '0'},
-                             intervention={'lesion': pytorch_intervention(net)})
+                             intervention={'lesion': build_pytorch_intervention(net)})
         x = torch.ones(1, 4)
         baseline = net(x).detach().clone()
         with pytest.raises(ValueError, match="'zero', 'scale', 'drive' or 'replace'"):
@@ -465,7 +465,7 @@ class TestInputSite:
 
     def _bs(self, net):
         return BrainScoreModel(identifier='gated-mlp-test', model=net, region_layer_map={'A': 'down_proj'},
-                               intervention={'lesion': pytorch_intervention(net)})
+                               intervention={'lesion': build_pytorch_intervention(net)})
 
     def _steer(self, bs, layer, perturbation, indices=None):
         return apply_state_change(bs, StateChange(kind='steer', perturbation=perturbation,
@@ -509,7 +509,7 @@ class TestInputSite:
 # ── Array drive amounts never grow the activity ──────────────────────
 
 def _drive(net, amount, layer='0', indices=None):
-    return pytorch_intervention(net)(StateChange(
+    return build_pytorch_intervention(net)(StateChange(
         kind='steer', target=Selection(layer=layer, indices=indices),
         perturbation=Perturbation(kind='drive', amount=amount)))
 
@@ -630,7 +630,7 @@ def test_index_out_of_range_for_the_selected_axis_fails_on_every_device():
     MPS ignores out-of-range indices silently, so the hook checks bounds itself.
     """
     conv = torch.nn.Sequential(torch.nn.Conv2d(1, 2, 1))
-    apply_fn = pytorch_intervention(conv)
+    apply_fn = build_pytorch_intervention(conv)
     apply_fn(StateChange(kind='ablation', target=Selection(layer='0', indices=[0, 7], axis=-1),
                          perturbation=Perturbation(kind='zero')))
     with pytest.raises(ValueError, match='out of range for axis'):
@@ -659,7 +659,7 @@ class _EmptyTuple(torch.nn.Module):
 def test_an_intervention_on_an_output_with_no_leading_tensor_raises(module):
     """The change cannot be made; before the repair the output passed unchanged and silently."""
     net = torch.nn.Sequential(module)
-    apply_fn = pytorch_intervention(net)
+    apply_fn = build_pytorch_intervention(net)
     _, cleanup = apply_fn(StateChange(kind='ablation', target=Selection(layer='0'),
                                       perturbation=Perturbation(kind='zero')))
     with pytest.raises(TypeError, match="'0' gives a .*, not a tensor"):
@@ -727,7 +727,7 @@ def test_a_lesion_named_by_a_region_layer_reaches_either_tower_and_its_undo_is_e
             'stimulus_id': ('presentation', ids), 'neuroid_id': ('neuroid', [f'{l}-{i}' for l in layers for i in range(4)]),
             'layer': ('neuroid', [l for l in layers for _ in range(4)])})
     subject = BrainScoreModel('two-towers', model=net, region_layer_map=regions, extractor={'vision': extract},
-                              intervention={'lesion': pytorch_intervention({'blocks': net.visual.blocks,
+                              intervention={'lesion': build_pytorch_intervention({'blocks': net.visual.blocks,
                                                                  'layers': net.text.layers})})
     stimuli = StimulusSet({'stimulus_id': ['a', 'b', 'c'], 'image_path': ['a.png', 'b.png', 'c.png']})
     stimuli.identifier = 'two-towers'
@@ -779,7 +779,7 @@ def test_a_target_outside_the_region_layers_is_refused_before_any_forward_call()
     for module in net.modules():
         module.register_forward_pre_hook(lambda *args: calls.append(1))
     subject = BrainScoreModel('two-towers', model=net, region_layer_map={'IT': 'blocks.1'}, intervention={
-        'lesion': pytorch_intervention({'blocks': net.visual.blocks, 'layers': net.text.layers})})
+        'lesion': build_pytorch_intervention({'blocks': net.visual.blocks, 'layers': net.text.layers})})
     # Another layer of the same tower, a layer of the other tower, a name that only starts like the region layer.
     for layer in ('blocks.0', 'layers.1', 'blocks.10'):
         with pytest.raises(ValueError, match='is not one of them'):
@@ -845,7 +845,7 @@ def test_an_intervention_channel_comes_only_from_a_part():
 def test_a_parameter_or_head_change_refuses_an_input_site(kind, layer):
     net = _TwoTowers()
     subject = BrainScoreModel('two-towers', model=net, region_layer_map={'IT': 'blocks.1'}, intervention={
-        'lesion': pytorch_intervention({'blocks': net.visual.blocks})})
+        'lesion': build_pytorch_intervention({'blocks': net.visual.blocks})})
     with pytest.raises(ValueError, match="':input'"):
         apply_state_change(subject, StateChange(kind=kind, target=Selection(layer, [0]),
                                                 perturbation=Perturbation(kind='zero')))

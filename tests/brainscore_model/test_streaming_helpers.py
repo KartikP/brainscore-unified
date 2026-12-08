@@ -492,7 +492,7 @@ def test_environment_session_emits_motor_events_for_multistep_rollout():
     session = environment_session(_SyntheticEnvironment(3))
     model = _make_environment_model(policy=_counting_policy())
 
-    from brainscore_core.streaming_helpers import drive_environment_session
+    from brainscore_core.session_drivers import drive_environment_session
     session.declare_inputs(model.in_channels)
     drive_environment_session(model, session)
 

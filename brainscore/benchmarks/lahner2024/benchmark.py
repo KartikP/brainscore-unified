@@ -112,7 +112,7 @@ from brainscore_core.supported_data_standards.brainio.assemblies import (
     NeuronRecordingAssembly,
 )
 from brainscore import load_dataset, load_stimulus_set
-from brainscore.benchmarks._score import not_estimated, voxel_score
+from brainscore.benchmarks import not_estimated, voxel_score
 from brainscore.metrics.encoding import SklearnRidge, cross_validated_r, ridge
 from brainscore.data.lahner2024 import DEFAULT_SAMPLE_TIMES_MS
 from ._util import (

@@ -24,14 +24,16 @@ from brainscore.harnesses.human import HumanSubject
 from brainscore.harnesses.multi_agent import EchoAgent
 from brainscore.model_helpers.provenance import ProvenanceSubject
 from brainscore.models.umi_dev_models.model import _StudySubject
-from brainscore_core import streaming_helpers
+from brainscore_core import session_drivers
 from brainscore_core.contract import Subject, TaskContext
 from brainscore_core.environment import DiscreteSpec
 from brainscore_core.responses import Choice, Text
 from brainscore_core.streaming import Session, StreamEvent, begin_event, end_event, respond_event
-from brainscore_core.streaming_helpers import (
-    drive_behavior_session, drive_behavior_session_streaming, drive_environment_session,
-    drive_neural_session, drive_neural_session_streaming, run_environment, stimulus_session)
+from brainscore_core.streaming_helpers import run_environment, stimulus_session
+from brainscore_core.session_drivers import (
+    drive_behavior_session, drive_behavior_session_streaming, drive_environment_session, drive_neural_session,
+    drive_neural_session_streaming,
+)
 from brainscore_core.supported_data_standards.brainio.assemblies import (
     BehavioralAssembly, NeuroidAssembly)
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
@@ -204,7 +206,7 @@ STATED_JOINT = {
 def _probes(region):
     """(outputs, task) of the probe sessions on one table."""
     return (
-        (('behavior',), TaskContext(task_type='probabilities', label_set=LABELS)),
+        (('behavior',), TaskContext(task_type='probabilities')),
         (('behavior:choice',), TaskContext(response=Choice(LABELS))),
         (('behavior:probabilities',), TaskContext(response=Choice(LABELS))),
         ((f'neural:{region}',), TaskContext(task_type='passive')),
@@ -345,7 +347,7 @@ def _first_actions(subject):
     return [run_environment(subject, _TwoSteps())[0] for _ in range(2)]
 
 
-_LABEL_TASK = TaskContext(task_type='probabilities', label_set=LABELS)
+_LABEL_TASK = TaskContext(task_type='probabilities')
 _PASSIVE = TaskContext(task_type='passive')
 
 # name: (the participate body that runs the driver, what the subject answers in its sessions)
@@ -455,7 +457,7 @@ def test_every_subject_class_and_driver_has_an_entry():
     missing = _subject_classes() - covered - set(STATED)
     assert not missing, (f'Subject classes {sorted(missing)} have no entry: add one to SUBJECTS in {here} '
                          f'(or, with the reason, to STATED).')
-    drivers = {name for name in dir(streaming_helpers) if name.startswith('drive_')}
+    drivers = {name for name in dir(session_drivers) if name.startswith('drive_')}
     missing = drivers - set(DRIVERS) - set(STATED_DRIVERS)
     assert not missing, (f'Core drivers {sorted(missing)} have no entry: add one to DRIVERS in {here} '
                          f'(or, with the reason, to STATED_DRIVERS).')

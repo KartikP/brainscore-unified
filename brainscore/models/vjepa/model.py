@@ -37,7 +37,7 @@ import numpy as np
 import torch
 
 from brainscore import BrainScoreModel
-from brainscore.models._shared import fit_frames, tubelet_spatial_mean
+from brainscore.model_helpers.video_wrapper import fit_frames, tubelet_spatial_mean
 
 
 REGION_LAYER_MAP = {
@@ -91,7 +91,7 @@ _vjepa_post_hook = functools.partial(tubelet_spatial_mean, temporal_steps=NUM_TE
 
 def get_model(identifier: str) -> BrainScoreModel:
     assert identifier == 'vjepa2-vitl'
-    from brainscore.models._downloads import hf_preflight
+    from brainscore.model_helpers.downloads import hf_preflight
     checkpoint = 'facebook/vjepa2-vitl-fpc64-256'
     download = hf_preflight(identifier, checkpoint, 1.3)
 

@@ -17,7 +17,8 @@ from contextlib import contextmanager
 from brainscore_core.contract import required_traits_for
 from brainscore_core.events import StateChange
 from brainscore_core.streaming import check_response_formats
-from brainscore_core.streaming_helpers import apply_state_change, stimulus_session, task_input_channels
+from brainscore_core.streaming_helpers import apply_state_change, stimulus_session
+from brainscore_core.session_drivers import task_input_channels
 
 from brainscore.model_helpers.intervention import INTERVENTION_CHANNELS
 from brainscore.selection import require_resolved

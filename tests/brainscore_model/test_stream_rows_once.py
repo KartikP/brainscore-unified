@@ -58,10 +58,13 @@ def text_model(calls):
 
 def streaming_session(kind, stimuli, region='A', settings=None):
     if kind == 'streaming':
-        return stimulus_session(stimuli, [f'neural:{region}'], settings=settings, streaming=True)
-    # The events of a batch table session, given as an iterator: a stream.
-    events = stimulus_session(stimuli, [f'neural:{region}']).source.next_input
-    return Session(iter(events, None), [f'neural:{region}'], stimuli=stimuli, settings=settings)
+        session = stimulus_session(stimuli, [f'neural:{region}'], streaming=True)
+    else:
+        # The events of a batch table session, given as an iterator: a stream.
+        events = stimulus_session(stimuli, [f'neural:{region}']).source.next_input
+        session = Session(iter(events, None), [f'neural:{region}'], stimuli=stimuli)
+    session._settings = settings        # the measurement settings, as the legacy facade sets them
+    return session
 
 
 def presented(session, channel='neural:A'):
@@ -281,11 +284,11 @@ def test_events_of_one_row_at_different_times_are_separate():
 def test_settings_installed_with_the_session_keep_one_output_per_row(kind):
     original = {'number_of_trials': 3, '_table_rows': 'user-token'}
     session = streaming_session(kind, table(), settings=original if kind == 'buffered' else None)
-    session.settings = original
+    session._settings = original
     calls = []
     text_model(calls).participate(session)
     assert calls == [['a'], ['b']]
-    assert session.settings == {'number_of_trials': 3, '_table_rows': 'user-token'}
+    assert session._settings == {'number_of_trials': 3, '_table_rows': 'user-token'}
 
 
 @pytest.mark.parametrize('kind', ['buffered', 'streaming'])
@@ -293,7 +296,7 @@ def test_settings_installed_with_the_session_keep_one_output_per_row(kind):
 def test_settings_replaced_after_init_keep_one_output_per_row(kind, settings):
     calls = []
     session = streaming_session(kind, table())
-    session.settings = deepcopy(settings)
+    session._settings = deepcopy(settings)
     text_model(calls).participate(session)
     assert calls == [['a'], ['b']]
 
@@ -327,7 +330,7 @@ def replay(events, source_session, settings=True):
     session.stimuli = deepcopy(source_session.stimuli)
     session.outputs = ('neural:A',)
     if settings:
-        session.settings = deepcopy(getattr(source_session, 'settings', None))
+        session._settings = deepcopy(getattr(source_session, '_settings', None))
     return session
 
 

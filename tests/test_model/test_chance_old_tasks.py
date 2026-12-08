@@ -43,9 +43,10 @@ def test_the_label_order_is_the_order_of_the_readout_classifier():
     assert list(facade.look_at(_stimuli(['t'], identifier='chance-order-t'))['choice'].values) == classifier.label_set
 
 
-def test_a_task_with_a_label_set_is_answered_as_before():
+def test_a_choice_task_is_answered_as_before():
+    from brainscore_core.responses import Choice
     model = ChanceBaseline()
-    model.start_task(TaskContext(task_type='probabilities', label_set=['b', 'a']))
+    model.start_task(TaskContext(response=Choice(['b', 'a'])))
     answer = model.process(_stimuli(['t1', 't2']))
     assert list(answer['choice'].values) == ['b', 'a']
     np.testing.assert_allclose(answer.values, 0.5)

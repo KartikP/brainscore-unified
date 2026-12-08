@@ -19,7 +19,7 @@ def test_qwen_av_registration_builds_its_vision_tower():
     audio.layer_names.return_value = ['encoder.layers.6']
     text = MagicMock()
     text.layer_names.return_value = ['layers.28']
-    with patch('brainscore.models._downloads.hf_preflight', return_value={}), \
+    with patch('brainscore.model_helpers.downloads.hf_preflight', return_value={}), \
             patch.object(transformers.Qwen2_5_VLForConditionalGeneration,
                          'from_pretrained', return_value=qwen), \
             patch.object(transformers.AutoProcessor, 'from_pretrained',

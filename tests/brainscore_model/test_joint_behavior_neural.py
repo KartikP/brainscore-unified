@@ -184,7 +184,7 @@ def test_the_extractor_for_the_form_decides_recording(image_records, form, colum
                             answer=answer)
     records = image_records == (form == 'vision')
     session = stimulus_session(_form_stimuli(column), ['behavior', 'neural:A'], task=GENERATE)
-    model.check_session_support({'behavior', 'neural:A'})
+    model._check_session_support({'behavior', 'neural:A'})
     if records:
         model.participate(session)
         assert session.collect('neural:A').sizes['presentation'] == 3

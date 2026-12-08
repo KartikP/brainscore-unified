@@ -22,7 +22,7 @@ from brainscore_core.metrics import Score
 from brainscore_core.responses import Text
 from brainscore_core.streaming_helpers import stimulus_session
 from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly
-from brainscore.benchmarks._score import benchmark_score, not_estimated
+from brainscore.benchmarks import benchmark_score, not_estimated
 
 from .metric import endpoint_errors, parse_report, unflip_vector
 

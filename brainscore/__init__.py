@@ -16,8 +16,7 @@ from typing import Dict, Any, Callable, Optional
 from .brainscore_model import BrainScoreModel
 from .selection import (
     CompositeSelector, FunctionalSelection, IndexSelection, LayerSelector,
-    RandomSelection, UnitSelection, UnitSelector, selection_coordinates,
-    selection_unit_indices,
+    RandomSelection, UnitSelection, UnitSelector,
 )
 from brainscore_core.contract import Subject
 from brainscore_core.benchmarks import Benchmark

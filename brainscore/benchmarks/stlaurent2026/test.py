@@ -327,7 +327,7 @@ def _two_parts_of(layer_names):
 
 @pytest.mark.parametrize('names', [('early', 'early'), (None, None)])
 def test_a_layer_given_twice_is_an_error_not_an_overwrite(packaged, names):
-    with pytest.raises(ValueError, match='twice'):
+    with pytest.raises(ValueError, match='already gave|names no layer'):     # core refuses at respond
         brainscore.score(_two_parts_of(names), _benchmark('cortex', packaged), check_mem=False)
 
 
@@ -347,7 +347,7 @@ def test_the_memory_plan_counts_the_target_and_the_data_it_reads(tmp_path, packa
                  seed=seed)
     benchmark = _benchmark('cortex', root)
     plan = benchmark.execution_plan
-    assert benchmark.n_targets == 2000                       # the cortex voxels of the made-up participants
+    assert benchmark.execution_plan.n_targets == 2000                       # the cortex voxels of the made-up participants
     tracemalloc.start()
     kept = [things_benchmark._data(name, None, region='cortex', root=root, participants=('sub-01', 'sub-02'))
             for name in ('sub-01', 'sub-02')]

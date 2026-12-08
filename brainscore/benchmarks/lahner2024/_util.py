@@ -186,19 +186,13 @@ def record_visual(subject, clips, frames, regions=('IT',)):
 
 def _record(subject, stimuli, regions):
     """One session on ``stimuli`` requesting ``neural:<region>`` for every region. A response with a value that is
-    not a number (NaN or infinite) is an error, before any frame pooling or time mean (Contract Rule 6.2)."""
-    import numpy as np
+    not a number (NaN or infinite) is refused by the session (the channel catalog of core), before any frame pooling
+    or time mean (Contract Rule 6.2)."""
     from brainscore_core.streaming_helpers import stimulus_session
-    from brainscore.benchmarks._voxel_benchmark import _check_finite
-    from brainscore.presentation import response_stimulus_ids
     outputs = [f'neural:{region}' for region in regions]
     session = stimulus_session(stimuli, outputs, time_bins=TIME_BINS)
     subject.participate(session)
-    responses = [session.collect(output) for output in outputs]
-    for output, response in zip(outputs, responses):
-        _check_finite(response, np.asarray(response_stimulus_ids(response, stimuli['stimulus_id'])).astype(str),
-                      subject, output)
-    return responses
+    return [session.collect(output) for output in outputs]
 
 
 def record_clips(subject, clips, regions):

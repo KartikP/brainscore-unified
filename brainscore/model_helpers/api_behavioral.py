@@ -369,7 +369,7 @@ class _ResponseCache:
         self._path(key).write_text(json.dumps({'response': response}))
 
 
-def api_answer(
+def build_api_answer(
     provider: Union[str, Callable],
     model: str,
     *,
@@ -612,7 +612,7 @@ _AFTER_AN_ACT = '.,;:!?'
 
 
 def reply_client(reply: Callable) -> Callable:
-    """A model's own ``reply`` part as an ``api_policy`` client: ``(model, system, messages, settings)`` -> text,
+    """A model's own ``reply`` part as an ``build_api_policy`` client: ``(model, system, messages, settings)`` -> text,
     so it is asked as an API model is. A picture arrives as base64 data."""
     import base64
     import io
@@ -629,7 +629,7 @@ def reply_client(reply: Callable) -> Callable:
     return local_model
 
 
-def api_policy(
+def build_api_policy(
     provider: Union[str, Callable],
     model: str,
     *,
@@ -724,7 +724,7 @@ def api_policy(
 
         forms = [channel for channel in ('vision:image', 'text') if row.get(channel) is not None]
         if len(forms) != 1:
-            raise ValueError(f"api_policy reads the board in one form, a frame on 'vision:image' or a text board "
+            raise ValueError(f"build_api_policy reads the board in one form, a frame on 'vision:image' or a text board "
                              f"on 'text'; the row holds {forms or 'neither'}. Declare the form the benchmark sends "
                              f"in the model's inputs, and run a benchmark that sends one form.")
         if forms == ['text']:

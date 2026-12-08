@@ -91,7 +91,7 @@ def _text_stimuli(*sentences):
 @pytest.mark.unit
 def test_witness_sees_a_participate_only_subject():
     model = _ParticipateOnly()
-    task = TaskContext(task_type='probabilities', label_set=['yes', 'no'], instruction='Is it a word?')
+    task = TaskContext(task_type='probabilities', instruction='Is it a word?')
     with Witness(model, label='bare') as w:
         behavioral_response(model, _text_stimuli('hello world', 'lexical test'), task)
     assert len(w.events) == 1
@@ -110,8 +110,7 @@ def test_witness_records_error_and_reraises():
     model = _Boom()
     with Witness(model) as w:
         with pytest.raises(ValueError):
-            behavioral_response(model, _text_stimuli('x'), TaskContext(task_type='probabilities',
-                                                                       label_set=['a', 'b']))
+            behavioral_response(model, _text_stimuli('x'), TaskContext(task_type='probabilities'))
     assert len(w.events) == 1 and w.events[0].error and 'boom' in w.events[0].error
 
 

@@ -179,10 +179,10 @@ def _plan(model, stimuli, regions: List[str]) -> List[str]:
     """The order in which ``regions`` run. Nothing runs here.
 
     Every input is checked first. Regions run in the model's source order
-    (``MODALITY_PRIORITY`` of the input each reads, then request order), the
+    (``_MODALITY_PRIORITY`` of the input each reads, then request order), the
     order in which a combined recording would run its extractors.
     """
-    detected = model.detect_modalities(stimuli)
+    detected = model._detect_modalities(stimuli)
     routing = model._region_modality_map
     modality_of = {region: canonical_modality(routing[region])
                    for region in regions if region in routing}
@@ -194,7 +194,7 @@ def _plan(model, stimuli, regions: List[str]) -> List[str]:
             f'Recording targets require missing input modalities: {sorted(missing)}.',
             channels={f'neural:{region}' for region, modality in modality_of.items() if modality in missing})
 
-    priority = list(model.MODALITY_PRIORITY)
+    priority = list(model._MODALITY_PRIORITY)
     rank = lambda modality: (priority.index(modality) if modality in priority
                              else len(priority))
 

@@ -16,8 +16,8 @@ The reader is a person who registers a model.
 | Let a chat model write an answer and give likelihoods | `replies.py`: `chat_parts` | A `reply` part and a `likelihood` part for a Hugging Face chat model. |
 | Build a text-only causal language model in one call | `causal_lm.py`: `build_causal_lm_subject` | A `BrainScoreModel` that records, takes interventions, replies, scores options and plays the grid game from the text board. |
 | Answer a choice with the network's own ImageNet classifier | `classifier.py`: `imagenet_answer` | An `answer` part: the largest logit among ImageNet synsets, or the label of the largest mean class probability (as `LabelBehavior` of brainscore_vision). The registration states `behavior_map={'behavior:choice': 'classifier'}`. |
-| Use a model behind a web service | `api_behavioral.py`: `api_answer`, `build_api_reply`, `api_policy`, `reply_client` | An `answer` part, a `reply` part or a `policy` that calls a provider API, with a response cache; `reply_client` lets `api_policy` ask a model's own `reply` part. |
-| Lesion or stimulate units | `intervention.py`: `pytorch_intervention` | An `intervention` part that installs and removes forward hooks on a torch model. |
+| Use a model behind a web service | `api_behavioral.py`: `build_api_answer`, `build_api_reply`, `build_api_policy`, `reply_client` | An `answer` part, a `reply` part or a `policy` that calls a provider API, with a response cache; `reply_client` lets `build_api_policy` ask a model's own `reply` part. |
+| Lesion or stimulate units | `intervention.py`: `build_pytorch_intervention` | An `intervention` part that installs and removes forward hooks on a torch model. |
 | Choose units or a layer for a region | `brainscore/selection.py` (outside this folder): `UnitSelector`, `LayerSelector`, `CompositeSelector` | Unit selection for a region; the `region_layer_map` of the model names the layers. |
 | Add facts to a score's provenance | `provenance.py`: `ProvenanceSubject` | A wrapper that puts your registration facts on every response of a subject. |
 | Choose the device | `device.py`: `select_device` | A `torch.device`: the one you name, else CUDA, MPS or CPU. |
@@ -26,10 +26,11 @@ The reader is a person who registers a model.
 
 - `__init__.py`: the module note on the extractors; it holds no code.
 - `device.py`: the device choice that the wrappers share.
+- `downloads.py`: the local check of a large checkpoint before its download (`hf_preflight`, `file_preflight`, `ModelDownloadRequired`).
 - `extractors.py`: the code that every recording shares: layer lookup, hooks (`LiveRecording`), batching, the cache key (`CachingExtractor`), and the check that a recording reads only inputs it knows.
 - `text_wrapper.py`: the extractor for text models.
 - `vlm_vision_wrapper.py`: the extractor for pictures in a vision-language model.
-- `video_wrapper.py`: the extractor for video models.
+- `video_wrapper.py`: the extractor for video models, and the clip helpers `fit_frames` (a fixed frame count) and `tubelet_spatial_mean` (a tubelet model's hook output over time).
 - `vlm_video_wrapper.py`: the extractor for clips in a vision-language model.
 - `audio_wrapper.py`: the extractor for audio models.
 - `replies.py`: the reply and likelihood parts of a chat model, and the prompt-to-input step they use.

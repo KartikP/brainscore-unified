@@ -69,7 +69,7 @@ class TestTaskContext:
 
     def test_defaults(self):
         ctx = TaskContext(task_type='odd_one_out')
-        assert ctx.label_set is None
+        assert not hasattr(ctx, 'label_set')
         assert ctx.fitting_stimuli is None
         assert ctx.instruction is None
         assert ctx.metadata == {}
@@ -125,28 +125,10 @@ class TestBrainScoreModelConstruction:
         assert dict(m.region_layer_map) == {'V1': 'layer1', 'IT': 'layer4'}
         assert 'V1' in m.region_layer_map
 
-    def test_assigning_a_whole_map_works(self):
+    def test_the_whole_map_cannot_be_assigned(self):
         m = self._model()
-        m.region_layer_map = {'IT': 'layer4'}
-        assert dict(m.region_layer_map) == {'IT': 'layer4'}
-
-    def test_setter_keeps_selectors_and_layer_paths_in_step(self):
-        """The two derived views must not drift — the reason direct edits are
-        refused in the first place."""
-        m = self._model()
-        m.region_layer_map = {'IT': 'layer4'}
-        assert m.region_layer_map['IT'] == 'layer4'
-        assert m.region_layer_selectors['IT'].layer_path == 'layer4'
-        assert set(m.region_layer_map) == set(m.region_layer_selectors)
-
-    def test_recording_follows_a_reassigned_layer(self):
-        """The end the wart broke: changing the map must change what is read."""
-        extractor = _XArrayActivationsModel()
-        m = BrainScoreModel('test', region_layer_map={'IT': 'layer1'},
-                            extractor={'vision': extractor})
-        m.region_layer_map = {'IT': 'layer9'}
-        _record(m, ['image_file_name'], 'IT')
-        assert extractor.call_args['layers'] == ['layer9']
+        with pytest.raises(AttributeError):
+            m.region_layer_map = {'IT': 'layer4'}
 
     def test_multiple_modalities(self):
         m = BrainScoreModel(
@@ -204,7 +186,7 @@ class TestRegionLayerMapSelectors:
             region_layer_map={'IT': 'encoder.layers.10'},
             extractor={'vision': _noop_extractor},
         )
-        sel = m.region_layer_selectors['IT']
+        sel = m._region_layer_selectors['IT']
         assert isinstance(sel, LayerSelector)
         assert sel.name == 'encoder.layers.10'
         assert sel.layer_path == 'encoder.layers.10'
@@ -216,7 +198,7 @@ class TestRegionLayerMapSelectors:
             extractor={'vision': _noop_extractor},
         )
         assert m.region_layer_map == {'IT': 'encoder.layers.10'}
-        assert m.region_layer_selectors['IT'] == LayerSelector('encoder.layers.10')
+        assert m._region_layer_selectors['IT'] == LayerSelector('encoder.layers.10')
 
     def test_string_and_selector_are_equivalent(self):
         a = BrainScoreModel(
@@ -230,7 +212,7 @@ class TestRegionLayerMapSelectors:
             extractor={'vision': _noop_extractor},
         )
         assert a.region_layer_map == b.region_layer_map
-        assert a.region_layer_selectors == b.region_layer_selectors
+        assert a._region_layer_selectors == b._region_layer_selectors
 
     def test_invalid_value_type_raises(self):
         with pytest.raises(TypeError, match='str or UnitSelector'):
@@ -239,16 +221,6 @@ class TestRegionLayerMapSelectors:
                 region_layer_map={'IT': 123},  # noqa
                 extractor={'vision': _noop_extractor},
             )
-
-    def test_region_layer_selectors_returns_copy(self):
-        m = BrainScoreModel(
-            identifier='m', model=None,
-            region_layer_map={'IT': 'layer.10'},
-            extractor={'vision': _noop_extractor},
-        )
-        view = m.region_layer_selectors
-        view['IT'] = LayerSelector('hacked')
-        assert m.region_layer_selectors['IT'].name == 'layer.10'
 
     def test_unit_selector_is_abstract(self):
         with pytest.raises(TypeError):
@@ -269,7 +241,7 @@ class TestRegionLayerMapSelectors:
             extractor={'vision': _noop_extractor},
         )
         assert m.region_layer_map['V1'] is sel
-        assert m.region_layer_selectors['V1'] is sel
+        assert m._region_layer_selectors['V1'] is sel
 
 
 # -- BrainScoreModel dispatch tests ------------------------------------------
@@ -398,7 +370,7 @@ class TestBehavioralPathDispatch:
     def test_unknown_task_type_raises(self):
         """A typo such as 'choice' must not silently run as a passive task."""
         m = self._make_dual_path_model()
-        ctx = TaskContext(task_type='choice', label_set=['real', 'pseudo'],
+        ctx = TaskContext(task_type='choice',
                           instruction="Is this real?")
         with pytest.raises(ExecutionNotFeasibleError, match="task_type 'choice' states no response"):
             _answer(m, ctx)

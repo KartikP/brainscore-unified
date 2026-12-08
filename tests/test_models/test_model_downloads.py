@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from brainscore.models import _downloads as downloads
+from brainscore.model_helpers import downloads
 
 
 @pytest.fixture

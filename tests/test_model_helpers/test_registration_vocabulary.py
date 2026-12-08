@@ -196,7 +196,7 @@ def build(monkeypatch):
         module = importlib.util.module_from_spec(spec)
         with monkeypatch.context() as patch, warnings.catch_warnings(record=True) as caught:
             # No weight cache check and no device choice: both are outside the wiring.
-            patch.setattr('brainscore.models._downloads.hf_preflight', lambda *args, **kwargs: {})
+            patch.setattr('brainscore.model_helpers.downloads.hf_preflight', lambda *args, **kwargs: {})
             patch.setattr('brainscore.model_helpers.device.select_device', lambda: 'fake-device')
             for name, stub in modules.items():
                 patch.setitem(sys.modules, name, stub)
@@ -287,8 +287,7 @@ def test_constructor_wiring(registration):
     vision, text = FakeExtractor.instances
     assert list(model.extractor.items()) == [('vision', vision), ('text', text)]
     # The same layer of each region, and each region is recorded from its tower.
-    assert {region: selector.layer_path for region, selector in model.region_layer_selectors.items()
-            if region in module.REGION_LAYER_MAP} == module.REGION_LAYER_MAP
+    assert {region: _layer(model.region_layer_map[region]) for region in module.REGION_LAYER_MAP} == module.REGION_LAYER_MAP
     # Qwen-VL's language model also reads the picture tokens: its region states both inputs.
     reached = {'text', 'vision:image'} if identifier == 'qwen2.5-vl-3b' else {'text'}
     assert {output: inputs for output, inputs in model.output_inputs.items()
@@ -427,3 +426,8 @@ def test_qwen_keeps_its_wrappers_dtype_and_generation(build):
         'identifier': 'qwen2.5-vl-3b-text', 'layer_aggregation': 'last'})
     assert model._behavioral_readout_layer == 'blocks.28'
     assert model._answer is not None
+
+
+def _layer(value):
+    """The layer of a ``region_layer_map`` entry: a layer name, or a selector's ``layer_path``."""
+    return value if isinstance(value, str) else value.layer_path

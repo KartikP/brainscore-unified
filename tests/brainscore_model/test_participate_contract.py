@@ -64,7 +64,7 @@ def test_added_capability_takes_precedence_over_the_built_in_part():
 
     model = BrainScoreModel('precedence', region_layer_map={'IT': 'layer'},
                             extractor={'vision': extractor}, capabilities=[Custom()])
-    assert model.check_session_support({'neural:IT'}).identifier == Custom.identifier
+    assert model._check_session_support({'neural:IT'}).identifier == Custom.identifier
     out = neural_response(model, _images(2), ['neural:IT'])
     assert calls == ['precedence'] and out.sizes['presentation'] == 2
 

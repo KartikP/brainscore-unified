@@ -15,7 +15,7 @@ import numpy as np
 import torch
 
 from brainscore import BrainScoreModel
-from brainscore.models._shared import fit_frames, tubelet_spatial_mean
+from brainscore.model_helpers.video_wrapper import fit_frames, tubelet_spatial_mean
 from brainscore.models.vjepa.model import NUM_SPATIAL_PATCHES, region_layers
 
 NUM_INPUT_FRAMES = 16
@@ -48,7 +48,7 @@ def bf16_forward(model):
 
 def get_model(identifier: str) -> BrainScoreModel:
     assert identifier == 'vjepa2-vitl-16f'
-    from brainscore.models._downloads import hf_preflight
+    from brainscore.model_helpers.downloads import hf_preflight
     from transformers import VJEPA2Model, VJEPA2VideoProcessor
     from brainscore.model_helpers.video_wrapper import VideoWrapper
     download = hf_preflight(identifier, CHECKPOINT, 1.3)
