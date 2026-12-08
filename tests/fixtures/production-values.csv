@@ -1,0 +1,80 @@
+model,benchmark,benchmark_version,value,tolerance,source,date,value_kind,note
+distilgpt2,Pereira2018.243sentences-ridge,1,0.8211598600888671,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-05-20 01:34:52,score_ceiled,
+alexnet,FreemanZiemba2013.V1-pls,3,0.276075700389122,0.0006,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+alexnet,FreemanZiemba2013.V2-pls,3,0.2908516045027265,0.0006,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+distilgpt2,Futrell2018-pearsonr,1,0.361447115694824,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2023-05-02 19:46:24,score_ceiled,
+randomembedding-1600,Pereira2018.243sentences-ridge,1,0.3053897863907418,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-05-20 01:58:25,score_ceiled,
+vgg_16,FreemanZiemba2013.V1-pls,3,0.2320158928677017,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+vgg_16,FreemanZiemba2013.V2-pls,3,0.2428781665354377,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+vgg_16,MajajHong2015.V4-pls,4,0.5494372260388901,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+vgg_16,MajajHong2015.IT-pls,4,0.4208209529783926,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+vgg_16,Rajalingham2018-i2n,2,0.5116853587427396,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2025-01-24 16:07:58,score_ceiled,
+vgg_16,Geirhos2021colour-error_consistency,1,0.3407417365614772,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2025-01-24 16:08:40,score_ceiled,
+resnet_50_v1,FreemanZiemba2013.V1-pls,3,0.2427003601134153,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+resnet_50_v1,FreemanZiemba2013.V2-pls,3,0.2642304788983535,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+resnet_50_v1,MajajHong2015.V4-pls,4,0.5389493635295347,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+resnet_50_v1,MajajHong2015.IT-pls,4,0.4428708242750506,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+resnet_50_v1,Rajalingham2018-i2n,2,0.5276462041090325,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2025-01-28 17:44:25,score_ceiled,
+resnet_50_v1,Geirhos2021colour-error_consistency,1,0.4743035036591345,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2025-01-28 17:44:25,score_ceiled,
+deit3_base_patch16_224_fb_in1k,FreemanZiemba2013.V1-pls,3,0.2209158733467968,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-04-08 11:22:58,score_ceiled,
+deit3_base_patch16_224_fb_in1k,FreemanZiemba2013.V2-pls,3,0.2730011788761795,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-04-08 11:24:45,score_ceiled,
+deit3_base_patch16_224_fb_in1k,MajajHong2015.V4-pls,4,0.5231750743521094,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-04-08 12:06:23,score_ceiled,
+deit3_base_patch16_224_fb_in1k,MajajHong2015.IT-pls,4,0.4080071276389602,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-04-08 12:09:16,score_ceiled,
+deit3_base_patch16_224_fb_in1k,Rajalingham2018-i2n,2,0.4033559420466356,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-04-08 10:14:07,score_ceiled,
+deit3_base_patch16_224_fb_in1k,Geirhos2021colour-error_consistency,1,0.6603236329185403,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-04-08 10:19:54,score_ceiled,
+regnet_y_400mf,FreemanZiemba2013.V1-pls,3,0.2399134830324632,,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,layer search at first use: compare with our own stored value (as legacy/hmax); the production value is for information
+regnet_y_400mf,FreemanZiemba2013.V2-pls,3,0.2667638149785357,,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,layer search at first use: compare with our own stored value (as legacy/hmax); the production value is for information
+regnet_y_400mf,MajajHong2015.V4-pls,4,0.5241767810785568,,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,layer search at first use: compare with our own stored value (as legacy/hmax); the production value is for information
+regnet_y_400mf,MajajHong2015.IT-pls,4,0.4051133091896959,,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,layer search at first use: compare with our own stored value (as legacy/hmax); the production value is for information
+regnet_y_400mf,Rajalingham2018-i2n,2,0.4378276359483878,,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2024-01-25 10:02:49,score_ceiled,layer search at first use: compare with our own stored value (as legacy/hmax); the production value is for information
+regnet_y_400mf,Geirhos2021colour-error_consistency,1,0.2480825119059284,,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2024-01-25 10:15:16,score_ceiled,layer search at first use: compare with our own stored value (as legacy/hmax); the production value is for information
+resnet-50-robust,FreemanZiemba2013.V1-pls,3,0.3302463787015864,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+resnet-50-robust,FreemanZiemba2013.V2-pls,3,0.301150664025664,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+resnet-50-robust,MajajHong2015.V4-pls,4,0.4806155362884216,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+resnet-50-robust,MajajHong2015.IT-pls,4,0.3990499968051761,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+resnet-50-robust,Rajalingham2018-i2n,2,0.514947536925847,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2020-08-31 17:50:35,score_ceiled,
+resnet-50-robust,Geirhos2021colour-error_consistency,1,0.10410342146721,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2022-06-19 12:53:57,score_ceiled,
+resnet50-barlow,FreemanZiemba2013.V1-pls,3,0.2255731371630314,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+resnet50-barlow,FreemanZiemba2013.V2-pls,3,0.2623140736377043,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+resnet50-barlow,MajajHong2015.V4-pls,4,0.5142102049232725,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+resnet50-barlow,MajajHong2015.IT-pls,4,0.4714781475668876,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+resnet50-barlow,Rajalingham2018-i2n,2,0.512827399239367,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2022-05-14 03:25:36,score_ceiled,
+resnet50-barlow,Geirhos2021colour-error_consistency,1,0.0199001705583399,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2022-06-20 01:59:35,score_ceiled,
+shufflenet_v2_x1_0,FreemanZiemba2013.V1-pls,3,0.2049691159939282,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+shufflenet_v2_x1_0,FreemanZiemba2013.V2-pls,3,0.243709498400003,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+shufflenet_v2_x1_0,MajajHong2015.V4-pls,4,0.4975725061856452,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+shufflenet_v2_x1_0,MajajHong2015.IT-pls,4,0.455449225690518,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+shufflenet_v2_x1_0,Rajalingham2018-i2n,2,0.500301924536368,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2023-06-25 20:01:29,score_ceiled,
+shufflenet_v2_x1_0,Geirhos2021colour-error_consistency,1,0.12976645779006,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2023-06-25 20:06:35,score_ceiled,
+convnext_large:fb_in22k_ft_in1k,FreemanZiemba2013.V1-pls,3,0.2049361885222521,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+convnext_large:fb_in22k_ft_in1k,FreemanZiemba2013.V2-pls,3,0.2578983904282932,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+convnext_large:fb_in22k_ft_in1k,MajajHong2015.V4-pls,4,0.5177501188331446,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+convnext_large:fb_in22k_ft_in1k,MajajHong2015.IT-pls,4,0.4334411813464194,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+convnext_large:fb_in22k_ft_in1k,Rajalingham2018-i2n,2,0.5835382029037621,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2025-01-14 15:15:54,score_ceiled,
+convnext_large:fb_in22k_ft_in1k,Geirhos2021colour-error_consistency,1,0.4704460594858246,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2025-01-14 15:13:40,score_ceiled,
+CORnet-S,FreemanZiemba2013.V1-pls,3,0.2571148659859714,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,"5 production models have this name (ids 533,836,848,849,1526); the public one is used"
+CORnet-S,FreemanZiemba2013.V2-pls,3,0.1798244375847702,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,"5 production models have this name (ids 533,836,848,849,1526); the public one is used"
+CORnet-S,MajajHong2015.V4-pls,4,0.520196980076199,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,"5 production models have this name (ids 533,836,848,849,1526); the public one is used"
+CORnet-S,MajajHong2015.IT-pls,4,0.4443186429165899,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,"5 production models have this name (ids 533,836,848,849,1526); the public one is used"
+CORnet-S,Rajalingham2018-i2n,2,0.545124978635492,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2021-09-01 14:02:22,score_ceiled,"5 production models have this name (ids 533,836,848,849,1526); the public one is used"
+CORnet-S,Geirhos2021colour-error_consistency,1,0.313773021478628,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2022-06-29 15:14:52,score_ceiled,"5 production models have this name (ids 533,836,848,849,1526); the public one is used"
+voneresnet-50-non_stochastic,FreemanZiemba2013.V1-pls,3,0.3382243812666596,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+voneresnet-50-non_stochastic,FreemanZiemba2013.V2-pls,3,0.2688663903674595,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+voneresnet-50-non_stochastic,MajajHong2015.V4-pls,4,0.5226055936580889,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+voneresnet-50-non_stochastic,MajajHong2015.IT-pls,4,0.4464280842276455,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-01-15 06:08:26,score_ceiled,
+voneresnet-50-non_stochastic,Rajalingham2018-i2n,2,0.530364854254018,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2021-05-08 11:26:16,score_ceiled,
+voneresnet-50-non_stochastic,Geirhos2021colour-error_consistency,1,0.360921243314616,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2022-06-19 12:21:20,score_ceiled,
+gpt2,Pereira2018.384sentences-ridge,1,0.656380503933524,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-05-20 01:33:39,score_ceiled,
+gpt2,Blank2014-ridge,1,0.1208122491308248,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-05-20 01:35:47,score_ceiled,
+gpt2,Fedorenko2016-ridge,3,0.4132178538590267,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-05-20 01:38:03,score_ceiled,
+gpt2,Futrell2018-pearsonr,1,0.366733320890115,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2023-11-22 15:11:33,score_ceiled,
+gpt2,syntaxgym-center_embed,1,0.928571428571429,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2024-01-03 16:45:25,score_raw (production stores no ceiled value),
+gpt2,Tuckute2024-ridge,2,,,,,,"no production row with a value for this model, benchmark and version in the export: compare with our own stored value only"
+gpt2,Wikitext-accuracy,1,,,,,,"no production row with a value for this model, benchmark and version in the export: compare with our own stored value only"
+tinyllama-1.1b,Pereira2018.384sentences-ridge,1,0.6555053382505761,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-05-20 01:03:14,score_ceiled,
+tinyllama-1.1b,Blank2014-ridge,1,0.1416847417395062,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-05-20 01:16:46,score_ceiled,
+tinyllama-1.1b,Fedorenko2016-ridge,3,0.7432216849590902,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-05-20 01:08:16,score_ceiled,
+tinyllama-1.1b,Futrell2018-pearsonr,1,0.303432204970187,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-03-13 15:56:01,score_ceiled,
+tinyllama-1.1b,syntaxgym-center_embed,1,0.9285714285714286,0.01,joined_db_scores_all.csv (production database export; newest row 2026-05-21),2026-03-13 14:02:25,score_raw (production stores no ceiled value),
+tinyllama-1.1b,Tuckute2024-ridge,2,,,,,,"no production row with a value for this model, benchmark and version in the export: compare with our own stored value only"
+tinyllama-1.1b,Wikitext-accuracy,1,,,,,,"no production row with a value for this model, benchmark and version in the export: compare with our own stored value only"

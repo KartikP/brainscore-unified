@@ -100,7 +100,8 @@ def test_tiers_are_cumulative_with_their_budgets_and_lanes():
     assert [TIERS[name]['lanes'] for name in regression.TIER_NAMES] == [1, 2, 2]
     assert len(small) == 12 and medium == set(BY_ID) and large == medium
     assert all(entry['seconds'] is not None for entry in TIERS['small']['rows'])
-    assert len(TIERS['large']['planned']) == 5 and 'planned' not in TIERS['medium']
+    blocks = [item for item in TIERS['large']['planned'] if 'name' in item]
+    assert len(blocks) == 5 and not any('name' in item for item in TIERS['medium']['planned'])
 
 
 @pytest.mark.unit
@@ -159,7 +160,7 @@ def test_a_large_run_lists_the_planned_entries_and_does_not_run_them(tmp_path):
     output = tmp_path / 'out.json'
     assert _main(['--tier', 'large', '--output', str(output)], scorer) == 0
     result = json.loads(output.read_text())
-    assert len(scorer.seen) == 37 and len(result['planned']) == 5
+    assert len(scorer.seen) == 37 and len(result['planned']) == 5 + 74
     assert {item['status'] for item in result['planned']} == {'planned, not run'}
 
 
@@ -533,6 +534,7 @@ def test_the_result_holds_the_machine_the_leaderboard_delta_and_the_table_run_co
     new = row['production_baseline'] + row['tolerance'] / 2
     code, output = _run(tmp_path, [PRODUCTION, REFERENCE], _scorer(values={PRODUCTION: new}))
     assert code == 0 and output['cpu_model'] and output['nvidia_driver'] and output['code_commits'] == COMMITS
+    assert isinstance(output['kernel_version'], str) and output['kernel_version']
     production, reference = output['rows']
     assert production['leaderboard_delta'] == new - row['production_baseline'] and reference['leaderboard_delta'] is None
     assert production['table_run_commits'] is None
@@ -874,3 +876,124 @@ def test_the_stored_thread_record_of_a_production_row_falls_back_to_its_exact(tm
     assert output['rows'][0]['stored_math_threads'] == 'torch=4'
     code, output = _run_table(tmp_path, {}, [REFERENCE], _scorer())
     assert output['rows'][0]['stored_math_threads'] == BY_ID[REFERENCE]['math_threads']
+
+
+PRODUCTION_VALUES = ROOT / 'tests' / 'fixtures' / 'production-values.csv'
+VALUE_COLUMNS = ['model', 'benchmark', 'benchmark_version', 'value', 'tolerance', 'source', 'date',
+                 'value_kind', 'note']
+
+
+def _value_lines():
+    import csv
+    with PRODUCTION_VALUES.open(newline='') as handle:
+        reader = csv.DictReader(handle)
+        assert reader.fieldnames == VALUE_COLUMNS
+        return list(reader)
+
+
+def _planned_legacy(name=None):
+    return [item for tier, entry in TIERS.items() if name in (None, tier)
+            for item in entry.get('planned', []) if 'subject' in item]
+
+
+@pytest.mark.unit
+def test_the_production_values_file_has_79_unique_pairs_of_finite_or_empty_numbers():
+    lines = _value_lines()
+    assert len(lines) == 79
+    pairs = [(line['model'], line['benchmark'], line['benchmark_version']) for line in lines]
+    assert len(set(pairs)) == 79 and len({pair[:2] for pair in pairs}) == 79
+    for line in lines:
+        for key in ('value', 'tolerance'):
+            assert line[key] == '' or math.isfinite(float(line[key])), line
+        assert line['benchmark_version'].isdigit(), line
+    assert sum(line['value'] == '' for line in lines) == 4
+    assert sum(line['tolerance'] == '' for line in lines) == 10        # 4 with no value, 6 of regnet_y_400mf
+
+
+@pytest.mark.unit
+def test_each_planned_legacy_entry_has_exactly_one_line_in_the_production_values_and_the_reverse():
+    lines = {(f"legacy/{line['model']}", line['benchmark'], int(line['benchmark_version'])): line
+             for line in _value_lines()}
+    entries = _planned_legacy()
+    keys = [(item['subject'], item['benchmark'], item['benchmark_version']) for item in entries]
+    assert len(keys) == len(set(keys)) == 79 and set(keys) == set(lines)
+    for item, key in zip(entries, keys):
+        assert set(item) - {'hold'} == {'subject', 'benchmark', 'benchmark_version', 'production'}, item
+        assert item['production'] is (lines[key]['value'] != ''), item
+        if not item['production']:
+            assert 'production_baseline' in item['hold'], item
+    holds = {(item['subject'], item['benchmark']) for item in entries if 'hold' in item}
+    assert len(holds) == 12
+    assert all(('legacy/regnet_y_400mf', benchmark) in holds for benchmark in
+               {item['benchmark'] for item in entries if item['subject'] == 'legacy/regnet_y_400mf'})
+    for subject in ('legacy/shufflenet_v2_x1_0', 'legacy/convnext_large:fb_in22k_ft_in1k'):
+        assert (subject, 'FreemanZiemba2013.V1-pls') in holds
+        assert (subject, 'FreemanZiemba2013.V2-pls') not in holds
+
+
+@pytest.mark.unit
+def test_the_planned_legacy_entries_are_planned_only_and_the_tier_rows_keep_their_content():
+    assert [len(_planned_legacy(name)) for name in regression.TIER_NAMES] == [1, 4, 74]
+    assert len(_ids('small')) == 12 and len(_ids('medium')) == 37 and set(_ids('large')) == set(_ids('medium'))
+    held = {(row['subject'], row['benchmark']) for row in TABLE['scores']}
+    tier_ids = {identifier for name in regression.TIER_NAMES for identifier in _ids(name)}
+    for item in _planned_legacy():
+        assert (item['subject'], item['benchmark']) not in held, item
+        assert not any(identifier.endswith(f":{item['subject']}:{item['benchmark']}") for identifier in tier_ids)
+    moves = json.loads(regression.TIERS.read_text())['pending_moves']
+    assert len(moves) == 6 and all(move['id'] in _ids('medium') and move['to'] == 'large' for move in moves)
+    assert {move['note'] for move in moves} == {
+        "moves to large when the 5 new small and medium rows enter their tiers; needs the owner's word"}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('tier', regression.TIER_NAMES)
+def test_a_planned_entry_is_never_scored_and_never_changes_the_exit_code(tmp_path, tier, capsys):
+    scorer = _scorer()
+    output = tmp_path / 'out.json'
+    assert _main(['--tier', tier, '--output', str(output)], scorer) == 0
+    result = json.loads(output.read_text())
+    planned = [item for item in result['planned'] if 'subject' in item]
+    assert len(planned) == len(_planned_legacy(tier))
+    assert {item['status'] for item in result['planned']} == {'planned, not run'}
+    assert len(scorer.seen) == len(_ids(tier)) and not any(
+        identifier.partition(':')[2] == f"{item['subject']}:{item['benchmark']}"
+        for identifier in scorer.seen for item in planned)
+    printed = capsys.readouterr().out
+    assert all(f"planned, not run: {item['subject']}:{item['benchmark']}" in printed for item in planned)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('identifier', ['production:legacy/distilgpt2:Pereira2018.243sentences-ridge',
+                                        'reference:legacy/convnext_large:fb_in22k_ft_in1k:FreemanZiemba2013.V1-pls'])
+def test_a_planned_legacy_id_in_rows_exits_2_and_names_pairs(tmp_path, identifier, capsys):
+    scorer = _scorer()
+    code, output = _run(tmp_path, [identifier], scorer)
+    assert code == 2 and scorer.seen == [] and '--pairs' in output['error'] and identifier in output['error']
+    assert '--pairs' in capsys.readouterr().err
+
+
+@pytest.mark.unit
+def test_a_planned_legacy_pair_whose_subject_holds_a_colon_is_scored_with_pairs(tmp_path):
+    pair = 'legacy/convnext_large:fb_in22k_ft_in1k:FreemanZiemba2013.V1-pls'
+    scorer = _scorer(values={f'pair:{pair}': 0.2})
+    output = tmp_path / 'out.json'
+    assert _main(['--tier', 'large', '--pairs', pair, '--output', str(output)], scorer) == 0
+    row = json.loads(output.read_text())['rows'][0]
+    assert row['status'] == 'reported' and scorer.seen == [f'pair:{pair}']
+    selected = regression.select_rows(TABLE, TIERS, 'large', None, [pair])
+    assert (selected[0]['subject'], selected[0]['benchmark']) == (
+        'legacy/convnext_large:fb_in22k_ft_in1k', 'FreemanZiemba2013.V1-pls')
+
+
+@pytest.mark.unit
+def test_the_evidence_texts_for_another_environment_and_the_hmax_rows():
+    evidence = json.loads(regression.TIERS.read_text())['evidence']
+    assert evidence['other_environment'] == [
+        'same GPU type and environment: 11 of 11 stored cells equal bit for bit',
+        'stored on an L40S, run on an A10G: 8 of 8 differ, by 1.6e-8 to 4.4e-5']
+    assert evidence['source'].endswith('board_cells_at_risk_14_2026-12-08/RESULT.md')
+    hmax = [row for row in TABLE['scores'] if row['subject'] == 'legacy/hmax' and row.get('tolerance') == 0.001]
+    assert len(hmax) == 3 and all(row['evidence'].endswith(
+        'in the proof of 2026-12-08 the three rows were equal to the first proof on the same environment; '
+        '0.001 is the fallback for a machine that is not comparable') for row in hmax)

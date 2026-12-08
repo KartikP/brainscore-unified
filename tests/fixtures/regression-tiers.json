@@ -1,5 +1,5 @@
 {
-  "note": "Rows of tests/fixtures/reference-scores.json that tools/score_regression.py scores again, in three cumulative tiers (each tier lists every row of the tier below it). A row id is <kind>:<subject>:<benchmark>; seconds is the measured runtime of the row (null when not measured); every row has mode compare (mode report scores a row and records its value without a comparison). gpu_heavy true marks a row that uses much of the GPU: the lane plan puts all such rows in one lane, so that two of them never run at the same time. The planned entries of large are not run: their values are not in the table yet.",
+  "note": "Rows of tests/fixtures/reference-scores.json that tools/score_regression.py scores again, in three cumulative tiers (each tier lists every row of the tier below it). A row id is <kind>:<subject>:<benchmark>; seconds is the measured runtime of the row (null when not measured); every row has mode compare (mode report scores a row and records its value without a comparison). gpu_heavy true marks a row that uses much of the GPU: the lane plan puts all such rows in one lane, so that two of them never run at the same time. The planned entries of large are not run: their values are not in the table yet. A planned entry with subject, benchmark and benchmark_version is a legacy row of tests/fixtures/production-values.csv (one line for each planned legacy entry: model, benchmark, benchmark_version, value, tolerance, source, date, value_kind, note, copied from the production database export; an empty value or tolerance is not known). production is true when that line has a value; hold names a known risk. A planned legacy entry is not in the table and is not run: it enters the rows of its tier only when it loads in the reference environment, one cloud run with --pairs stored our exact value, and that value is within the tolerance of the production value.",
   "measured": "2026-12-08",
   "tiers": {
     "small": {
@@ -78,6 +78,14 @@
           "machine": "g5.4xlarge",
           "mode": "compare",
           "seconds": 126
+        }
+      ],
+      "planned": [
+        {
+          "subject": "legacy/distilgpt2",
+          "benchmark": "Pereira2018.243sentences-ridge",
+          "benchmark_version": 1,
+          "production": true
         }
       ]
     },
@@ -311,6 +319,32 @@
           "machine": "g5.4xlarge",
           "mode": "compare",
           "seconds": null
+        }
+      ],
+      "planned": [
+        {
+          "subject": "legacy/alexnet",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/alexnet",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/distilgpt2",
+          "benchmark": "Futrell2018-pearsonr",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/randomembedding-1600",
+          "benchmark": "Pereira2018.243sentences-ridge",
+          "benchmark_version": 1,
+          "production": true
         }
       ]
     },
@@ -576,8 +610,509 @@
           "description": "the memory check refuses the pair",
           "machine": null,
           "hours": null
+        },
+        {
+          "subject": "legacy/vgg_16",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/vgg_16",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/vgg_16",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/vgg_16",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/vgg_16",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/vgg_16",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet_50_v1",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet_50_v1",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet_50_v1",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet_50_v1",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet_50_v1",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet_50_v1",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/deit3_base_patch16_224_fb_in1k",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/deit3_base_patch16_224_fb_in1k",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/deit3_base_patch16_224_fb_in1k",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/deit3_base_patch16_224_fb_in1k",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/deit3_base_patch16_224_fb_in1k",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/deit3_base_patch16_224_fb_in1k",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/regnet_y_400mf",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true,
+          "hold": "layer search at first use: compare with our own stored value, as legacy/hmax; not with the production value"
+        },
+        {
+          "subject": "legacy/regnet_y_400mf",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true,
+          "hold": "layer search at first use: compare with our own stored value, as legacy/hmax; not with the production value"
+        },
+        {
+          "subject": "legacy/regnet_y_400mf",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true,
+          "hold": "layer search at first use: compare with our own stored value, as legacy/hmax; not with the production value"
+        },
+        {
+          "subject": "legacy/regnet_y_400mf",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true,
+          "hold": "layer search at first use: compare with our own stored value, as legacy/hmax; not with the production value"
+        },
+        {
+          "subject": "legacy/regnet_y_400mf",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true,
+          "hold": "layer search at first use: compare with our own stored value, as legacy/hmax; not with the production value"
+        },
+        {
+          "subject": "legacy/regnet_y_400mf",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true,
+          "hold": "layer search at first use: compare with our own stored value, as legacy/hmax; not with the production value"
+        },
+        {
+          "subject": "legacy/resnet-50-robust",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet-50-robust",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet-50-robust",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet-50-robust",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet-50-robust",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet-50-robust",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet50-barlow",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet50-barlow",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet50-barlow",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet50-barlow",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet50-barlow",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet50-barlow",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/shufflenet_v2_x1_0",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true,
+          "hold": "equal production value of shufflenet_v2_x1_0 and convnext_large:fb_in22k_ft_in1k on FreemanZiemba2013.V1-pls in the export of May: not a reference until the owner checked it"
+        },
+        {
+          "subject": "legacy/shufflenet_v2_x1_0",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/shufflenet_v2_x1_0",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/shufflenet_v2_x1_0",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/shufflenet_v2_x1_0",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/shufflenet_v2_x1_0",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true,
+          "hold": "equal production value of shufflenet_v2_x1_0 and convnext_large:fb_in22k_ft_in1k on FreemanZiemba2013.V1-pls in the export of May: not a reference until the owner checked it"
+        },
+        {
+          "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/CORnet-S",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/CORnet-S",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/CORnet-S",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/CORnet-S",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/CORnet-S",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/CORnet-S",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/voneresnet-50-non_stochastic",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/voneresnet-50-non_stochastic",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/voneresnet-50-non_stochastic",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/voneresnet-50-non_stochastic",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/voneresnet-50-non_stochastic",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/voneresnet-50-non_stochastic",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "Pereira2018.384sentences-ridge",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "Blank2014-ridge",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "Fedorenko2016-ridge",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "Futrell2018-pearsonr",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "syntaxgym-center_embed",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "Tuckute2024-ridge",
+          "benchmark_version": 2,
+          "production": false,
+          "hold": "no production value: compare with our own stored value only, no production_baseline"
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "Wikitext-accuracy",
+          "benchmark_version": 1,
+          "production": false,
+          "hold": "no production value: compare with our own stored value only, no production_baseline"
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "Pereira2018.384sentences-ridge",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "Blank2014-ridge",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "Fedorenko2016-ridge",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "Futrell2018-pearsonr",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "syntaxgym-center_embed",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "Tuckute2024-ridge",
+          "benchmark_version": 2,
+          "production": false,
+          "hold": "no production value: compare with our own stored value only, no production_baseline"
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "Wikitext-accuracy",
+          "benchmark_version": 1,
+          "production": false,
+          "hold": "no production value: compare with our own stored value only, no production_baseline"
         }
       ]
     }
-  }
+  },
+  "evidence": {
+    "other_environment": [
+      "same GPU type and environment: 11 of 11 stored cells equal bit for bit",
+      "stored on an L40S, run on an A10G: 8 of 8 differ, by 1.6e-8 to 4.4e-5"
+    ],
+    "source": "umi-work-record/cloud_verify/board_cells_at_risk_14_2026-12-08/RESULT.md"
+  },
+  "pending_moves": [
+    {
+      "id": "reference:vjepa2-vitl:Lahner2024-fMRI-naturalistic-visualROI",
+      "from": "medium",
+      "to": "large",
+      "note": "moves to large when the 5 new small and medium rows enter their tiers; needs the owner's word"
+    },
+    {
+      "id": "production:legacy/pixels:MajajHong2015.IT-pls",
+      "from": "medium",
+      "to": "large",
+      "note": "moves to large when the 5 new small and medium rows enter their tiers; needs the owner's word"
+    },
+    {
+      "id": "production:legacy/pixels:MajajHong2015.V4-pls",
+      "from": "medium",
+      "to": "large",
+      "note": "moves to large when the 5 new small and medium rows enter their tiers; needs the owner's word"
+    },
+    {
+      "id": "reference:clip-wav2vec2:MajajHong2015public.IT-pls",
+      "from": "medium",
+      "to": "large",
+      "note": "moves to large when the 5 new small and medium rows enter their tiers; needs the owner's word"
+    },
+    {
+      "id": "reference:random-vit-b-32:MajajHong2015public.IT-pls",
+      "from": "medium",
+      "to": "large",
+      "note": "moves to large when the 5 new small and medium rows enter their tiers; needs the owner's word"
+    },
+    {
+      "id": "reference:videomae-base:Lahner2024-fMRI-naturalistic-visualROI",
+      "from": "medium",
+      "to": "large",
+      "note": "moves to large when the 5 new small and medium rows enter their tiers; needs the owner's word"
+    }
+  ]
 }
