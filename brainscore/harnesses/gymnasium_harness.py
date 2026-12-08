@@ -134,10 +134,3 @@ def play_gym_episode(subject, env_id: str, max_steps: int = 60, seed: int = 0,
         'actions': [None if action is None else int(np.asarray(action).item()) for action in responses],
         'optimal_unknown': True,
     }
-
-
-def random_gym_policy(seed: int = 0):
-    """Uniform-random discrete policy (``row -> {'motor': action}``), the closed-loop null floor for a Gym env."""
-    from brainscore.harnesses.grid_game import _seeded_random_policy
-    return _seeded_random_policy(
-        seed, lambda row: len(row['observation'].get('legal_actions', {})) or 7, lambda row: row['vision:image'])
