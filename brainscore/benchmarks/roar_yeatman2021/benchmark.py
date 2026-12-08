@@ -53,7 +53,7 @@ from brainscore_core.contract import TaskContext
 from brainscore_core.responses import Choice
 from brainscore_core.response_formats import argmax
 from brainscore_core.streaming_helpers import neural_response, stimulus_session
-from brainscore.benchmarks._score import benchmark_score
+from brainscore.benchmarks._score import benchmark_score, chosen_labels
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 
@@ -255,15 +255,9 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
         session = stimulus_session(self.stimulus_set, ['behavior:choice'], self.task)
         subject.participate(session)
         predictions = session.collect('behavior:choice')
-        choice_values = list(predictions['choice'].values)
-
         # The chosen label of a valid trial is the column holding the 1. An invalid or
         # a missing trial (its state, set by core) counts as wrong: it is no reading.
-        prob_matrix = predictions.values  # (n_test, n_choices): one-hot rows
-        valid = predictions['response_state'].values == 'valid'
-        pred_idx = np.nan_to_num(prob_matrix, nan=-1).argmax(axis=1)
-        predicted_labels = [choice_values[i] if ok else None
-                            for i, ok in zip(pred_idx, valid)]
+        predicted_labels = chosen_labels(predictions)
 
         stim_ids = list(predictions['stimulus_id'].values)
         return self._score(predicted_labels, stim_ids, answers=predictions, answer_policy=ANSWER_POLICY)

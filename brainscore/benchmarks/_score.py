@@ -70,6 +70,14 @@ def not_estimated() -> Score:
     return ceiling
 
 
+def chosen_labels(predictions) -> list:
+    """The chosen label of each valid trial in a stored ``behavior:choice`` assembly, or ``None`` otherwise."""
+    options = list(predictions['choice'].values)
+    valid = predictions['response_state'].values == 'valid'
+    picked = np.nan_to_num(predictions.values, nan=-1).argmax(axis=1)
+    return [options[i] if ok else None for i, ok in zip(picked, valid)]
+
+
 def _state_counts(answer) -> dict:
     if isinstance(answer, Score):
         # A behavior score of a benchmark this benchmark runs: its counts were read
