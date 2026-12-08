@@ -32,12 +32,19 @@ def add_activation_modules(model) -> None:
     """Give each block's feed-forward part its GELU as a module ``act``, so that a hook can record the hidden layer.
 
     pytorch_pretrained_vit computes ``fc2(F.gelu(fc1(x)))``; ``torch.nn.GELU()`` calls the same function with the
-    same arguments, so every value of the model stays the same (a test compares the outputs)."""
+    same arguments, so every value of the model stays the same (a test compares the outputs). The forward is a method
+    bound to its module (``types.MethodType``), so a deep copy of the network computes with its own modules."""
+    import types
     import torch
     for block in model.transformer.blocks:
         feed_forward = block.pwff
         feed_forward.act = torch.nn.GELU()
-        feed_forward.forward = lambda x, part=feed_forward: part.fc2(part.act(part.fc1(x)))
+        feed_forward.forward = types.MethodType(_feed_forward, feed_forward)
+
+
+def _feed_forward(self, x):
+    """The forward of a block's feed-forward part with its GELU as a module: ``fc2(act(fc1(x)))``."""
+    return self.fc2(self.act(self.fc1(x)))
 
 
 def get_model():

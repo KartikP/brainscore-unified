@@ -37,6 +37,7 @@ def test_each_cortex_layer_is_the_gelu_of_a_block_with_its_units_and_no_weights(
 
 @pytest.mark.slow
 def test_the_gelu_modules_keep_every_value_of_the_network():
+    import copy
     torch = pytest.importorskip('torch')
     vit = pytest.importorskip('pytorch_pretrained_vit')
     from brainscore.models.vit_l_32_imagenet1k.model import add_activation_modules
@@ -47,4 +48,26 @@ def test_the_gelu_modules_keep_every_value_of_the_network():
         before = network(images)
         add_activation_modules(network)
         after = network(images)
+        copied = copy.deepcopy(network)
+        for parameter in network.parameters():      # the original changes; the copy computes with its own modules
+            parameter.add_(1.0)
+        assert torch.equal(copied(images), before)
     assert torch.equal(before, after)
+
+
+def test_a_deep_copy_of_a_feed_forward_part_computes_with_its_own_modules():
+    torch = pytest.importorskip('torch')
+    import copy
+    from types import SimpleNamespace
+    from brainscore.models.vit_l_32_imagenet1k.model import add_activation_modules
+    torch.manual_seed(0)
+    part = torch.nn.Module()
+    part.fc1, part.fc2 = torch.nn.Linear(4, 8), torch.nn.Linear(8, 4)
+    network = SimpleNamespace(transformer=SimpleNamespace(blocks=[SimpleNamespace(pwff=part)]))
+    add_activation_modules(network)
+    x = torch.randn(2, 4)
+    with torch.no_grad():
+        expected = torch.nn.functional.gelu(part.fc1(x)) @ part.fc2.weight.T + part.fc2.bias
+        copied = copy.deepcopy(part)
+        part.fc1.weight.add_(1.0)
+        assert torch.equal(copied(x), expected) and not torch.equal(part(x), expected)
