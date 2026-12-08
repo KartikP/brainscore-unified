@@ -4,10 +4,11 @@ from brainscore import CompositeSelector
 
 BIBTEX = ''
 
-# The output of each transformer layer of the three stages (depths 2, 2 and 20), first to last.
-LAYERS = ([f'cvt.encoder.stages.0.layers.{i}' for i in range(2)]
-          + [f'cvt.encoder.stages.1.layers.{i}' for i in range(2)]
-          + [f'cvt.encoder.stages.2.layers.{i}' for i in range(20)])
+# The MLP hidden layer of each transformer layer of the three stages (depths 2, 2 and 20), first to last
+# (``intermediate.activation``: the output of the activation of the layer's feed-forward part; owner, 2026-12-08).
+LAYERS = ([f'cvt.encoder.stages.0.layers.{i}.intermediate.activation' for i in range(2)]
+          + [f'cvt.encoder.stages.1.layers.{i}.intermediate.activation' for i in range(2)]
+          + [f'cvt.encoder.stages.2.layers.{i}.intermediate.activation' for i in range(20)])
 
 # The four regions as brainscore_vision committed them for this network, and cortex: every layer above.
 REGION_LAYER_MAP = {
