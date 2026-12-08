@@ -348,25 +348,6 @@ def test_a_fixed_seed_gives_equal_values_twice(packaged):
                               equal_nan=True)
 
 
-def test_the_band_of_each_fit_is_the_product_of_its_layer_scaled_on_its_training_rows():
-    rng = np.random.default_rng(0)
-    narrow, wide = rng.standard_normal((20, 3)), 50 * rng.standard_normal((20, 40))
-    cuts = [np.arange(20) >= 15, np.arange(20) < 4]
-    add, finish = nsd_benchmark._band(cuts)
-    add(np.concatenate([narrow, wide], axis=1), np.repeat(['a', 'b'], [3, 40]), np.arange(20))
-    products, names = finish()
-    assert list(names) == ['a', 'b'] and products.shape == (20, 2, 20)
-    centre = lambda kernel, train: kernel - kernel[:, train].mean(1)[:, None] - kernel[train].mean(0)[None] + \
-        kernel[np.ix_(train, train)].mean()
-    for cut in cuts:
-        train = ~cut
-        kernels = nsd_benchmark._scaled_kernels(products, train)
-        for kernel, layer in zip(kernels, (narrow, wide)):
-            scaled = (layer - layer[train].mean(0)) / np.sqrt(((layer - layer[train].mean(0))[train] ** 2).sum()
-                                                              / train.sum())
-            assert np.allclose(centre(kernel, train), scaled @ scaled.T)     # the fit centres on its training rows
-
-
 def test_a_model_with_no_layers_for_cortex_is_not_applicable(packaged):
     score = brainscore.score(_model(cortex=None), _benchmark(packaged), check_mem=False)
     assert np.isnan(float(score))
@@ -754,19 +735,6 @@ def test_an_own_image_without_its_responses_is_refused(packaged_own, monkeypatch
         brainscore.score(_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
 
 
-def test_the_band_in_blocks_agrees_with_the_band_to_rounding(monkeypatch):
-    rng = np.random.default_rng(0)
-    features, layers = rng.standard_normal((30, 50)), np.repeat(['a', 'b'], [20, 30])
-    train = np.arange(30) < 24
-    whole = nsd_benchmark._band([~train])
-    monkeypatch.setattr(nsd_benchmark, 'COLUMN_BLOCK', 7)
-    blocked = nsd_benchmark._one_band_in_blocks({'cuts': [~train]})
-    for add, _ in (whole, blocked):
-        add(features, layers, np.arange(30))
-    (products, names), (in_blocks, same) = whole[1](), blocked[1]()
-    assert list(names) == list(same) and np.allclose(products, in_blocks, atol=1e-10)
-
-
 def test_the_own_images_form_states_its_plan_and_reads_no_response_for_it(packaged_own):
     benchmark = _own(packaged_own)
     plan = benchmark.execution_plan
@@ -783,7 +751,8 @@ def test_the_image_means_name_each_vertex_as_the_trials_do(packaged_own):
 def test_the_plan_states_the_data_of_the_participants(packaged):
     plan = _benchmark(packaged).execution_plan               # 2 participants, the 515 images, 60 reliable vertices
     assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 + nsd_benchmark._kept_products(515) and plan.part_copy_bytes == 16
-    assert nsd_benchmark._kept_products(515) == 40 * 515 ** 2 * 8            # 40 layers of products in float64
+    # 40 layers of products in float64: kept, each participant's rows and the scaled kernels of one fit
+    assert nsd_benchmark._kept_products(515) == 3 * 40 * 515 ** 2 * 8
     reading, draws = 3 * 1000 * 4 + 3 * 515 * 4, 4 * 515 * 4 + nsd_benchmark._draw_bytes(515)
     assert plan.data_peak_bytes == plan.data_bytes + 60 * max(reading, draws)
 
@@ -817,7 +786,9 @@ def test_the_plan_of_the_map_holds_the_vertices_of_the_map_and_reads_every_verte
 
 def test_the_own_images_plan_states_one_participant_and_the_work_block(packaged_own):
     own = _own(packaged_own).execution_plan                  # one participant at a time, 10,000 images
-    assert own.data_bytes == 10_000 * (60 * 4 + nsd_benchmark.COLUMN_BLOCK * 16) + nsd_benchmark._kept_products(10_000)
+    products = nsd_benchmark._kept_products(10_000, own=True)
+    assert own.data_bytes == 10_000 * (60 * 4 + nsd_benchmark.COLUMN_BLOCK * 16) + products
+    assert products == 2 * 40 * 10_000 ** 2 * 8         # kept and the scaled kernels of the fit
     assert own.part_copy_bytes is None
 
 
@@ -874,9 +845,10 @@ def _units_model(units=LOUD):
                            region_layer_map={'cortex': CompositeSelector(tuple((layer, None) for layer in layers))})
 
 
-def test_the_score_states_its_fit_with_no_unit_scale(packaged):
+def test_the_score_states_its_fit_with_no_unit_scale_and_the_limits_of_the_search(packaged):
     score = brainscore.score(_units_model(), _benchmark(packaged), check_mem=False)
     assert score.attrs['fit'] == nsd_benchmark.STATED['fit'] and 'unit_scale' not in score.attrs
+    assert 'not stable at 100 draws' in score.attrs['fit_limits']
     with pytest.raises(TypeError, match='unit_scale'):
         _benchmark(packaged, unit_scale='range')
 
@@ -908,9 +880,10 @@ def test_a_constant_unit_and_one_constant_to_rounding_add_nothing(packaged):
 
 def test_the_products_hold_no_more_memory_than_the_plan_counts(packaged):
     import tracemalloc
+    from brainscore.metrics.encoding import layer_products
     rows, units = 100, 20000
     features = np.random.default_rng(3).standard_normal((rows, units)).astype(np.float32)
-    add, _ = nsd_benchmark._band([np.arange(rows) % 5 == 0])
+    add, _ = layer_products(rows, centre=np.arange(rows) % 5 != 0)
     tracemalloc.start()
     add(features, np.array(['layer'] * units), np.arange(rows))
     peak = tracemalloc.get_traced_memory()[1]

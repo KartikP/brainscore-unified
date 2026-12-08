@@ -29,9 +29,11 @@ Allen2022 surface benchmarks. Per participant: the 515 shared images that all 8 
 times, in 5 folds of 103 images. Fold 1 is the split of brainscore_vision (412 for the fit, 103 for the
 score); folds 2 to 5 are a fixed cut of its fit images (`folds.csv` of the data plugin). Each fold is
 scored by a fit on the other four. The target is the mean of the repetitions; the vertices with a
-released NSD noise ceiling above 30 percent; one ridge on the model's whole response for `cortex`, each
-layer scaled to the same total variance on the training images, no layer reduced, one penalty for all
-vertices; Pearson r per vertex on the test images of the fold. The model runs once for all folds. The
+released NSD noise ceiling above 30 percent; a banded ridge (the himalaya package, random search) on the
+model's layers for `cortex`, one band per layer, each layer scaled to the same total variance on the training
+images, no layer reduced (each band is the image-by-image product of its layer), the band weights and the penalty
+chosen per vertex on 5 inner folds of the training images (100 draws of band weights, seed 0); Pearson r per
+vertex on the test images of the fold. The model runs once for all folds. The
 value of a fold is the squared median r over the vertices, with the sign of the median, divided by the
 ceiling; the value of a participant is the mean of its 5 fold values. The ceiling is the internal consistency of the same test images for the mean of
 three repetitions: per vertex, the mean of the Pearson r between each pair of repetitions, then the
@@ -47,7 +49,9 @@ comparable with brainscore_vision), and `error`, the square root of the sum of t
 `error_participants`, the standard error over the participants, and `error_images`, the standard deviation
 of the value over 100 fixed bootstrap draws of the test images (each fit kept as it is). `per_vertex` holds
 the r and c of each scored vertex for each fit, with its place on the surface, and the out-of-fold prediction
-of every image.
+of every image. The score also states the himalaya version, the backend (`numpy` in float64, or `torch_cuda` in
+float32 with a GPU: their values differ by rounding), the search and its limits (`fit_limits`): the band weights and
+the penalty of one vertex are not stable at 100 draws, so read a per-vertex map as the result of one search.
 
 Beside the score, `value_with_scene_groups_held_out` is the mean of 5 fits, each scored on one group of
 similar scenes and fitted on the other four groups (`scene_group`: k-means on the COCO supercategories of
@@ -89,8 +93,8 @@ vertex in a cortex area (an HCP_MMP1 label above 0 in `vertices.npz` of the pack
 out) and for every vertex of the score, with `selected` true for the vertices of the score. A selected vertex with
 the label 0 stays in the score; each participant states `n_vertices_in_map` and
 `n_vertices_selected_outside_cortex`. The value does not change. A vertex that is
-not selected is fitted with the penalty chosen on the selected ones, which can lower its r; read its r, not a
-normalized value. A vertex with no response has no prediction.
+not selected is fitted as a selected one, with its own band weights and penalty; its ceiling is near 0, so read its
+r, not a normalized value. A vertex with no response has no prediction.
 
 ## No unit scale
 

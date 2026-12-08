@@ -93,11 +93,11 @@ normalized value.
 
 The benchmark applies no scale to the units (owner, 2026-12-08): the unit values are the model's own, and a model that
 wants a scale applies it in its own extractor. Each layer as a whole is scaled to the same total variance on the
-training images of each fit.
-Limit: the memory plan counts the kept products (images x images x 8 bytes per layer) for 40 layers; a model with
-more layers holds more than the plan counts. Limit: the memory check judges host memory; the GPU memory of the fit
-(the kernels in float32, with a CUDA device) is not checked. Limit: the random search tries 100 draws of band
-weights; with many layers it can miss a better one.
+training images of each fit (``banded_ridge``).
+Limit: the memory plan counts the kept products (images x images per layer) for 40 layers; a model with more layers
+holds more than the plan counts. Limit: the memory check judges host memory; the GPU memory of the fit (the kernels in
+float32, with a CUDA device) is not checked. The limits of the search itself (100 draws: a per-vertex map is not
+stable) are those of ``banded_ridge``, stated on the score (``fit_limits``).
 
 The full form (``Allen2022CortexOwnImages``, ``Allen2022-fMRI-nsd-cortex-full``; reserved by the owner for gated
 scoring, which the code does not mark yet: no gate is built): participants 1, 2, 5 and 7 saw each of their 10,000
@@ -124,7 +124,7 @@ from brainscore_core.metrics import per_unit_pearson
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, voxel_score
 from brainscore.benchmarks._voxel_benchmark import _rows
-from brainscore.metrics.encoding import HIMALAYA_SEARCH, banded_ridge, himalaya_backend, himalaya_version
+from brainscore.metrics.encoding import banded_ridge, banded_ridge_stated, himalaya_version, layer_products
 
 BIBTEX = """@article{allen_massive_2022,
     title = {A massive 7T fMRI dataset to bridge cognitive neuroscience and artificial intelligence},
@@ -241,10 +241,10 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
                           stimuli=partial(load_stimulus_set, DATA, n_images),
                           data=partial(_data, root=root, all_vertices=all_vertices),
-                          consume=lambda stimuli, parts: _one_band(stimuli), layers_per_pass=layers_per_pass,
-                          # The fit sees at most one column per image per band; the band holds at most two float64
-                          # copies of one layer at a time (part_copy_bytes 16: the layer and its centred copy); the plan
-                          # states the participants' data and the kept products.
+                          consume=_products, layers_per_pass=layers_per_pass,
+                          # The fit sees at most one column per image per band; the products hold at most two float64
+                          # copies of one layer at a time (part_copy_bytes 16: the layer and the training rows of its
+                          # centring); the plan states the participants' data and the kept products.
                           execution_plan={'metric_feature_width': n_images, 'part_copy_bytes': 16,
                                           **_data_plan(participants, root, all_vertices, n_images)},
                           fit=_fit, value=_signed_r_squared_over_ceiling,
@@ -270,7 +270,7 @@ def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
                           participant_stimuli=partial(load_stimulus_set, f'{DATA}-images', root=images_root),
                           data=partial(_data, root=root, all_vertices=all_vertices, own=True),
-                          consume=_one_band_in_blocks, layers_per_pass=layers_per_pass,
+                          consume=_products_in_blocks, layers_per_pass=layers_per_pass,
                           # The fit sees at most one column per image; the run holds one part in float32 (the
                           # float64 copies are of one block of COLUMN_BLOCK units: at most two, as in the shared forms).
                           execution_plan={'metric_feature_width': OWN_IMAGES,
@@ -311,7 +311,7 @@ def _value_with_vertices(benchmark, r, part) -> tuple:
 def _stated_own_images(layers, fitted, *, all_vertices: bool = False) -> dict:
     # One fit, no folds; the per-vertex values are per participant: per_participant[<participant>]['per_vertex'].
     stated = dict(ceiling_aggregation='median_over_vertices', layers=layers, **STATED)
-    stated.update(_fit_versions())
+    stated.update(banded_ridge_stated(ALPHA_GRID))
     if all_vertices:
         stated['surface_map'] = SURFACE_MAP.replace('per_vertex holds',
                                                     "per_participant[<participant>]['per_vertex'] holds")
@@ -323,8 +323,8 @@ def _stated_own_images(layers, fitted, *, all_vertices: bool = False) -> dict:
         target=STATED['target'] + '; the mean and standard deviation are over the participant\'s own images',
         differs_from_the_shared_forms='the images of the fit are those of one participant, not shared images; the '
                                       'fit images and the score images differ in kind (own and shared); each layer '
-                                      'is centred and multiplied in blocks of units, so the sums of the band run in '
-                                      'another order (values agree to rounding); the per-vertex values are in '
+                                      'is centred and multiplied in blocks of units, so the sums of the products run '
+                                      'in another order (values agree to rounding); the per-vertex values are in '
                                       'per_participant')
     return stated
 
@@ -342,11 +342,11 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
     (images x COLUMN_BLOCK x 16 bytes); the reading holds at its peak the means of all its images (images x R), the
     target, a copy of the own images, the cube of the shared images, its copy of the selected vertices and their
     mean (at most (2 x images + 6 x 1,000) x T); the repetitions (3,000 x R) are freed before. The float64 copies of
-    one layer in the band of the shared forms are ``part_copy_bytes`` (16). Both forms add the kept products of the
+    one layer in the products of the shared forms are ``part_copy_bytes`` (16). Both forms add the kept products of the
     layers (``_kept_products``)."""
     vertices = functools.lru_cache(maxsize=1)(partial(_n_targets, participants, root, all_vertices))   # ncsnr read once
     read = functools.lru_cache(maxsize=1)(lambda: _cortex_areas(root).size if all_vertices else vertices())
-    products = _kept_products(n_images)
+    products = _kept_products(n_images, own)
     if own:
         return {'n_targets': vertices,
                 'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 16) + products,
@@ -357,10 +357,12 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
                                                     vertices() * (4 * n_images * 4 + _draw_bytes(n_images)))}
 
 
-def _kept_products(n_images: int) -> int:
-    """Bytes of the products of the layers kept for the fit: images x images in float64 per layer, counted for 40
-    layers (a ``Limit:`` of the module docstring)."""
-    return 40 * n_images ** 2 * 8
+def _kept_products(n_images: int, own: bool = False) -> int:
+    """Bytes of the products of the layers, counted for 40 layers (a ``Limit:`` of the module docstring): images x
+    images per layer, and the copies of them at most as large, which the fit makes: the scaled kernels of one fit
+    (``banded_ridge``) and, with shared images, each participant's rows: three copies in float64 (own images:
+    two)."""
+    return 40 * n_images ** 2 * 8 * (2 if own else 3)
 
 
 def _draw_bytes(n_images: int) -> int:
@@ -467,7 +469,7 @@ def _z_scored(mean, test) -> tuple:
 
 
 def _fit(response, layers, part) -> tuple:
-    """Held-out r per vertex of each fit (cuts x vertices, step 4), each on the products of the layers (``_band``).
+    """Held-out r per vertex of each fit (cuts x vertices, step 4), each on the products of the layers (``_products``).
     The predictions and the targets of the test images of the folds of the score (each image once; with own images
     the one fit) are kept on ``part`` for ``per_vertex``, with the ``fold`` of each image (0: not scored)."""
     mean, cuts = part.pop('mean'), part['cuts']
@@ -492,41 +494,25 @@ def _one_fit(products, target, test, selected, with_data) -> np.ndarray:
     layer (``products``: images x layers x images), each scaled to the same total variance on the training images;
     the band weights and the penalty chosen per vertex on inner folds of training images."""
     train = ~test
-    kernels = _scaled_kernels(products, train)
     held = np.full((int(test.sum()), target.shape[1]), np.nan, dtype=target.dtype)
     fitted = selected
     if selected.all():
-        held[:] = banded_ridge(kernels, target[train], train, test, alphas=ALPHA_GRID)
+        held[:] = banded_ridge(products, target[train], train, test, alphas=ALPHA_GRID)
     else:       # a map of the cortex surface: the other vertices are fitted the same way, after the selected ones
         target = target[train]          # a selection of columns is copied in row order, as the fit above reads it
-        held[:, selected] = banded_ridge(kernels, np.ascontiguousarray(target[:, selected]), train, test,
+        held[:, selected] = banded_ridge(products, np.ascontiguousarray(target[:, selected]), train, test,
                                          alphas=ALPHA_GRID)
         # A vertex with no response is not fitted: its prediction stays missing. In blocks, to bound the memory.
         other = np.flatnonzero(~selected & with_data)
         for first in range(0, len(other), MAP_BLOCK):
             block = other[first:first + MAP_BLOCK]
-            held[:, block] = banded_ridge(kernels, np.ascontiguousarray(target[:, block]), train, test,
+            held[:, block] = banded_ridge(products, np.ascontiguousarray(target[:, block]), train, test,
                                           alphas=ALPHA_GRID)
         fitted = selected | with_data
     if not np.isfinite(held[:, fitted]).all():      # a prediction without a value is a fault of the run, not data
         raise ValueError('the fit gave a prediction that is not a number: the response of the subject or the fit '
                          'is not usable.')
     return held
-
-
-def _scaled_kernels(products, train) -> np.ndarray:
-    """Layers x images x images: the product of each layer divided by its total variance on the training rows (the
-    trace of its training block centred there, over the training rows); a layer constant there adds nothing and is
-    left out. The centring itself is the fit's (an intercept), so the product may carry any mean."""
-    kernels = []
-    for layer in range(products.shape[1]):
-        block = products[:, layer][np.ix_(train, train)]
-        spread = (np.trace(block) - block.sum() / len(block)) / len(block)
-        if spread > 0:
-            kernels.append(products[:, layer] / spread)
-    if not kernels:
-        raise ValueError('every layer of the response is constant over the images: nothing to fit.')
-    return np.stack(kernels)
 
 
 def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
@@ -609,74 +595,28 @@ def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False) 
             split='the 1,000 shared images, for the participants who saw each of them three times, in 5 folds of 200; '
                   'each fold scored by a fit on the other four (800 images); fold 1 is the score images of the '
                   'brainscore_vision Allen2022 benchmarks on these images, folds 2 to 5 a fixed cut of their fit '
-                  'images (folds.csv of the data plugin); penalties on one held-out fold of training images',
+                  'images (folds.csv of the data plugin); band weights and penalties on 5 inner folds of training '
+                  'images',
             subset='a part of the data set: the 1,000 shared images, none of the images of one participant only; '
                    f'{len(fitted)} of the 8 participants')
     if all_vertices:
         stated['surface_map'] = SURFACE_MAP
-    stated.update(_fit_versions())
+    stated.update(banded_ridge_stated(ALPHA_GRID))
     return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **stated)
 
 
-def _fit_versions() -> dict:
-    """The himalaya version, the backend and the search of the fit, stated on the score; read when the score is made, so
-    the search stated is the one that ran."""
-    return {'himalaya_version': himalaya_version(), 'fit_backend': himalaya_backend(),
-            'fit_search': {**HIMALAYA_SEARCH, 'alphas': list(ALPHA_GRID)}}
+def _products(stimuli, parts) -> tuple:
+    """The shared forms' ``consume``: the products of the rows of each layer (``layer_products``), each layer centred
+    on the training images of the first fit; one product serves every fit, since the fit centres each product on its
+    own training rows."""
+    return layer_products(len(stimuli), centre=~_cuts(stimuli)[0])
 
 
-def _one_band(stimuli) -> tuple:
-    """``(add, finish)`` (the benchmark's ``consume``): the image-by-image products of each layer, the band of that
-    layer in every fit (``_cuts``).
-
-    A ridge reads its features only through the products of rows. ``add`` takes the response of every image,
-    one or more layers at a time, and keeps the products of each layer; the layer is then dropped. So no layer is
-    cut, the fit does not grow with the width of a layer, and the model runs once for every fit.
-    """
-    return _band(_cuts(stimuli))
-
-
-def _one_band_in_blocks(part) -> tuple:
-    """``_one_band`` for each participant's own images (``consume(part)``), with each layer centred and multiplied
-    in blocks of ``COLUMN_BLOCK`` units: the run holds one layer in float32 and one block in float64, not the layer
-    in float64. The sums of a product run in another order than in ``_one_band``: the values agree to rounding."""
-    return _band(part['cuts'], COLUMN_BLOCK)
-
-
-def _band(cuts, block=None) -> tuple:
-    """``(add, finish)`` of ``_one_band`` for the fits whose test rows are ``cuts``; ``block``: the units of one
-    product. Each layer is centred on the training rows of the first fit and multiplied once: the fit centres each
-    product on its own training rows (an intercept), so one product serves every fit. ``finish`` returns images x
-    layers x images and the layer names."""
-    rows, train = len(cuts[0]), ~cuts[0]
-    products, names = [], []            # per layer: images x images
-
-    def add(features, layers, positions):
-        if len(positions) != rows:
-            raise ValueError(f'the products of rows need the response of all {rows} images at once; '
-                             f'got {len(positions)}.')
-        for name in dict.fromkeys(layers):
-            if name in names:
-                raise ValueError(f'the response gave layer {name!r} twice.')
-            names.append(name)
-            columns = np.flatnonzero(layers == name)
-            of_layer, step = np.zeros((rows, rows)), block or len(columns)
-            for first in range(0, len(columns), step):
-                layer = np.asarray(features[:, columns[first:first + step]], dtype=np.float64)
-                layer -= layer[train].mean(axis=0)
-                of_layer += layer @ layer.T
-            products.append(of_layer)
-            del layer
-
-    def finish():
-        if not names:
-            raise ValueError('the response gave no layer: nothing to fit.')
-        kept = np.empty((rows, len(products), rows))
-        for index in range(len(products)):          # each product freed as it is copied: one copy at a time
-            kept[:, index] = products[index]
-            products[index] = None
-        return kept, np.array(names)
-    return add, finish
+def _products_in_blocks(part) -> tuple:
+    """``_products`` for each participant's own images (``consume(part)``), each layer multiplied in blocks of
+    ``COLUMN_BLOCK`` units (the run holds one layer in float32 and one block in float64, not the layer in float64).
+    The sums run in another order than in ``_products``: the values agree to rounding."""
+    return layer_products(len(part['cuts'][0]), centre=~part['cuts'][0], block=COLUMN_BLOCK)
 
 
 def _draw_counts(n_images: int) -> np.ndarray:

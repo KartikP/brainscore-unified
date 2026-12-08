@@ -477,19 +477,99 @@ class TestSmallFolds:
         assert np.all(np.abs(r) < 1.0) and np.all(r > 0.5)
 
 
+def _bands_of(seed=0, rows=40):
+    rng = np.random.default_rng(seed)
+    X = [rng.standard_normal((rows, 5)), 30 * rng.standard_normal((rows, 8))]
+    Y = X[0] @ rng.standard_normal((5, 6)) + X[1] @ rng.standard_normal((8, 6)) / 30 + rng.standard_normal((rows, 6))
+    return X, Y
+
+
+def _products_of(X):
+    from brainscore.metrics.encoding import layer_products
+    add, finish = layer_products(len(X[0]))
+    add(np.concatenate(X, axis=1), np.repeat([f'layer{k}' for k in range(len(X))], [x.shape[1] for x in X]),
+        np.arange(len(X[0])))
+    return finish()
+
+
 def test_the_banded_ridge_reads_the_test_rows_only_for_their_prediction():
     pytest.importorskip('himalaya')
     from brainscore.metrics.encoding import banded_ridge
-    rng = np.random.default_rng(0)
-    X = [rng.standard_normal((40, 5)), rng.standard_normal((40, 8))]
-    Y = X[0] @ rng.standard_normal((5, 6)) + rng.standard_normal((40, 6))
-    kernels = np.stack([x @ x.T for x in X])
+    X, Y = _bands_of()
+    kernels, _ = _products_of(X)
     train, test = np.arange(40) < 30, np.arange(40) >= 30
     first = banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10])
     changed = kernels.copy()
-    changed[:, 30:, 30:] = 99.0                         # products among test rows: never read
-    changed[:, 35, :30] *= 3                            # one test row against the training rows: only its prediction
+    changed[30:, :, 30:] = 99.0                         # products among test rows: never read
+    changed[35, :, :30] *= 3                            # one test row against the training rows: only its prediction
     second = banded_ridge(changed, Y[train], train, test, alphas=[0.1, 1, 10])
     assert np.array_equal(np.delete(first, 5, axis=0), np.delete(second, 5, axis=0))
     assert not np.allclose(first[5], second[5])
     assert np.array_equal(first, banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10]))   # seed fixed
+
+
+def test_the_products_of_each_layer_are_its_centred_rows_multiplied_in_blocks_or_whole():
+    from brainscore.metrics.encoding import layer_products
+    X, _ = _bands_of()
+    products, names = _products_of(X)
+    assert list(names) == ['layer0', 'layer1'] and products.shape == (40, 2, 40)
+    for index, x in enumerate(X):
+        centred = x - x.mean(axis=0)
+        assert np.allclose(products[:, index], centred @ centred.T)
+    add, finish = layer_products(40, centre=np.arange(40) < 30, block=3, dtype=np.float32)
+    add(np.concatenate(X, axis=1), np.repeat(names, [5, 8]), np.arange(40))
+    blocked, _ = finish()
+    assert blocked.dtype == np.float32
+    for index, x in enumerate(X):       # centred on other rows: equal after the centring of the fit
+        centre = np.eye(40) - 1 / 40
+        assert np.allclose(centre @ blocked[:, index] @ centre, products[:, index], rtol=1e-5, atol=1e-3)
+    with pytest.raises(ValueError, match='twice'):
+        add(X[0], np.array(['layer0'] * 5), np.arange(40))
+
+
+def test_each_band_is_scaled_to_the_same_total_variance_on_the_training_rows_and_a_constant_one_left_out():
+    from brainscore.metrics.encoding import _scaled_features, _scaled_kernels
+    X, _ = _bands_of()
+    constant = np.full((40, 3), 2.0)
+    constant[35] = 9.0                  # a test row: still constant on the training rows
+    products, _ = _products_of(X + [constant])
+    train, test = np.flatnonzero(np.arange(40) < 30), np.flatnonzero(np.arange(40) >= 30)
+    fit, held = _scaled_kernels(products, train, test, np.float64)
+    features, features_held = _scaled_features(X + [constant], train, test, np.float64)
+    assert len(fit) == len(features) == 2
+    centre = np.eye(30) - 1 / 30
+    for kernel, band, x in zip(fit, features, X):
+        assert np.trace(centre @ kernel @ centre) / 30 == pytest.approx(1.0)
+        assert np.allclose(centre @ kernel @ centre, centre @ band @ band.T @ centre)
+    with pytest.raises(ValueError, match='constant'):
+        _scaled_kernels(_products_of([constant])[0], train, test, np.float64)
+
+
+def test_the_kernel_form_and_the_feature_form_are_one_estimator():
+    pytest.importorskip('himalaya')
+    from brainscore.metrics.encoding import banded_ridge
+    X, Y = _bands_of(1, rows=60)
+    train, test = np.arange(60) < 45, np.arange(60) >= 45
+    kernel = banded_ridge(_products_of(X)[0], Y[train], train, test, alphas=[0.1, 1, 10, 100])
+    feature = banded_ridge(X, Y[train], train, test, alphas=[0.1, 1, 10, 100])
+    assert np.allclose(kernel, feature, atol=1e-6)
+
+
+def test_the_inner_folds_keep_the_rows_of_a_group_on_one_side(monkeypatch):
+    pytest.importorskip('himalaya')
+    import himalaya.kernel_ridge
+    from brainscore.metrics.encoding import banded_ridge
+    seen = []
+
+    class Recorded(himalaya.kernel_ridge.MultipleKernelRidgeCV):
+        def fit(self, *args, **kwargs):
+            seen.extend(self.cv)
+            return super().fit(*args, **kwargs)
+    monkeypatch.setattr(himalaya.kernel_ridge, 'MultipleKernelRidgeCV', Recorded)
+    X, Y = _bands_of()
+    groups = np.repeat(np.arange(10), 3)            # the 30 training rows in 10 groups of 3
+    banded_ridge(_products_of(X)[0], Y[:30], np.arange(30), np.arange(30, 40), alphas=[1.0], groups=groups)
+    assert len(seen) == 5
+    for fit_rows, check_rows in seen:
+        assert not set(groups[fit_rows]) & set(groups[check_rows])
+        assert len(fit_rows) + len(check_rows) == 30

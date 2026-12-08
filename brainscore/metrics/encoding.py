@@ -20,12 +20,14 @@ returns the Pearson r of each target on the held-out rows. The Pearson r is
 Features are one 2-D array, or a list of 2-D arrays (bands) with the same rows.
 A banded penalty has one value per band. ``prepare_bands`` centres, reduces
 (``FeatureProjection``) and scales each band on the training rows (Algonauts2025,
-StLaurent2026 cortex).
+Paugam2025 cortex).
 
 ``banded_ridge`` is the fit of the whole-brain benchmarks (owner, 2026-12-08): the
-banded ridge of the himalaya package (``MultipleKernelRidgeCV``, random search)
-on one precomputed kernel per band, the band weights and the penalty chosen per
-target on inner folds of the training rows.
+banded ridge of the himalaya package (random search), one band per layer, each
+band scaled to the same total variance on the training rows, the band weights and
+the penalty chosen per target on inner folds of the training rows. Its kernel form
+takes the products of the rows of each layer (``layer_products``); its feature
+form takes the bands themselves.
 
 The settings of the solvers and choosers exist to keep existing scores
 bit-for-bit (Contract Rules 10). Each one reproduces the arithmetic of one
@@ -47,7 +49,7 @@ __all__ = [
     'Chosen', 'FeatureProjection', 'NormalEquations', 'SklearnRidge',
     'cross_validated_r', 'fixed', 'grid_search', 'group_kfold',
     'held_out_r', 'penalty_grid', 'prepare_bands', 'random_group_split',
-    'banded_ridge', 'himalaya_backend', 'himalaya_version', 'ridge', 'row_kfold', 'summarize',
+    'banded_ridge', 'banded_ridge_stated', 'himalaya_backend', 'himalaya_version', 'layer_products', 'ridge', 'row_kfold', 'summarize',
 ]
 
 
@@ -466,6 +468,12 @@ def ridge(penalty, solver):
 HIMALAYA_SEARCH = {'n_iter': 100, 'concentration': (0.1, 1.0), 'inner_folds': 5, 'random_state': 0,
                    'local_alpha': True, 'score': 'l2_neg_loss'}
 _TARGET_BATCH = 8192        # targets of one product in the search; a fixed batch keeps the rounding fixed
+SEARCH_LIMITS = (
+    'Limit: the random search tries 100 draws of band weights; with many bands it can miss a better one. '
+    'Limit: the band weights and the penalty of one target are not stable at 100 draws: with 300 draws the r of one '
+    'vertex moved by up to 0.47 while the value moved by 0.003 (ViT_L_32_imagenet1k, 24 layers, '
+    'Allen2022-fMRI-nsd-cortex-shared515, 2026-12-08); read a map of the targets as the result of one search, not as '
+    'the best fit of each target.')
 
 
 def _himalaya():
@@ -484,6 +492,13 @@ def himalaya_version() -> str:
     return _himalaya().__version__
 
 
+def banded_ridge_stated(alphas: Sequence[float]) -> dict:
+    """What a score of ``banded_ridge`` states: the himalaya version, the backend and the search that ran (read when
+    the score is made), the penalties tried and the limits of the search (``SEARCH_LIMITS``)."""
+    return {'himalaya_version': himalaya_version(), 'fit_backend': himalaya_backend(),
+            'fit_search': {**HIMALAYA_SEARCH, 'alphas': list(alphas)}, 'fit_limits': SEARCH_LIMITS}
+
+
 def himalaya_backend() -> str:
     """The himalaya backend of ``banded_ridge``: ``torch_cuda`` (float32) with a CUDA device, else ``numpy``
     (float64)."""
@@ -494,45 +509,141 @@ def himalaya_backend() -> str:
     return 'torch_cuda' if torch.cuda.is_available() else 'numpy'
 
 
-def banded_ridge(kernels: np.ndarray, Y_train: np.ndarray, train, test, *, alphas: Sequence[float]) -> np.ndarray:
+def layer_products(n_rows: int, *, centre=None, block: Optional[int] = None, dtype=np.float64) -> tuple:
+    """``(add, finish)`` of a benchmark's ``consume``: the products of the rows of each layer, the kernel form of
+    ``banded_ridge`` (one band per layer).
+
+    ``add(features, layers, positions)`` takes the response of all ``n_rows`` rows, one or more layers at a time,
+    and keeps the products of each layer (rows x rows); the layer is then dropped, so no layer is cut and the fit does
+    not grow with the width of a layer. Each layer is centred on the rows ``centre`` (default: all rows) and multiplied
+    in float64, ``block`` units at a time (default: the whole layer); the product is kept in ``dtype``. The centring
+    only keeps the rounding small: the fit centres each kernel on its own training rows (an intercept). ``finish()``
+    returns rows x layers x rows and the layer names. A layer given twice is an error."""
+    centre = np.ones(n_rows, dtype=bool) if centre is None else np.asarray(centre)
+    products, names = [], []
+
+    def add(features, layers, positions):
+        if len(positions) != n_rows:
+            raise ValueError(f'the products of rows need the response of all {n_rows} rows at once; '
+                             f'got {len(positions)}.')
+        for name in dict.fromkeys(layers):
+            if name in names:       # two parts with one layer name, or two parts without a layer coordinate
+                raise ValueError(f'the response gave layer {name!r} twice (a response without a layer coordinate '
+                                 'is one layer, named response).')
+            names.append(name)
+            columns = np.flatnonzero(layers == name)
+            of_layer, step = np.zeros((n_rows, n_rows)), block or len(columns)
+            for first in range(0, len(columns), step):
+                layer = np.asarray(features[:, columns[first:first + step]], dtype=np.float64)
+                layer -= layer[centre].mean(axis=0)
+                of_layer += layer @ layer.T
+                del layer                   # one float64 copy of the layer (or of its block) at a time
+            products.append(of_layer.astype(dtype, copy=False))
+
+    def finish():
+        if not names:
+            raise ValueError('the response gave no layer: nothing to fit.')
+        kept = np.empty((n_rows, len(products), n_rows), dtype=dtype)
+        for index in range(len(products)):          # each product freed as it is copied: one copy at a time
+            kept[:, index] = products[index]
+            products[index] = None
+        return kept, np.array(names)
+    return add, finish
+
+
+def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[float],
+                 groups=None) -> np.ndarray:
     """Predictions of the ``test`` rows by a banded ridge fitted on the ``train`` rows.
 
     Args:
-        kernels: ``(bands, rows, rows)``, the linear kernel (the products of rows) of each band over all rows.
+        bands: the kernel form, rows x bands x rows (the products of the rows of each band, ``layer_products``); or the
+            feature form, a list of rows x columns arrays, one per band. Both are the same estimator and search: the
+            cost of the kernel form grows with the rows, that of the feature form with the columns (many rows and
+            few columns: a kernel of the rows would not fit in memory).
         Y_train: ``(train rows, targets)``, the targets of the training rows.
         train, test: the rows of the fit and of the prediction (masks or positions).
         alphas: the penalties tried for each draw of band weights.
+        groups: a label per training row; the inner folds keep the rows of a label on one side (None: each row
+            alone).
 
-    himalaya's ``MultipleKernelRidgeCV`` with ``solver='random_search'`` (``HIMALAYA_SEARCH``): 100 draws of band
+    Each band is first scaled to the same total variance on the training rows: the trace of its training kernel,
+    centred there, over the training rows (for features: the sum of the variances of its columns there). A band
+    constant there is left out; when every band is, it is an error. himalaya's ``MultipleKernelRidgeCV`` (kernel
+    form) or ``GroupRidgeCV`` (feature form), ``solver='random_search'`` (``HIMALAYA_SEARCH``): 100 draws of band
     weights (the first: equal weights), every penalty for each; the weights and the penalty chosen per target by
-    5 inner folds of the training rows (shuffled, seed 0); an intercept (each kernel and target centred on the
+    5 inner folds of the training rows (shuffled, seed 0); an intercept (each band and target centred on the
     training rows of each inner fold, then of the fit). The test rows enter only the prediction.
     """
     _himalaya()
     from himalaya.backend import get_backend, set_backend
     from himalaya.kernel_ridge import MultipleKernelRidgeCV
-    train, test = np.asarray(train), np.asarray(test)
-    train = np.flatnonzero(train) if train.dtype == bool else train
-    test = np.flatnonzero(test) if test.dtype == bool else test
+    from himalaya.ridge import GroupRidgeCV
+    train, test = _positions(train), _positions(test)
+    kernel_form = not isinstance(bands, (list, tuple))
     name = himalaya_backend()
-    dtype = np.float32 if name == 'torch_cuda' else np.float64
+    given = bands.dtype if kernel_form else np.result_type(*bands)
+    dtype = np.float32 if name == 'torch_cuda' or given == np.float32 else np.float64
+    fit_bands, test_bands = (_scaled_kernels if kernel_form else _scaled_features)(bands, train, test, dtype)
     search = HIMALAYA_SEARCH
-    inner = list(row_kfold(len(train), search['inner_folds'], search['random_state']))
+    if groups is None:
+        inner = list(row_kfold(len(train), search['inner_folds'], search['random_state']))
+    else:
+        inner = [(np.flatnonzero(a), np.flatnonzero(b))
+                 for a, b in group_kfold(groups, search['inner_folds'], search['random_state'])]
+    settings = dict(solver='random_search', fit_intercept=True, cv=inner, random_state=search['random_state'],
+                    solver_params=dict(n_iter=search['n_iter'], concentration=list(search['concentration']),
+                                       alphas=np.asarray(alphas, dtype=dtype), local_alpha=search['local_alpha'],
+                                       n_targets_batch=_TARGET_BATCH, progress_bar=False))
     previous = get_backend().name
     backend = set_backend(name)
     try:
-        model = MultipleKernelRidgeCV(
-            kernels='precomputed', solver='random_search', fit_intercept=True, cv=inner,
-            random_state=search['random_state'], solver_params=dict(
-                n_iter=search['n_iter'], concentration=list(search['concentration']),
-                alphas=np.asarray(alphas, dtype=dtype), local_alpha=search['local_alpha'],
-                n_targets_batch=_TARGET_BATCH, progress_bar=False))
-        model.fit(np.ascontiguousarray(kernels[:, train][:, :, train], dtype=dtype),
-                  np.asarray(Y_train, dtype=dtype))
-        predictions = model.predict(np.ascontiguousarray(kernels[:, test][:, :, train], dtype=dtype))
+        model = (MultipleKernelRidgeCV(kernels='precomputed', **settings) if kernel_form
+                 else GroupRidgeCV(groups='input', **settings))
+        model.fit(fit_bands, np.asarray(Y_train, dtype=dtype))
+        predictions = model.predict(test_bands)
         return np.asarray(backend.to_numpy(predictions), dtype=np.float64)
     finally:
         set_backend(previous)
+
+
+def _positions(rows) -> np.ndarray:
+    rows = np.asarray(rows)
+    return np.flatnonzero(rows) if rows.dtype == bool else rows
+
+
+def _scaled_kernels(kernels: np.ndarray, train: np.ndarray, test: np.ndarray, dtype) -> tuple:
+    """``(training kernels, test kernels)``: bands x train x train and bands x test x train in ``dtype``, each band
+    divided by its total variance on the training rows; a band constant there is left out (``banded_ridge``)."""
+    fit = np.empty((kernels.shape[1], len(train), len(train)), dtype=dtype)
+    held = np.empty((kernels.shape[1], len(test), len(train)), dtype=dtype)
+    kept = 0
+    for band in range(kernels.shape[1]):
+        block = kernels[:, band][np.ix_(train, train)]
+        spread = (np.trace(block) - block.sum() / len(block)) / len(block)
+        if spread > 0:
+            fit[kept] = block / spread
+            held[kept] = kernels[:, band][np.ix_(test, train)] / spread
+            kept += 1
+        del block
+    if not kept:
+        raise ValueError('every layer of the response is constant over the training rows: nothing to fit.')
+    return fit[:kept], held[:kept]
+
+
+def _scaled_features(bands, train: np.ndarray, test: np.ndarray, dtype) -> tuple:
+    """``(training bands, test bands)``: each band's rows in ``dtype``, divided by the square root of its total
+    variance on the training rows (its kernel then has the scale of ``_scaled_kernels``); a band constant there is
+    left out."""
+    fit, held = [], []
+    for band in bands:
+        band = np.asarray(band, dtype=np.float64)
+        spread = float(((band[train] - band[train].mean(axis=0)) ** 2).sum()) / len(train)
+        if spread > 0:
+            fit.append((band[train] / np.sqrt(spread)).astype(dtype))
+            held.append((band[test] / np.sqrt(spread)).astype(dtype))
+    if not fit:
+        raise ValueError('every layer of the response is constant over the training rows: nothing to fit.')
+    return fit, held
 
 
 # -- Scores ------------------------------------------------------------------
