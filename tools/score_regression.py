@@ -10,14 +10,15 @@ Rows: the tier's rows of ``--machine`` in ``tests/fixtures/regression-tiers.json
 (``reported``). A new process first records the environment; with ``--require-bit-for-bit`` a
 fingerprint or accelerator that differs from a selected reference row stops the run (exit 3,
 nothing scored). Each row is scored in a new process with a new, empty result store and the
-machine's default threads, in ``--lanes`` lanes, stopped after ``--row-timeout-factor`` times
+machine's default threads (inherited thread-count variables are removed), in ``--lanes`` lanes, stopped after ``--row-timeout-factor`` times
 its ``seconds`` (``error``).
 
 A reference row is compared with ``bit_for_bit_comparable`` (the code commits are the code under
 test, so the reference side takes those of the new score); a production row by its tolerance,
 against ``production_baseline`` when ``match`` is true, else against ``value``. ``drift`` is the
 new value minus ``value``. ``--candidate-table`` writes a copy of the table with the new value
-of each ``different`` row. Exit codes: 0 no difference; 1 a compared row is ``different`` or
+of each ``different`` row. A compared row that returns N/A or a value that is not finite is
+``error``; no value that is not finite is written. Exit codes: 0 no difference; 1 a compared row is ``different`` or
 ``error``; 2 usage or setup error; 3 with ``--require-bit-for-bit``, a reference row is
 ``not_comparable``. Not part of the ``brainscore`` package and not a public name.
 """
@@ -47,6 +48,8 @@ DEFAULT_MACHINE = 'g5.4xlarge'
 UNMEASURED_TIMEOUT_SEC = 3600
 EXIT_OK, EXIT_DIFFERENT, EXIT_USAGE, EXIT_NOT_COMPARABLE = 0, 1, 2, 3
 PACKAGES = ('brainscore_core', 'brainscore', 'brainscore_vision', 'brainscore_language')
+THREAD_VARIABLES = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS',
+                    'VECLIB_MAXIMUM_THREADS', 'NUMEXPR_NUM_THREADS')
 
 
 class SetupError(Exception):
@@ -195,8 +198,9 @@ def _child(argv: List[str]) -> int:
             score = brainscore.score(argv[1], argv[2])
             result = {'value_hex': float(score).hex(),
                       'score_runtime_sec': score.attrs.get('runtime_sec'),
+                      'status': score.attrs.get('status'), 'reason': score.attrs.get('reason'),
                       'software': dict(score.attrs.get('software') or {}),
-                      'code_commits': dict(score.attrs.get('code_commits') or {})}
+                      'code_commits': _all_code_commits()}
         code = 0
     except BaseException as error:  # the parent records the failure
         traceback.print_exc()
@@ -205,15 +209,28 @@ def _child(argv: List[str]) -> int:
     return code
 
 
+def _all_code_commits() -> dict:
+    """The commits of all four packages, read after ``score()`` returns: a score records the commit
+    only of a package that it imported, and a package that is not imported has the commit None."""
+    for package in PACKAGES:
+        try:
+            __import__(package)
+        except ImportError:
+            pass
+    from brainscore_core.environment_check import _score_environment
+    return dict(_score_environment()['code_commits'])
+
+
 def _in_new_process(arguments: List[str], timeout: float, store: bool) -> dict:
     """Run ``_child`` in a new process (with a new, empty result store when ``store``); raise on failure."""
     work = Path(tempfile.mkdtemp(prefix='score-regression-'))
     try:
         result_path = work / 'result.json'
-        env = dict(os.environ)
+        env = {key: value for key, value in os.environ.items() if key not in THREAD_VARIABLES}
         if store:
             (work / 'store').mkdir()
             env['RESULTCACHING_HOME'] = str(work / 'store')
+            env.pop('RESULTCACHING_DISABLE', None)
         try:
             completed = subprocess.run([sys.executable, str(Path(__file__).resolve()), *arguments,
                                         str(result_path)], env=env, check=False, timeout=timeout)
@@ -257,9 +274,15 @@ def _run_row(row: dict, environments: dict, scorer: Callable[[dict], dict], lane
     try:
         scored = scorer(row)
         new = float.fromhex(scored['value_hex'])
-        entry.update(new_value=scored['value_hex'], new_value_decimal=repr(new),
-                     drift=None if row.get('value') is None else new - row['value'])
-        entry.update(compare(row, environments, scored))
+        if scored.get('status') == 'N/A' or not math.isfinite(new):
+            entry['reason'] = f"{scored.get('status') or 'not finite'} ({scored['value_hex']}): {scored.get('reason')}"
+            entry['status'] = 'error' if row['mode'] == 'compare' else 'reported'
+            if entry['status'] == 'error':
+                entry['error'] = entry['reason']
+        else:
+            entry.update(new_value=scored['value_hex'], new_value_decimal=repr(new),
+                         drift=None if row.get('value') is None else new - row['value'])
+            entry.update(compare(row, environments, scored))
         entry['score_runtime_sec'] = scored.get('score_runtime_sec')
         entry['software'] = {key: (scored.get('software') or {}).get(key)
                              for key in ('environment_fingerprint', 'accelerator', 'math_threads')}
@@ -309,10 +332,11 @@ def write_candidate_table(table: dict, results: List[dict], path: Path) -> List[
     candidate = copy.deepcopy(table)
     new = {entry['id']: float.fromhex(entry['new_value']) for entry in results
            if entry['status'] == 'different' and entry['new_value'] is not None}
+    new = {identifier: value for identifier, value in new.items() if math.isfinite(value)}
     for row in candidate['scores']:
         if row_id(row) in new:
             row['value'] = new[row_id(row)]
-    Path(path).write_text(json.dumps(candidate, indent=1, ensure_ascii=False) + '\n')
+    Path(path).write_text(json.dumps(candidate, indent=1, ensure_ascii=False, allow_nan=False) + '\n')
     return sorted(new)
 
 
@@ -344,6 +368,8 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
     output = {'tier': args.tier, 'machine': args.machine, 'require_bit_for_bit': args.require_bit_for_bit,
               'rows': [], 'exit_code': EXIT_USAGE}
     try:
+        if args.candidate_table and Path(args.candidate_table).resolve() == Path(table_path).resolve():
+            raise SetupError('--candidate-table is the table itself; give another path')
         table, tiers = load_table(table_path), load_tiers(tiers_path)
         requested, pairs = (None if text is None else [item.strip() for item in text.split(',') if item.strip()]
                             for text in (args.rows, args.pairs))
@@ -358,7 +384,7 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
     except (SetupError, ImportError, RuntimeError) as error:
         print(f'error: {error}', file=sys.stderr)
         output['error'] = str(error)
-        Path(args.output).write_text(json.dumps(output, indent=2) + '\n')
+        Path(args.output).write_text(json.dumps(output, indent=2, allow_nan=False) + '\n')
         return EXIT_USAGE
     software = probed.get('software') or {}
     planned = tiers[args.tier].get('planned', [])
@@ -391,7 +417,7 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
     if args.candidate_table:
         output['candidate_table'] = {'path': args.candidate_table,
                                      'changed_rows': write_candidate_table(table, results, args.candidate_table)}
-    Path(args.output).write_text(json.dumps(output, indent=2) + '\n')
+    Path(args.output).write_text(json.dumps(output, indent=2, allow_nan=False) + '\n')
     return code
 
 

@@ -360,3 +360,65 @@ def test_the_candidate_table_changes_only_the_different_rows(tmp_path):
     changed = [(a, b) for a, b in zip(old, new) if a != b]
     assert len(old) == len(new) and changed == [(f'   "value": {value!r},', f'   "value": {moved!r},')]
     assert json.loads(regression.TABLE.read_text()) == TABLE      # the table in the checkout is unchanged
+
+
+@pytest.mark.unit
+def test_the_row_process_records_all_four_commits_after_the_score(monkeypatch, tmp_path):
+    import sys
+    import types
+    import brainscore_core.environment_check as environment_check
+    order = []
+
+    def fake_score(subject, benchmark):
+        order.append('score')
+        value = type('Score', (float,), {})(0.25)
+        value.attrs = {'runtime_sec': 2.0, 'software': {'math_threads': 'torch=8'},
+                       'code_commits': dict(COMMITS, brainscore_language=None)}
+        return value
+    monkeypatch.setitem(sys.modules, 'brainscore', types.SimpleNamespace(score=fake_score))
+    for package in ('brainscore_vision', 'brainscore_language'):
+        monkeypatch.setitem(sys.modules, package, types.ModuleType(package))
+    monkeypatch.setattr(environment_check, '_score_environment',
+                        lambda: order.append('commits') or {'software': {}, 'code_commits': dict(COMMITS)})
+    result_path = tmp_path / 'result.json'
+    assert regression._child(['--score-one', 'gpt2-small', 'LeBel2023-UTS03-encoding-smoke', str(result_path)]) == 0
+    result = json.loads(result_path.read_text())
+    assert order == ['score', 'commits'] and result['code_commits'] == COMMITS
+    assert result['software'] == {'math_threads': 'torch=8'} and result['value_hex'] == (0.25).hex()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('status, value', [('N/A', math.nan), (None, math.nan), (None, math.inf)])
+def test_a_compared_row_that_is_na_or_not_finite_is_an_error(tmp_path, status, value):
+    def scorer(row):
+        return dict(_scorer()(row), value_hex=float(value).hex(), status=status, reason='no recording')
+    candidate = tmp_path / 'candidate.json'
+    code, output = _run(tmp_path, [REFERENCE, PRODUCTION], scorer, '--candidate-table', str(candidate))
+    assert code == 1 and [row['status'] for row in output['rows']] == ['error', 'error']
+    assert all(row['drift'] is None and row['new_value'] is None for row in output['rows'])
+    assert 'no recording' in output['rows'][0]['reason'] and output['candidate_table']['changed_rows'] == []
+    text = (tmp_path / 'out.json').read_text() + candidate.read_text()
+    assert not re.search(r'\b(NaN|Infinity)\b', text) and json.loads(candidate.read_text()) == TABLE
+
+
+@pytest.mark.unit
+def test_the_row_process_drops_inherited_thread_and_cache_variables(monkeypatch):
+    for name in (*regression.THREAD_VARIABLES, 'RESULTCACHING_DISABLE'):
+        monkeypatch.setenv(name, '1')
+    seen = []
+
+    def fake_run(command, env, check, timeout):
+        seen.append(env)
+        Path(command[-1]).write_text(json.dumps({'value_hex': (0.5).hex()}))
+        return type('Completed', (), {'returncode': 0})()
+    monkeypatch.setattr(regression.subprocess, 'run', fake_run)
+    regression.score_in_process(dict(BY_ID[REFERENCE], seconds=None))
+    assert not set(seen[0]) & {*regression.THREAD_VARIABLES, 'RESULTCACHING_DISABLE'}
+
+
+@pytest.mark.unit
+def test_a_candidate_table_that_is_the_table_itself_exits_2(tmp_path):
+    scorer = _scorer()
+    code, output = _run(tmp_path, [REFERENCE], scorer, '--candidate-table', str(regression.TABLE))
+    assert code == 2 and scorer.seen == [] and 'table itself' in output['error']
+    assert json.loads(regression.TABLE.read_text()) == TABLE
