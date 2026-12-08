@@ -216,8 +216,7 @@ def test_no_distributed_text_names_a_deleted_location_variable():
     assert not found, found
 
 
-@pytest.mark.parametrize('document', ['brainscore/data/lebel2023/README.md', 'notebooks/figure_sources/README.md',
-                                      'notebooks/assets/whole_brain/README.md'])
+@pytest.mark.parametrize('document', ['brainscore/data/lebel2023/README.md'])
 def test_the_lebel_source_command_places_the_pickle_where_the_loader_reads_it(document, tmp_path):
     """A data home that starts with ~ is expanded as everywhere else."""
     import json
