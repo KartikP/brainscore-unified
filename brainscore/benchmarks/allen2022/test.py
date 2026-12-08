@@ -355,12 +355,12 @@ def test_the_band_of_each_fit_is_the_product_of_its_layer_scaled_on_its_training
     add, finish = nsd_benchmark._band(cuts)
     add(np.concatenate([narrow, wide], axis=1), np.repeat(['a', 'b'], [3, 40]), np.arange(20))
     products, names = finish()
-    assert list(names) == ['a', 'b'] and products.shape == (20, 1, 2, 20)
+    assert list(names) == ['a', 'b'] and products.shape == (20, 2, 20)
     centre = lambda kernel, train: kernel - kernel[:, train].mean(1)[:, None] - kernel[train].mean(0)[None] + \
         kernel[np.ix_(train, train)].mean()
     for cut in cuts:
         train = ~cut
-        kernels = nsd_benchmark._scaled_kernels(products[:, 0], train)
+        kernels = nsd_benchmark._scaled_kernels(products, train)
         for kernel, layer in zip(kernels, (narrow, wide)):
             scaled = (layer - layer[train].mean(0)) / np.sqrt(((layer - layer[train].mean(0))[train] ** 2).sum()
                                                               / train.sum())
@@ -832,13 +832,12 @@ def test_the_plan_reads_the_noise_ceiling_files_once(packaged, monkeypatch):
     assert reads.count('allen2022-nsd-noise-ceiling') == 2           # one per participant, for both plan reads
 
 
-# unit_scale: each unit scaled on the training images of each fit; 'range' is the default, the others are for comparison.
+# Units of one model with very different scales: the benchmark applies no scale to them (owner, 2026-12-08).
 
 class _UnitsExtractor:
     """A made-up model of named units: ``'<layer>:<kind>'``. Kind ``signal<k>`` is the latent feature k of the image,
     ``loud`` has a variance 10,000 times larger and no signal, ``noise<k>`` has the variance of a latent feature and
-    no signal, ``constant`` is the same on every image, ``flat`` differs only by a few float32 roundings, ``rare`` is
-    almost silent (SD 1e-3) on every image except the first image of fold 2, where it is 3."""
+    no signal, ``constant`` is the same on every image, ``flat`` differs only by a few float32 roundings."""
 
     identifier = 'made-up-nsd-units'
 
@@ -847,12 +846,10 @@ class _UnitsExtractor:
 
     def __call__(self, stimuli, layers):
         units = [unit for unit in self.units if unit.split(':')[0] in layers]
-        rare = stimuli['stimulus_id'][stimuli['fold'] == 2].iloc[0] if 'fold' in stimuli.columns else None
         rows = []
         for image in stimuli['stimulus_id']:
             noise = np.random.default_rng(zlib.crc32(image.encode())).standard_normal(2 + N_NOISE)
             kinds = {'loud': 100 * noise[0], 'constant': 5.0, 'flat': 5.0 + 2e-6 * noise[1],
-                     'rare': 3.0 if image == rare else 1e-3 * noise[1],
                      **{f'signal{k}': LATENT[image][k] for k in range(N_LATENT)},
                      **{f'noise{k}': noise[2 + k] for k in range(N_NOISE)}}
             rows.append([kinds[unit.split(':')[1]] for unit in units])
@@ -877,25 +874,11 @@ def _units_model(units=LOUD):
                            region_layer_map={'cortex': CompositeSelector(tuple((layer, None) for layer in layers))})
 
 
-# A unit almost silent on the training rows of a fit and large on one of its test rows, beside the units of the loud
-# case without the loud unit (the case of the models with a fold that breaks with the scale on).
-RARE = ('block:signal0', 'block:signal1', 'block:rare') + LOUD[3:]
-SCALES = (True, 0.1, 0.5, 'range')      # the scale as built and its two limits (the gain limit at two values)
-
-
-def _scaled(root, participants=('subj01', 'subj02'), unit_scale=True, **options):
-    """The registered benchmark with the scale on: an option of its registration, no other name."""
-    return brainscore.load_benchmark('Allen2022-fMRI-nsd-cortex-shared515', participants=participants, root=root,
-                                     unit_scale=unit_scale, **options)
-
-
-def test_the_standard_form_applies_no_scale_and_each_form_states_its_fit(packaged):
-    default = brainscore.score(_units_model(), _benchmark(packaged), check_mem=False)
-    off = brainscore.score(_units_model(), _benchmark(packaged, unit_scale=False), check_mem=False)
-    ranged = brainscore.score(_units_model(), _benchmark(packaged, unit_scale='range'), check_mem=False)
-    _equal_bit_for_bit(off, default)
-    assert default.attrs['fit'] == nsd_benchmark.STATED['fit'] and default.attrs['unit_scale'] is False
-    assert 'range of its unit' in ranged.attrs['fit'] and ranged.attrs['unit_scale'] == 'range'
+def test_the_score_states_its_fit_with_no_unit_scale(packaged):
+    score = brainscore.score(_units_model(), _benchmark(packaged), check_mem=False)
+    assert score.attrs['fit'] == nsd_benchmark.STATED['fit'] and 'unit_scale' not in score.attrs
+    with pytest.raises(TypeError, match='unit_scale'):
+        _benchmark(packaged, unit_scale='range')
 
 
 def test_the_standard_form_keeps_the_value_of_the_release(packaged):
@@ -906,212 +889,30 @@ def test_the_standard_form_keeps_the_value_of_the_release(packaged):
     assert float(score) == pytest.approx(0.9975500485049233, rel=1e-9)
 
 
-@pytest.mark.parametrize('unit_scale, stated', [(False, False), (True, True), (0.1, 0.1), (0.5, 0.5),
-                                                 ('range', 'range')])
-@pytest.mark.parametrize('form', ('packaged', 'packaged_own'))
-def test_each_form_of_the_unit_scale_states_its_own_value(request, form, unit_scale, stated):
-    root = request.getfixturevalue(form)
-    benchmark = (_benchmark(root, unit_scale=unit_scale) if form == 'packaged'
-                 else _own(root, layers_per_pass=None, unit_scale=unit_scale))
-    score = brainscore.score(_units_model(), benchmark, check_mem=False)
-    assert score.attrs['unit_scale'] == stated and type(score.attrs['unit_scale']) is type(stated)
-
-
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_the_unit_scale_and_the_plain_fit_keep_the_signal_under_a_loud_unit_and_the_score_states_it(packaged, unit_scale):
-    # Every unit in one layer: the band weights of the fit can lower a loud layer, not a loud unit inside a layer.
+def test_the_fit_keeps_the_signal_under_a_loud_unit_with_no_unit_scale(packaged):
+    # Every unit in one layer: the band weights can lower a loud layer, not a loud unit inside a layer; the penalty
+    # chosen per vertex down to 1e-4 keeps the signal (measured 2026-12-08: raw 0.912 with the loud unit).
     one_layer = tuple('block:' + unit.split(':')[1] for unit in LOUD)
-    plain = brainscore.score(_units_model(one_layer), _benchmark(packaged, unit_scale=False), check_mem=False)
-    scaled = brainscore.score(_units_model(one_layer), _scaled(packaged, unit_scale=unit_scale), check_mem=False)
-    # With the one-band fit (release fd33078c) the scale lifted the raw value here by more than 0.1. With the banded
-    # ridge, its penalty chosen per vertex down to 1e-4, the plain fit keeps the signal under the loud unit as well
-    # (measured 2026-12-08: plain 0.912, scaled 0.893 to 0.900): the scale is not needed in this case.
-    assert float(scaled.attrs['raw']) == pytest.approx(float(plain.attrs['raw']), abs=0.05)
-    assert 'each unit of each layer scaled to mean 0' in scaled.attrs['fit']
-    assert 'each unit' not in plain.attrs['fit']
-    # Without the loud unit the scale has little to repair: the two values are near each other.
-    quiet = [float(brainscore.score(_units_model(tuple(u for u in one_layer if u != 'block:loud')), benchmark,
-                                    check_mem=False).attrs['raw'])
-             for benchmark in (_benchmark(packaged, unit_scale=False), _scaled(packaged, unit_scale=unit_scale))]
-    assert quiet[1] == pytest.approx(quiet[0], abs=0.02) and float(scaled.attrs['raw']) == pytest.approx(quiet[1], abs=0.02)
-
-
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_a_constant_unit_and_one_constant_to_rounding_are_zero_with_the_unit_scale(packaged, unit_scale):
-    without = brainscore.score(_units_model(LOUD), _scaled(packaged, unit_scale=unit_scale), check_mem=False)
-    with_constant = brainscore.score(_units_model(LOUD[:1] + ('block:constant', 'block:flat') + LOUD[1:]),
-                                     _scaled(packaged, unit_scale=unit_scale), check_mem=False)
-    assert np.isfinite(float(with_constant))
-    assert float(with_constant) == pytest.approx(float(without), rel=1e-9)
-    assert np.allclose(with_constant.attrs['per_vertex']['subj01']['r'], without.attrs['per_vertex']['subj01']['r'],
-                       atol=1e-7)
-
-
-@pytest.mark.parametrize('unit_scale', (False,) + SCALES)
-def test_the_unit_scale_gives_the_same_values_in_parts_and_whole(packaged, unit_scale):
-    model = lambda: _model(cortex=('early', 'middle', 'late'))
-    parts = brainscore.score(model(), _scaled(packaged, unit_scale=unit_scale, layers_per_pass=1), check_mem=False)
-    whole = brainscore.score(model(), _scaled(packaged, unit_scale=unit_scale), check_mem=False)
-    _equal_bit_for_bit(parts, whole)
-    assert parts.attrs['neuroid_parts'] == 3
-
-
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_the_unit_scale_of_each_fit_uses_its_training_rows_only(unit_scale):
-    rng = np.random.default_rng(1)
-    features = rng.standard_normal((20, 5)) * np.array([1.0, 3.0, 0.01, 50.0, 2.0])
-    features[:4] += 40 * rng.standard_normal((4, 5))       # the test rows of the second fit are far off
-    features[:, 4] = 7.0                                    # a constant unit
-    cuts = [np.arange(20) >= 15, np.arange(20) < 4]
-    add, finish = nsd_benchmark._band(cuts, unit_scale=unit_scale)
-    add(features, np.array(['a'] * 5), np.arange(20))
-    products, _ = finish()
-    fraction = unit_scale if isinstance(unit_scale, float) else 0.0
-    for index, cut in enumerate(cuts):
-        train = ~cut
-        kernel = nsd_benchmark._scaled_kernels(products[:, index], train)[0]
-
-        def scaled(rows):
-            spread = features[rows].std(axis=0)
-            varies = spread > 0
-            # the gain limit: no SD below fraction x the median SD of the units that vary
-            spread = np.where(varies, np.maximum(spread, fraction * np.median(spread[varies])), 1)
-            units = (features - features[rows].mean(axis=0)) / spread
-            units[:, ~varies] = 0
-            if unit_scale == 'range':           # the range limit: the range of each unit on the rows
-                units = np.clip(units, units[rows].min(axis=0), units[rows].max(axis=0))
-            return units / np.sqrt((units[rows] ** 2).sum() / rows.sum())   # then the layer at total variance 1
-        assert np.allclose(kernel, scaled(train) @ scaled(train).T)
-        assert not np.allclose(kernel, scaled(np.ones(20, bool)) @ scaled(np.ones(20, bool)).T)
-
-
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_the_own_images_form_takes_the_unit_scale_in_blocks(packaged_own, monkeypatch, unit_scale):
-    whole = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=unit_scale),
+    loud = brainscore.score(_units_model(one_layer), _benchmark(packaged), check_mem=False)
+    quiet = brainscore.score(_units_model(tuple(u for u in one_layer if u != 'block:loud')), _benchmark(packaged),
                              check_mem=False)
-    monkeypatch.setattr(nsd_benchmark, 'COLUMN_BLOCK', 2)
-    blocked = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=unit_scale),
-                               check_mem=False)
-    assert float(blocked) == pytest.approx(float(whole), rel=1e-9)
-    assert 'each unit of each layer' in whole.attrs['fit']
+    assert float(loud.attrs['raw']) == pytest.approx(float(quiet.attrs['raw']), abs=0.05)
 
 
-@pytest.mark.parametrize('block', (None, 2))
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_a_unit_constant_on_the_training_rows_is_zero_on_its_test_rows_too(unit_scale, block):
-    features = np.random.default_rng(5).standard_normal((20, 6))
-    features[:, 5] = 2.0
-    features[1, 5] = 1e6                            # a test row of the fit
-    bands = []
-    for units in (6, 5):                            # with the unit and without it
-        add, finish = nsd_benchmark._band([np.arange(20) < 4], block, unit_scale)
-        add(features[:, :units], np.array(['a'] * units), np.arange(20))
-        bands.append(finish()[0][:, 0, 0])
-    assert np.allclose(bands[0], bands[1], atol=1e-10)
+def test_a_constant_unit_and_one_constant_to_rounding_add_nothing(packaged):
+    without = brainscore.score(_units_model(LOUD), _benchmark(packaged), check_mem=False)
+    with_constant = brainscore.score(_units_model(LOUD[:1] + ('block:constant', 'block:flat') + LOUD[1:]),
+                                     _benchmark(packaged), check_mem=False)
+    assert float(with_constant) == pytest.approx(float(without), rel=1e-6)
 
 
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_the_unit_scale_in_blocks_reads_the_median_of_the_whole_layer(unit_scale):
-    # Blocks of 3 units: one of loud units, one mixed, one of quiet units and a unit almost silent; the median SD of
-    # each block differs from that of the layer, so a gain limit read per block would give another band.
-    features = np.random.default_rng(4).standard_normal((30, 9)) * np.array([100.0] * 4 + [1.0] * 4 + [1e-3])
-    products = []
-    for block in (None, 3):
-        add, finish = nsd_benchmark._band([np.arange(30) >= 24], block, unit_scale)
-        add(features, np.array(['a'] * 9), np.arange(30))
-        products.append(finish()[0][:, 0, 0])
-    assert np.allclose(products[0], products[1], rtol=1e-9, atol=1e-12)
-
-
-@pytest.mark.parametrize('block', (None, 2))
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_a_layer_constant_on_the_training_rows_adds_nothing_and_alone_is_refused(unit_scale, block):
-    features = np.random.default_rng(7).standard_normal((20, 7))
-    features[:, 4:] = [1.0, -2.0, 0.0]                  # layer b: three constant units
-    features[2, 4:] = 9.0                               # a test row of the fit: still constant on the training rows
-    bands = []
-    for units, names in ((7, ['a'] * 4 + ['b'] * 3), (4, ['a'] * 4)):
-        add, finish = nsd_benchmark._band([np.arange(20) < 4], block, unit_scale)
-        add(features[:, :units], np.array(names), np.arange(20))
-        bands.append(nsd_benchmark._scaled_kernels(finish()[0][:, 0], np.arange(20) >= 4))
-    # The fit leaves the constant layer out: the same one band as the layer a alone.
-    assert len(bands[0]) == len(bands[1]) == 1 and np.allclose(bands[0], bands[1], atol=1e-10)
-    add, finish = nsd_benchmark._band([np.arange(20) < 4], block, unit_scale)
-    add(features[:, 4:], np.array(['b'] * 3), np.arange(20))
-    with pytest.raises(ValueError, match='constant'):
-        nsd_benchmark._scaled_kernels(finish()[0][:, 0], np.arange(20) >= 4)
-
-
-def test_the_own_images_form_applies_no_scale_by_default(packaged_own):
-    default = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
-    off = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=False), check_mem=False)
-    assert float(default) == float(off) and default.attrs['fit'] == off.attrs['fit'] == nsd_benchmark.STATED['fit']
-    assert default.attrs['unit_scale'] is False
-
-
-def _collapsed(folds) -> bool:
-    """A fold below 60 percent of the median of the other four (the per-fold check of the cloud runs)."""
-    return any(fold < 0.6 * np.median(np.delete(folds, k)) for k, fold in enumerate(folds))
-
-
-def test_a_unit_silent_on_the_training_rows_and_large_on_a_test_row_breaks_the_scale_and_the_limits_lift_it(packaged):
-    without = brainscore.score(_units_model(tuple(u for u in RARE if u != 'block:rare')), _scaled(packaged),
-                               check_mem=False)
-    built = brainscore.score(_units_model(RARE), _scaled(packaged), check_mem=False)
-    # The fit of fold 2 holds the large row as a test image: with the scale as built that fold breaks.
-    assert _collapsed(built.attrs['fold_values']) and not _collapsed(without.attrs['fold_values'])
-    limited = {unit_scale: brainscore.score(_units_model(RARE), _scaled(packaged, unit_scale=unit_scale),
-                                            check_mem=False) for unit_scale in SCALES[1:]}
-    for unit_scale in (0.5, 'range'):       # the strong gain limit and the range limit: no fold breaks
-        assert not _collapsed(limited[unit_scale].attrs['fold_values'])
-    # The gain limit 0.1 lets this unit (SD 1e-3 of the median of its layer) have 10 times the gain of the median
-    # unit, not 1,000 times: the fold rises but is not saved.
-    assert limited[0.1].attrs['fold_values'][1] > built.attrs['fold_values'][1] + 0.05
-    for score in limited.values():
-        assert score.attrs['fit'] != built.attrs['fit'] and 'each unit of each layer scaled' in score.attrs['fit']
-    assert 'median SD' in limited[0.1].attrs['fit'] and 'range of its unit' in limited['range'].attrs['fit']
-
-
-@pytest.mark.parametrize('block', (None, 2))
-@pytest.mark.parametrize('row', (0, 19))           # a test row of the first fit and a training row
-@pytest.mark.parametrize('value', (np.nan, np.inf, -np.inf))
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_the_unit_scale_refuses_a_value_that_is_not_finite(unit_scale, value, row, block):
-    features = np.random.default_rng(2).standard_normal((20, 5))
-    features[row, 3] = value
-    add, _ = nsd_benchmark._band([np.arange(20) < 4, np.arange(20) >= 16], block, unit_scale)
-    with pytest.raises(ValueError, match='not finite'):
-        add(features, np.array(['a'] * 5), np.arange(20))
-
-
-@pytest.mark.parametrize('form', (nsd_benchmark.Allen2022Cortex, nsd_benchmark.Allen2022CortexOwnImages))
-@pytest.mark.parametrize('unit_scale', (0, 1, 1.5, -0.1, np.nan, np.inf, 'other', 'Range', None, np.float32(2.0),
-                                        np.bool_(True)))
-def test_a_unit_scale_that_is_not_an_option_is_refused(form, unit_scale):
-    with pytest.raises(ValueError, match='unit_scale'):
-        form(identifier='made-up', unit_scale=unit_scale)
-
-
-def test_a_gain_limit_may_be_a_numpy_number(packaged):
-    assert nsd_benchmark._unit_scale_value(np.float32(0.5)) == 0.5
-    assert type(nsd_benchmark._unit_scale_value(np.float32(0.5))) is float
-    _scaled(packaged, unit_scale=np.float64(0.1))
-
-
-def test_the_band_holds_no_more_memory_than_its_plan_and_the_range_limit_no_more_than_no_limit(packaged):
+def test_the_products_hold_no_more_memory_than_the_plan_counts(packaged):
     import tracemalloc
     rows, units = 100, 20000
     features = np.random.default_rng(3).standard_normal((rows, units)).astype(np.float32)
-    cuts, names = [np.arange(rows) % 5 == k for k in range(5)], np.array(['layer'] * units)
-    peaks = {}
-    for unit_scale in (False,) + SCALES:
-        add, _ = nsd_benchmark._band(cuts, unit_scale=unit_scale)
-        tracemalloc.start()
-        add(features, names, np.arange(rows))
-        peaks[unit_scale] = tracemalloc.get_traced_memory()[1]
-        tracemalloc.stop()
-    # The range limit reads the minimum and maximum of the training rows in place: no copy of them.
-    assert peaks['range'] <= 1.05 * peaks[True]
-    assert peaks['range'] < 1.7 * rows * units * 8          # one layer in float64 and its float32 columns
-    copy_bytes = _benchmark(packaged).execution_plan.part_copy_bytes
-    assert max(peaks.values()) <= rows * units * copy_bytes      # the plan holds every form, with no scale too
+    add, _ = nsd_benchmark._band([np.arange(rows) % 5 == 0])
+    tracemalloc.start()
+    add(features, np.array(['layer'] * units), np.arange(rows))
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert peak <= rows * units * _benchmark(packaged).execution_plan.part_copy_bytes
