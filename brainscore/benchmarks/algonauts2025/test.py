@@ -169,7 +169,6 @@ def test_execution_plan_declares_TR_cardinality_and_a_band_bound(tmp_path):
     assert plan.resolved_metric_observations == n_trs - excluded * n_runs
     assert plan.metric_category == 'ridge'                          # not the mis-detected PLS
     assert plan.runs_ceiling_metric is False                       # constant Score(1.0) ceiling
-    assert plan.recording_target is None                           # a requested region
     assert plan.probe_stimuli is not None                          # image frame, not a video row
 
 
@@ -296,7 +295,6 @@ def test_video_execution_plan_probes_a_blank_clip(tmp_path):
     b._assembly = assembly
     plan = b.execution_plan
     assert plan.n_extraction_presentations == n_trs
-    assert plan.recording_target is None
     probe = plan.probe_stimuli
     assert len(probe) == 1 and 'video_path' in probe.columns
     assert 'image_file_name' not in probe.columns

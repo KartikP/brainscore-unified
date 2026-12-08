@@ -507,9 +507,9 @@ def test_the_memory_check_takes_the_largest_part(packaged):
         original(name, *args, **kwargs) if name == 'allen2022-nsd-noise-ceiling'
         else pytest.fail('the memory check read the responses'))
     try:
-        assert benchmark.n_targets == 60                                     # the reliable vertices
+        assert benchmark.execution_plan.n_targets == 60                                     # the reliable vertices
         assert Allen2022Cortex(identifier='x', root=packaged, all_vertices=True,
-                               participants=('subj01',)).n_targets == N_VERTICES
+                               participants=('subj01',)).execution_plan.n_targets == N_VERTICES
     finally:
         nsd_benchmark.load_dataset = original
     probe = lambda per_pass: _probe_feature_dim(_model(), benchmark, None, probe_stimuli=plan.probe_stimuli,
@@ -709,7 +709,7 @@ def test_the_band_in_blocks_agrees_with_the_band_to_rounding(monkeypatch):
 def test_the_own_images_form_states_its_plan_and_reads_no_response_for_it(packaged_own):
     benchmark = _own(packaged_own)
     plan = benchmark.execution_plan
-    assert plan.layers_per_pass == 1 and plan.metric_feature_width == 10_000 and benchmark.n_targets == 60
+    assert plan.layers_per_pass == 1 and plan.metric_feature_width == 10_000 and benchmark.execution_plan.n_targets == 60
 
 
 def test_the_image_means_name_each_vertex_as_the_trials_do(packaged_own):
@@ -748,7 +748,7 @@ def test_the_plan_of_the_map_holds_the_vertices_of_the_map_and_reads_every_verte
     in_map = _without_an_area(packaged)
     benchmark = _benchmark(packaged, all_vertices=True)
     plan = benchmark.execution_plan
-    assert benchmark.n_targets == len(in_map) and plan.data_bytes == 3 * 2 * 515 * len(in_map) * 4
+    assert benchmark.execution_plan.n_targets == len(in_map) and plan.data_bytes == 3 * 2 * 515 * len(in_map) * 4
     assert plan.data_peak_bytes >= plan.data_bytes + 3 * 1000 * N_VERTICES * 4          # the repetitions read
 
 

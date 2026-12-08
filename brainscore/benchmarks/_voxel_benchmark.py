@@ -53,8 +53,8 @@ every such benchmark; the parts do the steps that belong to one data set:
    a function with no argument, called when the plan is read (for example the bytes of the participants' data,
    ``data_bytes``, from small files of the data). ``n_extraction_presentations`` defaults to the rows of one
    session; a plugin whose shown table has more rows than its stimulus set states it.
-   ``n_targets`` (optional): the largest target (voxels or vertices) of one participant, or a function that
-   returns it from small files (no response is read), for the memory check.
+   The plan's ``n_targets``: the largest target (voxels or vertices) of one participant, or a function that
+   returns it from small files (no response is read); not stated, the memory check assumes 100 and says so.
 4. ``fit(features, layers, part)`` gets the rows of the participant's target and returns
    ``(held-out r per voxel, facts)``. The time steps of a time series (the response delay, the split by runs)
    are the plugin's parts, built from ``brainscore.temporal``.
@@ -95,7 +95,6 @@ class VoxelBenchmark(BenchmarkBase):
         rows_per_session: the rows of one session; ``None``: one session over all rows.
         layers_per_pass: ask the response in parts of at most this many layers (module docstring, step 3).
         execution_plan: fields of the execution plan that the plugin states (module docstring, step 3).
-        n_targets: the largest target of one participant, or a function that returns it (step 3).
         version, metric: the benchmark version and the name of the score's metric.
     """
 
@@ -106,7 +105,7 @@ class VoxelBenchmark(BenchmarkBase):
                  participant_stimuli: Optional[Callable] = None, consume: Optional[Callable] = None,
                  inputs: Union[Iterable[str], Mapping] = ('vision:image',), rows_per_session: Optional[int] = None,
                  layers_per_pass: Union[int, str, None] = None, execution_plan: Optional[dict] = None,
-                 n_targets=None, version: int = 1, metric: str = 'median_per_voxel_pearson_r'):
+                 version: int = 1, metric: str = 'median_per_voxel_pearson_r'):
         if (stimuli is None) == (participant_stimuli is None):
             raise ValueError('give the stimuli every participant saw (stimuli) or each participant\'s own '
                              '(participant_stimuli), one of the two')
@@ -135,7 +134,6 @@ class VoxelBenchmark(BenchmarkBase):
         if set(self._plan) - fields:
             raise ValueError(f'execution_plan takes {sorted(fields)}; got {sorted(set(self._plan) - fields)} (the '
                              f'class sets {sorted(_PLAN_OF_THE_CLASS)} itself).')
-        self._n_targets = n_targets
         self._fit, self._value, self._stated = fit, value, stated
         self._rows_per_session, self._metric = rows_per_session, metric
         super().__init__(identifier=identifier, version=version, parent='neural', ceiling=not_estimated(),
@@ -167,12 +165,6 @@ class VoxelBenchmark(BenchmarkBase):
         if self._itemsize is not None:
             fields['activation_dtype_bytes'] = max(fields.get('activation_dtype_bytes', 4), self._itemsize)
         return fields
-
-    @property
-    def n_targets(self) -> Optional[int]:
-        """The largest target of one participant, as the plugin states it (``None``: not stated; the memory
-        check then assumes its default)."""
-        return self._n_targets() if callable(self._n_targets) else self._n_targets
 
     def _record(self, subject, stimuli, add) -> None:
         """One session over every row of ``stimuli``, or one per ``rows_per_session`` rows; each session's

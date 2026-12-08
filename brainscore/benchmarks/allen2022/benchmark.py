@@ -267,8 +267,8 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
                           # one layer at a time (part_copy_bytes 16: the layer and, without a scale, its training rows;
                           # measured 1.5 to 1.8 times the layer in float64); the plan states the participants' data.
                           execution_plan={'metric_feature_width': n_images, 'part_copy_bytes': 16,
+                                          'n_targets': partial(_n_targets, participants, root, all_vertices),
                                           **_data_plan(participants, root, all_vertices, n_images)},
-                          n_targets=partial(_n_targets, participants, root, all_vertices),
                           fit=_fit, value=_signed_r_squared_over_ceiling,
                           stated=partial(_stated, n_images=n_images, all_vertices=all_vertices,
                                          unit_scale=unit_scale))
@@ -299,8 +299,8 @@ def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier
                           # The fit sees at most one column per image; the run holds one part in float32 (the
                           # float64 copies are of one block of COLUMN_BLOCK units: at most two, as in the shared forms).
                           execution_plan={'metric_feature_width': OWN_IMAGES,
+                                          'n_targets': partial(_n_targets, participants, root, all_vertices),
                                           **_data_plan(participants, root, all_vertices, OWN_IMAGES, own=True)},
-                          n_targets=partial(_n_targets, participants, root, all_vertices),
                           fit=_fit, value=_value_with_vertices,
                           stated=partial(_stated_own_images, all_vertices=all_vertices, unit_scale=unit_scale))
 

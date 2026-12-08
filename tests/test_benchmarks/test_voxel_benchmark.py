@@ -349,8 +349,8 @@ def test_layers_per_pass_of_a_voxel_benchmark_is_a_positive_int(wrong):
 def test_the_target_count_is_stated_by_the_plugin_also_with_own_stimuli():
     own = VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), participant_stimuli=lambda p: _stimuli(),
                          data=_data, fit=_fit, value=_value, stated=lambda layers, fitted: {}, bibtex='',
-                         n_targets=lambda: 30)
-    assert own.n_targets == 30 and _row_benchmark().n_targets is None
+                         execution_plan={'n_targets': lambda: 30})
+    assert own.execution_plan.n_targets == 30 and _row_benchmark().execution_plan.n_targets is None
 
 
 @pytest.mark.parametrize('fields', [{'layers_per_pass': 1}, {'probe_stimuli': None}, {'metric_width': 3}])

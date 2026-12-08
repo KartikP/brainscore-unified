@@ -282,4 +282,4 @@ def test_a_layer_given_for_some_sessions_only_is_an_error(packaged, monkeypatch)
 
 def test_the_memory_plan_counts_every_tr_and_parcel_of_a_participant(packaged):
     benchmark = _benchmark(packaged)
-    assert benchmark.execution_plan.metric_observations == len(RUNS) * N_TRS and benchmark.n_targets == N_PARCELS
+    assert benchmark.execution_plan.metric_observations == len(RUNS) * N_TRS and benchmark.execution_plan.n_targets == N_PARCELS

@@ -347,7 +347,7 @@ def test_the_memory_plan_counts_the_target_and_the_data_it_reads(tmp_path, packa
                  seed=seed)
     benchmark = _benchmark('cortex', root)
     plan = benchmark.execution_plan
-    assert benchmark.n_targets == 2000                       # the cortex voxels of the made-up participants
+    assert benchmark.execution_plan.n_targets == 2000                       # the cortex voxels of the made-up participants
     tracemalloc.start()
     kept = [things_benchmark._data(name, None, region='cortex', root=root, participants=('sub-01', 'sub-02'))
             for name in ('sub-01', 'sub-02')]
