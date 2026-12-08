@@ -2,21 +2,24 @@
 
     python tools/score_regression.py --tier small|medium|large [--rows <id>,...]
         [--pairs <subject>:<benchmark>,...] [--machine <type>] [--lanes <n>]
-        [--row-timeout-factor <f>] [--candidate-table <path>] --output <json>
-        [--require-bit-for-bit]
+        [--row-timeout-factor <f>] [--candidate-table <path>] [--store-root <dir>]
+        --output <json> [--require-bit-for-bit]
 
 Rows: the tier's rows of ``--machine`` in ``tests/fixtures/regression-tiers.json``, or the ids
 ``<kind>:<subject>:<benchmark>`` of ``--rows``; ``--pairs`` adds pairs the table does not hold
 (``reported``). A new process first records the environment; with ``--require-bit-for-bit`` a
 fingerprint or accelerator that differs from a selected reference row stops the run (exit 3,
-nothing scored). Each row is scored in a new process with a new, empty result store and the
-machine's default threads (inherited thread-count variables are removed), in ``--lanes`` lanes, stopped after ``--row-timeout-factor`` times
-its ``seconds`` (``error``).
+nothing scored). Each row is scored in a new process with a new, empty result store (a new
+folder under ``--store-root``) and the machine's default threads (inherited thread-count
+variables are removed), stopped after ``--row-timeout-factor`` times its ``seconds`` (``error``).
+The lane plan is fixed: all ``gpu_heavy`` rows in lane 0, so that two of them never run at the
+same time. In a run of more than one lane, a ``different`` row is run again alone after the
+lanes end; that run gives the verdict, and ``lane_effect`` says whether the two values differ.
 
 A reference row is compared with ``bit_for_bit_comparable`` (the code commits are the code under
 test, so the reference side takes those of the new score); a production row by its tolerance,
 against ``production_baseline`` when ``match`` is true, else against ``value``. ``drift`` is the
-new value minus ``value``. ``--candidate-table`` writes a copy of the table with the new value
+new value minus ``value``; ``leaderboard_delta`` the new value minus ``production_baseline``. ``--candidate-table`` writes a copy of the table with the new value
 of each ``different`` row. A compared row that returns N/A or a value that is not finite is
 ``error``; no value that is not finite is written. Exit codes: 0 no difference; 1 a compared row is ``different`` or
 ``error``; 2 usage or setup error; 3 with ``--require-bit-for-bit``, a reference row is
@@ -25,10 +28,11 @@ of each ``different`` row. A compared row that returns N/A or a value that is no
 import argparse
 import copy
 import functools
+import importlib.util
 import json
 import math
 import os
-import queue
+import platform
 import shutil
 import subprocess
 import sys
@@ -46,6 +50,7 @@ TIER_NAMES = ('small', 'medium', 'large')
 STATUSES = ('equal', 'within_tolerance', 'different', 'not_comparable', 'reported', 'error')
 DEFAULT_MACHINE = 'g5.4xlarge'
 UNMEASURED_TIMEOUT_SEC = 3600
+UNMEASURED_PLAN_SEC = 600  # the lane plan's estimate of a row that has no measured seconds
 EXIT_OK, EXIT_DIFFERENT, EXIT_USAGE, EXIT_NOT_COMPARABLE = 0, 1, 2, 3
 PACKAGES = ('brainscore_core', 'brainscore', 'brainscore_vision', 'brainscore_language')
 THREAD_VARIABLES = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS',
@@ -118,7 +123,11 @@ def select_rows(table: dict, tiers: dict, tier: str, rows: Optional[List[str]] =
         seconds = entries[identifier]['seconds'] if identifier in entries else None
         if mode == 'compare' and not comparable_row(by_id[identifier]):
             raise SetupError(f'{identifier} has no comparison rule (a production row without match true or a tolerance)')
-        selected.append(dict(by_id[identifier], id=identifier, mode=mode, seconds=seconds))
+        runs = by_id[identifier].get('runs')
+        selected.append(dict(by_id[identifier], id=identifier, mode=mode, seconds=seconds,
+                             gpu_heavy=bool(entries.get(identifier, {}).get('gpu_heavy')),
+                             table_run_commits=None if not runs else
+                             {run: (table.get('runs', {}).get(run) or {}).get('commits') for run in runs}))
     held = {(row['subject'], row['benchmark']) for row in table['scores']}
     for pair in pairs or []:
         subject, _, benchmark = pair.partition(':')
@@ -127,7 +136,8 @@ def select_rows(table: dict, tiers: dict, tier: str, rows: Optional[List[str]] =
         if (subject, benchmark) in held:
             raise SetupError(f'the table holds the pair {pair}: use --rows')
         selected.append({'id': f'pair:{pair}', 'kind': 'pair', 'subject': subject,
-                         'benchmark': benchmark, 'value': None, 'mode': 'report'})
+                         'benchmark': benchmark, 'value': None, 'mode': 'report', 'gpu_heavy': False,
+                         'table_run_commits': None})
     if not selected:
         raise SetupError(f'no row selected (tier {tier}, machine {machine})')
     if len({row['id'] for row in selected}) != len(selected):
@@ -195,12 +205,13 @@ def _child(argv: List[str]) -> int:
             result = _score_environment()
         else:
             import brainscore
+            import brainscore_core.environment_check  # noqa: F401  (imported before the score)
             score = brainscore.score(argv[1], argv[2])
             result = {'value_hex': float(score).hex(),
                       'score_runtime_sec': score.attrs.get('runtime_sec'),
                       'status': score.attrs.get('status'), 'reason': score.attrs.get('reason'),
                       'software': dict(score.attrs.get('software') or {}),
-                      'code_commits': _all_code_commits()}
+                      'code_commits': _code_commits()}
         code = 0
     except BaseException as error:  # the parent records the failure
         traceback.print_exc()
@@ -209,21 +220,43 @@ def _child(argv: List[str]) -> int:
     return code
 
 
-def _all_code_commits() -> dict:
-    """The commits of all four packages, read after ``score()`` returns: a score records the commit
-    only of a package that it imported, and a package that is not imported has the commit None."""
+def _code_commits() -> dict:
+    """The commits of all four packages, read from each package's folder without an import
+    (``importlib.util.find_spec``): a score records the commit only of a package that it imported.
+    Core reads a commit from a folder only with its private ``_git_commit``."""
+    from brainscore_core.environment_check import _git_commit
+    commits = {}
     for package in PACKAGES:
         try:
-            __import__(package)
-        except ImportError:
-            pass
-    from brainscore_core.environment_check import _score_environment
-    return dict(_score_environment()['code_commits'])
+            spec = importlib.util.find_spec(package)
+        except (ImportError, ValueError):
+            spec = None
+        origin = spec.origin if spec is not None and spec.has_location else None
+        commits[package] = _git_commit(Path(origin).resolve().parent) if origin else None
+    return commits
 
 
-def _in_new_process(arguments: List[str], timeout: float, store: bool) -> dict:
-    """Run ``_child`` in a new process (with a new, empty result store when ``store``); raise on failure."""
-    work = Path(tempfile.mkdtemp(prefix='score-regression-'))
+def machine_record() -> dict:
+    """The CPU model and the NVIDIA driver version of this machine (``not stated`` when unread)."""
+    cpu = None
+    try:
+        cpu = next((line.split(':', 1)[1].strip() for line in Path('/proc/cpuinfo').read_text().splitlines()
+                    if line.startswith('model name')), None)
+    except OSError:
+        pass
+    driver = None
+    try:
+        driver = subprocess.check_output(['nvidia-smi', '--query-gpu=driver_version', '--format=csv,noheader'],
+                                         text=True, timeout=60).split()[0]
+    except Exception:  # no NVIDIA driver, or no answer
+        pass
+    return {'cpu_model': cpu or platform.processor() or 'not stated', 'nvidia_driver': driver or 'not stated'}
+
+
+def _in_new_process(arguments: List[str], timeout: float, store: bool, store_root: Optional[str] = None) -> dict:
+    """Run ``_child`` in a new process (with a new, empty result store when ``store``, in a new
+    folder under ``store_root``, default the system temporary folder); raise on failure."""
+    work = Path(tempfile.mkdtemp(prefix='score-regression-', dir=store_root))
     try:
         result_path = work / 'result.json'
         env = {key: value for key, value in os.environ.items() if key not in THREAD_VARIABLES}
@@ -251,10 +284,11 @@ def probe_environment() -> dict:
     return _in_new_process(['--probe'], timeout=UNMEASURED_TIMEOUT_SEC, store=False)
 
 
-def score_in_process(row: dict, timeout_factor: float = 3.0) -> dict:
+def score_in_process(row: dict, timeout_factor: float = 3.0, store_root: Optional[str] = None) -> dict:
     """Score one row in a new process with a new, empty result store. Raises on any failure."""
     timeout = timeout_factor * row['seconds'] if row.get('seconds') else UNMEASURED_TIMEOUT_SEC
-    result = _in_new_process(['--score-one', row['subject'], row['benchmark']], timeout=timeout, store=True)
+    result = _in_new_process(['--score-one', row['subject'], row['benchmark']], timeout=timeout, store=True,
+                             store_root=store_root)
     if 'value_hex' not in result:
         raise RuntimeError('the scoring process wrote no value')
     return result
@@ -264,8 +298,9 @@ def _entry(row: dict, lane: Optional[int]) -> dict:
     value = row.get('value')
     return {'id': row['id'], 'kind': row['kind'], 'mode': row['mode'], 'lane': lane,
             'table_value': value, 'table_value_hex': None if value is None else float(value).hex(),
-            'new_value': None, 'drift': None, 'tolerance': row.get('tolerance'), 'status': 'error',
-            'comparable': False, 'expected_seconds': row.get('seconds'), 'runtime_sec': None}
+            'new_value': None, 'drift': None, 'leaderboard_delta': None, 'tolerance': row.get('tolerance'),
+            'status': 'error', 'comparable': False, 'expected_seconds': row.get('seconds'), 'runtime_sec': None,
+            'gpu_heavy': row.get('gpu_heavy', False), 'table_run_commits': row.get('table_run_commits')}
 
 
 def _run_row(row: dict, environments: dict, scorer: Callable[[dict], dict], lane: int) -> dict:
@@ -282,6 +317,8 @@ def _run_row(row: dict, environments: dict, scorer: Callable[[dict], dict], lane
         else:
             entry.update(new_value=scored['value_hex'], new_value_decimal=repr(new),
                          drift=None if row.get('value') is None else new - row['value'])
+            if row['kind'] == 'production' and row.get('production_baseline') is not None:
+                entry['leaderboard_delta'] = new - row['production_baseline']
             entry.update(compare(row, environments, scored))
         entry['score_runtime_sec'] = scored.get('score_runtime_sec')
         entry['software'] = {key: (scored.get('software') or {}).get(key)
@@ -295,25 +332,40 @@ def _run_row(row: dict, environments: dict, scorer: Callable[[dict], dict], lane
     return entry
 
 
+def lane_plan(rows: List[dict], lanes: int) -> List[List[int]]:
+    """The fixed plan: the row indices of each lane, in order. All ``gpu_heavy`` rows go to lane 0,
+    so that two of them never run at the same time; each other row, in table order, goes to the
+    lane of the fewest expected seconds (``UNMEASURED_PLAN_SEC`` for a row not measured)."""
+    plan: List[List[int]] = [[] for _ in range(max(1, min(lanes, len(rows))))]
+    load = [0.0] * len(plan)
+    heavy = [index for index, row in enumerate(rows) if row.get('gpu_heavy')]
+    for index in heavy + [index for index in range(len(rows)) if index not in heavy]:
+        lane = 0 if index in heavy else min(range(len(plan)), key=lambda number: (load[number], number))
+        plan[lane].append(index)
+        load[lane] += rows[index].get('seconds') or UNMEASURED_PLAN_SEC
+    return [sorted(indices) for indices in plan]
+
+
 def run_rows(rows: List[dict], environments: dict, scorer: Callable[[dict], dict], lanes: int = 1) -> List[dict]:
-    """Score the rows in ``lanes`` lanes; each lane takes the next row that no lane has taken."""
-    waiting = queue.Queue()
-    for index, row in enumerate(rows):
-        waiting.put((index, row))
+    """Score the rows in the lanes of ``lane_plan``. With more than one lane, a ``different`` row is
+    run again alone after the lanes end; that run gives the verdict."""
+    plan = lane_plan(rows, lanes)
     results: List[Optional[dict]] = [None] * len(rows)
 
     def lane(number: int) -> None:
-        while True:
-            try:
-                index, row = waiting.get_nowait()
-            except queue.Empty:
-                return
-            results[index] = _run_row(row, environments, scorer, number)
-    threads = [threading.Thread(target=lane, args=(number,)) for number in range(max(1, min(lanes, len(rows))))]
+        for index in plan[number]:
+            results[index] = _run_row(rows[index], environments, scorer, number)
+    threads = [threading.Thread(target=lane, args=(number,)) for number in range(len(plan))]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
+    for index, first in enumerate(results):
+        if len(plan) > 1 and first['status'] == 'different':
+            alone = _run_row(rows[index], environments, scorer, first['lane'])
+            alone.update(alone_run=True, lane_value=first['new_value'], lane_status=first['status'],
+                         lane_effect=alone['new_value'] != first['new_value'])
+            results[index] = alone
     return results
 
 
@@ -350,6 +402,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument('--row-timeout-factor', type=float, default=3.0,
                         help='stop a row after this factor times its seconds (3600 s when not measured)')
     parser.add_argument('--candidate-table', help='write a copy of the table with the new values of different rows')
+    parser.add_argument('--store-root', help='folder for the result store of each row (empty or new; '
+                        'default: the system temporary folder)')
     parser.add_argument('--output', required=True, help='path of the output JSON')
     parser.add_argument('--require-bit-for-bit', action='store_true',
                         help='exit 3 when a reference row is not comparable bit for bit')
@@ -379,6 +433,11 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
         lanes = tiers[args.tier].get('lanes', 1) if args.lanes is None else args.lanes
         if lanes < 1 or args.row_timeout_factor <= 0:
             raise SetupError('--lanes and --row-timeout-factor must be positive')
+        if args.store_root:
+            store_root = Path(args.store_root)
+            if store_root.exists() and (not store_root.is_dir() or any(store_root.iterdir())):
+                raise SetupError(f'--store-root {store_root} is not an empty folder')
+            store_root.mkdir(parents=True, exist_ok=True)
         import brainscore_core.environment_check  # noqa: F401  (a setup error, before any scoring)
         probed = (probe or probe_environment)()
     except (SetupError, ImportError, RuntimeError) as error:
@@ -393,6 +452,8 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
         'budget_minutes': tiers[args.tier]['budget_minutes'],
         'code_commits': probed.get('code_commits'),
         **{key: software.get(key) for key in ('environment_fingerprint', 'accelerator', 'math_threads')},
+        **machine_record(), 'store_root': args.store_root,
+        'lane_plan': [[rows[index]['id'] for index in lane] for lane in lane_plan(rows, lanes)],
         'environment_mismatch': environment_mismatch(rows, table['environments'], probed),
         'planned': [dict(item, status='planned, not run') for item in planned]})
     for item in planned:
@@ -404,7 +465,8 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
         results = [dict(_entry(row, None), status='not_comparable') for row in rows]
         code = EXIT_NOT_COMPARABLE
     else:
-        scorer = scorer or functools.partial(score_in_process, timeout_factor=args.row_timeout_factor)
+        scorer = scorer or functools.partial(score_in_process, timeout_factor=args.row_timeout_factor,
+                                             store_root=args.store_root)
         results = run_rows(rows, table['environments'], scorer, lanes)
         code = exit_code(results, args.require_bit_for_bit)
     total = round(time.monotonic() - start, 2)

@@ -7,6 +7,8 @@ import json
 import math
 import re
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -82,7 +84,8 @@ def test_each_tier_id_names_exactly_one_table_row():
         assert len(_ids(name)) == len(set(_ids(name))), name
         assert all(identifier in BY_ID for identifier in _ids(name)), name
         for entry in TIERS[name]['rows']:
-            assert set(entry) == {'id', 'machine', 'mode', 'seconds'}, entry
+            assert set(entry) - {'gpu_heavy'} == {'id', 'machine', 'mode', 'seconds'}, entry
+            assert entry.get('gpu_heavy', True) is True, entry
             assert entry['mode'] in ('compare', 'report') and entry['machine'] == 'g5.4xlarge', entry
     ids = [regression.row_id(row) for row in TABLE['scores']]
     assert len(ids) == len(set(ids))
@@ -363,27 +366,35 @@ def test_the_candidate_table_changes_only_the_different_rows(tmp_path):
 
 
 @pytest.mark.unit
-def test_the_row_process_records_all_four_commits_after_the_score(monkeypatch, tmp_path):
+def test_the_row_process_reads_every_commit_without_an_import_after_the_score(monkeypatch, tmp_path):
     import sys
     import types
-    import brainscore_core.environment_check as environment_check
+    import brainscore_core
+    from brainscore_core.environment_check import _git_commit
+    project = tmp_path / 'project'
+    (project / 'fake_unimported_package').mkdir(parents=True)
+    (project / 'fake_unimported_package' / '__init__.py').write_text("raise ImportError('imported')\n")
+    (project / 'pyproject.toml').write_text('')
+    (project / '.git').mkdir()
+    (project / '.git' / 'HEAD').write_text('e' * 40 + '\n')
+    monkeypatch.syspath_prepend(str(project))
+    monkeypatch.setattr(regression, 'PACKAGES', ('brainscore_core', 'fake_unimported_package'))
     order = []
 
     def fake_score(subject, benchmark):
         order.append('score')
         value = type('Score', (float,), {})(0.25)
         value.attrs = {'runtime_sec': 2.0, 'software': {'math_threads': 'torch=8'},
-                       'code_commits': dict(COMMITS, brainscore_language=None)}
+                       'code_commits': {'brainscore_core': 'x', 'fake_unimported_package': None}}
         return value
     monkeypatch.setitem(sys.modules, 'brainscore', types.SimpleNamespace(score=fake_score))
-    for package in ('brainscore_vision', 'brainscore_language'):
-        monkeypatch.setitem(sys.modules, package, types.ModuleType(package))
-    monkeypatch.setattr(environment_check, '_score_environment',
-                        lambda: order.append('commits') or {'software': {}, 'code_commits': dict(COMMITS)})
+    before = set(sys.modules)
     result_path = tmp_path / 'result.json'
     assert regression._child(['--score-one', 'gpt2-small', 'LeBel2023-UTS03-encoding-smoke', str(result_path)]) == 0
     result = json.loads(result_path.read_text())
-    assert order == ['score', 'commits'] and result['code_commits'] == COMMITS
+    assert order == ['score'] and set(sys.modules) == before          # nothing is imported after the score
+    assert result['code_commits'] == {'brainscore_core': _git_commit(Path(brainscore_core.__file__).resolve().parent),
+                                      'fake_unimported_package': 'e' * 40}
     assert result['software'] == {'math_threads': 'torch=8'} and result['value_hex'] == (0.25).hex()
 
 
@@ -422,3 +433,108 @@ def test_a_candidate_table_that_is_the_table_itself_exits_2(tmp_path):
     code, output = _run(tmp_path, [REFERENCE], scorer, '--candidate-table', str(regression.TABLE))
     assert code == 2 and scorer.seen == [] and 'table itself' in output['error']
     assert json.loads(regression.TABLE.read_text()) == TABLE
+
+
+def _heavy_ids(name):
+    return [entry['id'] for entry in TIERS[name]['rows'] if entry.get('gpu_heavy')]
+
+
+@pytest.mark.unit
+def test_the_gpu_heavy_rows_are_marked():
+    assert len(_heavy_ids('medium')) == 5 and _heavy_ids('medium') == _heavy_ids('large')
+    assert all(':blip2-opt-2.7b:' in identifier or ':legacy/hmax:' in identifier or ':qwen2.5-vl-3b:' in identifier
+               for identifier in _heavy_ids('medium'))
+    assert _heavy_ids('small') == ['reference:qwen2.5-vl-3b:Yeatman2021-lexical_decision_answer-image']
+
+
+@pytest.mark.unit
+def test_with_two_lanes_no_two_gpu_heavy_rows_overlap_and_the_plan_is_fixed(tmp_path):
+    heavy, running, overlaps = set(_heavy_ids('medium')), [], []
+    lock = threading.Lock()
+    fake = _scorer()
+
+    def scorer(row):
+        identifier = regression.row_id(row)
+        with lock:
+            if identifier in heavy:
+                overlaps.extend([identifier] if running else [])
+                running.append(identifier)
+        time.sleep(0.002)
+        with lock:
+            if identifier in heavy:
+                running.remove(identifier)
+        return fake(row)
+    outputs = []
+    for run in range(2):
+        output = tmp_path / f'out{run}.json'
+        assert _main(['--tier', 'medium', '--output', str(output)], scorer) == 0
+        outputs.append(json.loads(output.read_text()))
+    assert overlaps == [] and sorted(fake.seen) == sorted(_ids('medium') * 2)
+    plan = outputs[0]['lane_plan']
+    assert len(plan) == 2 and plan == outputs[1]['lane_plan'] and heavy <= set(plan[0])
+    assert sorted(plan[0] + plan[1]) == sorted(_ids('medium'))
+    for result in outputs:
+        assert all(row['id'] in plan[row['lane']] for row in result['rows'])
+        assert [row['id'] for row in result['rows']] == _ids('medium')
+
+
+@pytest.mark.unit
+def test_a_different_row_of_a_two_lane_run_is_run_again_alone(tmp_path):
+    value = BY_ID[REFERENCE]['value']
+    moved = math.nextafter(value, 2.0)
+    calls = []
+
+    def lane_only(row):        # different only in the lanes; equal when run alone
+        calls.append(regression.row_id(row))
+        moved_now = regression.row_id(row) == REFERENCE and calls.count(REFERENCE) == 1
+        return _scorer(values={REFERENCE: moved} if moved_now else {})(row)
+    code, output = _run(tmp_path, [REFERENCE, OTHER_REFERENCE], lane_only)
+    row = output['rows'][0]
+    assert code == 0 and calls.count(REFERENCE) == 2 and calls.count(OTHER_REFERENCE) == 1
+    assert row['status'] == 'equal' and row['lane_effect'] is True and row['lane_status'] == 'different'
+    assert row['lane_value'] == moved.hex() and row['new_value'] == float(value).hex()
+    scorer = _scorer(values={REFERENCE: moved})
+    code, output = _run(tmp_path, [REFERENCE, OTHER_REFERENCE], scorer)
+    row = output['rows'][0]
+    assert code == 1 and scorer.seen.count(REFERENCE) == 2
+    assert row['status'] == 'different' and row['lane_effect'] is False and row['lane_value'] == row['new_value']
+    assert 'lane_effect' not in output['rows'][1]
+
+
+@pytest.mark.unit
+def test_a_different_row_of_a_one_lane_run_is_not_run_again(tmp_path):
+    scorer = _scorer(values={REFERENCE: math.nextafter(BY_ID[REFERENCE]['value'], 2.0)})
+    code, output = _run(tmp_path, [REFERENCE, OTHER_REFERENCE], scorer, '--lanes', '1')
+    assert code == 1 and scorer.seen == [REFERENCE, OTHER_REFERENCE]
+    assert output['rows'][0]['status'] == 'different' and 'lane_effect' not in output['rows'][0]
+
+
+@pytest.mark.unit
+def test_each_row_store_is_a_new_folder_under_the_store_root(monkeypatch, tmp_path):
+    root = tmp_path / 'stores'
+    parents = []
+
+    def fake_run(command, env, check, timeout):
+        parents.append(Path(env['RESULTCACHING_HOME']).parent.parent)
+        Path(command[-1]).write_text(json.dumps({'value_hex': (0.5).hex()}))
+        return type('Completed', (), {'returncode': 0})()
+    monkeypatch.setattr(regression.subprocess, 'run', fake_run)
+    code, output = _run(tmp_path, [REFERENCE], None, '--store-root', str(root))
+    assert parents == [root] and output['store_root'] == str(root) and code == 0   # no commits: not comparable
+    (root / 'left').write_text('')
+    scorer = _scorer()
+    code, output = _run(tmp_path, [REFERENCE], scorer, '--store-root', str(root))
+    assert code == 2 and scorer.seen == [] and 'not an empty folder' in output['error']
+
+
+@pytest.mark.unit
+def test_the_result_holds_the_machine_the_leaderboard_delta_and_the_table_run_commits(tmp_path):
+    row = BY_ID[PRODUCTION]
+    new = row['production_baseline'] + row['tolerance'] / 2
+    code, output = _run(tmp_path, [PRODUCTION, REFERENCE], _scorer(values={PRODUCTION: new}))
+    assert code == 0 and output['cpu_model'] and output['nvidia_driver'] and output['code_commits'] == COMMITS
+    production, reference = output['rows']
+    assert production['leaderboard_delta'] == new - row['production_baseline'] and reference['leaderboard_delta'] is None
+    assert production['table_run_commits'] is None
+    runs = BY_ID[REFERENCE]['runs']
+    assert reference['table_run_commits'] == {run: TABLE['runs'][run]['commits'] for run in runs}

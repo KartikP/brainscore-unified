@@ -1,5 +1,5 @@
 {
-  "note": "Rows of tests/fixtures/reference-scores.json that tools/score_regression.py scores again, in three cumulative tiers (each tier lists every row of the tier below it). A row id is <kind>:<subject>:<benchmark>; seconds is the measured runtime of the row (null when not measured); every row has mode compare (mode report scores a row and records its value without a comparison). The planned entries of large are not run: their values are not in the table yet.",
+  "note": "Rows of tests/fixtures/reference-scores.json that tools/score_regression.py scores again, in three cumulative tiers (each tier lists every row of the tier below it). A row id is <kind>:<subject>:<benchmark>; seconds is the measured runtime of the row (null when not measured); every row has mode compare (mode report scores a row and records its value without a comparison). gpu_heavy true marks a row that uses much of the GPU: the lane plan puts all such rows in one lane, so that two of them never run at the same time. The planned entries of large are not run: their values are not in the table yet.",
   "measured": "2026-12-08",
   "tiers": {
     "small": {
@@ -52,7 +52,8 @@
           "id": "reference:qwen2.5-vl-3b:Yeatman2021-lexical_decision_answer-image",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 82
+          "seconds": 82,
+          "gpu_heavy": true
         },
         {
           "id": "reference:gpt2-small:Pereira2018.243sentences-ridge",
@@ -130,7 +131,8 @@
           "id": "reference:qwen2.5-vl-3b:Yeatman2021-lexical_decision_answer-image",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 82
+          "seconds": 82,
+          "gpu_heavy": true
         },
         {
           "id": "reference:gpt2-small:Pereira2018.243sentences-ridge",
@@ -214,7 +216,8 @@
           "id": "reference:blip2-opt-2.7b:MajajHong2015public.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": null,
+          "gpu_heavy": true
         },
         {
           "id": "production:legacy/alexnet:MajajHong2015.V4-pls",
@@ -232,19 +235,22 @@
           "id": "production:legacy/hmax:MajajHong2015.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": null,
+          "gpu_heavy": true
         },
         {
           "id": "production:legacy/hmax:MajajHong2015.V4-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": null,
+          "gpu_heavy": true
         },
         {
           "id": "production:legacy/hmax:Rajalingham2018-i2n",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": null,
+          "gpu_heavy": true
         },
         {
           "id": "production:legacy/pixels:MajajHong2015.IT-pls",
@@ -358,7 +364,8 @@
           "id": "reference:qwen2.5-vl-3b:Yeatman2021-lexical_decision_answer-image",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 82
+          "seconds": 82,
+          "gpu_heavy": true
         },
         {
           "id": "reference:gpt2-small:Pereira2018.243sentences-ridge",
@@ -442,7 +449,8 @@
           "id": "reference:blip2-opt-2.7b:MajajHong2015public.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": null,
+          "gpu_heavy": true
         },
         {
           "id": "production:legacy/alexnet:MajajHong2015.V4-pls",
@@ -460,19 +468,22 @@
           "id": "production:legacy/hmax:MajajHong2015.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": null,
+          "gpu_heavy": true
         },
         {
           "id": "production:legacy/hmax:MajajHong2015.V4-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": null,
+          "gpu_heavy": true
         },
         {
           "id": "production:legacy/hmax:Rajalingham2018-i2n",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": null,
+          "gpu_heavy": true
         },
         {
           "id": "production:legacy/pixels:MajajHong2015.IT-pls",
