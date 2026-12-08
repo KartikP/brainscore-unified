@@ -64,25 +64,25 @@ def _plugin_private_imports():
 
 
 def _test_files():
+    """(path, its name in the lists) of every test file: ``tests/...`` and ``brainscore/...``, also when the
+    package is installed apart from the tests."""
     tests = Path(__file__).resolve().parents[1]
-    return sorted(tests.rglob('test*.py')) + sorted(ROOT.rglob('test*.py'))
+    return ([(path, path.relative_to(tests.parent).as_posix()) for path in sorted(tests.rglob('test*.py'))]
+            + [(path, path.relative_to(ROOT.parent).as_posix()) for path in sorted(ROOT.rglob('test*.py'))])
 
 
 def _allow_list_sizes():
-    base = ROOT.parent
-    for path in _test_files():
+    for path, relative in _test_files():
         for node in ast.parse(path.read_text(encoding='utf-8')).body:
             target = node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else None
             if isinstance(target, ast.Name) and target.id in ALLOW_LISTS:
                 value = node.value
                 size = len(value.keys) if isinstance(value, ast.Dict) else len(getattr(value, 'elts', ()))
-                yield f'{path.relative_to(base).as_posix()} | {target.id} | {size}'
+                yield f'{relative} | {target.id} | {size}'
 
 
 def _tests_importing_private_names():
-    base = ROOT.parent
-    for path in _test_files():
-        relative = path.relative_to(base).as_posix()
+    for path, relative in _test_files():
         found = imports(path.read_text(encoding='utf-8'), relative[:-3].replace('/', '.'))
         if any(_private_reach(imported, names) for imported, names in found):
             yield relative
