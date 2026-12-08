@@ -49,7 +49,6 @@ L4_FP32_POLICY = 'gpt2-pereira-l4-fp32-v1'
 FP32_POLICIES = (CPU_FP32_POLICY, L4_FP32_POLICY)
 POLICIES = (HISTORICAL_POLICY, *FP32_POLICIES)
 # Scoped to the two GPT-2/Pereira ridge cases, not arbitrary language inputs.
-# See docs/archive/numerical_policy.md for the precision decision and counterexamples.
 CPU_NATIVE_ULPS = 32
 # The L4 profile keeps the 16-ULP activation budget calibrated below.
 L4_NATIVE_ULPS = 16

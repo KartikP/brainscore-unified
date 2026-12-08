@@ -38,5 +38,3 @@ Each guide answers one "how do I" question.
 - [Activation caching](reference/caching.md): what the activation cache key holds, its limits, and how to turn it off.
 - [Large model downloads](reference/model_downloads.md): the download check of the large checkpoints and how to allow the download.
 - [Experiments](../notebooks/README.md#experiments): worked studies that use the concepts.
-
-Older documentation, including qualification records and audits, is kept unchanged in the folder `docs/archive/`; it is not maintained.

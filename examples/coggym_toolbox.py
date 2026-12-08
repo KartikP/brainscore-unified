@@ -4,7 +4,6 @@ This CPU smoke run uses Hu2023Fine/exp1; it is not a leaderboard reproduction.
 It needs a ready CogGym folder (made by Brain-Score at a first load) and a model snapshot,
 and never downloads.
 qualification.json is written on success and on failure (status, error, hashes).
-For the shorter registered-benchmark walkthrough, see docs/archive/coggym.md.
 """
 import argparse
 from copy import deepcopy
