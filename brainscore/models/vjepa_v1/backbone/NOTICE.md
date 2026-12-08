@@ -14,3 +14,12 @@ not a verified match for every vendored source file.
 UMI introduced this subset in commit `78fa044`. Exact upstream source revision
 and a complete list of local modifications still need verification under
 brain-score/unified-model-interface#67. Checkpoint terms are reviewed separately.
+
+Local modifications recorded in this directory:
+- Rewrote upstream imports to package-relative imports.
+- Pruned unreachable definitions not used by the ViT-L/16 encoder:
+  `CrossAttention` and `CrossAttentionBlock` (`modules.py`),
+  `get_1d_sincos_pos_embed` (`pos_embs.py`),
+  `repeat_interleave_batch` (`tensors.py`), and
+  `vit_tiny`, `vit_small`, `vit_base`, `vit_huge`, `vit_giant`, `vit_gigantic`
+  (`vision_transformer.py`, along with the `vit_huge`/`vit_giant` re-exports in `__init__.py`).
