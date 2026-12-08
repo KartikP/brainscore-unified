@@ -230,7 +230,9 @@ def _feature_fit(features, layers, part):
     return held_out_r(part['target'][test], held), {}
 
 
-def test_the_cortex_form_gives_the_values_of_the_feature_form_on_the_whole_response(packaged):
+def test_the_cortex_form_gives_the_values_of_the_feature_form_on_the_whole_response(packaged, monkeypatch):
+    from brainscore.metrics import encoding
+    monkeypatch.setattr(encoding, '_KERNEL_BYTES', 0)           # the reference takes the feature form
     model = lambda: _model(cortex=('early', 'middle', 'late', 'last'), units=150)
     score, expected = (brainscore.score(model(), benchmark, check_mem=False)
                        for benchmark in (_benchmark('cortex', packaged), _feature_form(packaged)))

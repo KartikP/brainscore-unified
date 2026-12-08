@@ -468,6 +468,7 @@ def ridge(penalty, solver):
 HIMALAYA_SEARCH = {'n_iter': 100, 'concentration': (0.1, 1.0), 'inner_folds': 5, 'random_state': 0,
                    'local_alpha': True, 'score': 'l2_neg_loss'}
 _TARGET_BATCH = 8192        # targets of one product in the search; a fixed batch keeps the rounding fixed
+_KERNEL_BYTES = 2 ** 30     # bands given as features take the kernel form when their kernels hold at most this
 SEARCH_LIMITS = (
     'Limit: the random search tries 100 draws of band weights; with many bands it can miss a better one. '
     'Limit: the band weights and the penalty of one target are not stable at 100 draws: with 300 draws the r of one '
@@ -559,10 +560,11 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
     """Predictions of the ``test`` rows by a banded ridge fitted on the ``train`` rows.
 
     Args:
-        bands: the kernel form, rows x bands x rows (the products of the rows of each band, ``layer_products``); or the
-            feature form, a list of rows x columns arrays, one per band. Both are the same estimator and search: the
-            cost of the kernel form grows with the rows, that of the feature form with the columns (many rows and
-            few columns: a kernel of the rows would not fit in memory).
+        bands: the kernel form, rows x bands x rows (the products of the rows of each band, ``layer_products``); or a
+            list of rows x columns arrays, one per band. Both are the same estimator and search: the cost of the
+            kernel form grows with the rows, that of the feature form with the columns. Bands given as arrays take
+            the kernel form when their kernels hold at most ``_KERNEL_BYTES`` (1 GiB in float64), else the feature
+            form (many rows: a kernel of the rows would not fit in memory).
         Y_train: ``(train rows, targets)``, the targets of the training rows.
         train, test: the rows of the fit and of the prediction (masks or positions).
         alphas: the penalties tried for each draw of band weights.
@@ -583,6 +585,8 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
     from himalaya.ridge import GroupRidgeCV
     train, test = _positions(train), _positions(test)
     kernel_form = not isinstance(bands, (list, tuple))
+    if not kernel_form and len(bands[0]) ** 2 * len(bands) * 8 <= _KERNEL_BYTES:
+        bands, kernel_form = _kernels_of(bands, train), True
     name = _himalaya_backend()
     given = bands.dtype if kernel_form else np.result_type(*bands)
     dtype = np.float32 if name == 'torch_cuda' or given == np.float32 else np.float64
@@ -607,6 +611,17 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
         return np.asarray(backend.to_numpy(predictions), dtype=np.float64)
     finally:
         set_backend(previous)
+
+
+def _kernels_of(bands, train: np.ndarray) -> np.ndarray:
+    """Rows x bands x rows: the products of the rows of each band, each band centred on the training rows (the fit
+    centres each kernel again on its own training rows; this centring only keeps the rounding small)."""
+    kernels = []
+    for band in bands:
+        band = np.asarray(band, dtype=np.float64)
+        band = band - band[train].mean(axis=0)
+        kernels.append(band @ band.T)
+    return np.stack(kernels, axis=1)
 
 
 def _positions(rows) -> np.ndarray:

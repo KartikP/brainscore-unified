@@ -545,14 +545,16 @@ def test_each_band_is_scaled_to_the_same_total_variance_on_the_training_rows_and
         _scaled_kernels(_products_of([constant])[0], train, test, np.float64)
 
 
-def test_the_kernel_form_and_the_feature_form_are_one_estimator():
+def test_the_kernel_form_and_the_feature_form_are_one_estimator(monkeypatch):
     pytest.importorskip('himalaya')
-    from brainscore.metrics.encoding import banded_ridge
+    from brainscore.metrics import encoding
     X, Y = _bands_of(1, rows=60)
     train, test = np.arange(60) < 45, np.arange(60) >= 45
-    kernel = banded_ridge(_products_of(X)[0], Y[train], train, test, alphas=[0.1, 1, 10, 100])
-    feature = banded_ridge(X, Y[train], train, test, alphas=[0.1, 1, 10, 100])
-    assert np.allclose(kernel, feature, atol=1e-6)
+    kernel = encoding.banded_ridge(_products_of(X)[0], Y[train], train, test, alphas=[0.1, 1, 10, 100])
+    small = encoding.banded_ridge(X, Y[train], train, test, alphas=[0.1, 1, 10, 100])     # few rows: kernel form
+    monkeypatch.setattr(encoding, '_KERNEL_BYTES', 0)           # the kernels too large: the feature form
+    feature = encoding.banded_ridge(X, Y[train], train, test, alphas=[0.1, 1, 10, 100])
+    assert np.allclose(kernel, feature, atol=1e-6) and np.allclose(kernel, small, atol=1e-6)
 
 
 def test_the_inner_folds_keep_the_rows_of_a_group_on_one_side(monkeypatch):
