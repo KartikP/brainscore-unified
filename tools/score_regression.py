@@ -9,7 +9,9 @@ Rows: the tier's rows of ``--machine`` in ``tests/fixtures/regression-tiers.json
 ``<kind>:<subject>:<benchmark>`` of ``--rows``; ``--pairs`` adds pairs the table does not hold
 (``reported``). A new process first records the environment; with ``--require-bit-for-bit`` a
 fingerprint or accelerator that differs from a selected reference row stops the run (exit 3,
-nothing scored). Each row is scored in a new process with a new, empty result store (a new
+nothing scored). A ``planned`` entry of a tier is printed as "planned, not run" and listed in the
+result; it is never scored and never changes the exit code (a planned legacy row is scored only
+with ``--pairs``). Each row is scored in a new process with a new, empty result store (a new
 folder under ``--store-root``) and the machine's default threads (inherited thread-count
 variables are removed), stopped after ``--row-timeout-factor`` times its ``seconds`` (``error``).
 The lane plan is fixed: all ``gpu_heavy`` rows in lane 0, so that two of them never run at the
@@ -156,6 +158,12 @@ def select_rows(table: dict, tiers: dict, tier: str, rows: Optional[List[str]] =
         rows = [entry['id'] for entry in tiers[tier]['rows'] if entry['machine'] == machine]
     selected = []
     unknown = [identifier for identifier in rows or [] if identifier not in by_id]
+    planned = {f"{item['subject']}:{item['benchmark']}" for tier_entry in tiers.values()
+               for item in tier_entry.get('planned', []) if 'subject' in item}
+    held_planned = [identifier for identifier in unknown if identifier.partition(':')[2] in planned]
+    if held_planned:
+        raise SetupError(f'planned legacy rows, not in the table: {", ".join(held_planned)}; '
+                         'score one with --pairs <subject>:<benchmark>')
     if unknown:
         raise SetupError(f'row ids not in the table: {", ".join(unknown)}')
     for identifier in rows or []:
@@ -171,7 +179,7 @@ def select_rows(table: dict, tiers: dict, tier: str, rows: Optional[List[str]] =
                              {run: (table.get('runs', {}).get(run) or {}).get('commits') for run in runs}))
     held = {(row['subject'], row['benchmark']) for row in table['scores']}
     for pair in pairs or []:
-        subject, _, benchmark = pair.partition(':')
+        subject, _, benchmark = pair.rpartition(':')   # a subject can hold ':', a benchmark does not
         if not subject or not benchmark:
             raise SetupError(f'a pair is <subject>:<benchmark>, not {pair!r}')
         if (subject, benchmark) in held:
@@ -297,6 +305,9 @@ def _code_commits() -> dict:
     """The commits of all four packages, read from each package's folder without an import
     (``importlib.util.find_spec``): a score records the commit only of a package that it imported.
     Core reads a commit from a folder only with its private ``_git_commit``."""
+    # The private name is used on purpose: this tool is outside the ``brainscore`` package and core
+    # has no public function that reads the commit of a folder yet. A public function comes with
+    # the next core change; then use it here.
     from brainscore_core.environment_check import _git_commit
     commits = {}
     for package in PACKAGES:
@@ -310,7 +321,8 @@ def _code_commits() -> dict:
 
 
 def machine_record() -> dict:
-    """The CPU model and the NVIDIA driver version of this machine (``not stated`` when unread)."""
+    """The CPU model, the kernel version and the NVIDIA driver version of this machine
+    (``not stated`` when unread)."""
     cpu = None
     try:
         cpu = next((line.split(':', 1)[1].strip() for line in Path('/proc/cpuinfo').read_text().splitlines()
@@ -323,7 +335,8 @@ def machine_record() -> dict:
                                          text=True, timeout=60).split()[0]
     except Exception:  # no NVIDIA driver, or no answer
         pass
-    return {'cpu_model': cpu or platform.processor() or 'not stated', 'nvidia_driver': driver or 'not stated'}
+    return {'cpu_model': cpu or platform.processor() or 'not stated',
+            'kernel_version': platform.release() or 'not stated', 'nvidia_driver': driver or 'not stated'}
 
 
 def _in_new_process(arguments: List[str], timeout: float, store: bool, store_root: Optional[str] = None) -> dict:
@@ -642,7 +655,11 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
         'environment_mismatch': environment_mismatch(rows, table['environments'], probed),
         'planned': [dict(item, status='planned, not run') for item in planned]})
     for item in planned:
-        print(f"planned, not run: {item['name']} ({item.get('description')}, {item.get('machine')})", flush=True)
+        if 'subject' in item:   # a planned legacy row: never scored, never in the exit code
+            print(f"planned, not run: {item['subject']}:{item['benchmark']}"
+                  + (f" (hold: {item['hold']})" if item.get('hold') else ''), flush=True)
+        else:
+            print(f"planned, not run: {item['name']} ({item.get('description')}, {item.get('machine')})", flush=True)
     start = time.monotonic()
     if args.require_bit_for_bit and output['environment_mismatch']:
         print('error: the environment is not comparable with the reference rows; nothing is scored',
