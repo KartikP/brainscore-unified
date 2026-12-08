@@ -47,46 +47,16 @@ def get_model():
     return wrapper
 
 
-def load_preprocess_images(image_filepaths, image_size, processor=None, **kwargs):
-    # Copied from the brainscore_vision plugin: a PIL resize to the square size, then the processor
-    # or the torchvision resize and ImageNet normalization.
+def load_preprocess_images(image_filepaths, image_size, processor, **kwargs):
+    # Copied from the brainscore_vision plugin: a PIL resize to the square size, then the processor.
     import torch
     from brainscore_vision.model_helpers.activations.pytorch import load_images
     images = load_images(image_filepaths)
     images = [image.resize((image_size, image_size)) for image in images]
-    if processor is not None:
-        images = [processor(images=image, return_tensors="pt", **kwargs) for image in images]
-        if len(images[0].keys()) != 1:
-            raise NotImplementedError(f'unknown processor for getting model {processor}')
-        assert list(images[0].keys())[0] == 'pixel_values'
-        images = [image['pixel_values'] for image in images]
-        images = torch.cat(images)
-        images = images.cpu().numpy()
-    else:
-        images = preprocess_images(images, image_size=image_size, **kwargs)
-    return images
-
-
-def preprocess_images(images, image_size, **kwargs):
-    import numpy as np
-    preprocess = torchvision_preprocess_input(image_size, **kwargs)
-    images = [preprocess(image) for image in images]
-    images = np.concatenate(images)
-    return images
-
-
-def torchvision_preprocess_input(image_size, **kwargs):
-    from torchvision import transforms
-    return transforms.Compose([
-        transforms.Resize((image_size, image_size)),
-        torchvision_preprocess(**kwargs),
-    ])
-
-
-def torchvision_preprocess(normalize_mean=(0.485, 0.456, 0.406), normalize_std=(0.229, 0.224, 0.225)):
-    from torchvision import transforms
-    return transforms.Compose([
-        transforms.ToTensor(),
-        transforms.Normalize(mean=normalize_mean, std=normalize_std),
-        lambda img: img.unsqueeze(0)
-    ])
+    images = [processor(images=image, return_tensors="pt", **kwargs) for image in images]
+    if len(images[0].keys()) != 1:
+        raise NotImplementedError(f'unknown processor for getting model {processor}')
+    assert list(images[0].keys())[0] == 'pixel_values'
+    images = [image['pixel_values'] for image in images]
+    images = torch.cat(images)
+    return images.cpu().numpy()

@@ -268,3 +268,17 @@ def _build_scaling_wrapper(identifier: str, model, url: str, file_name: str, sta
     wrapper = PytorchWrapper(identifier=identifier, model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     return wrapper
+
+
+def _torchvision_normalize(images, resize_steps, normalize_mean=(0.485, 0.456, 0.406),
+                           normalize_std=(0.229, 0.224, 0.225)):
+    """Run each model's ``resize_steps`` followed by ToTensor, ImageNet Normalize, and batch concatenation."""
+    from torchvision import transforms
+
+    preprocess = transforms.Compose([
+        *resize_steps,
+        transforms.ToTensor(),
+        transforms.Normalize(mean=normalize_mean, std=normalize_std),
+        lambda img: img.unsqueeze(0),
+    ])
+    return np.concatenate([preprocess(image) for image in images])

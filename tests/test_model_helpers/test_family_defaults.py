@@ -498,3 +498,58 @@ def test_build_scaling_wrapper_and_loader_match_all_four_models(tmp_path, monkey
         assert downloads == [(url, True, fname, 'cpu')]
         assert built.preprocessing.func is _load_preprocess_scaling_images
         assert built.preprocessing.keywords == {'resize_size': resize_size, 'crop_size': crop_size}
+
+
+def test_cvt_and_custom_model_preprocessing_match_original_arrays(tmp_path):
+    from torchvision import transforms
+    from brainscore_vision.model_helpers.activations.pytorch import load_images
+    from brainscore.models.custom_model_cv_18_dagger_408.model import load_preprocess_custom_model
+    from brainscore.models.cvt_cvt_13_224_in1k_4_lucyv4.model import (
+        load_preprocess_images as load_preprocess_cvt_13,
+    )
+    from brainscore.models.cvt_cvt_w24_384_in22k_finetuned_in1k_4.model import (
+        load_preprocess_images as load_preprocess_cvt_w24,
+    )
+
+    rng = np.random.default_rng(19)
+    paths = []
+    for mode, shape in (('RGB', (31, 47, 3)), ('L', (29, 23))):
+        path = str(tmp_path / f'{mode}.png')
+        Image.fromarray(rng.integers(0, 256, shape, dtype=np.uint8), mode).save(path)
+        paths.append(path)
+
+    def _old_tv():
+        return transforms.Compose([
+            transforms.ToTensor(),
+            transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
+            lambda img: img.unsqueeze(0),
+        ])
+
+    # Frozen pre-C11 cvt_w24: PIL resize to (384, 384), then torchvision Resize((384, 384)) + ToTensor/Normalize/unsqueeze.
+    old_w24_images = [img.resize((384, 384)) for img in load_images(paths)]
+    old_w24_fn = transforms.Compose([transforms.Resize((384, 384)), _old_tv()])
+    expected_w24 = np.concatenate([old_w24_fn(img) for img in old_w24_images])
+    got_w24 = load_preprocess_cvt_w24(paths, image_size=384)
+    assert got_w24.dtype == expected_w24.dtype and np.array_equal(got_w24, expected_w24)
+
+    # Frozen pre-C11 custom_model_cv_18: no PIL resize; torchvision Resize((256, 256)) + CenterCrop((224, 224)) + ToTensor/Normalize/unsqueeze.
+    old_cv18_fn = transforms.Compose([transforms.Resize((256, 256)), transforms.CenterCrop((224, 224)), _old_tv()])
+    expected_cv18 = np.concatenate([old_cv18_fn(img) for img in load_images(paths)])
+    got_cv18 = load_preprocess_custom_model(paths, image_size=224)
+    assert got_cv18.dtype == expected_cv18.dtype and np.array_equal(got_cv18, expected_cv18)
+
+    # Distinct resize steps remain distinct on non-square inputs at the same output size.
+    assert not np.array_equal(load_preprocess_cvt_w24(paths, image_size=224), got_cv18)
+
+    # Frozen pre-C11 cvt_13: PIL resize to (224, 224) before HuggingFace processor.
+    class _SingleImageProcessor:
+        def __call__(self, images, return_tensors='pt'):
+            return {'pixel_values': torch.from_numpy(np.asarray(images, dtype=np.float32))[None]}
+
+    processor = _SingleImageProcessor()
+    expected_cvt13 = torch.cat([
+        processor(images=img.resize((224, 224)), return_tensors='pt')['pixel_values']
+        for img in load_images(paths)
+    ]).cpu().numpy()
+    got_cvt13 = load_preprocess_cvt_13(paths, image_size=224, processor=processor)
+    assert got_cvt13.dtype == expected_cvt13.dtype and np.array_equal(got_cvt13, expected_cvt13)

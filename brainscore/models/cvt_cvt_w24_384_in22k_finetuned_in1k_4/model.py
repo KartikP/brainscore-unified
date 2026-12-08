@@ -1,6 +1,7 @@
 import functools
 
 from brainscore import CompositeSelector
+from brainscore.models._shared import _torchvision_normalize
 
 BIBTEX = ''
 
@@ -30,7 +31,7 @@ def get_model():
     image_size = 384
     model = CvtForImageClassification.from_pretrained('microsoft/cvt-w24-384-22k')
     # The torchvision preprocessing (standard ImageNet normalization), not the HuggingFace processor.
-    preprocessing = functools.partial(load_preprocess_images, processor=None, image_size=image_size)
+    preprocessing = functools.partial(load_preprocess_images, image_size=image_size)
     # Batches of 8 images: at 384 pixels the first stage needs about 0.25 GB of attention for each image, and
     # the default batch of 64 does not fit a 24 GB GPU. The batch size does not change a value.
     wrapper = PytorchWrapper(identifier='cvt_cvt-w24-384-in22k_finetuned-in1k_4', model=model,
@@ -40,46 +41,10 @@ def get_model():
     return wrapper
 
 
-def load_preprocess_images(image_filepaths, image_size, processor=None, **kwargs):
-    # Copied from the brainscore_vision plugin: a PIL resize to the square size, then the processor
-    # or the torchvision resize and ImageNet normalization.
-    import torch
+def load_preprocess_images(image_filepaths, image_size, **kwargs):
+    # Copied from the brainscore_vision plugin: a PIL resize to the square size, then the
+    # torchvision resize and ImageNet normalization.
+    from torchvision import transforms
     from brainscore_vision.model_helpers.activations.pytorch import load_images
-    images = load_images(image_filepaths)
-    images = [image.resize((image_size, image_size)) for image in images]
-    if processor is not None:
-        images = [processor(images=image, return_tensors="pt", **kwargs) for image in images]
-        if len(images[0].keys()) != 1:
-            raise NotImplementedError(f'unknown processor for getting model {processor}')
-        assert list(images[0].keys())[0] == 'pixel_values'
-        images = [image['pixel_values'] for image in images]
-        images = torch.cat(images)
-        images = images.cpu().numpy()
-    else:
-        images = preprocess_images(images, image_size=image_size, **kwargs)
-    return images
-
-
-def preprocess_images(images, image_size, **kwargs):
-    import numpy as np
-    preprocess = torchvision_preprocess_input(image_size, **kwargs)
-    images = [preprocess(image) for image in images]
-    images = np.concatenate(images)
-    return images
-
-
-def torchvision_preprocess_input(image_size, **kwargs):
-    from torchvision import transforms
-    return transforms.Compose([
-        transforms.Resize((image_size, image_size)),
-        torchvision_preprocess(**kwargs),
-    ])
-
-
-def torchvision_preprocess(normalize_mean=(0.485, 0.456, 0.406), normalize_std=(0.229, 0.224, 0.225)):
-    from torchvision import transforms
-    return transforms.Compose([
-        transforms.ToTensor(),
-        transforms.Normalize(mean=normalize_mean, std=normalize_std),
-        lambda img: img.unsqueeze(0)
-    ])
+    images = [image.resize((image_size, image_size)) for image in load_images(image_filepaths)]
+    return _torchvision_normalize(images, [transforms.Resize((image_size, image_size))], **kwargs)
