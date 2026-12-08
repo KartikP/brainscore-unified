@@ -85,14 +85,8 @@ def _known(check, fault, *names):
 
 
 _ALL = tuple(BUILDERS)
-_F1 = 'F1 (finite-211 M1): the readout does not refuse a value that is not a number; a silent score'
-_F2 = 'F2 (cortex-210 H2): a layer given twice across parts is joined or overwritten without an error'
 _F3 = 'F3 (cortex-210 M2): parts in another order change the value'
-_TWICE = ('StLaurent2026-V1', 'Lahner2024-clips', 'Lahner2024-frames', 'Lahner2024-multimodal', 'Algonauts2025-video',
-          'LeBel2023', 'Yeatman2021-readout')
-KNOWN = {**_known('nan-first', _F1, 'Yeatman2021-readout'), **_known('nan-row', _F1, 'Yeatman2021-readout'),
-         **_known('twice', _F2, *_TWICE), **_known('unnamed', _F2, *_TWICE),
-         **_known('reversed', _F3, 'StLaurent2026-cortex', 'Paugam2025-cortex')}
+KNOWN = _known('reversed', _F3, 'StLaurent2026-cortex', 'Paugam2025-cortex')
 
 
 class _StandIn(Subject):

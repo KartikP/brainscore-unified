@@ -188,10 +188,7 @@ class VoxelBenchmark(BenchmarkBase):
             waiting, given = {}, []
 
             def take(event, chunk=chunk, positions=positions):
-                part = (event.meta or {}).get('neuroid_part')
-                if 'presentation' not in getattr(event.payload, 'dims', ()) and np.ndim(event.payload) != 1:
-                    raise ValueError(f'{channel}: raw neural event payloads must be 1-D; got shape '
-                                     f'{np.shape(event.payload)}.')     # the refusal of Session.collect
+                part = (event.meta or {}).get('neuroid_part')      # a raw row of several values: refused at respond
                 waiting.setdefault(part, []).append(event)
                 # The parts go to add in the order of their first answer (the order of the whole response,
                 # Session.collect): a part that has every row waits for the parts that began before it.
@@ -370,10 +367,10 @@ def _joined_events(channel, events):
 
 def _add_response(response, stimuli, positions, add, subject, channel) -> None:
     """Give one response (an assembly of every row of ``stimuli``, time bins averaged) to ``add`` in table order.
-    A response with a value that is not a number is an error (``_check_finite``), so the mean skips none."""
+    A response with a value that is not a number never reaches here: the session refuses it (the channel catalog of
+    core), so the mean skips none."""
     from brainscore.presentation import response_stimulus_ids     # each stimulus shown, answered once
     ids = np.asarray(response_stimulus_ids(response, stimuli['stimulus_id'])).astype(str)
-    _check_finite(response, ids, subject, channel)
     # Limit: for a response with a time axis, the mean over time of a response that comes in parts can differ in the
     # last digits of a 32-bit number from the mean of a whole response, because the order of the sum depends on the
     # memory layout; the value of a video or sound model can so differ in its last digits between machines with
@@ -392,34 +389,6 @@ def _add_response(response, stimuli, positions, add, subject, channel) -> None:
     add(values, layers, positions)
 
 
-def _check_finite(response, ids, subject, channel) -> None:
-    """Refuse a response with a value that is not a number (NaN or infinite), before any fit: an invalid response
-    is never corrected (Contract Rule 6.2). The error names the subject, the region, the layers, the stimuli and
-    the time bins of the bad values. A response with no time bin is an error too (its time mean has no value).
-
-    The check reads the rows in blocks of about 8 MB of booleans, so it adds no peak that the memory plan would have
-    to state (one boolean array of the whole response is a quarter of a float32 part)."""
-    if response.sizes.get('time_bin') == 0:
-        raise ValueError(
-            f'{subject.identifier}: the response on {channel} has no time bin (an empty time_bin axis), so it has no '
-            'value to score. Repair the model so that it gives at least one time bin.')
-    values = np.asarray(response.values)
-    step = max(1, (8 << 20) // max(1, values.size // max(1, len(values))))     # rows per block of about 8 MB
-    if all(np.isfinite(values[start:start + step]).all() for start in range(0, len(values), step)):
-        return
-    bad = ~np.isfinite(response)
-    where = {dim: np.asarray(bad.any([other for other in bad.dims if other != dim]).values) for dim in bad.dims}
-    try:
-        layers = sorted(set(np.asarray(response['layer'].values)[where['neuroid']].astype(str)))
-    except KeyError:
-        layers = ['response']
-    stimuli = ids[where['presentation']]
-    bins = (f' in {int(where["time_bin"].sum())} of {len(where["time_bin"])} time bins'
-            if 'time_bin' in where else '')
-    raise ValueError(
-        f'{subject.identifier}: the response on {channel} (layers {layers}) holds {int(bad.sum())} values that are '
-        f'not numbers (NaN or infinite){bins}, for {len(stimuli)} stimuli (for example {list(stimuli[:3])}). '
-        'Repair the model so that each value it gives for the region is a finite number.')
 
 
 def _joined():

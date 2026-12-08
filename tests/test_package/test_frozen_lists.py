@@ -92,10 +92,7 @@ FINDERS = {'plugin_private_imports.txt': _plugin_private_imports, 'allow_list_si
            'tests_importing_private_names.txt': _tests_importing_private_names}
 
 
-_FINITE = 'brainscore.benchmarks._voxel_benchmark | _check_finite'
-MERGED = {'plugin_private_imports.txt': {    # unified#206 and #211, merged after the freeze; repair in unified
-    f'benchmarks/algonauts2025/benchmark.py | {_FINITE}', f'benchmarks/lahner2024/_util.py | {_FINITE}',
-    f'benchmarks/lebel2023/benchmark.py | {_FINITE}'}}
+MERGED = {}     # entries a merge added after the freeze, by list name (none open)
 
 
 def _frozen(name):

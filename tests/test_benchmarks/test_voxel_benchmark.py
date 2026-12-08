@@ -375,7 +375,7 @@ def test_a_raw_answer_of_several_rows_is_refused_as_without_parts():
         def reset(self):
             pass
     for options in ({}, {'layers_per_pass': 1}):
-        with pytest.raises(ValueError, match='raw neural event payloads must be 1-D'):
+        with pytest.raises(ValueError, match='payload ndim 2 not in expected'):     # the channel catalog
             brainscore.score(Table(), _row_benchmark(**options), check_mem=False)
 
 
