@@ -67,7 +67,8 @@ class ChanceBaseline(Subject):
         return {'choice:any_labels', 'choice:imagenet_labels'}
 
     def participate(self, session) -> None:
-        from brainscore_core.streaming_helpers import drain_session_inputs, drive_typed_session, refuse_variance
+        from brainscore_core.streaming_helpers import drain_session_inputs
+        from brainscore_core.session_drivers import drive_typed_session, refuse_variance
         outputs = set(session.outputs or ())
         if not outputs or not outputs <= {'behavior:choice', 'behavior:probabilities'}:
             try:        # the task the session sets holds for this call only

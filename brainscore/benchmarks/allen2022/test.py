@@ -446,7 +446,8 @@ class _OneEvent(Subject):
         self.model = model
 
     def participate(self, session):
-        from brainscore_core.streaming_helpers import drive_neural_session, neural_response
+        from brainscore_core.streaming_helpers import neural_response
+        from brainscore_core.session_drivers import drive_neural_session
         drive_neural_session(self, session, channel_runner=lambda stimuli, *_: {
             'neural:cortex': neural_response(self.model, stimuli, ['neural:cortex'])})
 

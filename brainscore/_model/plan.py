@@ -13,7 +13,7 @@ from typing import Optional, Tuple
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.streaming import parse_channel
-from brainscore_core.streaming_helpers import refuse_variance, session_outputs
+from brainscore_core.session_drivers import refuse_variance, session_outputs
 
 
 @dataclass(frozen=True)

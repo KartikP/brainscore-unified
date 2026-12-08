@@ -200,7 +200,7 @@ def test_check_memory_probes_a_requested_region_with_a_frame_and_sizes_off_TR_co
 
     import numpy as np
     from brainscore_core.contract import Subject
-    from brainscore_core.streaming_helpers import drive_typed_session
+    from brainscore_core.session_drivers import drive_typed_session
     from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 
     class _ImageOnlyModel(Subject):  # a typed subject: probed through participate

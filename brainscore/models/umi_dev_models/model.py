@@ -106,7 +106,7 @@ class _StudySubject(ProvenanceSubject):
         table or a plain listed source."""
         from brainscore_core.responses import PART_CHANNELS
         from brainscore_core.streaming import FixedSource
-        from brainscore_core.streaming_helpers import task_input_channels
+        from brainscore_core.session_drivers import task_input_channels
         task = session.task
         if session.stimuli is not None:
             shown = task_input_channels(session.stimuli, task)

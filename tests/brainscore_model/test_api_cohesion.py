@@ -108,11 +108,11 @@ def test_explicit_source_is_independent_of_behavioral_task_configuration():
         seen.extend(stimuli.sentence)
         return BehavioralAssembly(np.ones((len(stimuli),)), dims=['presentation'],
                                   coords={'stimulus_id': ('presentation', list(stimuli.stimulus_id))})
-    task = TaskContext(task_type='label', instruction='choose', label_set=['yes'],
+    task = TaskContext(task_type='label', instruction='choose',
                        metadata={'stimulus_set': StimulusSet({'sentence': ['wrong']})})
     explicit = StimulusSet({'sentence': ['actual'], 'stimulus_id': ['1']})
     # Check the driver directly, so this test isolates task/source composition.
-    from brainscore_core.streaming_helpers import drive_behavior_session
+    from brainscore_core.session_drivers import drive_behavior_session
     from types import SimpleNamespace
     subject = SimpleNamespace(start_task=lambda context: None,
                               process=lambda stimuli: generate(None, stimuli, task))
