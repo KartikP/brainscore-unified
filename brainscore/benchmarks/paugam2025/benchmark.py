@@ -61,7 +61,7 @@ from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark
 from brainscore.benchmarks import benchmark_score, not_estimated
 from brainscore.metrics.encoding import (
-    banded_ridge, banded_ridge_stated, held_out_r, himalaya_version, prepare_bands, summarize)
+    banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r, himalaya_version, prepare_bands, summarize)
 from brainscore.temporal import hrf_convolve
 
 BIBTEX = """@article{paugam2025brittle,
@@ -165,8 +165,13 @@ def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) ->
         # Limit: the memory plan does not count the projected bands of every layer (TRs x 1000 float32 each, held
         # until the fit) and the projection matrices kept for up to 12 layer widths (width x 1000 float32 each).
         # The fit sees every TR of a participant and every parcel (_series_shape).
+        # The arrays himalaya allocates itself on the numpy backend (feature form, 40 layers of 100 columns; about a
+        # fifth of the TRs are in the test runs).
         execution_plan={'metric_feature_width': 40 * BAND_COMPONENTS, 'part_copy_bytes': 12,
-                        'metric_observations': lambda: shape()[0], 'n_targets': lambda: shape()[1]},
+                        'metric_observations': lambda: shape()[0], 'n_targets': lambda: shape()[1],
+                        'data_bytes': lambda: banded_ridge_bytes(
+                            shape()[0] - shape()[0] // 5, shape()[0] // 5 + 1, 40, len(ALPHA_GRID), shape()[1],
+                            columns=40 * BAND_COMPONENTS)},
         value=lambda benchmark, r, part: (None, summarize(r)[1], None, {}),
         stated=lambda layers, fitted: {
             'bands': layers, **STATED, **banded_ridge_stated(ALPHA_GRID),

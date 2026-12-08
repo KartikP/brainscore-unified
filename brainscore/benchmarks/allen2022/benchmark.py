@@ -124,7 +124,8 @@ from brainscore_core.metrics import per_unit_pearson
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, voxel_score
 from brainscore.benchmarks._voxel_benchmark import _rows
-from brainscore.metrics.encoding import banded_ridge, banded_ridge_stated, himalaya_version, layer_products
+from brainscore.metrics.encoding import (
+    banded_ridge, banded_ridge_bytes, banded_ridge_stated, himalaya_version, layer_products)
 
 BIBTEX = """@article{allen_massive_2022,
     title = {A massive 7T fMRI dataset to bridge cognitive neuroscience and artificial intelligence},
@@ -346,17 +347,20 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
     target, a copy of the own images, the cube of the shared images, its copy of the selected vertices and their
     mean (at most (2 x images + 6 x 1,000) x T); the repetitions (3,000 x R) are freed before. The float64 copies of
     one layer in the products of the shared forms are ``part_copy_bytes`` (16). Both forms add the kept products of the
-    layers (``_kept_products``)."""
+    layers (``_kept_products``) and, on the numpy backend, the arrays himalaya allocates itself in the fit
+    (``banded_ridge_bytes``, 40 layers)."""
     vertices = functools.lru_cache(maxsize=1)(partial(_n_targets, participants, root, all_vertices))   # ncsnr read once
     read = functools.lru_cache(maxsize=1)(lambda: _cortex_areas(root).size if all_vertices else vertices())
     if own:
         products = _kept_products(n_images, own)
         return {'n_targets': vertices,
-                'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 16) + products,
+                'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 16) + products + banded_ridge_bytes(
+                    n_images - SHARED_IMAGES, SHARED_IMAGES, 40, len(ALPHA_GRID), vertices(), itemsize=4),
                 'data_peak_bytes': lambda: ((2 * n_images + 6 * SHARED_IMAGES) * vertices() + n_images * read()) * 4}
     # the products of the images of the stimulus set (its rows, as the products have)
     images = functools.lru_cache(maxsize=1)(lambda: len(load_stimulus_set(DATA, n_images)))
-    kept = lambda: 3 * len(participants) * n_images * vertices() * 4 + _kept_products(images())
+    kept = lambda: 3 * len(participants) * n_images * vertices() * 4 + _kept_products(images()) + banded_ridge_bytes(
+        images() - images() // N_FOLDS, images() // N_FOLDS, 40, len(ALPHA_GRID), vertices())
     return {'n_targets': vertices, 'data_bytes': kept,
             'data_peak_bytes': lambda: kept() + max(3 * SHARED_IMAGES * 4 * read() + 3 * n_images * 4 * vertices(),
                                                     vertices() * (4 * n_images * 4 + _draw_bytes(n_images)))}

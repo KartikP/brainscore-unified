@@ -49,7 +49,7 @@ __all__ = [
     'Chosen', 'FeatureProjection', 'NormalEquations', 'SklearnRidge',
     'cross_validated_r', 'fixed', 'grid_search', 'group_kfold',
     'held_out_r', 'penalty_grid', 'prepare_bands', 'random_group_split',
-    'banded_ridge', 'banded_ridge_stated', 'himalaya_version', 'layer_products', 'ridge', 'row_kfold', 'summarize',
+    'banded_ridge', 'banded_ridge_bytes', 'banded_ridge_stated', 'himalaya_version', 'layer_products', 'ridge', 'row_kfold', 'summarize',
 ]
 
 
@@ -633,6 +633,26 @@ def _chosen(deltas, best_alphas, kept: np.ndarray, alphas: Sequence[float]) -> d
     return {'penalty_at_lowest': float(np.isclose(best, ends.min(), rtol=1e-4).mean()),
             'penalty_at_highest': float(np.isclose(best, ends.max(), rtol=1e-4).mean()),
             'band_weights': weights.tolist()}
+
+
+def banded_ridge_bytes(train_rows: int, test_rows: int, bands: int, alphas: int, targets: int, *,
+                       columns: Optional[int] = None, itemsize: int = 8) -> int:
+    """The bytes that himalaya allocates itself in ``banded_ridge`` on the numpy backend (the host), beside the arrays
+    the caller gives, for a memory plan; 0 with a CUDA device, where they are on the GPU.
+
+    Kernel form (read in the himalaya 0.4.11 source): the copy of the training kernels that its intercept centres
+    (bands x train x train), the centred test kernels (bands x test x train), and the refit with every penalty at once
+    (penalties x train x train, and penalties x train x targets of one batch, at most 8,192). Feature form (``columns``:
+    the columns of all bands, when their kernels would not fit ``_KERNEL_BYTES``): for each draw and inner fold, the
+    decomposition for every penalty (penalties x columns x inner training rows) and its product with the inner test
+    rows (penalties x inner test x inner training rows), with the predictions of one batch of targets."""
+    if _himalaya_backend() != 'numpy':
+        return 0
+    batch = min(targets, _TARGET_BATCH)
+    if columns is not None and (train_rows + test_rows) ** 2 * bands * 8 > _KERNEL_BYTES:
+        inner_train, inner_test = train_rows - train_rows // 5, train_rows // 5 + 1
+        return itemsize * alphas * (columns * inner_train + inner_test * (inner_train + batch))
+    return itemsize * (bands * train_rows * (train_rows + test_rows) + alphas * train_rows * (train_rows + batch))
 
 
 def _kernels_of(bands, train: np.ndarray) -> np.ndarray:

@@ -57,8 +57,8 @@ import pandas as pd
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, noise_ceiling, voxel_score
 from brainscore.metrics.encoding import (
-    NormalEquations, banded_ridge, banded_ridge_stated, cross_validated_r, grid_search, group_kfold, held_out_r,
-    himalaya_version, layer_products, ridge)
+    NormalEquations, banded_ridge, banded_ridge_bytes, banded_ridge_stated, cross_validated_r, grid_search,
+    group_kfold, held_out_r, himalaya_version, layer_products, ridge)
 
 BIBTEX = """@article{stlaurent2026things,
   title={CNeuroMod-THINGS, a densely-sampled fMRI dataset for visual neuroscience},
@@ -134,7 +134,11 @@ def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identi
                      execution_plan={
                          'n_targets': lambda: max(v for _, v in sizes()[0]),
                          'metric_feature_width': lambda: sizes()[1], 'part_copy_bytes': 16,
-                         'data_bytes': lambda: kept() + 4 * 40 * sizes()[1] ** 2 * 8,
+                         # with the arrays himalaya allocates itself on the numpy backend (a fifth of the images
+                         # are the test images of a category split)
+                         'data_bytes': lambda: kept() + 4 * 40 * sizes()[1] ** 2 * 8 + banded_ridge_bytes(
+                             sizes()[1] - sizes()[1] // 5, sizes()[1] // 5 + 1, 40, len(CORTEX_ALPHAS),
+                             max(v for _, v in sizes()[0])),
                          'data_peak_bytes': lambda: kept() + 5 * max(t * v * 4 for t, v in sizes()[0])})
     return VoxelBenchmark(identifier, region=region, participants=participants, bibtex=BIBTEX,
                           stimuli=partial(load_stimulus_set, DATA, root=root),
