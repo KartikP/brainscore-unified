@@ -4,8 +4,9 @@ from brainscore import CompositeSelector
 
 BIBTEX = """"""
 
-# The output of each of the 24 Swin blocks of the four stages (depths 2, 2, 18, 2), first to last.
-LAYERS = [f'layers.{stage}.blocks.{block}' for stage, depth in enumerate((2, 2, 18, 2)) for block in range(depth)]
+# The MLP hidden layer of each of the 24 Swin blocks of the four stages (depths 2, 2, 18, 2), first to last
+# (``mlp.act``: the output of the activation of the block's feed-forward part; owner, 2026-12-08).
+LAYERS = [f'layers.{stage}.blocks.{block}.mlp.act' for stage, depth in enumerate((2, 2, 18, 2)) for block in range(depth)]
 
 # The four regions as brainscore_vision committed them for this network, and cortex: every layer above.
 REGION_LAYER_MAP = {
