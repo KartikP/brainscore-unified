@@ -13,19 +13,10 @@ sha1 and, with ``--upload``, its S3 version id, to paste into ``hosted.py``:
 The recordings are from OpenNeuro ds003020 (LeBel et al., 2023), released under CC0.
 """
 import argparse
-import hashlib
 from pathlib import Path
 
 from ..data import DEFAULT_CONTEXT_TR, DEFAULT_CONTEXT_WORDS, build, build_word_level
 from ..hosted import ASSEMBLY_ID, BUCKET, FOLDER, TR_STIMULI_ID, WORD_STIMULI_ID
-
-
-def sha1(path: Path) -> str:
-    digest = hashlib.sha1()
-    with path.open('rb') as handle:
-        for block in iter(lambda: handle.read(1 << 20), b''):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def write(out: Path, pickle: Path | None = None) -> dict:
@@ -52,6 +43,7 @@ def upload(path: Path) -> str:
 
 
 def main():
+    from brainscore_core.supported_data_standards.brainio.s3 import sha1_hash
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--pickle', type=Path, help='the source pickle; default: the source folder of '
                         "package_data('lebel2023')")
@@ -60,7 +52,7 @@ def main():
     args = parser.parse_args()
     for label, path in write(args.out, args.pickle).items():
         version = upload(path) if args.upload else None
-        print(f'{label}: file={path.name} sha1={sha1(path)} version_id={version}')
+        print(f'{label}: file={path.name} sha1={sha1_hash(path)} version_id={version}')
 
 
 if __name__ == '__main__':
