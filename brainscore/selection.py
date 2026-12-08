@@ -292,7 +292,7 @@ def _validate_unit_indices(values):
     return indices
 
 
-def selection_unit_indices(assembly, subject=None, region=None):
+def _selection_unit_indices(assembly, subject=None, region=None):
     """Map recorded positions to original units in a single layer.
 
     Full-layer output retains the historical position convention. Subset
@@ -416,8 +416,8 @@ class FunctionalSelection(UnitSelection):
                 order = np.argsort(score)[::-1][:self.n_units]
             else:
                 order = np.where(score >= self.threshold)[0]
-            population = selection_unit_indices(recorded, subject, self.region)
-            axis, expected_shape = selection_coordinates(recorded)
+            population = _selection_unit_indices(recorded, subject, self.region)
+            axis, expected_shape = _selection_coordinates(recorded)
             indices = sorted(int(i) for i in population[order])
             selections.append(Selection(
                 layer=layer, indices=indices, axis=axis, expected_shape=expected_shape,
@@ -429,7 +429,7 @@ class FunctionalSelection(UnitSelection):
         return selections
 
 
-def selection_coordinates(assembly: Any) -> Tuple[Optional[int], Optional[Tuple[int, ...]]]:
+def _selection_coordinates(assembly: Any) -> Tuple[Optional[int], Optional[Tuple[int, ...]]]:
     """Recover tensor coordinates from unpooled extraction, without guessing axes.
 
     Vision extraction publishes the original non-batch coordinates. Text and

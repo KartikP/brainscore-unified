@@ -32,9 +32,9 @@ model = BrainScoreModel(
 ```
 
 Ready-made builders return the function you pass to a slot:
-`api_answer(...)` returns an `answer`, `api_policy(...)`
+`build_api_answer(...)` returns an `answer`, `build_api_policy(...)`
 a `policy` (both in `brainscore/model_helpers/api_behavioral.py`), and
-`pytorch_intervention(model)` an `intervention`
+`build_pytorch_intervention(model)` an `intervention`
 (`brainscore/model_helpers/intervention.py`). `brainscore/harnesses/grid_game.py` runs
 policies in a closed loop.
 

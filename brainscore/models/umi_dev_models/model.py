@@ -287,12 +287,12 @@ def _position_settings(identifier: str) -> dict:
 def _policy(reply, identifier, turn_settings, clips):
     """The policy parts for the study's two closed loops (``screen_and_grid_parts``): a screen goes to NodeKit's act
     policy with ``turn_settings`` (or, with ``action_format: 'computer_use'``, to Qwen3-VL's own trained interface,
-    ``computer_use.py``); the grid game's board (frame or text) goes to ``api_policy`` through the model's reply.
+    ``computer_use.py``); the grid game's board (frame or text) goes to ``build_api_policy`` through the model's reply.
 
     Limit: the act policy is imported from NodeKit's harness (``brainscore.harnesses.nodekit.policy``),
     against Contract Rules 3.8; the redesign of the act outputs removes this import."""
     from brainscore.harnesses.nodekit.policy import act_policy
-    from brainscore.model_helpers.api_behavioral import api_policy, reply_client
+    from brainscore.model_helpers.api_behavioral import build_api_policy, reply_client
     turn_settings = dict(turn_settings)
     if turn_settings.pop('action_format', None) == 'computer_use':    # the model's own trained interface
         from .computer_use import computer_use_policy
@@ -300,14 +300,14 @@ def _policy(reply, identifier, turn_settings, clips):
         screen = computer_use_policy(reply, **turn_settings)
     else:
         screen = act_policy(reply, **turn_settings)
-    return screen_and_grid_parts(screen, api_policy(reply_client(reply), identifier), clips=clips)
+    return screen_and_grid_parts(screen, build_api_policy(reply_client(reply), identifier), clips=clips)
 
 
 def get_model(identifier: str, turn_settings: Optional[dict] = None):
     """The study model ``identifier``. ``turn_settings`` are the act policy's settings for a task on a screen
     (``brainscore.harnesses.nodekit.policy.act_policy``: ``temperature``, ``seed``, ``max_tokens``, ...)."""
     from brainscore import BrainScoreModel
-    from brainscore.model_helpers.intervention import pytorch_intervention
+    from brainscore.model_helpers.intervention import build_pytorch_intervention
     from brainscore.model_helpers.replies import chat_parts
     from brainscore.model_helpers.text_wrapper import TextWrapper
     from brainscore.selection import CompositeSelector, LayerSelector
@@ -354,7 +354,7 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
     # Janus-Pro: a lesion addresses module units, and a layer recorded as PCA components cannot select them.
     # A change names a layer as the region map does: each part's blocks under the first name of its block path.
     parts = {} if pixels is not None else {'intervention': dict.fromkeys(
-        ('lesion', 'stimulation'), pytorch_intervention({
+        ('lesion', 'stimulation'), build_pytorch_intervention({
             blocks.split('.')[0]: model.get_submodule(f"{root}.{blocks.split('.')[0]}")
             for root, blocks in (config['vision'], config['language'])}))}
     subject = BrainScoreModel(

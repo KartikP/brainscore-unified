@@ -681,11 +681,11 @@ def test_the_facts_of_a_part_are_read_once_per_session(monkeypatch):
 @pytest.mark.parametrize('part', ['answer', 'reply'])
 def test_an_api_part_states_its_provider_snapshot_and_generation_settings(part, tmp_path):
     # A stand-in client: no network. The provider of a callable client is its name.
-    from brainscore.model_helpers.api_behavioral import api_answer, build_api_reply
+    from brainscore.model_helpers.api_behavioral import build_api_answer, build_api_reply
 
     def stand_in_client(model, system, messages, settings):
         return pseudo.OPTIONS[0]
-    build = api_answer if part == 'answer' else build_api_reply
+    build = build_api_answer if part == 'answer' else build_api_reply
     function = build(stand_in_client, 'snapshot-2026-01-01', max_tokens=16, cache_dir=tmp_path / 'store')
     subject = BrainScoreModel(f'api-{part}', in_channels={'text'}, **{part: function})
     (item,) = _entry(_score(subject, pseudo.PseudoChoice()))['parts']
@@ -700,11 +700,11 @@ def test_an_api_policy_states_its_provider_snapshot_and_generation_settings(tmp_
     # The policy part of the same clients: a closed-loop score names its settings too, also when the
     # registration calls it from a callable of its own.
     from brainscore.benchmarks.grid_game.benchmark import GridGameBenchmark, policy_model
-    from brainscore.model_helpers.api_behavioral import api_policy
+    from brainscore.model_helpers.api_behavioral import build_api_policy
 
     def stand_in_client(model, system, messages, settings):
         return 'Action: 0'
-    policy = api_policy(stand_in_client, 'snapshot-2026-01-01', max_tokens=16,
+    policy = build_api_policy(stand_in_client, 'snapshot-2026-01-01', max_tokens=16,
                         cache_dir=tmp_path / 'store')
     part = (lambda row: policy(row)) if wrapped else policy
     score = _score(policy_model(part, 'api-policy'), GridGameBenchmark(size=5, n_episodes=1, max_steps=2,

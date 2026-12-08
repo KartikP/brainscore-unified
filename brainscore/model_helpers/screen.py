@@ -33,7 +33,7 @@ def screen_and_grid_parts(screen: Callable, grid: Callable, *, clips: bool = Tru
     """The policy parts of a model that acts on a screen and plays the grid game, as ``BrainScoreModel`` takes
     them (``policy``, ``policy_in_channels``, ``policy_out_channels``). The one policy is chosen by the row's
     inputs: a grid game row (its ``observation`` holds the legal acts; the board is on ``vision:image`` or
-    ``text``) goes to ``grid`` (``api_policy``); a task on a screen goes to ``screen`` (``act_policy``).
+    ``text``) goes to ``grid`` (``build_api_policy``); a task on a screen goes to ``screen`` (``act_policy``).
     ``reset()`` reaches both; ``close()`` is the screen policy's. ``clips`` False: the model takes the screen
     task's last screen only (no ``vision:video``)."""
     def policy(row):

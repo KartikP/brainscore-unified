@@ -233,7 +233,7 @@ def test_shared_layer_names_keep_towers_and_regions_separate(composite):
 
 @pytest.mark.parametrize('layers', [('L',), ('L', 'M')])
 def test_localized_and_random_lesions_use_original_subset_indices(layers):
-    from brainscore.model_helpers.intervention import pytorch_intervention
+    from brainscore.model_helpers.intervention import build_pytorch_intervention
     net = nn.Module()
     for layer in layers:
         linear = nn.Linear(5, 5, bias=False)
@@ -245,7 +245,7 @@ def test_localized_and_random_lesions_use_original_subset_indices(layers):
     model = BrainScoreModel('subset', model=net,
         region_layer_map={'VWFA': CompositeSelector(tuple((layer, (4, 1)) for layer in layers))},
         extractor={'text': _Extractor(lambda: net.L(x).detach().numpy())},
-        intervention={'lesion': pytorch_intervention(net)})
+        intervention={'lesion': build_pytorch_intervention(net)})
     selections = FunctionalSelection('VWFA', _stimuli(), contrast=(['real'], ['pseudo']),
                                      contrast_column='image_label', n_units=1).resolve_layers(model)
     for selected in selections:

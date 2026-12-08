@@ -98,7 +98,7 @@ def registered(monkeypatch):
                         lambda model, processor, identifier: _Extractor(calls, f'{identifier}-vision'))
     monkeypatch.setattr(qwen25, '_make_answer', lambda *args, **kwargs: answer)
     monkeypatch.setattr(qwen25, '_bf16_provenance', lambda *args: {'checkpoint': 'stand-in'})
-    monkeypatch.setattr(intervention, 'pytorch_intervention', lambda module: (lambda change: None))
+    monkeypatch.setattr(intervention, 'build_pytorch_intervention', lambda module: (lambda change: None))
     # Qwen3.6: the checkpoint classes and the answer part.
     monkeypatch.setitem(sys.modules, 'transformers', types.SimpleNamespace(
         Qwen3_5ForConditionalGeneration=FakeVLM,

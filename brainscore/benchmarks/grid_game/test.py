@@ -264,10 +264,10 @@ def test_the_null_models_land_at_the_same_values_on_both_boards():
 
 
 def test_every_raw_reply_of_every_step_is_on_the_score():
-    from brainscore.model_helpers.api_behavioral import api_policy
+    from brainscore.model_helpers.api_behavioral import build_api_policy
     said = ['Action: 1', 'no idea', 'Action: right'] * 10
     replies = iter(said)
-    policy = api_policy(lambda model, system, messages, settings: next(replies), 'stand-in')
+    policy = build_api_policy(lambda model, system, messages, settings: next(replies), 'stand-in')
     score = GridGameBenchmark(size=5, n_episodes=2, max_steps=3, channels=('text',))(policy_model(policy, 'w'))
     kept = [reply for episode in score.attrs['replies'] for reply in episode]
     assert len(score.attrs['replies']) == 2 and kept == said[:score.attrs['n_trials']]

@@ -11,7 +11,7 @@ from tests.command_stand_ins import pinned_git  # noqa: F401  (a fixture: git re
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore.model_helpers.api_behavioral import (
-    api_answer, _find_column, answer_text, row_parts, _CACHE_FORM,
+    build_api_answer, _find_column, answer_text, row_parts, _CACHE_FORM,
 )
 
 
@@ -19,7 +19,7 @@ class TestPureHelpers:
     def test_the_provider_text_is_returned_exactly(self):
         """The answer part does not parse: BrainScoreModel reads the text with Choice.parse."""
         for text in ('REAL', '  Pseudo, not REAL  ', 'The answer is real.'):
-            gen = api_answer(lambda model, system, messages, settings: text, 'mock')
+            gen = build_api_answer(lambda model, system, messages, settings: text, 'mock')
             assert gen(pd.Series({'sentence': 'florp', 'stimulus_id': 's1'}), 'Real?',
                        ['real', 'pseudo']) == text
 
@@ -71,14 +71,14 @@ class TestGenerationClosure:
         return call
 
     def test_text_row_returns_the_provider_text(self):
-        gen = api_answer(self._mock({'return': 'pseudo'}), 'mock')
+        gen = build_api_answer(self._mock({'return': 'pseudo'}), 'mock')
         row = pd.Series({'sentence': 'florp', 'stimulus_id': 's1'})
         out = gen(row, 'Is this a real word?', ['real', 'pseudo'])
         assert out == 'pseudo'
 
     def test_text_dispatch_includes_stimulus_text(self):
         calls = []
-        gen = api_answer(self._mock(counter=calls), 'mock')
+        gen = build_api_answer(self._mock(counter=calls), 'mock')
         row = pd.Series({'sentence': 'florp', 'stimulus_id': 's1'})
         gen(row, 'Is this real?', ['real', 'pseudo'])
         _model, user_text, image = calls[0]
@@ -86,21 +86,21 @@ class TestGenerationClosure:
         assert image is None              # text row -> no image payload
 
     def test_unparseable_returns_raw_for_caller_fallback(self):
-        gen = api_answer(self._mock({'return': 'I cannot say'}), 'mock')
+        gen = build_api_answer(self._mock({'return': 'I cannot say'}), 'mock')
         row = pd.Series({'sentence': 'x', 'stimulus_id': 's1'})
         out = gen(row, 'Is this real?', ['real', 'pseudo'])
         # raw string passed through; BrainScoreModel records it as an invalid answer
         assert out == 'I cannot say'
 
     def test_missing_modality_column_raises(self):
-        gen = api_answer(self._mock(), 'mock')
+        gen = build_api_answer(self._mock(), 'mock')
         row = pd.Series({'unrelated': 7, 'stimulus_id': 's1'})
         with pytest.raises(ValueError, match='no image column and no text column'):
             gen(row, 'Is this real?', ['real', 'pseudo'])
 
     def test_cache_avoids_resecond_call(self, tmp_path):
         calls = []
-        gen = api_answer(
+        gen = build_api_answer(
             self._mock(counter=calls), 'mock', cache_dir=str(tmp_path))
         row = pd.Series({'sentence': 'florp', 'stimulus_id': 's1'})
         a = gen(row, 'Is this real?', ['real', 'pseudo'])
@@ -123,7 +123,7 @@ class TestGenerationClosure:
         old = ('Is this real?\n\nAnswer with exactly one of: real, pseudo. '
                'Reply with only that word, nothing else.')
         (tmp_path / f'{key(old)}.json').write_text(json.dumps({'response': 'pseudo'}))
-        gen = api_answer(provider, 'mock', cache_dir=str(tmp_path))
+        gen = build_api_answer(provider, 'mock', cache_dir=str(tmp_path))
         assert gen(pd.Series({'sentence': 'florp', 'stimulus_id': 's1'}), 'Is this real?',
                    ['real', 'pseudo']) == 'real'
         assert len(calls) == 1
@@ -132,7 +132,7 @@ class TestGenerationClosure:
 
     def test_cache_distinguishes_stimuli(self, tmp_path):
         calls = []
-        gen = api_answer(
+        gen = build_api_answer(
             self._mock(counter=calls), 'mock', cache_dir=str(tmp_path))
         gen(pd.Series({'sentence': 'a', 'stimulus_id': 's1'}),
             'Is this real?', ['real', 'pseudo'])
@@ -148,7 +148,7 @@ class TestGenerationClosure:
         img = tmp_path / 'stim.png'
         img.write_bytes(png)
         calls = []
-        gen = api_answer(self._mock(counter=calls), 'mock')
+        gen = build_api_answer(self._mock(counter=calls), 'mock')
         row = pd.Series({'image_file_name': str(img), 'stimulus_id': 's1'})
         gen(row, 'Which object?', ['left', 'right'])
         _model, _text, image = calls[0]
@@ -158,7 +158,7 @@ class TestGenerationClosure:
 
 
 class TestGameActionFn:
-    """api_policy drives the embodied game via process(row)."""
+    """build_api_policy drives the embodied game via process(row)."""
 
     def _env_step(self, n_actions=3, ascii_board=None):
         """A grid row with the board in one form: the text board when given, else a frame."""
@@ -177,8 +177,8 @@ class TestGameActionFn:
         return call
 
     def test_parses_action_index(self):
-        from brainscore.model_helpers.api_behavioral import api_policy
-        act = api_policy(self._mock('Let me think... Action: 2'), 'mock')
+        from brainscore.model_helpers.api_behavioral import build_api_policy
+        act = build_api_policy(self._mock('Let me think... Action: 2'), 'mock')
         resp = act(self._env_step(n_actions=3))['motor']
         assert resp.channel == 'motor' and resp.meta['valid']
         assert int(resp.payload) == 2
@@ -230,14 +230,14 @@ class TestGameActionFn:
         assert read_action('a+', 2, {0: 'A+', 1: 'B'}) == 0
 
     def test_a_multi_word_act_name_is_one_act(self):
-        from brainscore.model_helpers.api_behavioral import api_policy
-        resp = api_policy(self._mock('Move 2.'), 'mock')(self._env_step(n_actions=3))['motor']
+        from brainscore.model_helpers.api_behavioral import build_api_policy
+        resp = build_api_policy(self._mock('Move 2.'), 'mock')(self._env_step(n_actions=3))['motor']
         assert resp.payload == 2 and resp.meta['valid']
 
     def test_frame_sent_as_image(self):
-        from brainscore.model_helpers.api_behavioral import api_policy
+        from brainscore.model_helpers.api_behavioral import build_api_policy
         calls = []
-        act = api_policy(self._mock('Action: 1', counter=calls), 'mock')
+        act = build_api_policy(self._mock('Action: 1', counter=calls), 'mock')
         act(self._env_step())
         user_text, image = calls[0]
         assert image is not None and image[0] == 'image/png'   # frame -> PNG
@@ -247,8 +247,8 @@ class TestGameActionFn:
         """ADR-0081 decision 6, Contract Rules 6.2: the raw reply is reported, the move is
         invalid, and no random move takes its place. The meta keys are the catalog's."""
         from brainscore_core.io_catalog import RESPONSE_META_KEYS
-        from brainscore.model_helpers.api_behavioral import api_policy
-        resp = api_policy(self._mock('no idea'), 'mock')(self._env_step(n_actions=3))['motor']
+        from brainscore.model_helpers.api_behavioral import build_api_policy
+        resp = build_api_policy(self._mock('no idea'), 'mock')(self._env_step(n_actions=3))['motor']
         assert resp.payload is None
         assert resp.meta['valid'] is False and resp.meta['parse_error']
         assert resp.meta['answer'] == 'no idea'
@@ -256,9 +256,9 @@ class TestGameActionFn:
         assert set(resp.meta) <= set(RESPONSE_META_KEYS)
 
     def test_action_cache(self, tmp_path):
-        from brainscore.model_helpers.api_behavioral import api_policy
+        from brainscore.model_helpers.api_behavioral import build_api_policy
         calls = []
-        act = api_policy(self._mock('Action: 0', counter=calls), 'mock',
+        act = build_api_policy(self._mock('Action: 0', counter=calls), 'mock',
                                   cache_dir=str(tmp_path))
         s = self._env_step()
         a = act(s)['motor']
@@ -268,9 +268,9 @@ class TestGameActionFn:
         assert len(calls) == 1                                 # identical frame, same step -> cached
 
     def test_action_cache_keyed_by_step(self, tmp_path):
-        from brainscore.model_helpers.api_behavioral import api_policy
+        from brainscore.model_helpers.api_behavioral import build_api_policy
         calls = []
-        act = api_policy(self._mock('Action: 0', counter=calls), 'mock',
+        act = build_api_policy(self._mock('Action: 0', counter=calls), 'mock',
                                   cache_dir=str(tmp_path))
         s = self._env_step()
         act(s), act(s)
@@ -283,7 +283,7 @@ class TestGameActionFn:
         """The Anthropic client samples with no seed: each tick asks the provider again."""
         import sys
         import types
-        from brainscore.model_helpers.api_behavioral import api_policy
+        from brainscore.model_helpers.api_behavioral import build_api_policy
         requests = []
 
         class Messages:
@@ -292,24 +292,24 @@ class TestGameActionFn:
                 return types.SimpleNamespace(content=[types.SimpleNamespace(type='text', text='Action: 0')])
         monkeypatch.setitem(sys.modules, 'anthropic', types.SimpleNamespace(
             Anthropic=lambda: types.SimpleNamespace(messages=Messages())))
-        act = api_policy('anthropic', 'claude-x', cache_dir=str(tmp_path))
+        act = build_api_policy('anthropic', 'claude-x', cache_dir=str(tmp_path))
         for _ in range(2):
             act.reset()
             act(self._env_step())
         assert len(requests) == 2
 
     def test_a_row_with_no_board_raises(self):
-        from brainscore.model_helpers.api_behavioral import api_policy
-        act = api_policy(self._mock(), 'mock')
+        from brainscore.model_helpers.api_behavioral import build_api_policy
+        act = build_api_policy(self._mock(), 'mock')
         with pytest.raises(ValueError, match='one form'):
             act({'observation': {'instruction': 'x'}})
 
     def test_a_text_board_is_sent_as_text_and_a_frame_as_a_picture(self):
         """The policy reads the form the row holds; the two prompts differ only in the sentence that
         names the form, and the text board stands where the picture is."""
-        from brainscore.model_helpers.api_behavioral import api_policy
+        from brainscore.model_helpers.api_behavioral import build_api_policy
         calls = []
-        act = api_policy(self._mock('Action: 1', counter=calls), 'mock')
+        act = build_api_policy(self._mock('Action: 1', counter=calls), 'mock')
         resp = act(self._env_step(n_actions=3, ascii_board='P . .\n. . G'))['motor']
         act(self._env_step(n_actions=3))
         (text_prompt, no_image), (picture_prompt, image) = calls
@@ -322,8 +322,8 @@ class TestGameActionFn:
         assert sum(a != b for a, b in zip(text_lines, picture_lines)) == 1
 
     def test_trace_captures_reasoning(self):
-        from brainscore.model_helpers.api_behavioral import api_policy
-        act = api_policy(
+        from brainscore.model_helpers.api_behavioral import build_api_policy
+        act = build_api_policy(
             self._mock('The goal is below me. Action: 1'), 'mock')
         assert act.trace == []                          # empty before any tick
         act(self._env_step(n_actions=3))
@@ -339,9 +339,9 @@ class TestGameActionFn:
         (rule 4.12): the agent stays for that step and the episode goes on."""
         from brainscore import BrainScoreModel
         from brainscore.harnesses.grid_game import GridGameEnv, GridGameEnvironment
-        from brainscore.model_helpers.api_behavioral import api_policy
+        from brainscore.model_helpers.api_behavioral import build_api_policy
         from brainscore_core.streaming_helpers import environment_session
-        model = BrainScoreModel(identifier='unreadable-api', policy=api_policy(
+        model = BrainScoreModel(identifier='unreadable-api', policy=build_api_policy(
             self._mock('no idea'), 'mock'),
             policy_in_channels=('observation', 'instruction', 'text'))
         session = environment_session(GridGameEnvironment(GridGameEnv(size=3, seed=0), channels=('text',)),
@@ -354,22 +354,22 @@ class TestGameActionFn:
         assert proposal.meta['parse_error'] and proposal.meta['provenance']['provider']
 
     def test_trace_flags_an_unreadable_reply(self):
-        from brainscore.model_helpers.api_behavioral import api_policy
-        act = api_policy(self._mock('no idea'), 'mock')
+        from brainscore.model_helpers.api_behavioral import build_api_policy
+        act = build_api_policy(self._mock('no idea'), 'mock')
         act(self._env_step(n_actions=3))
         assert act.trace[0]['valid'] is False and act.trace[0]['action'] is None
 
     def test_history_window_zero_omits_history(self):
-        from brainscore.model_helpers.api_behavioral import api_policy
+        from brainscore.model_helpers.api_behavioral import build_api_policy
         calls = []
-        act = api_policy(self._mock('Action: 2', counter=calls), 'mock')
+        act = build_api_policy(self._mock('Action: 2', counter=calls), 'mock')
         act(self._env_step(n_actions=3)); act(self._env_step(n_actions=3))
         assert 'recent moves' not in calls[1][0].lower()   # memoryless by default
 
     def test_history_window_includes_recent_moves(self):
-        from brainscore.model_helpers.api_behavioral import api_policy
+        from brainscore.model_helpers.api_behavioral import build_api_policy
         calls = []
-        act = api_policy(self._mock('Action: 2', counter=calls), 'mock',
+        act = build_api_policy(self._mock('Action: 2', counter=calls), 'mock',
                                   history_window=8)
         act(self._env_step(n_actions=3))                   # tick 0: no history yet
         assert 'recent moves' not in calls[0][0].lower()
@@ -378,18 +378,18 @@ class TestGameActionFn:
         assert 'move 2' in calls[1][0]                     # the prior action's label
 
     def test_history_flags_noop_when_view_unchanged(self):
-        from brainscore.model_helpers.api_behavioral import api_policy
+        from brainscore.model_helpers.api_behavioral import build_api_policy
         calls = []
-        act = api_policy(self._mock('Action: 2', counter=calls), 'mock', history_window=8)
+        act = build_api_policy(self._mock('Action: 2', counter=calls), 'mock', history_window=8)
         board = 'P . .\n. . G'
         act(self._env_step(n_actions=3, ascii_board=board))
         act(self._env_step(n_actions=3, ascii_board=board))   # identical board
         assert 'did NOT change' in calls[1][0]                # blocked/no-op flagged
 
     def test_history_flags_repeated_action(self):
-        from brainscore.model_helpers.api_behavioral import api_policy
+        from brainscore.model_helpers.api_behavioral import build_api_policy
         calls = []
-        act = api_policy(self._mock('Action: 2', counter=calls), 'mock', history_window=8)
+        act = build_api_policy(self._mock('Action: 2', counter=calls), 'mock', history_window=8)
         # three identical ticks -> 4th prompt warns about the repeated action
         for board in ('a', 'b', 'c', 'd'):
             act(self._env_step(n_actions=3, ascii_board=board))

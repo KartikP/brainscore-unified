@@ -16,8 +16,8 @@ The reader is a person who registers a model.
 | Let a chat model write an answer and give likelihoods | `replies.py`: `chat_parts` | A `reply` part and a `likelihood` part for a Hugging Face chat model. |
 | Build a text-only causal language model in one call | `causal_lm.py`: `build_causal_lm_subject` | A `BrainScoreModel` that records, takes interventions, replies, scores options and plays the grid game from the text board. |
 | Answer a choice with the network's own ImageNet classifier | `classifier.py`: `imagenet_answer` | An `answer` part: the largest logit among ImageNet synsets, or the label of the largest mean class probability (as `LabelBehavior` of brainscore_vision). The registration states `behavior_map={'behavior:choice': 'classifier'}`. |
-| Use a model behind a web service | `api_behavioral.py`: `api_answer`, `build_api_reply`, `api_policy`, `reply_client` | An `answer` part, a `reply` part or a `policy` that calls a provider API, with a response cache; `reply_client` lets `api_policy` ask a model's own `reply` part. |
-| Lesion or stimulate units | `intervention.py`: `pytorch_intervention` | An `intervention` part that installs and removes forward hooks on a torch model. |
+| Use a model behind a web service | `api_behavioral.py`: `build_api_answer`, `build_api_reply`, `build_api_policy`, `reply_client` | An `answer` part, a `reply` part or a `policy` that calls a provider API, with a response cache; `reply_client` lets `build_api_policy` ask a model's own `reply` part. |
+| Lesion or stimulate units | `intervention.py`: `build_pytorch_intervention` | An `intervention` part that installs and removes forward hooks on a torch model. |
 | Choose units or a layer for a region | `brainscore/selection.py` (outside this folder): `UnitSelector`, `LayerSelector`, `CompositeSelector` | Unit selection for a region; the `region_layer_map` of the model names the layers. |
 | Add facts to a score's provenance | `provenance.py`: `ProvenanceSubject` | A wrapper that puts your registration facts on every response of a subject. |
 | Choose the device | `device.py`: `select_device` | A `torch.device`: the one you name, else CUDA, MPS or CPU. |
