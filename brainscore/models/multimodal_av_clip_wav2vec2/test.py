@@ -45,8 +45,8 @@ class _Tower:
 
 def _fused(video_steps=3, audio_steps=5):
     from .model import fused_model
-    video = _Tower([f'model.encoder.layers.{i}' for i in range(12)], video_steps)
-    audio = _Tower([f'encoder.layers.{i}' for i in range(12)], audio_steps)
+    video = _Tower([f'model.encoder.layers.{i}.mlp.activation_fn' for i in range(12)], video_steps)
+    audio = _Tower([f'encoder.layers.{i}.feed_forward.intermediate_act_fn' for i in range(12)], audio_steps)
     return fused_model('made-up-fused', video, audio), video, audio
 
 
@@ -77,9 +77,9 @@ def test_cortex_is_recorded_from_both_towers_in_one_session(tmp_path):
     assert video.calls == 1 and audio.calls == 1
     values = np.asarray(response.transpose('presentation', 'neuroid').values)
     # each tower's time bins are averaged: row r, steps 0..S-1 -> r + (S - 1) / 2, times the layer's place
-    first_audio = np.asarray(response['layer'].values).astype(str) == 'audio/encoder.layers.1'
+    first_audio = np.asarray(response['layer'].values).astype(str) == 'audio/encoder.layers.1.feed_forward.intermediate_act_fn'
     assert np.allclose(values[:, first_audio], (np.arange(3)[:, None] + 2.0) * 2)
-    first_video = np.asarray(response['layer'].values).astype(str) == 'video/model.encoder.layers.1'
+    first_video = np.asarray(response['layer'].values).astype(str) == 'video/model.encoder.layers.1.mlp.activation_fn'
     assert np.allclose(values[:, first_video], (np.arange(3)[:, None] + 1.0) * 2)
 
 
