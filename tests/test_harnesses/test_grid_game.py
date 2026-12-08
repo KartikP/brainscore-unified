@@ -12,7 +12,7 @@ import pytest
 from brainscore import BrainScoreModel
 from brainscore.harnesses.grid_game import (
     GridGameEnv, ACTIONS, greedy_oracle_policy, random_action_policy,
-    play_game, evaluate_policy,
+    play_game,
 )
 
 
@@ -22,6 +22,23 @@ def _embodied_model(policy):
         identifier='grid-player', model=None, region_layer_map={},
         policy=policy,
     )
+
+
+def evaluate_policy(make_model, policy, n_episodes=20, size=6, n_walls=0, base_seed=100):
+    solves, steps, effs = [], [], []
+    for i in range(n_episodes):
+        env = GridGameEnv(size=size, n_walls=n_walls, seed=base_seed + i)
+        res = play_game(make_model(policy), env)
+        solves.append(1.0 if res['solved'] else 0.0)
+        if res['solved']:
+            steps.append(res['steps'])
+            effs.append(res['efficiency'])
+    return {
+        'success_rate': float(np.mean(solves)),
+        'mean_steps_to_solve': float(np.mean(steps)) if steps else float('nan'),
+        'mean_efficiency': float(np.mean(effs)) if effs else 0.0,
+        'n_episodes': n_episodes,
+    }
 
 
 class TestEnvMechanics:

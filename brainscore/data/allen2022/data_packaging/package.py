@@ -28,7 +28,6 @@ And ``vertices.npz``: hemisphere, vertex index, the atlas labels and a mask for 
 """
 import argparse
 import functools
-import hashlib
 import shutil
 import json
 import urllib.error
@@ -49,6 +48,7 @@ ATLASES = ('Kastner2015', 'streams', 'nsdgeneral', 'HCP_MMP1', 'corticalsulc')
 def fetch(root: Path, key: str) -> Path:
     """The file ``key`` of the NSD store under ``root``; a file that is there is not downloaded again. A
     download is checked against its recorded sha1 before it gets its name."""
+    from brainscore_core.supported_data_standards.brainio.s3 import sha1_hash
     path = root / key
     if path.is_file():
         return path
@@ -66,21 +66,13 @@ def fetch(root: Path, key: str) -> Path:
     except urllib.error.HTTPError as error:
         if error.code != 416:       # 416: the part file already holds every byte; the sha1 decides
             raise
-    if _sha1(part) != _recorded()[key]:
+    if sha1_hash(part) != _recorded()[key]:
         part.unlink()
         raise OSError(f'{STORE + key}: the downloaded file does not have the sha1 recorded in {RECORD.name} '
                       f'({_recorded()[key]}). The download is removed; run the command again. If it fails again, '
                       f'the file of the NSD store changed.')
     part.rename(path)
     return path
-
-
-def _sha1(path: Path) -> str:
-    digest = hashlib.sha1()
-    with open(path, 'rb') as file:
-        while block := file.read(1 << 22):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 @functools.cache

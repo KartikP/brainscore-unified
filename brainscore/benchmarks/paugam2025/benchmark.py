@@ -56,7 +56,7 @@ from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark
-from brainscore.benchmarks._score import benchmark_score, not_estimated
+from brainscore.benchmarks._score import benchmark_score, chosen_labels, not_estimated
 from brainscore.metrics.encoding import (
     NormalEquations, cross_validated_r, grid_search, group_kfold, penalty_grid, prepare_bands, ridge, summarize)
 from brainscore.temporal import hrf_convolve
@@ -307,11 +307,8 @@ class Paugam2025MarioButtons(BenchmarkBase):
                 fitting_stimuli=fitting, instruction=INSTRUCTION, response=Choice(choices)))
             subject.participate(session)
             predictions = answers[participant] = session.collect('behavior:choice')
-            options = list(predictions['choice'].values)
-            valid = predictions['response_state'].values == 'valid'
-            picked = np.nan_to_num(predictions.values, nan=-1).argmax(axis=1)
+            answered = chosen_labels(predictions)
             truth = dict(zip(test['stimulus_id'], test['label']))
-            answered = [options[i] if ok else None for i, ok in zip(picked, valid)]
             correct = np.array([a == truth[s] for a, s in zip(answered, predictions['stimulus_id'].values)])
             test_labels = test['label'].values
             accuracies.append(float(correct.mean()))
@@ -320,7 +317,7 @@ class Paugam2025MarioButtons(BenchmarkBase):
                 'chance_most_frequent': float(max(np.mean(test_labels == label) for label in choices)),
                 'chance_training_majority': float(np.mean(test_labels == choices[0])),
                 'chance_by_rates': float(sum(rates[label] * np.mean(test_labels == label) for label in choices)),
-                'n_invalid': int((~valid).sum())}
+                'n_invalid': sum(a is None for a in answered)}
         return benchmark_score(
             self, raw=float(np.mean(accuracies)), metric='accuracy', answers=answers, answer_policy=ANSWER_POLICY,
             invalid_limit=0.1,

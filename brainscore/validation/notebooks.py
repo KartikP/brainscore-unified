@@ -31,8 +31,8 @@ SELECTED = (
     'experiments/04_silencing_units_in_a_digit_classifier.ipynb',
     'experiments/08_learning_in_a_closed_loop.ipynb',
 )
-# Folders shared by every notebook; experiments reference them as ../assets etc.
-SHARED_FOLDERS = ('assets', 'data', 'figure_sources')
+# Folders shared by notebooks; lessons reference them as ../assets.
+SHARED_FOLDERS = ('assets',)
 
 
 def execute(source: Path, destination: Path, timeout: int) -> None:
@@ -106,7 +106,7 @@ def run(source: Path, output: Path, timeout: int = 180, jobs: int = 1) -> dict:
     output.mkdir(parents=True, exist_ok=True)
     actual = {
         path.relative_to(source).as_posix() for path in source.rglob('*.ipynb')
-        if not {'archive', '.ipynb_checkpoints'} & set(path.relative_to(source).parts)
+        if '.ipynb_checkpoints' not in path.relative_to(source).parts
     }
     expected = set(SELECTED) | set(EXCLUDED)
     report = {

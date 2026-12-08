@@ -47,7 +47,7 @@ def test_maintained_sources_use_the_unified_implementation():
     failures = []
     for folder in ('brainscore', 'tests', 'examples', 'templates', 'notebooks'):
         for path in sorted((root / folder).rglob('*')):
-            if 'archive' in path.relative_to(root).parts or not path.is_file():
+            if not path.is_file():
                 continue
             if path.suffix == '.py':
                 sources = [path.read_text(encoding='utf-8')]

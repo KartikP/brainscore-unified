@@ -1,6 +1,7 @@
 import functools
 
 from brainscore import CompositeSelector
+from brainscore.models._shared import _torchvision_normalize
 
 BIBTEX = """"""
 
@@ -24,37 +25,15 @@ REGION_LAYER_MAP = {
 BEHAVIORAL_READOUT_LAYER = 'blocks.1.blocks.1.4.norm2'
 
 
-def preprocess_images(images, image_size, **kwargs):
-    import numpy as np
-    preprocess = torchvision_preprocess_input(image_size, **kwargs)
-    images = [preprocess(image) for image in images]
-    images = np.concatenate(images)
-    return images
-
-
-def torchvision_preprocess_input(image_size, **kwargs):
-    from torchvision import transforms
-    return transforms.Compose([
-        transforms.Resize((INPUT_SIZE, INPUT_SIZE)),
-        transforms.CenterCrop((image_size, image_size)),
-        torchvision_preprocess(**kwargs),
-    ])
-
-
-def torchvision_preprocess(normalize_mean=(0.485, 0.456, 0.406), normalize_std=(0.229, 0.224, 0.225)):
-    from torchvision import transforms
-    return transforms.Compose([
-        transforms.ToTensor(),
-        transforms.Normalize(mean=normalize_mean, std=normalize_std),
-        lambda img: img.unsqueeze(0)
-    ])
-
-
 def load_preprocess_custom_model(image_filepaths, image_size, **kwargs):
+    from torchvision import transforms
     from brainscore_vision.model_helpers.activations.pytorch import load_images
     images = load_images(image_filepaths)
-    images = preprocess_images(images, image_size=image_size, **kwargs)
-    return images
+    return _torchvision_normalize(
+        images,
+        [transforms.Resize((INPUT_SIZE, INPUT_SIZE)), transforms.CenterCrop((image_size, image_size))],
+        **kwargs,
+    )
 
 
 def get_model():

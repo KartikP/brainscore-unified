@@ -298,3 +298,258 @@ def test_a_clip_table_without_stimulus_ids_is_refused_before_any_pass():
     with pytest.raises(ValueError, match='needs a stimulus_id column'):
         wrapper(table, layers=['block'])
     assert passes == []
+
+
+def test_build_timm_wrapper_wires_model_transform_and_independent_layers(tmp_path, monkeypatch):
+    import importlib
+    import sys
+    import types
+    from brainscore.models._shared import build_timm_wrapper
+
+    created = []
+    fake_net = object()
+
+    def create_model(name, pretrained=False):
+        created.append(('create_model', name, pretrained))
+        return fake_net
+
+    def resolve_model_data_config(model):
+        assert model is fake_net
+        return {'input_size': (3, 4, 4)}
+
+    def create_transform(input_size, is_training=True):
+        assert input_size == (3, 4, 4) and is_training is False
+        return lambda img: np.asarray(img, dtype=np.float32) / 255.0
+
+    fake_timm = types.ModuleType('timm')
+    fake_timm.create_model = create_model
+    fake_timm_data = types.ModuleType('timm.data')
+    fake_timm_data.resolve_model_data_config = resolve_model_data_config
+    fake_timm_data.create_transform = create_transform
+    fake_timm.data = fake_timm_data
+    monkeypatch.setitem(sys.modules, 'timm', fake_timm)
+    monkeypatch.setitem(sys.modules, 'timm.data', fake_timm_data)
+
+    class _FakePytorchWrapper:
+        def __init__(self, identifier, model, preprocessing):
+            self.identifier, self.model, self.preprocessing = identifier, model, preprocessing
+
+    monkeypatch.setattr('brainscore_vision.model_helpers.activations.pytorch.PytorchWrapper', _FakePytorchWrapper)
+
+    paths = []
+    rng = np.random.default_rng(7)
+    for mode, shape in (('RGB', (4, 4, 3)), ('L', (4, 4))):
+        path = str(tmp_path / f'{mode}.png')
+        Image.fromarray(rng.integers(0, 256, shape, dtype=np.uint8), mode).save(path)
+        paths.append(path)
+
+    wrapper = build_timm_wrapper('my:id', 'my.timm_name')
+    assert wrapper.identifier == 'my:id'
+    assert wrapper.model is fake_net
+    assert wrapper.independent_layers is True
+    assert created == [('create_model', 'my.timm_name', True)]
+    expected = np.stack([np.asarray(Image.open(p).convert('RGB'), dtype=np.float32) / 255.0 for p in paths])
+    got = wrapper.preprocessing(paths)
+    assert got.dtype == expected.dtype and np.array_equal(got, expected)
+
+    expected_plugins = [
+        ('convnext_base_clip_laiona_augreg_ft_in1k_384', 'convnext_base:clip_laiona_augreg_ft_in1k_384',
+         'convnext_base.clip_laiona_augreg_ft_in1k_384'),
+        ('convnext_xlarge_fb_in22k_ft_in1k', 'convnext_xlarge:fb_in22k_ft_in1k', 'convnext_xlarge.fb_in22k_ft_in1k'),
+        ('convnext_xxlarge_clip_laion2b_soup_ft_in1k', 'convnext_xxlarge:clip_laion2b_soup_ft_in1k',
+         'convnext_xxlarge.clip_laion2b_soup_ft_in1k'),
+        ('swin_small_patch4_window7_224_ms_in22k_ft_in1k', 'swin_small_patch4_window7_224:ms_in22k_ft_in1k',
+         'swin_small_patch4_window7_224.ms_in22k_ft_in1k'),
+        ('vit_base_patch16_clip_224_openai_ft_in1k', 'vit_base_patch16_clip_224:openai_ft_in1k',
+         'vit_base_patch16_clip_224.openai_ft_in1k'),
+        ('vit_huge_patch14_clip_224_laion2b_ft_in12k_in1k', 'vit_huge_patch14_clip_224:laion2b_ft_in12k_in1k',
+         'vit_huge_patch14_clip_224.laion2b_ft_in12k_in1k'),
+        ('vit_large_patch14_clip_224_openai_ft_in1k', 'vit_large_patch14_clip_224:openai_ft_in1k',
+         'vit_large_patch14_clip_224.openai_ft_in1k'),
+        ('vit_relpos_base_patch32_plus_rpn_256_sw_in1k', 'vit_relpos_base_patch32_plus_rpn_256:sw_in1k',
+         'vit_relpos_base_patch32_plus_rpn_256.sw_in1k'),
+        ('vit_tiny_r_s16_p8_384_augreg_in21k_ft_in1k', 'vit_tiny_r_s16_p8_384:augreg_in21k_ft_in1k',
+         'vit_tiny_r_s16_p8_384.augreg_in21k_ft_in1k'),
+    ]
+    for folder, ident, tname in expected_plugins:
+        created.clear()
+        mod = importlib.import_module(f'brainscore.models.{folder}.model')
+        built = mod.get_model()
+        assert built.identifier == ident and built.independent_layers is True
+        assert created == [('create_model', tname, True)]
+
+
+def _old_load_preprocess_scaling_images(image_filepaths, resize_size, crop_size):
+    """Frozen copy of the four scaling-study loaders before they were shared."""
+    import albumentations as A
+    from albumentations.pytorch import ToTensorV2
+    transforms = A.Compose([
+        A.Resize(resize_size, resize_size, p=1.0, interpolation=1),
+        A.CenterCrop(crop_size, crop_size, p=1.0),
+        A.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        ToTensorV2(),
+    ])
+    images = [np.array(Image.open(path).convert('RGB')) for path in image_filepaths]
+    return np.stack([transforms(image=image)['image'] for image in images])
+
+
+def test_build_scaling_wrapper_and_loader_match_all_four_models(tmp_path, monkeypatch):
+    import importlib
+    import sys
+    import types
+    from brainscore.models._shared import _load_preprocess_scaling_images
+
+    steps_seen = []
+
+    class _Compose:
+        def __init__(self, ops):
+            steps_seen.append(ops)
+            self._ops = ops
+
+        def __call__(self, *, image):
+            resize = self._ops[0][1]
+            crop = self._ops[1][1]
+            resized = np.asarray(Image.fromarray(image).resize((resize[1], resize[0]), Image.BILINEAR),
+                                 dtype=np.float32) / 255.0
+            y0, x0 = (resize[0] - crop[0]) // 2, (resize[1] - crop[1]) // 2
+            cropped = resized[y0:y0 + crop[0], x0:x0 + crop[1]]
+            mean = np.array(self._ops[2][2]['mean'], dtype=np.float32)
+            std = np.array(self._ops[2][2]['std'], dtype=np.float32)
+            return {'image': np.transpose((cropped - mean) / std, (2, 0, 1))}
+
+    fake_albu = types.ModuleType('albumentations')
+    fake_albu.Compose = _Compose
+    fake_albu.Resize = lambda *a, **k: ('Resize', a, k)
+    fake_albu.CenterCrop = lambda *a, **k: ('CenterCrop', a, k)
+    fake_albu.Normalize = lambda *a, **k: ('Normalize', a, k)
+    fake_albu_pt = types.ModuleType('albumentations.pytorch')
+    fake_albu_pt.ToTensorV2 = lambda *a, **k: ('ToTensorV2', a, k)
+    monkeypatch.setitem(sys.modules, 'albumentations', fake_albu)
+    monkeypatch.setitem(sys.modules, 'albumentations.pytorch', fake_albu_pt)
+
+    rng = np.random.default_rng(11)
+    paths = []
+    for mode, shape in (('RGB', (6, 8, 3)), ('L', (7, 5))):
+        path = str(tmp_path / f'{mode}.png')
+        Image.fromarray(rng.integers(0, 256, shape, dtype=np.uint8), mode).save(path)
+        paths.append(path)
+
+    for resize_size, crop_size in ((256, 224), (288, 288)):
+        steps_seen.clear()
+        got = _load_preprocess_scaling_images(paths, resize_size=resize_size, crop_size=crop_size)
+        expected = _old_load_preprocess_scaling_images(paths, resize_size=resize_size, crop_size=crop_size)
+        assert got.dtype == expected.dtype and np.array_equal(got, expected)
+        assert steps_seen[0] == steps_seen[1] == [
+            ('Resize', (resize_size, resize_size), {'p': 1.0, 'interpolation': 1}),
+            ('CenterCrop', (crop_size, crop_size), {'p': 1.0}),
+            ('Normalize', (), {'mean': [0.485, 0.456, 0.406], 'std': [0.229, 0.224, 0.225]}),
+            ('ToTensorV2', (), {}),
+        ]
+
+    class _FakeNet:
+        def __init__(self, name):
+            self.name = name
+            self.loaded = None
+
+        def load_state_dict(self, state_dict, strict=False):
+            self.loaded = (state_dict, strict)
+
+    downloads = []
+
+    def fake_load_url(url, *, check_hash, file_name, map_location):
+        downloads.append((url, check_hash, file_name, map_location))
+        return {'state': {'model_ema_state_dict': {'module.w': 1}, 'model': {'module.w': 2}}}
+
+    class _FakePytorchWrapper:
+        def __init__(self, identifier, model, preprocessing):
+            self.identifier, self.model, self.preprocessing = identifier, model, preprocessing
+
+    import torchvision.models
+    monkeypatch.setattr(torchvision.models, 'convnext_base', lambda *, weights: _FakeNet(('convnext_base', weights)))
+    monkeypatch.setattr(torchvision.models, 'efficientnet_b2', lambda *, weights: _FakeNet(('efficientnet_b2', weights)))
+    monkeypatch.setattr(torchvision.models, 'resnet152', lambda *, weights: _FakeNet(('resnet152', weights)))
+    fake_timm = types.ModuleType('timm')
+    fake_timm.create_model = lambda name, *, pretrained, num_classes: _FakeNet((name, pretrained, num_classes))
+    monkeypatch.setattr(torch.hub, 'load_state_dict_from_url', fake_load_url)
+    monkeypatch.setitem(sys.modules, 'timm', fake_timm)
+    monkeypatch.setattr('brainscore_vision.model_helpers.activations.pytorch.PytorchWrapper', _FakePytorchWrapper)
+
+    expected_plugins = [
+        ('convnext_base_imagenet_full_seed_0', 'convnext_base_imagenet_full_seed-0', ('convnext_base', None),
+         'https://epfl-neuroailab-scalinglaws.s3.eu-north-1.amazonaws.com/checkpoints/convnext_base_imagenet_full_seed-0/ep300.pt',
+         'convnext_base_imagenet_full_seed-0_ep300.pt', {'w': 1}, 256, 224),
+        ('deit_large_imagenet_full_seed_0', 'deit_large_imagenet_full_seed-0', ('deit3_large_patch16_224', False, 1000),
+         'https://epfl-neuroailab-scalinglaws.s3.eu-north-1.amazonaws.com/checkpoints/deit_large_imagenet_full_seed-0/ep300.pt',
+         'deit_large_imagenet_full_seed-0_ep300.pt', {'w': 1}, 256, 224),
+        ('efficientnet_b2_imagenet_full', 'efficientnet_b2_imagenet_full', ('efficientnet_b2', None),
+         'https://epfl-neuroailab-scalinglaws.s3.eu-north-1.amazonaws.com/checkpoints/efficientnet_b2_imagenet_full/ep100.pt',
+         'efficientnet_b2_imagenet_full_ep100.pt', {'w': 2}, 288, 288),
+        ('resnet152_imagenet_full', 'resnet152_imagenet_full', ('resnet152', None),
+         'https://epfl-neuroailab-scalinglaws.s3.eu-north-1.amazonaws.com/checkpoints/resnet152_imagenet_full/ep100.pt',
+         'resnet152_imagenet_full_ep100.pt', {'w': 2}, 256, 224),
+    ]
+    for folder, ident, net_spec, url, fname, expected_sd, resize_size, crop_size in expected_plugins:
+        downloads.clear()
+        mod = importlib.import_module(f'brainscore.models.{folder}.model')
+        built = mod.get_model()
+        assert built.identifier == ident and built.independent_layers is True
+        assert built.model.name == net_spec
+        assert built.model.loaded == (expected_sd, True)
+        assert downloads == [(url, True, fname, 'cpu')]
+        assert built.preprocessing.func is _load_preprocess_scaling_images
+        assert built.preprocessing.keywords == {'resize_size': resize_size, 'crop_size': crop_size}
+
+
+def test_cvt_and_custom_model_preprocessing_match_original_arrays(tmp_path):
+    from torchvision import transforms
+    from brainscore_vision.model_helpers.activations.pytorch import load_images
+    from brainscore.models.custom_model_cv_18_dagger_408.model import load_preprocess_custom_model
+    from brainscore.models.cvt_cvt_13_224_in1k_4_lucyv4.model import (
+        load_preprocess_images as load_preprocess_cvt_13,
+    )
+    from brainscore.models.cvt_cvt_w24_384_in22k_finetuned_in1k_4.model import (
+        load_preprocess_images as load_preprocess_cvt_w24,
+    )
+
+    rng = np.random.default_rng(19)
+    paths = []
+    for mode, shape in (('RGB', (31, 47, 3)), ('L', (29, 23))):
+        path = str(tmp_path / f'{mode}.png')
+        Image.fromarray(rng.integers(0, 256, shape, dtype=np.uint8), mode).save(path)
+        paths.append(path)
+
+    def _old_tv():
+        return transforms.Compose([
+            transforms.ToTensor(),
+            transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
+            lambda img: img.unsqueeze(0),
+        ])
+
+    # Frozen pre-C11 cvt_w24: PIL resize to (384, 384), then torchvision Resize((384, 384)) + ToTensor/Normalize/unsqueeze.
+    old_w24_images = [img.resize((384, 384)) for img in load_images(paths)]
+    old_w24_fn = transforms.Compose([transforms.Resize((384, 384)), _old_tv()])
+    expected_w24 = np.concatenate([old_w24_fn(img) for img in old_w24_images])
+    got_w24 = load_preprocess_cvt_w24(paths, image_size=384)
+    assert got_w24.dtype == expected_w24.dtype and np.array_equal(got_w24, expected_w24)
+
+    # Frozen pre-C11 custom_model_cv_18: no PIL resize; torchvision Resize((256, 256)) + CenterCrop((224, 224)) + ToTensor/Normalize/unsqueeze.
+    old_cv18_fn = transforms.Compose([transforms.Resize((256, 256)), transforms.CenterCrop((224, 224)), _old_tv()])
+    expected_cv18 = np.concatenate([old_cv18_fn(img) for img in load_images(paths)])
+    got_cv18 = load_preprocess_custom_model(paths, image_size=224)
+    assert got_cv18.dtype == expected_cv18.dtype and np.array_equal(got_cv18, expected_cv18)
+
+    # Distinct resize steps remain distinct on non-square inputs at the same output size.
+    assert not np.array_equal(load_preprocess_cvt_w24(paths, image_size=224), got_cv18)
+
+    # Frozen pre-C11 cvt_13: PIL resize to (224, 224) before HuggingFace processor.
+    class _SingleImageProcessor:
+        def __call__(self, images, return_tensors='pt'):
+            return {'pixel_values': torch.from_numpy(np.asarray(images, dtype=np.float32))[None]}
+
+    processor = _SingleImageProcessor()
+    expected_cvt13 = torch.cat([
+        processor(images=img.resize((224, 224)), return_tensors='pt')['pixel_values']
+        for img in load_images(paths)
+    ]).cpu().numpy()
+    got_cvt13 = load_preprocess_cvt_13(paths, image_size=224, processor=processor)
+    assert got_cvt13.dtype == expected_cvt13.dtype and np.array_equal(got_cvt13, expected_cvt13)

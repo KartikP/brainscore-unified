@@ -4,6 +4,8 @@ import socket
 
 import pytest
 
+from tests.model_stand_ins import make_fused_pair, make_media_stimuli
+
 
 @pytest.mark.parametrize('identifier', ['vjepa-wav2vec2', 'clip-wav2vec2', 'random-clip-wav2vec2'])
 def test_a_wrong_identifier_is_refused_before_any_tower(identifier, monkeypatch):
@@ -17,52 +19,11 @@ def test_a_wrong_identifier_is_refused_before_any_tower(identifier, monkeypatch)
         get_model(identifier)
 
 
-class _Tower:
-    """A made-up tower: each layer answers, at each of ``steps`` time bins, the row number plus the step,
-    on 4 units scaled by the layer's place."""
-
-    def __init__(self, layers, steps):
-        self._layers, self._steps = list(layers), steps
-        self.calls = 0
-
-    def layer_names(self):
-        return list(self._layers)
-
-    def __call__(self, stimuli, layers):
-        from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
-        import numpy as np
-        self.calls += 1
-        rows = np.arange(len(stimuli))[:, None, None] + np.arange(self._steps)[None, :, None]
-        values = np.concatenate([rows * np.ones((1, 1, 4)) * (self._layers.index(layer) + 1)
-                                 for layer in layers], axis=2)
-        return NeuroidAssembly(values, dims=['presentation', 'time_bin', 'neuroid'], coords={
-            'stimulus_id': ('presentation', list(stimuli['stimulus_id'])),
-            'path': ('presentation', list(stimuli['stimulus_id'])),
-            'time_bin_idx': ('time_bin', list(range(self._steps))),
-            'layer': ('neuroid', [layer for layer in layers for _ in range(4)]),
-            'neuroid_id': ('neuroid', [f'{layer}.{u}' for layer in layers for u in range(4)])})
-
-
 def _fused(video_steps=3, audio_steps=5):
     from .model import fused_model
-    video = _Tower([f'backbone.blocks.{i}' for i in range(24)], video_steps)
-    audio = _Tower([f'encoder.layers.{i}' for i in range(12)], audio_steps)
-    return fused_model('made-up-fused', video, audio), video, audio
-
-
-def _media(tmp_path, n=3):
-    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-    rows = []
-    for i in range(n):
-        paths = {f'{kind}_path': tmp_path / f'tr-{i}.{suffix}'
-                 for kind, suffix in (('video', 'mp4'), ('image', 'png'), ('audio', 'wav'))}
-        for path in paths.values():
-            path.write_bytes(b'')
-        rows.append({'stimulus_id': f'tr-{i}', **{k: str(v) for k, v in paths.items()}})
-    table = StimulusSet(rows)
-    table.identifier = f'made-up-media-{n}'
-    table.stimulus_paths = dict(zip(table['stimulus_id'], table['image_path']))
-    return table
+    return make_fused_pair(
+        fused_model, [f'backbone.blocks.{i}' for i in range(24)],
+        [f'encoder.layers.{i}' for i in range(12)], video_steps, audio_steps)
 
 
 def test_cortex_is_recorded_from_both_towers_in_one_session(tmp_path):
@@ -70,7 +31,7 @@ def test_cortex_is_recorded_from_both_towers_in_one_session(tmp_path):
     from brainscore_core.streaming_helpers import neural_response
     from .model import CORTEX_LAYERS
     subject, video, audio = _fused()
-    response = neural_response(subject, _media(tmp_path), ['neural:cortex'])
+    response = neural_response(subject, make_media_stimuli(tmp_path), ['neural:cortex'])
     layers = list(dict.fromkeys(np.asarray(response['layer'].values).astype(str)))
     assert layers == list(CORTEX_LAYERS) and len(layers) == 12
     assert {layer.partition('/')[0] for layer in layers} == {'video', 'audio'}

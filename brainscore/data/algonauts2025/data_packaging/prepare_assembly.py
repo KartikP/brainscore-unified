@@ -56,14 +56,6 @@ TR_SEC = 1.49
 # ── Stimulus path helpers ─────────────────────────────────────────
 
 
-def _friends_video_path(stimuli_root: Path, season: str, episode: str,
-                        split: str) -> Path:
-    """Friends video: stimuli/movies/friends/s{N}/friends_s{SS}e{EE}{X}.mkv"""
-    season_dir = f's{int(season)}'
-    return (stimuli_root / 'movies' / 'friends' / season_dir
-            / f'friends_s{season}e{episode}{split}.mkv')
-
-
 def _friends_transcript_path(stimuli_root: Path, season: str,
                              episode: str, split: str) -> Path:
     season_dir = f's{int(season)}'
@@ -71,24 +63,10 @@ def _friends_transcript_path(stimuli_root: Path, season: str,
             / f'friends_s{season}e{episode}{split}.tsv')
 
 
-def _movie10_video_path(stimuli_root: Path, movie: str,
-                        idx: str) -> Path:
-    """Movie10 video: stimuli/movies/movie10/{movie}/{movie}{NN}.mkv"""
-    return (stimuli_root / 'movies' / 'movie10' / movie
-            / f'{movie}{idx}.mkv')
-
-
 def _movie10_transcript_path(stimuli_root: Path, movie: str,
                              idx: str) -> Path:
     return (stimuli_root / 'transcripts' / 'movie10' / movie
             / f'movie10_{movie}{idx}.tsv')
-
-
-def _ood_video_path(stimuli_root: Path, movie: str,
-                    idx: str) -> Path:
-    """OOD video: stimuli/movies/ood/{movie}/task-{movie}{N}_video.mkv"""
-    return (stimuli_root / 'movies' / 'ood' / movie
-            / f'task-{movie}{idx}_video.mkv')
 
 
 def _ood_transcript_path(stimuli_root: Path, movie: str,

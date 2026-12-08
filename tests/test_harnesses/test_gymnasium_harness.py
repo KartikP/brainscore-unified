@@ -10,7 +10,12 @@ pytest.importorskip("gymnasium")
 pytest.importorskip("minigrid")
 
 from brainscore import BrainScoreModel
-from brainscore.harnesses.gymnasium_harness import play_gym_episode, random_gym_policy, MINIGRID_ACTIONS
+from brainscore.harnesses.gymnasium_harness import play_gym_episode, MINIGRID_ACTIONS
+
+
+def random_gym_policy(seed: int = 0):
+    rng = np.random.default_rng(seed)
+    return lambda row: {'motor': int(rng.integers(0, len(row['observation'].get('legal_actions', {})) or 7))}
 
 
 def _random_model():

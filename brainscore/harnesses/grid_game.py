@@ -299,32 +299,3 @@ def play_game(subject, env: GridGameEnv, max_steps: Optional[int] = None,
         'step_states': ['invalid' if action is None else 'valid' for action in actions],
         'replies': [event.meta.get('answer') for event in applied],
     }
-
-
-def evaluate_policy(make_model: Callable[[Callable], Any],
-                    policy: Callable,
-                    n_episodes: int = 20,
-                    size: int = 6,
-                    n_walls: int = 0,
-                    base_seed: int = 100) -> Dict[str, float]:
-    """Play ``n_episodes`` fresh games with ``policy`` and aggregate.
-
-    ``make_model(policy)`` builds the ``BrainScoreModel`` wrapping the policy
-    (kept as a factory so the caller controls model identity/wrappers). Returns
-    success rate, mean steps-to-solve, and mean efficiency.
-    """
-    solves, steps, effs = [], [], []
-    for i in range(n_episodes):
-        env = GridGameEnv(size=size, n_walls=n_walls, seed=base_seed + i)
-        model = make_model(policy)
-        res = play_game(model, env)
-        solves.append(1.0 if res['solved'] else 0.0)
-        if res['solved']:
-            steps.append(res['steps'])
-            effs.append(res['efficiency'])
-    return {
-        'success_rate': float(np.mean(solves)),
-        'mean_steps_to_solve': float(np.mean(steps)) if steps else float('nan'),
-        'mean_efficiency': float(np.mean(effs)) if effs else 0.0,
-        'n_episodes': n_episodes,
-    }

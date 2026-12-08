@@ -1,5 +1,3 @@
-import functools
-
 from brainscore import CompositeSelector
 
 BIBTEX = """"""
@@ -19,24 +17,5 @@ BEHAVIORAL_READOUT_LAYER = 'fc_norm'
 
 
 def get_model():
-    # The heavy packages are imported here: __init__.py imports this file, and a registration loads none.
-    import timm
-    import timm.data
-    from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
-
-    # As the legacy plugin timm_models: the pretrained timm weights and the evaluation transform of timm.
-    model = timm.create_model('vit_tiny_r_s16_p8_384.augreg_in21k_ft_in1k', pretrained=True)
-    data_config = timm.data.resolve_model_data_config(model)
-    transforms = timm.data.create_transform(**data_config, is_training=False)
-    preprocessing = functools.partial(_load_preprocess_images, transforms=transforms)
-    wrapper = PytorchWrapper(identifier='vit_tiny_r_s16_p8_384:augreg_in21k_ft_in1k', model=model, preprocessing=preprocessing)
-    wrapper.independent_layers = True
-    return wrapper
-
-
-def _load_preprocess_images(image_filepaths, transforms):
-    import numpy as np
-    from PIL import Image
-
-    images = [transforms(Image.open(path).convert('RGB')) for path in image_filepaths]
-    return np.stack([np.array(image) for image in images])
+    from brainscore.models._shared import build_timm_wrapper
+    return build_timm_wrapper('vit_tiny_r_s16_p8_384:augreg_in21k_ft_in1k', 'vit_tiny_r_s16_p8_384.augreg_in21k_ft_in1k')
