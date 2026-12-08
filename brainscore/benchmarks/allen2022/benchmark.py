@@ -191,7 +191,6 @@ STATED = {
     'fit': 'a banded ridge (himalaya MultipleKernelRidgeCV, random search): one band per layer, each layer centred '
            'and scaled to the same total variance on the training images, no reduction (the kernel of each layer); '
            'the band weights and the penalty chosen per vertex on 5 inner folds of the training images',
-    'fit_search': {**HIMALAYA_SEARCH, 'alphas': list(ALPHA_GRID)},
     'subset': 'a part of the data set: 515 of the 1,000 shared images, none of the images of one participant only',
     'visual_degrees': 8.4,
     'space': 'fsaverage surface, 163,842 vertices per hemisphere; `vertex` counts the left hemisphere, then the '
@@ -658,8 +657,10 @@ def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False, 
 
 
 def _fit_versions() -> dict:
-    """The himalaya version and backend of the fit, stated on the score."""
-    return {'himalaya_version': himalaya_version(), 'fit_backend': himalaya_backend()}
+    """The himalaya version, the backend and the search of the fit, stated on the score; read when the score is made, so
+    the search stated is the one that ran."""
+    return {'himalaya_version': himalaya_version(), 'fit_backend': himalaya_backend(),
+            'fit_search': {**HIMALAYA_SEARCH, 'alphas': list(ALPHA_GRID)}}
 
 
 def _one_band(stimuli, unit_scale=False) -> tuple:

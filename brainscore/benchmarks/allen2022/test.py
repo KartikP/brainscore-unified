@@ -337,6 +337,7 @@ def test_the_banded_fit_beats_one_band_where_layers_explain_different_vertices(p
     one = brainscore.score(_split_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
     assert float(banded.attrs['raw']) > float(one.attrs['raw']) + 0.05
     assert banded.attrs['fit_search']['n_iter'] == 100 and 'banded ridge' in banded.attrs['fit']
+    assert one.attrs['fit_search']['n_iter'] == 1          # the score states the search that ran
 
 
 def test_a_fixed_seed_gives_equal_values_twice(packaged):
