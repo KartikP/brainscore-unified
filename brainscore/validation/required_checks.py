@@ -65,6 +65,7 @@ class RequiredChecks:
         self.passed = []
         self.failed = []
         self.skipped = []
+        self.expected_failures = []
 
     def pytest_collection_finish(self, session):
         self.selected = [item.nodeid for item in session.items]
@@ -94,7 +95,10 @@ class RequiredChecks:
             self.failed.append(report.nodeid)
 
     def pytest_runtest_logreport(self, report):
-        if report.skipped:
+        if report.skipped and hasattr(report, 'wasxfail'):
+            # An expected failure (xfail) is a stated known fault, not a skip: a strict one that passes fails.
+            self.expected_failures.append({'nodeid': report.nodeid, 'reason': report.wasxfail})
+        elif report.skipped:
             self._record_skip(report)
         elif report.failed:
             self.failed.append(report.nodeid)
@@ -113,6 +117,7 @@ class RequiredChecks:
             'passed': self.passed,
             'failed': self.failed,
             'skipped': self.skipped,
+            'expected_failures': self.expected_failures,
             'unexpected_skips': unexpected,
             'returncode': int(session.exitstatus),
         }, indent=2) + '\n')
@@ -122,6 +127,7 @@ class RequiredChecks:
         terminalreporter.section('UMI required-check accounting')
         terminalreporter.write_line(
             f'{len(self.passed)} passed; {len(self.skipped) - len(unexpected)} '
-            f'explicit optional skips; {len(unexpected)} unexpected skips')
+            f'explicit optional skips; {len(unexpected)} unexpected skips; '
+            f'{len(self.expected_failures)} expected failures')
         for item in unexpected:
             terminalreporter.write_line(f"FAIL: {item['nodeid']}: {item['reason']}")
