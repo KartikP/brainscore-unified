@@ -18,13 +18,11 @@ Reuses the V-JEPA v1 ViT-L backbone vendored under
 
 import re
 
-import numpy as np
-
 from brainscore import BrainScoreModel
-from brainscore.models._shared import build_audio_wrapper
+from brainscore.models._shared import ClipAndSoundExtractor, build_audio_wrapper
 
 
-# ── Audio extractor config ─────────────────────────────────────────
+# ── Audio extractor config ────────────────────────────────────────
 
 # The audio extractor is the shared Wav2Vec2-base (``_shared.build_audio_wrapper``).
 # Wav2Vec2-base output is (B, T_out, 768) where T_out = floor(samples / 320).
@@ -52,66 +50,6 @@ REGION_LAYER_MAP = {
 # its tower first (``video/`` or ``audio/``).
 CORTEX_LAYERS = (tuple(f'video/backbone.blocks.{i}' for i in (3, 7, 11, 15, 19, 23))
                  + tuple(f'audio/encoder.layers.{i}' for i in (1, 3, 5, 7, 9, 11)))
-
-
-class ClipAndSoundExtractor:
-    """One extractor for the clip (``vision:video``) and the sound (``audio``) of each row: both towers.
-
-    A ``BrainScoreModel`` region takes its layers from one extractor, so a region made of video blocks and audio
-    layers needs one extractor that runs both towers. A layer path is ``<tower>/<layer of that tower>``. Each tower
-    runs on its own column of the table; its response is averaged over its time bins (the per-row form of a
-    benchmark that takes one value per row, as ``Paugam2025-fMRI-mario-cortex`` does), and the towers' layers are
-    joined on ``neuroid`` in the order asked.
-    Limit: the time steps inside a row are averaged, so a benchmark that reads the time course inside a row gets
-    one step. The audio tower pads the sounds of one call to the longest; a shorter sound's mean includes the
-    padding.
-    Limit: this extractor exists because a region cannot yet take its layers from several extractors; it goes when
-    that is possible.
-    """
-
-    def __init__(self, identifier: str, towers: dict) -> None:
-        self.identifier = identifier
-        self._towers = dict(towers)
-
-    def layer_names(self) -> list:
-        return [f'{tower}/{layer}' for tower, extractor in self._towers.items() for layer in extractor.layer_names()]
-
-    def __call__(self, stimuli, layers):
-        from brainscore_core.assembly_builder import make_assembly, make_layer_neuroid_coords
-        layers = list(layers)
-        unknown = [layer for layer in layers if layer.partition('/')[0] not in self._towers]
-        if unknown:
-            raise ValueError(f'{unknown} name no tower; a layer path is <tower>/<layer>, with a tower of '
-                             f'{sorted(self._towers)}.')
-        rows = [str(i) for i in stimuli['stimulus_id']]
-        per_layer = {}
-        for tower, extractor in self._towers.items():
-            asked = [layer.partition('/')[2] for layer in layers if layer.partition('/')[0] == tower]
-            if not asked:
-                continue
-            response = extractor(stimuli, layers=asked)
-            steps = [dim for dim in response.dims if dim not in ('presentation', 'neuroid')]
-            if steps not in ([], ['time_bin']):
-                raise ValueError(f'the {tower} tower answered dims {response.dims}; a tower answers presentation, '
-                                 f'neuroid and at most time_bin.')
-            if [str(i) for i in response['stimulus_id'].values] != rows:
-                raise ValueError(f'the {tower} tower did not answer the rows of the table in their order.')
-            values = np.asarray(response.transpose('presentation', *steps, 'neuroid').values)
-            if steps:
-                values = values.mean(axis=1)
-            labels = np.asarray(response['layer'].values).astype(str)
-            for layer in asked:
-                per_layer[f'{tower}/{layer}'] = values[:, labels == layer]
-        neuroid = {}
-        for layer in layers:
-            for name, (_, values) in make_layer_neuroid_coords(self.identifier, layer,
-                                                                per_layer[layer].shape[1]).items():
-                neuroid.setdefault(name, []).extend(values)
-        values = np.concatenate([per_layer[layer] for layer in layers], axis=1)
-        presentation = {column: ('presentation', list(stimuli[column])) for column in stimuli.columns}
-        return make_assembly(values, coords={**presentation,
-                                             **{name: ('neuroid', v) for name, v in neuroid.items()}},
-                             dims=['presentation', 'neuroid'])
 
 
 def _build_video_wrapper(identifier: str, random_init: bool = False):
