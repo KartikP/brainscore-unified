@@ -903,7 +903,10 @@ VISION_TOWERS = {       # the vision part of each family as transformers builds 
 def test_the_stated_cortex_module_is_the_mlp_activation_of_a_vision_block(identifier):
     import importlib
     config = study.MODEL_CONFIGS[identifier]
-    family, = [key for key in VISION_TOWERS if config['hf_id'].startswith(key)]
+    families = [key for key in VISION_TOWERS if config['hf_id'].startswith(key)]
+    assert len(families) == 1, (f"{identifier} states cortex_module: add the vision tower of its family to "
+                                'VISION_TOWERS of this test')
+    family, = families
     module, network, settings = VISION_TOWERS[family]
     built = importlib.import_module(f'transformers.models.{module}.modeling_{module}')
     settings = getattr(importlib.import_module(f'transformers.models.{module}.configuration_{module}'), settings)

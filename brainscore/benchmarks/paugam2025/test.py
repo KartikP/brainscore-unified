@@ -112,7 +112,7 @@ def test_no_test_run_reaches_the_fit_or_its_inner_folds(packaged, monkeypatch):
     score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
     assert len(seen) == 2
     for (train, test, groups, bands), name in zip(seen, ('sub-01', 'sub-02')):
-        assert isinstance(bands, list)              # the feature form: one array of TRs per band
+        assert isinstance(bands, list)              # the bands as arrays of TRs (banded_ridge chooses the form)
         assert len(groups) == train.sum() and not set(groups) & MADE_UP_TEST
         assert test.sum() == score.attrs['per_participant'][name]['n_trs_scored']
     assert 'banded ridge' in score.attrs['fit'] and 'not stable at 100 draws' in score.attrs['fit_limits']
@@ -121,8 +121,8 @@ def test_no_test_run_reaches_the_fit_or_its_inner_folds(packaged, monkeypatch):
 
 
 def test_the_fit_keeps_the_value_of_this_case(packaged):
-    # The value of this synthetic case with the banded ridge of himalaya (feature form, numpy backend, on the Mac,
-    # 2026-12-08). The fit of release b8d3f43a (one penalty tuple for all parcels) gave 0.9363384965131638. The tolerance only
+    # The value of this synthetic case with the banded ridge of himalaya (numpy backend, on the Mac, 2026-12-08; the
+    # feature form gave it, and the kernel form that these few TRs now take gives it to 1e-9). The fit of release b8d3f43a (one penalty tuple for all parcels) gave 0.9363384965131638. The tolerance only
     # allows the rounding of another machine.
     score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
     assert float(score) == pytest.approx(0.9360804917523476, rel=1e-9)
