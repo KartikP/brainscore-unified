@@ -305,19 +305,22 @@ def test_a_failed_scoring_process_raises(monkeypatch):
 
 @pytest.mark.unit
 def test_a_row_process_at_its_time_limit_is_an_error(monkeypatch, tmp_path):
-    limits = []
+    limits = []       # (subject, benchmark, time limit) of each row process; lanes append in any order
 
     def fake_run(command, env, check, timeout):
-        limits.append(timeout)
+        limits.append((command[3], command[4], timeout))
         raise subprocess.TimeoutExpired(command, timeout)
     monkeypatch.setattr(regression.subprocess, 'run', fake_run)
     for seconds in (10, None):
         with pytest.raises(RuntimeError, match='time limit'):
             regression.score_in_process(dict(BY_ID[REFERENCE], seconds=seconds), timeout_factor=3.0)
-    assert limits == [30.0, 3600]
+    assert [limit for _, _, limit in limits] == [30.0, 3600]
     code, output = _run(tmp_path, [REFERENCE, OTHER_REFERENCE], None, '--row-timeout-factor', '2')
     assert code == 1 and [row['status'] for row in output['rows']] == ['error', 'error']
-    assert limits[2:] == [2.0 * 125, 3600]          # the smoke row has 125 s; the other row is not measured
+    by_row = {(subject, benchmark): limit for subject, benchmark, limit in limits[2:]}
+    assert len(limits[2:]) == len(by_row) == 2
+    assert by_row == {(BY_ID[REFERENCE]['subject'], BY_ID[REFERENCE]['benchmark']): 2.0 * 125,  # measured 125 s
+                      (BY_ID[OTHER_REFERENCE]['subject'], BY_ID[OTHER_REFERENCE]['benchmark']): 3600}  # not measured
 
 
 @pytest.mark.unit
@@ -325,7 +328,7 @@ def test_a_row_whose_thread_record_differs_is_not_comparable_and_the_other_rows_
     row = BY_ID[REFERENCE]
     scorer = _scorer(software={REFERENCE: _environment(row, math_threads='openblas=8,openmp=8,torch=4')})
     code, output = _run(tmp_path, [REFERENCE, OTHER_REFERENCE], scorer, '--require-bit-for-bit')
-    assert code == 3 and scorer.seen == [REFERENCE, OTHER_REFERENCE]
+    assert code == 3 and sorted(scorer.seen) == sorted([REFERENCE, OTHER_REFERENCE])     # two lanes: any order
     assert [entry['status'] for entry in output['rows']] == ['not_comparable', 'equal']
     assert output['rows'][0]['software']['math_threads'] != output['rows'][0]['stored_math_threads']
 
