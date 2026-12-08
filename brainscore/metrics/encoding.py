@@ -49,7 +49,7 @@ __all__ = [
     'Chosen', 'FeatureProjection', 'NormalEquations', 'SklearnRidge',
     'cross_validated_r', 'fixed', 'grid_search', 'group_kfold',
     'held_out_r', 'penalty_grid', 'prepare_bands', 'random_group_split',
-    'banded_ridge', 'banded_ridge_stated', 'himalaya_backend', 'himalaya_version', 'layer_products', 'ridge', 'row_kfold', 'summarize',
+    'banded_ridge', 'banded_ridge_stated', 'himalaya_version', 'layer_products', 'ridge', 'row_kfold', 'summarize',
 ]
 
 
@@ -495,11 +495,11 @@ def himalaya_version() -> str:
 def banded_ridge_stated(alphas: Sequence[float]) -> dict:
     """What a score of ``banded_ridge`` states: the himalaya version, the backend and the search that ran (read when
     the score is made), the penalties tried and the limits of the search (``SEARCH_LIMITS``)."""
-    return {'himalaya_version': himalaya_version(), 'fit_backend': himalaya_backend(),
+    return {'himalaya_version': himalaya_version(), 'fit_backend': _himalaya_backend(),
             'fit_search': {**HIMALAYA_SEARCH, 'alphas': list(alphas)}, 'fit_limits': SEARCH_LIMITS}
 
 
-def himalaya_backend() -> str:
+def _himalaya_backend() -> str:
     """The himalaya backend of ``banded_ridge``: ``torch_cuda`` (float32) with a CUDA device, else ``numpy``
     (float64)."""
     try:
@@ -580,7 +580,7 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
     from himalaya.ridge import GroupRidgeCV
     train, test = _positions(train), _positions(test)
     kernel_form = not isinstance(bands, (list, tuple))
-    name = himalaya_backend()
+    name = _himalaya_backend()
     given = bands.dtype if kernel_form else np.result_type(*bands)
     dtype = np.float32 if name == 'torch_cuda' or given == np.float32 else np.float64
     fit_bands, test_bands = (_scaled_kernels if kernel_form else _scaled_features)(bands, train, test, dtype)
