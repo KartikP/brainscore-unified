@@ -108,7 +108,7 @@ def run(source: Path, output: Path, timeout: int = 180, jobs: int = 1) -> dict:
     output.mkdir(parents=True, exist_ok=True)
     actual = {
         path.relative_to(source).as_posix() for path in source.rglob('*.ipynb')
-        if not {'archive', '.ipynb_checkpoints'} & set(path.relative_to(source).parts)
+        if '.ipynb_checkpoints' not in path.relative_to(source).parts
     }
     expected = set(SELECTED) | set(EXCLUDED)
     report = {
