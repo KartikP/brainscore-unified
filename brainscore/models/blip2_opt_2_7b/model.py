@@ -64,8 +64,9 @@ REGION_LAYER_MAP = {
 }
 
 # The region cortex: every k-th block of the vision part, at most 12 (the rule of the study models);
-# of 39 ViT-G blocks, every 4th. No layer of the Q-Former or of the OPT decoder.
-CORTEX_LAYERS = tuple(f'encoder.layers.{i}' for i in range(3, 39, 4))
+# of 39 ViT-G blocks, every 4th. No layer of the Q-Former or of the OPT decoder. Each band is the MLP hidden layer of
+# its block (``mlp.activation_fn``: the output of the activation of the block's feed-forward part; owner, 2026-12-08).
+CORTEX_LAYERS = tuple(f'encoder.layers.{i}.mlp.activation_fn' for i in range(3, 39, 4))
 CORTEX = CompositeSelector(tuple((layer, None) for layer in CORTEX_LAYERS), modality='vision')
 
 

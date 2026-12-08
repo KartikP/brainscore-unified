@@ -59,7 +59,8 @@ def test_cortex_names_the_vision_blocks_of_blip2_and_a_session_answers_it(monkey
     from . import model as family
     monkeypatch.setattr(blip2, 'load_blip2', lambda identifier: (torch.nn.Linear(1, 1), None))
     monkeypatch.setattr(blip2, 'picture_extractor', lambda model, processor, identifier, backbone_id=None:
-                        _StandInExtractor(identifier, [f'encoder.layers.{i}' for i in range(39)]))
+                        _StandInExtractor(identifier, [f'encoder.layers.{i}{part}' for i in range(39)
+                                                       for part in ('', '.mlp.activation_fn')]))
     # The text extractor and the answering parts read the network; the stand-in has none, and cortex needs neither.
     monkeypatch.setattr(blip2, 'text_extractor', lambda model, processor, identifier:
                         _UncalledExtractor(f'{identifier}-text', [family.REGION_LAYER_MAP['language_system']]))
