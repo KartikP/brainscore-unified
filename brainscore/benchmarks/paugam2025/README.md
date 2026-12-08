@@ -37,7 +37,8 @@ participant's runs, drawn once with seed 2026 within groups of the run's main le
 of the whole-brain benchmarks (the himalaya package, random search, its feature form; no scale applied to the
 units) on the training runs: each band scaled to the same total variance on the training TRs, the band weights
 and the penalty chosen per parcel on 5 inner folds of training runs (100 draws of band weights, seed 0);
-Pearson r per parcel (1134 parcels of the participant's own cneuromod2026 atlas) on the TRs of the
+Each participant states what the search chose (`penalty_at_lowest`, `penalty_at_highest`,
+`band_weights`; `fit_choice`). Pearson r per parcel (1134 parcels of the participant's own cneuromod2026 atlas) on the TRs of the
 test runs. The value is the median r over parcels, raw: no ceiling is measured. The benchmark
 value is the mean over the five participants; each participant's median r and per-parcel r are on
 the score (`per_participant`).

@@ -116,6 +116,8 @@ def test_no_test_run_reaches_the_fit_or_its_inner_folds(packaged, monkeypatch):
         assert len(groups) == train.sum() and not set(groups) & MADE_UP_TEST
         assert test.sum() == score.attrs['per_participant'][name]['n_trs_scored']
     assert 'banded ridge' in score.attrs['fit'] and 'not stable at 100 draws' in score.attrs['fit_limits']
+    facts = score.attrs['per_participant']['sub-01']
+    assert list(facts['band_weights']) == ['early', 'late'] and 0 <= facts['penalty_at_lowest'] <= 1
 
 
 def test_the_fit_keeps_the_value_of_this_case(packaged):

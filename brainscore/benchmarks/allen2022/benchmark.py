@@ -476,48 +476,55 @@ def _z_scored(mean, test) -> tuple:
 def _fit(response, layers, part) -> tuple:
     """Held-out r per vertex of each fit (cuts x vertices, step 4), each on the products of the layers (``_products``).
     The predictions and the targets of the test images of the folds of the score (each image once; with own images
-    the one fit) are kept on ``part`` for ``per_vertex``, with the ``fold`` of each image (0: not scored)."""
+    the one fit) are kept on ``part`` for ``per_vertex``, with the ``fold`` of each image (0: not scored). The facts
+    state what the search chose for the selected vertices (``banded_ridge``), the mean over the folds of the score."""
     mean, cuts = part.pop('mean'), part['cuts']
     scored = np.logical_or.reduce(cuts[:N_FOLDS])
     shape = (int(scored.sum()), mean.shape[1])
     prediction, kept, fold, r = np.full(shape, np.nan, np.float32), np.full(shape, np.nan, np.float32), np.zeros(
         len(scored), dtype=int), []
+    chosen = []
     for index, test in enumerate(cuts):
         target, with_data = _z_scored(mean, test)
         if index == len(cuts) - 1:
             del mean                        # with own images the part is not kept: the means are freed before the fit
-        held = _one_fit(response, target, test, part['selected'], with_data)
+        held, of_fit = _one_fit(response, target, test, part['selected'], with_data)
         r.append(_pearson_over_rows_with_data(target[test], held))
         if index < N_FOLDS:
             prediction[test[scored]], kept[test[scored]], fold[test] = held, target[test], index + 1
+            chosen.append(of_fit)
     part.update(prediction=prediction, target=kept, fold=fold)
-    return np.stack(r), {}
+    return np.stack(r), {
+        **{end: float(np.mean([of_fit[end] for of_fit in chosen])) for end in ('penalty_at_lowest', 'penalty_at_highest')},
+        'band_weights': dict(zip(np.asarray(layers).astype(str).tolist(),
+                                 np.mean([of_fit['band_weights'] for of_fit in chosen], axis=0).tolist()))}
 
 
-def _one_fit(products, target, test, selected, with_data) -> np.ndarray:
-    """The predictions of the test images by one banded ridge on the training images (``banded_ridge``): one band per
-    layer (``products``: images x layers x images), each scaled to the same total variance on the training images;
-    the band weights and the penalty chosen per vertex on inner folds of training images."""
+def _one_fit(products, target, test, selected, with_data) -> tuple:
+    """``(predictions, chosen)``: the predictions of the test images by one banded ridge on the training images
+    (``banded_ridge``): one band per layer (``products``: images x layers x images), each scaled to the same total
+    variance on the training images; the band weights and the penalty chosen per vertex on inner folds of training
+    images. ``chosen``: what the search chose for the selected vertices."""
     train = ~test
     held = np.full((int(test.sum()), target.shape[1]), np.nan, dtype=target.dtype)
     fitted = selected
     if selected.all():
-        held[:] = banded_ridge(products, target[train], train, test, alphas=ALPHA_GRID)
+        held[:], chosen = banded_ridge(products, target[train], train, test, alphas=ALPHA_GRID)
     else:       # a map of the cortex surface: the other vertices are fitted the same way, after the selected ones
         target = target[train]          # a selection of columns is copied in row order, as the fit above reads it
-        held[:, selected] = banded_ridge(products, np.ascontiguousarray(target[:, selected]), train, test,
-                                         alphas=ALPHA_GRID)
+        held[:, selected], chosen = banded_ridge(products, np.ascontiguousarray(target[:, selected]), train, test,
+                                                 alphas=ALPHA_GRID)
         # A vertex with no response is not fitted: its prediction stays missing. In blocks, to bound the memory.
         other = np.flatnonzero(~selected & with_data)
         for first in range(0, len(other), MAP_BLOCK):
             block = other[first:first + MAP_BLOCK]
             held[:, block] = banded_ridge(products, np.ascontiguousarray(target[:, block]), train, test,
-                                          alphas=ALPHA_GRID)
+                                          alphas=ALPHA_GRID)[0]
         fitted = selected | with_data
     if not np.isfinite(held[:, fitted]).all():      # a prediction without a value is a fault of the run, not data
         raise ValueError('the fit gave a prediction that is not a number: the response of the subject or the fit '
                          'is not usable.')
-    return held
+    return held, chosen
 
 
 def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:

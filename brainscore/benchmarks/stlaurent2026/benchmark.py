@@ -197,12 +197,13 @@ def _ridge(features, layers, part) -> tuple:
 
 def _cortex_fit(products, layers, part) -> tuple:
     """The cortex form: ``banded_ridge`` on the products of each layer (``layer_products``) over this participant's
-    images, the inner folds by category; the held-out r per voxel."""
+    images, the inner folds by category; the held-out r per voxel, and what the search chose (``banded_ridge``)."""
     own = np.take(products, part['rows'], axis=2)            # the rows are this participant's already
     train, test = ~part['test'], part['test']
-    held = banded_ridge(own, part['target'][train], train, test, alphas=CORTEX_ALPHAS,
-                        groups=category(part['stimulus_id'])[train])
-    return held_out_r(part['target'][test], held), {}
+    held, chosen = banded_ridge(own, part['target'][train], train, test, alphas=CORTEX_ALPHAS,
+                                groups=category(part['stimulus_id'])[train])
+    return held_out_r(part['target'][test], held), {
+        **chosen, 'band_weights': dict(zip(np.asarray(layers).astype(str).tolist(), chosen['band_weights']))}
 
 
 def _normalized(benchmark, r, part) -> tuple:

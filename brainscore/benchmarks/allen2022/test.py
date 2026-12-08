@@ -850,6 +850,11 @@ def _units_model(units=LOUD):
 def test_the_score_states_its_fit_with_no_unit_scale_and_the_limits_of_the_search(packaged):
     score = brainscore.score(_units_model(), _benchmark(packaged), check_mem=False)
     assert score.attrs['fit'] == nsd_benchmark.STATED['fit'] and 'unit_scale' not in score.attrs
+    for facts in score.attrs['per_participant'].values():       # what the search chose, the mean of the 5 folds
+        assert 0 <= facts['penalty_at_lowest'] <= 1 and 0 <= facts['penalty_at_highest'] <= 1
+        assert list(facts['band_weights']) == ['block', 'other'] and sum(facts['band_weights'].values()) == \
+            pytest.approx(1.0)
+    assert 'penalty_at_highest' in score.attrs['fit_choice']
     assert 'not stable at 100 draws' in score.attrs['fit_limits']
     with pytest.raises(TypeError, match='unit_scale'):
         _benchmark(packaged, unit_scale='range')

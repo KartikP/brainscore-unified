@@ -47,4 +47,5 @@ the units, the band weights and the penalty chosen per voxel on 5 inner folds of
 draws of band weights, seed 0). The response is asked in parts of layers and each layer is dropped once its
 products are kept. Voxel selection, target, split, ceiling and score are those of the region form, so the
 value is also ceiling-normalized. The score states the himalaya version, the backend, the search and its limits
-(`fit_limits`: the band weights and the penalty of one voxel are not stable at 100 draws).
+(`fit_limits`: the band weights and the penalty of one voxel are not stable at 100 draws), and per participant what the
+search chose (`penalty_at_lowest`, `penalty_at_highest`, `band_weights`; `fit_choice`).

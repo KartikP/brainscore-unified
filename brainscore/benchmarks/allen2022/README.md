@@ -51,7 +51,9 @@ of the value over 100 fixed bootstrap draws of the test images (each fit kept as
 the r and c of each scored vertex for each fit, with its place on the surface, and the out-of-fold prediction
 of every image. The score also states the himalaya version, the backend (`numpy` in float64, or `torch_cuda` in
 float32 with a GPU: their values differ by rounding), the search and its limits (`fit_limits`): the band weights and
-the penalty of one vertex are not stable at 100 draws, so read a per-vertex map as the result of one search.
+the penalty of one vertex are not stable at 100 draws, so read a per-vertex map as the result of one search. Each
+participant states what the search chose (`fit_choice`): the share of vertices whose penalty is the lowest or the
+highest of the list (`penalty_at_lowest`, `penalty_at_highest`) and the mean weight of each layer (`band_weights`).
 
 Beside the score, `value_with_scene_groups_held_out` is the mean of 5 fits, each scored on one group of
 similar scenes and fitted on the other four groups (`scene_group`: k-means on the COCO supercategories of

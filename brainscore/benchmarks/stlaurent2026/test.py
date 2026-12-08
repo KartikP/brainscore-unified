@@ -183,6 +183,8 @@ def test_the_cortex_form_fits_one_band_per_layer_of_the_cortex_selector(packaged
     assert score.attrs['bands'] == ['early', 'late'] and 'banded ridge' in score.attrs['fit']
     assert score.attrs['fit_search']['alphas'] == list(things_benchmark.CORTEX_ALPHAS)
     assert 'not stable at 100 draws' in score.attrs['fit_limits']
+    facts = score.attrs['per_participant']['sub-01']
+    assert list(facts['band_weights']) == ['early', 'late'] and 0 <= facts['penalty_at_highest'] <= 1
     assert float(score) > 0.8 and score.attrs['per_participant']['sub-01']['atlas'] == 'aparcaseg'
 
 
@@ -225,7 +227,7 @@ def _feature_fit(features, layers, part):
     from brainscore.metrics.encoding import banded_ridge, held_out_r
     bands = [features[:, layers == layer] for layer in dict.fromkeys(layers)]
     train, test = ~part['test'], part['test']
-    held = banded_ridge(bands, part['target'][train], train, test, alphas=things_benchmark.CORTEX_ALPHAS,
+    held, _ = banded_ridge(bands, part['target'][train], train, test, alphas=things_benchmark.CORTEX_ALPHAS,
                         groups=things_benchmark.category(part['stimulus_id'])[train])
     return held_out_r(part['target'][test], held), {}
 

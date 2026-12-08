@@ -497,7 +497,11 @@ def banded_ridge_stated(alphas: Sequence[float]) -> dict:
     """What a score of ``banded_ridge`` states: the himalaya version, the backend and the search that ran (read when
     the score is made), the penalties tried and the limits of the search (``SEARCH_LIMITS``)."""
     return {'himalaya_version': himalaya_version(), 'fit_backend': _himalaya_backend(),
-            'fit_search': {**HIMALAYA_SEARCH, 'alphas': list(alphas)}, 'fit_limits': SEARCH_LIMITS}
+            'fit_search': {**HIMALAYA_SEARCH, 'alphas': list(alphas)}, 'fit_limits': SEARCH_LIMITS,
+            'fit_choice': 'per participant: penalty_at_lowest and penalty_at_highest, the share of targets whose chosen '
+                          'penalty is the lowest or the highest of fit_search alphas (a large share at an end says the '
+                          'list is too narrow); band_weights, the mean over the targets of the chosen weight of each '
+                          'layer (0 for a layer constant over the training rows)'}
 
 
 def _himalaya_backend() -> str:
@@ -556,8 +560,9 @@ def layer_products(n_rows: int, *, centre=None, block: Optional[int] = None, dty
 
 
 def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[float],
-                 groups=None) -> np.ndarray:
-    """Predictions of the ``test`` rows by a banded ridge fitted on the ``train`` rows.
+                 groups=None) -> Tuple[np.ndarray, dict]:
+    """``(predictions, chosen)``: the predictions of the ``test`` rows by a banded ridge fitted on the ``train`` rows,
+    and what the search chose (``_chosen``).
 
     Args:
         bands: the kernel form, rows x bands x rows (the products of the rows of each band, ``layer_products``); or a
@@ -590,7 +595,7 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
     name = _himalaya_backend()
     given = bands.dtype if kernel_form else np.result_type(*bands)
     dtype = np.float32 if name == 'torch_cuda' or given == np.float32 else np.float64
-    fit_bands, test_bands = (_scaled_kernels if kernel_form else _scaled_features)(bands, train, test, dtype)
+    fit_bands, test_bands, kept = (_scaled_kernels if kernel_form else _scaled_features)(bands, train, test, dtype)
     search = HIMALAYA_SEARCH
     if groups is None:
         inner = list(row_kfold(len(train), search['inner_folds'], search['random_state']))
@@ -608,9 +613,26 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
                  else GroupRidgeCV(groups='input', **settings))
         model.fit(fit_bands, np.asarray(Y_train, dtype=dtype))
         predictions = model.predict(test_bands)
-        return np.asarray(backend.to_numpy(predictions), dtype=np.float64)
+        return (np.asarray(backend.to_numpy(predictions), dtype=np.float64),
+                _chosen(backend.to_numpy(model.deltas_), backend.to_numpy(model.best_alphas_), kept, alphas))
     finally:
         set_backend(previous)
+
+
+def _chosen(deltas, best_alphas, kept: np.ndarray, alphas: Sequence[float]) -> dict:
+    """What the search chose, over the targets: ``penalty_at_lowest`` and ``penalty_at_highest``, the share of
+    targets whose penalty is the lowest or the highest of ``alphas`` (a large share at an end says the list is too
+    narrow), and ``band_weights``, the mean over the targets of the weight of each band given (0 for a band left out as
+    constant). himalaya states ``deltas = log(weight / penalty)`` per band and target, the weights summing to 1, and
+    ``best_alphas`` the penalty of each target."""
+    deltas, best = np.asarray(deltas, dtype=np.float64), np.asarray(best_alphas, dtype=np.float64)
+    deltas, best = deltas.reshape(len(deltas), -1), best.reshape(-1)
+    weights = np.zeros(len(kept))
+    weights[kept] = (np.exp(deltas) * best).mean(axis=1)
+    ends = np.asarray(alphas, dtype=np.float64)
+    return {'penalty_at_lowest': float(np.isclose(best, ends.min(), rtol=1e-4).mean()),
+            'penalty_at_highest': float(np.isclose(best, ends.max(), rtol=1e-4).mean()),
+            'band_weights': weights.tolist()}
 
 
 def _kernels_of(bands, train: np.ndarray) -> np.ndarray:
@@ -630,38 +652,40 @@ def _positions(rows) -> np.ndarray:
 
 
 def _scaled_kernels(kernels: np.ndarray, train: np.ndarray, test: np.ndarray, dtype) -> tuple:
-    """``(training kernels, test kernels)``: bands x train x train and bands x test x train in ``dtype``, each band
-    divided by its total variance on the training rows; a band constant there is left out (``banded_ridge``)."""
+    """``(training kernels, test kernels, kept)``: bands x train x train and bands x test x train in ``dtype``, each
+    band divided by its total variance on the training rows; a band constant there is left out (``kept``: false;
+    ``banded_ridge``)."""
     fit = np.empty((kernels.shape[1], len(train), len(train)), dtype=dtype)
     held = np.empty((kernels.shape[1], len(test), len(train)), dtype=dtype)
-    kept = 0
+    kept = np.zeros(kernels.shape[1], dtype=bool)
     for band in range(kernels.shape[1]):
         block = kernels[:, band][np.ix_(train, train)]
         spread = (np.trace(block) - block.sum() / len(block)) / len(block)
         if spread > 0:
-            fit[kept] = block / spread
-            held[kept] = kernels[:, band][np.ix_(test, train)] / spread
-            kept += 1
+            fit[kept.sum()] = block / spread
+            held[kept.sum()] = kernels[:, band][np.ix_(test, train)] / spread
+            kept[band] = True
         del block
-    if not kept:
+    if not kept.any():
         raise ValueError('every layer of the response is constant over the training rows: nothing to fit.')
-    return fit[:kept], held[:kept]
+    return fit[:kept.sum()], held[:kept.sum()], kept
 
 
 def _scaled_features(bands, train: np.ndarray, test: np.ndarray, dtype) -> tuple:
-    """``(training bands, test bands)``: each band's rows in ``dtype``, divided by the square root of its total
+    """``(training bands, test bands, kept)``: each band's rows in ``dtype``, divided by the square root of its total
     variance on the training rows (its kernel then has the scale of ``_scaled_kernels``); a band constant there is
     left out."""
-    fit, held = [], []
+    fit, held, kept = [], [], []
     for band in bands:
         band = np.asarray(band, dtype=np.float64)
         spread = float(((band[train] - band[train].mean(axis=0)) ** 2).sum()) / len(train)
+        kept.append(spread > 0)
         if spread > 0:
             fit.append((band[train] / np.sqrt(spread)).astype(dtype))
             held.append((band[test] / np.sqrt(spread)).astype(dtype))
     if not fit:
         raise ValueError('every layer of the response is constant over the training rows: nothing to fit.')
-    return fit, held
+    return fit, held, np.array(kept)
 
 
 # -- Scores ------------------------------------------------------------------

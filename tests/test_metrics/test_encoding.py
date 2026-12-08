@@ -498,14 +498,14 @@ def test_the_banded_ridge_reads_the_test_rows_only_for_their_prediction():
     X, Y = _bands_of()
     kernels, _ = _products_of(X)
     train, test = np.arange(40) < 30, np.arange(40) >= 30
-    first = banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10])
+    first, _ = banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10])
     changed = kernels.copy()
     changed[30:, :, 30:] = 99.0                         # products among test rows: never read
     changed[35, :, :30] *= 3                            # one test row against the training rows: only its prediction
-    second = banded_ridge(changed, Y[train], train, test, alphas=[0.1, 1, 10])
+    second, _ = banded_ridge(changed, Y[train], train, test, alphas=[0.1, 1, 10])
     assert np.array_equal(np.delete(first, 5, axis=0), np.delete(second, 5, axis=0))
     assert not np.allclose(first[5], second[5])
-    assert np.array_equal(first, banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10]))   # seed fixed
+    assert np.array_equal(first, banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10])[0])   # seed fixed
 
 
 def test_the_products_of_each_layer_are_its_centred_rows_multiplied_in_blocks_or_whole():
@@ -534,8 +534,8 @@ def test_each_band_is_scaled_to_the_same_total_variance_on_the_training_rows_and
     constant[35] = 9.0                  # a test row: still constant on the training rows
     products, _ = _products_of(X + [constant])
     train, test = np.flatnonzero(np.arange(40) < 30), np.flatnonzero(np.arange(40) >= 30)
-    fit, held = _scaled_kernels(products, train, test, np.float64)
-    features, features_held = _scaled_features(X + [constant], train, test, np.float64)
+    fit, held, _ = _scaled_kernels(products, train, test, np.float64)
+    features, features_held, _ = _scaled_features(X + [constant], train, test, np.float64)
     assert len(fit) == len(features) == 2
     centre = np.eye(30) - 1 / 30
     for kernel, band, x in zip(fit, features, X):
@@ -550,11 +550,12 @@ def test_the_kernel_form_and_the_feature_form_are_one_estimator(monkeypatch):
     from brainscore.metrics import encoding
     X, Y = _bands_of(1, rows=60)
     train, test = np.arange(60) < 45, np.arange(60) >= 45
-    kernel = encoding.banded_ridge(_products_of(X)[0], Y[train], train, test, alphas=[0.1, 1, 10, 100])
-    small = encoding.banded_ridge(X, Y[train], train, test, alphas=[0.1, 1, 10, 100])     # few rows: kernel form
+    kernel, chosen = encoding.banded_ridge(_products_of(X)[0], Y[train], train, test, alphas=[0.1, 1, 10, 100])
+    small, _ = encoding.banded_ridge(X, Y[train], train, test, alphas=[0.1, 1, 10, 100])     # few rows: kernel form
     monkeypatch.setattr(encoding, '_KERNEL_BYTES', 0)           # the kernels too large: the feature form
-    feature = encoding.banded_ridge(X, Y[train], train, test, alphas=[0.1, 1, 10, 100])
+    feature, of_features = encoding.banded_ridge(X, Y[train], train, test, alphas=[0.1, 1, 10, 100])
     assert np.allclose(kernel, feature, atol=1e-6) and np.allclose(kernel, small, atol=1e-6)
+    assert np.allclose(chosen['band_weights'], of_features['band_weights'], atol=1e-6)
 
 
 def test_the_inner_folds_keep_the_rows_of_a_group_on_one_side(monkeypatch):
@@ -575,3 +576,24 @@ def test_the_inner_folds_keep_the_rows_of_a_group_on_one_side(monkeypatch):
     for fit_rows, check_rows in seen:
         assert not set(groups[fit_rows]) & set(groups[check_rows])
         assert len(fit_rows) + len(check_rows) == 30
+
+
+def test_the_banded_ridge_states_the_share_of_penalties_at_the_ends_and_the_mean_band_weights():
+    pytest.importorskip('himalaya')
+    from brainscore.metrics.encoding import banded_ridge
+    rng = np.random.default_rng(3)
+    signal, noise = rng.standard_normal((60, 4)), rng.standard_normal((60, 6))
+    Y = np.concatenate([signal @ rng.standard_normal((4, 5)),       # 5 targets driven by the first band
+                        rng.standard_normal((60, 5))], axis=1)       # 5 targets of noise only
+    constant = np.ones((60, 3))
+    kernels, _ = _products_of([signal, noise, constant])
+    train, test = np.arange(60) < 45, np.arange(60) >= 45
+    alphas = [1e-3, 1e-1, 10, 1e3, 1e5]
+    _, chosen = banded_ridge(kernels, Y[train], train, test, alphas=alphas)
+    assert set(chosen) == {'penalty_at_lowest', 'penalty_at_highest', 'band_weights'}
+    assert len(chosen['band_weights']) == 3 and chosen['band_weights'][2] == 0          # the constant band is left out
+    assert sum(chosen['band_weights']) == pytest.approx(1.0)        # the weights of each target sum to 1
+    # the 5 targets of the first band have no noise: the smallest penalty; some targets of noise only: the largest
+    assert chosen['penalty_at_lowest'] == 0.5 and 0 < chosen['penalty_at_highest'] <= 0.5
+    _, narrow = banded_ridge(kernels, Y[train], train, test, alphas=[1e-3])        # one penalty: every target at both ends
+    assert narrow['penalty_at_lowest'] == narrow['penalty_at_highest'] == 1.0
