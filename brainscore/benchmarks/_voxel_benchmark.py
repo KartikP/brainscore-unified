@@ -232,6 +232,8 @@ class VoxelBenchmark(BenchmarkBase):
             with session.observe(on_output=note):
                 subject.participate(session)
         # Outside the score's record (the probe is not a measurement); every other context value is kept.
+        # Limit: the probe finds the score's record by the name of its context variable ('measure_record'), as core
+        # offers no public name for a run with no record; a core test pins that name.
         context = contextvars.copy_context()
         context.run(lambda: [variable.set(None) for variable in list(context)
                              if variable.name == 'measure_record'] and None)
