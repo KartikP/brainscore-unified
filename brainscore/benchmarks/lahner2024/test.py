@@ -177,6 +177,14 @@ def test_the_auditory_atlas_is_fetched_into_its_place_in_the_data_home(tmp_path,
     monkeypatch.setitem(sys.modules, 'nilearn', package)
     monkeypatch.setitem(sys.modules, 'nilearn.datasets', datasets)
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
+    import hashlib
+    from brainscore.benchmarks.lahner2024 import auditory_roi
+    folder = tmp_path / 'destrieux-atlas' / 'destrieux_surface'
+    folder.mkdir(parents=True)
+    for name in auditory_roi.DESTRIEUX_SHA256:
+        (folder / name).write_bytes(b'atlas')
+    monkeypatch.setattr(auditory_roi, 'DESTRIEUX_SHA256', dict.fromkeys(
+        auditory_roi.DESTRIEUX_SHA256, hashlib.sha256(b'atlas').hexdigest()))
     build_auditory_mask()
     assert calls == [{'data_dir': str(tmp_path / 'destrieux-atlas')}]
 

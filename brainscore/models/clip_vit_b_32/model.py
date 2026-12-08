@@ -73,12 +73,14 @@ def picture_extractor(clip_model, clip_processor, identifier: str, backbone_id=N
     ``identifier`` labels the activations; ``backbone_id`` names the stored
     path of the legacy wrapper (its ``identifier`` when None).
     """
-    return PytorchWrapper(
+    wrapper = PytorchWrapper(
         identifier=identifier,
         backbone_id=backbone_id,
         model=clip_model.vision_model,
         preprocessing=functools.partial(_load_preprocess_images, processor=clip_processor),
     )
+    wrapper.independent_layers = True
+    return wrapper
 
 
 def text_extractor(clip_model, clip_processor, identifier: str) -> TextWrapper:

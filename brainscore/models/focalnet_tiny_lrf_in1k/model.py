@@ -28,5 +28,6 @@ def get_model():
     model = timm.create_model('focalnet_tiny_lrf.ms_in1k', pretrained=True)
     preprocessing = functools.partial(load_preprocess_images, image_size=224)
     wrapper = PytorchWrapper(identifier='focalnet_tiny_lrf_in1k', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper

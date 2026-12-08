@@ -15,29 +15,34 @@ every such benchmark; the parts do the steps that belong to one data set:
    the facts that ``fit`` and ``value`` return (they are written in ``per_participant``), not through ``stated``.
 2. The class asks the subject for ``neural:<region>`` on the inputs the plugin states (``inputs``: image,
    video, sound), in one session over the stimuli, or one session per ``rows_per_session`` rows; it averages
-   the time bins and puts each session's rows in table order. ``consume(part)`` (optional) returns
+   the time bins and puts each session's rows in table order. A response with a value that is not a number
+   (NaN or infinite) is an error of the run, before any fit (Contract Rule 6.2). ``consume`` (optional) returns
    ``(add, finish)``: ``add(values, layers, positions)`` takes each session's response (``positions``: its rows
    in the table) and keeps what the fit needs, so a long session is not held whole; ``finish()`` returns
-   ``(features, layers)``, the features of the fit. With shared stimuli ``consume`` gets the stimulus set
-   (the features are made once for all participants), with own stimuli the participant's part. Without it
+   ``(features, layers)``, the features of the fit. With shared stimuli ``consume(stimuli, parts)`` gets the
+   stimulus set and the kept part of each participant (read only; the features are made once for all
+   participants), with own stimuli ``consume(part)`` the participant's part. Without it
    the sessions are joined and the features are the response. A response without a ``layer`` coordinate is
    one layer, named ``response``.
    ``inputs`` can map its one input channel to ``(show, adaptation)``, for a benchmark that shows its stimuli
    in a form of its own (shared stimuli only; one input format per benchmark, Contract Rules 5.1 and 5.9): the
    run shows ``show(stimuli)``, and its first row is the probe of the memory check. ``consume`` then gets that
-   table, and its ``finish`` gives one row per stimulus of the stimulus set, in its order (for example the
-   mean of the frames of each clip). The score states the input (``scored_inputs``) and ``adaptation``
-   (``input_adaptation``: ``None`` for the form people saw, else the record of the adaptation).
+   table in place of the stimulus set, and its ``finish`` gives one row per stimulus of the stimulus set, in its
+   order (for example the mean of the frames of each clip). The score states the input (``scored_inputs``) and
+   ``adaptation`` (``input_adaptation``: ``None`` for the form people saw, else the record of the adaptation).
 3. ``layers_per_pass`` (optional, with ``consume``): the class asks the response in parts of at most that
    many layers (``Session(layers_per_pass=...)``) and gives each part to ``add`` as it comes, so one part is
    held at a time, not the whole response. ``add`` then gets the same rows once per part, each time with
    other layers; a subject that answers in one event gives it once with every layer. The answers of one
    part (or of no part) are kept until they hold every row of the session, so a subject that answers one
    row per event is joined as before; a part that never gets every row, or no answer at all, is an error.
+   The parts go to ``add`` in the order of their first answer, the order of the whole response.
    ``layers_per_pass='memory'``: the class picks one count for the run, before it records the first stimuli:
-   one picture in parts of one layer gives the widest layer ``w`` (a probe outside the score's record: it is
-   not a measurement); the count is the largest ``k`` with ``rows * k * w * activation_dtype_bytes * 2``
-   (a part held twice while the extractor joins its batches) within 70 percent of the available host memory
+   one picture in parts of one layer gives the widest layer ``w`` (its values of one row: neuroids times time
+   bins; a probe outside the score's record: it is not a measurement); the count is the largest ``k`` with
+   ``rows * k * w * b * 2`` (``rows``: ``rows_per_session`` when stated, else the rows shown; ``b`` the plan's
+   ``activation_dtype_bytes``, or the probed layer's item size when larger, 8 for float64; a part held twice
+   while the extractor joins its batches) within 70 percent of the available host memory
    (30 percent kept for the band, the fit and the rest of the process), and at most the count of layers. Then
    the memory check of core judges that count (``check_memory`` with the plan's ``layers_per_pass = k`` and the
    width ``k * w``) when it is above 1; a count it refuses is lowered. One layer per pass is the plan that
@@ -62,6 +67,7 @@ every such benchmark; the parts do the steps that belong to one data set:
 """
 import dataclasses
 from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Callable, Iterable, Optional, Union
 
 import numpy as np
@@ -123,7 +129,7 @@ class VoxelBenchmark(BenchmarkBase):
         self._stimuli, self._participant_stimuli, self._stimulus_set, self._parts = (
             stimuli, participant_stimuli, None, None)
         self._data, self._consume, self._layers_per_pass = data, consume, layers_per_pass
-        self._chosen = None
+        self._chosen = self._itemsize = None
         self._plan = {'metric_category': 'ridge', 'runs_ceiling_metric': False, **(execution_plan or {})}
         fields = {field.name for field in dataclasses.fields(ExecutionPlan)} - _PLAN_OF_THE_CLASS
         if set(self._plan) - fields:
@@ -147,13 +153,20 @@ class VoxelBenchmark(BenchmarkBase):
 
     @property
     def execution_plan(self) -> ExecutionPlan:
-        plan = {name: value() if callable(value) else value     # a function is read now (small files of the data)
-                for name, value in self._plan.items()}
+        plan = self._plan_fields()
         if 'n_extraction_presentations' not in plan:
             plan['n_extraction_presentations'] = self._rows_per_session or len(self.stimulus_set)
         probe = (self.stimulus_set.iloc[:1] if self._form is None else     # the shown table, made when probed
                  lambda subject: self._form[1][0](self.stimulus_set).iloc[:1])
         return ExecutionPlan(probe_stimuli=probe, layers_per_pass=self._per_pass(), **plan)
+
+    def _plan_fields(self) -> dict:
+        """The plan fields of the plugin, a value given as a function read now (it may read small files of the
+        data); the item size of the layer that the count from memory probed, when it is larger."""
+        fields = {name: value() if callable(value) else value for name, value in self._plan.items()}
+        if self._itemsize is not None:
+            fields['activation_dtype_bytes'] = max(fields.get('activation_dtype_bytes', 4), self._itemsize)
+        return fields
 
     @property
     def n_targets(self) -> Optional[int]:
@@ -174,7 +187,7 @@ class VoxelBenchmark(BenchmarkBase):
                 chunk.identifier = f'{stimuli.identifier}-{start}'
             positions = np.arange(start, start + len(chunk))
             if self._layers_per_pass is None:
-                _add_response(neural_response(subject, chunk, [channel]), chunk, positions, add)
+                _add_response(neural_response(subject, chunk, [channel]), chunk, positions, add, subject, channel)
                 continue
             if self._layers_per_pass == 'memory' and self._chosen is None:     # once for the run
                 self._chosen = self._from_memory(subject, chunk)
@@ -187,12 +200,16 @@ class VoxelBenchmark(BenchmarkBase):
                 if 'presentation' not in getattr(event.payload, 'dims', ()) and np.ndim(event.payload) != 1:
                     raise ValueError(f'{channel}: raw neural event payloads must be 1-D; got shape '
                                      f'{np.shape(event.payload)}.')     # the refusal of Session.collect
-                events = waiting.setdefault(part, [])
-                events.append(event)
-                if sum(_row_count(e.payload) for e in events) >= len(chunk):
-                    del waiting[part]
-                    given.append(part)
-                    _add_response(_joined_events(channel, events), chunk, positions, add)
+                waiting.setdefault(part, []).append(event)
+                # The parts go to add in the order of their first answer (the order of the whole response,
+                # Session.collect): a part that has every row waits for the parts that began before it.
+                while waiting:
+                    first, events = next(iter(waiting.items()))
+                    if sum(_row_count(e.payload) for e in events) < len(chunk):
+                        break
+                    del waiting[first]
+                    given.append(first)
+                    _add_response(_joined_events(channel, events), chunk, positions, add, subject, channel)
             with session.observe(on_output=take):
                 subject.participate(session)
             if not given and not waiting:
@@ -216,12 +233,14 @@ class VoxelBenchmark(BenchmarkBase):
         one.identifier = f'{stimuli.identifier}-layer-width'
         session = stimulus_session(one, [f'neural:{self._region}'], layers_per_pass=1)
         session.source.history_limit = 0
-        widths = []
+        widths, items = [], []
 
-        def probe():
-            with session.observe(on_output=lambda event: widths.append(
-                    event.payload.sizes['neuroid'] if 'neuroid' in getattr(event.payload, 'sizes', {})
-                    else np.shape(event.payload)[-1])):
+        def probe():          # the values of one row of a layer: its neuroids times its time bins, if any
+            def note(event):
+                widths.append(int(np.prod([size for dim, size in event.payload.sizes.items() if dim != 'presentation']))
+                              if 'neuroid' in getattr(event.payload, 'sizes', {}) else np.shape(event.payload)[-1])
+                items.append(np.asarray(event.payload).dtype.itemsize)
+            with session.observe(on_output=note):
                 subject.participate(session)
         # Outside the score's record (the probe is not a measurement); every other context value is kept.
         context = contextvars.copy_context()
@@ -232,7 +251,11 @@ class VoxelBenchmark(BenchmarkBase):
             raise ValueError(f'The probe of the layer width of neural:{self._region} gave no neuroid '
                              f'(widths {widths}).')
         width = max(widths)
-        held = len(stimuli) * width * self._plan.get('activation_dtype_bytes', 4) * _TRANSIENT
+        self._itemsize = max(items)     # a float64 layer holds 8 bytes a value: the plan and the check count it
+        # the rows of the largest session (a later participant's first session can have more rows than this one)
+        rows = self._rows_per_session or len(stimuli)
+        stated = self._plan.get('activation_dtype_bytes', 4)
+        held = rows * width * max(stated() if callable(stated) else stated, self._itemsize) * _TRANSIENT
         count = max(1, min(len(widths),           # no more than the layers there are (one width per layer)
                            int(memory.get_host_available_memory() * (1 - _RESERVE) // held)))
         # The memory check of core judges a count above 1, and a refused count is lowered. One layer per pass is
@@ -248,8 +271,11 @@ class VoxelBenchmark(BenchmarkBase):
 
     def _features_of(self, subject, stimuli, part) -> tuple:
         """The features of the fit: of one participant (``part``), or, with shared stimuli, of all."""
-        part = stimuli if self._stimuli is not None else part
-        add, finish = (self._consume or _joined)(part)
+        if self._consume is None:
+            add, finish = _joined()
+        else:
+            add, finish = (self._consume(stimuli, MappingProxyType(self._parts)) if self._stimuli is not None
+                           else self._consume(part))
         self._record(subject, stimuli, add)
         return finish()
 
@@ -281,11 +307,11 @@ class VoxelBenchmark(BenchmarkBase):
             yield participant, part, shared[0][_rows(order, part['stimulus_id'], 'the stimulus set')], shared[1]
 
     def __call__(self, subject) -> Score:
-        self._chosen = None                         # layers_per_pass='memory': chosen once for this run
+        self._chosen = self._itemsize = None        # layers_per_pass='memory': chosen once for this run
         try:
             return self._score(subject)
         finally:
-            self._chosen = None                     # a benchmark used again starts from the plan of one layer
+            self._chosen = self._itemsize = None    # a benchmark used again starts from the plan of one layer
 
     def _score(self, subject) -> Score:
         by_participant, fitted, values, raws, ceilings, layers = {}, {}, [], [], [], None
@@ -350,8 +376,16 @@ def _joined_events(channel, events):
         'neuroid_id': ('neuroid', [f'{channel}.{i}' for i in range(values.shape[1])])})
 
 
-def _add_response(response, stimuli, positions, add) -> None:
-    """Give one response (an assembly of every row of ``stimuli``, time bins averaged) to ``add`` in table order."""
+def _add_response(response, stimuli, positions, add, subject, channel) -> None:
+    """Give one response (an assembly of every row of ``stimuli``, time bins averaged) to ``add`` in table order.
+    A response with a value that is not a number is an error (``_check_finite``), so the mean skips none."""
+    from brainscore.presentation import response_stimulus_ids     # each stimulus shown, answered once
+    ids = np.asarray(response_stimulus_ids(response, stimuli['stimulus_id'])).astype(str)
+    _check_finite(response, ids, subject, channel)
+    # Limit: for a response with a time axis, the mean over time of a response that comes in parts can differ in the
+    # last digits of a 32-bit number from the mean of a whole response, because the order of the sum depends on the
+    # memory layout; the value of a video or sound model can so differ in its last digits between machines with
+    # different memory.
     if 'time_bin' in response.dims:
         response = response.mean('time_bin')
     response = response.transpose('presentation', 'neuroid')
@@ -359,17 +393,45 @@ def _add_response(response, stimuli, positions, add) -> None:
         layers = np.asarray(response['layer'].values).astype(str)
     except KeyError:
         layers = np.full(response.sizes['neuroid'], 'response')
-    from brainscore.presentation import response_stimulus_ids     # each stimulus shown, answered once
-    rows = _rows(np.asarray(response_stimulus_ids(response, stimuli['stimulus_id'])).astype(str),
-                 stimuli['stimulus_id'], 'the response (a response answers every stimulus shown)')
+    rows = _rows(ids, stimuli['stimulus_id'], 'the response (a response answers every stimulus shown)')
     values = np.asarray(response.values)
     if not np.array_equal(rows, np.arange(len(rows))):      # rows in another order: put them in order
         values = values[rows]
     add(values, layers, positions)
 
 
-def _joined(part):
-    """The default ``consume``: the sessions' responses joined in table order."""
+def _check_finite(response, ids, subject, channel) -> None:
+    """Refuse a response with a value that is not a number (NaN or infinite), before any fit: an invalid response
+    is never corrected (Contract Rule 6.2). The error names the subject, the region, the layers, the stimuli and
+    the time bins of the bad values. A response with no time bin is an error too (its time mean has no value).
+
+    The check reads the rows in blocks of about 8 MB of booleans, so it adds no peak that the memory plan would have
+    to state (one boolean array of the whole response is a quarter of a float32 part)."""
+    if response.sizes.get('time_bin') == 0:
+        raise ValueError(
+            f'{subject.identifier}: the response on {channel} has no time bin (an empty time_bin axis), so it has no '
+            'value to score. Repair the model so that it gives at least one time bin.')
+    values = np.asarray(response.values)
+    step = max(1, (8 << 20) // max(1, values.size // max(1, len(values))))     # rows per block of about 8 MB
+    if all(np.isfinite(values[start:start + step]).all() for start in range(0, len(values), step)):
+        return
+    bad = ~np.isfinite(response)
+    where = {dim: np.asarray(bad.any([other for other in bad.dims if other != dim]).values) for dim in bad.dims}
+    try:
+        layers = sorted(set(np.asarray(response['layer'].values)[where['neuroid']].astype(str)))
+    except KeyError:
+        layers = ['response']
+    stimuli = ids[where['presentation']]
+    bins = (f' in {int(where["time_bin"].sum())} of {len(where["time_bin"])} time bins'
+            if 'time_bin' in where else '')
+    raise ValueError(
+        f'{subject.identifier}: the response on {channel} (layers {layers}) holds {int(bad.sum())} values that are '
+        f'not numbers (NaN or infinite){bins}, for {len(stimuli)} stimuli (for example {list(stimuli[:3])}). '
+        'Repair the model so that each value it gives for the region is a finite number.')
+
+
+def _joined():
+    """Without ``consume``: the sessions' responses joined in table order."""
     blocks, kept = [], {}
 
     def add(values, layers, positions):

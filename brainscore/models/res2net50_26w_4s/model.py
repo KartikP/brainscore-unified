@@ -46,5 +46,6 @@ def get_model():
     model.load_state_dict(torch.load(weights_path, map_location='cpu'))
     preprocessing = functools.partial(load_preprocess_images, image_size=224)
     wrapper = PytorchWrapper(identifier='Res2Net50_26w_4s', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper

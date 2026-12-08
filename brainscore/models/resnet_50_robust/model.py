@@ -40,5 +40,6 @@ def get_model():
     preprocessing = functools.partial(load_preprocess_images, image_size=224)
     # The brainscore_vision plugin names its extractor 'resnet50'; the two share one activation store.
     wrapper = PytorchWrapper(identifier='resnet50', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper

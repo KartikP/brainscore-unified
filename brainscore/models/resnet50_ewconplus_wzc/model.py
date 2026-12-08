@@ -38,5 +38,6 @@ def get_model():
     model.eval()
     preprocessing = functools.partial(load_preprocess_images_change, image_size=224)
     wrapper = PytorchWrapper(identifier='resnet50_ewconplus_wzc', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper

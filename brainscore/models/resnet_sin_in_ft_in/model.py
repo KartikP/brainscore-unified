@@ -38,5 +38,6 @@ def get_model():
     model.load_state_dict({key.replace('module.', ''): value for key, value in checkpoint['state_dict'].items()})
     preprocessing = functools.partial(load_preprocess_images, image_size=224)
     wrapper = PytorchWrapper(identifier='resnet_SIN_IN_FT_IN', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper

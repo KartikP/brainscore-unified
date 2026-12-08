@@ -349,7 +349,7 @@ def _visual_benchmark(*, identifier: str, form: str, reliability_threshold: Opti
         stimuli=lambda: load_stimulus_set('BOLDMoments'),
         inputs={channel: (show, adaptation)},
         data=lambda participant, stimuli: _visual_data(stimuli, reliability_threshold),
-        consume=_per_clip, fit=_visual_fit, value=_visual_value,
+        consume=lambda table, parts: _per_clip(table), fit=_visual_fit, value=_visual_value,
         stated=lambda layers, fitted: _visual_stated(fitted, reliability_threshold),
         execution_plan={'n_extraction_presentations': lambda: len(benchmark.stimulus_set) * rows_per_clip,
                         'metric_observations': lambda: len(benchmark.stimulus_set)})

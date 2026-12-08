@@ -29,7 +29,9 @@ def get_model():
     data_config = timm.data.resolve_model_data_config(model)
     transforms = timm.data.create_transform(**data_config, is_training=False)
     preprocessing = functools.partial(_load_preprocess_images, transforms=transforms)
-    return PytorchWrapper(identifier='vit_base_patch16_clip_224:openai_ft_in1k', model=model, preprocessing=preprocessing)
+    wrapper = PytorchWrapper(identifier='vit_base_patch16_clip_224:openai_ft_in1k', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
+    return wrapper
 
 
 def _load_preprocess_images(image_filepaths, transforms):

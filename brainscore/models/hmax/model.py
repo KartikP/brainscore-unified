@@ -54,5 +54,6 @@ def get_model():
     model = HMAXJoinedS2(str(weights_path))
     preprocessing = functools.partial(load_preprocess_images, image_size=224)
     wrapper = PytorchWrapper(identifier='hmax', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper

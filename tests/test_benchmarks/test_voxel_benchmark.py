@@ -20,6 +20,7 @@ LATENT = dict(zip(IMAGES, np.random.default_rng(0).standard_normal((40, 4))))
 
 class _Extractor:
     identifier = 'made-up-voxel-extractor'
+    independent_layers = True        # each layer has the same values recorded alone (a fixed projection)
 
     def __call__(self, stimuli, layers):
         latent = np.array([LATENT[i] for i in stimuli['stimulus_id']])
@@ -267,7 +268,7 @@ def test_parts_go_to_consume_one_at_a_time_with_shared_stimuli():
     from brainscore.selection import CompositeSelector
     given = []
 
-    def consume(stimuli):
+    def consume(stimuli, parts):
         blocks = {}
 
         def add(values, layers, positions):
@@ -312,7 +313,7 @@ def _row_subject(raw=False, silent=False):
 
 
 def _consumer():
-    def consume(stimuli):
+    def consume(stimuli, parts):
         kept = {}
         return (lambda values, layers, positions: kept.update(values=values, layers=layers),
                 lambda: (kept['values'], kept['layers']))
@@ -460,6 +461,21 @@ def test_the_width_probe_keeps_the_context_of_the_caller(monkeypatch):
     assert (1, 'set by the caller') in seen and (1, 'unset') not in seen
 
 
+@pytest.mark.parametrize('dtype, held', [('float32', 4), ('float64', 8)])
+def test_the_count_from_memory_holds_the_item_size_of_the_probed_layer(monkeypatch, dtype, held):
+    import brainscore_core.memory as memory
+    judged = []
+
+    class Typed(_Extractor):
+        def __call__(self, stimuli, layers):
+            return NeuroidAssembly(super().__call__(stimuli, layers).astype(dtype))
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 10 ** 12)
+    monkeypatch.setattr(memory, 'check_memory', lambda subject, benchmark, feature_dim=None: judged.append(
+        benchmark.execution_plan.activation_dtype_bytes) or 'estimated')
+    brainscore.score(_two_layer_model(Typed()), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert judged == [held]
+
+
 def _frames(stimuli):
     """Each image shown as two frames (``clip_id``: the image), in the order of the stimulus set."""
     rows = [(f'{image}-f{frame}', image, f'{image}.png') for image in stimuli['stimulus_id'] for frame in (0, 1)]
@@ -483,7 +499,7 @@ class _FrameExtractor(_Extractor):
             **{name: ('neuroid', images[name].values) for name in ('layer', 'neuroid_id')}})
 
 
-def _per_image(frames):
+def _per_image(frames, parts):
     """``consume`` of the frame table: the mean of the frames of each image, in the order of the stimulus set."""
     kept = {}
 
@@ -557,3 +573,180 @@ def test_a_response_that_does_not_answer_each_stimulus_once_is_refused():
         brainscore.score(_answering(lambda shown: IMAGES[0]), _benchmark(), check_mem=False)
     answered = brainscore.score(_answering(lambda shown: shown), _benchmark(), check_mem=False)
     assert float(answered) == float(brainscore.score(_model(), _benchmark(), check_mem=False))
+
+
+
+# A response with a value that is not a number is an error of the run (Contract Rule 6.2).
+
+def _binned_model(time_bins=None, spoil=None):
+    """The made-up model; ``time_bins=2`` answers with two equal time bins (their mean is the answer without a
+    time axis, bit for bit), ``time_bins=0`` with an empty time axis; ``spoil(values)`` writes on the answer of the
+    layer 'late'."""
+    from brainscore.selection import CompositeSelector
+
+    class Binned(_Extractor):
+        def __call__(self, stimuli, layers):
+            answer = super().__call__(stimuli, layers)
+            coords = {**{column: ('presentation', list(stimuli[column])) for column in stimuli.columns},
+                      'layer': ('neuroid', list(answer['layer'].values)),
+                      'neuroid_id': ('neuroid', list(answer['neuroid_id'].values))}
+            values, dims = answer.values.astype(float), ['presentation', 'neuroid']
+            if time_bins is not None:
+                values, dims = np.repeat(values[:, :, None], time_bins, axis=2), dims + ['time_bin']
+                coords.update(time_bin_start=('time_bin', [70 + 50 * i for i in range(time_bins)]),
+                              time_bin_end=('time_bin', [120 + 50 * i for i in range(time_bins)]))
+            if spoil is not None and 'late' in layers:
+                spoil(values)
+            return NeuroidAssembly(values, dims=dims, coords=coords)
+    return BrainScoreModel('made-up-voxel', extractor={'vision': Binned()},
+                           region_layer_map={'IT': CompositeSelector((('early', None), ('late', None)))})
+
+
+def _by_layer(stimuli, parts):
+    """A consume (shared stimuli: the stimulus set and the kept parts) that keeps each layer's block, in the
+    layers' order."""
+    blocks = {}
+
+    def add(values, layers, positions):
+        for name in dict.fromkeys(layers):
+            blocks[name] = values[:, layers == name]
+    return add, lambda: (np.concatenate(list(blocks.values()), axis=1),
+                         np.concatenate([[name] * block.shape[1] for name, block in blocks.items()]))
+
+
+def _parts_benchmark(layers_per_pass):
+    return VoxelBenchmark('made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data,
+                          fit=_fit, value=_value, stated=lambda layers, fitted: {}, bibtex='', consume=_by_layer,
+                          layers_per_pass=layers_per_pass)
+
+
+@pytest.mark.parametrize('layers_per_pass', [None, 1])
+@pytest.mark.parametrize('time_bins', [None, 2])
+def test_a_finite_response_gives_the_same_value_in_one_event_and_in_parts_with_and_without_time_bins(
+        time_bins, layers_per_pass):
+    plain = brainscore.score(_binned_model(), _parts_benchmark(None), check_mem=False)
+    score = brainscore.score(_binned_model(time_bins), _parts_benchmark(layers_per_pass), check_mem=False)
+    assert float(score).hex() == float(plain).hex() and float(plain) > 0.5
+
+
+@pytest.mark.parametrize('layers_per_pass', [None, 1])
+@pytest.mark.parametrize('time_bins, bad_value, bins', [(2, np.nan, 'in 1 of 2 time bins'), (None, np.inf, ''),
+                                                        (None, -np.inf, '')])
+def test_a_value_that_is_not_a_number_is_an_error_of_the_run_not_a_score(time_bins, bad_value, bins,
+                                                                         layers_per_pass):
+    def spoil(values):          # the last unit (of 'late') for one stimulus (and in the second time bin)
+        values[(3, -1, 1) if time_bins else (3, -1)] = bad_value
+    with pytest.raises(ValueError) as error:
+        brainscore.score(_binned_model(time_bins, spoil), _parts_benchmark(layers_per_pass), check_mem=False)
+    message = str(error.value)
+    assert 'made-up-voxel' in message and 'neural:IT' in message and "['late']" in message
+    assert 'holds 1 values that are not numbers' in message and bins in message and "['image_36']" in message
+
+
+@pytest.mark.parametrize('layers_per_pass', [None, 1])
+def test_a_response_with_an_empty_time_axis_is_an_error_of_the_run_not_a_score(layers_per_pass):
+    with pytest.raises(ValueError, match=r'made-up-voxel: the response on neural:IT has no time bin'):
+        brainscore.score(_binned_model(0), _parts_benchmark(layers_per_pass), check_mem=False)
+
+
+# The outside review of pull request 210.
+
+def test_parts_go_to_consume_in_the_order_of_their_first_answer():
+    """``late`` gets every row before ``early``; ``early`` answered first, so it is the first band."""
+    from brainscore_core import Subject
+    from brainscore_core.streaming import StreamEvent
+
+    class LateFirst(Subject):
+        identifier = 'late-first'
+        in_channels, out_channels, required_channels = {'vision:image'}, {'neural:IT'}, set()
+
+        def participate(self, session):
+            rows = [event.meta['stimulus_id'] for event in iter(session.next_input, None)
+                    if event.channel == 'vision:image']
+            table = _stimuli().set_index('stimulus_id', drop=False)
+
+            def answer(layer, at):
+                session.respond(StreamEvent('neural:IT', _Extractor()(table.loc[at], [layer]), None,
+                                            {'neuroid_part': layer}))
+            answer('early', rows[:-1])
+            answer('late', rows)
+            answer('early', rows[-1:])
+
+        def reset(self):
+            pass
+    given = []
+
+    def consume(stimuli, parts):
+        add, finish = _joined_consumer()
+        return (lambda values, layers, positions: given.append(layers[0]) or add(values, layers, positions)), finish
+    benchmark = lambda **options: VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {'layers': layers}, bibtex='', **options)
+    score = brainscore.score(LateFirst(), benchmark(layers_per_pass=1, consume=consume), check_mem=False)
+    whole = brainscore.score(_two_layer_model(), benchmark(consume=_joined_consumer), check_mem=False)
+    assert given == ['early', 'late'] and score.attrs['layers'] == ['early', 'late']
+    assert float(score).hex() == float(whole).hex()
+
+
+def _joined_consumer(stimuli=None, parts=None):
+    blocks = []
+
+    def add(values, layers, positions):
+        blocks.append((values, layers))
+    return add, lambda: (np.concatenate([v for v, _ in blocks], axis=1), np.concatenate([l for _, l in blocks]))
+
+
+def test_the_layer_width_of_the_memory_plan_counts_the_time_bins(monkeypatch):
+    import brainscore_core.memory as memory
+
+    class Timed(_Extractor):
+        def __call__(self, stimuli, layers):
+            response = super().__call__(stimuli, layers)
+            return response.expand_dims(time_bin=5).transpose('presentation', 'time_bin', 'neuroid')
+    judged = []
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 10 ** 12)
+    monkeypatch.setattr(memory, 'check_memory', lambda subject, benchmark, feature_dim=None: judged.append(feature_dim))
+    brainscore.score(_two_layer_model(Timed()), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert judged == [2 * 8 * 5]            # two layers of 8 neuroids and 5 time bins
+
+
+@pytest.mark.parametrize('layers_per_pass, one_bin', [(None, 12.8), (1, 6.4)])
+def test_the_memory_estimate_holds_the_time_bins_of_each_neuroid(monkeypatch, caplog, layers_per_pass, one_bin):
+    """The memory check of core counts the held response with its time bins: 5 time bins hold 5 times the response
+    of one (10^8 rows; two layers of 8 float64 neuroids, the widest part one layer)."""
+    import logging
+    import re
+    import brainscore_core.memory as memory
+
+    class Timed(_Extractor):
+        def __init__(self, bins):
+            self.bins = bins
+
+        def __call__(self, stimuli, layers):
+            response = super().__call__(stimuli, layers)
+            return response.expand_dims(time_bin=self.bins).transpose('presentation', 'time_bin', 'neuroid')
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 10 ** 15)
+    held = []
+    for bins in (1, 5):
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger='brainscore_core.memory'):
+            memory.check_memory(_two_layer_model(Timed(bins)), _row_benchmark(
+                layers_per_pass=layers_per_pass, execution_plan={'n_extraction_presentations': 10 ** 8}))
+        line = next(record.getMessage() for record in caplog.records
+                    if record.getMessage().startswith('Memory estimate'))
+        held.append(float(re.search(r'held activations: ([\d.]+) GB', line).group(1)))
+    assert held == [one_bin, 5 * one_bin]
+
+
+def test_the_layers_per_pass_are_sized_for_the_largest_session(monkeypatch):
+    """A participant shows 40 rows; a session can hold up to 1000 rows (``rows_per_session``). The made-up
+    layers are float64: 8 bytes a value (the item size of the probed layer)."""
+    import brainscore_core.memory as memory
+    judged = _counts(monkeypatch)
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: int(1000 * 2 * 8 * 8 * 2 / 0.7) + 1)
+    small = _own_benchmark(_data, consume=lambda part: _joined_consumer(), rows_per_session=1000,
+                           layers_per_pass='memory')
+    assert brainscore.score(_two_layer_model(), small, check_mem=False).attrs['layers_per_pass'] == 2
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: int(1000 * 2 * 8 * 8 * 2 / 0.7) - 1)
+    assert brainscore.score(_two_layer_model(), small, check_mem=False).attrs['layers_per_pass'] == 1
+    assert judged == [2]
