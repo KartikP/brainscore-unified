@@ -1,5 +1,3 @@
-import functools
-
 from brainscore import CompositeSelector
 
 BIBTEX = """"""
@@ -56,24 +54,5 @@ BEHAVIORAL_READOUT_LAYER = 'head.pre_logits'
 
 
 def get_model():
-    # The heavy packages are imported here: __init__.py imports this file, and a registration loads none.
-    import timm
-    import timm.data
-    from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
-
-    # As the legacy plugin timm_models: the pretrained timm weights and the evaluation transform of timm.
-    model = timm.create_model('convnext_base.clip_laiona_augreg_ft_in1k_384', pretrained=True)
-    data_config = timm.data.resolve_model_data_config(model)
-    transforms = timm.data.create_transform(**data_config, is_training=False)
-    preprocessing = functools.partial(_load_preprocess_images, transforms=transforms)
-    wrapper = PytorchWrapper(identifier='convnext_base:clip_laiona_augreg_ft_in1k_384', model=model, preprocessing=preprocessing)
-    wrapper.independent_layers = True
-    return wrapper
-
-
-def _load_preprocess_images(image_filepaths, transforms):
-    import numpy as np
-    from PIL import Image
-
-    images = [transforms(Image.open(path).convert('RGB')) for path in image_filepaths]
-    return np.stack([np.array(image) for image in images])
+    from brainscore.models._shared import build_timm_wrapper
+    return build_timm_wrapper('convnext_base:clip_laiona_augreg_ft_in1k_384', 'convnext_base.clip_laiona_augreg_ft_in1k_384')

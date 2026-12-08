@@ -206,3 +206,25 @@ class ClipAndSoundExtractor:
         return make_assembly(values, coords={**presentation,
                                              **{name: ('neuroid', v) for name, v in neuroid.items()}},
                              dims=['presentation', 'neuroid'])
+
+
+def _load_preprocess_timm_images(image_filepaths, transforms):
+    images = [transforms(Image.open(path).convert('RGB')) for path in image_filepaths]
+    return np.stack([np.array(image) for image in images])
+
+
+def build_timm_wrapper(identifier: str, timm_name: str):
+    """Build a ``PytorchWrapper`` for a pretrained ``timm`` model with its evaluation transform."""
+    import functools
+    import timm
+    import timm.data
+    from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
+
+    # As the legacy plugin timm_models: the pretrained timm weights and the evaluation transform of timm.
+    model = timm.create_model(timm_name, pretrained=True)
+    data_config = timm.data.resolve_model_data_config(model)
+    transforms = timm.data.create_transform(**data_config, is_training=False)
+    preprocessing = functools.partial(_load_preprocess_timm_images, transforms=transforms)
+    wrapper = PytorchWrapper(identifier=identifier, model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
+    return wrapper

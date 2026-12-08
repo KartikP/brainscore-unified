@@ -298,3 +298,82 @@ def test_a_clip_table_without_stimulus_ids_is_refused_before_any_pass():
     with pytest.raises(ValueError, match='needs a stimulus_id column'):
         wrapper(table, layers=['block'])
     assert passes == []
+
+
+def test_build_timm_wrapper_wires_model_transform_and_independent_layers(tmp_path, monkeypatch):
+    import importlib
+    import sys
+    import types
+    from brainscore.models._shared import build_timm_wrapper
+
+    created = []
+    fake_net = object()
+
+    def create_model(name, pretrained=False):
+        created.append(('create_model', name, pretrained))
+        return fake_net
+
+    def resolve_model_data_config(model):
+        assert model is fake_net
+        return {'input_size': (3, 4, 4)}
+
+    def create_transform(input_size, is_training=True):
+        assert input_size == (3, 4, 4) and is_training is False
+        return lambda img: np.asarray(img, dtype=np.float32) / 255.0
+
+    fake_timm = types.ModuleType('timm')
+    fake_timm.create_model = create_model
+    fake_timm_data = types.ModuleType('timm.data')
+    fake_timm_data.resolve_model_data_config = resolve_model_data_config
+    fake_timm_data.create_transform = create_transform
+    fake_timm.data = fake_timm_data
+    monkeypatch.setitem(sys.modules, 'timm', fake_timm)
+    monkeypatch.setitem(sys.modules, 'timm.data', fake_timm_data)
+
+    class _FakePytorchWrapper:
+        def __init__(self, identifier, model, preprocessing):
+            self.identifier, self.model, self.preprocessing = identifier, model, preprocessing
+
+    monkeypatch.setattr('brainscore_vision.model_helpers.activations.pytorch.PytorchWrapper', _FakePytorchWrapper)
+
+    paths = []
+    rng = np.random.default_rng(7)
+    for mode, shape in (('RGB', (4, 4, 3)), ('L', (4, 4))):
+        path = str(tmp_path / f'{mode}.png')
+        Image.fromarray(rng.integers(0, 256, shape, dtype=np.uint8), mode).save(path)
+        paths.append(path)
+
+    wrapper = build_timm_wrapper('my:id', 'my.timm_name')
+    assert wrapper.identifier == 'my:id'
+    assert wrapper.model is fake_net
+    assert wrapper.independent_layers is True
+    assert created == [('create_model', 'my.timm_name', True)]
+    expected = np.stack([np.asarray(Image.open(p).convert('RGB'), dtype=np.float32) / 255.0 for p in paths])
+    got = wrapper.preprocessing(paths)
+    assert got.dtype == expected.dtype and np.array_equal(got, expected)
+
+    expected_plugins = [
+        ('convnext_base_clip_laiona_augreg_ft_in1k_384', 'convnext_base:clip_laiona_augreg_ft_in1k_384',
+         'convnext_base.clip_laiona_augreg_ft_in1k_384'),
+        ('convnext_xlarge_fb_in22k_ft_in1k', 'convnext_xlarge:fb_in22k_ft_in1k', 'convnext_xlarge.fb_in22k_ft_in1k'),
+        ('convnext_xxlarge_clip_laion2b_soup_ft_in1k', 'convnext_xxlarge:clip_laion2b_soup_ft_in1k',
+         'convnext_xxlarge.clip_laion2b_soup_ft_in1k'),
+        ('swin_small_patch4_window7_224_ms_in22k_ft_in1k', 'swin_small_patch4_window7_224:ms_in22k_ft_in1k',
+         'swin_small_patch4_window7_224.ms_in22k_ft_in1k'),
+        ('vit_base_patch16_clip_224_openai_ft_in1k', 'vit_base_patch16_clip_224:openai_ft_in1k',
+         'vit_base_patch16_clip_224.openai_ft_in1k'),
+        ('vit_huge_patch14_clip_224_laion2b_ft_in12k_in1k', 'vit_huge_patch14_clip_224:laion2b_ft_in12k_in1k',
+         'vit_huge_patch14_clip_224.laion2b_ft_in12k_in1k'),
+        ('vit_large_patch14_clip_224_openai_ft_in1k', 'vit_large_patch14_clip_224:openai_ft_in1k',
+         'vit_large_patch14_clip_224.openai_ft_in1k'),
+        ('vit_relpos_base_patch32_plus_rpn_256_sw_in1k', 'vit_relpos_base_patch32_plus_rpn_256:sw_in1k',
+         'vit_relpos_base_patch32_plus_rpn_256.sw_in1k'),
+        ('vit_tiny_r_s16_p8_384_augreg_in21k_ft_in1k', 'vit_tiny_r_s16_p8_384:augreg_in21k_ft_in1k',
+         'vit_tiny_r_s16_p8_384.augreg_in21k_ft_in1k'),
+    ]
+    for folder, ident, tname in expected_plugins:
+        created.clear()
+        mod = importlib.import_module(f'brainscore.models.{folder}.model')
+        built = mod.get_model()
+        assert built.identifier == ident and built.independent_layers is True
+        assert created == [('create_model', tname, True)]
