@@ -264,7 +264,7 @@ def _parts_subject(parts_of_session):
 @pytest.mark.parametrize('layers', [('early', 'early'), (None, None)])
 def test_a_layer_given_twice_in_a_session_is_an_error_not_an_overwrite(packaged, layers):
     subject = _parts_subject(lambda rows: [(f'part{i}', layer) for i, layer in enumerate(layers)])
-    with pytest.raises(ValueError, match='twice'):
+    with pytest.raises(ValueError, match='already gave|names no layer'):     # core refuses at respond
         brainscore.score(subject, _benchmark(packaged), check_mem=False)
 
 

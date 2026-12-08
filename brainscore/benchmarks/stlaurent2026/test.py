@@ -327,7 +327,7 @@ def _two_parts_of(layer_names):
 
 @pytest.mark.parametrize('names', [('early', 'early'), (None, None)])
 def test_a_layer_given_twice_is_an_error_not_an_overwrite(packaged, names):
-    with pytest.raises(ValueError, match='twice'):
+    with pytest.raises(ValueError, match='already gave|names no layer'):     # core refuses at respond
         brainscore.score(_two_parts_of(names), _benchmark('cortex', packaged), check_mem=False)
 
 

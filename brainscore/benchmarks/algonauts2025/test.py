@@ -187,8 +187,8 @@ def test_metric_observations_clamps_per_short_run(tmp_path):
 
 
 def test_check_memory_probes_a_requested_region_with_a_frame_and_sizes_off_TR_count(tmp_path):
-    """check_memory takes the DECLARED path: it records a requested region in the
-    model's region-map order and probes an image frame an image-only model accepts,
+    """check_memory takes the DECLARED path: it records a requested region, the first of
+    the declarations in sorted order (never the model's region map), and probes an image frame an image-only model accepts,
     then sizes off the TR count — not the video count — and reports
     DECLARED-grounded (not APPROXIMATE)."""
     import logging
@@ -205,7 +205,7 @@ def test_check_memory_probes_a_requested_region_with_a_frame_and_sizes_off_TR_co
 
     class _ImageOnlyModel(Subject):  # a typed subject: probed through participate
         identifier = 'img-only'
-        region_layer_map = {'V1': 'early', 'IT': 'late'}  # IT is NOT first
+        region_layer_map = {'V1': 'early', 'IT': 'late'}  # not read by the memory check
         in_channels = {'vision:image'}
         out_channels = {'neural:V1', 'neural:IT'}
         def participate(self, session):
@@ -231,7 +231,7 @@ def test_check_memory_probes_a_requested_region_with_a_frame_and_sizes_off_TR_co
         proc.return_value.memory_info.return_value.rss = 500_000_000
         mem.check_memory(_ImageOnlyModel(), b)
     msgs = [r.getMessage() for r in records]
-    assert recorded['target'] == 'V1'                        # requested, first in the map
+    assert recorded['target'] == 'IT'                        # requested, first when sorted
     assert any('DECLARED-grounded' in m for m in msgs)
     assert any(f'{n_trs} presentations' in m for m in msgs)  # TR count, not videos
     assert not any('APPROXIMATE' in m for m in msgs)
