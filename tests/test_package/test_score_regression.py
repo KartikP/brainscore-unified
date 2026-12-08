@@ -368,25 +368,34 @@ def test_the_candidate_table_changes_only_the_different_rows(tmp_path):
 
 @pytest.mark.unit
 def test_the_row_process_reads_every_commit_without_an_import_after_the_score(monkeypatch, tmp_path):
+    """One package imported before the score and one never imported: the commit of each is read from
+    its folder (the fake project's ``.git/HEAD``), and nothing is imported after the score."""
     import sys
     import types
-    import brainscore_core
-    from brainscore_core.environment_check import _git_commit
+    import brainscore_core.environment_check  # noqa: F401  (the row process imports it before the score)
+    commit = 'e' * 40
     project = tmp_path / 'project'
-    (project / 'fake_unimported_package').mkdir(parents=True)
-    (project / 'fake_unimported_package' / '__init__.py').write_text("raise ImportError('imported')\n")
+    unimportable = "raise ImportError('imported')\n"
+    for package, text in (('fake_imported_package', ''), ('fake_unimported_package', unimportable)):
+        (project / package).mkdir(parents=True)
+        (project / package / '__init__.py').write_text(text)
     (project / 'pyproject.toml').write_text('')
     (project / '.git').mkdir()
-    (project / '.git' / 'HEAD').write_text('e' * 40 + '\n')
+    (project / '.git' / 'HEAD').write_text(commit + '\n')
     monkeypatch.syspath_prepend(str(project))
-    monkeypatch.setattr(regression, 'PACKAGES', ('brainscore_core', 'fake_unimported_package'))
+    spec = importlib.util.spec_from_file_location('fake_imported_package',
+                                                  project / 'fake_imported_package' / '__init__.py')
+    imported = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(imported)
+    monkeypatch.setitem(sys.modules, 'fake_imported_package', imported)
+    monkeypatch.setattr(regression, 'PACKAGES', ('fake_imported_package', 'fake_unimported_package'))
     order = []
 
     def fake_score(subject, benchmark):
         order.append('score')
         value = type('Score', (float,), {})(0.25)
         value.attrs = {'runtime_sec': 2.0, 'software': {'math_threads': 'torch=8'},
-                       'code_commits': {'brainscore_core': 'x', 'fake_unimported_package': None}}
+                       'code_commits': {'fake_imported_package': 'x', 'fake_unimported_package': None}}
         return value
     monkeypatch.setitem(sys.modules, 'brainscore', types.SimpleNamespace(score=fake_score))
     before = set(sys.modules)
@@ -394,8 +403,7 @@ def test_the_row_process_reads_every_commit_without_an_import_after_the_score(mo
     assert regression._child(['--score-one', 'gpt2-small', 'LeBel2023-UTS03-encoding-smoke', str(result_path)]) == 0
     result = json.loads(result_path.read_text())
     assert order == ['score'] and set(sys.modules) == before          # nothing is imported after the score
-    assert result['code_commits'] == {'brainscore_core': _git_commit(Path(brainscore_core.__file__).resolve().parent),
-                                      'fake_unimported_package': 'e' * 40}
+    assert result['code_commits'] == {'fake_imported_package': commit, 'fake_unimported_package': commit}
     assert result['software'] == {'math_threads': 'torch=8'} and result['value_hex'] == (0.25).hex()
 
 
