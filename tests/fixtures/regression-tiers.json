@@ -1,5 +1,5 @@
 {
-  "note": "Rows of tests/fixtures/reference-scores.json that tools/score_regression.py scores again, in three cumulative tiers (each tier lists every row of the tier below it). A row id is <kind>:<subject>:<benchmark>; seconds is the measured runtime of the row (null when not measured); every row has mode compare (mode report scores a row and records its value without a comparison). gpu_heavy true marks a row that uses much of the GPU: the lane plan puts all such rows in one lane, so that two of them never run at the same time. The planned entries of large are not run: their values are not in the table yet. A planned entry with subject, benchmark and benchmark_version is a legacy row of tests/fixtures/production-values.csv (one line for each planned legacy entry: model, benchmark, benchmark_version, value, tolerance, source, date, value_kind, note, copied from the production database export; an empty value or tolerance is not known). production is true when that line has a value; hold names a known risk. A planned legacy entry is not in the table and is not run: it enters the rows of its tier only when it loads in the reference environment, one cloud run with --pairs stored our exact value, and that value is within the tolerance of the production value.",
+  "note": "Rows of tests/fixtures/reference-scores.json that tools/score_regression.py scores again, in three cumulative tiers (each tier lists every row of the tier below it). A row id is <kind>:<subject>:<benchmark>; seconds is the measured runtime of the row (null when not measured); every row has mode compare (mode report scores a row and records its value without a comparison). gpu_heavy true marks a row that uses much of the GPU: the lane plan puts all such rows in one lane, so that two of them never run at the same time. The planned entries of large are not run: their values are not in the table yet. A planned entry with subject, benchmark and benchmark_version is a legacy row of tests/fixtures/production-values.csv (one line for each planned legacy entry: model, benchmark, benchmark_version, value, tolerance, source, date, production_model_id, value_kind, note, copied from a production database export whose newest row is 2026-05-21, not from the live database; an empty value or tolerance is not known). production is true when that line has a value: 75 of the 79 pairs have a production value; 4 have none and are compared with our own stored value only. hold names a known risk. A planned legacy entry is not in the table and is not run: it enters the rows of its tier only when it loads in the reference environment, one cloud run with --pairs stored our exact value, and that value is within the tolerance of the production value.",
   "measured": "2026-12-08",
   "tiers": {
     "small": {
@@ -837,8 +837,7 @@
           "subject": "legacy/shufflenet_v2_x1_0",
           "benchmark": "FreemanZiemba2013.V1-pls",
           "benchmark_version": 3,
-          "production": true,
-          "hold": "equal production value of shufflenet_v2_x1_0 and convnext_large:fb_in22k_ft_in1k on FreemanZiemba2013.V1-pls in the export of May: not a reference until the owner checked it"
+          "production": true
         },
         {
           "subject": "legacy/shufflenet_v2_x1_0",
@@ -874,8 +873,7 @@
           "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
           "benchmark": "FreemanZiemba2013.V1-pls",
           "benchmark_version": 3,
-          "production": true,
-          "hold": "equal production value of shufflenet_v2_x1_0 and convnext_large:fb_in22k_ft_in1k on FreemanZiemba2013.V1-pls in the export of May: not a reference until the owner checked it"
+          "production": true
         },
         {
           "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
@@ -1072,10 +1070,10 @@
   },
   "evidence": {
     "other_environment": [
-      "same GPU type and environment: 11 of 11 stored cells equal bit for bit",
-      "stored on an L40S, run on an A10G: 8 of 8 differ, by 1.6e-8 to 4.4e-5"
+      "Stored on an A10G, run on an A10G: 11 of 11 cells equal bit for bit. The stored runs came from four different environment fingerprints and several code commits; the run used a fifth fingerprint.",
+      "Stored on an L40S, run on an A10G: 8 of 8 cells differ, by 1.6e-8 to 4.4e-5. The stored runs also used older code (unified `86f3d358`), so the GPU type and the code change are not separated."
     ],
-    "source": "umi-work-record/cloud_verify/board_cells_at_risk_14_2026-12-08/RESULT.md"
+    "source": "the coordinator's records `cloud_verify/board_cells_at_risk_2026-12-08/RESULT.md` and `cloud_verify/board_cells_at_risk_14_2026-12-08/RESULT.md` (19 cells; not in a repository)"
   },
   "pending_moves": [
     {

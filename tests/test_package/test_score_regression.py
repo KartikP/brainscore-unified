@@ -880,7 +880,8 @@ def test_the_stored_thread_record_of_a_production_row_falls_back_to_its_exact(tm
 
 PRODUCTION_VALUES = ROOT / 'tests' / 'fixtures' / 'production-values.csv'
 VALUE_COLUMNS = ['model', 'benchmark', 'benchmark_version', 'value', 'tolerance', 'source', 'date',
-                 'value_kind', 'note']
+                 'production_model_id', 'value_kind', 'note']
+EXPORT_SOURCE = 'joined_db_scores_all.csv (production database export; newest row 2026-05-21)'
 
 
 def _value_lines():
@@ -908,6 +909,24 @@ def test_the_production_values_file_has_79_unique_pairs_of_finite_or_empty_numbe
         assert line['benchmark_version'].isdigit(), line
     assert sum(line['value'] == '' for line in lines) == 4
     assert sum(line['tolerance'] == '' for line in lines) == 10        # 4 with no value, 6 of regnet_y_400mf
+    assert all(line['source'] == ('' if line['value'] == '' else EXPORT_SOURCE) for line in lines)
+
+
+@pytest.mark.unit
+def test_each_production_value_line_names_its_production_model_id():
+    lines = _value_lines()
+    # a pair with a production value has the id of its model; the 4 pairs with none have no id
+    for line in lines:
+        assert (line['production_model_id'] == '') is (line['value'] == ''), line
+        assert line['production_model_id'] == '' or line['production_model_id'].isdigit(), line
+    models = {}
+    for line in lines:
+        if line['production_model_id']:
+            models.setdefault(line['model'], set()).add(line['production_model_id'])
+    assert all(len(ids) == 1 for ids in models.values()), models
+    assert models['CORnet-S'] == {'849'}
+    assert all(line['note'] == '5 production models have this name (ids 533,836,848,849,1526); '
+               'the public one is used' for line in lines if line['model'] == 'CORnet-S')
 
 
 @pytest.mark.unit
@@ -923,12 +942,30 @@ def test_each_planned_legacy_entry_has_exactly_one_line_in_the_production_values
         if not item['production']:
             assert 'production_baseline' in item['hold'], item
     holds = {(item['subject'], item['benchmark']) for item in entries if 'hold' in item}
-    assert len(holds) == 12
-    assert all(('legacy/regnet_y_400mf', benchmark) in holds for benchmark in
-               {item['benchmark'] for item in entries if item['subject'] == 'legacy/regnet_y_400mf'})
+    assert len(holds) == 10
+    regnet = {('legacy/regnet_y_400mf', item['benchmark']) for item in entries
+              if item['subject'] == 'legacy/regnet_y_400mf'}
+    unknown = {(item['subject'], item['benchmark']) for item in entries if not item['production']}
+    assert len(regnet) == 6 and len(unknown) == 4 and holds == regnet | unknown
+    # their production values differ at the fifth decimal: no hold
+    v1 = {line['model']: float(line['value']) for line in lines.values()
+          if line['benchmark'] == 'FreemanZiemba2013.V1-pls'}
+    assert v1['shufflenet_v2_x1_0'] == 0.2049691159939282
+    assert v1['convnext_large:fb_in22k_ft_in1k'] == 0.2049361885222521
     for subject in ('legacy/shufflenet_v2_x1_0', 'legacy/convnext_large:fb_in22k_ft_in1k'):
-        assert (subject, 'FreemanZiemba2013.V1-pls') in holds
+        assert (subject, 'FreemanZiemba2013.V1-pls') not in holds
         assert (subject, 'FreemanZiemba2013.V2-pls') not in holds
+
+
+@pytest.mark.unit
+def test_the_tiers_note_states_the_export_and_the_pairs_without_a_production_value():
+    note = json.loads(regression.TIERS.read_text())['note']
+    assert 'production database export whose newest row is 2026-05-21, not from the live database' in note
+    assert ('75 of the 79 pairs have a production value; 4 have none and are compared with our own '
+            'stored value only') in note
+    assert 'production_model_id' in note
+    for path in (regression.TIERS, PRODUCTION_VALUES):
+        assert "owner's value" not in path.read_text()
 
 
 @pytest.mark.unit
@@ -990,9 +1027,13 @@ def test_a_planned_legacy_pair_whose_subject_holds_a_colon_is_scored_with_pairs(
 def test_the_evidence_texts_for_another_environment_and_the_hmax_rows():
     evidence = json.loads(regression.TIERS.read_text())['evidence']
     assert evidence['other_environment'] == [
-        'same GPU type and environment: 11 of 11 stored cells equal bit for bit',
-        'stored on an L40S, run on an A10G: 8 of 8 differ, by 1.6e-8 to 4.4e-5']
-    assert evidence['source'].endswith('board_cells_at_risk_14_2026-12-08/RESULT.md')
+        'Stored on an A10G, run on an A10G: 11 of 11 cells equal bit for bit. The stored runs came from four '
+        'different environment fingerprints and several code commits; the run used a fifth fingerprint.',
+        'Stored on an L40S, run on an A10G: 8 of 8 cells differ, by 1.6e-8 to 4.4e-5. The stored runs also used '
+        'older code (unified `86f3d358`), so the GPU type and the code change are not separated.']
+    assert evidence['source'] == (
+        "the coordinator's records `cloud_verify/board_cells_at_risk_2026-12-08/RESULT.md` and "
+        "`cloud_verify/board_cells_at_risk_14_2026-12-08/RESULT.md` (19 cells; not in a repository)")
     hmax = [row for row in TABLE['scores'] if row['subject'] == 'legacy/hmax' and row.get('tolerance') == 0.001]
     assert len(hmax) == 3 and all(row['evidence'].endswith(
         'in the proof of 2026-12-08 the three rows were equal to the first proof on the same environment; '
