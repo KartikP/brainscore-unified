@@ -164,3 +164,22 @@ def test_a_top_import_of_model_py_passes_only_when_it_loads_nothing_heavy(tmp_pa
         with pytest.raises(AssertionError, match="imports torch|asked for \\['torch'\\]"):
             check('plugin', request)
 
+
+
+def _model_plugins():
+    from brainscore_core.plugin_management.parse_plugin_changes import get_plugin_ids
+    from tests.architecture_support import package_root
+    models = package_root('brainscore') / 'models'
+    for folder in sorted(path for path in models.iterdir() if (path / '__init__.py').exists()
+                         and not path.name.startswith('_')):
+        yield pytest.param(folder, get_plugin_ids('models', [folder.name], str(models.parent)), id=folder.name)
+
+
+@pytest.mark.parametrize('folder, identifiers', list(_model_plugins()))
+def test_every_model_plugin_states_each_identifier_once_and_imports_nothing_heavy(folder, identifiers):
+    """The generic suite's check with no load, on every registered model plugin: the offline tier runs it.
+    The checks that load the model (its declaration, the input filter, one session at a time) need its
+    weights; they run with ``--plugin_directory`` (see ``generic_plugin_tests``)."""
+    assert identifiers and len(set(identifiers)) == len(identifiers), identifiers
+    request = SimpleNamespace(config=SimpleNamespace(option=SimpleNamespace(plugin_directory=str(folder))))
+    generic_plugin_tests.test_the_init_states_the_identifier_once_and_loads_nothing(identifiers[0], request)
