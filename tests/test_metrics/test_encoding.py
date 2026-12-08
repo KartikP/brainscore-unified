@@ -475,3 +475,21 @@ class TestSmallFolds:
         X, Y = self._twelve()
         r, _ = cross_validated_r(X, Y, row_kfold(12, n_splits=6), ridge(1.0, NormalEquations()))
         assert np.all(np.abs(r) < 1.0) and np.all(r > 0.5)
+
+
+def test_the_banded_ridge_reads_the_test_rows_only_for_their_prediction():
+    pytest.importorskip('himalaya')
+    from brainscore.metrics.encoding import banded_ridge
+    rng = np.random.default_rng(0)
+    X = [rng.standard_normal((40, 5)), rng.standard_normal((40, 8))]
+    Y = X[0] @ rng.standard_normal((5, 6)) + rng.standard_normal((40, 6))
+    kernels = np.stack([x @ x.T for x in X])
+    train, test = np.arange(40) < 30, np.arange(40) >= 30
+    first = banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10])
+    changed = kernels.copy()
+    changed[:, 30:, 30:] = 99.0                         # products among test rows: never read
+    changed[:, 35, :30] *= 3                            # one test row against the training rows: only its prediction
+    second = banded_ridge(changed, Y[train], train, test, alphas=[0.1, 1, 10])
+    assert np.array_equal(np.delete(first, 5, axis=0), np.delete(second, 5, axis=0))
+    assert not np.allclose(first[5], second[5])
+    assert np.array_equal(first, banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10]))   # seed fixed

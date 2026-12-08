@@ -22,6 +22,11 @@ A banded penalty has one value per band. ``prepare_bands`` centres, reduces
 (``FeatureProjection``) and scales each band on the training rows (Algonauts2025,
 StLaurent2026 cortex).
 
+``banded_ridge`` is the fit of the whole-brain benchmarks (owner, 2026-12-08): the
+banded ridge of the himalaya package (``MultipleKernelRidgeCV``, random search)
+on one precomputed kernel per band, the band weights and the penalty chosen per
+target on inner folds of the training rows.
+
 The settings of the solvers and choosers exist to keep existing scores
 bit-for-bit (Contract Rules 10). Each one reproduces the arithmetic of one
 benchmark; the docstrings name the benchmark. A new benchmark takes the
@@ -42,7 +47,7 @@ __all__ = [
     'Chosen', 'FeatureProjection', 'NormalEquations', 'SklearnRidge',
     'cross_validated_r', 'fixed', 'grid_search', 'group_kfold',
     'held_out_r', 'penalty_grid', 'prepare_bands', 'random_group_split',
-    'ridge', 'row_kfold', 'summarize',
+    'banded_ridge', 'himalaya_backend', 'himalaya_version', 'ridge', 'row_kfold', 'summarize',
 ]
 
 
@@ -454,6 +459,80 @@ def ridge(penalty, solver):
         return predictions, chosen
 
     return fit
+
+
+# -- The banded ridge of himalaya ------------------------------------------------
+
+HIMALAYA_SEARCH = {'n_iter': 100, 'concentration': (0.1, 1.0), 'inner_folds': 5, 'random_state': 0,
+                   'local_alpha': True, 'score': 'l2_neg_loss'}
+_TARGET_BATCH = 8192        # targets of one product in the search; a fixed batch keeps the rounding fixed
+
+
+def _himalaya():
+    """The himalaya package, or an error that names the install (raised before any model pass by the benchmarks
+    that fit with it)."""
+    try:
+        import himalaya
+    except ImportError as error:
+        raise ImportError('The whole-brain benchmarks fit with the himalaya package: '
+                          'pip install himalaya==0.4.11') from error
+    return himalaya
+
+
+def himalaya_version() -> str:
+    """The version of the himalaya package; an error that names the install when it is missing."""
+    return _himalaya().__version__
+
+
+def himalaya_backend() -> str:
+    """The himalaya backend of ``banded_ridge``: ``torch_cuda`` (float32) with a CUDA device, else ``numpy``
+    (float64)."""
+    try:
+        import torch
+    except ImportError:
+        return 'numpy'
+    return 'torch_cuda' if torch.cuda.is_available() else 'numpy'
+
+
+def banded_ridge(kernels: np.ndarray, Y_train: np.ndarray, train, test, *, alphas: Sequence[float]) -> np.ndarray:
+    """Predictions of the ``test`` rows by a banded ridge fitted on the ``train`` rows.
+
+    Args:
+        kernels: ``(bands, rows, rows)``, the linear kernel (the products of rows) of each band over all rows.
+        Y_train: ``(train rows, targets)``, the targets of the training rows.
+        train, test: the rows of the fit and of the prediction (masks or positions).
+        alphas: the penalties tried for each draw of band weights.
+
+    himalaya's ``MultipleKernelRidgeCV`` with ``solver='random_search'`` (``HIMALAYA_SEARCH``): 100 draws of band
+    weights (the first: equal weights), every penalty for each; the weights and the penalty chosen per target by
+    5 inner folds of the training rows (shuffled, seed 0); an intercept (each kernel and target centred on the
+    training rows of each inner fold, then of the fit). The test rows enter only the prediction.
+    """
+    _himalaya()
+    from himalaya.backend import get_backend, set_backend
+    from himalaya.kernel_ridge import MultipleKernelRidgeCV
+    train, test = np.asarray(train), np.asarray(test)
+    train = np.flatnonzero(train) if train.dtype == bool else train
+    test = np.flatnonzero(test) if test.dtype == bool else test
+    name = himalaya_backend()
+    dtype = np.float32 if name == 'torch_cuda' else np.float64
+    search = HIMALAYA_SEARCH
+    inner = list(row_kfold(len(train), search['inner_folds'], search['random_state']))
+    previous = get_backend().name
+    backend = set_backend(name)
+    try:
+        model = MultipleKernelRidgeCV(
+            kernels='precomputed', solver='random_search', fit_intercept=True, cv=inner,
+            random_state=search['random_state'], solver_params=dict(
+                n_iter=search['n_iter'], concentration=list(search['concentration']),
+                alphas=np.asarray(alphas, dtype=dtype), local_alpha=search['local_alpha'],
+                n_targets_batch=_TARGET_BATCH, progress_bar=False))
+        model.fit(np.ascontiguousarray(kernels[:, train][:, :, train], dtype=dtype),
+                  np.asarray(Y_train, dtype=dtype))
+        predictions = model.predict(np.ascontiguousarray(kernels[:, test][:, :, train], dtype=dtype))
+        return np.asarray(backend.to_numpy(predictions), dtype=np.float64)
+    finally:
+        set_backend(previous)
 
 
 # -- Scores ------------------------------------------------------------------
