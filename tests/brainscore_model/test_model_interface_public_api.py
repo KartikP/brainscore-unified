@@ -104,3 +104,9 @@ def test_extractor_access_imports_no_framework():
     )
     result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True)
     assert result.returncode == 0, heavy_import_message('Using an extractor of BrainScoreModel', result.stderr)
+
+
+def test_brainscoremodel_subclasses_subject():
+    from brainscore_core.contract import Subject
+    assert issubclass(BrainScoreModel, Subject)
+    assert BrainScoreModel.__bases__ == (Subject,)
