@@ -27,8 +27,9 @@ REQUIREMENTS = [re.split(r'[<>=!~;\[ ]', line.strip())[0] for line in
 
 # The depth hypothesis: a region's layer is the block at f * (N - 1) of a part's N blocks,
 # rounded half up. No data chose these values; a change of a value takes a new version word.
-# v2 adds V3 and the fLoc category regions (as IT and VWFA) and the cortex rule; the v1 depths hold.
-DEPTH_HYPOTHESIS = 'depth hypothesis v2'
+# v2 adds V3 and the fLoc category regions (as IT and VWFA) and the cortex rule; the v1 depths hold. v3 (2026-12-08):
+# each cortex band is the MLP hidden layer of its block (``cortex_module`` of the configuration); the depths hold.
+DEPTH_HYPOTHESIS = 'depth hypothesis v3'
 DEPTH_TABLE = {
     'vision': {'V1': 0.10, 'V2': 0.25, 'V3': 0.35, 'V4': 0.50, 'IT': 0.90, 'VWFA': 0.90,
                **dict.fromkeys(('FFA', 'OFA', 'pSTS', 'PPA', 'OPA', 'MPA', 'EBA'), 0.90)},
@@ -318,7 +319,12 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
     vision_module, vision_blocks = _blocks(model, config['vision'])
     language_module, language_blocks = _blocks(model, config['language'])
     region_layer_map = depth_layers(vision_blocks, DEPTH_TABLE['vision'])
-    region_layer_map['cortex'] = CompositeSelector(tuple((block, None) for block in cortex_layers(vision_blocks)))
+    # Each cortex band is the MLP hidden layer of its block (the stated ``cortex_module``: the output of the activation
+    # of the block's feed-forward part; owner, 2026-12-08). Qwen2.5-VL states none: its vision MLP is gated (the
+    # activation of one projection times another), so its band stays the block output until the owner decides.
+    inner = config.get('cortex_module')
+    region_layer_map['cortex'] = CompositeSelector(tuple((f'{block}.{inner}' if inner else block, None)
+                                                         for block in cortex_layers(vision_blocks)))
     language_layer = depth_layers(language_blocks, DEPTH_TABLE['language'])['language_system']
     # Recorded from text, in a session without an answer (README: one session for regions, one for an answer).
     # Limit: pictures and clips also reach the language layer in a Qwen3-VL pass, but a region's input tuple cannot
@@ -365,7 +371,7 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
         behavior_map={'behavior:rating': 'generation', 'behavior:probabilities': 'readout'},
         **parts)
     depths = ', '.join(f'{region} {f:.2f}' for table in DEPTH_TABLE.values() for region, f in table.items())
-    depths += f"; cortex {', '.join(cortex_layers(vision_blocks))}"
+    depths += f"; cortex {', '.join(region_layer_map['cortex'].layer_paths)}"
     return _StudySubject(subject, {
         'study': 'umi_dev_models', 'checkpoint': config['hf_id'], 'revision': config['revision'],
         'dtype': config['dtype'],

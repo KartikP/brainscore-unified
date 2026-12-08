@@ -29,10 +29,30 @@ REPLY = ['dog']    # the words the stand-in writes; a test may set another reply
 
 # --- the stand-in ---------------------------------------------------------------------------
 
+class _Block(torch.nn.Linear):
+    """A block of the stand-in: a linear map, its output through a module at ``inner`` (the stated MLP hidden layer
+    of a vision block), so that a recording finds the layer that the configuration names."""
+
+    def __init__(self, inner=None):
+        super().__init__(4, 4)
+        self._inner = inner
+        parent = self
+        if inner:
+            *names, last = inner.split('.')
+            for name in names:
+                parent.add_module(name, torch.nn.Module())
+                parent = getattr(parent, name)
+            parent.add_module(last, torch.nn.Identity())
+
+    def forward(self, x):
+        x = super().forward(x)
+        return self.get_submodule(self._inner)(x) if self._inner else x
+
+
 class _Part(torch.nn.Module):
     """A model part with four blocks at the stated block path; it runs them in order."""
 
-    def __init__(self, blocks, words=False, tokens=None):
+    def __init__(self, blocks, words=False, tokens=None, inner=None):
         super().__init__()
         self._tokens = tokens       # a picture as this many patch tokens (a square grid), for a pooled layer
         parent = self
@@ -40,7 +60,7 @@ class _Part(torch.nn.Module):
         for name in names:
             parent.add_module(name, torch.nn.Module())
             parent = getattr(parent, name)
-        parent.add_module(last, torch.nn.ModuleList(torch.nn.Linear(4, 4) for _ in range(4)))
+        parent.add_module(last, torch.nn.ModuleList(_Block(inner) for _ in range(4)))
         self._path = blocks
         self.embed = torch.nn.Embedding(len(WORDS), 4) if words else None
         self.passes = 0
@@ -69,7 +89,8 @@ class _StatedLayout(torch.nn.Module):
                 if name not in parent._modules:
                     parent.add_module(name, torch.nn.Module())
                 parent = parent._modules[name]
-            parent.add_module(last, _Part(blocks, words, None if words or not config.get('token_pool') else 16))
+            parent.add_module(last, _Part(blocks, words, None if words or not config.get('token_pool') else 16,
+                                          None if words else config.get('cortex_module')))
         self._vision, self._language = config['vision'][0], config['language'][0]
         self.head = torch.nn.Linear(4, len(WORDS))
 
@@ -867,3 +888,26 @@ def test_all_frames_registration_differs_only_in_the_frame_setting(base):
 def test_qwen3_vl_states_its_position_grid():
     assert study._position_settings('qwen3-vl-8b_UMI-dev') == {'position_grid': 1000}
     assert study._position_settings('qwen2.5-vl-7b_UMI-dev') == {}
+
+
+VISION_TOWERS = {       # the vision part of each family as transformers builds it, with no weights
+    'Qwen/Qwen3-VL': ('qwen3_vl', 'Qwen3VLVisionModel', 'Qwen3VLVisionConfig'),
+    'HuggingFaceTB/SmolVLM2': ('idefics3', 'Idefics3VisionTransformer', 'Idefics3VisionConfig'),
+    'google/gemma-3': ('siglip', 'SiglipVisionModel', 'SiglipVisionConfig'),
+    'OpenGVLab/InternVL3': ('internvl', 'InternVLVisionModel', 'InternVLVisionConfig'),
+    'deepseek-community/Janus': ('janus', 'JanusVisionModel', 'JanusVisionConfig'),
+}
+
+
+@pytest.mark.parametrize('identifier', [i for i in IDENTIFIERS if study.MODEL_CONFIGS[i].get('cortex_module')])
+def test_the_stated_cortex_module_is_the_mlp_activation_of_a_vision_block(identifier):
+    import importlib
+    config = study.MODEL_CONFIGS[identifier]
+    family, = [key for key in VISION_TOWERS if config['hf_id'].startswith(key)]
+    module, network, settings = VISION_TOWERS[family]
+    built = importlib.import_module(f'transformers.models.{module}.modeling_{module}')
+    settings = getattr(importlib.import_module(f'transformers.models.{module}.configuration_{module}'), settings)
+    with torch.device('meta'):
+        tower = getattr(built, network)(settings(**{'depth' if module == 'qwen3_vl' else 'num_hidden_layers': 2}))
+    activation = tower.get_submodule(f"{config['vision'][1]}.0.{config['cortex_module']}")
+    assert type(activation).__module__ in ('transformers.activations', 'torch.nn.modules.activation')
