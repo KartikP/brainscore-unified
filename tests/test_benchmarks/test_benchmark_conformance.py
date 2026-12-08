@@ -168,7 +168,11 @@ def test_a_response_that_is_not_valid_is_an_error_of_the_run(name, mode, tmp_pat
 @pytest.mark.parametrize('name, mode', _cases('parts', 'reversed'))
 def test_a_response_in_parts_gives_the_values_of_the_whole_response(name, mode, tmp_path, monkeypatch):
     whole, parted = (float(_run(name, tmp_path / m, monkeypatch, m)) for m in ('whole', mode))
-    assert np.isfinite(whole) and parted == pytest.approx(whole, rel=1e-5, abs=1e-6)     # rounding of the order
+    assert np.isfinite(whole)
+    if name.startswith('Lahner2024') and mode == 'reversed':     # its fit joins the layers in one array: another order
+        assert parted == pytest.approx(whole, rel=1e-5, abs=1e-6)   # sums in another order (rounding)
+    else:               # each band of the whole-brain fit, in the order of the layer names: equal bit for bit
+        assert float(parted).hex() == float(whole).hex()
 
 
 @pytest.mark.parametrize('name, check', _cases('not-applicable', 'unrequested'))

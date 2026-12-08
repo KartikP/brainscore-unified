@@ -525,6 +525,11 @@ def test_the_products_of_each_layer_are_its_centred_rows_multiplied_in_blocks_or
         assert np.allclose(centre @ blocked[:, index] @ centre, products[:, index], rtol=1e-5, atol=1e-3)
     with pytest.raises(ValueError, match='twice'):
         add(X[0], np.array(['layer0'] * 5), np.arange(40))
+    reverse_add, reverse_finish = layer_products(40)            # the layers in reverse order: the same result
+    for index in (1, 0):
+        reverse_add(X[index], np.array([f'layer{index}'] * X[index].shape[1]), np.arange(40))
+    reversed_products, reversed_names = reverse_finish()
+    assert list(reversed_names) == ['layer0', 'layer1'] and np.array_equal(reversed_products, products)
 
 
 def test_each_band_is_scaled_to_the_same_total_variance_on_the_training_rows_and_a_constant_one_left_out():
