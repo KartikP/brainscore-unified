@@ -947,6 +947,9 @@ class BehavioralReadout:
         # BRAINSCORE_REGIONS_PER_PASS: 'all' extracts the readout layer and every
         # region in one call; 'one' gives the readout and each region its own call,
         # as does 'all' when the layers have different dtypes (one call cannot keep them).
+        # Under 'all' one presentation gives the answer and the recording, as for a part
+        # that answers: it is not a call shared by regions, so it does not read
+        # independent_layers.
         from brainscore.model_helpers.extractors import LayerDtypesDiffer
         joint = None
         plan = owner._session_plan

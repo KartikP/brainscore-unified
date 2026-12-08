@@ -36,5 +36,6 @@ def get_model():
     model = torchvision.models.alexnet(weights='IMAGENET1K_V1')
     preprocessing = functools.partial(load_preprocess_images, image_size=224)
     wrapper = PytorchWrapper(identifier='alexnet', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper

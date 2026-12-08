@@ -41,6 +41,7 @@ def get_model():
     preprocessing = functools.partial(load_preprocess_images, image_size=224,
                                       normalize_mean=(0.5, 0.5, 0.5), normalize_std=(0.5, 0.5, 0.5))
     wrapper = PytorchWrapper(identifier='AdvProp_efficientnet-b7', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     # The logits are the classifier _fc, as the brainscore_vision plugin states; without this line the extractor
     # takes the last module that the network defines.
     wrapper._output_layer = lambda: model._fc

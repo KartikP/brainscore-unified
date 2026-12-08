@@ -33,5 +33,6 @@ def get_model():
     model = torchvision.models.resnet50(weights='IMAGENET1K_V1')
     preprocessing = functools.partial(load_preprocess_images, image_size=224)
     wrapper = PytorchWrapper(identifier='resnet_50_v1', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper

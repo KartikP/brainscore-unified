@@ -262,7 +262,7 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
                           stimuli=partial(load_stimulus_set, DATA, n_images),
                           data=partial(_data, root=root, all_vertices=all_vertices),
-                          consume=partial(_one_band, unit_scale=unit_scale), layers_per_pass=layers_per_pass,
+                          consume=lambda stimuli, parts: _one_band(stimuli, unit_scale), layers_per_pass=layers_per_pass,
                           # The fit sees at most one column per image; the band holds at most two float64 copies of
                           # one layer at a time (part_copy_bytes 16: the layer and, without a scale, its training rows;
                           # measured 1.5 to 1.8 times the layer in float64); the plan states the participants' data.

@@ -30,6 +30,7 @@ class _Extractor:
     """The made-up model: each layer answers a fixed linear map of the image's latent features."""
 
     identifier = 'made-up-nsd-extractor'
+    independent_layers = True       # a layer's values do not depend on the other layers asked (the parts tests)
 
     def __call__(self, stimuli, layers):
         latent = np.array([LATENT[i] for i in stimuli['stimulus_id']])

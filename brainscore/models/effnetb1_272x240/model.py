@@ -82,5 +82,6 @@ def get_model():
                                       preprocess_images=custom_image_preprocess)
     # The extractor identifier of the brainscore_vision plugin, so that both share one activation store.
     wrapper = PytorchWrapper(identifier='my-model', model=model, preprocessing=preprocessing, batch_size=8)
+    wrapper.independent_layers = True
     wrapper.image_size = image_crop
     return wrapper

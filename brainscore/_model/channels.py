@@ -12,10 +12,7 @@ Regions that one extractor records share its call when the extractor declares
 stimuli for the layers of all those regions, and each channel's own request
 gets its layers' part of that output (``dispatch.one_call_per_extractor``).
 Every other step of the standalone path still runs per channel. Regions of an
-extractor without the declaration run one call each, as before. With a stored
-stimulus table, that call also records the other regions of the map that the
-extractor records, so the next session on the same table reads them from the
-store (``_shared_layers``).
+extractor without the declaration run one call each, as before (``_shared_layers``).
 
 The environment variable ``BRAINSCORE_REGIONS_PER_PASS`` selects the plan:
 ``all`` (the default) shares the call as above; ``one`` gives every region its
@@ -94,7 +91,8 @@ def run_neural_channels(model, stimuli, channel_regions: Sequence[Tuple[str, str
     whose selector gathers units of more layers than that is recorded in parts, one pass per
     ``layers_per_pass`` layers, in the selector's order; its payload is then an iterator of
     ``(part, assembly)`` that records each part when it is read (``_record_parts``), and no
-    call is shared. Every other region is recorded as before.
+    call is shared; a call shared by several regions holds no more than ``layers_per_pass`` layers, else each
+    region has its own call. Every other region is recorded as before.
     """
     regions = [region for _, region in channel_regions]
     if planned is None:     # a batch with no plan of its own: checked and planned here, before its first pass
@@ -107,6 +105,8 @@ def run_neural_channels(model, stimuli, channel_regions: Sequence[Tuple[str, str
         split = {region: _part_layers(model, stimuli, region, layers_per_pass) for region in order}
         if any(split.values()):
             shared = []         # a shared call would record every layer in one pass
+        if layers_per_pass is not None:     # a shared call is one pass: no more layers than the setting
+            shared = [(extractor, layers) for extractor, layers in shared if len(layers) <= layers_per_pass]
         with one_call_per_extractor(model, stimuli, shared):
             for region in order:
                 if split[region]:
@@ -127,9 +127,10 @@ def run_neural_channels(model, stimuli, channel_regions: Sequence[Tuple[str, str
 def _part_layers(model, stimuli, region: str, layers_per_pass) -> List[Tuple[str, ...]]:
     """The layers of each part of ``region`` (its required layers, in order), or ``[]`` when the region is
     answered in one event: no setting; a selector that does not choose units layer by layer
-    (``splits_by_layer``) or names a layer twice; an extractor that says its layers depend on each other
-    (``independent_layers = False``) or keeps a state between calls (``reset``); no more layers than one
-    part holds. The values are then the same as in one event, which holds the whole response."""
+    (``splits_by_layer``) or names a layer twice; an extractor that does not declare
+    ``independent_layers = True`` (the one reader, ``_declares_independent_layers``, as for a shared call); no
+    more layers than one part holds. The values are then the same as in one event, which holds the whole
+    response."""
     if layers_per_pass is None:
         return []
     selector = region_selector(model, region)
@@ -139,8 +140,7 @@ def _part_layers(model, stimuli, region: str, layers_per_pass) -> List[Tuple[str
         return []
     modality = region_modality(model, region)
     extractor = None if modality is None else extractor_for(model, modality, stimuli, layers)
-    if (extractor is None or getattr(extractor, 'independent_layers', None) is False
-            or callable(getattr(extractor, 'reset', None))):
+    if extractor is None or not _declares_independent_layers(extractor):
         return []
     return [tuple(layers[start:start + layers_per_pass]) for start in range(0, len(layers), layers_per_pass)]
 
@@ -206,54 +206,33 @@ def _plan(model, stimuli, regions: List[str]) -> List[str]:
     return sorted(regions, key=lambda r: (source_rank(r), regions.index(r)))
 
 
-def _shared_layers(model, stimuli, regions: List[str]) -> List[Tuple[object, List[str], bool]]:
-    """``(extractor, layers, alone)`` for each extractor that records two or more of ``regions``
-    and declares ``independent_layers``.
+def _shared_layers(model, stimuli, regions: List[str]) -> List[Tuple[object, List[str]]]:
+    """``(extractor, layers)`` for each extractor that records two or more of ``regions``
+    and declares ``independent_layers``: one call records the layers of those regions.
 
     The extractor of a region is the one dispatch selects for the input the
     region reads (``region_modality``, then ``extractor_for``), so two
     registration keys that hold different extractors never share. A region
     whose input is not named, when several inputs could serve it, shares nothing.
+    A call records only the layers of the regions the session asks.
 
-    When the stimuli have an identifier and the store is on, the call of such
-    an extractor that keeps a layer store (it states its key, ``cache_config``)
-    also records the layers of every other region of the ``region_layer_map``
-    that it records from these stimuli. The store keeps each layer apart, so a
-    later session that asks one of those regions on the same stimuli reads it
-    from the store, with no new pass. An extractor without a store would run
-    the extra layers for nothing, and so does an extractor whose store the
-    switch turns off (``store_enabled`` with the store path ``kind``): their
-    call keeps the session's layers.
-
-    Limit: the question to the switch names the extractor's own class. For an
-    extractor that wraps another store (the study models around the vision
-    activations store), a prefix that names the inner store is not seen, and a
-    prefix that names only the outer class turns the shared pass off although
-    the inner store is on. A switch value that names a stored method of the
-    extractor (``<kind>._from_paths_stored``, ``<kind>._from_texts_stored``) is not
-    seen either. The cost is time and memory, no value.
+    Limit: with the store on, sessions that each ask one region of the same
+    stimuli make one pass each (a benchmark family asked region by region, V1,
+    V2, V4 and IT, runs the network once per region); no pass records a region
+    that its session did not ask. The cost is time, no value.
     """
-    from brainscore.model_helpers.extractors import kind
-    from brainscore_core.extraction_cache import store_enabled
-    stored = bool(getattr(stimuli, 'identifier', None)) and store_enabled('')
-    others = [region for region in model._region_layer_map_dict if region not in regions] if stored else []
-    groups: Dict[int, Tuple[object, List[str], int, int]] = {}
-    for region in list(regions) + others:
+    groups: Dict[int, Tuple[object, List[str], int]] = {}
+    for region in regions:
         modality = region_modality(model, region)
         extractor = None if modality is None else extractor_for(
             model, modality, stimuli, region_selector(model, region).layer_paths)
-        if (extractor is None or not _declares_independent_layers(extractor)
-                or (region in others and (id(extractor) not in groups
-                                          or not callable(getattr(extractor, 'cache_config', None))
-                                          or not store_enabled(kind(extractor))))):
+        if extractor is None or not _declares_independent_layers(extractor):
             continue
-        _, layers, count, asked = groups.get(id(extractor), (extractor, [], 0, 0))
+        _, layers, count = groups.get(id(extractor), (extractor, [], 0))
         new = [path for path in region_selector(model, region).layer_paths if path not in layers]
         layers.extend(new)
-        groups[id(extractor)] = (extractor, layers, count + (region in regions or bool(new)),
-                                 asked + (region in regions))
-    return [(extractor, layers, asked == 1)
-            for extractor, layers, count, asked in groups.values() if count > 1]
+        groups[id(extractor)] = (extractor, layers, count + 1)
+    return [(extractor, layers) for extractor, layers, count in groups.values() if count > 1]
 
 
 def _declares_independent_layers(extractor) -> bool:
