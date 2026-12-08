@@ -144,14 +144,17 @@ def triplets(subject: pd.DataFrame, participants: pd.DataFrame) -> dict:
             'score_form': 'agreement with the participants\' choice per triplet / leave-one-participant-out agreement'}
 
 
+def _as_list(value) -> list:
+    return value if isinstance(value, list) else json.loads(value)
+
+
 # --- Face arrangement ---------------------------------------------------------------------------------------
 def pair_distances(table: pd.DataFrame) -> pd.Series:
     """The final distance of each pair of faces shown together, by the pair's two face ids (sorted); a pair
     shown in more than one trial has the mean of its distances."""
     pairs = {}
     for _, row in test_rows(table).iterrows():
-        ids = row['face_ids'] if isinstance(row['face_ids'], list) else json.loads(row['face_ids'])
-        distances = row['distances'] if isinstance(row['distances'], list) else json.loads(row['distances'])
+        ids, distances = _as_list(row['face_ids']), _as_list(row['distances'])
         for i in range(len(ids)):
             for j in range(i + 1, len(ids)):
                 pairs.setdefault(tuple(sorted((ids[i], ids[j]))), []).append(distances[i][j])
@@ -190,8 +193,7 @@ def _spreads(table: pd.DataFrame) -> list:
         if positions is None or (isinstance(positions, float) and np.isnan(positions)):
             out.append(None)
             continue
-        positions = positions if isinstance(positions, list) else json.loads(positions)
-        points = np.array([[p['x'], p['y']] for p in positions], float)
+        points = np.array([[p['x'], p['y']] for p in _as_list(positions)], float)
         out.append(float(np.linalg.norm(points[:, None] - points[None], axis=-1).max() / float(row['arena_radius'])))
     return out
 
