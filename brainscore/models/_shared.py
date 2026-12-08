@@ -4,7 +4,7 @@
   extractors and the random-init null.
 - HuggingFace image processors (CLIP, BLIP-2): the image loader of their
   ``PytorchWrapper`` extractors.
-- ``_one_layer_pca``: ``LayerPCA`` that fits one layer at a time (BLIP-2, the study models).
+- ``one_layer_pca``: ``LayerPCA`` that fits one layer at a time (BLIP-2, the study models).
 
 A registration then names its network, layers and real choices only.
 """
@@ -69,7 +69,7 @@ def build_audio_wrapper(combo_identifier: str, random_init: bool = False):
     return wrapper, model
 
 
-def _one_layer_pca():
+def one_layer_pca():
     """``LayerPCA`` that extracts and fits the corpus activations of one layer at a time, so the fit holds
     one layer in memory (four layers fitted together ended at 63 GB on a 64 GB machine). A layer's
     components depend on that layer alone (the same pictures, order, number format and random state):

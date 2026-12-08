@@ -9,7 +9,7 @@ from pathlib import Path
 
 from brainscore.model_helpers.screen import SCREEN_FORMS, SCREEN_INPUTS, screen_and_grid_parts
 from brainscore.model_helpers.provenance import ProvenanceSubject
-from brainscore.models._shared import _one_layer_pca
+from brainscore.models._shared import one_layer_pca
 
 MODEL_CONFIGS = json.loads((Path(__file__).parent / 'model_configs.json').read_text())
 # Comparison registrations: the same weights with every frame of a 16-frame Sun2025 clip (min_frames 16);
@@ -335,7 +335,7 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
             model=vision_module, identifier=f'{identifier}-vision' + (f'-pool{pool}' if pool else ''),
             device=_part_device(identifier, vision_module, 'vision'),
             preprocessing=partial(_whole_images, image_processor=processor.image_processor, settings=pixels))
-        pca = _one_layer_pca()(image, n_components=1000)
+        pca = one_layer_pca()(image, n_components=1000)
         pca.handle = image.register_batch_activations_hook(pca)
     extractor = {'vision': image, 'text': TextWrapper(
         model=language_module, tokenizer=processor.tokenizer, identifier=f'{identifier}-text',

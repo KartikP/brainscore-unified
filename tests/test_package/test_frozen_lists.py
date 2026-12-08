@@ -95,10 +95,7 @@ FINDERS = {'plugin_private_imports.txt': _plugin_private_imports, 'allow_list_si
 _FINITE = 'brainscore.benchmarks._voxel_benchmark | _check_finite'
 MERGED = {'plugin_private_imports.txt': {    # unified#206 and #211, merged after the freeze; repair in unified
     f'benchmarks/algonauts2025/benchmark.py | {_FINITE}', f'benchmarks/lahner2024/_util.py | {_FINITE}',
-    f'benchmarks/lebel2023/benchmark.py | {_FINITE}',
-    'benchmarks/stlaurent2026/benchmark.py | brainscore.benchmarks._voxel_benchmark | _rows',
-    'models/blip2_opt_2_7b/model.py | brainscore.models._shared | _one_layer_pca',
-    'models/umi_dev_models/model.py | brainscore.models._shared | _one_layer_pca'}}
+    f'benchmarks/lebel2023/benchmark.py | {_FINITE}'}}
 
 
 def _frozen(name):

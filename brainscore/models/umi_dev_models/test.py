@@ -372,7 +372,7 @@ def test_the_fit_of_one_layer_at_a_time_gives_the_bits_of_the_fit_of_the_layers_
         fit.handle = extractor.register_batch_activations_hook(fit)
         return extractor(pictures, layers=layers).values
     assert len(layers) > 1
-    assert np.array_equal(projected(study._one_layer_pca()), projected(LayerPCA))
+    assert np.array_equal(projected(study.one_layer_pca()), projected(LayerPCA))
 
 
 QWEN_VIDEO = [i for i in IDENTIFIERS if study.MODEL_CONFIGS[i].get('video_sampling')]

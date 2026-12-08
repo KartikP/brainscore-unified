@@ -50,7 +50,7 @@ from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.responses import Choice, Prompt, Text
 from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 from brainscore_core.hf_compat import pin_image_processor
-from brainscore.models._shared import _load_preprocess_images, _one_layer_pca
+from brainscore.models._shared import _load_preprocess_images, one_layer_pca
 
 
 REGION_LAYER_MAP = {
@@ -244,7 +244,7 @@ def picture_extractor(blip_model, blip_processor, identifier: str, backbone_id=N
     # convention used by LayerSelection / Layer Mapping Explorer — it fits a
     # PCA on 1000 ImageNet validation images and reduces hook output to 1000D.
     # First-time overhead is ~1-2 min per layer; result cached to disk.
-    pca = _one_layer_pca()(vision_wrapper, n_components=1000)
+    pca = one_layer_pca()(vision_wrapper, n_components=1000)
     pca.handle = vision_wrapper.register_batch_activations_hook(pca)
     return vision_wrapper
 

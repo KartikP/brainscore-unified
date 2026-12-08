@@ -51,10 +51,10 @@ from functools import lru_cache, partial
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, noise_ceiling, voxel_score
-from brainscore.benchmarks._voxel_benchmark import _rows
 from brainscore.metrics.encoding import (
     NormalEquations, cross_validated_r, grid_search, group_kfold, penalty_grid, prepare_bands, ridge)
 
@@ -197,7 +197,9 @@ def _bands(stimuli, parts) -> tuple:
     comes twice is an error."""
     order = np.asarray(stimuli['stimulus_id']).astype(str)
     counted = [part for part in parts.values() if 'excluded' not in part]
-    rows = [_rows(order, part['stimulus_id'], 'the stimulus set') for part in counted]
+    rows = [pd.Index(order).get_indexer(part['stimulus_id']) for part in counted]   # each participant's images
+    if any((at < 0).any() for at in rows):
+        raise ValueError('the stimulus set has no row for an image of a participant.')
     bands = {}                  # layer: its band for each participant that counts
 
     def add(values, layers, positions):
