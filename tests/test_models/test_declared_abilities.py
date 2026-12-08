@@ -65,7 +65,7 @@ def _clip_pair(identifier, monkeypatch, log):
 
     monkeypatch.setattr(family, 'load_clip', lambda random_init=False: (MagicMock(name='clip'), MagicMock()))
     monkeypatch.setattr(family, 'picture_extractor',
-                        lambda *a, **k: Tower('vision', [f'encoder.layers.{i}' for i in range(12)], log))
+                        lambda *a, **k: Tower('vision', [f'encoder.layers.{i}{part}' for i in range(12) for part in ('', '.mlp.activation_fn')], log))
     monkeypatch.setattr(family, 'text_extractor', text_extractor)
     monkeypatch.setattr(registration, 'build_audio_wrapper',
                         lambda *a, **k: (Tower('audio', [f'encoder.layers.{i}' for i in range(12)], log), None))
@@ -254,7 +254,7 @@ def _language_pair(identifier, monkeypatch, answered):
         return label_set[0]
     parts = {'answer': answer, 'reply': lambda prompt: 'x', 'likelihood': lambda prompt, candidates: {}}
     vision_layers = ([f'blocks.{i}' for i in range(32)] if 'qwen' in identifier
-                     else [f'encoder.layers.{i}' for i in range(40)])
+                     else [f'encoder.layers.{i}{part}' for i in range(40) for part in ('', '.mlp.activation_fn')])
     if 'qwen' in identifier:
         from brainscore.models.qwen25_vl_3b import model as family
         monkeypatch.setattr(family, 'load_qwen', lambda identifier, size: (MagicMock(), MagicMock(), {}))
