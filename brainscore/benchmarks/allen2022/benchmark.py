@@ -267,7 +267,6 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
                           # one layer at a time (part_copy_bytes 16: the layer and, without a scale, its training rows;
                           # measured 1.5 to 1.8 times the layer in float64); the plan states the participants' data.
                           execution_plan={'metric_feature_width': n_images, 'part_copy_bytes': 16,
-                                          'n_targets': partial(_n_targets, participants, root, all_vertices),
                                           **_data_plan(participants, root, all_vertices, n_images)},
                           fit=_fit, value=_signed_r_squared_over_ceiling,
                           stated=partial(_stated, n_images=n_images, all_vertices=all_vertices,
@@ -299,7 +298,6 @@ def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier
                           # The fit sees at most one column per image; the run holds one part in float32 (the
                           # float64 copies are of one block of COLUMN_BLOCK units: at most two, as in the shared forms).
                           execution_plan={'metric_feature_width': OWN_IMAGES,
-                                          'n_targets': partial(_n_targets, participants, root, all_vertices),
                                           **_data_plan(participants, root, all_vertices, OWN_IMAGES, own=True)},
                           fit=_fit, value=_value_with_vertices,
                           stated=partial(_stated_own_images, all_vertices=all_vertices, unit_scale=unit_scale))
@@ -358,8 +356,8 @@ def _stated_own_images(layers, fitted, *, all_vertices: bool = False, unit_scale
 
 
 def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool = False) -> dict:
-    """The benchmark's own arrays for the memory check (``ExecutionPlan`` ``data_bytes`` and ``data_peak_bytes``),
-    as functions read with the plan; ``T`` is the most vertices of one participant (``_n_targets``), 4 bytes each,
+    """The benchmark's own arrays and its targets for the memory check (``ExecutionPlan`` ``data_bytes``,
+    ``data_peak_bytes`` and ``n_targets``), as functions read with the plan; ``T`` is the most vertices of one participant (``_n_targets``), 4 bytes each,
     and ``R`` those the loaders read (T; with the map every surface vertex, the map leaving some out after the reading).
 
     Shared images: the mean response of every participant is kept (P x images x T), and a run keeps the prediction
@@ -374,10 +372,10 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
     vertices = functools.lru_cache(maxsize=1)(partial(_n_targets, participants, root, all_vertices))   # ncsnr read once
     read = functools.lru_cache(maxsize=1)(lambda: _cortex_areas(root).size if all_vertices else vertices())
     if own:
-        return {'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 16),
+        return {'n_targets': vertices, 'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 16),
                 'data_peak_bytes': lambda: ((2 * n_images + 6 * SHARED_IMAGES) * vertices() + n_images * read()) * 4}
     kept = lambda: 3 * len(participants) * n_images * vertices() * 4
-    return {'data_bytes': kept,
+    return {'n_targets': vertices, 'data_bytes': kept,
             'data_peak_bytes': lambda: kept() + max(3 * SHARED_IMAGES * 4 * read() + 3 * n_images * 4 * vertices(),
                                                     vertices() * (4 * n_images * 4 + _draw_bytes(n_images)))}
 
