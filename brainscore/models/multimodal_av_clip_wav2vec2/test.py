@@ -161,12 +161,13 @@ def test_cortex_names_every_clip_vision_block_and_a_session_answers_it(monkeypat
     from brainscore.models.clip_vit_b_32.model import CORTEX_LAYERS as VISION_CORTEX_LAYERS
     from . import model as family
     monkeypatch.setattr(family, '_build_clip_towers', lambda identifier, random_init=False: (
-        _StandInExtractor(f'{identifier}-vision', [f'encoder.layers.{i}' for i in range(12)]),
+        _StandInExtractor(f'{identifier}-vision', [f'encoder.layers.{i}{part}' for i in range(12)
+                                                   for part in ('', '.mlp.activation_fn')]),
         _UncalledExtractor(f'{identifier}-text', [family.REGION_LAYER_MAP['language_system']])))
     monkeypatch.setattr(family, 'build_audio_wrapper', lambda identifier, random_init=False: (
         _UncalledExtractor(f'{identifier}-audio', [f'encoder.layers.{i}' for i in range(12)]), None))
     subject = family.get_model(identifier)
-    expected = tuple(f'encoder.layers.{i}' for i in range(12))
+    expected = tuple(f'encoder.layers.{i}.mlp.activation_fn' for i in range(12))
     assert VISION_CORTEX_LAYERS == expected
     assert subject.region_layer_map['cortex'].layer_paths == expected
     assert subject.region_layer_map['cortex'].modality == 'vision'
