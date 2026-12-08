@@ -623,6 +623,7 @@ def test_the_own_images_form_fits_on_own_images_and_scores_the_shared_ones(packa
     assert kept['prediction'].shape == (N_SHARED, 60) and list(kept['stimulus_id']) == IMAGES[:N_SHARED]
     assert 'own images' in score.attrs['split'] and 'per_vertex' not in score.attrs
     assert 'blocks of units' in score.attrs['differs_from_the_shared_forms']
+    assert 'kept in float32' in score.attrs['fit']        # the products of about 10,000 images (owner, 2026-12-08)
     assert kept['r'].shape == (60,) and 'fold_values' not in score.attrs and 'fold' not in kept     # one fit
 
 
@@ -788,7 +789,7 @@ def test_the_own_images_plan_states_one_participant_and_the_work_block(packaged_
     own = _own(packaged_own).execution_plan                  # one participant at a time, 10,000 images
     products = nsd_benchmark._kept_products(10_000, own=True)
     assert own.data_bytes == 10_000 * (60 * 4 + nsd_benchmark.COLUMN_BLOCK * 16) + products
-    assert products == 2 * 40 * 10_000 ** 2 * 8         # kept and the scaled kernels of the fit
+    assert products == 2 * 40 * 10_000 ** 2 * 4         # float32 kernels: kept and the scaled kernels of the fit
     assert own.part_copy_bytes is None
 
 

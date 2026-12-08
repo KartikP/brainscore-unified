@@ -207,6 +207,8 @@ STATED_OF_THE_FOLDS = {             # the shared forms
                     'much of a value needs score images like the fit images. On the 515 images the difference '
                     'between models is carried only weakly (check of 2026-12-04)',
 }
+OWN_IMAGES_KERNELS = ('; the products of the about 10,000 images of a participant kept in float32 (the GPU fit computes '
+                      'in float32 too)')
 SURFACE_MAP = ('per_vertex holds every surface vertex in a cortex area (an HCP_MMP1 label above 0 in `vertices.npz`: '
                'the medial wall is left out) and every selected vertex; per participant, n_vertices_in_map counts them '
                'and n_vertices_selected_outside_cortex counts the selected vertices with the label 0, which stay in '
@@ -311,6 +313,7 @@ def _value_with_vertices(benchmark, r, part) -> tuple:
 def _stated_own_images(layers, fitted, *, all_vertices: bool = False) -> dict:
     # One fit, no folds; the per-vertex values are per participant: per_participant[<participant>]['per_vertex'].
     stated = dict(ceiling_aggregation='median_over_vertices', layers=layers, **STATED)
+    stated['fit'] += OWN_IMAGES_KERNELS
     stated.update(banded_ridge_stated(ALPHA_GRID))
     if all_vertices:
         stated['surface_map'] = SURFACE_MAP.replace('per_vertex holds',
@@ -324,8 +327,8 @@ def _stated_own_images(layers, fitted, *, all_vertices: bool = False) -> dict:
         differs_from_the_shared_forms='the images of the fit are those of one participant, not shared images; the '
                                       'fit images and the score images differ in kind (own and shared); each layer '
                                       'is centred and multiplied in blocks of units, so the sums of the products run '
-                                      'in another order (values agree to rounding); the per-vertex values are in '
-                                      'per_participant')
+                                      'in another order (values agree to rounding), and the products are kept in '
+                                      'float32; the per-vertex values are in per_participant')
     return stated
 
 
@@ -360,9 +363,9 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
 def _kept_products(n_images: int, own: bool = False) -> int:
     """Bytes of the products of the layers, counted for 40 layers (a ``Limit:`` of the module docstring): images x
     images per layer, and the copies of them at most as large, which the fit makes: the scaled kernels of one fit
-    (``banded_ridge``) and, with shared images, each participant's rows: three copies in float64 (own images:
-    two)."""
-    return 40 * n_images ** 2 * 8 * (2 if own else 3)
+    (``banded_ridge``) and, with shared images, each participant's rows. Shared forms: three copies in float64; own
+    images: two in float32 (``OWN_IMAGES_KERNELS``)."""
+    return 40 * n_images ** 2 * (2 * 4 if own else 3 * 8)
 
 
 def _draw_bytes(n_images: int) -> int:
@@ -614,9 +617,10 @@ def _products(stimuli, parts) -> tuple:
 
 def _products_in_blocks(part) -> tuple:
     """``_products`` for each participant's own images (``consume(part)``), each layer multiplied in blocks of
-    ``COLUMN_BLOCK`` units (the run holds one layer in float32 and one block in float64, not the layer in float64).
-    The sums run in another order than in ``_products``: the values agree to rounding."""
-    return layer_products(len(part['cuts'][0]), centre=~part['cuts'][0], block=COLUMN_BLOCK)
+    ``COLUMN_BLOCK`` units (the run holds one layer in float32 and one block in float64, not the layer in float64)
+    and the products kept in float32 (``OWN_IMAGES_KERNELS``). The sums run in another order than in ``_products``:
+    the values agree to rounding."""
+    return layer_products(len(part['cuts'][0]), centre=~part['cuts'][0], block=COLUMN_BLOCK, dtype=np.float32)
 
 
 def _draw_counts(n_images: int) -> np.ndarray:

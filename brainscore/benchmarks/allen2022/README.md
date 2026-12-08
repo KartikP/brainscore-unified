@@ -84,7 +84,7 @@ that only one participant saw and scores on the 1,000 shared images, for partici
 same target, vertex rule, ceiling and value, and one fit (no folds). The images come from the NSD image file
 (`package_data('allen2022-nsd-images', part='subj01')`). The response of about 10,000 images is asked in parts
 of as many layers as the host memory holds, and each layer is multiplied in blocks: the values agree with a
-whole response to rounding. Each participant's per-vertex values are in `per_participant`.
+whole response to rounding. The products of the about 10,000 images are kept in float32 (owner, 2026-12-08). Each participant's per-vertex values are in `per_participant`.
 
 ## A map of the cortex surface
 
