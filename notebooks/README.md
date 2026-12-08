@@ -52,7 +52,6 @@ Results from saved runs, synthetic data or untrained networks demonstrate a proc
 
 - `assets/` and `data/`: figures and saved results the experiments read.
 - `figure_sources/`: scripts that produced the saved figures.
-- `archive/`: earlier notebooks, kept unchanged for reference. They are not maintained and some of their paths no longer resolve.
 
 ## Automated check
 
