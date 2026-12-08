@@ -59,8 +59,8 @@ def test_one_plan_per_session_and_none_after_it(monkeypatch):
 def test_trial_to_trial_variance_is_refused_on_a_stream_too_before_any_pass():
     calls = []
     for streaming in (False, True):
-        session = stimulus_session(STIMULI, ['neural:IT'], settings={'require_variance': True},
-                                   streaming=streaming)
+        session = stimulus_session(STIMULI, ['neural:IT'], streaming=streaming)
+        session._settings = {'require_variance': True}       # as the legacy facade sets it
         with pytest.raises(ExecutionNotFeasibleError, match='trial-to-trial variance'):
             _counting(calls).participate(session)
     assert calls == []

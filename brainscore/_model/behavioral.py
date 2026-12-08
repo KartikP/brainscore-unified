@@ -125,11 +125,9 @@ class BehavioralReadout:
         benchmark's settings, which the configuration does not read.
         """
         fitting = task.fitting_stimuli
-        label_set = task.label_set
         present = task.present
         return (task.task_type, id(fitting), cls._fitting_content(fitting),
                 task.instruction,
-                tuple(label_set) if label_set is not None else None,
                 task.readout_fit,
                 repr(task.response),
                 tuple(present) if present is not None else None)

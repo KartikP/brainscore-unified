@@ -206,7 +206,7 @@ STATED_JOINT = {
 def _probes(region):
     """(outputs, task) of the probe sessions on one table."""
     return (
-        (('behavior',), TaskContext(task_type='probabilities', label_set=LABELS)),
+        (('behavior',), TaskContext(task_type='probabilities')),
         (('behavior:choice',), TaskContext(response=Choice(LABELS))),
         (('behavior:probabilities',), TaskContext(response=Choice(LABELS))),
         ((f'neural:{region}',), TaskContext(task_type='passive')),
@@ -347,7 +347,7 @@ def _first_actions(subject):
     return [run_environment(subject, _TwoSteps())[0] for _ in range(2)]
 
 
-_LABEL_TASK = TaskContext(task_type='probabilities', label_set=LABELS)
+_LABEL_TASK = TaskContext(task_type='probabilities')
 _PASSIVE = TaskContext(task_type='passive')
 
 # name: (the participate body that runs the driver, what the subject answers in its sessions)

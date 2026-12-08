@@ -69,7 +69,7 @@ class TestTaskContext:
 
     def test_defaults(self):
         ctx = TaskContext(task_type='odd_one_out')
-        assert ctx.label_set is None
+        assert not hasattr(ctx, 'label_set')
         assert ctx.fitting_stimuli is None
         assert ctx.instruction is None
         assert ctx.metadata == {}
@@ -370,7 +370,7 @@ class TestBehavioralPathDispatch:
     def test_unknown_task_type_raises(self):
         """A typo such as 'choice' must not silently run as a passive task."""
         m = self._make_dual_path_model()
-        ctx = TaskContext(task_type='choice', label_set=['real', 'pseudo'],
+        ctx = TaskContext(task_type='choice',
                           instruction="Is this real?")
         with pytest.raises(ExecutionNotFeasibleError, match="task_type 'choice' states no response"):
             _answer(m, ctx)

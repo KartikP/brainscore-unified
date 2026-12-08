@@ -125,21 +125,14 @@ A callable cannot list its layers, so it counts as having every layer. Next to a
 
 ## Events
 
-```mermaid
-classDiagram
-    class InputEvent {
-        <<union>>
-    }
-    class OutputEvent {
-        <<union>>
-    }
-    InputEvent <|-- StimulusSet : stimuli (vision, text, audio)
-    InputEvent <|-- Row : closed-loop step
-    InputEvent <|-- StateChange : lesion / stimulation
-    OutputEvent <|-- NeuroidAssembly : neural
-    OutputEvent <|-- BehavioralAssembly : behavior
-    OutputEvent <|-- PerturbationApplied : perturbation
-```
+| Direction | Payload | Channel |
+|---|---|---|
+| input | `StimulusSet` | stimuli (vision, text, audio) |
+| input | a row | closed-loop step |
+| input | `StateChange` | lesion / stimulation |
+| output | `NeuroidAssembly` | neural |
+| output | `BehavioralAssembly` | behavior |
+| output | `PerturbationApplied` | perturbation |
 
 Each is carried as the `payload` of a `StreamEvent` on the matching channel. A closed-loop step is a **row**: a plain mapping of channel to payload. A policy answers with a mapping of output channel to payload, such as `{'motor': action}`.
 

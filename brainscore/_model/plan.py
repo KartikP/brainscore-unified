@@ -42,7 +42,6 @@ class SessionPlan:
 def _pick_key(task, formats) -> tuple:
     """Every input of ``BehavioralReadout._choose_path`` that comes from the session."""
     return (repr(task.response), task.instruction,
-            None if task.label_set is None else tuple(task.label_set),
             task.fitting_stimuli is None,
             None if task.present is None else tuple(task.present),
             task.task_type, tuple(formats))

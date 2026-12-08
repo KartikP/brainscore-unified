@@ -11,7 +11,7 @@ no activations, and no logistic readout. A ``Choice`` task gets uniform rows on
 ``behavior:probabilities`` (an old probabilities benchmark asks there through the
 legacy facade) and, on ``behavior:choice``, the choice derived from those rows by
 core's ``argmax`` (ties go to the first label), with a record that says so. A task
-with a ``label_set`` on bare ``behavior`` gets its uniform rows through ``process``.
+on bare ``behavior`` gets the uniform rows over its labels through ``process``.
 """
 
 from typing import Any, Dict, Set
@@ -57,7 +57,7 @@ class ChanceBaseline(Subject):
     @property
     def out_channels(self) -> Set[str]:
         # It answers behavioral tasks; declared, not inferred (Contract v3 rule 2):
-        # a task with a label_set on bare behavior, and the choice and probabilities of a Choice.
+        # a Choice task on bare behavior, and the choice and probabilities of a Choice.
         return {'behavior', 'behavior:choice', 'behavior:probabilities'}
 
     @property
@@ -136,15 +136,17 @@ class ChanceBaseline(Subject):
         session.respond(StreamEvent('behavior:probabilities', answer, None, {}))
 
     def _label_set(self) -> list:
-        """The labels of the task's ``label_set``. Other tasks (odd one out, reading times)
-        have no chance answer here: refused, not invented."""
+        """The labels of the task's ``Choice`` (one list for every stimulus). Other tasks (odd one out,
+        reading times) have no chance answer here: refused, not invented."""
         from brainscore_core.compatibility import ExecutionNotFeasibleError
+        from brainscore_core.responses import Choice
         task = self._task
         task_type = getattr(task, 'task_type', None)
-        if task is not None and task.label_set:
-            return list(task.label_set)
+        response = getattr(task, 'response', None)
+        if isinstance(response, Choice) and not isinstance(response.labels, str):
+            return list(response.labels)
         raise ExecutionNotFeasibleError(
-            f"chance-baseline answers a task with a label_set on bare behavior; it has no chance "
+            f"chance-baseline answers a Choice task with one list of labels; it has no chance "
             f"answer for task_type={task_type!r}.", channels={'behavior'}, task_type=task_type)
 
     def start_task(self, task_or_type, fitting_stimuli=None, **kwargs) -> None:

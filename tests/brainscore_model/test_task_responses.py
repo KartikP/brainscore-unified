@@ -166,7 +166,7 @@ def test_task_type_and_response_must_agree():
         TaskContext(task_type='label', response=Scale(1, 7))
     with pytest.raises(ValueError, match='passive'):
         TaskContext()
-    assert TaskContext(response=Choice(['a', 'b'])).label_set == ['a', 'b']
+    assert not hasattr(TaskContext(response=Choice(['a', 'b'])), 'label_set')
 
 
 def test_a_trial_is_shown_in_the_declared_order():

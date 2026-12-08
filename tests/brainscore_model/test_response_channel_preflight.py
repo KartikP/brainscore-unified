@@ -119,7 +119,7 @@ def test_the_plan_refuses_addressed_channels_without_a_response_before_task_setu
 
 def test_readout_without_a_response_refuses_addressed_channels_before_fitting():
     model, extractor = _readout_model()
-    task = TaskContext(task_type='probabilities', label_set=['cat', 'dog'], fitting_stimuli=STIMULI)
+    task = TaskContext(task_type='probabilities', fitting_stimuli=STIMULI)
     with pytest.raises(ExecutionNotFeasibleError, match='TaskContext'):
         _ask(model, task, ['behavior:probabilities'])
     assert extractor.calls == 0
