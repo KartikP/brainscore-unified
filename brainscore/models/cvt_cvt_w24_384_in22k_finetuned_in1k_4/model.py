@@ -9,6 +9,9 @@ BIBTEX = ''
 LAYERS = ([f'cvt.encoder.stages.0.layers.{i}.intermediate.activation' for i in range(2)]
           + [f'cvt.encoder.stages.1.layers.{i}.intermediate.activation' for i in range(2)]
           + [f'cvt.encoder.stages.2.layers.{i}.intermediate.activation' for i in range(20)])
+# Limit: on StLaurent2026-fMRI-things-cortex the memory check refuses this model on every machine (owner, 2026-12-08):
+# the widest cortex layer (the MLP hidden layer of a stage-0 or stage-1 layer, 7,077,888 units per image) is multiplied
+# whole in float64 at 4,320 images, about 489 GB (16 bytes per value).
 
 # The four regions as brainscore_vision committed them for this network, and cortex: every layer above.
 REGION_LAYER_MAP = {
