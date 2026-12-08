@@ -165,6 +165,8 @@ def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) ->
         # Limit: the memory plan does not count the projected bands of every layer (TRs x 1000 float32 each, held
         # until the fit) and the projection matrices kept for up to 12 layer widths (width x 1000 float32 each).
         # The fit sees every TR of a participant and every parcel (_series_shape).
+        # Limit: the memory check judges host memory; the GPU memory of the fit (float32, with a CUDA device) is not
+        # checked.
         # The arrays himalaya allocates itself on the numpy backend (feature form, 40 layers of 100 columns; about a
         # fifth of the TRs are in the test runs).
         execution_plan={'metric_feature_width': 40 * BAND_COMPONENTS, 'part_copy_bytes': 12,
