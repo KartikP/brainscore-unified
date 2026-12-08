@@ -13,16 +13,17 @@ own masks).
 
 The cortex form, ``StLaurent2026-fMRI-things-cortex``, asks ``neural:cortex``: the target is the
 cortical voxels of the participant's fMRIPrep segmentation (``aparcaseg``, native space), for
-sub-01, 02, 03 and 06. The model's ``cortex`` selector names its layers; each layer is one band,
-reduced to at most 100 components on the training images (``prepare_bands`` of the encoding metric), one
-band for every layer the model names; a banded ridge (one penalty per band, one penalty tuple for all voxels,
-chosen on one held-out fold of training categories from a random search of the grid). The response is asked
-in parts of layers (``layers_per_pass='memory'``: as many layers per pass as the host memory holds); each layer
-is reduced for every participant as it comes and then dropped, so the run holds one part of the response, not
-all of it, with the values of the whole response. The other steps are those of the region form.
-Limit: each layer is reduced for one participant at a time in float64, about 25 bytes per value of the layer's
-rows; a model whose widest layer needs more than the host memory at 4320 images is refused by the memory check (on
-62 GB, a layer of more than about 330,000 units, for example the first blocks of resnext101_32x48d_wsl).
+sub-01, 02, 03 and 06. The model's ``cortex`` selector names its layers; each layer is one band (Contract Rule
+5.1a). The fit is the banded ridge of the whole-brain benchmarks (``brainscore.metrics.encoding.banded_ridge``,
+the himalaya package, random search; owner, 2026-12-08): each layer scaled to the same total variance on the
+training images, no layer reduced (each band is the image-by-image product of its layer, ``layer_products``), the
+band weights and the penalty chosen per voxel on 5 inner folds of the training categories (100 draws of band
+weights, the first one equal weights; seed 0). No scale is applied to the units. The response is asked in parts of
+layers (``layers_per_pass='memory'``: as many layers per pass as the host memory holds); the products of each layer
+are kept as it comes and the layer is dropped, so the run holds one part of the response, not all of it, with the
+values of the whole response. The other steps are those of the region form.
+Limit: each layer is multiplied in float64, about 16 bytes per value of the layer's rows; a model whose widest
+layer needs more than the host memory at 4320 images is refused by the memory check.
 
 For each participant:
 
@@ -56,7 +57,8 @@ import pandas as pd
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, noise_ceiling, voxel_score
 from brainscore.metrics.encoding import (
-    NormalEquations, cross_validated_r, grid_search, group_kfold, penalty_grid, prepare_bands, ridge)
+    NormalEquations, banded_ridge, banded_ridge_stated, cross_validated_r, grid_search, group_kfold, held_out_r,
+    himalaya_version, layer_products, ridge)
 
 BIBTEX = """@article{stlaurent2026things,
   title={CNeuroMod-THINGS, a densely-sampled fMRI dataset for visual neuroscience},
@@ -77,8 +79,10 @@ VIEWINGS = 3
 NC_THRESHOLD = 10.0                 # percent, on the training images (ceiling r 0.32)
 MIN_VOXELS = 50
 ALPHA_GRID = tuple(float(10.0 ** e) for e in range(-2, 9))
-BAND_COMPONENTS = 100
-BANDED_CANDIDATES = 60
+# The penalties of the cortex fit, for kernels of total variance 1 and z-scored targets: the region grid on the
+# bands of the release (100 components of variance 1 each, summed over the layers) is 10^-5 to 10^5 on this scale;
+# 10^-4 to 10^6 in half decades covers it and the larger penalties of 3,456 training images.
+CORTEX_ALPHAS = tuple(float(10.0 ** (e / 2)) for e in range(-8, 13))
 STATED = {
     'responses': 'GLMsingle FITHRF_GLMDENOISE_RR trial responses, z-scored per voxel (things.glmsingle)',
     'target': 'mean of the three answered viewings of each image; each viewing z-scored per voxel with the mean '
@@ -111,36 +115,37 @@ def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identi
     """
     cortex = region == 'cortex'
     participants = tuple(dict.fromkeys(participants))       # each once, as the class reads them
-    # The cortex form reduces one layer for one participant at a time: 25 bytes per value of its rows (a float64
-    # copy and the centred training rows; 24.8 measured on a test). The fit sees 100 columns per layer, counted for
-    # 40 layers (the most of a reference plugin).
-    # Limit: the memory plan counts the fit for 40 layers (4000 columns); the fit of a model with more layers is larger
-    # than the plan counts.
+    # The cortex form multiplies one layer at a time in float64: 16 bytes per value of its rows (the layer and the
+    # copy of the rows of its centring). The fit sees at most one column per image per band.
+    # Limit: the memory plan counts the products for 40 layers (images x images x 8 bytes each, four copies: kept, a
+    # participant's rows, its images on both sides, the scaled kernels of the fit); a model with more layers holds more
+    # than the plan counts. Limit: the memory check judges host memory; the GPU memory of the fit (the kernels in
+    # float32, with a CUDA device) is not checked.
     # The data, from the sizes of the cortex trials (_cortex_sizes): the target of the fit is at most the cortex
     # voxels of a participant; each kept participant holds at most half of its trial values (trials x voxels x 4
-    # bytes; 0.37 measured on a test), and the band array, its rows of one participant and their mask (9 bytes per
-    # value) at most three times images x participants x 4000 columns; the reading of one participant peaks at 5
-    # times its trial values (4.8 measured on a test), with the kept participants.
+    # bytes; 0.37 measured on a test); the reading of one participant peaks at 5 times its trial values (4.8 measured
+    # on a test), with the kept participants.
     parts = {}
     if cortex:
+        himalaya_version()          # the fit needs himalaya: refused before any model pass
         sizes = lru_cache(maxsize=1)(partial(_cortex_sizes, participants, root))     # read once
         kept = lambda: sum(trials * voxels * 4 for trials, voxels in sizes()[0]) // 2
-        parts = dict(consume=_bands, layers_per_pass='memory',
+        parts = dict(consume=lambda stimuli, parts: layer_products(len(stimuli)), layers_per_pass='memory',
                      execution_plan={
                          'n_targets': lambda: max(v for _, v in sizes()[0]),
-                         'metric_feature_width': 40 * BAND_COMPONENTS, 'part_copy_bytes': 25,
-                         'data_bytes': lambda: kept() + 3 * sizes()[1] * len(participants) * 40 * BAND_COMPONENTS * 9,
+                         'metric_feature_width': lambda: sizes()[1], 'part_copy_bytes': 16,
+                         'data_bytes': lambda: kept() + 4 * 40 * sizes()[1] ** 2 * 8,
                          'data_peak_bytes': lambda: kept() + 5 * max(t * v * 4 for t, v in sizes()[0])})
     return VoxelBenchmark(identifier, region=region, participants=participants, bibtex=BIBTEX,
                           stimuli=partial(load_stimulus_set, DATA, root=root),
                           data=partial(_data, region=region, root=root, participants=participants),
-                          fit=_banded_ridge if cortex else _ridge, value=_normalized,
+                          fit=_cortex_fit if cortex else _ridge, value=_normalized,
                           stated=_stated_banded if cortex else partial(_stated, region=region), **parts)
 
 
 def _data(participant: str, stimuli, *, region: str, root, participants) -> dict:
-    """The images, target, selected voxels and ceilings of one participant (steps 1-3); ``slot``: its place in
-    ``participants`` (the cortex form keeps the bands of each participant there)."""
+    """The images, target, selected voxels and ceilings of one participant (steps 1-3); ``rows``: the place of each of
+    its images in ``stimuli`` (the cortex form takes its images from the products of every image)."""
     trials = load_dataset(DATA, participant, PACKAGED_REGION.get(region, region), root=root)
     image = trials['stimulus_id'].values.astype(str)
     viewing = trials['viewing'].values
@@ -163,8 +168,11 @@ def _data(participant: str, stimuli, *, region: str, root, participants) -> dict
         np.argsort(image[(viewing == place) & np.isin(image, images)], kind='stable')]
         for place in range(1, VIEWINGS + 1)], axis=1)                    # images x viewings x voxels
     cube = (cube - cube[~test].mean(axis=0)) / cube[~test].std(axis=0)
+    rows = None if stimuli is None else pd.Index(np.asarray(stimuli['stimulus_id']).astype(str)).get_indexer(images)
+    if rows is not None and (rows < 0).any():
+        raise ValueError(f'{participant}: the stimulus set has no row for an image of the participant.')
     return {'facts': facts, 'stimulus_id': images, 'test': test, 'target': cube.mean(axis=1), 'ceiling': ceiling,
-            'slot': participants.index(participant)}
+            'rows': rows}
 
 
 def _cortex_sizes(participants, root) -> tuple:
@@ -187,52 +195,14 @@ def _ridge(features, layers, part) -> tuple:
     return cross_validated_r(features, part['target'], [(~part['test'], part['test'])], fit, groups=groups)[0], {}
 
 
-def _bands(stimuli, parts) -> tuple:
-    """``(add, finish)`` (the cortex form's ``consume``): each layer of the response, as it comes, is reduced for
-    each participant that counts to at most ``BAND_COMPONENTS`` components on its training images
-    (``prepare_bands``, the values of the whole response) and dropped. ``finish`` returns images x participants
-    (``slot``) x columns, masked where a participant has no value, and the layer of each column. A layer that
-    comes twice is an error."""
-    order = np.asarray(stimuli['stimulus_id']).astype(str)
-    counted = [part for part in parts.values() if 'excluded' not in part]
-    rows = [pd.Index(order).get_indexer(part['stimulus_id']) for part in counted]   # each participant's images
-    if any((at < 0).any() for at in rows):
-        raise ValueError('the stimulus set has no row for an image of a participant.')
-    bands = {}                  # layer: its band for each participant that counts
-
-    def add(values, layers, positions):
-        for layer in dict.fromkeys(layers):
-            if layer in bands:          # two parts with one layer name, or two parts without a layer coordinate
-                raise ValueError(f'the response gave layer {layer!r} twice (a response without a layer '
-                                 'coordinate is one layer, named response).')
-            columns = np.flatnonzero(layers == layer)
-            bands[layer] = [prepare_bands({layer: (values[np.ix_(at, columns)].astype(np.float64), None)},
-                                          ~part['test'], BAND_COMPONENTS)[0][layer] for part, at in zip(counted, rows)]
-
-    def finish():
-        widths = [max(band.shape[1] for band in of_layer) for of_layer in bands.values()]
-        # masked where a participant has no column: the mask, not a value, marks them, so a NaN of the response
-        # stays in its band
-        features = np.ma.masked_array(np.full((len(order), len(parts), sum(widths)), np.nan), mask=True)
-        for start, of_layer in zip(np.cumsum([0] + widths), bands.values()):
-            for part, at, band in zip(counted, rows, of_layer):
-                features[at, part['slot'], start:start + band.shape[1]] = band
-        return features, np.repeat(list(bands), widths)
-    return add, finish
-
-
-def _banded_ridge(features, layers, part) -> tuple:
-    """The cortex form: one band per layer (``_bands``), at most ``BAND_COMPONENTS`` components each; returns the
-    held-out r and the components per band."""
-    own = features[:, part['slot']]
-    kept = ~np.ma.getmaskarray(own)[0]      # the columns of this participant
-    own, layers = np.ma.getdata(own)[:, kept], layers[kept]
-    bands = {layer: own[:, layers == layer] for layer in dict.fromkeys(layers)}
-    fit = ridge(grid_search(penalty_grid(ALPHA_GRID, len(bands), BANDED_CANDIDATES),
-                            partial(group_kfold, n_splits=5, n_used=1)), NormalEquations())
-    r, _ = cross_validated_r(list(bands.values()), part['target'], [(~part['test'], part['test'])], fit,
-                             groups=category(part['stimulus_id']))
-    return r, {'components_per_band': {layer: int(band.shape[1]) for layer, band in bands.items()}}
+def _cortex_fit(products, layers, part) -> tuple:
+    """The cortex form: ``banded_ridge`` on the products of each layer (``layer_products``) over this participant's
+    images, the inner folds by category; the held-out r per voxel."""
+    own = np.take(products, part['rows'], axis=2)            # the rows are this participant's already
+    train, test = ~part['test'], part['test']
+    held = banded_ridge(own, part['target'][train], train, test, alphas=CORTEX_ALPHAS,
+                        groups=category(part['stimulus_id'])[train])
+    return held_out_r(part['target'][test], held), {}
 
 
 def _normalized(benchmark, r, part) -> tuple:
@@ -261,5 +231,9 @@ def _stated(layers, fitted, *, region: str) -> dict:
 
 
 def _stated_banded(layers, fitted) -> dict:
-    return dict(_stated(layers, fitted, region='cortex'), bands=layers,
-                components_cap=BAND_COMPONENTS, fit='banded ridge, one band per layer, one penalty tuple for all voxels')
+    return dict(_stated(layers, fitted, region='cortex'), bands=layers, **banded_ridge_stated(CORTEX_ALPHAS),
+                split=STATED['split'].replace('penalty on held-out training categories',
+                                              'band weights and penalties on held-out training categories'),
+                fit='a banded ridge (himalaya, random search): one band per layer, each layer centred and scaled to '
+                    'the same total variance on the training images, no reduction (the kernel of each layer); the '
+                    'band weights and the penalty chosen per voxel on 5 inner folds of the training categories')
