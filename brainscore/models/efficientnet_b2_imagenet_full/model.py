@@ -1,6 +1,5 @@
-import functools
-
 from brainscore import CompositeSelector
+from brainscore.models._shared import _build_scaling_wrapper
 
 BIBTEX = """"""
 
@@ -46,40 +45,14 @@ BEHAVIORAL_READOUT_LAYER = 'avgpool'
 
 def get_model():
     # The heavy packages are imported here: __init__.py imports this file, and a registration loads none.
-    import torch
     import torchvision.models
-    from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 
-    # As the legacy plugin scaling_models: no pretrained weights, then the checkpoint of the scaling study.
-    model = torchvision.models.efficientnet_b2(weights=None)
-    state_dict = torch.hub.load_state_dict_from_url(
-        'https://epfl-neuroailab-scalinglaws.s3.eu-north-1.amazonaws.com/checkpoints/efficientnet_b2_imagenet_full/ep100.pt',
-        check_hash=True,
+    return _build_scaling_wrapper(
+        identifier='efficientnet_b2_imagenet_full',
+        model=torchvision.models.efficientnet_b2(weights=None),
+        url='https://epfl-neuroailab-scalinglaws.s3.eu-north-1.amazonaws.com/checkpoints/efficientnet_b2_imagenet_full/ep100.pt',
         file_name='efficientnet_b2_imagenet_full_ep100.pt',
-        map_location='cpu',
+        state_key='model',
+        resize_size=288,
+        crop_size=288,
     )
-    state_dict = state_dict['state']['model']
-    state_dict = {key.replace('module.', ''): value for key, value in state_dict.items()}
-    model.load_state_dict(state_dict, strict=True)
-    preprocessing = functools.partial(_load_preprocess_images, resize_size=288, crop_size=288)
-    wrapper = PytorchWrapper(identifier='efficientnet_b2_imagenet_full', model=model, preprocessing=preprocessing)
-    wrapper.independent_layers = True
-    return wrapper
-
-
-def _load_preprocess_images(image_filepaths, resize_size, crop_size):
-    import albumentations as A
-    import numpy as np
-    from albumentations.pytorch import ToTensorV2
-    from PIL import Image
-
-    # interpolation=1 (bilinear) for every model: the legacy helper get_interpolation_mode returns 1 for any
-    # name (its test `"linear" or ...` is always true), so the scaling checkpoints were scored this way.
-    transforms = A.Compose([
-        A.Resize(resize_size, resize_size, p=1.0, interpolation=1),
-        A.CenterCrop(crop_size, crop_size, p=1.0),
-        A.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
-        ToTensorV2(),
-    ])
-    images = [np.array(Image.open(path).convert('RGB')) for path in image_filepaths]
-    return np.stack([transforms(image=image)['image'] for image in images])

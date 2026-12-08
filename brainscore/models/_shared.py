@@ -228,3 +228,43 @@ def build_timm_wrapper(identifier: str, timm_name: str):
     wrapper = PytorchWrapper(identifier=identifier, model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     return wrapper
+
+
+def _load_preprocess_scaling_images(image_filepaths, resize_size, crop_size):
+    import albumentations as A
+    from albumentations.pytorch import ToTensorV2
+
+    # interpolation=1 (bilinear) for every model: the legacy helper get_interpolation_mode returns 1 for any
+    # name (its test `"linear" or ...` is always true), so the scaling checkpoints were scored this way.
+    transforms = A.Compose([
+        A.Resize(resize_size, resize_size, p=1.0, interpolation=1),
+        A.CenterCrop(crop_size, crop_size, p=1.0),
+        A.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        ToTensorV2(),
+    ])
+    images = [np.array(Image.open(path).convert('RGB')) for path in image_filepaths]
+    return np.stack([transforms(image=image)['image'] for image in images])
+
+
+def _build_scaling_wrapper(identifier: str, model, url: str, file_name: str, state_key: str,
+                           resize_size: int, crop_size: int):
+    """Build a ``PytorchWrapper`` for a scaling-study checkpoint from its seven per-model values."""
+    import functools
+    import torch
+    from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
+
+    # As the legacy plugin scaling_models: no pretrained weights, then the checkpoint of the scaling study.
+    state_dict = torch.hub.load_state_dict_from_url(
+        url,
+        check_hash=True,
+        file_name=file_name,
+        map_location='cpu',
+    )
+    state_dict = state_dict['state'][state_key]
+    state_dict = {key.replace('module.', ''): value for key, value in state_dict.items()}
+    model.load_state_dict(state_dict, strict=True)
+    preprocessing = functools.partial(_load_preprocess_scaling_images,
+                                      resize_size=resize_size, crop_size=crop_size)
+    wrapper = PytorchWrapper(identifier=identifier, model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
+    return wrapper

@@ -377,3 +377,124 @@ def test_build_timm_wrapper_wires_model_transform_and_independent_layers(tmp_pat
         built = mod.get_model()
         assert built.identifier == ident and built.independent_layers is True
         assert created == [('create_model', tname, True)]
+
+
+def _old_load_preprocess_scaling_images(image_filepaths, resize_size, crop_size):
+    """Frozen copy of the four scaling-study loaders before they were shared."""
+    import albumentations as A
+    from albumentations.pytorch import ToTensorV2
+    transforms = A.Compose([
+        A.Resize(resize_size, resize_size, p=1.0, interpolation=1),
+        A.CenterCrop(crop_size, crop_size, p=1.0),
+        A.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        ToTensorV2(),
+    ])
+    images = [np.array(Image.open(path).convert('RGB')) for path in image_filepaths]
+    return np.stack([transforms(image=image)['image'] for image in images])
+
+
+def test_build_scaling_wrapper_and_loader_match_all_four_models(tmp_path, monkeypatch):
+    import importlib
+    import sys
+    import types
+    from brainscore.models._shared import _load_preprocess_scaling_images
+
+    steps_seen = []
+
+    class _Compose:
+        def __init__(self, ops):
+            steps_seen.append(ops)
+            self._ops = ops
+
+        def __call__(self, *, image):
+            resize = self._ops[0][1]
+            crop = self._ops[1][1]
+            resized = np.asarray(Image.fromarray(image).resize((resize[1], resize[0]), Image.BILINEAR),
+                                 dtype=np.float32) / 255.0
+            y0, x0 = (resize[0] - crop[0]) // 2, (resize[1] - crop[1]) // 2
+            cropped = resized[y0:y0 + crop[0], x0:x0 + crop[1]]
+            mean = np.array(self._ops[2][2]['mean'], dtype=np.float32)
+            std = np.array(self._ops[2][2]['std'], dtype=np.float32)
+            return {'image': np.transpose((cropped - mean) / std, (2, 0, 1))}
+
+    fake_albu = types.ModuleType('albumentations')
+    fake_albu.Compose = _Compose
+    fake_albu.Resize = lambda *a, **k: ('Resize', a, k)
+    fake_albu.CenterCrop = lambda *a, **k: ('CenterCrop', a, k)
+    fake_albu.Normalize = lambda *a, **k: ('Normalize', a, k)
+    fake_albu_pt = types.ModuleType('albumentations.pytorch')
+    fake_albu_pt.ToTensorV2 = lambda *a, **k: ('ToTensorV2', a, k)
+    monkeypatch.setitem(sys.modules, 'albumentations', fake_albu)
+    monkeypatch.setitem(sys.modules, 'albumentations.pytorch', fake_albu_pt)
+
+    rng = np.random.default_rng(11)
+    paths = []
+    for mode, shape in (('RGB', (6, 8, 3)), ('L', (7, 5))):
+        path = str(tmp_path / f'{mode}.png')
+        Image.fromarray(rng.integers(0, 256, shape, dtype=np.uint8), mode).save(path)
+        paths.append(path)
+
+    for resize_size, crop_size in ((256, 224), (288, 288)):
+        steps_seen.clear()
+        got = _load_preprocess_scaling_images(paths, resize_size=resize_size, crop_size=crop_size)
+        expected = _old_load_preprocess_scaling_images(paths, resize_size=resize_size, crop_size=crop_size)
+        assert got.dtype == expected.dtype and np.array_equal(got, expected)
+        assert steps_seen[0] == steps_seen[1] == [
+            ('Resize', (resize_size, resize_size), {'p': 1.0, 'interpolation': 1}),
+            ('CenterCrop', (crop_size, crop_size), {'p': 1.0}),
+            ('Normalize', (), {'mean': [0.485, 0.456, 0.406], 'std': [0.229, 0.224, 0.225]}),
+            ('ToTensorV2', (), {}),
+        ]
+
+    class _FakeNet:
+        def __init__(self, name):
+            self.name = name
+            self.loaded = None
+
+        def load_state_dict(self, state_dict, strict=False):
+            self.loaded = (state_dict, strict)
+
+    downloads = []
+
+    def fake_load_url(url, *, check_hash, file_name, map_location):
+        downloads.append((url, check_hash, file_name, map_location))
+        return {'state': {'model_ema_state_dict': {'module.w': 1}, 'model': {'module.w': 2}}}
+
+    class _FakePytorchWrapper:
+        def __init__(self, identifier, model, preprocessing):
+            self.identifier, self.model, self.preprocessing = identifier, model, preprocessing
+
+    import torchvision.models
+    monkeypatch.setattr(torchvision.models, 'convnext_base', lambda *, weights: _FakeNet(('convnext_base', weights)))
+    monkeypatch.setattr(torchvision.models, 'efficientnet_b2', lambda *, weights: _FakeNet(('efficientnet_b2', weights)))
+    monkeypatch.setattr(torchvision.models, 'resnet152', lambda *, weights: _FakeNet(('resnet152', weights)))
+    fake_timm = types.ModuleType('timm')
+    fake_timm.create_model = lambda name, *, pretrained, num_classes: _FakeNet((name, pretrained, num_classes))
+    monkeypatch.setattr(torch.hub, 'load_state_dict_from_url', fake_load_url)
+    monkeypatch.setitem(sys.modules, 'timm', fake_timm)
+    monkeypatch.setattr('brainscore_vision.model_helpers.activations.pytorch.PytorchWrapper', _FakePytorchWrapper)
+
+    expected_plugins = [
+        ('convnext_base_imagenet_full_seed_0', 'convnext_base_imagenet_full_seed-0', ('convnext_base', None),
+         'https://epfl-neuroailab-scalinglaws.s3.eu-north-1.amazonaws.com/checkpoints/convnext_base_imagenet_full_seed-0/ep300.pt',
+         'convnext_base_imagenet_full_seed-0_ep300.pt', {'w': 1}, 256, 224),
+        ('deit_large_imagenet_full_seed_0', 'deit_large_imagenet_full_seed-0', ('deit3_large_patch16_224', False, 1000),
+         'https://epfl-neuroailab-scalinglaws.s3.eu-north-1.amazonaws.com/checkpoints/deit_large_imagenet_full_seed-0/ep300.pt',
+         'deit_large_imagenet_full_seed-0_ep300.pt', {'w': 1}, 256, 224),
+        ('efficientnet_b2_imagenet_full', 'efficientnet_b2_imagenet_full', ('efficientnet_b2', None),
+         'https://epfl-neuroailab-scalinglaws.s3.eu-north-1.amazonaws.com/checkpoints/efficientnet_b2_imagenet_full/ep100.pt',
+         'efficientnet_b2_imagenet_full_ep100.pt', {'w': 2}, 288, 288),
+        ('resnet152_imagenet_full', 'resnet152_imagenet_full', ('resnet152', None),
+         'https://epfl-neuroailab-scalinglaws.s3.eu-north-1.amazonaws.com/checkpoints/resnet152_imagenet_full/ep100.pt',
+         'resnet152_imagenet_full_ep100.pt', {'w': 2}, 256, 224),
+    ]
+    for folder, ident, net_spec, url, fname, expected_sd, resize_size, crop_size in expected_plugins:
+        downloads.clear()
+        mod = importlib.import_module(f'brainscore.models.{folder}.model')
+        built = mod.get_model()
+        assert built.identifier == ident and built.independent_layers is True
+        assert built.model.name == net_spec
+        assert built.model.loaded == (expected_sd, True)
+        assert downloads == [(url, True, fname, 'cpu')]
+        assert built.preprocessing.func is _load_preprocess_scaling_images
+        assert built.preprocessing.keywords == {'resize_size': resize_size, 'crop_size': crop_size}
