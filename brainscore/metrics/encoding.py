@@ -656,14 +656,14 @@ def banded_ridge_bytes(train_rows: int, test_rows: int, bands: int, alphas: int,
 
 
 def _kernels_of(bands, train: np.ndarray) -> np.ndarray:
-    """Rows x bands x rows: the products of the rows of each band, each band centred on the training rows (the fit
-    centres each kernel again on its own training rows; this centring only keeps the rounding small)."""
-    kernels = []
-    for band in bands:
-        band = np.asarray(band, dtype=np.float64)
-        band = band - band[train].mean(axis=0)
-        kernels.append(band @ band.T)
-    return np.stack(kernels, axis=1)
+    """Rows x bands x rows: the products of the rows of each band (``layer_products``, in the order given), each band
+    centred on the training rows (the fit centres each kernel again on its own training rows; this centring only
+    keeps the rounding small)."""
+    widths = [np.shape(band)[1] for band in bands]
+    add, finish = layer_products(len(bands[0]), centre=train)
+    add(np.concatenate([np.asarray(band, dtype=np.float64) for band in bands], axis=1),
+        np.repeat([f'{index:09d}' for index in range(len(bands))], widths), np.arange(len(bands[0])))
+    return finish()[0]
 
 
 def _positions(rows) -> np.ndarray:
