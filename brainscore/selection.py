@@ -298,6 +298,8 @@ def selection_unit_indices(assembly, subject=None, region=None):
     Full-layer output retains the historical position convention. Subset
     recordings must carry addresses from before subsetting, never renumbered
     positions in the reduced assembly.
+    With no address coordinate, the region's entry in ``subject.region_layer_map``
+    states whether the recording keeps a subset of the layer's units.
     """
     import numpy as np
     for name in ('unit_index', 'neuron_number_in_layer', 'neuroid_num'):
@@ -308,8 +310,12 @@ def selection_unit_indices(assembly, subject=None, region=None):
         if coord.dims != ('neuroid',):
             raise ValueError(f'{name} must have dims (neuroid,) for unit selection.')
         return _validate_unit_indices(coord.values)
-    selector = getattr(subject, 'region_layer_selectors', {}).get(region)
-    if selector is not None and selector.keeps_unit_subset:
+    # The region's entry in the public region_layer_map states whether the recording keeps a subset of the
+    # layer's units. A subject with no region_layer_map (a plain Subject) states no subset: its
+    # positions are read as its units.
+    layer_map = getattr(subject, 'region_layer_map', None)
+    entry = layer_map.get(region) if layer_map is not None else None
+    if entry is not None and _promote_to_selector(entry).keeps_unit_subset:
         raise ValueError('Subset recording has no original unit_index coordinates.')
     return np.arange(assembly.sizes['neuroid'])
 

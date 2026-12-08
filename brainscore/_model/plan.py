@@ -67,7 +67,7 @@ def plan_session(model, session, passes: str) -> SessionPlan:
     task = getattr(session, 'task', None)
     task_type = getattr(task, 'task_type', None) if task is not None else None
     try:
-        capability = model.check_session_support(outputs)
+        capability = model._check_session_support(outputs)
     except ExecutionNotFeasibleError as error:
         raise ExecutionNotFeasibleError(
             f"Session refused (task type {task_type if task is not None else 'none'!r}): {error}",

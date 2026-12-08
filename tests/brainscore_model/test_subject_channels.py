@@ -27,7 +27,7 @@ def test_region_map_without_extractor_declares_no_neural_output():
     model = BrainScoreModel('unwired', region_layer_map={'IT': 'layer'})
     assert 'neural:IT' not in model.out_channels
     with pytest.raises(ExecutionNotFeasibleError, match=r"does not produce \['neural:IT'\]"):
-        model.check_session_support({'neural:IT'})
+        model._check_session_support({'neural:IT'})
     wired = BrainScoreModel('wired', region_layer_map={'IT': 'layer'},
                             extractor={'vision': lambda stimuli, layers=None, **k: None})
     assert 'neural:IT' in wired.out_channels

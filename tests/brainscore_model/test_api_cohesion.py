@@ -47,7 +47,8 @@ def test_composite_mapping_round_trip_preserves_units_and_routing():
     selector = CompositeSelector(layers=(('first', (1,)), ('second', (2,))), modality='text')
     model = BrainScoreModel(identifier='roundtrip', region_layer_map={'language': selector},
                             extractor={'text': Extractor()})
-    model.region_layer_map = model.region_layer_map
+    model = BrainScoreModel(identifier='roundtrip', region_layer_map=model.region_layer_map,
+                            extractor={'text': Extractor()})
     assert model.region_layer_map['language'] == selector
     result, = _record(model, ['sentence'], 'language')
     assert result.sizes['neuroid'] == 2
@@ -55,17 +56,10 @@ def test_composite_mapping_round_trip_preserves_units_and_routing():
     assert result.unit_index.values.tolist() == [1, 2]
 
 
-def test_mapping_replacement_drops_removed_routes_and_is_atomic():
-    model = BrainScoreModel(identifier='routes',
-                            region_layer_map={'IT': LayerSelector(name='x', modality='vision')},
-                            extractor={'vision': Extractor()})
-    before = model.region_layer_map
+def test_a_region_routed_to_a_missing_extractor_is_refused_at_construction():
     with pytest.raises(ValueError, match='no extractor'):
-        model.region_layer_map = {'A1': LayerSelector(name='x', modality='audio')}
-    assert model.region_layer_map == before
-    model.region_layer_map = {'V4': 'y'}
-    assert dict(model.region_layer_map) == {'V4': 'y'}
-    assert model.region_layer_selectors['V4'].modality is None
+        BrainScoreModel(identifier='routes', region_layer_map={'A1': LayerSelector(name='x', modality='audio')},
+                        extractor={'vision': Extractor()})
 
 
 @pytest.mark.parametrize('modality,column', [('vision', 'image_path'), ('text', 'sentence'),
@@ -186,8 +180,8 @@ def test_external_selector_routing_does_not_require_a_dataclass():
         extractor={'text': Extractor(), 'vision': Extractor()},
     )
     assert isinstance(model.region_layer_map['region'], ExternalSelector)
-    model.region_layer_map = model.region_layer_map
-    assert model.region_layer_selectors['region'].modality == 'text'
+    model = BrainScoreModel(identifier='external', region_layer_map=model.region_layer_map,
+                            extractor={'text': Extractor(), 'vision': Extractor()})
     assert model.output_inputs == {'neural:region': frozenset({'text'})}
     result, = _record(model, ['sentence'], 'region')
     assert result.shape == (1, 4)

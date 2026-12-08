@@ -69,10 +69,9 @@ def test_cortex_names_every_fourth_vision_block_and_a_session_answers_it(monkeyp
     expected = tuple(f'encoder.layers.{i}' for i in (3, 7, 11, 15, 19, 23, 27, 31, 35))
     assert family.CORTEX_LAYERS == expected
     subject = family.get_model('blip2-opt-2.7b')
-    assert subject.region_layer_selectors['cortex'].layer_paths == expected
-    assert subject.region_layer_selectors['cortex'].modality == 'vision'
-    assert {r: s.layer_path for r, s in subject.region_layer_selectors.items()
-            if r in family.REGION_LAYER_MAP} == family.REGION_LAYER_MAP
+    assert subject.region_layer_map['cortex'].layer_paths == expected
+    assert subject.region_layer_map['cortex'].modality == 'vision'
+    assert {r: _layer(subject.region_layer_map[r]) for r in family.REGION_LAYER_MAP} == family.REGION_LAYER_MAP
     assert 'neural:cortex' in subject.out_channels
     response = neural_response(subject, _pictures(tmp_path), ['neural:cortex'])
     assert list(dict.fromkeys(np.asarray(response['layer'].values).astype(str))) == list(expected)
@@ -90,3 +89,8 @@ def _assert_nsd_takes_the_image_only(subject):
         match = check_compatibility(subject, Allen2022Cortex(identifier=identifier, root='/nothing-packaged-here',
                                                              n_images=n_images))
         assert match.consumed_inputs == {'vision:image'} and match.kind == 'full'
+
+
+def _layer(value):
+    """The layer of a ``region_layer_map`` entry: a layer name, or a selector's ``layer_path``."""
+    return value if isinstance(value, str) else value.layer_path

@@ -142,7 +142,7 @@ def record(model, stimuli, multi_modality: bool = False, check_only: bool = Fals
     The one step that records from the extractors: the neural capability,
     and the readout call it. Without ``multi_modality`` one input
     modality is read (the one the recorded regions name, else the first in
-    ``MODALITY_PRIORITY``); with it, every detected one, concatenated along
+    ``_MODALITY_PRIORITY``); with it, every detected one, concatenated along
     ``neuroid`` with a ``modality`` coordinate. Several recording time bins
     repeat a static response across the bins, as legacy vision models do.
     ``check_only`` makes the dispatch refusals of the recording and calls no
@@ -220,7 +220,7 @@ def _record(model, stimuli, multi_modality, check_only=False):
             f"Stimulus set contains multiple supported modalities "
             f"{sorted(detected)} for subject '{model.identifier}'. "
             f"Default process(..., multi_modality=False) will use "
-            f"'{modality}' via recording-target routing or MODALITY_PRIORITY. Pass "
+            f"'{modality}' via recording-target routing or the modality order. Pass "
             f"multi_modality=True to extract all supported modalities, "
             f"or provide stimulus columns for only the modality you want.",
             UserWarning,
@@ -297,7 +297,7 @@ def detect_modalities(model, stimuli) -> Set[str]:
 
 
 def pick_modality(model, detected: Set[str]) -> str:
-    for m in model.MODALITY_PRIORITY:
+    for m in model._MODALITY_PRIORITY:
         if m in detected:
             return m
     return sorted(detected)[0]
@@ -383,7 +383,7 @@ def extract_modalities(model, stimuli, detected: Set[str], layers: List[str], ch
         if request.is_multi_region:
             assembly = request.tag_neuroids_with_regions(assembly)
         return assembly
-    priority = model.MODALITY_PRIORITY
+    priority = model._MODALITY_PRIORITY
     ordered = sorted(detected, key=lambda m: (
         priority.index(m) if m in priority else len(priority)))
 
