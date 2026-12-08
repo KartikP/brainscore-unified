@@ -62,7 +62,9 @@ def get_model():
     state_dict = {key.replace('module.', ''): value for key, value in state_dict.items()}
     model.load_state_dict(state_dict, strict=True)
     preprocessing = functools.partial(_load_preprocess_images, resize_size=288, crop_size=288)
-    return PytorchWrapper(identifier='efficientnet_b2_imagenet_full', model=model, preprocessing=preprocessing)
+    wrapper = PytorchWrapper(identifier='efficientnet_b2_imagenet_full', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
+    return wrapper
 
 
 def _load_preprocess_images(image_filepaths, resize_size, crop_size):

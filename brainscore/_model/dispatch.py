@@ -123,14 +123,13 @@ def normalize_extractors(owner, extractor):
 @contextmanager
 def one_call_per_extractor(model, stimuli, plan):
     """Inside, the first request to an extractor in ``plan``
-    (``[(extractor, layers, alone), ...]``) on ``stimuli`` runs all its listed layers
+    (``[(extractor, layers), ...]``) on ``stimuli`` runs all its listed layers
     once, and each request of those layers gets its part of that output
-    (``_SharedCall``). ``alone``: the session asked that extractor for one
-    region only; the call is shared because the plan added other layers. The caller lists only extractors that declare
+    (``_SharedCall``). The caller lists only extractors that declare
     ``independent_layers``. Every other request runs as before."""
     previous = model._shared_calls
-    model._shared_calls = (stimuli, {id(extractor): _SharedCall(extractor, layers, alone)
-                                     for extractor, layers, alone in plan})
+    model._shared_calls = (stimuli, {id(extractor): _SharedCall(extractor, layers)
+                                     for extractor, layers in plan})
     try:
         yield
     finally:
@@ -454,9 +453,8 @@ class _SharedCall:
     layers is read, and a request for a layer that is not stored still fails.
     """
 
-    def __init__(self, extractor, layers, alone: bool = False) -> None:
+    def __init__(self, extractor, layers) -> None:
         self.extractor = extractor
-        self.alone = alone      # release would call the extractor for one region: its part is in C order
         self.layers = list(layers)
         self.output = None
         self.shared = True
@@ -476,8 +474,7 @@ class _SharedCall:
             part = _layers_of(self.output, list(layers))
             if part is not None:
                 parts.note('extractor', self.extractor, layers)
-                from brainscore.model_helpers.extractors import c_order
-                return c_order(part) if self.alone else part
+                return part
         return call_extractor(self.extractor, stimuli, layers)
 
 

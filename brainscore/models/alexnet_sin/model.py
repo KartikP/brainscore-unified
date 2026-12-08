@@ -41,5 +41,6 @@ def get_model():
     model.load_state_dict(checkpoint['state_dict'])
     preprocessing = functools.partial(load_preprocess_images, image_size=224)
     wrapper = PytorchWrapper(identifier='AlexNet_SIN', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper

@@ -37,5 +37,6 @@ def get_model():
     model = torchvision.models.densenet121(weights='DEFAULT')
     preprocessing = functools.partial(load_preprocess_images, image_size=224)
     wrapper = PytorchWrapper(identifier='densenet-121', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper

@@ -42,6 +42,7 @@ def get_model():
     model = CvtForImageClassification.from_pretrained('microsoft/cvt-13')
     preprocessing = functools.partial(load_preprocess_images, processor=processor, image_size=image_size)
     wrapper = PytorchWrapper(identifier='cvt_cvt-13-224-in1k_4_LucyV4', model=model, preprocessing=preprocessing)
+    wrapper.independent_layers = True
     wrapper.image_size = image_size
     return wrapper
 

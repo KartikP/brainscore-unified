@@ -82,5 +82,6 @@ def get_model():
     preprocessing = functools.partial(load_preprocess_custom_model, image_size=224)
     wrapper = PytorchWrapper(identifier='custom_model_cv_18_dagger_408', model=model,
                              preprocessing=preprocessing, batch_size=BATCH_SIZE)
+    wrapper.independent_layers = True
     wrapper.image_size = 224
     return wrapper

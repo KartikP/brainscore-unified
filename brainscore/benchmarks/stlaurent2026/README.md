@@ -40,7 +40,8 @@ values and counts are on the score (`per_participant`).
 `StLaurent2026-fMRI-things-cortex` asks `neural:cortex`. The target is the cortical voxels of each
 participant's fMRIPrep segmentation (`aparcaseg`, native space; sub-01: 70900 voxels), for sub-01,
 02, 03 and 06. The model names its layers for `cortex` (for example a `CompositeSelector`); each
-layer is one band, reduced to at most 100 components on the training images, at most 12 bands. A
+layer is one band, reduced to at most 100 components on the training images, one band for every layer
+the model names; the response is asked in parts of layers and each layer is dropped once it is reduced. A
 banded ridge (our own solver, `brainscore.metrics.encoding`) gives each band its penalty, one
 penalty tuple for all voxels, chosen on one held-out fold of training categories from 60 tuples of
 the grid. Voxel selection, target, split, ceiling and score are those of the region form, so the
