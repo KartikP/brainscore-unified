@@ -108,3 +108,22 @@ def build_audio_wrapper(combo_identifier: str, random_init: bool = False):
         audio_loader=_wav_loader,
     )
     return wrapper, model
+
+
+def imagenet_classifier(identifier: str, extractor, region_layer_map, behavioral_readout_layer):
+    """Build a ``BrainScoreModel`` wired with its own ImageNet classifier for ``behavior:choice``."""
+    from brainscore import BrainScoreModel
+    from brainscore.model_helpers.classifier import imagenet_answer
+
+    return BrainScoreModel(
+        identifier=identifier,
+        extractor={'vision': extractor},
+        region_layer_map=region_layer_map,
+        behavioral_readout_layer=behavioral_readout_layer,
+        # The network's own ImageNet classifier answers a choice (as LabelBehavior of brainscore_vision).
+        # Limit: the classifier answers every choice, also in a task with fitting stimuli. It declares
+        # choice:imagenet_labels only, so a benchmark that lists choice:any_labels is N/A for it; on another
+        # benchmark it refuses labels with no ImageNet classes (see brainscore/model_helpers/classifier.py).
+        answer=imagenet_answer(extractor),
+        behavior_map={'behavior:choice': 'classifier'},
+        output_inputs={'behavior:choice': {'vision:image'}})
