@@ -12,6 +12,9 @@ entry that is gone fails too, until its line is deleted, so the list only gets s
 3. ``tests_importing_private_names.txt``: the test files that import a private name of a Brain-Score library
    module (a name from a test module or a test helper does not count).
 
+Entries that a merge added after the freeze are on ``MERGED`` as expected failures: each is a fault to repair,
+not a new line of the list; a repaired one must leave ``MERGED``.
+
 Static: files are parsed, never imported. Cannot see: a private name read as an attribute of a module, an
 import through ``importlib``, an allow-list under another name.
 """
@@ -89,6 +92,15 @@ FINDERS = {'plugin_private_imports.txt': _plugin_private_imports, 'allow_list_si
            'tests_importing_private_names.txt': _tests_importing_private_names}
 
 
+_FINITE = 'brainscore.benchmarks._voxel_benchmark | _check_finite'
+MERGED = {'plugin_private_imports.txt': {    # unified#206 and #211, merged after the freeze; repair in unified
+    f'benchmarks/algonauts2025/benchmark.py | {_FINITE}', f'benchmarks/lahner2024/_util.py | {_FINITE}',
+    f'benchmarks/lebel2023/benchmark.py | {_FINITE}',
+    'benchmarks/stlaurent2026/benchmark.py | brainscore.benchmarks._voxel_benchmark | _rows',
+    'models/blip2_opt_2_7b/model.py | brainscore.models._shared | _one_layer_pca',
+    'models/umi_dev_models/model.py | brainscore.models._shared | _one_layer_pca'}}
+
+
 def _frozen(name):
     lines = (LISTS / name).read_text(encoding='utf-8').splitlines()
     return {line for line in lines if line and not line.startswith('#')}
@@ -96,7 +108,11 @@ def _frozen(name):
 
 @pytest.mark.parametrize('name', sorted(FINDERS))
 def test_a_frozen_list_only_shrinks(name):
-    found, frozen = set(FINDERS[name]()), _frozen(name)
-    assert not found - frozen, (f'{name}: new entries; the list does not grow (repair the code; an allow-list that '
-                                f'shrank states its new count): {sorted(found - frozen)}')
+    found, frozen, merged = set(FINDERS[name]()), _frozen(name), MERGED.get(name, set())
+    assert not merged - found, f'{name}: repaired entries; delete them from MERGED: {sorted(merged - found)}'
+    assert not found - frozen - merged, (f'{name}: new entries; the list does not grow (repair the code; an '
+                                         f'allow-list that shrank states its new count): '
+                                         f'{sorted(found - frozen - merged)}')
     assert not frozen - found, f'{name}: entries that are gone; delete their lines: {sorted(frozen - found)}'
+    if merged:
+        pytest.xfail(f'{name}: {len(merged)} entries added by a merge after the freeze (MERGED)')

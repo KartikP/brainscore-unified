@@ -26,18 +26,18 @@ pytestmark = pytest.mark.integration
 LAYERS = tuple(f'l{i}' for i in range(12))       # 12 layers of 17 units: width 204, answered in one event
 _DATA = ('F6 (cortex-210 M1): the plan does not count the targets and data the run reads (20484 made-up voxels); '
          'the peak is about 130 times the estimate')
-_BINS = ('F6 (cortex-210 H3; core#279 F7 point 2): the held response is not multiplied by its time bins (a probe '
-         'without parts reads the last axis, the time bins, as the width)')
 KNOWN = {      # (benchmark, check) -> the fault the failure shows
+    ('StLaurent2026-cortex', 'bound'): ('F6: the plan states a band array of 4000 columns (40 x 100) for any subject; '
+                                        'the estimate is about 15 times the peak'),
     ('Lahner2024-clips', 'bound'): _DATA, ('Lahner2024-frames', 'bound'): _DATA,
     ('Algonauts2025-video', 'bound'): 'F6: the peak is about 5 times the estimate (cause not traced in phase 1)',
     ('LeBel2023', 'bound'): 'the memory check makes no estimate: the benchmark states no plan and no stimulus set',
     ('Yeatman2021-readout', 'bound'): 'F6: the readout fit of a behavior category is not counted; peak 12 times',
-    ('StLaurent2026-cortex', 'targets'): 'F6 (cortex-210 M1): no n_targets; the plan assumes 100 targets',
-    ('Paugam2025-cortex', 'targets'): 'F6 (cortex-210 H3): no n_targets; the plan assumes 100 targets',
+    ('StLaurent2026-cortex', 'targets'): 'F6: the estimate does not move from 100 to 400 targets (cause not traced)',
     ('Allen2022-cortex', 'float64'): 'F6 (core#279 F7 point 1): a stated width skips the probe; 4 bytes a value',
+    ('Allen2022-cortex', 'time-bins'): ('F6 (core#279 F7 point 1): a stated width skips the probe; the estimate grows '
+                                        'by 64 percent of the bytes that 16 time bins add'),
     ('LeBel2023', 'float64'): 'the memory check makes no estimate (see bound)',
-    **{(name, 'time-bins'): _BINS for name in BUILDERS if name != 'LeBel2023'},
     ('LeBel2023', 'time-bins'): 'the memory check makes no estimate (see bound)',
 }
 
@@ -109,6 +109,18 @@ def test_the_estimate_moves_with_the_target_count(name, check, tmp_path, monkeyp
     assert estimates[1] > estimates[0]
 
 
+@pytest.mark.parametrize('name', ['StLaurent2026-cortex', 'Paugam2025-cortex'])
+@pytest.mark.xfail(strict=True, reason='F6 (cortex-210 M3): the copy of a part (part_copy_bytes) is counted on the '
+                                       'width of the largest event, so on the sum of the layer widths for a subject '
+                                       'that answers all its layers in one event, not on the widest layer')
+def test_a_subject_that_does_not_split_its_layers_is_estimated_as_one_that_splits(name, tmp_path, monkeypatch):
+    benchmark = BUILDERS[name](tmp_path, monkeypatch)
+    split, whole = (_estimate(_StandIn(benchmark, mode=mode, layers=LAYERS, width=2000), benchmark, monkeypatch)
+                    for mode in ('parts', 'whole'))      # 12 layers of 2000 units; the held response is the same
+    print(f'G4 {name} M3: estimate split {split / 1e6:.2f} MB, whole {whole / 1e6:.2f} MB')
+    assert whole <= 1.05 * split
+
+
 @pytest.mark.parametrize('name, check', _cases('time-bins', 'float64'))
 def test_the_estimate_grows_by_what_more_time_bins_and_wider_values_hold(name, check, tmp_path, monkeypatch):
     benchmark = BUILDERS[name](tmp_path, monkeypatch)
@@ -144,7 +156,8 @@ def test_a_run_on_a_64_mb_response_allocates_less_than_10_mb_beside_it():
     benchmark = VoxelBenchmark(
         'made-up-64-mb', region='IT', participants=('p1',), stimuli=lambda: stimuli, bibtex='',
         data=lambda participant, shown: {'stimulus_id': ids, 'facts': {}},
-        consume=lambda part: (lambda values, layers, positions: None, lambda: (np.zeros((1024, 1)), ['response'])),
+        consume=lambda stimuli, parts: (lambda values, layers, positions: None,
+                                        lambda: (np.zeros((1024, 1)), ['response'])),
         fit=lambda features, layers, part: (np.zeros(1), {}), value=lambda b, r, part: (None, 0.0, None, {}),
         stated=lambda layers, fitted: {})
     brainscore.score(_Answer(response), benchmark, check_mem=False)

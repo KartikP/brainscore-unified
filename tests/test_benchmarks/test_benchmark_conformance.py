@@ -85,15 +85,13 @@ def _known(check, fault, *names):
 
 
 _ALL = tuple(BUILDERS)
-_F1 = 'F1 (cortex-210 H1, finite-211 M1): no refusal of a value that is not a number; a silent score or a late fit error'
-_F1_BIN = 'F1 (finite-211 M1): the time mean skips the NaN of one time bin; a silent score'
-_F4 = 'F4 (finite-211 H2): an empty time axis is not refused; a silent score or a late fit error'
+_F1 = 'F1 (finite-211 M1): the readout does not refuse a value that is not a number; a silent score'
 _F2 = 'F2 (cortex-210 H2): a layer given twice across parts is joined or overwritten without an error'
 _F3 = 'F3 (cortex-210 M2): parts in another order change the value'
-KNOWN = {**_known('nan-first', _F1, *_ALL), **_known('nan-row', _F1, *_ALL),
-         **_known('nan-bin', _F1_BIN, *_ALL[:-1]), **_known('empty-bins', _F4, *_ALL[:-1]),
-         **_known('twice', _F2, *(n for n in _ALL if n != 'Allen2022-cortex')),
-         **_known('unnamed', _F2, *(n for n in _ALL if n != 'Allen2022-cortex')),
+_TWICE = ('StLaurent2026-V1', 'Lahner2024-clips', 'Lahner2024-frames', 'Lahner2024-multimodal', 'Algonauts2025-video',
+          'LeBel2023', 'Yeatman2021-readout')
+KNOWN = {**_known('nan-first', _F1, 'Yeatman2021-readout'), **_known('nan-row', _F1, 'Yeatman2021-readout'),
+         **_known('twice', _F2, *_TWICE), **_known('unnamed', _F2, *_TWICE),
          **_known('reversed', _F3, 'StLaurent2026-cortex', 'Paugam2025-cortex')}
 
 
@@ -218,8 +216,7 @@ class _Extractor:
 
 
 @pytest.mark.parametrize('regions, outputs', [
-    pytest.param({'V1': 'l1', 'IT': 'l2'}, ['neural:V1', 'neural:IT'], id='two-regions-one-layer-per-pass', marks=[
-        pytest.mark.xfail(strict=True, reason='F7 (unified#206 H2): two regions share one pass beyond layers_per_pass')]),
+    pytest.param({'V1': 'l1', 'IT': 'l2'}, ['neural:V1', 'neural:IT'], id='two-regions-one-layer-per-pass'),
     pytest.param({'V4': 'l3'}, ['behavior:choice', 'neural:V4'], id='readout-of-dependent-layers', marks=[
         pytest.mark.xfail(strict=True, reason='F7 (unified#206 M4): the readout and the region share one call of an '
                                               'extractor that does not state independent layers')])])
@@ -240,14 +237,13 @@ def test_a_model_records_its_layers_as_the_session_and_its_extractor_allow(regio
     assert extractor.calls and not joint, f'layers recorded in one call: {joint}'
 
 
-@pytest.mark.xfail(strict=True, reason='F7 (core#279 H1, M3): no public join_events in the pinned core; '
-                                       'core#279 adds it and its named repairs refuse these two cases')
 def test_join_events_joins_an_addressed_behavior_channel_as_collect_or_refuses_it_and_checks_the_channel():
     from brainscore_core import streaming
     from brainscore_core.contract import TaskContext
     from brainscore_core.responses import Choice
     from brainscore_core.streaming_helpers import stimulus_session
-    session = stimulus_session(_images(['cat', 'dog']), ['behavior:choice'], TaskContext(response=Choice(['cat', 'dog'])))
+    task = TaskContext(response=Choice(['cat', 'dog']))
+    session = stimulus_session(_images(['cat', 'dog']), ['behavior:choice'], task)
     while (event := session.next_input()) is not None:
         session.respond(StreamEvent('behavior:choice', 'cat', None, {'stimulus_id': event.meta['stimulus_id']}))
     collected, events = session.collect('behavior:choice'), list(session.emitted)
