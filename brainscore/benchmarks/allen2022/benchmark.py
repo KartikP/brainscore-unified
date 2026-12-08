@@ -349,12 +349,14 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
     layers (``_kept_products``)."""
     vertices = functools.lru_cache(maxsize=1)(partial(_n_targets, participants, root, all_vertices))   # ncsnr read once
     read = functools.lru_cache(maxsize=1)(lambda: _cortex_areas(root).size if all_vertices else vertices())
-    products = _kept_products(n_images, own)
     if own:
+        products = _kept_products(n_images, own)
         return {'n_targets': vertices,
                 'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 16) + products,
                 'data_peak_bytes': lambda: ((2 * n_images + 6 * SHARED_IMAGES) * vertices() + n_images * read()) * 4}
-    kept = lambda: 3 * len(participants) * n_images * vertices() * 4 + products
+    # the products of the images of the stimulus set (its rows, as the products have)
+    images = functools.lru_cache(maxsize=1)(lambda: len(load_stimulus_set(DATA, n_images)))
+    kept = lambda: 3 * len(participants) * n_images * vertices() * 4 + _kept_products(images())
     return {'n_targets': vertices, 'data_bytes': kept,
             'data_peak_bytes': lambda: kept() + max(3 * SHARED_IMAGES * 4 * read() + 3 * n_images * 4 * vertices(),
                                                     vertices() * (4 * n_images * 4 + _draw_bytes(n_images)))}

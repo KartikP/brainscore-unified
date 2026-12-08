@@ -27,8 +27,6 @@ LAYERS = tuple(f'l{i}' for i in range(12))       # 12 layers of 17 units: width 
 _DATA = ('F6 (cortex-210 M1): the plan does not count the targets and data the run reads (20484 made-up voxels); '
          'the peak is about 130 times the estimate')
 KNOWN = {      # (benchmark, check) -> the fault the failure shows
-    ('StLaurent2026-cortex', 'bound'): ('F6: the plan states a band array of 4000 columns (40 x 100) for any subject; '
-                                        'the estimate is about 15 times the peak'),
     ('Lahner2024-clips', 'bound'): _DATA, ('Lahner2024-frames', 'bound'): _DATA,
     ('Algonauts2025-video', 'bound'): 'F6: the peak is about 5 times the estimate (cause not traced in phase 1)',
     ('LeBel2023', 'bound'): 'the memory check makes no estimate: the benchmark states no plan and no stimulus set',

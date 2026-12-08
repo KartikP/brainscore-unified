@@ -750,8 +750,9 @@ def test_the_image_means_name_each_vertex_as_the_trials_do(packaged_own):
 
 
 def test_the_plan_states_the_data_of_the_participants(packaged):
-    plan = _benchmark(packaged).execution_plan               # 2 participants, the 515 images, 60 reliable vertices
-    assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 + nsd_benchmark._kept_products(515) and plan.part_copy_bytes == 16
+    plan = _benchmark(packaged).execution_plan     # 2 participants, the 515 images, 60 reliable vertices; the products of
+                                                   # the 60 made-up images of the stimulus set
+    assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 + nsd_benchmark._kept_products(N_IMAGES) and plan.part_copy_bytes == 16
     # 40 layers of products in float64: kept, each participant's rows and the scaled kernels of one fit
     assert nsd_benchmark._kept_products(515) == 3 * 40 * 515 ** 2 * 8
     reading, draws = 3 * 1000 * 4 + 3 * 515 * 4, 4 * 515 * 4 + nsd_benchmark._draw_bytes(515)
@@ -781,7 +782,7 @@ def test_the_plan_of_the_map_holds_the_vertices_of_the_map_and_reads_every_verte
     benchmark = _benchmark(packaged, all_vertices=True)
     plan = benchmark.execution_plan
     assert plan.n_targets == len(in_map)
-    assert plan.data_bytes == 3 * 2 * 515 * len(in_map) * 4 + nsd_benchmark._kept_products(515)
+    assert plan.data_bytes == 3 * 2 * 515 * len(in_map) * 4 + nsd_benchmark._kept_products(N_IMAGES)
     assert plan.data_peak_bytes >= plan.data_bytes + 3 * 1000 * N_VERTICES * 4          # the repetitions read
 
 
