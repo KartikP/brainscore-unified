@@ -117,8 +117,22 @@ def one_layer_pca():
     return OneLayerPCA
 
 
+_BASIS_TOLERANCE = 1e-5     # of a signature value (about 1 for a component of length 1)
+
+
+def _basis_signature(pca) -> np.ndarray:
+    """One float per component of a fitted reduction: its product with one fixed vector (seed 0) of the layer's
+    units. Another basis, or a component of the other sign, gives other values."""
+    probe = np.random.default_rng(0).standard_normal(pca.components_.shape[1]).astype(pca.components_.dtype)
+    return (pca.components_ @ probe).astype(np.float64)
+
+
 def _same_basis_at_each_fit(compute):
-    """``compute`` (the fit of ``OneLayerPCA``), then the vision module's ``PCA`` put back as it was before the fit."""
+    """``compute`` (the fit of ``OneLayerPCA``), then the vision module's ``PCA`` put back as it was before the fit,
+    and each layer's basis compared with that of its first fit in this reduction: a layer released and fitted again
+    must give the same basis, else the rows of one layer would come from two bases. Each layer keeps its signature
+    (``_basis_signature``: 8 bytes per component, 8 KB at 1,000 components); a value that moves by more than
+    ``_BASIS_TOLERANCE`` (a sign flip, another basis) is an error of the run that names the layer."""
     def checked(self, identifier, layers, n_components, extraction_fingerprint):
         from brainscore_vision.model_helpers.activations import pca as vision_pca
         before = vision_pca.PCA
@@ -126,6 +140,20 @@ def _same_basis_at_each_fit(compute):
             fitted = compute(self, identifier, layers, n_components, extraction_fingerprint)
         finally:
             vision_pca.PCA = before
+        first = self.__dict__.setdefault('_first_basis', {})
+        for layer, pca in fitted.items():
+            if pca is None:             # a layer no wider than the components is not reduced
+                continue
+            signature = _basis_signature(pca)
+            if layer not in first:
+                first[layer] = signature
+            elif not np.allclose(signature, first[layer], rtol=0, atol=_BASIS_TOLERANCE):
+                moved = int(np.argmax(np.abs(signature - first[layer])))
+                raise ValueError(f'{identifier}: the reduction of layer {layer!r} fitted again has another basis than '
+                                 f'its first fit (component {moved} moved by '
+                                 f'{abs(signature[moved] - first[layer][moved]):.3g}): the pass of the model on the '
+                                 'reduction pictures is not deterministic. Ask the response of this model whole '
+                                 '(no layers_per_pass), or run it where its pass is deterministic.')
         return fitted
     return checked
 

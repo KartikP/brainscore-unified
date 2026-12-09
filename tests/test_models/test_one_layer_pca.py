@@ -132,3 +132,20 @@ def test_a_fit_puts_back_the_pca_of_the_vision_module_that_was_there(monkeypatch
     monkeypatch.setattr(vision_pca, 'PCA', marker)
     wrapper(shown, layers=['4'])                # the Gram fit
     assert vision_pca.PCA is marker
+
+
+def test_a_layer_fitted_again_gives_the_basis_of_its_first_fit_or_an_error_that_names_it(monkeypatch, tmp_path):
+    import pytest
+    from PIL import Image
+    from brainscore_vision.model_helpers.activations import pca as vision_pca
+    wrapper, reduction, shown = _network_with_reductions(monkeypatch, tmp_path)
+    for layer in ('2', '4', '2', '4'):          # released and fitted again from the same pictures: the same basis
+        wrapper(shown, layers=[layer])
+    other = []
+    for index, values in enumerate(np.random.default_rng(7).integers(0, 256, (8, 4, 4, 3), dtype=np.uint8)):
+        other.append(str(tmp_path / f'other-{index}.png'))
+        Image.fromarray(values).save(other[-1])
+    monkeypatch.setattr(vision_pca, '_get_imagenet_val', lambda num_images: other[:num_images])
+    wrapper(shown, layers=['5'])                # a first fit, from other pictures: no basis to compare
+    with pytest.raises(ValueError, match="layer '2' fitted again has another basis"):
+        wrapper(shown, layers=['2'])
