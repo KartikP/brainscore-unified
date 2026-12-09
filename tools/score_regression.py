@@ -13,7 +13,8 @@ nothing scored). A ``planned`` entry of a tier is printed as "planned, not run" 
 result; it is never scored and never changes the exit code (a planned legacy row is scored only
 with ``--pairs``). Each row is scored in a new process with a new, empty result store (a new
 folder under ``--store-root``) and the machine's default threads (inherited thread-count
-variables are removed), stopped after ``--row-timeout-factor`` times its ``seconds`` (``error``).
+variables are removed), stopped after the larger of ``--row-timeout-factor`` times its ``seconds``
+and ``MIN_ROW_TIMEOUT_SEC`` (3600 s when not measured) (``error``).
 The lane plan is fixed: all ``gpu_heavy`` rows in lane 0, so that two of them never run at the
 same time. In a run of more than one lane, a ``different`` row is run again alone after the
 lanes end; that run gives the verdict, and ``lane_effect`` says whether the two values differ.
@@ -68,6 +69,9 @@ EXPECTED_STATUSES = ('value', 'N/A')
 STATUSES = ('equal', 'within_tolerance', 'different', 'not_comparable', 'reported', 'error')
 DEFAULT_MACHINE = 'g5.4xlarge'
 UNMEASURED_TIMEOUT_SEC = 3600
+# Owner decision of 2026-12-08: the time limit of a measured row is never less than this; a row
+# on a cold machine first downloads and unpacks its data.
+MIN_ROW_TIMEOUT_SEC = 300
 UNMEASURED_PLAN_SEC = 600  # the lane plan's estimate of a row that has no measured seconds
 REBUILD_VERDICTS = ('equal', 'drift', 'changed', 'error')
 # Owner decision of 2026-12-08: in a rebuild the class of a row does not exceed 0.001; a row
@@ -370,9 +374,16 @@ def probe_environment() -> dict:
     return _in_new_process(['--probe'], timeout=UNMEASURED_TIMEOUT_SEC, store=False)
 
 
+def row_timeout(row: dict, timeout_factor: float = 3.0) -> float:
+    """The time limit of a row: the larger of the factor times its seconds and ``MIN_ROW_TIMEOUT_SEC``."""
+    if not row.get('seconds'):
+        return UNMEASURED_TIMEOUT_SEC
+    return max(timeout_factor * row['seconds'], MIN_ROW_TIMEOUT_SEC)
+
+
 def score_in_process(row: dict, timeout_factor: float = 3.0, store_root: Optional[str] = None) -> dict:
     """Score one row in a new process with a new, empty result store. Raises on any failure."""
-    timeout = timeout_factor * row['seconds'] if row.get('seconds') else UNMEASURED_TIMEOUT_SEC
+    timeout = row_timeout(row, timeout_factor)
     result = _in_new_process(['--score-one', row['subject'], row['benchmark']], timeout=timeout, store=True,
                              store_root=store_root)
     if 'value_hex' not in result:
@@ -587,7 +598,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument('--machine', default=DEFAULT_MACHINE, help='score only the tier rows of this machine type')
     parser.add_argument('--lanes', type=int, help="number of lanes (default: the tier's lanes)")
     parser.add_argument('--row-timeout-factor', type=float, default=3.0,
-                        help='stop a row after this factor times its seconds (3600 s when not measured)')
+                        help='stop a row after this factor times its seconds, at least '
+                             f'{MIN_ROW_TIMEOUT_SEC} s (3600 s when not measured)')
     parser.add_argument('--candidate-table', help='write a copy of the table with the new values of different rows')
     parser.add_argument('--store-root', help='folder for the result store of each row (empty or new; '
                         'default: the system temporary folder)')

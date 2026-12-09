@@ -304,6 +304,16 @@ def test_a_failed_scoring_process_raises(monkeypatch):
 
 
 @pytest.mark.unit
+def test_the_row_time_limit_is_the_factor_times_the_seconds_with_a_floor():
+    assert regression.MIN_ROW_TIMEOUT_SEC == 300
+    assert regression.row_timeout({'seconds': 10}, 3.0) == 300       # 30 s is below the floor
+    assert regression.row_timeout({'seconds': 125}, 3.0) == 375
+    assert regression.row_timeout({'seconds': 125}, 2.0) == 300      # 250 s is below the floor
+    assert regression.row_timeout({'seconds': None}, 3.0) == 3600    # not measured
+    assert regression.row_timeout({}, 0.5) == 3600
+
+
+@pytest.mark.unit
 def test_a_row_process_at_its_time_limit_is_an_error(monkeypatch, tmp_path):
     limits = []       # (subject, benchmark, time limit) of each row process; lanes append in any order
 
@@ -314,12 +324,12 @@ def test_a_row_process_at_its_time_limit_is_an_error(monkeypatch, tmp_path):
     for seconds in (10, None):
         with pytest.raises(RuntimeError, match='time limit'):
             regression.score_in_process(dict(BY_ID[REFERENCE], seconds=seconds), timeout_factor=3.0)
-    assert [limit for _, _, limit in limits] == [30.0, 3600]
+    assert [limit for _, _, limit in limits] == [regression.MIN_ROW_TIMEOUT_SEC, 3600]
     code, output = _run(tmp_path, [REFERENCE, OTHER_REFERENCE], None, '--row-timeout-factor', '2')
     assert code == 1 and [row['status'] for row in output['rows']] == ['error', 'error']
     by_row = {(subject, benchmark): limit for subject, benchmark, limit in limits[2:]}
     assert len(limits[2:]) == len(by_row) == 2
-    assert by_row == {(BY_ID[REFERENCE]['subject'], BY_ID[REFERENCE]['benchmark']): 2.0 * 125,  # measured 125 s
+    assert by_row == {(BY_ID[REFERENCE]['subject'], BY_ID[REFERENCE]['benchmark']): 300,  # measured 125 s: 2 x 125 s is below the floor
                       (BY_ID[OTHER_REFERENCE]['subject'], BY_ID[OTHER_REFERENCE]['benchmark']): 3600}  # not measured
 
 
