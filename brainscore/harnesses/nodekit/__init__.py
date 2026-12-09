@@ -14,7 +14,7 @@ last turn on ``vision:video`` ((T, 384, 512, 3) uint8: one at each frame time th
 second, at half the screen size, as a participant's screen showed them; their times are
 ``observation['frame_t_ms']``; absent when the clock passed no frame time; only for a subject that takes
 ``vision:video``, so for another the trace is nkl's agent harness's line for line), the task rules on
-``instruction`` in the harness's own words (``task_rules``: the act form, the view, how the clock runs under the
+``instruction`` in the harness's own words (``_task_rules``: the act form, the view, how the clock runs under the
 pacing, how long each act takes, the key names, then the benchmark's instructions; the facts come from public
 calls of nkl, nkl's own briefing and its command syntax are not sent: the subject's model brings its own act
 syntax, Contract Rules 3.8) and the facts of the turn on ``observation`` (``t_ms``: the screen's time; ``pointer``
@@ -204,7 +204,7 @@ class NodeKitEnvironment:
     """One run of the nkl program in the bundle folder ``program``, with ``seed`` (a bundle's trials are
     already dealt; the seed is nkl's run seed), on a screen of ``screen`` pixels; the subject acts on
     ``form`` (``motor:key`` or ``motor:pointer``) under ``pacing``; ``instructions`` end the task rules
-    (``task_rules``).
+    (``_task_rules``).
     ``picture``: the size of the picture the subject sees, (w, h) pixels of the screen read back (None: the
     screen's size); positions are pixels of that picture. ``motor``: nkl's ``Motor`` settings (``top_speed``,
     ``top_acceleration``, ``press``, ``rate``; None: nkl's own). ``shown``: the main block ends after its first
@@ -316,14 +316,14 @@ class NodeKitEnvironment:
             'limits': {'turns': self.max_steps, 'actions': self._acts_per_step, 'looks': self.looks_kept},
             'motor': self.motor, 'picture': self.picture, 'shown': self.shown,
             'main': MAIN_BLOCK.get(self.program.name, ())}})
-        self.system, self.acts_per_step = self.task_rules(answer['facts']), answer['acts_per_step']
+        self.system, self.acts_per_step = self._task_rules(answer['facts']), answer['acts_per_step']
         if list(answer['extent']) != list(self.screen):
             raise RuntimeError(f'nkl shows the program on {answer["extent"]} scene units, not the {self.screen} '
                                'pixels of the screen; the task rules and the act positions assume one unit a pixel.')
         row = self._row(answer)
         return self._ended(row, 'terminal') if answer['ended'] else row
 
-    def task_rules(self, facts: dict) -> str:
+    def _task_rules(self, facts: dict) -> str:
         """The task rules on ``instruction``, in the harness's own words, from the run's settings and ``facts``
         (read from nkl by public calls, ``_worker.facts_of``): the act form, the view, the clock, how long each act
         takes, the key names, then the benchmark's instructions."""
