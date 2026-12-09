@@ -323,6 +323,16 @@ def test_the_medium_budget_is_a_cold_start_and_the_tier_file_passes_its_checks()
 
 
 @pytest.mark.unit
+def test_each_tier_row_has_measured_seconds_and_the_same_seconds_in_each_tier():
+    seconds = {}
+    for name in regression.TIER_NAMES:
+        for entry in TIERS[name]['rows']:
+            assert isinstance(entry['seconds'], int) and entry['seconds'] > 0, (name, entry)
+            assert seconds.setdefault(entry['id'], entry['seconds']) == entry['seconds'], (name, entry)
+    assert len(seconds) == 37
+
+
+@pytest.mark.unit
 def test_a_row_process_at_its_time_limit_is_an_error(monkeypatch, tmp_path):
     limits = []       # (subject, benchmark, time limit) of each row process; lanes append in any order
 
@@ -338,8 +348,8 @@ def test_a_row_process_at_its_time_limit_is_an_error(monkeypatch, tmp_path):
     assert code == 1 and [row['status'] for row in output['rows']] == ['error', 'error']
     by_row = {(subject, benchmark): limit for subject, benchmark, limit in limits[2:]}
     assert len(limits[2:]) == len(by_row) == 2
-    assert by_row == {(BY_ID[REFERENCE]['subject'], BY_ID[REFERENCE]['benchmark']): 300,  # measured 125 s: 2 x 125 s is below the floor
-                      (BY_ID[OTHER_REFERENCE]['subject'], BY_ID[OTHER_REFERENCE]['benchmark']): 3600}  # not measured
+    assert by_row == {(BY_ID[REFERENCE]['subject'], BY_ID[REFERENCE]['benchmark']): 306,  # measured 153 s: 2 x 153 s
+                      (BY_ID[OTHER_REFERENCE]['subject'], BY_ID[OTHER_REFERENCE]['benchmark']): 1408}  # measured 704 s: 2 x 704 s
 
 
 @pytest.mark.unit

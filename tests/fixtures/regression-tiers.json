@@ -10,74 +10,74 @@
           "id": "production:legacy/alexnet:MajajHong2015.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 217
+          "seconds": 221
         },
         {
           "id": "production:legacy/alexnet:Rajalingham2018-i2n",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 64
+          "seconds": 124
         },
         {
           "id": "production:legacy/alexnet:Allen2022_fmri_surface.IT-rdm",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 37
+          "seconds": 58
         },
         {
           "id": "reference:legacy/alexnet:Geirhos2021colour-top1",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 10
+          "seconds": 60
         },
         {
           "id": "reference:clip-vit-b-32:Lahner2024-fMRI-naturalistic-frames-visualROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 108
+          "seconds": 198
         },
         {
           "id": "reference:clip-vit-b-32:Yeatman2021-lexical_decision_readout-image",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 19
+          "seconds": 18
         },
         {
           "id": "reference:random-vit-b-32:Yeatman2021-lexical_decision_readout-image",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 19
+          "seconds": 20
         },
         {
           "id": "reference:qwen2.5-vl-3b:Yeatman2021-lexical_decision_answer-image",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 82,
+          "seconds": 110,
           "gpu_heavy": true
         },
         {
           "id": "reference:gpt2-small:Pereira2018.243sentences-ridge",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 43
+          "seconds": 41
         },
         {
           "id": "reference:clip-vit-b-32:Pereira2018.243sentences-ridge",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 31
+          "seconds": 33
         },
         {
           "id": "reference:gpt2-small:LeBel2023-UTS03-encoding-smoke",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 125
+          "seconds": 153
         },
         {
           "id": "reference:clip-wav2vec2:Lahner2024-fMRI-naturalistic-multimodal-visualROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 126
+          "seconds": 121
         }
       ],
       "planned": [
@@ -98,228 +98,228 @@
           "id": "production:legacy/alexnet:MajajHong2015.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 217
+          "seconds": 221
         },
         {
           "id": "production:legacy/alexnet:Rajalingham2018-i2n",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 64
+          "seconds": 124
         },
         {
           "id": "production:legacy/alexnet:Allen2022_fmri_surface.IT-rdm",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 37
+          "seconds": 58
         },
         {
           "id": "reference:legacy/alexnet:Geirhos2021colour-top1",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 10
+          "seconds": 60
         },
         {
           "id": "reference:clip-vit-b-32:Lahner2024-fMRI-naturalistic-frames-visualROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 108
+          "seconds": 198
         },
         {
           "id": "reference:clip-vit-b-32:Yeatman2021-lexical_decision_readout-image",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 19
+          "seconds": 18
         },
         {
           "id": "reference:random-vit-b-32:Yeatman2021-lexical_decision_readout-image",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 19
+          "seconds": 20
         },
         {
           "id": "reference:qwen2.5-vl-3b:Yeatman2021-lexical_decision_answer-image",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 82,
+          "seconds": 110,
           "gpu_heavy": true
         },
         {
           "id": "reference:gpt2-small:Pereira2018.243sentences-ridge",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 43
+          "seconds": 41
         },
         {
           "id": "reference:clip-vit-b-32:Pereira2018.243sentences-ridge",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 31
+          "seconds": 33
         },
         {
           "id": "reference:gpt2-small:LeBel2023-UTS03-encoding-smoke",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 125
+          "seconds": 153
         },
         {
           "id": "reference:clip-wav2vec2:Lahner2024-fMRI-naturalistic-multimodal-visualROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 126
+          "seconds": 121
         },
         {
           "id": "reference:vjepa1-vitl:Lahner2024-fMRI-naturalistic-visualROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 447
         },
         {
           "id": "reference:gpt2-small:LeBel2023-UTS03-encoding",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 196
         },
         {
           "id": "reference:clip-vit-b-32:MajajHong2015public.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 704
         },
         {
           "id": "reference:random-vit-b-32:MajajHong2015public.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 499
         },
         {
           "id": "reference:vjepa1-wav2vec2:Lahner2024-fMRI-naturalistic-multimodal-auditoryROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 399
         },
         {
           "id": "reference:clip-vit-b-32:Lahner2024-fMRI-naturalistic-frames",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 65
         },
         {
           "id": "reference:clip-wav2vec2:MajajHong2015public.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 704
         },
         {
           "id": "reference:vjepa2-vitl:Lahner2024-fMRI-naturalistic-visualROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 2089
+          "seconds": 2979
         },
         {
           "id": "reference:videomae-base:Lahner2024-fMRI-naturalistic-visualROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 427
         },
         {
           "id": "reference:blip2-opt-2.7b:MajajHong2015public.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null,
+          "seconds": 780,
           "gpu_heavy": true
         },
         {
           "id": "production:legacy/alexnet:MajajHong2015.V4-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 1054
+          "seconds": 986
         },
         {
           "id": "production:legacy/alexnet:Ferguson2024color-value_delta",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 452
         },
         {
           "id": "production:legacy/hmax:MajajHong2015.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null,
+          "seconds": 332,
           "gpu_heavy": true
         },
         {
           "id": "production:legacy/hmax:MajajHong2015.V4-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null,
+          "seconds": 174,
           "gpu_heavy": true
         },
         {
           "id": "production:legacy/hmax:Rajalingham2018-i2n",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null,
+          "seconds": 115,
           "gpu_heavy": true
         },
         {
           "id": "production:legacy/pixels:MajajHong2015.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 1138
+          "seconds": 1543
         },
         {
           "id": "production:legacy/pixels:MajajHong2015.V4-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 1104
+          "seconds": 1592
         },
         {
           "id": "production:compact_vgg19_V4:MajajHong2015.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 164
         },
         {
           "id": "production:compact_vgg19_V4:MajajHong2015.V4-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 57
         },
         {
           "id": "production:compact_vgg19_V4:Rajalingham2018-i2n",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 109
         },
         {
           "id": "production:compact_vgg19_V4:Ferguson2024color-value_delta",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 302
         },
         {
           "id": "reference:oasm-sigma1.0:Fedorenko2016-ridge",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 138
         },
         {
           "id": "reference:gpt2-small:Fedorenko2016-ridge",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 165
         },
         {
           "id": "reference:legacy/alexnet:Hebart2023-match",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 113
         },
         {
           "id": "reference:gpt2-small:Futrell2018-pearsonr",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 441
         }
       ],
       "planned": [
@@ -357,228 +357,228 @@
           "id": "production:legacy/alexnet:MajajHong2015.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 217
+          "seconds": 221
         },
         {
           "id": "production:legacy/alexnet:Rajalingham2018-i2n",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 64
+          "seconds": 124
         },
         {
           "id": "production:legacy/alexnet:Allen2022_fmri_surface.IT-rdm",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 37
+          "seconds": 58
         },
         {
           "id": "reference:legacy/alexnet:Geirhos2021colour-top1",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 10
+          "seconds": 60
         },
         {
           "id": "reference:clip-vit-b-32:Lahner2024-fMRI-naturalistic-frames-visualROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 108
+          "seconds": 198
         },
         {
           "id": "reference:clip-vit-b-32:Yeatman2021-lexical_decision_readout-image",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 19
+          "seconds": 18
         },
         {
           "id": "reference:random-vit-b-32:Yeatman2021-lexical_decision_readout-image",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 19
+          "seconds": 20
         },
         {
           "id": "reference:qwen2.5-vl-3b:Yeatman2021-lexical_decision_answer-image",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 82,
+          "seconds": 110,
           "gpu_heavy": true
         },
         {
           "id": "reference:gpt2-small:Pereira2018.243sentences-ridge",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 43
+          "seconds": 41
         },
         {
           "id": "reference:clip-vit-b-32:Pereira2018.243sentences-ridge",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 31
+          "seconds": 33
         },
         {
           "id": "reference:gpt2-small:LeBel2023-UTS03-encoding-smoke",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 125
+          "seconds": 153
         },
         {
           "id": "reference:clip-wav2vec2:Lahner2024-fMRI-naturalistic-multimodal-visualROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 126
+          "seconds": 121
         },
         {
           "id": "reference:vjepa1-vitl:Lahner2024-fMRI-naturalistic-visualROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 447
         },
         {
           "id": "reference:gpt2-small:LeBel2023-UTS03-encoding",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 196
         },
         {
           "id": "reference:clip-vit-b-32:MajajHong2015public.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 704
         },
         {
           "id": "reference:random-vit-b-32:MajajHong2015public.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 499
         },
         {
           "id": "reference:vjepa1-wav2vec2:Lahner2024-fMRI-naturalistic-multimodal-auditoryROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 399
         },
         {
           "id": "reference:clip-vit-b-32:Lahner2024-fMRI-naturalistic-frames",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 65
         },
         {
           "id": "reference:clip-wav2vec2:MajajHong2015public.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 704
         },
         {
           "id": "reference:vjepa2-vitl:Lahner2024-fMRI-naturalistic-visualROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 2089
+          "seconds": 2979
         },
         {
           "id": "reference:videomae-base:Lahner2024-fMRI-naturalistic-visualROI",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 427
         },
         {
           "id": "reference:blip2-opt-2.7b:MajajHong2015public.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null,
+          "seconds": 780,
           "gpu_heavy": true
         },
         {
           "id": "production:legacy/alexnet:MajajHong2015.V4-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 1054
+          "seconds": 986
         },
         {
           "id": "production:legacy/alexnet:Ferguson2024color-value_delta",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 452
         },
         {
           "id": "production:legacy/hmax:MajajHong2015.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null,
+          "seconds": 332,
           "gpu_heavy": true
         },
         {
           "id": "production:legacy/hmax:MajajHong2015.V4-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null,
+          "seconds": 174,
           "gpu_heavy": true
         },
         {
           "id": "production:legacy/hmax:Rajalingham2018-i2n",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null,
+          "seconds": 115,
           "gpu_heavy": true
         },
         {
           "id": "production:legacy/pixels:MajajHong2015.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 1138
+          "seconds": 1543
         },
         {
           "id": "production:legacy/pixels:MajajHong2015.V4-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": 1104
+          "seconds": 1592
         },
         {
           "id": "production:compact_vgg19_V4:MajajHong2015.IT-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 164
         },
         {
           "id": "production:compact_vgg19_V4:MajajHong2015.V4-pls",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 57
         },
         {
           "id": "production:compact_vgg19_V4:Rajalingham2018-i2n",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 109
         },
         {
           "id": "production:compact_vgg19_V4:Ferguson2024color-value_delta",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 302
         },
         {
           "id": "reference:oasm-sigma1.0:Fedorenko2016-ridge",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 138
         },
         {
           "id": "reference:gpt2-small:Fedorenko2016-ridge",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 165
         },
         {
           "id": "reference:legacy/alexnet:Hebart2023-match",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 113
         },
         {
           "id": "reference:gpt2-small:Futrell2018-pearsonr",
           "machine": "g5.4xlarge",
           "mode": "compare",
-          "seconds": null
+          "seconds": 441
         }
       ],
       "planned": [
@@ -1074,7 +1074,11 @@
       "Stored on an A10G, run on an A10G: 11 of 11 cells equal bit for bit. The stored runs came from four different environment fingerprints and several code commits; the run used a fifth fingerprint.",
       "Stored on an L40S, run on an A10G: 8 of 8 cells differ, by 1.6e-8 to 4.4e-5. The stored runs also used older code (unified `86f3d358`), so the GPU type and the code change are not separated."
     ],
-    "source": "the coordinator's records `cloud_verify/board_cells_at_risk_2026-12-08/RESULT.md` and `cloud_verify/board_cells_at_risk_14_2026-12-08/RESULT.md` (19 cells; not in a repository)"
+    "source": "the coordinator's records `cloud_verify/board_cells_at_risk_2026-12-08/RESULT.md` and `cloud_verify/board_cells_at_risk_14_2026-12-08/RESULT.md` (19 cells; not in a repository)",
+    "seconds": "seconds: wall time of the first medium run from a cold start, 2026-12-08, g5.4xlarge, tip 4dcf8032 (36 rows measured, 1 estimate)",
+    "seconds_estimates": {
+      "reference:legacy/alexnet:Geirhos2021colour-top1": "estimate: no measured time (the first run stopped at the old 30 s limit); the score takes 8.4 s with the data present; the floor of 300 s applies"
+    }
   },
   "pending_moves": [
     {
