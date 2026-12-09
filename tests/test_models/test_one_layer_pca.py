@@ -1,12 +1,12 @@
 """The fit of ``one_layer_pca`` on a small synthetic layer: past the index limit of LAPACK (a patched limit, not real
 memory) and below it."""
+import sys
 from types import SimpleNamespace
 
 import numpy as np
 import scipy.linalg
 from sklearn.decomposition import PCA
 
-from brainscore.models import _shared
 from brainscore.models._shared import one_layer_pca
 
 N_PICTURES, N_UNITS, LIMIT = 6, 40, 100     # 240 elements, past the patched limit
@@ -54,7 +54,8 @@ def _limit_lapack(monkeypatch, limit=LIMIT):
                              'overflow in LAPACK.')
         return svd(a, *args, **kwargs)
     monkeypatch.setattr(scipy.linalg, 'svd', limited_svd)
-    monkeypatch.setattr(_shared, '_LAPACK_INDEX_LIMIT', limit)       # an error when the name is gone
+    # The module object of the public one_layer_pca; an error when the name is gone.
+    monkeypatch.setattr(sys.modules[one_layer_pca.__module__], '_LAPACK_INDEX_LIMIT', limit)
 
 
 def test_a_layer_past_the_lapack_limit_gets_the_components_of_the_full_svd(monkeypatch):
