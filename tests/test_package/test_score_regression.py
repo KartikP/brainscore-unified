@@ -427,7 +427,7 @@ def test_the_row_process_reads_every_commit_without_an_import_after_the_score(mo
         order.append('score')
         value = type('Score', (float,), {})(0.25)
         value.attrs = {'runtime_sec': 2.0, 'software': {'math_threads': 'torch=8'},
-                       'code_commits': {'fake_imported_package': 'x', 'fake_unimported_package': None}}
+                       'code_commits': {'fake_imported_package': 'x', 'fake_unimported_package': 'not imported'}}
         return value
     monkeypatch.setitem(sys.modules, 'brainscore', types.SimpleNamespace(score=fake_score))
     before = set(sys.modules)
@@ -585,14 +585,19 @@ def test_the_result_holds_the_machine_the_leaderboard_delta_and_the_table_run_co
 @pytest.mark.unit
 def test_a_reference_row_is_compared_without_its_stored_commits_and_without_made_up_commits(tmp_path, monkeypatch):
     import brainscore_core.environment_check as environment_check
+    calls, rule = [], environment_check.bit_for_bit_comparable
 
-    def refused(*arguments):
-        raise AssertionError('bit_for_bit_comparable is not called with made-up commits')
-    monkeypatch.setattr(environment_check, 'bit_for_bit_comparable', refused)
+    def recorded(first, second, commits_left_out=()):
+        calls.append((first, second, tuple(commits_left_out)))
+        return rule(first, second, commits_left_out=commits_left_out)
+    monkeypatch.setattr(environment_check, 'bit_for_bit_comparable', recorded)
     stored = {run: TABLE['runs'][run]['commits'] for run in BY_ID[REFERENCE]['runs']}
     assert all(commits != COMMITS for commits in stored.values())          # the stored runs have other commits
     code, output = _run(tmp_path, [REFERENCE], _scorer())
     assert code == 0 and output['rows'][0]['status'] == 'equal'
+    # the core rule sees no commits: the four packages are left out, none is made up
+    assert calls and all('code_commits' not in first and 'code_commits' not in second
+                         and left_out == regression.PACKAGES for first, second, left_out in calls)
     assert output['rows'][0]['code_commits'] == COMMITS and output['rows'][0]['table_run_commits'] == stored
     moved = math.nextafter(BY_ID[REFERENCE]['value'], 2.0)
     code, output = _run(tmp_path, [REFERENCE], _scorer(values={REFERENCE: moved}), '--require-bit-for-bit')
@@ -659,9 +664,11 @@ def _exact(value, math_threads='torch=8'):
 
 
 def _run_table(tmp_path, change, rows, scorer, *flags):
-    """``_run`` on a temporary copy of the table; ``change`` maps a row id to the keys it gains."""
+    """``_run`` on a temporary copy of the table with no ``exact``; ``change`` maps a row id to the
+    keys it gains."""
     table = json.loads(regression.TABLE.read_text())
     for row in table['scores']:
+        row.pop('exact', None)
         row.update(change.get(regression.row_id(row), {}))
     path = tmp_path / 'table.json'
     path.write_text(json.dumps(table))
@@ -783,8 +790,10 @@ def test_the_candidate_table_gains_exact_only_in_a_stated_environment_and_only_f
 
 
 @pytest.mark.unit
-def test_the_present_rows_state_no_new_key_and_compare_as_before(tmp_path):
-    assert not any({'exact', 'expected_status'} & set(row) for row in TABLE['scores'])
+def test_the_present_rows_state_usable_keys_and_compare_as_before(tmp_path):
+    assert not any('expected_status' in row for row in TABLE['scores'])
+    for row in TABLE['scores']:
+        regression.check_row_rules(row, TABLE['environments'])
     output = tmp_path / 'out.json'
     assert _main(['--tier', 'medium', '--output', str(output)], _scorer()) == 0
     rows = json.loads(output.read_text())['rows']
