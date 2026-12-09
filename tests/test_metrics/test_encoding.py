@@ -627,3 +627,18 @@ def test_the_share_at_an_end_counts_only_the_penalty_of_that_end(monkeypatch):
     train, test = np.arange(60) < 45, np.arange(60) >= 45
     _, chosen = banded_ridge(kernels, rng.standard_normal((45, 4)), train, test, alphas=alphas)
     assert chosen['penalty_at_lowest'] == 0.25 and chosen['penalty_at_highest'] == 0.25
+
+
+def test_the_banded_ridge_of_one_band_at_one_penalty_is_the_kernel_ridge_of_sklearn_with_an_intercept():
+    pytest.importorskip('himalaya')
+    from sklearn.kernel_ridge import KernelRidge
+    from brainscore.metrics.encoding import banded_ridge
+    X, Y = _bands_of(2, rows=50)
+    train, test = np.arange(50) < 40, np.arange(50) >= 40
+    predicted, _ = banded_ridge([X[1]], Y[train], train, test, alphas=[3.0])
+    # The band scaled to a total variance of 1 on the training rows, the band and the targets centred there.
+    centred = X[1] - X[1][train].mean(axis=0)
+    band = centred / np.sqrt((centred[train] ** 2).sum() / train.sum())
+    expected = KernelRidge(alpha=3.0, kernel='linear').fit(band[train], Y[train] - Y[train].mean(axis=0)).predict(
+        band[test]) + Y[train].mean(axis=0)
+    np.testing.assert_allclose(predicted, expected, rtol=1e-9, atol=1e-9)
