@@ -764,27 +764,29 @@ def test_the_image_means_name_each_vertex_as_the_trials_do(packaged_own):
     assert list(means['neuroid_id'].values) == list(trials['neuroid_id'].values)
 
 
-def _on_the_gpu(monkeypatch):
-    from brainscore.metrics import encoding
-    monkeypatch.setattr(encoding, '_himalaya_backend', lambda: 'torch_cuda')
+def _without_himalaya(monkeypatch):
+    """The plan without the arrays of himalaya (the test below counts them)."""
+    monkeypatch.setattr(nsd_benchmark, 'banded_ridge_bytes', lambda *args, **kwargs: 0)
 
 
 @pytest.mark.parametrize('form', ['shared', 'own'])
-def test_the_plan_counts_the_arrays_of_himalaya_on_the_numpy_backend(request, form, monkeypatch):
+def test_the_plan_counts_the_arrays_of_himalaya_on_the_host(request, form, monkeypatch):
     from brainscore.metrics import encoding
     root = request.getfixturevalue('packaged' if form == 'shared' else 'packaged_own')
     plan = lambda: (_benchmark(root) if form == 'shared' else _own(root)).execution_plan.data_bytes
-    _on_the_gpu(monkeypatch)
-    on_the_gpu = plan()
-    monkeypatch.setattr(encoding, '_himalaya_backend', lambda: 'numpy')
     alphas = len(nsd_benchmark.ALPHA_GRID)
-    expected = (encoding.banded_ridge_bytes(48, 12, 40, alphas, 60) if form == 'shared'   # 60 images, 5 folds
-                else encoding.banded_ridge_bytes(9_000, 1_000, 40, alphas, 60, itemsize=4))
-    assert plan() - on_the_gpu == expected > 0
+    of_himalaya = lambda: (encoding.banded_ridge_bytes(48, 12, 40, alphas, 60) if form == 'shared'   # 60 images
+                           else encoding.banded_ridge_bytes(9_000, 1_000, 40, alphas, 60, itemsize=4))
+    counted = {}
+    for backend in ('torch_cuda', 'numpy'):
+        monkeypatch.setattr(encoding, '_himalaya_backend', lambda backend=backend: backend)
+        counted[backend] = plan(), of_himalaya()
+    assert counted['numpy'][0] - counted['torch_cuda'][0] == counted['numpy'][1] - counted['torch_cuda'][1]
+    assert counted['numpy'][1] > counted['torch_cuda'][1] > 0      # with CUDA, the arrays it keeps on the host
 
 
 def test_the_plan_states_the_data_of_the_participants(packaged, monkeypatch):
-    _on_the_gpu(monkeypatch)                # the arrays of himalaya on the host: the test below
+    _without_himalaya(monkeypatch)
     plan = _benchmark(packaged).execution_plan     # 2 participants, the 515 images, 60 reliable vertices; the products of
                                                    # the 60 made-up images of the stimulus set
     assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 + nsd_benchmark._kept_products(N_IMAGES) + 2 * 60 * (
@@ -814,7 +816,7 @@ def test_the_plan_bounds_the_arrays_of_the_image_bootstrap(n_images):
 
 
 def test_the_plan_of_the_map_holds_the_vertices_of_the_map_and_reads_every_vertex(packaged, monkeypatch):
-    _on_the_gpu(monkeypatch)                # the arrays of himalaya on the host: the test below
+    _without_himalaya(monkeypatch)
     in_map = _without_an_area(packaged)
     benchmark = _benchmark(packaged, all_vertices=True)
     plan = benchmark.execution_plan
@@ -824,7 +826,7 @@ def test_the_plan_of_the_map_holds_the_vertices_of_the_map_and_reads_every_verte
 
 
 def test_the_own_images_plan_states_one_participant_and_the_work_block(packaged_own, monkeypatch):
-    _on_the_gpu(monkeypatch)                # the arrays of himalaya on the host: the test below
+    _without_himalaya(monkeypatch)
     own = _own(packaged_own).execution_plan                  # one participant at a time, 10,000 images
     products = nsd_benchmark._kept_products(10_000, own=True)
     assert own.data_bytes == 10_000 * (60 * 4 + nsd_benchmark.COLUMN_BLOCK * 16) + products + 2 * 60 * (40 * 4 + 2)

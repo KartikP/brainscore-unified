@@ -419,8 +419,8 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
     target, a copy of the own images, the cube of the shared images, its copy of the selected vertices and their
     mean (at most (2 x images + 6 x 1,000) x T); the repetitions (3,000 x R) are freed before. The float64 copies of
     one layer in the products of the shared forms are ``part_copy_bytes`` (16). Both forms add the kept products of the
-    layers (``_kept_products``) and, on the numpy backend, the arrays himalaya allocates itself in the fit
-    (``banded_ridge_bytes``, 40 layers)."""
+    layers (``_kept_products``) and the arrays himalaya allocates itself on the host in the fit (``banded_ridge_bytes``,
+    40 layers)."""
     vertices = functools.lru_cache(maxsize=1)(partial(_n_targets, participants, root, all_vertices))   # ncsnr read once
     read = functools.lru_cache(maxsize=1)(lambda: _cortex_areas(root).size if all_vertices else vertices())
     if own:

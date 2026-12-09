@@ -355,14 +355,16 @@ def test_a_participant_named_twice_counts_once(packaged):
     assert float(score).hex() == float(brainscore.score(_model(), _benchmark('cortex', packaged), check_mem=False)).hex()
 
 
-def test_the_memory_plan_counts_the_arrays_of_himalaya_on_the_numpy_backend(packaged, monkeypatch):
+def test_the_memory_plan_counts_the_arrays_of_himalaya_on_the_host(packaged, monkeypatch):
     from brainscore.metrics import encoding
     plan = lambda: _benchmark('cortex', packaged).execution_plan.data_bytes
-    monkeypatch.setattr(encoding, '_himalaya_backend', lambda: 'torch_cuda')
-    on_the_gpu = plan()
-    monkeypatch.setattr(encoding, '_himalaya_backend', lambda: 'numpy')
-    expected = encoding.banded_ridge_bytes(144, 37, 40, len(things_benchmark.CORTEX_ALPHAS), 80)    # 180 images
-    assert plan() - on_the_gpu == expected > 0
+    of_himalaya = lambda: encoding.banded_ridge_bytes(144, 37, 40, len(things_benchmark.CORTEX_ALPHAS), 80)  # 180 images
+    counted = {}
+    for backend in ('torch_cuda', 'numpy'):
+        monkeypatch.setattr(encoding, '_himalaya_backend', lambda backend=backend: backend)
+        counted[backend] = plan(), of_himalaya()
+    assert counted['numpy'][0] - counted['torch_cuda'][0] == counted['numpy'][1] - counted['torch_cuda'][1]
+    assert counted['numpy'][1] > counted['torch_cuda'][1] > 0      # with CUDA, the arrays it keeps on the host
 
 
 def test_the_memory_plan_counts_the_target_and_the_data_it_reads(tmp_path, packaged):

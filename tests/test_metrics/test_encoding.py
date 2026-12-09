@@ -642,3 +642,25 @@ def test_the_banded_ridge_of_one_band_at_one_penalty_is_the_kernel_ridge_of_skle
     expected = KernelRidge(alpha=3.0, kernel='linear').fit(band[train], Y[train] - Y[train].mean(axis=0)).predict(
         band[test]) + Y[train].mean(axis=0)
     np.testing.assert_allclose(predicted, expected, rtol=1e-9, atol=1e-9)
+
+
+def test_the_bytes_of_the_banded_ridge_hold_the_measured_peak_of_himalaya_on_the_numpy_backend(monkeypatch):
+    pytest.importorskip('himalaya')
+    import tracemalloc
+    from brainscore.metrics import encoding
+    monkeypatch.setattr(encoding, '_himalaya_backend', lambda: 'numpy')
+    monkeypatch.setitem(encoding.HIMALAYA_SEARCH, 'n_iter', 5)
+    rng = np.random.default_rng(4)
+    for rows, bands, targets in ((150, 6, 3000), (300, 24, 500)):        # many targets; many bands
+        X = rng.standard_normal((rows, bands * 20))
+        kernels, _ = _products_of([X[:, 20 * band:20 * (band + 1)] for band in range(bands)])
+        train, test = np.arange(rows) < rows * 4 // 5, np.arange(rows) >= rows * 4 // 5
+        Y = rng.standard_normal((int(train.sum()), targets))
+        encoding.banded_ridge(kernels[:20, :, :20], Y[:16, :3], np.arange(16), np.arange(16, 20), alphas=[1.0])
+        tracemalloc.start()             # after a first call: the imports are not counted
+        encoding.banded_ridge(kernels, Y, train, test, alphas=[0.1, 1, 10, 100])
+        peak = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+        scaled = bands * train.sum() * rows * 8         # the scaled kernels of banded_ridge: the caller counts them
+        counted = encoding.banded_ridge_bytes(int(train.sum()), int(test.sum()), bands, 4, targets)
+        assert peak - scaled <= counted <= 2 * (peak - scaled)

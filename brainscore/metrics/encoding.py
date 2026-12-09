@@ -643,22 +643,41 @@ def _chosen(deltas, best_alphas, kept: np.ndarray, alphas: Sequence[float], targ
 
 def banded_ridge_bytes(train_rows: int, test_rows: int, bands: int, alphas: int, targets: int, *,
                        columns: Optional[int] = None, itemsize: int = 8) -> int:
-    """The bytes that himalaya allocates itself in ``banded_ridge`` on the numpy backend (the host), beside the arrays
-    the caller gives, for a memory plan; 0 with a CUDA device, where they are on the GPU.
+    """The bytes of host memory that ``banded_ridge`` allocates beside the arrays the caller gives (and beside the
+    scaled bands, which the caller counts), for a memory plan. Read in the himalaya 0.4.11 source.
 
-    Kernel form (read in the himalaya 0.4.11 source): the copy of the training kernels that its intercept centres
-    (bands x train x train), the centred test kernels (bands x test x train), and the refit with every penalty at once
-    (penalties x train x train, and penalties x train x targets of one batch, at most 8,192). Feature form (``columns``:
-    the columns of all bands, when their kernels would not fit ``_KERNEL_BYTES``): for each draw and inner fold, the
-    decomposition for every penalty (penalties x columns x inner training rows) and its product with the inner test
-    rows (penalties x inner test x inner training rows), with the predictions of one batch of targets."""
-    if _himalaya_backend() != 'numpy':
-        return 0
+    On both backends himalaya keeps on the host the score of each draw (draws x targets;
+    ``kernel_ridge/_random_search.py:168``, ``ridge/_random_search.py:181``), the refit weights (train x targets, in
+    the feature form columns x targets; ``kernel_ridge/_random_search.py:183``, ``ridge/_random_search.py:189``) and
+    their new values at a draw that improves targets (as large; ``kernel_ridge/_random_search.py:289``,
+    ``ridge/_random_search.py:279``), and the predictions come back to the host and are copied to float64 (test x
+    targets). With a CUDA device these are float32 and the rest is on the GPU. On the numpy backend (float64, or the
+    ``itemsize`` given) it also allocates, in the kernel form: the copies of the training kernels and of the targets
+    that its intercept centres (``kernel_ridge/_solvers.py:575`` and ``:582``: bands x train x train, train x
+    targets), the centred test kernels (bands x test x train), the weighted sum of the training kernels of each draw
+    (``kernel_ridge/_random_search.py:211``: the weighted kernels, bands x train x train, before their sum, train x
+    train), and the refit with every penalty at once (penalties x train x train, penalties x train x targets of one
+    batch of at most 8,192, the targets of the batch and the weights it picks: 2 x train x batch). In the feature form
+    (``columns``: the columns of all bands, when their kernels would not fit ``_KERNEL_BYTES``): the bands joined and
+    centred on the inner training rows (2 x train x columns; ``ridge/_random_search.py:128``), and for each draw and
+    inner fold the decomposition for every penalty (penalties x columns x inner training rows) and its product with
+    the inner test rows (penalties x inner test x inner training rows), with the predictions of one batch of
+    targets."""
     batch = min(targets, _TARGET_BATCH)
-    if columns is not None and (train_rows + test_rows) ** 2 * bands * 8 > _KERNEL_BYTES:
+    feature_form = columns is not None and (train_rows + test_rows) ** 2 * bands * 8 > _KERNEL_BYTES
+    weights = columns if feature_form else train_rows
+    numpy = _himalaya_backend() == 'numpy'
+    size = itemsize if numpy else 4
+    kept = size * targets * (HIMALAYA_SEARCH['n_iter'] + 2 * weights + test_rows) + 8 * test_rows * targets
+    if not numpy:
+        return kept
+    if feature_form:
         inner_train, inner_test = train_rows - train_rows // 5, train_rows // 5 + 1
-        return itemsize * alphas * (columns * inner_train + inner_test * (inner_train + batch))
-    return itemsize * (bands * train_rows * (train_rows + test_rows) + alphas * train_rows * (train_rows + batch))
+        return kept + size * (2 * train_rows * columns
+                              + alphas * (columns * inner_train + inner_test * (inner_train + batch)))
+    return kept + size * (bands * train_rows * (train_rows + test_rows) + train_rows * targets
+                          + (bands + 1) * train_rows ** 2 + alphas * train_rows * (train_rows + batch)
+                          + 2 * train_rows * batch)
 
 
 def _kernels_of(bands, train: np.ndarray) -> np.ndarray:

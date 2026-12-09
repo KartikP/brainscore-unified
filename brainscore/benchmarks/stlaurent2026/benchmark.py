@@ -134,8 +134,8 @@ def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identi
                      execution_plan={
                          'n_targets': lambda: max(v for _, v in sizes()[0]),
                          'metric_feature_width': lambda: sizes()[1], 'part_copy_bytes': 16,
-                         # with the arrays himalaya allocates itself on the numpy backend (a fifth of the images
-                         # are the test images of a category split)
+                         # with the arrays himalaya allocates itself on the host (a fifth of the images are the
+                         # test images of a category split)
                          'data_bytes': lambda: kept() + 4 * 40 * sizes()[1] ** 2 * 8 + banded_ridge_bytes(
                              sizes()[1] - sizes()[1] // 5, sizes()[1] // 5 + 1, 40, len(CORTEX_ALPHAS),
                              max(v for _, v in sizes()[0])),

@@ -291,18 +291,17 @@ def test_a_layer_given_for_some_sessions_only_is_an_error(packaged, monkeypatch)
         brainscore.score(subject, _benchmark(packaged), check_mem=False)
 
 
-def test_the_memory_plan_counts_the_arrays_of_himalaya_on_the_numpy_backend(packaged, monkeypatch):
+def test_the_memory_plan_counts_the_arrays_of_himalaya_on_the_host(packaged, monkeypatch):
     from brainscore.metrics import encoding
     plan = lambda: _benchmark(packaged).execution_plan.data_bytes
-    monkeypatch.setattr(encoding, '_himalaya_backend', lambda: 'torch_cuda')
-    assert plan() == 0
-    monkeypatch.setattr(encoding, '_himalaya_backend', lambda: 'numpy')
     rows = len(RUNS) * N_TRS
-    assert plan() == encoding.banded_ridge_bytes(rows - rows // 5, rows // 5 + 1, 40, len(mario_benchmark.ALPHA_GRID),
-                                                 N_PARCELS, columns=4000) > 0
-    # many TRs: the feature form, counted without a kernel of the TRs
-    monkeypatch.setattr(encoding, '_KERNEL_BYTES', 0)
-    assert encoding.banded_ridge_bytes(800, 200, 40, 21, 30, columns=4000) == 8 * 21 * (4000 * 640 + 161 * (640 + 30))
+    of_himalaya = lambda: encoding.banded_ridge_bytes(rows - rows // 5, rows // 5 + 1, 40, len(mario_benchmark.ALPHA_GRID),
+                                                      N_PARCELS, columns=4000)
+    monkeypatch.setattr(encoding, '_himalaya_backend', lambda: 'torch_cuda')
+    on_the_gpu = plan()
+    assert on_the_gpu == of_himalaya() > 0          # with CUDA, the arrays himalaya keeps on the host
+    monkeypatch.setattr(encoding, '_himalaya_backend', lambda: 'numpy')
+    assert plan() == of_himalaya() > on_the_gpu
 
 
 def test_the_memory_plan_counts_every_tr_and_parcel_of_a_participant(packaged):
