@@ -783,7 +783,7 @@ def test_every_request_of_a_registered_api_model_states_its_temperature(identifi
 class TestBedrock:
     """The bedrock provider with a stand-in at the boto3 client boundary (no AWS call)."""
 
-    def _boto3(self, monkeypatch, calls):
+    def _boto3(self, monkeypatch, calls, stop='end_turn'):
         import sys
         import types
 
@@ -793,7 +793,7 @@ class TestBedrock:
             def converse(self, **request):
                 calls.append(request)
                 return {'output': {'message': {'content': [{'text': 'press Space'}]}},
-                        'usage': {'inputTokens': 12, 'outputTokens': 3}}
+                        'usage': {'inputTokens': 12, 'outputTokens': 3}, 'stopReason': stop}
         botocore = types.ModuleType('botocore')
         botocore.exceptions = types.SimpleNamespace(NoCredentialsError=type('NoCredentialsError', (Exception,), {}))
         monkeypatch.setitem(sys.modules, 'botocore', botocore)
@@ -801,6 +801,15 @@ class TestBedrock:
         monkeypatch.setitem(sys.modules, 'boto3', types.SimpleNamespace(client=lambda service, region_name=None, **settings: Client()))
         from brainscore.model_helpers.api_behavioral import _bedrock_client
         _bedrock_client.cache_clear()
+
+    def test_a_reply_cut_at_the_token_limit_keeps_its_stop_reason(self, monkeypatch):
+        from brainscore_core.responses import Prompt, Text
+        from brainscore.model_helpers.api_behavioral import build_api_reply
+        prompt = Prompt(parts=(('text', 'Answer.'),), names=('turn',), response=Text(max_tokens=8))
+        self._boto3(monkeypatch, [], stop='max_tokens')
+        assert build_api_reply('bedrock', 'qwen.qwen3-vl-235b-a22b')(prompt).meta['stop_reason'] == 'max_tokens'
+        self._boto3(monkeypatch, [])
+        assert 'stop_reason' not in build_api_reply('bedrock', 'qwen.qwen3-vl-235b-a22b')(prompt).meta
 
     def test_a_claude_reply_on_bedrock_obeys_the_anthropic_settings(self, monkeypatch, tmp_path):
         from PIL import Image

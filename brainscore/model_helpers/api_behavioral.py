@@ -147,15 +147,18 @@ def _call_anthropic(model, system, messages, settings):
     reasoning = ''.join(b.thinking for b in resp.content if b.type == 'thinking') or None
     usage = getattr(resp, 'usage', None)
     return _with_meta(text, reasoning, None if usage is None else {
-        'input_tokens': usage.input_tokens, 'output_tokens': usage.output_tokens})
+        'input_tokens': usage.input_tokens, 'output_tokens': usage.output_tokens},
+        cut=getattr(resp, 'stop_reason', None) == 'max_tokens')
 
 
-def _with_meta(text, reasoning, token_usage):
+def _with_meta(text, reasoning, token_usage, cut=False):
     """A reply with its extra data: a ``StreamEvent`` with the text as payload and,
-    in meta, ``reasoning`` and ``token_usage`` when the provider gives them.
-    The text alone when it gives neither."""
+    in meta, ``reasoning`` and ``token_usage`` when the provider gives them, and
+    ``stop_reason`` ``'max_tokens'`` when the reply stopped at the token limit.
+    The text alone when it gives none of them."""
     from brainscore_core.streaming import StreamEvent
-    meta = {name: value for name, value in (('reasoning', reasoning), ('token_usage', token_usage))
+    meta = {name: value for name, value in (('reasoning', reasoning), ('token_usage', token_usage),
+                                            ('stop_reason', 'max_tokens' if cut else None))
             if value}
     return StreamEvent('behavior:text', text, None, meta) if meta else text
 
@@ -204,7 +207,8 @@ def _make_openai_compatible(base_url=None, api_key_env='OPENAI_API_KEY', label='
         usage = getattr(resp, 'usage', None)
         return _with_meta(message.content or '', reasoning,   # the content exactly as given
                           None if usage is None else {'input_tokens': usage.prompt_tokens,
-                                                      'output_tokens': usage.completion_tokens})
+                                                      'output_tokens': usage.completion_tokens},
+                          cut=getattr(resp.choices[0], 'finish_reason', None) == 'length')
     call.__name__ = f'_call_{label}'
     return call
 
@@ -252,7 +256,7 @@ def _call_bedrock(model, system, messages, settings):
                                         'output_tokens': usage.get('outputTokens', 0),
                                         'cache_read_tokens': usage.get('cacheReadInputTokens', 0),
                                         'cache_write_tokens': usage.get('cacheWriteInputTokens', 0)}
-                      if usage else None)
+                      if usage else None, cut=resp.get('stopReason') == 'max_tokens')
 
 
 @functools.lru_cache(maxsize=None)
