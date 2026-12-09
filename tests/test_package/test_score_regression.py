@@ -417,7 +417,7 @@ def test_the_row_process_reads_every_commit_without_an_import_after_the_score(mo
         order.append('score')
         value = type('Score', (float,), {})(0.25)
         value.attrs = {'runtime_sec': 2.0, 'software': {'math_threads': 'torch=8'},
-                       'code_commits': {'fake_imported_package': 'x', 'fake_unimported_package': None}}
+                       'code_commits': {'fake_imported_package': 'x', 'fake_unimported_package': 'not imported'}}
         return value
     monkeypatch.setitem(sys.modules, 'brainscore', types.SimpleNamespace(score=fake_score))
     before = set(sys.modules)
