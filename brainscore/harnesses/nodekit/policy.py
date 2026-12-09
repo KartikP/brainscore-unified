@@ -13,8 +13,8 @@ the screen now), made in a child process in nkl's environment (``_reader.py``). 
 shows at most ``frames`` frames of ``vision:video`` that changed (a frame that differs from the one before
 it; the first is compared with the last frame of the turn before), spread evenly over the changed ones, each
 with its time; the trace states the times shown.
-The reply is read with nkl's ``parse`` in the same child; its acts go out on the act form the run reads
-(``observation['act_form']``) in the numbers the reply wrote. A reply with a problem (nkl's rules, a look,
+The reply is read with nkl's ``parse`` in the same child; its acts go out on the act form the session requests
+(``requested_act_form``) in the numbers the reply wrote. A reply with a problem (nkl's rules, a look,
 an act of the other form) gives no act (None, an invalid step) and its problems with the command and the
 rule broken are shown at the next turn, as nkl does; the event meta holds the reply and the problems.
 
@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from brainscore.model_helpers.provenance import state_settings_as
-from brainscore.model_helpers.screen import changed_frames
+from brainscore.model_helpers.screen import changed_frames, requested_act_form
 
 import numpy as np
 
@@ -124,6 +124,7 @@ def act_policy(reply: Callable, *, frames: int = FRAMES_SHOWN, turns_kept: int =
         state.update(folder=None, pictures=0)
 
     def policy(row):
+        form = requested_act_form()
         seen, pictures = row['observation'], row['vision:image']
         # The agent view names its pictures (the screen and each kept look); the participant view sends the screen.
         pictures = dict(pictures) if isinstance(pictures, dict) else {'screen': pictures}
@@ -168,7 +169,7 @@ def act_policy(reply: Callable, *, frames: int = FRAMES_SHOWN, turns_kept: int =
                           if position_grid else None)
         text = answer.payload if isinstance(answer, StreamEvent) else answer
         meta = answer.meta if isinstance(answer, StreamEvent) else {}
-        read = reader.ask({'read': {**turn, 'text': text, 'form': seen['act_form']}})
+        read = reader.ask({'read': {**turn, 'text': text, 'form': form}})
         if position_grid and read['acts']:
             read['acts'] = to_pixels(read['acts'], position_grid, screen.shape[1], screen.shape[0])
         said = [(part, name) for part, name in zip(parts, names) if part[0] == 'text' and name != 'instruction']
@@ -181,7 +182,7 @@ def act_policy(reply: Callable, *, frames: int = FRAMES_SHOWN, turns_kept: int =
                       'dropped': read.get('dropped', 0),
                       'token_usage': meta.get('token_usage'), 'reasoning': meta.get('reasoning')})
         problems = '; '.join(read['problems']) or None
-        return {seen['act_form']: StreamEvent(seen['act_form'], read['acts'], None, {
+        return {form: StreamEvent(form, read['acts'], None, {
             'answer': text, 'valid': problems is None,
             'parse_error': None if problems is None else f'the reply broke nkl\'s rules: {problems}'})}
 

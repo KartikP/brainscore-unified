@@ -114,20 +114,22 @@ def test_frames_as_video_keeps_the_frames_exactly_and_states_the_form():
     import numpy as np
     from brainscore.model_helpers.vlm_video_wrapper import read_clip
     from brainscore.models.umi_dev_models.computer_use import computer_use_policy
+    from tests.test_harnesses.test_nodekit import in_session
     video = (np.random.default_rng(0).random((15, 384, 512, 3)) * 255).astype(np.uint8)
     row = {'vision:image': np.zeros((768, 1024, 3), np.uint8), 'vision:video': video,
-           'observation': {'act_form': 'motor:key', 'task': 'Answer.', 'frame_t_ms': [16.667 * k for k in range(1, 16)]}}
+           'observation': {'task': 'Answer.', 'frame_t_ms': [16.667 * k for k in range(1, 16)]}}
     clips = []
 
     def reply(prompt):
         clips.extend(read_clip(value) for kind, value in prompt.parts if kind == 'video')
         return call(action='key', keys=['left'])
     policy = computer_use_policy(reply, frames_as='video')
-    policy(row)
+    in_session(policy, [row])
     (frames, rate), = clips
     assert np.array_equal(frames, video) and abs(rate - 60.0) < 0.01
     stills = []
-    computer_use_policy(lambda prompt: stills.append([k for k, _ in prompt.parts]) or call(action='key', keys=['left']))(row)
+    in_session(computer_use_policy(lambda prompt: stills.append([k for k, _ in prompt.parts])
+                                   or call(action='key', keys=['left'])), [row])
     assert 'video' not in stills[0] and stills[0].count('image') == 1 + 4      # default: the changed frames as pictures
     with pytest.raises(ValueError, match='frames_as'):
         computer_use_policy(reply, frames_as='film')

@@ -29,15 +29,30 @@ def changed_frames(video, times, last, most: int):
     return [changed[round(i * (len(changed) - 1) / (most - 1))] for i in range(most)] if most > 1 else changed[-1:]
 
 
+def requested_act_form() -> str:
+    """The act form (``SCREEN_FORMS``) that the running session requests, read from its requested outputs
+    (Contract Rules 5.15), for a policy that writes its acts in one form. Outside a session (``process(row)``) no
+    output is requested: the policy refuses with this reason."""
+    from brainscore._model import parts
+    forms = [channel for channel in parts.serving_now() if channel in SCREEN_FORMS]
+    if len(forms) != 1:
+        raise ValueError(f'this policy acts on the act form its session requests ({" or ".join(SCREEN_FORMS)}), '
+                         f'and the call serves {list(parts.serving_now())}: run it in an environment session '
+                         '(environment_session), not by process(row).')
+    return forms[0]
+
+
 def screen_and_grid_parts(screen: Callable, grid: Callable, *, clips: bool = True) -> dict:
     """The policy parts of a model that acts on a screen and plays the grid game, as ``BrainScoreModel`` takes
-    them (``policy``, ``policy_in_channels``, ``policy_out_channels``). The one policy is chosen by the row's
-    inputs: a grid game row (its ``observation`` holds the legal acts; the board is on ``vision:image`` or
-    ``text``) goes to ``grid`` (``build_api_policy``); a task on a screen goes to ``screen`` (``act_policy``).
-    ``reset()`` reaches both; ``close()`` is the screen policy's. ``clips`` False: the model takes the screen
-    task's last screen only (no ``vision:video``)."""
+    them (``policy``, ``policy_in_channels``, ``policy_out_channels``). The one policy is chosen by the session's
+    requested output: bare ``motor`` (the grid game: the board is on ``vision:image`` or ``text``) goes to ``grid``
+    (``build_api_policy``); ``motor:key`` or ``motor:pointer`` (a task on a screen) goes to ``screen``, which
+    reads its form with ``requested_act_form``. ``reset()`` reaches both; ``close()`` is the screen policy's.
+    ``clips`` False: the model takes the screen task's last screen only (no ``vision:video``)."""
+    from brainscore._model import parts
+
     def policy(row):
-        return (grid if 'legal_actions' in (row.get('observation') or {}) else screen)(row)
+        return (grid if 'motor' in parts.serving_now() else screen)(row)
 
     def reset():
         screen.reset()

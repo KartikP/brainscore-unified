@@ -111,6 +111,33 @@ def _keys(answer):
     return policy, seen
 
 
+class Rows:
+    """An environment that sends ``rows``, one a step, then ends; ``outputs`` keeps what each step got."""
+
+    def __init__(self, rows):
+        self.rows, self.outputs = list(rows), []
+
+    def reset(self, **_):
+        self._left = iter(self.rows)
+        return next(self._left)
+
+    def step(self, outputs):
+        self.outputs.append(outputs)
+        row = next(self._left, None)
+        return ({}, 'terminal') if row is None else (row, None)
+
+
+def in_session(policy, rows, form='motor:key', inputs=('vision:image', 'vision:video', 'instruction', 'observation')):
+    """Each answer of ``policy`` (a mapping of channel to event) to ``rows``, sent through ``participate`` in an
+    environment session that requests ``form``."""
+    from brainscore_core.streaming_helpers import environment_session
+    answers = []
+    subject = BrainScoreModel('rows', policy=lambda row: answers.append(policy(row)) or answers[-1],
+                              policy_in_channels=inputs, policy_out_channels=(form,))
+    subject.participate(environment_session(Rows(rows), [form], action_channel=form))
+    return answers
+
+
 def _subject(identifier, policy, form='motor:key'):
     return BrainScoreModel(identifier, policy=policy, policy_in_channels=('vision:image', 'vision:video', 'instruction', 'observation'),
                            policy_out_channels=(form,))
@@ -126,7 +153,7 @@ def test_a_subject_takes_part_through_participate_and_the_program_result_comes_b
     picture = seen[0]['vision:image']
     assert picture.shape == (768, 1024, 3) and picture.dtype == np.uint8
     assert seen[0]['instruction'].endswith('Answer with an arrow key.')        # nkl's briefing, then the benchmark's
-    assert seen[1]['observation']['t_ms'] == 250.0 and seen[1]['observation']['act_form'] == 'motor:key'
+    assert seen[1]['observation']['t_ms'] == 250.0 and 'act_form' not in seen[1]['observation']
     # The frames since the last turn: one at each frame time the clock passed, at half size, with their times.
     assert seen[1]['vision:video'].shape == (14, 384, 512, 3) and len(seen[1]['observation']['frame_t_ms']) == 14
     assert 'vision:video' not in seen[0]
@@ -297,9 +324,8 @@ def test_the_act_policy_compares_frames_with_the_last_frame_and_cleans_its_pictu
     policy = act.act_policy(lambda prompt: prompts.append(prompt) or '[{"act": "wait", "ms": 100}]')
     still = np.zeros((3, 384, 512, 3), np.uint8)
     row = {'vision:image': np.zeros((768, 1024, 3), np.uint8), 'vision:video': still, 'instruction': 'brief',
-           'observation': {'t_ms': 0.0, 'frame_t_ms': [1.0, 2.0, 3.0], 'act_form': 'motor:key'}}
-    policy(row)
-    policy(row)                         # the same frames as the last frame before: none changed
+           'observation': {'t_ms': 0.0, 'frame_t_ms': [1.0, 2.0, 3.0]}}
+    in_session(policy, [row, row])      # the same frames as the last frame before: none changed
     assert prompts[0].names.count('frame') == 2 and prompts[1].names.count('frame') == 0
     pictures = Path(prompts[0].parts[-1][1]).parent
     assert pictures.is_dir()
@@ -332,10 +358,10 @@ def test_the_act_policy_shows_no_earlier_turn_in_the_agent_view(stand_in, monkey
     monkeypatch.setattr(environment_folder, 'ready_folder', nodekit.ready_folder)
     prompts = []
     policy = act.act_policy(lambda prompt: prompts.append(prompt) or '[{"act": "wait", "ms": 100}]')
-    row = {'vision:image': {'screen': np.zeros((768, 1024, 3), np.uint8)}, 'instruction': 'brief',
-           'observation': {'t_ms': 0.0, 'act_form': 'motor:key', 'view': 'agent'}}
-    policy(row)
-    policy(row)
+    from brainscore_core.streaming import NamedStreams
+    row = {'vision:image': NamedStreams({'screen': np.zeros((768, 1024, 3), np.uint8)}), 'instruction': 'brief',
+           'observation': {'t_ms': 0.0, 'view': 'agent'}}
+    in_session(policy, [row, row])
     assert prompts[1].history == ()
     policy.close()
 
@@ -371,10 +397,10 @@ def test_under_a_grid_the_system_briefing_is_nkl_s_for_its_grid(stand_in, monkey
     prompts = []
     policy = act.act_policy(lambda prompt: prompts.append(prompt) or '[]', position_grid=1000)
     row = {'vision:image': np.zeros((768, 1024, 3), np.uint8), 'instruction': 'The screen image is 1024 x 768 pixels.',
-           'observation': {'t_ms': 0.0, 'act_form': 'motor:key', 'pointer': [0.0, 0.0],
+           'observation': {'t_ms': 0.0, 'pointer': [0.0, 0.0],
                            'briefing': {'pacing': ['Frozen', 16667], 'limits': {'turns': 5}, 'seconds': 1,
                                         'instructions': ''}}}
-    policy(row)
+    in_session(policy, [row])
     system = prompts[0].parts[0][1]
     assert '1000 x 1000' in system and system != row['instruction']
     policy.close()
@@ -429,7 +455,7 @@ def _screen_row(view, form='motor:key', size=(48, 64)):
     """A row as the harness sends it: the participant view's screen and frames, or the agent view's named pictures."""
     from brainscore_core.streaming import NamedStreams
     screen = np.zeros((*size, 3), np.uint8)
-    seen = {'t_ms': 0.0, 'act_form': form, 'view': view, 'task': 'Press a key.'}
+    seen = {'t_ms': 0.0, 'view': view, 'task': 'Press a key.'}
     row = {'vision:image': screen, 'instruction': 'brief', 'observation': seen}
     if view == 'agent':
         row['vision:image'] = NamedStreams({'screen': screen, 'look:t1': screen + 1})
@@ -448,10 +474,10 @@ def test_a_screen_policy_takes_every_row_the_harness_sends_and_leaves_no_file(ki
     (tmp_path / 'temp').mkdir()
     monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path / 'temp'))
     policy = _screen_policy(kind, stand_in, monkeypatch, WAIT[kind])
-    (event,) = policy(_screen_row(view)).values()
+    ((event,),) = [answer.values() for answer in in_session(policy, [_screen_row(view)])]
     assert event.payload == [{'act': 'wait', 'ms': 100}] and event.meta['valid']
     policy.reset()
-    policy(_screen_row(view))
+    in_session(policy, [_screen_row(view)])
     policy.close()
     assert not list((tmp_path / 'temp').iterdir())          # the pictures of the episode are gone
 
@@ -465,7 +491,7 @@ def test_a_reply_that_core_would_refuse_is_an_invalid_turn_of_the_computer_use_p
                                                                                      monkeypatch):
     said = '<tool_call>' + json.dumps({'name': 'computer_use', 'arguments': arguments}) + '</tool_call>'
     policy = _screen_policy('computer_use', stand_in, monkeypatch, said)
-    (event,) = policy(_screen_row('agent', form)).values()
+    ((event,),) = [answer.values() for answer in in_session(policy, [_screen_row('agent')], form)]
     assert event.payload is None and event.meta['parse_error']
     policy.close()
 
@@ -480,10 +506,10 @@ def test_the_act_policy_asks_nkl_for_the_grid_briefing_again_when_the_picture_si
     monkeypatch.setattr(environment_folder, 'ready_folder', nodekit.ready_folder)
     prompts = []
     policy = act.act_policy(lambda prompt: prompts.append(prompt) or '[]', position_grid=1000)
-    for size in ((48, 64), (96, 128)):
-        row = _screen_row('agent', size=size)
+    rows = [_screen_row('agent', size=size) for size in ((48, 64), (96, 128))]
+    for row in rows:
         row['observation']['briefing'] = {'limits': {'turns': 10}}
-        policy(row)
+    in_session(policy, rows)
     policy.close()
     assert '[64, 48]' in prompts[0].parts[0][1] and '[128, 96]' in prompts[1].parts[0][1]
 

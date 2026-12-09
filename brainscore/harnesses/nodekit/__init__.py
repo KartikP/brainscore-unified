@@ -17,9 +17,9 @@ second, at half the screen size, as a participant's screen showed them; their ti
 acts take time and how the clock runs under the pacing, the limits, then the benchmark's instructions) and
 the facts of the turn on ``observation`` (``task``: the harness's own words that end nkl's briefing, the act
 form and the benchmark's instructions, for a subject with its own trained action format; ``t_ms``: the screen's time; ``pointer`` in pixels,
-``pointer_down``, ``keys_down``: the subject's own hands; ``turns_left``; ``acts_per_step``; ``act_form``:
-the channel the run reads). The subject answers on the act form the benchmark asks for (``form``,
-Contract Rules 5.15), ``motor:key`` or ``motor:pointer``, with a list of acts (core's ``MOTOR_ACTS``,
+``pointer_down``, ``keys_down``: the subject's own hands; ``turns_left``; ``acts_per_step``). The subject
+answers on the act form the benchmark asks for (``form``, the session's requested output; Contract Rules 5.15),
+``motor:key`` or ``motor:pointer``, with a list of acts (core's ``MOTOR_ACTS``,
 which also checks them): key acts ``press``, ``release`` (a W3C ``KeyboardEvent.code``, such as ``Space``
 or ``ArrowLeft``) and ``type``; pointer acts ``move``, ``down``, ``up`` and ``stroke``; ``wait`` on both.
 Positions are pixels of the last picture: the origin at the top left, x to the right, y down; the child
@@ -247,7 +247,7 @@ class NodeKitEnvironment:
             return {}
         picture = answer['picture']
         observation = {'t_ms': picture['at_ms'], **answer['body'], 'turns_left': self.max_steps - self.steps,
-                       'acts_per_step': answer['acts_per_step'], 'act_form': self.form, 'task': self.task,
+                       'acts_per_step': answer['acts_per_step'], 'task': self.task,
                        'briefing': self.briefing}
 
         def decoded(part):

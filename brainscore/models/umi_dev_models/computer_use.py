@@ -197,7 +197,7 @@ def computer_use_policy(reply: Callable, *, max_tokens: int = 1024, temperature:
     from PIL import Image
     from brainscore_core.responses import Prompt, Text
     from brainscore_core.streaming import StreamEvent
-    from brainscore.model_helpers.screen import changed_frames
+    from brainscore.model_helpers.screen import changed_frames, requested_act_form
     from brainscore.model_helpers.provenance import state_settings_as
     state = {'history': [], 'last': None, 'problems': [], 'turn': 0, 'folder': None, 'files': 0}
     trace: list = []
@@ -232,6 +232,7 @@ def computer_use_policy(reply: Callable, *, max_tokens: int = 1024, temperature:
         return str(path)
 
     def policy(row):
+        form = requested_act_form()
         seen, pictures = row['observation'], row['vision:image']
         # The agent view names its pictures (the screen and each kept look); the participant view sends the screen.
         pictures = dict(pictures) if isinstance(pictures, dict) else {'screen': pictures}
@@ -268,14 +269,14 @@ def computer_use_policy(reply: Callable, *, max_tokens: int = 1024, temperature:
         state_settings_as(reply, {'action_format': FORMAT, 'position_grid': GRID,
                                    **({'frames_as': frames_as} if frames_as != 'stills' else {})})
         said = answer.payload if isinstance(answer, StreamEvent) else answer
-        acts, problems = read(said, seen['act_form'], seen.get('pointer', (0, 0)), (screen.shape[1], screen.shape[0]))
+        acts, problems = read(said, form, seen.get('pointer', (0, 0)), (screen.shape[1], screen.shape[0]))
         state['history'].append((Prompt(parts=(parts[1], ('text', 'The screen now (not shown again).')),
                                         names=('task', 'turn')), said))
         state.update(last=video[-1] if video is not None and len(video) else state['last'], problems=problems,
                      turn=state['turn'] + 1)
         trace.append({'turn': state['turn'], 'reply': said, 'acts': acts, 'problems': problems,
                       'frames_shown': [at for at, _ in shown]})
-        return {seen['act_form']: StreamEvent(seen['act_form'], acts, None, {
+        return {form: StreamEvent(form, acts, None, {
             'answer': said, 'valid': not problems, 'frames_shown': [at for at, _ in shown],
             'parse_error': '; '.join(problems) or None})}
 
