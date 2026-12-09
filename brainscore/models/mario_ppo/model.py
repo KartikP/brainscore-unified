@@ -4,7 +4,8 @@
 (``models/ppo_mario_all_levels_10000k_20251210_043953.pth`` of https://github.com/courtois-neuromod/mario.tutorials
 at commit 9df41595, MIT licence, Copyright (c) 2025 CNeuromod); fetched from that commit and checked by its
 sha256. ``mario-ppo-untrained``: the same network with its initial weights (orthogonal, ReLU gain, zero
-biases; seed 0), a floor.
+biases; seed 0). It is the floor of play (the tutorial's preparation, it acts); ``paugam2025-untrained-cnn``
+is the floor of the Paugam2025 cortex benchmarks.
 
 The network (``SimpleCNN`` of ``src/rl.py``): four 3 x 3 convolutions (32 channels, stride 2, ReLU), a linear
 layer of 512 units (ReLU), an actor head (12 button sets, ``brainscore.harnesses.mario.ACTIONS``) and a
