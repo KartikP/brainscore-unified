@@ -133,7 +133,7 @@ from brainscore_core.metrics import per_unit_pearson
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, voxel_score
 from brainscore.benchmarks._voxel_benchmark import _rows
-from brainscore.data.allen2022.data import FOLDS
+from brainscore.data import allen2022 as nsd_data_plugin
 from brainscore.metrics.encoding import (
     banded_ridge, banded_ridge_bytes, banded_ridge_stated, himalaya_version, layer_products)
 
@@ -168,7 +168,7 @@ N_FOLDS = 5                         # the folds of the shared forms, and as many
 DRAWS = 100                         # the image bootstrap draws of the error (seeds 5000 + draw)
 # The regions of the region values (``regions.csv`` of the data plugin; module docstring); other: every other vertex.
 REGIONS = ('V1', 'V2', 'V3', 'V4', 'IT', 'dorsal_lateral', 'other')
-REGIONS_TABLE = FOLDS.with_name('regions.csv')
+REGIONS_TABLE = Path(nsd_data_plugin.__file__).with_name('regions.csv')
 CUTS = tuple(f'fold{k}' for k in range(1, N_FOLDS + 1)) + tuple(f'scene_group{k}' for k in range(1, N_FOLDS + 1))
 STATED = {
     'responses': 'NSD single-trial responses on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), '
