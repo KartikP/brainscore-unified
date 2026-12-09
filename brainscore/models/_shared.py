@@ -88,7 +88,13 @@ def one_layer_pca():
     model alone, so that it fills the store before other pairs start.
     Limit: with the store on, the store keeps the reductions of a model in one file, and the reading of one
     layer loads every stored layer; the release bounds the memory with the store off
-    (``RESULTCACHING_DISABLE=1``)."""
+    (``RESULTCACHING_DISABLE=1``).
+    Limit: the memory check does not count the reduction stage of a pass: it reads the process after the layer-width
+    probe, which ends with the reduction of one layer kept (the model base B and that reduction X), while each pass of
+    the run fits its layer again at about B + 3.8 X (the ImageNet extraction of the layer and the fit; measured on the
+    study models, 2026-12-09), about 2.8 X more than the check judges (26 GB for janus-pro-7b, 47 GB for internvl3).
+    The probe runs the same stage before the check, so a run that reaches the check has held it once; a run whose
+    data adds more than that margin ends out of memory, not refused."""
     from brainscore_vision.model_helpers.activations import pca as vision_pca
 
     class OneLayerPCA(vision_pca.LayerPCA):
