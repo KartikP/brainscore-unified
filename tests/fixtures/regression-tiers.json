@@ -1,0 +1,1121 @@
+{
+  "note": "Rows of tests/fixtures/reference-scores.json that tools/score_regression.py scores again, in three cumulative tiers (each tier lists every row of the tier below it). A row id is <kind>:<subject>:<benchmark>; seconds is the measured runtime of the row (null when not measured); every row has mode compare (mode report scores a row and records its value without a comparison). gpu_heavy true marks a row that uses much of the GPU: the lane plan puts all such rows in one lane, so that two of them never run at the same time. The planned entries of large are not run: their values are not in the table yet. A planned entry with subject, benchmark and benchmark_version is a legacy row of tests/fixtures/production-values.csv (one line for each planned legacy entry: model, benchmark, benchmark_version, value, tolerance, source, date, production_model_id, value_kind, note, copied from a production database export whose newest row is 2026-05-21, not from the live database; an empty value or tolerance is not known). production is true when that line has a value: 75 of the 79 pairs have a production value; 4 have none and are compared with our own stored value only. hold names a known risk. A planned legacy entry is not in the table and is not run: it enters the rows of its tier only when it loads in the reference environment, one cloud run with --pairs stored our exact value, and that value is within the tolerance of the production value.",
+  "measured": "2026-12-08",
+  "tiers": {
+    "small": {
+      "budget_minutes": 30,
+      "lanes": 1,
+      "rows": [
+        {
+          "id": "production:legacy/alexnet:MajajHong2015.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 221
+        },
+        {
+          "id": "production:legacy/alexnet:Rajalingham2018-i2n",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 124
+        },
+        {
+          "id": "production:legacy/alexnet:Allen2022_fmri_surface.IT-rdm",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 58
+        },
+        {
+          "id": "reference:legacy/alexnet:Geirhos2021colour-top1",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 60
+        },
+        {
+          "id": "reference:clip-vit-b-32:Lahner2024-fMRI-naturalistic-frames-visualROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 198
+        },
+        {
+          "id": "reference:clip-vit-b-32:Yeatman2021-lexical_decision_readout-image",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 18
+        },
+        {
+          "id": "reference:random-vit-b-32:Yeatman2021-lexical_decision_readout-image",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 20
+        },
+        {
+          "id": "reference:qwen2.5-vl-3b:Yeatman2021-lexical_decision_answer-image",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 110,
+          "gpu_heavy": true
+        },
+        {
+          "id": "reference:gpt2-small:Pereira2018.243sentences-ridge",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 41
+        },
+        {
+          "id": "reference:clip-vit-b-32:Pereira2018.243sentences-ridge",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 33
+        },
+        {
+          "id": "reference:gpt2-small:LeBel2023-UTS03-encoding-smoke",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 153
+        },
+        {
+          "id": "reference:clip-wav2vec2:Lahner2024-fMRI-naturalistic-multimodal-visualROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 121
+        }
+      ],
+      "planned": [
+        {
+          "subject": "legacy/distilgpt2",
+          "benchmark": "Pereira2018.243sentences-ridge",
+          "benchmark_version": 1,
+          "production": true
+        }
+      ]
+    },
+    "medium": {
+      "budget_minutes": 150,
+      "budget_note": "measured 131 min from a cold start on 2026-12-08 (tip 4dcf8032, reference image); the budget is a cold start",
+      "lanes": 2,
+      "rows": [
+        {
+          "id": "production:legacy/alexnet:MajajHong2015.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 221
+        },
+        {
+          "id": "production:legacy/alexnet:Rajalingham2018-i2n",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 124
+        },
+        {
+          "id": "production:legacy/alexnet:Allen2022_fmri_surface.IT-rdm",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 58
+        },
+        {
+          "id": "reference:legacy/alexnet:Geirhos2021colour-top1",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 60
+        },
+        {
+          "id": "reference:clip-vit-b-32:Lahner2024-fMRI-naturalistic-frames-visualROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 198
+        },
+        {
+          "id": "reference:clip-vit-b-32:Yeatman2021-lexical_decision_readout-image",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 18
+        },
+        {
+          "id": "reference:random-vit-b-32:Yeatman2021-lexical_decision_readout-image",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 20
+        },
+        {
+          "id": "reference:qwen2.5-vl-3b:Yeatman2021-lexical_decision_answer-image",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 110,
+          "gpu_heavy": true
+        },
+        {
+          "id": "reference:gpt2-small:Pereira2018.243sentences-ridge",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 41
+        },
+        {
+          "id": "reference:clip-vit-b-32:Pereira2018.243sentences-ridge",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 33
+        },
+        {
+          "id": "reference:gpt2-small:LeBel2023-UTS03-encoding-smoke",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 153
+        },
+        {
+          "id": "reference:clip-wav2vec2:Lahner2024-fMRI-naturalistic-multimodal-visualROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 121
+        },
+        {
+          "id": "reference:vjepa1-vitl:Lahner2024-fMRI-naturalistic-visualROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 447
+        },
+        {
+          "id": "reference:gpt2-small:LeBel2023-UTS03-encoding",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 196
+        },
+        {
+          "id": "reference:clip-vit-b-32:MajajHong2015public.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 704
+        },
+        {
+          "id": "reference:random-vit-b-32:MajajHong2015public.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 499
+        },
+        {
+          "id": "reference:vjepa1-wav2vec2:Lahner2024-fMRI-naturalistic-multimodal-auditoryROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 399
+        },
+        {
+          "id": "reference:clip-vit-b-32:Lahner2024-fMRI-naturalistic-frames",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 65
+        },
+        {
+          "id": "reference:clip-wav2vec2:MajajHong2015public.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 704
+        },
+        {
+          "id": "reference:vjepa2-vitl:Lahner2024-fMRI-naturalistic-visualROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 2979
+        },
+        {
+          "id": "reference:videomae-base:Lahner2024-fMRI-naturalistic-visualROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 427
+        },
+        {
+          "id": "reference:blip2-opt-2.7b:MajajHong2015public.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 780,
+          "gpu_heavy": true
+        },
+        {
+          "id": "production:legacy/alexnet:MajajHong2015.V4-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 986
+        },
+        {
+          "id": "production:legacy/alexnet:Ferguson2024color-value_delta",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 452
+        },
+        {
+          "id": "production:legacy/hmax:MajajHong2015.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 332,
+          "gpu_heavy": true
+        },
+        {
+          "id": "production:legacy/hmax:MajajHong2015.V4-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 174,
+          "gpu_heavy": true
+        },
+        {
+          "id": "production:legacy/hmax:Rajalingham2018-i2n",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 115,
+          "gpu_heavy": true
+        },
+        {
+          "id": "production:legacy/pixels:MajajHong2015.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 1543
+        },
+        {
+          "id": "production:legacy/pixels:MajajHong2015.V4-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 1592
+        },
+        {
+          "id": "production:compact_vgg19_V4:MajajHong2015.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 164
+        },
+        {
+          "id": "production:compact_vgg19_V4:MajajHong2015.V4-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 57
+        },
+        {
+          "id": "production:compact_vgg19_V4:Rajalingham2018-i2n",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 109
+        },
+        {
+          "id": "production:compact_vgg19_V4:Ferguson2024color-value_delta",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 302
+        },
+        {
+          "id": "reference:oasm-sigma1.0:Fedorenko2016-ridge",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 138
+        },
+        {
+          "id": "reference:gpt2-small:Fedorenko2016-ridge",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 165
+        },
+        {
+          "id": "reference:legacy/alexnet:Hebart2023-match",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 113
+        },
+        {
+          "id": "reference:gpt2-small:Futrell2018-pearsonr",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 441
+        }
+      ],
+      "planned": [
+        {
+          "subject": "legacy/alexnet",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/alexnet",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/distilgpt2",
+          "benchmark": "Futrell2018-pearsonr",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/randomembedding-1600",
+          "benchmark": "Pereira2018.243sentences-ridge",
+          "benchmark_version": 1,
+          "production": true
+        }
+      ]
+    },
+    "large": {
+      "budget_minutes": 600,
+      "lanes": 2,
+      "rows": [
+        {
+          "id": "production:legacy/alexnet:MajajHong2015.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 221
+        },
+        {
+          "id": "production:legacy/alexnet:Rajalingham2018-i2n",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 124
+        },
+        {
+          "id": "production:legacy/alexnet:Allen2022_fmri_surface.IT-rdm",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 58
+        },
+        {
+          "id": "reference:legacy/alexnet:Geirhos2021colour-top1",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 60
+        },
+        {
+          "id": "reference:clip-vit-b-32:Lahner2024-fMRI-naturalistic-frames-visualROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 198
+        },
+        {
+          "id": "reference:clip-vit-b-32:Yeatman2021-lexical_decision_readout-image",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 18
+        },
+        {
+          "id": "reference:random-vit-b-32:Yeatman2021-lexical_decision_readout-image",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 20
+        },
+        {
+          "id": "reference:qwen2.5-vl-3b:Yeatman2021-lexical_decision_answer-image",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 110,
+          "gpu_heavy": true
+        },
+        {
+          "id": "reference:gpt2-small:Pereira2018.243sentences-ridge",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 41
+        },
+        {
+          "id": "reference:clip-vit-b-32:Pereira2018.243sentences-ridge",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 33
+        },
+        {
+          "id": "reference:gpt2-small:LeBel2023-UTS03-encoding-smoke",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 153
+        },
+        {
+          "id": "reference:clip-wav2vec2:Lahner2024-fMRI-naturalistic-multimodal-visualROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 121
+        },
+        {
+          "id": "reference:vjepa1-vitl:Lahner2024-fMRI-naturalistic-visualROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 447
+        },
+        {
+          "id": "reference:gpt2-small:LeBel2023-UTS03-encoding",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 196
+        },
+        {
+          "id": "reference:clip-vit-b-32:MajajHong2015public.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 704
+        },
+        {
+          "id": "reference:random-vit-b-32:MajajHong2015public.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 499
+        },
+        {
+          "id": "reference:vjepa1-wav2vec2:Lahner2024-fMRI-naturalistic-multimodal-auditoryROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 399
+        },
+        {
+          "id": "reference:clip-vit-b-32:Lahner2024-fMRI-naturalistic-frames",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 65
+        },
+        {
+          "id": "reference:clip-wav2vec2:MajajHong2015public.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 704
+        },
+        {
+          "id": "reference:vjepa2-vitl:Lahner2024-fMRI-naturalistic-visualROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 2979
+        },
+        {
+          "id": "reference:videomae-base:Lahner2024-fMRI-naturalistic-visualROI",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 427
+        },
+        {
+          "id": "reference:blip2-opt-2.7b:MajajHong2015public.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 780,
+          "gpu_heavy": true
+        },
+        {
+          "id": "production:legacy/alexnet:MajajHong2015.V4-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 986
+        },
+        {
+          "id": "production:legacy/alexnet:Ferguson2024color-value_delta",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 452
+        },
+        {
+          "id": "production:legacy/hmax:MajajHong2015.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 332,
+          "gpu_heavy": true
+        },
+        {
+          "id": "production:legacy/hmax:MajajHong2015.V4-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 174,
+          "gpu_heavy": true
+        },
+        {
+          "id": "production:legacy/hmax:Rajalingham2018-i2n",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 115,
+          "gpu_heavy": true
+        },
+        {
+          "id": "production:legacy/pixels:MajajHong2015.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 1543
+        },
+        {
+          "id": "production:legacy/pixels:MajajHong2015.V4-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 1592
+        },
+        {
+          "id": "production:compact_vgg19_V4:MajajHong2015.IT-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 164
+        },
+        {
+          "id": "production:compact_vgg19_V4:MajajHong2015.V4-pls",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 57
+        },
+        {
+          "id": "production:compact_vgg19_V4:Rajalingham2018-i2n",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 109
+        },
+        {
+          "id": "production:compact_vgg19_V4:Ferguson2024color-value_delta",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 302
+        },
+        {
+          "id": "reference:oasm-sigma1.0:Fedorenko2016-ridge",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 138
+        },
+        {
+          "id": "reference:gpt2-small:Fedorenko2016-ridge",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 165
+        },
+        {
+          "id": "reference:legacy/alexnet:Hebart2023-match",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 113
+        },
+        {
+          "id": "reference:gpt2-small:Futrell2018-pearsonr",
+          "machine": "g5.4xlarge",
+          "mode": "compare",
+          "seconds": 441
+        }
+      ],
+      "planned": [
+        {
+          "name": "multimodal board cells",
+          "description": "7 Algonauts2025 and Lahner2024 audio-video pairs",
+          "machine": "g5.4xlarge",
+          "hours": 1
+        },
+        {
+          "name": "CNeuroMod THINGS cortex",
+          "description": "2 models",
+          "machine": "g5.4xlarge",
+          "hours": 1.5
+        },
+        {
+          "name": "NSD form 515",
+          "description": "6 models",
+          "machine": "g6e.8xlarge",
+          "hours": 1
+        },
+        {
+          "name": "NSD form 1000",
+          "description": "2 models",
+          "machine": "g6e.8xlarge",
+          "hours": 1
+        },
+        {
+          "name": "memory refusal of resnext101_32x48d_wsl on THINGS cortex",
+          "description": "the memory check refuses the pair",
+          "machine": null,
+          "hours": null
+        },
+        {
+          "subject": "legacy/vgg_16",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/vgg_16",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/vgg_16",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/vgg_16",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/vgg_16",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/vgg_16",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet_50_v1",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet_50_v1",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet_50_v1",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet_50_v1",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet_50_v1",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet_50_v1",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/deit3_base_patch16_224_fb_in1k",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/deit3_base_patch16_224_fb_in1k",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/deit3_base_patch16_224_fb_in1k",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/deit3_base_patch16_224_fb_in1k",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/deit3_base_patch16_224_fb_in1k",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/deit3_base_patch16_224_fb_in1k",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/regnet_y_400mf",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true,
+          "hold": "layer search at first use: compare with our own stored value, as legacy/hmax; not with the production value"
+        },
+        {
+          "subject": "legacy/regnet_y_400mf",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true,
+          "hold": "layer search at first use: compare with our own stored value, as legacy/hmax; not with the production value"
+        },
+        {
+          "subject": "legacy/regnet_y_400mf",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true,
+          "hold": "layer search at first use: compare with our own stored value, as legacy/hmax; not with the production value"
+        },
+        {
+          "subject": "legacy/regnet_y_400mf",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true,
+          "hold": "layer search at first use: compare with our own stored value, as legacy/hmax; not with the production value"
+        },
+        {
+          "subject": "legacy/regnet_y_400mf",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true,
+          "hold": "layer search at first use: compare with our own stored value, as legacy/hmax; not with the production value"
+        },
+        {
+          "subject": "legacy/regnet_y_400mf",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true,
+          "hold": "layer search at first use: compare with our own stored value, as legacy/hmax; not with the production value"
+        },
+        {
+          "subject": "legacy/resnet-50-robust",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet-50-robust",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet-50-robust",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet-50-robust",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet-50-robust",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet-50-robust",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet50-barlow",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet50-barlow",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet50-barlow",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet50-barlow",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet50-barlow",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/resnet50-barlow",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/shufflenet_v2_x1_0",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/shufflenet_v2_x1_0",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/shufflenet_v2_x1_0",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/shufflenet_v2_x1_0",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/shufflenet_v2_x1_0",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/shufflenet_v2_x1_0",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/convnext_large:fb_in22k_ft_in1k",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/CORnet-S",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/CORnet-S",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/CORnet-S",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/CORnet-S",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/CORnet-S",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/CORnet-S",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/voneresnet-50-non_stochastic",
+          "benchmark": "FreemanZiemba2013.V1-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/voneresnet-50-non_stochastic",
+          "benchmark": "FreemanZiemba2013.V2-pls",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/voneresnet-50-non_stochastic",
+          "benchmark": "MajajHong2015.V4-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/voneresnet-50-non_stochastic",
+          "benchmark": "MajajHong2015.IT-pls",
+          "benchmark_version": 4,
+          "production": true
+        },
+        {
+          "subject": "legacy/voneresnet-50-non_stochastic",
+          "benchmark": "Rajalingham2018-i2n",
+          "benchmark_version": 2,
+          "production": true
+        },
+        {
+          "subject": "legacy/voneresnet-50-non_stochastic",
+          "benchmark": "Geirhos2021colour-error_consistency",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "Pereira2018.384sentences-ridge",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "Blank2014-ridge",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "Fedorenko2016-ridge",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "Futrell2018-pearsonr",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "syntaxgym-center_embed",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "Tuckute2024-ridge",
+          "benchmark_version": 2,
+          "production": false,
+          "hold": "no production value: compare with our own stored value only, no production_baseline"
+        },
+        {
+          "subject": "legacy/gpt2",
+          "benchmark": "Wikitext-accuracy",
+          "benchmark_version": 1,
+          "production": false,
+          "hold": "no production value: compare with our own stored value only, no production_baseline"
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "Pereira2018.384sentences-ridge",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "Blank2014-ridge",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "Fedorenko2016-ridge",
+          "benchmark_version": 3,
+          "production": true
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "Futrell2018-pearsonr",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "syntaxgym-center_embed",
+          "benchmark_version": 1,
+          "production": true
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "Tuckute2024-ridge",
+          "benchmark_version": 2,
+          "production": false,
+          "hold": "no production value: compare with our own stored value only, no production_baseline"
+        },
+        {
+          "subject": "legacy/tinyllama-1.1b",
+          "benchmark": "Wikitext-accuracy",
+          "benchmark_version": 1,
+          "production": false,
+          "hold": "no production value: compare with our own stored value only, no production_baseline"
+        }
+      ]
+    }
+  },
+  "evidence": {
+    "other_environment": [
+      "Stored on an A10G, run on an A10G: 11 of 11 cells equal bit for bit. The stored runs came from four different environment fingerprints and several code commits; the run used a fifth fingerprint.",
+      "Stored on an L40S, run on an A10G: 8 of 8 cells differ, by 1.6e-8 to 4.4e-5. The stored runs also used older code (unified `86f3d358`), so the GPU type and the code change are not separated."
+    ],
+    "source": "the coordinator's records `cloud_verify/board_cells_at_risk_2026-12-08/RESULT.md` and `cloud_verify/board_cells_at_risk_14_2026-12-08/RESULT.md` (19 cells; not in a repository)",
+    "seconds": "seconds: wall time of the first medium run from a cold start, 2026-12-08, g5.4xlarge, tip 4dcf8032 (36 rows measured, 1 estimate)",
+    "seconds_estimates": {
+      "reference:legacy/alexnet:Geirhos2021colour-top1": "estimate: no measured time (the first run stopped at the old 30 s limit); the score takes 8.4 s with the data present; the floor of 300 s applies"
+    }
+  },
+  "pending_moves": [
+    {
+      "id": "reference:vjepa2-vitl:Lahner2024-fMRI-naturalistic-visualROI",
+      "from": "medium",
+      "to": "large",
+      "note": "moves to large when the 5 new small and medium rows enter their tiers; needs the owner's word"
+    },
+    {
+      "id": "production:legacy/pixels:MajajHong2015.IT-pls",
+      "from": "medium",
+      "to": "large",
+      "note": "moves to large when the 5 new small and medium rows enter their tiers; needs the owner's word"
+    },
+    {
+      "id": "production:legacy/pixels:MajajHong2015.V4-pls",
+      "from": "medium",
+      "to": "large",
+      "note": "moves to large when the 5 new small and medium rows enter their tiers; needs the owner's word"
+    },
+    {
+      "id": "reference:clip-wav2vec2:MajajHong2015public.IT-pls",
+      "from": "medium",
+      "to": "large",
+      "note": "moves to large when the 5 new small and medium rows enter their tiers; needs the owner's word"
+    },
+    {
+      "id": "reference:random-vit-b-32:MajajHong2015public.IT-pls",
+      "from": "medium",
+      "to": "large",
+      "note": "moves to large when the 5 new small and medium rows enter their tiers; needs the owner's word"
+    },
+    {
+      "id": "reference:videomae-base:Lahner2024-fMRI-naturalistic-visualROI",
+      "from": "medium",
+      "to": "large",
+      "note": "moves to large when the 5 new small and medium rows enter their tiers; needs the owner's word"
+    }
+  ]
+}
