@@ -1,12 +1,13 @@
 """A rule that no check reads is stated as a limit where its check would live (Contract Rules 3.6 and 4.2)."""
 import re
-from pathlib import Path
 
 import pytest
 
+from tests.architecture_support import package_root
+
 pytestmark = pytest.mark.unit
 
-ROOT = Path(__file__).parents[2] / 'brainscore'
+ROOT = package_root('brainscore')     # the checkout, or the installed package
 PLACES = {'validation/benchmark_parity.py': 'Contract Rule 3.6', 'harnesses/__init__.py': 'Contract Rule 4.2'}
 
 

@@ -10,21 +10,22 @@ history (5.11).
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
+from tests.architecture_support import package_root
+
 pytestmark = pytest.mark.unit
 
-UNIFIED = Path(__file__).parents[2]
+ROOT = package_root('brainscore')     # the checkout, or the installed package
 NO_WEIGHTS = ('chance_baseline', 'pixels', 'paugam2025_untrained_cnn')
 
 
 @pytest.mark.parametrize('plugin', NO_WEIGHTS)
 def test_the_generic_plugin_suite_passes_on_a_plugin_with_no_weights(plugin):
     run = subprocess.run(
-        [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', 'brainscore/model_helpers/generic_plugin_tests.py',
-         '--plugin_directory', f'brainscore/models/{plugin}'],
-        cwd=UNIFIED, capture_output=True, text=True, timeout=600,
+        [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', str(ROOT / 'model_helpers' / 'generic_plugin_tests.py'),
+         '--plugin_directory', str(ROOT / 'models' / plugin)],
+        cwd=ROOT.parent, capture_output=True, text=True, timeout=600,
         env={**os.environ, 'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1', 'RESULTCACHING_DISABLE': '1'})
     assert run.returncode == 0, run.stdout[-4000:] + run.stderr[-2000:]

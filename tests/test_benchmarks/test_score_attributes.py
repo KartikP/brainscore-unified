@@ -143,8 +143,8 @@ def test_not_estimated_needs_a_stated_reference(reference):
 
 def test_every_benchmark_states_the_reference_of_a_raw_score():
     """Contract Rule 5.13: each call of not_estimated in the library states its reference as text."""
-    from tests.architecture_support import python_files
-    root = Path(__file__).parents[2] / 'brainscore'
+    from tests.architecture_support import package_root, python_files
+    root = package_root('brainscore')
     calls = []
     for relative, source in python_files(root):
         for node in ast.walk(ast.parse(source)):

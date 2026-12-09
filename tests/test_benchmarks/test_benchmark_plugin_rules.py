@@ -7,15 +7,14 @@
 - Contract Rule 7.4: a benchmark addresses regions; it never reads the subject's ``region_layer_map``.
 """
 import ast
-from pathlib import Path
 
 import pytest
 
-from tests.architecture_support import python_files
+from tests.architecture_support import package_root, python_files
 
 pytestmark = pytest.mark.unit
 
-ROOT = Path(__file__).parents[2] / 'brainscore'
+ROOT = package_root('brainscore')     # the checkout, or the installed package
 # The names a benchmark gives the subject it scores; a subject passed to a helper under another
 # name is not seen by the reset check.
 SUBJECT_NAMES = {'subject', 'candidate', 'model'}
