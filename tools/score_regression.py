@@ -307,12 +307,8 @@ def _child(argv: List[str]) -> int:
 
 def _code_commits() -> dict:
     """The commits of all four packages, read from each package's folder without an import
-    (``importlib.util.find_spec``): a score records the commit only of a package that it imported.
-    Core reads a commit from a folder only with its private ``_git_commit``."""
-    # The private name is used on purpose: this tool is outside the ``brainscore`` package and core
-    # has no public function that reads the commit of a folder yet. A public function comes with
-    # the next core change; then use it here.
-    from brainscore_core.environment_check import _git_commit
+    (``importlib.util.find_spec``): a score states ``'not imported'`` for a package that it did not import."""
+    from brainscore_core.environment_check import code_commit
     commits = {}
     for package in PACKAGES:
         try:
@@ -320,7 +316,7 @@ def _code_commits() -> dict:
         except (ImportError, ValueError):
             spec = None
         origin = spec.origin if spec is not None and spec.has_location else None
-        commits[package] = _git_commit(Path(origin).resolve().parent) if origin else None
+        commits[package] = code_commit(Path(origin).resolve().parent) if origin else None
     return commits
 
 
