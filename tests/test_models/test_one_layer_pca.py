@@ -6,6 +6,7 @@ import numpy as np
 import scipy.linalg
 from sklearn.decomposition import PCA
 
+from brainscore.models import _shared
 from brainscore.models._shared import one_layer_pca
 
 N_PICTURES, N_UNITS, LIMIT = 6, 40, 100     # 240 elements, past the patched limit
@@ -42,17 +43,18 @@ def _fit(monkeypatch, values, n_components):
     return fit._compute_pcas('synthetic', ['layer'], n_components, None)['layer']
 
 
-def _limit_lapack(monkeypatch):
-    """scipy's refusal of an SVD input of more elements than LAPACK can index, at a small patched limit."""
+def _limit_lapack(monkeypatch, limit=LIMIT):
+    """scipy's refusal of an SVD input of more elements than LAPACK can index, at a small patched limit: a layer past
+    it that does not take the Gram fit fails, so a fit that passes took it."""
     svd = scipy.linalg.svd
 
     def limited_svd(a, *args, **kwargs):
-        if np.asarray(a).size > LIMIT:
+        if np.asarray(a).size > limit:
             raise ValueError(f'Indexing a matrix of {np.asarray(a).size} elements would incur an in integer '
                              'overflow in LAPACK.')
         return svd(a, *args, **kwargs)
     monkeypatch.setattr(scipy.linalg, 'svd', limited_svd)
-    monkeypatch.setattr('brainscore.models._shared._LAPACK_INDEX_LIMIT', LIMIT, raising=False)
+    monkeypatch.setattr(_shared, '_LAPACK_INDEX_LIMIT', limit)       # an error when the name is gone
 
 
 def test_a_layer_past_the_lapack_limit_gets_the_components_of_the_full_svd(monkeypatch):
@@ -94,7 +96,7 @@ def _network_with_reductions(monkeypatch, tmp_path):
         return paths
     corpus = pictures(8, 0, 'corpus')
     monkeypatch.setattr(vision_pca, '_get_imagenet_val', lambda num_images: corpus[:num_images])
-    monkeypatch.setattr('brainscore.models._shared._LAPACK_INDEX_LIMIT', 8 * 50, raising=False)
+    _limit_lapack(monkeypatch, 8 * 50)
 
     def preprocessing(paths):
         return np.stack([np.asarray(Image.open(path), dtype=np.float32).transpose(2, 0, 1) / 255 for path in paths])
