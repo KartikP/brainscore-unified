@@ -5,6 +5,7 @@ import pytest
 
 import brainscore.harnesses.nodekit as nodekit
 from brainscore.benchmarks.nodekit import data
+from tests.test_harnesses.test_nodekit import stand_in  # noqa: F401  (the NodeKit stand-in fixture)
 
 pytestmark = pytest.mark.unit
 
@@ -324,3 +325,16 @@ def test_a_pile_of_faces_and_a_trial_with_no_positions_leave_the_correlation(mon
     assert float(piled.attrs['raw']) == pytest.approx(faces(data.rows(arranged), two)['raw'])
     unplaced = {key: value for key, value in _face_trial('789', (0.3, 0.8, 1.6)).items() if key != 'positions'}
     assert benchmark.score_result(arranged + [unplaced]).attrs['n_invalid'] == 1
+
+
+def test_a_run_with_no_valid_act_has_no_result_and_every_test_trial_is_missing(clone, stand_in):
+    """The stand-in program ends only on an answer: a subject that never gives a valid act truncates the run."""
+    from brainscore import BrainScoreModel
+    from tests.test_harnesses.test_nodekit import _program
+    subject = BrainScoreModel('mute', policy=lambda row: {'motor:key': None}, policy_in_channels=('vision:image',),
+                              policy_out_channels=('motor:key',))
+    result, environment, _ = nodekit.play(subject, _program(clone / 'mute'), form='motor:key')
+    score = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor', trials='all').score_result(
+        result, steps=environment.steps, invalid_steps=environment.invalid_steps)
+    assert result is None and score.attrs['n_missing'] == 2 and score.attrs['n_invalid'] == 0
+    assert score.attrs['result_validity'] == 'invalid' and score.attrs['invalid_step_share'] == 1.0

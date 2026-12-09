@@ -260,7 +260,16 @@ UNARRANGED_SPREAD = 0.5
 class NodeKitBenchmark(BenchmarkBase):
     """One NodeKit task (a bundle of the task repository) as a behavior benchmark. The subject sees the
     screen on ``vision:image`` (and the acts on ``instruction``) and acts on the form its participants used
-    (``ACT_FORMS``): a subject that does not declare that form is N/A before any compute."""
+    (``ACT_FORMS``): a subject that does not declare that form is N/A before any compute.
+
+    A test trial's answer state comes from the program's result: a trial with a record is valid (invalid only when
+    the measure is not a number, or for faces when the faces were not arranged); a trial with no record is missing.
+    A trial ends on an answer (each of the participants' 820 Gabor and triplet records at the pinned commit holds
+    one), so a run with no valid act for a whole trial does not complete: it has no result, and every test trial is
+    missing (the result is invalid above the invalid limit).
+
+    Limit: a trial with no valid act cannot be found from nkl's records (a trial record holds no start or end
+    time), so the share of invalid steps (``invalid_step_share``) is stated and does not change an answer state."""
 
     trial_memory = 'none'       # one run of the task is one episode that starts empty
 
