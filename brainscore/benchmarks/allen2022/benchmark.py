@@ -151,6 +151,8 @@ COLUMN_BLOCK = 16_384               # units of one product in the form with own 
 OWN_IMAGES_PARTICIPANTS = ('subj01', 'subj02', 'subj05', 'subj07')     # each saw its 10,000 images three times
 OWN_IMAGES = 10_000
 SHARED_IMAGES = 1_000               # the shared images of the packaged repetitions (shared_per_rep.npy)
+# The list stops at 1e-4: a lower penalty is below the precision of the float32 products of the fit (a list to 1e-10
+# lowered the held-out value in float32 and not in float64).
 ALPHA_GRID = tuple(float(10.0 ** (e / 2)) for e in range(-8, 9))    # the response has unit mean variance
 N_FOLDS = 5                         # the folds of the shared forms, and as many scene groups (folds.csv)
 DRAWS = 100                         # the image bootstrap draws of the error (seeds 5000 + draw)
