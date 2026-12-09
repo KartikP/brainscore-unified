@@ -238,8 +238,10 @@ STATED_REGIONS = (
     'region_values: the value of the selected vertices in each region, per participant (per_participant) and the mean '
     'over the participants, by the function of the value (_value_of_one_fit: per fit, (median r) squared with its '
     'sign over the median internal consistency of those vertices; the mean over the folds of the score) and the fit '
-    'of the score; n_vertices_by_region: the selected vertices in each region (on the score, the sum over the '
-    'participants). The regions are those of regions.csv of the data plugin, by the atlas labels of vertices.npz: V1, '
+    'of the score; region_median_r: the raw value of each region, the median r of its vertices (the mean over the '
+    'folds, then over the participants), as raw and median_r are of the whole set; n_vertices_by_region: the '
+    'selected vertices in each region (on the score, the sum over the participants). The regions are those of '
+    'regions.csv of the data plugin, by the atlas labels of vertices.npz: V1, '
     'V2 and V4 the Kastner2015 areas and IT the ventral label of the NSD streams atlas, as the brainscore_vision '
     'Allen2022 surface benchmarks; V3 the Kastner2015 V3v and V3d; dorsal_lateral the midlateral, midparietal, '
     'lateral and parietal streams labels and the Kastner2015 areas TO1 to SPL1; other every other selected vertex. '
@@ -623,26 +625,30 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
 
 def _region_values(benchmark, r, ceilings, part) -> dict:
     """The value of the selected vertices of each region (``REGIONS``): the mean over the fits ``r`` of
-    ``_value_of_one_fit``, the function of the value; their count; and the reason of a region with no value. Empty
-    when the packaged file has no region (``_regions``)."""
+    ``_value_of_one_fit``, the function of the value; the mean of its median r (the raw value, before the square and
+    the ceiling); their count; and the reason of a region with no value. Empty when the packaged file has no region
+    (``_regions``)."""
     if part['region'] is None:
         return {}
-    values, counts, notes = {}, {}, {}
+    values, median_r, counts, notes = {}, {}, {}, {}
     for name in REGIONS:
         inside = part['selected'] & (part['region'] == name)
         counts[name] = int(inside.sum())
         try:
-            values[name] = float(np.mean([_value_of_one_fit(benchmark, r_of_fit, ceiling, inside)[0]
-                                          for r_of_fit, ceiling in zip(r, ceilings)]))
+            of_fits = [_value_of_one_fit(benchmark, r_of_fit, ceiling, inside)
+                       for r_of_fit, ceiling in zip(r, ceilings)]
+            values[name], median_r[name] = (float(np.mean([fit[index] for fit in of_fits])) for index in (0, 1))
         except ValueError as refused:       # no vertex, or no ceiling above 0, in this region
-            values[name], notes[name] = float('nan'), f'no value: {refused}'
-    return {'region_values': values, 'n_vertices_by_region': counts, **({'region_notes': notes} if notes else {})}
+            values[name], median_r[name], notes[name] = float('nan'), float('nan'), f'no value: {refused}'
+    return {'region_values': values, 'region_median_r': median_r, 'n_vertices_by_region': counts,
+            **({'region_notes': notes} if notes else {})}
 
 
 def _over_participants(regions: list) -> dict:
-    """The region values of the score from those of the participants (``_region_values``): the mean of the values (NaN
-    when a participant has none) and the sum of the counts."""
-    return {'region_values': {name: float(np.mean([of['region_values'][name] for of in regions])) for name in REGIONS},
+    """The region values of the score from those of the participants (``_region_values``): the mean of the values and
+    of the median r (NaN when a participant has none) and the sum of the counts."""
+    return {**{key: {name: float(np.mean([of[key][name] for of in regions])) for name in REGIONS}
+               for key in ('region_values', 'region_median_r')},
             'n_vertices_by_region': {name: sum(of['n_vertices_by_region'][name] for of in regions) for name in REGIONS}}
 
 

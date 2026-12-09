@@ -946,20 +946,23 @@ def test_each_region_value_is_the_function_of_the_value_on_the_vertices_of_the_r
     of_participants = []
     for participant, kept in score.attrs['per_vertex'].items():
         region = np.array([_region_by_hand(v) for v in kept['vertex']])
-        expected = {}
+        expected, raw = {}, {}
         for name in nsd_benchmark.REGIONS:
-            values = []
+            values, medians = [], []
             for fold in range(5):
                 r, c = kept['r'][fold][region == name], kept['ceiling'][fold][region == name]
                 m = np.median(r[np.isfinite(r) & np.isfinite(c)])
                 values.append(np.sign(m) * m ** 2 / np.median(c[np.isfinite(r) & np.isfinite(c)]))
-            expected[name] = np.mean(values)
+                medians.append(m)
+            expected[name], raw[name] = np.mean(values), np.mean(medians)
         facts = score.attrs['per_participant'][participant]
         assert facts['region_values'] == pytest.approx(expected, rel=1e-12)
+        assert facts['region_median_r'] == pytest.approx(raw, rel=1e-6)        # r is float32; the test's median too
         assert facts['n_vertices_by_region'] == {name: int((region == name).sum()) for name in nsd_benchmark.REGIONS}
-        of_participants.append(facts['region_values'])
-    assert score.attrs['region_values'] == pytest.approx(
-        {name: np.mean([of[name] for of in of_participants]) for name in nsd_benchmark.REGIONS}, rel=1e-12)
+        of_participants.append(facts)
+    for key in ('region_values', 'region_median_r'):
+        assert score.attrs[key] == pytest.approx(
+            {name: np.mean([of[key][name] for of in of_participants]) for name in nsd_benchmark.REGIONS}, rel=1e-12)
     assert 'brainscore_vision Allen2022 surface benchmarks' in score.attrs['regions']
     assert 'region_notes' not in facts
 
@@ -988,6 +991,7 @@ def test_a_region_without_vertices_has_no_value_and_the_reason(packaged):
     facts = score.attrs['per_participant']['subj01']
     assert facts['n_vertices_by_region']['IT'] == 0 and np.isnan(facts['region_values']['IT'])
     assert 'no vertex' in facts['region_notes']['IT'] and np.isnan(score.attrs['region_values']['IT'])
+    assert np.isnan(facts['region_median_r']['IT'])
     assert np.isfinite(score.attrs['region_values']['V1'])
 
 
@@ -1006,6 +1010,6 @@ def test_the_region_values_change_no_value_bit_for_bit(packaged):
     for participant, facts in without.attrs['per_participant'].items():
         assert 'region_values' not in facts
         assert facts == {key: value for key, value in with_regions.attrs['per_participant'][participant].items()
-                         if key not in ('region_values', 'n_vertices_by_region')}
+                         if key not in ('region_values', 'region_median_r', 'n_vertices_by_region')}
         for key, value in without.attrs['per_vertex'][participant].items():
             assert np.array_equal(value, with_regions.attrs['per_vertex'][participant][key]), key
