@@ -58,7 +58,7 @@ from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, noise_ceiling, voxel_score
 from brainscore.metrics.encoding import (
     NormalEquations, banded_ridge, banded_ridge_bytes, banded_ridge_stated, cross_validated_r, grid_search,
-    group_kfold, held_out_r, himalaya_version, layer_products, ridge)
+    group_kfold, held_out_r, layer_products, ridge)
 
 BIBTEX = """@article{stlaurent2026things,
   title={CNeuroMod-THINGS, a densely-sampled fMRI dataset for visual neuroscience},
@@ -127,7 +127,7 @@ def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identi
     # on a test), with the kept participants.
     parts = {}
     if cortex:
-        himalaya_version()          # the fit needs himalaya: refused before any model pass
+        banded_ridge_stated(CORTEX_ALPHAS)  # the fit needs himalaya: refused before any model pass
         sizes = lru_cache(maxsize=1)(partial(_cortex_sizes, participants, root))     # read once
         kept = lambda: sum(trials * voxels * 4 for trials, voxels in sizes()[0]) // 2
         parts = dict(consume=lambda stimuli, parts: layer_products(len(stimuli)), layers_per_pass='memory',

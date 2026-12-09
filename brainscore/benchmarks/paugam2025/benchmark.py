@@ -61,7 +61,7 @@ from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark
 from brainscore.benchmarks import benchmark_score, not_estimated
 from brainscore.metrics.encoding import (
-    banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r, himalaya_version, prepare_bands, summarize)
+    banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r, prepare_bands, summarize)
 from brainscore.temporal import hrf_convolve
 
 BIBTEX = """@article{paugam2025brittle,
@@ -148,7 +148,7 @@ def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) ->
     the general voxel class with the parts of this data set. One participant at a time is read, recorded in
     sessions of ``CHUNK_ROWS`` TRs (each layer projected into one buffer of its TRs) and fitted."""
     participants = tuple(participants)
-    himalaya_version()          # the fit needs himalaya: refused before any model pass
+    banded_ridge_stated(ALPHA_GRID)  # the fit needs himalaya: refused before any model pass
     shape = lru_cache(maxsize=1)(partial(_series_shape, participants, root))     # read once
     return VoxelBenchmark(
         identifier, region='cortex', participants=participants, bibtex=BIBTEX,

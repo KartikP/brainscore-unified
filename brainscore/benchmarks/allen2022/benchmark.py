@@ -147,7 +147,7 @@ from brainscore.benchmarks import VoxelBenchmark, voxel_score
 from brainscore.benchmarks._voxel_benchmark import _rows
 from brainscore.data import allen2022 as nsd_data_plugin
 from brainscore.metrics.encoding import (
-    banded_ridge, banded_ridge_bytes, banded_ridge_stated, himalaya_version, layer_products)
+    banded_ridge, banded_ridge_bytes, banded_ridge_stated, layer_products)
 
 BIBTEX = """@article{allen_massive_2022,
     title = {A massive 7T fMRI dataset to bridge cognitive neuroscience and artificial intelligence},
@@ -302,7 +302,7 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
         n_images: 515 (the shared images that all 8 participants saw three times) or 1000 (every shared image;
             for participants 1, 2, 5 and 7).
     """
-    himalaya_version()              # the fit needs himalaya: refused before any model pass
+    banded_ridge_stated(ALPHA_GRID)  # the fit needs himalaya: refused before any model pass
     if n_images not in WITH_EVERY_IMAGE:
         raise ValueError(f'n_images is {n_images!r}; the forms are {sorted(WITH_EVERY_IMAGE)}.')
     participants = WITH_EVERY_IMAGE[n_images] if participants is None else participants
@@ -334,7 +334,7 @@ def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier
         layers_per_pass: ``'memory'`` (the default): as many layers per pass as the host memory holds, from a
             probe of the widest layer on one image; or a number; or None (the whole response).
     """
-    himalaya_version()              # the fit needs himalaya: refused before any model pass
+    banded_ridge_stated(ALPHA_GRID)  # the fit needs himalaya: refused before any model pass
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
                           participant_stimuli=partial(load_stimulus_set, f'{DATA}-images', root=images_root),
                           data=partial(_data, root=root, all_vertices=all_vertices, own=True),

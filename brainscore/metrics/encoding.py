@@ -49,7 +49,7 @@ __all__ = [
     'Chosen', 'FeatureProjection', 'NormalEquations', 'SklearnRidge',
     'cross_validated_r', 'fixed', 'grid_search', 'group_kfold',
     'held_out_r', 'penalty_grid', 'prepare_bands', 'random_group_split',
-    'banded_ridge', 'banded_ridge_bytes', 'banded_ridge_stated', 'himalaya_version', 'layer_products', 'ridge', 'row_kfold', 'summarize',
+    'banded_ridge', 'banded_ridge_bytes', 'banded_ridge_stated', 'layer_products', 'ridge', 'row_kfold', 'summarize',
 ]
 
 
@@ -465,11 +465,11 @@ def ridge(penalty, solver):
 
 # -- The banded ridge of himalaya ------------------------------------------------
 
-HIMALAYA_SEARCH = {'n_iter': 100, 'concentration': (0.1, 1.0), 'inner_folds': 5, 'random_state': 0,
+_HIMALAYA_SEARCH = {'n_iter': 100, 'concentration': (0.1, 1.0), 'inner_folds': 5, 'random_state': 0,
                    'local_alpha': True, 'score': 'l2_neg_loss'}
 _TARGET_BATCH = 8192        # targets of one product in the search; a fixed batch keeps the rounding fixed
 _KERNEL_BYTES = 2 ** 30     # bands given as features take the kernel form when their kernels hold at most this
-SEARCH_LIMITS = (
+_SEARCH_LIMITS = (
     'Limit: the random search tries 100 draws of band weights; with many bands it can miss a better one. '
     'Limit: the band weights and the penalty of one target are not stable at 100 draws: with 300 draws the r of one '
     'vertex moved by up to 0.47 while the value moved by 0.003 (ViT_L_32_imagenet1k, 24 layers, '
@@ -488,16 +488,12 @@ def _himalaya():
     return himalaya
 
 
-def himalaya_version() -> str:
-    """The version of the himalaya package; an error that names the install when it is missing."""
-    return _himalaya().__version__
-
-
 def banded_ridge_stated(alphas: Sequence[float]) -> dict:
     """What a score of ``banded_ridge`` states: the himalaya version, the backend and the search that ran (read when
-    the score is made), the penalties tried and the limits of the search (``SEARCH_LIMITS``)."""
-    return {'himalaya_version': himalaya_version(), 'fit_backend': _himalaya_backend(),
-            'fit_search': {**HIMALAYA_SEARCH, 'alphas': list(alphas)}, 'fit_limits': SEARCH_LIMITS,
+    the score is made), the penalties tried and the limits of the search (``_SEARCH_LIMITS``). A benchmark calls it
+    when it is made, too: without himalaya it is refused before any model pass."""
+    return {'himalaya_version': _himalaya().__version__, 'fit_backend': _himalaya_backend(),
+            'fit_search': {**_HIMALAYA_SEARCH, 'alphas': list(alphas)}, 'fit_limits': _SEARCH_LIMITS,
             'fit_choice': 'per participant: penalty_at_lowest and penalty_at_highest, the share of targets whose chosen '
                           'penalty is the lowest or the highest of fit_search alphas (a large share at an end says the '
                           'list is too narrow); band_weights, the mean over the targets of the chosen weight of each '
@@ -580,7 +576,7 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
     Each band is first scaled to the same total variance on the training rows: the trace of its training kernel,
     centred there, over the training rows (for features: the sum of the variances of its columns there). A band
     constant there is left out; when every band is, it is an error. himalaya's ``MultipleKernelRidgeCV`` (kernel
-    form) or ``GroupRidgeCV`` (feature form), ``solver='random_search'`` (``HIMALAYA_SEARCH``): 100 draws of band
+    form) or ``GroupRidgeCV`` (feature form), ``solver='random_search'`` (``_HIMALAYA_SEARCH``): 100 draws of band
     weights (the first: equal weights), every penalty for each; the weights and the penalty chosen per target by
     5 inner folds of the training rows (shuffled, seed 0); an intercept (each band and target centred on the
     training rows of each inner fold, then of the fit). The test rows enter only the prediction.
@@ -597,7 +593,7 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
     given = bands.dtype if kernel_form else np.result_type(*bands)
     dtype = np.float32 if name == 'torch_cuda' or given == np.float32 else np.float64
     fit_bands, test_bands, kept = (_scaled_kernels if kernel_form else _scaled_features)(bands, train, test, dtype)
-    search = HIMALAYA_SEARCH
+    search = _HIMALAYA_SEARCH
     if groups is None:
         inner = list(row_kfold(len(train), search['inner_folds'], search['random_state']))
     else:
@@ -668,7 +664,7 @@ def banded_ridge_bytes(train_rows: int, test_rows: int, bands: int, alphas: int,
     weights = columns if feature_form else train_rows
     numpy = _himalaya_backend() == 'numpy'
     size = itemsize if numpy else 4
-    kept = size * targets * (HIMALAYA_SEARCH['n_iter'] + 2 * weights + test_rows) + 8 * test_rows * targets
+    kept = size * targets * (_HIMALAYA_SEARCH['n_iter'] + 2 * weights + test_rows) + 8 * test_rows * targets
     if not numpy:
         return kept
     if feature_form:

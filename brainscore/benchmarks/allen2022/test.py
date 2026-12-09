@@ -345,7 +345,7 @@ def test_the_banded_fit_beats_one_band_where_layers_explain_different_vertices(p
     _split_signal(packaged)
     banded = brainscore.score(_split_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
     # One band: only the first draw of the search, the equal weights (today's one-band kernel), each penalty per vertex.
-    monkeypatch.setitem(encoding.HIMALAYA_SEARCH, 'n_iter', 1)
+    monkeypatch.setitem(encoding._HIMALAYA_SEARCH, 'n_iter', 1)
     one = brainscore.score(_split_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
     assert float(banded.attrs['raw']) > float(one.attrs['raw']) + 0.05
     assert banded.attrs['fit_search']['n_iter'] == 100 and 'banded ridge' in banded.attrs['fit']

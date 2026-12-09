@@ -649,7 +649,7 @@ def test_the_bytes_of_the_banded_ridge_hold_the_measured_peak_of_himalaya_on_the
     import tracemalloc
     from brainscore.metrics import encoding
     monkeypatch.setattr(encoding, '_himalaya_backend', lambda: 'numpy')
-    monkeypatch.setitem(encoding.HIMALAYA_SEARCH, 'n_iter', 5)
+    monkeypatch.setitem(encoding._HIMALAYA_SEARCH, 'n_iter', 5)
     rng = np.random.default_rng(4)
     for rows, bands, targets in ((150, 6, 3000), (300, 24, 500)):        # many targets; many bands
         X = rng.standard_normal((rows, bands * 20))
@@ -664,3 +664,11 @@ def test_the_bytes_of_the_banded_ridge_hold_the_measured_peak_of_himalaya_on_the
         scaled = bands * train.sum() * rows * 8         # the scaled kernels of banded_ridge: the caller counts them
         counted = encoding.banded_ridge_bytes(int(train.sum()), int(test.sum()), bands, 4, targets)
         assert peak - scaled <= counted <= 2 * (peak - scaled)
+
+
+def test_without_himalaya_what_a_banded_score_states_is_an_error_that_names_the_install(monkeypatch):
+    import sys
+    from brainscore.metrics.encoding import banded_ridge_stated
+    monkeypatch.setitem(sys.modules, 'himalaya', None)        # the import fails
+    with pytest.raises(ImportError, match='pip install himalaya==0.4.11'):
+        banded_ridge_stated([1.0])          # a benchmark calls it when it is made: before any model pass
