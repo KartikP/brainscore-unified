@@ -96,7 +96,7 @@ def test_each_tier_id_names_exactly_one_table_row():
 def test_tiers_are_cumulative_with_their_budgets_and_lanes():
     small, medium, large = (set(_ids(name)) for name in regression.TIER_NAMES)
     assert small <= medium <= large
-    assert [TIERS[name]['budget_minutes'] for name in regression.TIER_NAMES] == [30, 120, 600]
+    assert [TIERS[name]['budget_minutes'] for name in regression.TIER_NAMES] == [30, 150, 600]
     assert [TIERS[name]['lanes'] for name in regression.TIER_NAMES] == [1, 2, 2]
     assert len(small) == 12 and medium == set(BY_ID) and large == medium
     assert all(entry['seconds'] is not None for entry in TIERS['small']['rows'])
@@ -311,6 +311,15 @@ def test_the_row_time_limit_is_the_factor_times_the_seconds_with_a_floor():
     assert regression.row_timeout({'seconds': 125}, 2.0) == 300      # 250 s is below the floor
     assert regression.row_timeout({'seconds': None}, 3.0) == 3600    # not measured
     assert regression.row_timeout({}, 0.5) == 3600
+
+
+@pytest.mark.unit
+def test_the_medium_budget_is_a_cold_start_and_the_tier_file_passes_its_checks():
+    tiers = regression.load_tiers()
+    assert tiers['medium']['budget_minutes'] == 150 and '131 min' in tiers['medium']['budget_note']
+    assert set(regression._check(regression.load_table(), tiers)) == set(_ids('large'))
+    rows = regression.select_rows(regression.load_table(), tiers, 'medium')
+    assert sorted(row['id'] for row in rows) == sorted(_ids('medium'))
 
 
 @pytest.mark.unit

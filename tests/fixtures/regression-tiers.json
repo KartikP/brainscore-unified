@@ -90,7 +90,8 @@
       ]
     },
     "medium": {
-      "budget_minutes": 120,
+      "budget_minutes": 150,
+      "budget_note": "measured 131 min from a cold start on 2026-12-08 (tip 4dcf8032, reference image); the budget is a cold start",
       "lanes": 2,
       "rows": [
         {
