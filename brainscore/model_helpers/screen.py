@@ -62,11 +62,15 @@ def requested_act_form() -> str:
     (Contract Rules 5.15), for a policy that writes its acts in one form. Outside a session (``process(row)``) no
     output is requested: the policy refuses with this reason."""
     from brainscore._model import parts
-    forms = [channel for channel in parts.serving_now() if channel in SCREEN_FORMS]
-    if len(forms) != 1:
+    serving = parts.serving_now()
+    forms = [channel for channel in serving if channel in SCREEN_FORMS]
+    if len(forms) > 1:
+        raise ValueError(f'the session requests both act forms {forms}; this policy writes the acts of one form a '
+                         'step, so a session requests one of them (Contract Rules 3.7).')
+    if not forms:
         raise ValueError(f'this policy acts on the act form its session requests ({" or ".join(SCREEN_FORMS)}), '
-                         f'and the call serves {list(parts.serving_now())}: run it in an environment session '
-                         '(environment_session), not by process(row).')
+                         f'and the call serves {list(serving) or "no output (outside a session)"}: run a task with '
+                         'keys or a pointer in an environment session (environment_session), not by process(row).')
     return forms[0]
 
 
@@ -75,8 +79,9 @@ def _rules(form: str, grid: Optional[int]) -> str:
     from brainscore_core.io_catalog import MOTOR_ACTS
     kind = form.split(':')[1]
     lines = [f'You take part in a task. You answer each turn with {"keyboard" if kind == "key" else "pointer"} '
-             'acts. Write each act as one JSON object on a line of its own; the acts are done in order. A line that '
-             'is not a JSON object is not read. The acts:']
+             'acts. Write each act as one JSON object on a line of its own; the acts are done in order. A line with '
+             'no { and no [ is not read: you may write your thoughts on such lines. A line with { or [ must be '
+             'exactly one JSON object, an act. The acts:']
     for name, (required, _) in MOTOR_ACTS[kind].items():
         fields = ''.join(f', "{field}": {field.upper()}' for field in sorted(required))
         lines.append(f'{{"act": "{name}"{fields}}}: {_ACT_WORDS.get(name, "an act of the task")}')
@@ -85,37 +90,50 @@ def _rules(form: str, grid: Optional[int]) -> str:
                      'or "Digit1".')
     else:
         lines.append(f'Positions are on a grid laid over the picture of the screen: x from 0 at the left edge to '
-                     f'{grid} at the right, y from 0 at the top to {grid} at the bottom.' if grid else
+                     f'{grid} at the right, y from 0 at the top to {grid} at the bottom; a position outside the grid '
+                     'is not done.' if grid else
                      'Positions are pixels of the picture of the screen: x from 0 at the left edge, y from 0 at the '
-                     'top.')
+                     'top; a position outside the picture is not done.')
         lines.append('Positions in the facts of a turn are pixels of the picture.')
-    lines.append('If a reply has an act that cannot be read, no act of the reply is done, and you are told why at '
-                 'your next turn.')
+    lines.append('If a reply has an act that cannot be read or done, no act of the reply is done, and you are told '
+                 'why at your next turn.')
     return '\n'.join(lines)
 
 
 def _read(said: str, form: str, grid: Optional[int], size) -> tuple:
-    """The acts of the reply ``said`` (one JSON object a line; other lines are not read) on ``form``, checked by
-    core's ``validate``, with positions on ``grid`` made pixels of a ``size`` (w, h) picture; and the problems
-    (None acts when there is one)."""
+    """The acts of the reply ``said`` on ``form``, checked by core's ``validate``, with positions on ``grid``
+    (None: pixels) made pixels of a ``size`` (w, h) picture; and the problems (None acts when there is one). A line
+    with no ``{`` and no ``[`` is not read; a line with one that is not exactly one JSON object, or a position off
+    the grid (or the picture), makes the whole reply invalid: no act of it is done."""
     from brainscore_core.io_catalog import validate
     acts = []
     for number, line in enumerate(str(said or '').splitlines(), 1):
         line = line.strip().rstrip(',')
-        if not line.startswith('{'):
+        if '{' not in line and '[' not in line:
             continue
         try:
-            acts.append(json.loads(line))
+            act = json.loads(line)
         except ValueError:
-            return None, [f'line {number} is not one JSON object: {line[:120]}']
+            act = None
+        if not isinstance(act, dict):
+            return None, [f'line {number} has {{ or [ and is not exactly one JSON object: {line[:120]}']
+        acts.append(act)
     if not acts:
         return None, ['the reply holds no act: write each act as one JSON object on a line of its own']
     problems = validate(form, acts)
     if problems:
         return None, problems
-    if grid and size is not None:
-        width, height = size
-
+    if size is None:
+        return acts, []
+    width, height = size
+    across, down = (grid, grid) if grid else (width, height)
+    places = [(act['act'], point) for act in acts
+              for point in ([(act['x'], act['y'])] if 'x' in act else []) + [tuple(p) for p in act.get('points', ())]]
+    off = [f'the {name} act\'s position ({x:g}, {y:g}) is off the {"grid" if grid else "picture"}, which is '
+           f'{across:g} across and {down:g} down' for name, (x, y) in places if not (0 <= x <= across and 0 <= y <= down)]
+    if off:
+        return None, off
+    if grid:
         def pixel(x, y):
             return [x * width / grid, y * height / grid]
         acts = [{**act, **(dict(zip('xy', pixel(act['x'], act['y']))) if 'x' in act else {}),
@@ -139,10 +157,15 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
     picture, made pixels of the picture; None: pixels. ``max_tokens``, ``temperature`` and ``seed`` are the
     ``Text`` settings of each turn (with a seed, turn ``n`` uses ``seed + n``).
 
-    A reply with an act that core refuses, a line that is not one JSON object, or no act is an invalid answer
-    (None) with its reason (Contract Rules 6.2); the reason is shown at the next turn. The score states the path
-    (``converted``), this version and the settings (Contract Rules 6.3). ``reset()`` clears the turns and the
-    pictures; ``trace`` holds each turn's reply, acts and problems.
+    A reply with an act that core refuses, a line with ``{`` or ``[`` that is not exactly one JSON object, a
+    position off the grid (or the picture), or no act is an invalid answer (None) with its reason (Contract
+    Rules 6.2): no act of it is done; the reason is shown at the next turn. A reply that stopped at the token
+    limit (its meta's ``stop_reason``) says so in the reason. The meta's ``valid`` says that the reply was read
+    (core's ``RESPONSE_META_KEYS``); an environment may still refuse a read reply, and it counts that refusal
+    itself. A pointer turn needs the picture of the screen: without one the part refuses the turn (an error, not
+    an answer). The score states the path (``converted``), this version and the settings, ``temperature`` and
+    ``seed`` among them (Contract Rules 6.3). ``reset()`` clears the turns and the pictures; ``trace`` holds each
+    turn's reply, acts and problems.
 
     Limit: the grid scales x and y by the picture's width and height: on a picture that is not square a grid
     unit is shorter one way than the other."""
@@ -155,7 +178,7 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
     from brainscore.model_helpers.provenance import state_settings_as
     stated = {'act_path': 'converted', 'conversion': _CONVERSION,
               'position_grid': position_grid if position_grid else 'pixels', 'turns_kept': turns_kept,
-              'frames_shown': frames, 'max_tokens': max_tokens}
+              'frames_shown': frames, 'max_tokens': max_tokens, 'temperature': temperature, 'seed': seed}
     state = {'history': [], 'last': None, 'problems': [], 'turn': 0, 'folder': None, 'files': 0}
     trace: list = []
 
@@ -181,6 +204,9 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
         pictures = row.get('vision:image')
         pictures = {} if pictures is None else dict(pictures) if isinstance(pictures, dict) else {'screen': pictures}
         screen, video = pictures.get('screen'), row.get('vision:video')
+        if form == 'motor:pointer' and screen is None:
+            raise ValueError('a pointer act is placed on the picture of the screen, and this turn sends none: the '
+                             'part answers motor:pointer only from vision:image (Contract Rules 2.5).')
         shown = changed_frames(video, times, state['last'], frames)
         system = _rules(form, position_grid)
         if row.get('instruction'):
@@ -200,14 +226,14 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
         if screen is not None:
             parts += [('text', f'The screen now ({screen.shape[1]} x {screen.shape[0]} pixels):'),
                       ('image', picture(screen))]
-            names += ['turn', 'screen']
+            names += ['screen', 'screen']
         for name, look in pictures.items():
             if name != 'screen':
                 at = looks.get(name.split(':', 1)[-1])
                 parts += [('text', f"The picture of your look {name.split(':', 1)[-1]}"
                                    + (f', at {at / 1000:.3f} s:' if at is not None else ':')),
                           ('image', picture(look))]
-                names += ['turn', 'look']
+                names += ['look', 'look']
         settings = Text(max_tokens=max_tokens, temperature=temperature,
                         seed=None if seed is None else seed + state['turn'])
         history = tuple(state['history'][-turns_kept:]) if turns_kept else ()
@@ -217,7 +243,11 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
         meta = answer.meta if isinstance(answer, StreamEvent) else {}
         size = None if screen is None else (screen.shape[1], screen.shape[0])
         acts, problems = _read(said, form, position_grid, size)
-        earlier = [(part, name) for part, name in zip(parts, names) if part[0] == 'text' and name != 'instruction']
+        stop = meta.get('stop_reason')
+        if problems and stop:
+            problems = [f'the reply stopped at the token limit ({max_tokens} tokens; stop reason {stop})', *problems]
+        # The kept turns: the facts and the reasons of each turn, as text; no caption of a picture not sent again.
+        earlier = [(part, name) for part, name in zip(parts, names) if part[0] == 'text' and name == 'turn']
         state['history'].append((Prompt(parts=tuple(p for p, _ in earlier), names=tuple(n for _, n in earlier)),
                                  said))
         state.update(last=video[-1] if video is not None and len(video) else state['last'], problems=problems,
@@ -227,7 +257,7 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
                       'reasoning': meta.get('reasoning')})
         return {form: StreamEvent(form, acts, None, {
             'answer': said, 'valid': not problems, 'frames_shown': [at for at, _ in shown],
-            'parse_error': '; '.join(problems) or None})}
+            'parse_error': '; '.join(problems) or None, **({'stop_reason': stop} if stop else {})})}
 
     def reset():
         clear()
@@ -250,16 +280,21 @@ def screen_and_grid_parts(reply: Callable, grid: Callable, *, pictures=('vision:
 
     The one policy is chosen by the session's requested output: bare ``motor`` (the grid game: the board is on
     ``vision:image`` or ``text``) goes to ``grid``; ``motor:key`` or ``motor:pointer`` to the act part, which reads
-    its form with ``requested_act_form``. ``motor:pointer`` is declared only for a model with a picture input, and
-    it is answered only from one (``output_inputs``, Contract Rules 2.5): a text model on a pointer task is N/A
-    before any compute. ``reset()`` reaches both policies; ``close()`` is the act part's."""
+    its form with ``requested_act_form``. Outside a session (``process(row)``, a loop that a simulator owns) the row
+    decides: a row whose ``observation`` holds ``legal_actions`` goes to ``grid``; a task with keys or a pointer
+    needs a session. ``motor:pointer`` is declared only for a model with a picture input. ``motor:key`` is answered
+    only from ``text`` or a picture the model takes, and ``motor:pointer`` only from ``vision:image``
+    (``output_inputs``, Contract Rules 2.5): a text model on a pointer task, or on a key task that sends no text, is
+    N/A before any compute. ``reset()`` reaches both policies; ``close()`` is the act part's."""
     from brainscore._model import parts
     screen = native if native is not None else build_act_policy(reply, **settings)
     if native is not None and settings:
         raise ValueError(f'settings {sorted(settings)} are the general act part\'s; a native policy states its own.')
 
     def policy(row):
-        return (grid if 'motor' in parts.serving_now() else screen)(row)
+        serving = parts.serving_now()
+        to_grid = 'motor' in serving if serving else 'legal_actions' in (row.get('observation') or {})
+        return (grid if to_grid else screen)(row)
 
     def reset():
         screen.reset()
@@ -269,4 +304,5 @@ def screen_and_grid_parts(reply: Callable, grid: Callable, *, pictures=('vision:
     return {'policy': policy,
             'policy_in_channels': ('reward', 'text', 'instruction', 'observation', *pictures),
             'policy_out_channels': ('motor', 'motor:key', *(('motor:pointer',) if pictures else ())),
-            **({'output_inputs': {'motor:pointer': set(pictures)}} if pictures else {})}
+            'output_inputs': {'motor:key': {'text', *pictures},
+                              **({'motor:pointer': {'vision:image'}} if pictures else {})}}

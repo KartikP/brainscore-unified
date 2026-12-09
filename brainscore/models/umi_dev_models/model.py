@@ -7,7 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
 from pathlib import Path
 
-from brainscore.model_helpers.screen import SCREEN_FORMS, SCREEN_INPUTS, screen_and_grid_parts
+from brainscore.model_helpers.screen import screen_and_grid_parts
 from brainscore.model_helpers.provenance import ProvenanceSubject
 from brainscore.models._shared import one_layer_pca
 
@@ -57,8 +57,9 @@ class _StudySubject(ProvenanceSubject):
     """The study's provenance on every response, and the inputs the policy acts on: on the grid game it
     reads the board in the form the benchmark sends (the frame or the text board) and the legal acts of the
     observation; on a task on a
-    screen (``motor:key``, ``motor:pointer``) it reads the screen, its frames, the task rules and the turn (the pointer
-    only from a picture). The study records the
+    screen (``motor:key``, ``motor:pointer``) it reads the screen, its frames, the task rules and the turn (keys
+    are answered from a picture or text, the pointer only from a picture: ``screen_and_grid_parts``). The study
+    records the
     language layer in a passive session only: a session that asks for it under a task (the planner runs
     the task even when only neural outputs are requested) or together with an answer is refused before
     any compute."""
@@ -71,8 +72,6 @@ class _StudySubject(ProvenanceSubject):
         inputs = dict(self._subject.output_inputs)
         if 'motor' in self._subject.out_channels:
             inputs['motor'] = frozenset({'observation', 'vision:image', 'text'}) & self.in_channels
-        inputs.update({form: frozenset(SCREEN_INPUTS) & self.in_channels
-                       for form in SCREEN_FORMS if form in self._subject.out_channels and form not in inputs})
         inputs.update({output: frozenset({'vision:image'}) for output in self.READOUT if output in self._subject.out_channels})
         return inputs
 

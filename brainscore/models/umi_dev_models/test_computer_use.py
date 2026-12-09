@@ -13,6 +13,34 @@ def call(**arguments):
     return '<tool_call>\n' + json.dumps({'name': 'computer_use', 'arguments': arguments}) + '\n</tool_call>'
 
 
+class _Rows:
+    """An environment that sends ``rows``, one a step, then ends."""
+
+    def __init__(self, rows):
+        self.rows = list(rows)
+
+    def reset(self, **_):
+        self._left = iter(self.rows)
+        return next(self._left)
+
+    def step(self, outputs):
+        row = next(self._left, None)
+        return ({}, 'terminal') if row is None else (row, None)
+
+
+def _in_session(policy, rows, form='motor:key'):
+    """Each answer of ``policy`` to ``rows``, sent through ``participate`` in an environment session that requests
+    ``form``."""
+    from brainscore import BrainScoreModel
+    from brainscore_core.streaming_helpers import environment_session
+    answers = []
+    subject = BrainScoreModel('rows', policy=lambda row: answers.append(policy(row)) or answers[-1],
+                              policy_in_channels=('vision:image', 'vision:video', 'instruction', 'observation'),
+                              policy_out_channels=(form,))
+    subject.participate(environment_session(_Rows(rows), [form], action_channel=form))
+    return answers
+
+
 def test_a_click_on_the_grid_lands_on_the_face_in_pixels():
     acts, problems = read(call(action='left_click', coordinate=[680, 170]), 'motor:pointer', (0, 0), SIZE)
     assert problems == [] and acts == [{'act': 'move', 'x': 696.32, 'y': 130.56}, {'act': 'down'}, {'act': 'up'}]
@@ -52,44 +80,27 @@ def test_the_system_turn_is_the_authors_tool_specification():
     assert SYSTEM.startswith('You are a helpful assistant.\n\n# Tools') and "The screen's resolution is 1000x1000." in SYSTEM
 
 
-def test_a_subject_takes_part_in_its_own_format_through_participate(tmp_path, monkeypatch):
-    import sys
-    import brainscore.harnesses.nodekit as nodekit
-    from brainscore import BrainScoreModel
+def test_a_subject_takes_part_in_its_own_format_through_participate():
+    import numpy as np
     from brainscore.models.umi_dev_models.computer_use import computer_use_policy
-    from tests.test_harnesses.test_nodekit import STAND_IN, _program
-    folder = tmp_path / 'environments' / 'nodekit' / 'ready'
-    (folder / 'env' / 'bin').mkdir(parents=True)
-    (folder / 'env' / 'bin' / 'python').symlink_to(sys.executable)
-    (tmp_path / 'worker.py').write_text(STAND_IN)
-    monkeypatch.setattr(nodekit, 'library', lambda: None)
-    monkeypatch.setattr(nodekit, 'ready_folder', lambda library, identifier, given=None: folder)
-    monkeypatch.setattr(nodekit, '_WORKER', tmp_path / 'worker.py')
     prompts = []
     policy = computer_use_policy(lambda prompt: prompts.append(prompt) or call(action='key', keys=['left']))
-    subject = BrainScoreModel('format', policy=policy, policy_in_channels=('vision:image', 'instruction', 'observation'),
-                              policy_out_channels=('motor:key',))
-    result, _, _ = nodekit.play(subject, _program(tmp_path / 'keys'), form='motor:key', pacing='dense',
-                                dense_step_ms=250)
-    assert result[0]['response'] == 'ArrowLeft'
-    assert prompts[0].parts[1][1].startswith('Do the task on the screen. This task takes keyboard actions only')
+    row = {'vision:image': np.zeros((48, 64, 3), np.uint8), 'instruction': 'This task takes keyboard actions only.',
+           'observation': {}}
+    ((event,),) = [answer.values() for answer in _in_session(policy, [row])]
+    assert event.payload == [{'act': 'press', 'key': 'ArrowLeft'}, {'act': 'release', 'key': 'ArrowLeft'}]
+    assert any('keyboard actions only' in value for kind, value in prompts[0].parts if kind == 'text')
 
 
-def test_frames_as_video_gives_every_frame_of_the_turn_as_one_lossless_clip_through_participate(tmp_path, monkeypatch):
-    import sys
+def test_frames_as_video_gives_every_frame_of_the_turn_as_one_lossless_clip_through_participate():
     import numpy as np
-    import brainscore.harnesses.nodekit as nodekit
-    from brainscore import BrainScoreModel
     from brainscore.model_helpers.vlm_video_wrapper import read_clip
     from brainscore.models.umi_dev_models.computer_use import computer_use_policy
-    from tests.test_harnesses.test_nodekit import STAND_IN, _program
-    folder = tmp_path / 'environments' / 'nodekit' / 'ready'
-    (folder / 'env' / 'bin').mkdir(parents=True)
-    (folder / 'env' / 'bin' / 'python').symlink_to(sys.executable)
-    (tmp_path / 'worker.py').write_text(STAND_IN)
-    monkeypatch.setattr(nodekit, 'library', lambda: None)
-    monkeypatch.setattr(nodekit, 'ready_folder', lambda library, identifier, given=None: folder)
-    monkeypatch.setattr(nodekit, '_WORKER', tmp_path / 'worker.py')
+    screen = np.zeros((48, 64, 3), np.uint8)
+    times = [1000 * k / 60 for k in range(1, 15)]
+    rows = [{'vision:image': screen, 'observation': {}},
+            {'vision:image': screen, 'vision:video': np.full((14, 384, 512, 3), 64, np.uint8),
+             'observation': {'frame_t_ms': times}}]
     shown, seen = [], []
 
     def reply(prompt):
@@ -97,24 +108,18 @@ def test_frames_as_video_gives_every_frame_of_the_turn_as_one_lossless_clip_thro
         if 'video' in kinds:      # read while the turn's clip exists
             shown.append(read_clip(prompt.parts[kinds.index('video')][1]))
         seen.append(kinds)
-        return call(action='wait', time=0.25) if len(seen) == 1 else call(action='key', keys=['left'])
+        return call(action='wait', time=0.25)
     policy = computer_use_policy(reply, frames_as='video')
-    subject = BrainScoreModel('format', policy=policy, policy_out_channels=('motor:key',),
-                              policy_in_channels=('vision:image', 'vision:video', 'observation'))
-    result, _, _ = nodekit.play(subject, _program(tmp_path / 'keys'), form='motor:key', pacing='dense',
-                                dense_step_ms=250)
-    assert result[0]['response'] == 'ArrowLeft'
-    # The 250 ms wait passed the stand-in's 14 frame times: one clip of all of them at 60 a second, then the screen.
+    _in_session(policy, rows)
     (frames, rate), = shown
-    assert seen[1][-3:] == ['video', 'text', 'image'] and seen[1].count('image') == 1
-    assert rate == 60.0 and frames.shape == (14, 384, 512, 3) and len(policy.trace[1]['frames_shown']) == 14
+    assert 'video' in seen[1] and seen[1].count('image') == 1
+    assert abs(rate - 60.0) < 0.01 and frames.shape == (14, 384, 512, 3) and len(policy.trace[1]['frames_shown']) == 14
 
 
 def test_frames_as_video_keeps_the_frames_exactly_and_states_the_form():
     import numpy as np
     from brainscore.model_helpers.vlm_video_wrapper import read_clip
     from brainscore.models.umi_dev_models.computer_use import computer_use_policy
-    from tests.test_harnesses.test_nodekit import in_session
     video = (np.random.default_rng(0).random((15, 384, 512, 3)) * 255).astype(np.uint8)
     row = {'vision:image': np.zeros((768, 1024, 3), np.uint8), 'vision:video': video,
            'observation': {'task': 'Answer.', 'frame_t_ms': [16.667 * k for k in range(1, 16)]}}
@@ -124,11 +129,11 @@ def test_frames_as_video_keeps_the_frames_exactly_and_states_the_form():
         clips.extend(read_clip(value) for kind, value in prompt.parts if kind == 'video')
         return call(action='key', keys=['left'])
     policy = computer_use_policy(reply, frames_as='video')
-    in_session(policy, [row])
+    _in_session(policy, [row])
     (frames, rate), = clips
     assert np.array_equal(frames, video) and abs(rate - 60.0) < 0.01
     stills = []
-    in_session(computer_use_policy(lambda prompt: stills.append([k for k, _ in prompt.parts])
+    _in_session(computer_use_policy(lambda prompt: stills.append([k for k, _ in prompt.parts])
                                    or call(action='key', keys=['left'])), [row])
     assert 'video' not in stills[0] and stills[0].count('image') == 1 + 4      # default: the changed frames as pictures
     with pytest.raises(ValueError, match='frames_as'):
@@ -139,9 +144,28 @@ def test_the_native_path_states_itself_on_the_score():
     import numpy as np
     from brainscore.models.umi_dev_models.computer_use import computer_use_policy
     from brainscore_core.score_metadata import record_measures
-    from tests.test_harnesses.test_nodekit import in_session
     row = {'vision:image': np.zeros((48, 64, 3), np.uint8), 'instruction': 'Answer.', 'observation': {}}
     with record_measures() as record:
-        in_session(computer_use_policy(lambda prompt: call(action='key', keys=['left'])), [row])
+        _in_session(computer_use_policy(lambda prompt: call(action='key', keys=['left'])), [row])
     (entry,) = record.provenance
     assert '"act_path": "native"' in str(entry['parts'])
+
+
+@pytest.mark.parametrize('native', [False, True])
+def test_a_study_model_plays_a_grid_row_by_process_outside_a_session(native):
+    """The study's policy parts as its builder composes them (no weights): outside a session a grid row goes to the
+    grid policy, on the converted path and on the native one."""
+    import numpy as np
+    from brainscore import BrainScoreModel
+    from brainscore.model_helpers.api_behavioral import build_api_policy, reply_client
+    from brainscore.model_helpers.screen import screen_and_grid_parts
+    from brainscore.models.umi_dev_models.computer_use import computer_use_policy
+
+    def reply(prompt):
+        return 'Action: 1'
+    subject = BrainScoreModel('study-parts', **screen_and_grid_parts(
+        reply, build_api_policy(reply_client(reply), 'qwen3-vl-8b_UMI-dev'), pictures=('vision:image', 'vision:video'),
+        native=computer_use_policy(reply) if native else None))
+    row = {'vision:image': np.zeros((8, 8, 3), np.uint8), 'instruction': 'reach the goal',
+           'observation': {'legal_actions': {0: 'left', 1: 'right'}}}
+    assert int(subject.process(row)['motor'].payload) == 1

@@ -231,10 +231,9 @@ def test_a_text_model_refuses_a_task_on_a_screen_before_any_request(monkeypatch)
     from brainscore_core.compatibility import CompatibilityError, check_compatibility
     subject, asked = _api('deepseek-chat-behavioral', monkeypatch)
 
-    class Screen:            # the picture is essential: a text model never sees the task (Contract Rules 5.1)
+    class Screen:
         identifier, trial_memory = 'made-up-screen-task', 'none'
         required_input_channels = frozenset({'instruction', 'observation', 'vision:image'})
-        essential_input_channels = frozenset({'vision:image'})
         requested_output_channels = frozenset({'motor:key'})
     with pytest.raises(CompatibilityError):
         check_compatibility(subject, Screen())
