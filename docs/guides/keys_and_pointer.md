@@ -8,9 +8,9 @@ One session takes acts on one channel (Contract Rules 5.15). A benchmark asks fo
 
 ## How it could look
 
-A benchmark requests both forms. Pre-flight then needs both in the subject's `out_channels`.
+A benchmark requests both forms. Pre-flight then needs both in the subject's `out_channels`. The blocks below are pseudocode: they name parts that do not exist.
 
-```python
+```text
 class FormBenchmark(BenchmarkBase):            # a person clicks a field, then types
     required_input_channels = frozenset({'vision:image', 'instruction', 'observation'})
     essential_input_channels = frozenset({'vision:image'})
@@ -36,7 +36,7 @@ A model that answers in text writes both kinds of acts in one reply. The general
 
 The policy returns one step with both channels. The event meta states the order of the acts across the two forms, and the environment keeps that order:
 
-```python
+```text
 {'motor:pointer': StreamEvent('motor:pointer', [move, down, up], None, {'order': [0, 1, 2]}),
  'motor:key':     StreamEvent('motor:key', [type, press, release], None, {'order': [3, 4, 5]})}
 ```
