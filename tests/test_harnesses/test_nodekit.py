@@ -486,3 +486,25 @@ def test_the_act_policy_asks_nkl_for_the_grid_briefing_again_when_the_picture_si
         policy(row)
     policy.close()
     assert '[64, 48]' in prompts[0].parts[0][1] and '[128, 96]' in prompts[1].parts[0][1]
+
+
+def test_an_api_model_with_pictures_takes_the_participant_view_with_the_last_screen_only(stand_in, monkeypatch):
+    import brainscore.harnesses._environment_folder as environment_folder
+    import brainscore.harnesses.nodekit.policy as act
+    import brainscore.models.api_closed.model as api_closed
+    from brainscore.benchmarks.nodekit.benchmark import NodeKitBenchmark
+    from brainscore_core.compatibility import check_compatibility
+    reader = stand_in / 'stand_in_reader.py'
+    reader.write_text(READER)
+    monkeypatch.setattr(act, '_READER', reader)
+    monkeypatch.setattr(environment_folder, 'ready_folder', nodekit.ready_folder)
+    prompts, replies = [], iter(['[{"act": "wait", "ms": 250}]',
+                                 '[{"act": "press", "key": "ArrowLeft"}, {"act": "release", "key": "ArrowLeft"}]'])
+    monkeypatch.setattr(api_closed, 'build_api_reply',
+                        lambda *a, **k: lambda prompt: prompts.append(prompt) or next(replies))
+    subject = api_closed.get_model('claude-sonnet-5-5-bedrock')
+    assert 'vision:video' not in subject.in_channels          # it takes pictures, not clips (no adaptation stated)
+    check_compatibility(subject, NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor', view='participant'))
+    result, environment, _ = nodekit.play(subject, _program(stand_in / 'keys'), form='motor:key')
+    assert result[0]['response'] == 'ArrowLeft' and environment.frames is False
+    assert all(name != 'frame' for prompt in prompts for name in prompt.names)

@@ -122,7 +122,8 @@ def get_model(identifier: str) -> BrainScoreModel:
     if screen:
         from brainscore.harnesses.nodekit.policy import act_policy
         from brainscore.model_helpers.screen import screen_and_grid_parts
-        acts = screen_and_grid_parts(act_policy(reply, position_grid=cfg.get('position_grid')), grid)
+        # The model takes pictures, not clips: a screen task gives it the last screen only (no vision:video).
+        acts = screen_and_grid_parts(act_policy(reply, position_grid=cfg.get('position_grid')), grid, clips=False)
     else:
         acts = {'policy': grid, 'policy_in_channels': ('observation', 'text'), 'policy_out_channels': ('motor',)}
     return BrainScoreModel(
@@ -131,7 +132,6 @@ def get_model(identifier: str) -> BrainScoreModel:
         answer=answer,
         reply=reply,
         **acts,
-        # The frames of a screen task (vision:video) reach the act policy only: the answer and reply parts
-        # answer from the model's own inputs (the reply refuses a video part).
+        # The answer and reply parts answer from the model's own inputs.
         output_inputs={output: set(cfg['in_channels']) for output in ANSWERED} if screen else None,
     )
