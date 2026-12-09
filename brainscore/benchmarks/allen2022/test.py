@@ -25,6 +25,14 @@ NSD_IDS = np.arange(100, 100 + N_IMAGES)
 IMAGES = [nsd_data.stimulus_id(i) for i in NSD_IDS]
 LATENT = dict(zip(IMAGES, np.random.default_rng(0).standard_normal((N_IMAGES, N_LATENT))))
 RELIABLE = np.arange(N_VERTICES) < 60       # the other vertices have a noise ceiling below the limit
+# The atlas labels of the regions (regions.csv): with these, every region has selected vertices.
+KASTNER, STREAMS = np.arange(N_VERTICES) % 26, (np.arange(N_VERTICES) // 3) % 8
+ATLASES = {'Kastner2015': KASTNER, 'streams': STREAMS,
+           'Kastner2015_names': np.array(['Unknown', 'V1v', 'V1d', 'V2v', 'V2d', 'V3v', 'V3d', 'hV4', 'VO1', 'VO2',
+                                          'PHC1', 'PHC2', 'TO2', 'TO1', 'LO2', 'LO1', 'V3B', 'V3A', 'IPS0', 'IPS1',
+                                          'IPS2', 'IPS3', 'IPS4', 'IPS5', 'SPL1', 'FEF']),
+           'streams_names': np.array(['Unknown', 'early', 'midventral', 'midlateral', 'midparietal', 'ventral',
+                                      'lateral', 'parietal'])}
 
 
 class _Extractor:
@@ -63,7 +71,7 @@ def packaged(tmp_path, monkeypatch):
     for seed, name in enumerate(('subj01', 'subj02')):
         _participant(root, name, seed)
     np.savez(root / 'vertices.npz', hemisphere=np.repeat(['lh', 'rh'], N_VERTICES // 2),
-             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2), HCP_MMP1=np.arange(1, N_VERTICES + 1))
+             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2), HCP_MMP1=np.arange(1, N_VERTICES + 1), **ATLASES)
     table = pd.DataFrame({'stimulus_id': IMAGES[::-1], 'nsd_id': NSD_IDS[::-1],      # not the packaged order
                           'image_path': [str(tmp_path / f'{i}.jpg') for i in IMAGES[::-1]],
                           'split': ['test'] * 15 + ['train'] * 45,
@@ -604,7 +612,7 @@ def packaged_own(tmp_path, monkeypatch):
         stimuli.stimulus_paths = dict(zip(table['stimulus_id'], table['image_path']))
         tables[name] = stimuli
     np.savez(root / 'vertices.npz', hemisphere=np.repeat(['lh', 'rh'], N_VERTICES // 2),
-             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2), HCP_MMP1=np.arange(1, N_VERTICES + 1))
+             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2), HCP_MMP1=np.arange(1, N_VERTICES + 1), **ATLASES)
     monkeypatch.setattr(nsd_benchmark, 'load_stimulus_set', lambda name, participant, root=None: tables[participant])
     return root
 
@@ -625,6 +633,9 @@ def test_the_own_images_form_fits_on_own_images_and_scores_the_shared_ones(packa
     assert 'blocks of units' in score.attrs['differs_from_the_shared_forms']
     assert 'kept in float32' in score.attrs['fit']        # the products of about 10,000 images (owner, 2026-12-08)
     assert kept['r'].shape == (60,) and 'fold_values' not in score.attrs and 'fold' not in kept     # one fit
+    for of in facts.values():           # the region values of the one fit, per participant only
+        assert sum(of['n_vertices_by_region'].values()) == 60 and np.isfinite(list(of['region_values'].values())).all()
+    assert 'region_values' not in score.attrs and 'per participant only' in score.attrs['regions']
 
 
 @pytest.mark.parametrize('layers_per_pass', [None, 'memory'])
@@ -918,3 +929,83 @@ def test_the_products_hold_no_more_memory_than_the_plan_counts(packaged):
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     assert peak <= rows * units * _benchmark(packaged).execution_plan.part_copy_bytes
+
+
+def _region_by_hand(vertex: int) -> str:
+    """The region of a vertex of the made-up atlases, by the rules of regions.csv written out."""
+    k, s = KASTNER[vertex], STREAMS[vertex]
+    if k in (1, 2, 3, 4, 5, 6, 7):
+        return {1: 'V1', 2: 'V1', 3: 'V2', 4: 'V2', 5: 'V3', 6: 'V3', 7: 'V4'}[k]
+    if s == 5:
+        return 'IT'
+    return 'dorsal_lateral' if s in (3, 4, 6, 7) or 12 <= k <= 24 else 'other'
+
+
+def test_each_region_value_is_the_function_of_the_value_on_the_vertices_of_the_region(packaged):
+    score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    of_participants = []
+    for participant, kept in score.attrs['per_vertex'].items():
+        region = np.array([_region_by_hand(v) for v in kept['vertex']])
+        expected = {}
+        for name in nsd_benchmark.REGIONS:
+            values = []
+            for fold in range(5):
+                r, c = kept['r'][fold][region == name], kept['ceiling'][fold][region == name]
+                m = np.median(r[np.isfinite(r) & np.isfinite(c)])
+                values.append(np.sign(m) * m ** 2 / np.median(c[np.isfinite(r) & np.isfinite(c)]))
+            expected[name] = np.mean(values)
+        facts = score.attrs['per_participant'][participant]
+        assert facts['region_values'] == pytest.approx(expected, rel=1e-12)
+        assert facts['n_vertices_by_region'] == {name: int((region == name).sum()) for name in nsd_benchmark.REGIONS}
+        of_participants.append(facts['region_values'])
+    assert score.attrs['region_values'] == pytest.approx(
+        {name: np.mean([of[name] for of in of_participants]) for name in nsd_benchmark.REGIONS}, rel=1e-12)
+    assert 'brainscore_vision Allen2022 surface benchmarks' in score.attrs['regions']
+    assert 'region_notes' not in facts
+
+
+@pytest.mark.parametrize('all_vertices', [False, True])
+def test_the_regions_partition_the_selected_vertices(packaged, all_vertices):
+    _without_an_area(packaged)          # a selected vertex in no HCP_MMP1 area keeps its region
+    score = brainscore.score(_model(), _benchmark(packaged, all_vertices=all_vertices), check_mem=False)
+    for facts in score.attrs['per_participant'].values():
+        counts = facts['n_vertices_by_region']
+        assert list(counts) == list(nsd_benchmark.REGIONS) and min(counts.values()) > 0
+        assert sum(counts.values()) == facts['n_vertices_selected'] == int(RELIABLE.sum())
+    table = pd.read_csv(nsd_benchmark.REGIONS_TABLE)
+    assert set(table['region']) == set(nsd_benchmark.REGIONS) - {'other'}
+    assert not table.duplicated(['atlas', 'label']).any()          # each label in one row: one region
+    names = dict(np.load(packaged / 'vertices.npz'))
+    names['streams_names'] = names['streams_names'][::-1]
+    np.savez(packaged / 'vertices.npz', **names)
+    with pytest.raises(ValueError, match='not the one of the table'):
+        brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+
+
+def test_a_region_without_vertices_has_no_value_and_the_reason(packaged):
+    np.savez(packaged / 'vertices.npz', **{**np.load(packaged / 'vertices.npz'), 'streams': np.zeros(N_VERTICES, int)})
+    score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    facts = score.attrs['per_participant']['subj01']
+    assert facts['n_vertices_by_region']['IT'] == 0 and np.isnan(facts['region_values']['IT'])
+    assert 'no vertex' in facts['region_notes']['IT'] and np.isnan(score.attrs['region_values']['IT'])
+    assert np.isfinite(score.attrs['region_values']['V1'])
+
+
+def test_the_region_values_change_no_value_bit_for_bit(packaged):
+    with_regions = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    np.savez(packaged / 'vertices.npz', **{key: value for key, value in np.load(packaged / 'vertices.npz').items()
+                                           if key not in ATLASES})
+    without = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    assert float(without).hex() == float(with_regions).hex()
+    assert 'region_values' in with_regions.attrs and 'region_values' not in without.attrs
+    assert 'no region values' in without.attrs['regions']
+    for key in ('raw', 'ceiling'):
+        assert float(without.attrs[key]).hex() == float(with_regions.attrs[key]).hex()
+    for key in ('fold_values', 'scene_group_values', 'error', 'error_participants', 'error_images'):
+        assert without.attrs[key] == with_regions.attrs[key], key
+    for participant, facts in without.attrs['per_participant'].items():
+        assert 'region_values' not in facts
+        assert facts == {key: value for key, value in with_regions.attrs['per_participant'][participant].items()
+                         if key not in ('region_values', 'n_vertices_by_region')}
+        for key, value in without.attrs['per_vertex'][participant].items():
+            assert np.array_equal(value, with_regions.attrs['per_vertex'][participant][key]), key

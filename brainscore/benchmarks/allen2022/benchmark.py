@@ -79,6 +79,14 @@ and its vertex number on the fsaverage surface (for a brain map), and for every 
 the fold where it is a test image, the measured response and its ``fold`` (images x vertices), so that a score of
 any set of vertices can be computed later with no model run.
 
+Beside the value, the score states the value of each region of the selected vertices (``region_values``, per
+participant and the mean over the participants, with ``n_vertices_by_region``): V1, V2, V3, V4, IT, dorsal and lateral
+visual (``dorsal_lateral``) and ``other``, as ``regions.csv`` of the data plugin defines them from the atlas labels of
+``vertices.npz`` (V1, V2, V4 and IT as the brainscore_vision Allen2022 surface benchmarks; ``STATED_REGIONS``). Each is
+the function of the value (``_value_of_one_fit``) on the vertices of the region, with the fit of the score; the value,
+the fit and the selected vertices do not read the regions. The regions cost one read of two atlas arrays of
+``vertices.npz`` per participant, in every form.
+
 ``Allen2022-fMRI-nsd-cortex-shared1000`` (``n_images=1000``) has the same steps on more images and fewer
 participants: the 1,000 shared images in 5 folds of 200 (fold 1 the score images of the hosted sets of the
 brainscore_vision benchmarks on these images, 800 for the fit and 200 for the score) of participants 1, 2, 5 and 7,
@@ -112,6 +120,7 @@ memory holds) and multiplies each layer in blocks of ``COLUMN_BLOCK`` units; the
 another order than in the other forms, which agree with it to rounding. The score states what differs
 (``differs_from_the_shared_forms``) and holds the per-vertex values in ``per_participant``.
 """
+import csv
 import functools
 from pathlib import Path
 import warnings
@@ -124,6 +133,7 @@ from brainscore_core.metrics import per_unit_pearson
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, voxel_score
 from brainscore.benchmarks._voxel_benchmark import _rows
+from brainscore.data.allen2022.data import FOLDS
 from brainscore.metrics.encoding import (
     banded_ridge, banded_ridge_bytes, banded_ridge_stated, himalaya_version, layer_products)
 
@@ -156,6 +166,9 @@ SHARED_IMAGES = 1_000               # the shared images of the packaged repetiti
 ALPHA_GRID = tuple(float(10.0 ** (e / 2)) for e in range(-8, 9))    # the response has unit mean variance
 N_FOLDS = 5                         # the folds of the shared forms, and as many scene groups (folds.csv)
 DRAWS = 100                         # the image bootstrap draws of the error (seeds 5000 + draw)
+# The regions of the region values (``regions.csv`` of the data plugin; module docstring); other: every other vertex.
+REGIONS = ('V1', 'V2', 'V3', 'V4', 'IT', 'dorsal_lateral', 'other')
+REGIONS_TABLE = FOLDS.with_name('regions.csv')
 CUTS = tuple(f'fold{k}' for k in range(1, N_FOLDS + 1)) + tuple(f'scene_group{k}' for k in range(1, N_FOLDS + 1))
 STATED = {
     'responses': 'NSD single-trial responses on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), '
@@ -221,6 +234,24 @@ SURFACE_MAP = ('per_vertex holds every surface vertex in a cortex area (an HCP_M
                'prediction, r or ceiling. The value, raw and ceiling are of the selected vertices only. Limit: the cortex of the map '
                'is the HCP_MMP1 atlas of fsaverage (a label above 0); the FreeSurfer cortex label differs from it on '
                '7,371 of 327,684 vertices, and a vertex outside the atlas has no map value unless it is selected.')
+STATED_REGIONS = (
+    'region_values: the value of the selected vertices in each region, per participant (per_participant) and the mean '
+    'over the participants, by the function of the value (_value_of_one_fit: per fit, (median r) squared with its '
+    'sign over the median internal consistency of those vertices; the mean over the folds of the score) and the fit '
+    'of the score; n_vertices_by_region: the selected vertices in each region (on the score, the sum over the '
+    'participants). The regions are those of regions.csv of the data plugin, by the atlas labels of vertices.npz: V1, '
+    'V2 and V4 the Kastner2015 areas and IT the ventral label of the NSD streams atlas, as the brainscore_vision '
+    'Allen2022 surface benchmarks; V3 the Kastner2015 V3v and V3d; dorsal_lateral the midlateral, midparietal, '
+    'lateral and parietal streams labels and the Kastner2015 areas TO1 to SPL1; other every other selected vertex. '
+    'A vertex is in the region of the first row of the table that one of its labels matches, so the regions are '
+    'disjoint and hold every selected vertex. The value of the score is not a weighted sum of the region values. A '
+    'region with no vertex that has an r and an internal consistency, or with a median internal consistency not '
+    'above 0, has no value (NaN, the reason in region_notes), and then its mean is NaN; no other minimum count '
+    'applies. Limit: no error is stated for a region value. Limit: where atlases overlap the first row wins, so the '
+    'selected hV4 and V1 to V3 vertices in the streams ventral label (29 to 46 per participant) count in V1 to '
+    'V4, and IT holds the legacy IT less those vertices. Limit: other holds the selected vertices of the streams early '
+    'and midventral labels outside the Kastner2015 areas (430 to 1,470 per participant) besides the cortex '
+    'outside the visual atlases.')
 
 
 def Allen2022Cortex(participants=None, *, identifier: str, root=None,
@@ -310,7 +341,8 @@ def _value_with_vertices(benchmark, r, part) -> tuple:
     participant: with each participant's own images the part is freed after its value, so ``stated`` does not see
     it."""
     value, median_r, ceiling, facts = _value_of_one_fit(benchmark, r[0], part['ceiling'][0], part['selected'])
-    return value, median_r, ceiling, {**facts, 'per_vertex': _per_vertex(part, r)}
+    return value, median_r, ceiling, {**facts, **_region_values(benchmark, r[:1], part['ceiling'][:1], part),
+                                      'per_vertex': _per_vertex(part, r)}
 
 
 def _stated_own_images(layers, fitted, *, all_vertices: bool = False) -> dict:
@@ -321,6 +353,10 @@ def _stated_own_images(layers, fitted, *, all_vertices: bool = False) -> dict:
     if all_vertices:
         stated['surface_map'] = SURFACE_MAP.replace('per_vertex holds',
                                                     "per_participant[<participant>]['per_vertex'] holds")
+    # The part of each participant is freed after its value, so the region values are per participant only.
+    stated['regions'] = STATED_REGIONS + (' In this form the region values and counts are per participant only (no '
+                                          'mean over the participants on the score), when the packaged '
+                                          'vertices.npz has the atlases of the table.')
     stated.update(
         split='each participant\'s own images (about 9,000, seen by that participant only) for the fit, the 1,000 '
               'shared images for the score; band weights and penalties on 5 inner folds of training images',
@@ -392,11 +428,15 @@ def _n_targets(participants, root, all_vertices: bool) -> int:
     return max(int((in_area | (ceiling > NC_THRESHOLD)).sum()) for ceiling in ceilings)
 
 
+def _vertices_file(root) -> Path:
+    from brainscore.data.local import data_home
+    return (Path(root) if root is not None else data_home() / 'packaged' / DATA) / 'vertices.npz'
+
+
 def _cortex_areas(root) -> np.ndarray:
     """The HCP_MMP1 label of each surface vertex in the order of the packaged files (0: in no cortex area), from
     ``vertices.npz``; read for the map only."""
-    from brainscore.data.local import data_home
-    path = (Path(root) if root is not None else data_home() / 'packaged' / DATA) / 'vertices.npz'
+    path = _vertices_file(root)
     with np.load(path) as vertices:
         if 'HCP_MMP1' not in vertices.files:
             raise ValueError(f"{path} has no HCP_MMP1 label: the map (all_vertices=True) "
@@ -405,6 +445,27 @@ def _cortex_areas(root) -> np.ndarray:
                              "participant: `brainscore.data.package_data('allen2022-nsd', output=<new folder>, "
                              "part='subj01')`, and give that folder as root; or score without all_vertices.")
         return vertices['HCP_MMP1']
+
+
+def _regions(root, vertex: np.ndarray) -> Optional[np.ndarray]:
+    """The region (``REGIONS``) of each surface vertex ``vertex``: the region of the first row of ``regions.csv``
+    whose atlas label the vertex has in ``vertices.npz``, else ``other``. None when the packaged file lacks an atlas
+    of the table (packaged before the atlas labels): no region values, and no value changes."""
+    with REGIONS_TABLE.open() as handle:
+        table = list(csv.DictReader(handle))
+    region = np.full(len(vertex), 'other', dtype=object)
+    with np.load(_vertices_file(root)) as vertices:
+        if not {row['atlas'] for row in table} <= set(vertices.files):
+            return None
+        labels = {atlas: vertices[atlas][vertex].astype(int) for atlas in {row['atlas'] for row in table}}
+        names = {atlas: vertices[f'{atlas}_names'] for atlas in labels if f'{atlas}_names' in vertices.files}
+    for row in reversed(table):         # the first row a vertex matches is written last
+        atlas, label = row['atlas'], int(row['label'])
+        if atlas in names and str(names[atlas][label]) != row['area']:
+            raise ValueError(f"{REGIONS_TABLE.name}: label {label} of {atlas} is {names[atlas][label]!r} in "
+                             f"vertices.npz, not {row['area']!r}: the packaged atlas is not the one of the table.")
+        region[labels[atlas] == label] = row['region']
+    return region
 
 
 def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: bool = False) -> dict:
@@ -431,6 +492,7 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
         _rows(image[repetition == number], shown['stimulus_id'], participant)], columns)]
         for number in range(1, REPETITIONS + 1)], axis=1)                # images x repetitions x vertices
     place = {key: trials[key].values[columns] for key in ('hemisphere', 'vertex_index', 'vertex')}
+    region = _regions(root, place['vertex'])               # the region values, beside the value (no value reads it)
     selected = selected[columns]
     del trials                                                  # every shared image by repetition: not needed again
     of_selected = cube if selected.all() else cube[:, :, selected]
@@ -452,7 +514,7 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
             counts[:, cut], cube[cut][:, :, full].astype(np.float64)), axis=1) for cut, full in zip(cuts, complete)])}
     return {'stimulus_id': stimuli['stimulus_id'], 'mean': mean, 'test': test, 'cuts': cuts, **drawn,
             'ceiling': np.stack([_internal_consistency(cube if own else cube[cut]) for cut in cuts]),
-            **place, 'selected': selected,
+            **place, 'selected': selected, 'region': region,
             'facts': {'n_vertices_selected': int(selected.sum()), 'n_images_fitted': int((~test).sum()),
                       'n_images_scored': int(test.sum()),
                       'n_vertices_without_data_in_a_repetition': int(np.isnan(of_selected).any(axis=(0, 1)).sum()),
@@ -550,12 +612,38 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
     part['image_draws'] = np.mean(drawn, axis=0)        # the participant's value in each draw
     folds = of_cuts[:N_FOLDS]
     value, median_r, ceiling = (float(np.mean([fold[index] for fold in folds])) for index in range(3))
-    return value, median_r, ceiling, {
+    part['regions'] = _region_values(benchmark, r[:N_FOLDS], part['ceiling'][:N_FOLDS], part)
+    return value, median_r, ceiling, {**part['regions'],
         'ceiling': ceiling, 'fold_values': part['values'][:N_FOLDS], 'fold_median_r': [fold[1] for fold in folds],
         'fold_ceilings': [fold[2] for fold in folds],
         'median_of_vertex_values': float(np.mean([fold[3]['median_of_vertex_values'] for fold in folds])),
         **{key: [fold[3][key] for fold in folds] for key in ('n_vertices_scored', 'n_vertices_with_own_ceiling')},
         'scene_group_values': part['values'][N_FOLDS:]}
+
+
+def _region_values(benchmark, r, ceilings, part) -> dict:
+    """The value of the selected vertices of each region (``REGIONS``): the mean over the fits ``r`` of
+    ``_value_of_one_fit``, the function of the value; their count; and the reason of a region with no value. Empty
+    when the packaged file has no region (``_regions``)."""
+    if part['region'] is None:
+        return {}
+    values, counts, notes = {}, {}, {}
+    for name in REGIONS:
+        inside = part['selected'] & (part['region'] == name)
+        counts[name] = int(inside.sum())
+        try:
+            values[name] = float(np.mean([_value_of_one_fit(benchmark, r_of_fit, ceiling, inside)[0]
+                                          for r_of_fit, ceiling in zip(r, ceilings)]))
+        except ValueError as refused:       # no vertex, or no ceiling above 0, in this region
+            values[name], notes[name] = float('nan'), f'no value: {refused}'
+    return {'region_values': values, 'n_vertices_by_region': counts, **({'region_notes': notes} if notes else {})}
+
+
+def _over_participants(regions: list) -> dict:
+    """The region values of the score from those of the participants (``_region_values``): the mean of the values (NaN
+    when a participant has none) and the sum of the counts."""
+    return {'region_values': {name: float(np.mean([of['region_values'][name] for of in regions])) for name in REGIONS},
+            'n_vertices_by_region': {name: sum(of['n_vertices_by_region'][name] for of in regions) for name in REGIONS}}
 
 
 def _value_of_one_fit(benchmark, r, ceilings, selected) -> tuple:
@@ -619,6 +707,12 @@ def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False) 
                    f'{len(fitted)} of the 8 participants')
     if all_vertices:
         stated['surface_map'] = SURFACE_MAP
+    regions = [part['regions'] for part, _ in fitted.values()]
+    if all(regions):
+        stated.update(regions=STATED_REGIONS, **_over_participants(regions))
+    else:
+        stated['regions'] = ('no region values: the packaged vertices.npz lacks an atlas of regions.csv (packaged '
+                             'before the atlas labels); package the data again for them')
     stated.update(banded_ridge_stated(ALPHA_GRID))
     return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **stated)
 
