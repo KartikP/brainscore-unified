@@ -95,6 +95,7 @@ class _StandIn(Subject):
     def __init__(self, benchmark, mode='whole', out_channels=None, layers=LAYERS, width=WIDTH, bins=None,
                  dtype=np.float32):
         self._in, self.mode, self.calls = frozenset(benchmark_input_channels(benchmark)), mode, 0
+        self.requested = []     # the outputs each session requests, in session order
         self._out = frozenset(out_channels or benchmark.requested_output_channels)
         self.layers, self.width, self.dtype = layers, width, dtype
         self.bins = {'nan-bin': 2, 'empty-bins': 0}.get(mode, bins)
@@ -108,6 +109,7 @@ class _StandIn(Subject):
 
     def participate(self, session):
         self.calls += 1
+        self.requested.append(session.outputs)
         ids = [str(i) for i in session_stimuli(session, drain_session_inputs(session))['stimulus_id']]
         for channel in list(session.outputs) + (['neural:unrequested'] if self.mode == 'extra' else []):
             for part, layers in self._parts():
@@ -187,6 +189,18 @@ def test_an_incompatible_subject_is_not_applicable_before_any_call_and_an_unrequ
     subject = _StandIn(benchmark, out_channels={'neural:not-a-region-of-any-benchmark'})
     score = brainscore.score(subject, benchmark, check_mem=False)
     assert np.isnan(float(score)) and subject.calls == 0
+
+
+@pytest.mark.parametrize('name', BUILDERS)
+def test_each_session_requests_exactly_the_outputs_the_benchmark_names(name, tmp_path, monkeypatch):
+    """Contract Rule 5.1a: each session asks only outputs the benchmark names, and its sessions together ask every
+    one (a benchmark may record its regions in one session per input stream, as Lahner2024 multimodal does)."""
+    benchmark = BUILDERS[name](tmp_path, monkeypatch)
+    subject = _StandIn(benchmark)
+    brainscore.score(subject, benchmark, check_mem=False)
+    named = set(benchmark.requested_output_channels)
+    assert subject.requested and all(outputs and set(outputs) <= named for outputs in subject.requested)
+    assert set().union(*subject.requested) == named
 
 
 def _images(labels):
