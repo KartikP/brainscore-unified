@@ -969,7 +969,16 @@ def test_each_region_value_is_the_function_of_the_value_on_the_vertices_of_the_r
         assert score.attrs[key] == pytest.approx(
             {name: np.mean([of[key][name] for of in of_participants]) for name in nsd_benchmark.REGIONS}, rel=1e-12)
     assert 'brainscore_vision Allen2022 surface benchmarks' in score.attrs['regions']
-    assert 'region_notes' not in facts
+    # the made-up participants have 60 selected vertices: each region states its value and the note of few vertices
+    assert all(f'fewer than {nsd_benchmark.FEW_REGION_VERTICES}' in facts['region_notes'][name]
+               for name in nsd_benchmark.REGIONS)
+
+
+def test_a_region_with_enough_vertices_has_no_note(packaged, monkeypatch):
+    monkeypatch.setattr(nsd_benchmark, 'FEW_REGION_VERTICES', 3)
+    score = brainscore.score(_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
+    facts = score.attrs['per_participant']['subj01']
+    assert min(facts['n_vertices_by_region'].values()) >= 3 and 'region_notes' not in facts
 
 
 @pytest.mark.parametrize('all_vertices', [False, True])
@@ -1017,7 +1026,7 @@ def test_the_region_values_change_no_value_bit_for_bit(packaged):
         assert facts == {key: value for key, value in with_regions.attrs['per_participant'][participant].items()
                          if key not in ('region_values', 'region_median_r', 'n_vertices_by_region',
                                         'region_band_weights', 'n_vertices_significant_by_region',
-                                        'region_share_significant')}
+                                        'region_share_significant', 'region_notes')}
         for key, value in without.attrs['per_vertex'][participant].items():
             assert np.array_equal(value, with_regions.attrs['per_vertex'][participant][key]), key
 

@@ -180,6 +180,9 @@ DRAWS = 100                         # the image bootstrap draws of the error (se
 # The regions of the region values (``regions.csv`` of the data plugin; module docstring); other: every other vertex.
 REGIONS = ('V1', 'V2', 'V3', 'V4', 'IT', 'dorsal_lateral', 'other')
 REGIONS_TABLE = Path(nsd_data_plugin.__file__).with_name('regions.csv')
+# A region with fewer selected vertices for a participant states its value with a note (proposed 2026-12-09; the
+# number is the owner's decision).
+FEW_REGION_VERTICES = 100
 FALSE_DISCOVERY_RATE = 0.05         # Benjamini-Hochberg over the selected vertices of one participant (significance)
 CUTS = tuple(f'fold{k}' for k in range(1, N_FOLDS + 1)) + tuple(f'scene_group{k}' for k in range(1, N_FOLDS + 1))
 STATED = {
@@ -271,8 +274,11 @@ STATED_REGIONS = (
     'A vertex is in the region of the first row of the table that one of its labels matches, so the regions are '
     'disjoint and hold every selected vertex. The value of the score is not a weighted sum of the region values. A '
     'region with no vertex that has an r and an internal consistency, or with a median internal consistency not '
-    'above 0, has no value (NaN, the reason in region_notes), and then its mean is NaN; no other minimum count '
-    'applies. Limit: no error is stated for a region value. Limit: where atlases overlap the first row wins, so the '
+    'above 0, has no value (NaN, the reason in region_notes), and then its mean is NaN. A region with fewer than '
+    f'{FEW_REGION_VERTICES} '
+    'selected vertices for a participant states its value with a note in region_notes (the number is proposed and '
+    'is the owner\'s decision).'
+    ' Limit: no error is stated for a region value. Limit: where atlases overlap the first row wins, so the '
     'selected hV4 and V1 to V3 vertices in the streams ventral label (29 to 46 per participant) count in V1 to '
     'V4, and IT holds the legacy IT less those vertices. Limit: other holds the selected vertices of the streams early '
     'and midventral labels outside the Kastner2015 areas (430 to 1,470 per participant) besides the cortex '
@@ -680,6 +686,10 @@ def _region_values(benchmark, r, ceilings, part) -> dict:
             values[name], median_r[name] = (float(np.mean([fit[index] for fit in of_fits])) for index in (0, 1))
         except ValueError as refused:       # no vertex, or no ceiling above 0, in this region
             values[name], median_r[name], notes[name] = float('nan'), float('nan'), f'no value: {refused}'
+            continue
+        if counts[name] < FEW_REGION_VERTICES:
+            notes[name] = (f'{counts[name]} selected vertices, fewer than {FEW_REGION_VERTICES}: the value is stated; '
+                           'its median is of few vertices')
     stated = {'region_values': values, 'region_median_r': median_r, 'n_vertices_by_region': counts}
     if 'significant' in part:
         found = {name: int((part['significant'] & (part['region'] == name)).sum()) for name in REGIONS}
