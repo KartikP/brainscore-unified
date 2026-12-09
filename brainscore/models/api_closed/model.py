@@ -19,9 +19,9 @@ from brainscore.model_helpers.screen import screen_and_grid_parts
 # where the provider offers them (OpenAI) so behavioral scores reproduce. Claude
 # uses the canonical alias; its replies are samples (no temperature, no seed),
 # so the response store keeps none of them.
-# The request fields of a model on a task (stated on the score by their Bedrock names), as the NodeKit author's
-# evaluation grid sends them (umi-nkl 0ef0518, src/umi_nkl/evaluations/full.toml): Claude 5.5 thinks adaptively with
-# a summarized display at effort medium; Kimi reasons at high (it offers none, low, high, max); Qwen3-VL sends none.
+# The request fields of a model on a task (stated on the score by their Bedrock names): Claude 5.5 thinks adaptively
+# with a summarized display at effort medium; Kimi reasons at high (it offers none, low, high, max); Qwen3-VL sends
+# none.
 # A registration with request fields sends no temperature (the provider's default) unless it states one.
 CLAUDE_EFFORT_MEDIUM = {'thinking': {'type': 'adaptive', 'display': 'summarized'}, 'output_config': {'effort': 'medium'}}
 KIMI_REASONING_HIGH = {'reasoning_config': 'high'}
