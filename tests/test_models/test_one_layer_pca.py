@@ -123,3 +123,12 @@ def test_a_pass_of_one_layer_holds_one_reduction_and_gives_the_bits_of_a_pass_of
         assert old.dtype == new.dtype == np.float32 and old.shape == new.shape == (12, 8)
         assert [value.hex() for value in old.astype(float).ravel()] == [value.hex() for value in
                                                                         new.astype(float).ravel()]
+
+
+def test_a_fit_puts_back_the_pca_of_the_vision_module_that_was_there(monkeypatch, tmp_path):
+    from brainscore_vision.model_helpers.activations import pca as vision_pca
+    wrapper, reduction, shown = _network_with_reductions(monkeypatch, tmp_path)
+    marker = type('VisionPCA', (PCA,), {})
+    monkeypatch.setattr(vision_pca, 'PCA', marker)
+    wrapper(shown, layers=['4'])                # the Gram fit
+    assert vision_pca.PCA is marker

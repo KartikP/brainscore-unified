@@ -111,7 +111,23 @@ def one_layer_pca():
                     identifier, [layer], n_components, extraction_fingerprint)[layer] for layer in layers}
             finally:
                 vision_pca.PCA = PCA
+    # Outside the class body: the fingerprint of a stored reduction hashes the class source (``implementation_config``
+    # of core), and this wrapper changes no value, so the keys of the stored reductions and responses stay.
+    OneLayerPCA._compute_pcas = _same_basis_at_each_fit(OneLayerPCA._compute_pcas)
     return OneLayerPCA
+
+
+def _same_basis_at_each_fit(compute):
+    """``compute`` (the fit of ``OneLayerPCA``), then the vision module's ``PCA`` put back as it was before the fit."""
+    def checked(self, identifier, layers, n_components, extraction_fingerprint):
+        from brainscore_vision.model_helpers.activations import pca as vision_pca
+        before = vision_pca.PCA
+        try:
+            fitted = compute(self, identifier, layers, n_components, extraction_fingerprint)
+        finally:
+            vision_pca.PCA = before
+        return fitted
+    return checked
 
 
 _LAPACK_INDEX_LIMIT = np.iinfo(np.int32).max    # scipy refuses an SVD of a matrix of more elements
@@ -124,7 +140,14 @@ class _GramPCA(PCA):
     and sign of sklearn's full solver. A component of singular value 0 (the last one, when the components equal the
     pictures) has no direction in either method. Below the limit the fit is sklearn's, unchanged.
 
-    Limit: the Gram matrix is samples x samples, so the path serves the LayerPCA form (few pictures, many units)."""
+    Limit: the Gram matrix is samples x samples, so the path serves the LayerPCA form (few pictures, many units).
+    Limit: the fingerprint of a stored reduction hashes the source of ``OneLayerPCA`` and the vision ``LayerPCA``, not
+    of this class (a key that covered it would change the key of every reduction, also of those below the limit): a
+    change of this fit keeps the stored reductions of the old one; clear the store of the models past the limit when
+    this fit changes.
+    Limit: during a fit of ``OneLayerPCA`` the vision module's ``PCA`` is this class in the whole process; a plain
+    vision ``LayerPCA`` that fits in another thread at that time gets this fit (the same bits below the limit; past
+    it a fit where sklearn's would fail)."""
 
     def fit(self, X, y=None):
         if X.size <= _LAPACK_INDEX_LIMIT:
