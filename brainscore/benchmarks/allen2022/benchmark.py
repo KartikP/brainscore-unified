@@ -492,7 +492,8 @@ def _cortex_areas(root) -> np.ndarray:
 def _regions(root, vertex: np.ndarray) -> Optional[np.ndarray]:
     """The region (``REGIONS``) of each surface vertex ``vertex``: the region of the first row of ``regions.csv``
     whose atlas label the vertex has in ``vertices.npz``, else ``other``. None when the packaged file lacks an atlas
-    of the table (packaged before the atlas labels): no region values, and no value changes."""
+    of the table (packaged before the atlas labels): no region values, and no value changes. An atlas without the
+    names of its labels, or with another name at a label of the table, is an error."""
     with REGIONS_TABLE.open() as handle:
         table = list(csv.DictReader(handle))
     region = np.full(len(vertex), 'other', dtype=object)
@@ -500,10 +501,15 @@ def _regions(root, vertex: np.ndarray) -> Optional[np.ndarray]:
         if not {row['atlas'] for row in table} <= set(vertices.files):
             return None
         labels = {atlas: vertices[atlas][vertex].astype(int) for atlas in {row['atlas'] for row in table}}
-        names = {atlas: vertices[f'{atlas}_names'] for atlas in labels if f'{atlas}_names' in vertices.files}
+        unnamed = sorted(atlas for atlas in labels if f'{atlas}_names' not in vertices.files)
+        if unnamed:     # the packaging writes the labels and their names together
+            raise ValueError(f"vertices.npz has the labels of {', '.join(unnamed)} without their names "
+                             f"(<atlas>_names): the labels of {REGIONS_TABLE.name} cannot be checked. Package the "
+                             "data again.")
+        names = {atlas: vertices[f'{atlas}_names'] for atlas in labels}
     for row in reversed(table):         # the first row a vertex matches is written last
         atlas, label = row['atlas'], int(row['label'])
-        if atlas in names and str(names[atlas][label]) != row['area']:
+        if str(names[atlas][label]) != row['area']:
             raise ValueError(f"{REGIONS_TABLE.name}: label {label} of {atlas} is {names[atlas][label]!r} in "
                              f"vertices.npz, not {row['area']!r}: the packaged atlas is not the one of the table.")
         region[labels[atlas] == label] = row['region']

@@ -997,6 +997,10 @@ def test_the_regions_partition_the_selected_vertices(packaged, all_vertices):
     np.savez(packaged / 'vertices.npz', **names)
     with pytest.raises(ValueError, match='not the one of the table'):
         brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    del names['streams_names']          # labels without their names: nothing to check them by
+    np.savez(packaged / 'vertices.npz', **names)
+    with pytest.raises(ValueError, match='without their names'):
+        brainscore.score(_model(), _benchmark(packaged), check_mem=False)
 
 
 def test_a_region_without_vertices_has_no_value_and_the_reason(packaged):
