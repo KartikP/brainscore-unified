@@ -175,6 +175,18 @@ def test_prose_lines_with_no_bracket_are_not_read_and_the_edges_of_the_grid_are_
     assert event.meta['valid'] and [act['x'] for act in event.payload] == [100.0, 200.0]
 
 
+def test_the_pointer_of_the_facts_is_on_the_grid_the_model_writes():
+    prompts = []
+    row = {**ClickTask()._row(), 'observation': {'pointer': [100, 25]}}        # pixels of the 200 x 100 picture
+    in_session(build_act_policy(lambda prompt: prompts.append(prompt) or MOVE), [row], 'motor:pointer')
+    text = ' '.join(value for kind, value in prompts[0].parts if kind == 'text')
+    assert '[500.0, 250.0]' in text and '[100, 25]' not in text
+    prompts.clear()
+    in_session(build_act_policy(lambda prompt: prompts.append(prompt) or MOVE, position_grid=None), [row],
+               'motor:pointer')
+    assert '[100, 25]' in ' '.join(value for kind, value in prompts[0].parts if kind == 'text')
+
+
 def test_a_reply_cut_at_the_token_limit_says_so_in_the_meta_and_the_reason():
     from brainscore_core.streaming import StreamEvent
     cut = StreamEvent('behavior:text', '{"act": "move", "x": 1', None, {'stop_reason': 'max_tokens'})

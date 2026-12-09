@@ -94,7 +94,8 @@ def _rules(form: str, grid: Optional[int]) -> str:
                      'is not done.' if grid else
                      'Positions are pixels of the picture of the screen: x from 0 at the left edge, y from 0 at the '
                      'top; a position outside the picture is not done.')
-        lines.append('Positions in the facts of a turn are pixels of the picture.')
+        lines.append('The pointer in the facts of a turn is on the same grid.' if grid else
+                     'The pointer in the facts of a turn is in pixels of the picture.')
     lines.append('If a reply has an act that cannot be read or done, no act of the reply is done, and you are told '
                  'why at your next turn.')
     return '\n'.join(lines)
@@ -165,10 +166,17 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
     itself. A pointer turn needs the picture of the screen: without one the part refuses the turn (an error, not
     an answer). The score states the path (``converted``), this version and the settings, ``temperature`` and
     ``seed`` among them (Contract Rules 6.3). ``reset()`` clears the turns and the pictures; ``trace`` holds each
-    turn's reply, acts and problems.
+    turn's reply, acts and problems. With a grid, the fact ``pointer`` of a turn (``[x, y]`` in pixels of the
+    picture, the catalog's frame) is given on the grid too, so one prompt holds one position frame.
 
     Limit: the grid scales x and y by the picture's width and height: on a picture that is not square a grid
-    unit is shorter one way than the other."""
+    unit is shorter one way than the other.
+
+    Limit: only the fact named ``pointer`` is put on the grid; another position in an environment's facts stays
+    in pixels of the picture.
+
+    Limit: a local model's reply (``chat_parts``) keeps no stop reason: a reply cut at its token limit reads as
+    any other text."""
     import shutil
     import tempfile
     import weakref
@@ -207,6 +215,10 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
         if form == 'motor:pointer' and screen is None:
             raise ValueError('a pointer act is placed on the picture of the screen, and this turn sends none: the '
                              'part answers motor:pointer only from vision:image (Contract Rules 2.5).')
+        pointer = seen.get('pointer')
+        if position_grid and screen is not None and isinstance(pointer, (list, tuple)) and len(pointer) == 2:
+            seen['pointer'] = [round(pointer[0] * position_grid / screen.shape[1], 1),
+                               round(pointer[1] * position_grid / screen.shape[0], 1)]
         shown = changed_frames(video, times, state['last'], frames)
         system = _rules(form, position_grid)
         if row.get('instruction'):
