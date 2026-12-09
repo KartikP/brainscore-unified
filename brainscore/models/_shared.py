@@ -78,12 +78,24 @@ def one_layer_pca():
     components depend on that layer alone (the same pictures, order, number format and random state):
     they are the same bits as a fit of several layers together.
 
+    A batch releases the fitted reductions of the layers it does not carry before it fits its own, so a run in
+    parts of one layer (``layers_per_pass=1``) holds the reduction of one layer, not of every layer it passed
+    (one is 1000 x the layer's units in float32: 16.8 GB for a layer of 4.2 M units). A layer asked again is
+    fitted again, from the same pictures: the same bits when the model's pass is deterministic.
+
     Limit: two processes that fit the same reduction entry of one model on an empty store at one time
     collide in the store package's temporary file name, and the second fails. Run the first pair of a
-    model alone, so that it fills the store before other pairs start."""
+    model alone, so that it fills the store before other pairs start.
+    Limit: with the store on, the store keeps the reductions of a model in one file, and the reading of one
+    layer loads every stored layer; the release bounds the memory with the store off
+    (``RESULTCACHING_DISABLE=1``)."""
     from brainscore_vision.model_helpers.activations import pca as vision_pca
 
     class OneLayerPCA(vision_pca.LayerPCA):
+        def _ensure_initialized(self, layers):
+            self._layer_pcas = {layer: pca for layer, pca in self._layer_pcas.items() if layer in layers}
+            super()._ensure_initialized(layers)
+
         def _compute_pcas(self, identifier, layers, n_components, extraction_fingerprint):
             # The fit of the vision LayerPCA, with _GramPCA in place of its PCA for the time of the fit: a layer past
             # the index limit of LAPACK is fitted, a layer below it gets sklearn's fit unchanged.

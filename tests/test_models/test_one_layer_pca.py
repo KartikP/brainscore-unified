@@ -76,3 +76,48 @@ def test_a_layer_below_the_limit_gets_the_bits_of_the_sklearn_fit(monkeypatch):
     assert np.array_equal(fit.mean_, expected.mean_)
     pictures = np.random.default_rng(1).standard_normal((3, N_UNITS)).astype(np.float32)
     assert np.array_equal(fit.transform(pictures), expected.transform(pictures))
+
+
+def _network_with_reductions(monkeypatch, tmp_path):
+    """A small synthetic network of three layers in a ``PytorchWrapper`` with ``one_layer_pca`` (8 components), and
+    12 pictures for the passes. One layer is past a patched LAPACK limit (the Gram fit), two are below it."""
+    import torch
+    from PIL import Image
+    from brainscore_vision.model_helpers.activations import pca as vision_pca
+    from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
+
+    def pictures(count, seed, name):
+        paths = []
+        for index, values in enumerate(np.random.default_rng(seed).integers(0, 256, (count, 4, 4, 3), dtype=np.uint8)):
+            paths.append(str(tmp_path / f'{name}-{index}.png'))
+            Image.fromarray(values).save(paths[-1])
+        return paths
+    corpus = pictures(8, 0, 'corpus')
+    monkeypatch.setattr(vision_pca, '_get_imagenet_val', lambda num_images: corpus[:num_images])
+    monkeypatch.setattr('brainscore.models._shared._LAPACK_INDEX_LIMIT', 8 * 50, raising=False)
+
+    def preprocessing(paths):
+        return np.stack([np.asarray(Image.open(path), dtype=np.float32).transpose(2, 0, 1) / 255 for path in paths])
+    torch.manual_seed(0)
+    network = torch.nn.Sequential(torch.nn.Flatten(), torch.nn.Linear(48, 30), torch.nn.Tanh(),
+                                  torch.nn.Linear(30, 60), torch.nn.Tanh(), torch.nn.Linear(60, 20)).eval()
+    wrapper = PytorchWrapper(model=network, preprocessing=preprocessing, identifier='synthetic-three-layers',
+                             batch_size=5)
+    reduction = one_layer_pca()(wrapper, n_components=8)
+    reduction.handle = wrapper.register_batch_activations_hook(reduction)
+    return wrapper, reduction, pictures(12, 1, 'shown')
+
+
+def test_a_pass_of_one_layer_holds_one_reduction_and_gives_the_bits_of_a_pass_of_every_layer(monkeypatch, tmp_path):
+    layers = ['2', '4', '5']        # 30 units, 60 units (past the patched limit: the Gram fit), 20 units
+    whole, reduction, shown = _network_with_reductions(monkeypatch, tmp_path)
+    every = whole(shown, layers=layers)
+    assert sorted(reduction._layer_pcas) == layers       # a pass of every layer holds every reduction
+    parts, reduction, shown = _network_with_reductions(monkeypatch, tmp_path)
+    for layer in layers:
+        one = parts(shown, layers=[layer])
+        assert list(reduction._layer_pcas) == [layer]    # the reductions of the layers passed before are released
+        old, new = every.sel(layer=layer).values, one.sel(layer=layer).values
+        assert old.dtype == new.dtype == np.float32 and old.shape == new.shape == (12, 8)
+        assert [value.hex() for value in old.astype(float).ravel()] == [value.hex() for value in
+                                                                        new.astype(float).ravel()]
