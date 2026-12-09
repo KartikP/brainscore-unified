@@ -1031,24 +1031,27 @@ def test_the_region_values_change_no_value_bit_for_bit(packaged):
             assert np.array_equal(value, with_regions.attrs['per_vertex'][participant][key]), key
 
 
-# The values of the made-up case before the region facts, the band weights and the significance were stated (unified
-# b1c779ae, on the Mac): value, raw, ceiling in hex and the sha1 of the per-vertex r of each participant.
-BEFORE_THE_FACTS = {
-    False: ('0x1.febee144e75a2p-1', '0x1.f90af6999999ap-1', '0x1.f3682c55966eap-1',
-            {'subj01': 'f50cf4d5b95deef2', 'subj02': 'a1a92757349a0dd9'}),
-    True: ('0x1.febee144e75a2p-1', '0x1.f90af6999999ap-1', '0x1.f3682c55966eap-1',
-           {'subj01': '1c62aba6548f6ec0', 'subj02': '2c2c96b7b78d3b13'})}
-
-
 @pytest.mark.parametrize('all_vertices', [False, True])
-def test_the_facts_of_each_vertex_keep_the_value_raw_ceiling_and_r_bit_for_bit(packaged, all_vertices):
-    import hashlib
-    score = brainscore.score(_model(), _benchmark(packaged, all_vertices=all_vertices), check_mem=False)
-    value, raw, ceiling, r = BEFORE_THE_FACTS[all_vertices]
-    assert (float(score).hex(), float(score.attrs['raw']).hex(), float(score.attrs['ceiling']).hex()) == (
-        value, raw, ceiling)
-    assert {p: hashlib.sha1(np.ascontiguousarray(kept['r']).tobytes()).hexdigest()[:16]
-            for p, kept in score.attrs['per_vertex'].items()} == r
+def test_the_band_weights_of_each_vertex_keep_the_value_raw_ceiling_and_r_bit_for_bit(packaged, all_vertices,
+                                                                                    monkeypatch):
+    # The same run with the fit of before (no weights per target asked; made-up weights given to the rest): every
+    # value of the score is equal bit for bit. A pin of r across machines would not hold: the r of the made-up case
+    # differs in its last bits between the Mac and the ubuntu runner.
+    with_weights = brainscore.score(_model(), _benchmark(packaged, all_vertices=all_vertices), check_mem=False)
+    fit = nsd_benchmark.banded_ridge
+
+    def as_before(*args, target_weights=False, **options):
+        held, chosen = fit(*args, **options)
+        return held, {**chosen, 'target_band_weights': np.zeros((2, held.shape[1]), np.float32)}
+    monkeypatch.setattr(nsd_benchmark, 'banded_ridge', as_before)
+    before = brainscore.score(_model(), _benchmark(packaged, all_vertices=all_vertices), check_mem=False)
+    for key in ('raw', 'ceiling', 'error', 'error_participants', 'error_images'):
+        assert float(before.attrs[key]).hex() == float(with_weights.attrs[key]).hex(), key
+    assert float(before).hex() == float(with_weights).hex()
+    assert before.attrs['fold_values'] == with_weights.attrs['fold_values']
+    for participant, kept in before.attrs['per_vertex'].items():
+        for key in ('r', 'ceiling', 'prediction', 'target'):
+            assert np.array_equal(kept[key], with_weights.attrs['per_vertex'][participant][key], equal_nan=True), key
 
 
 def test_the_band_weights_of_each_vertex_give_the_depth_profile_of_each_region(packaged):
