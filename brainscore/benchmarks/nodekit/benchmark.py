@@ -243,9 +243,13 @@ METRICS = {'drifting-gabor': (gabor, gabor_ceiling), 'triplet-similarity': (trip
 # 640 x 480 picture of the 1024 x 768 screen, 100 acts a reply, 4 looks, his hand (``AUTHOR_MOTOR``), and for each
 # task his slice, turns and task clock (``AUTHOR_TASKS``: Gabor and triplets, the practice block and the first 10 test
 # trials; faces, its 10 trials). ``trials='all'`` runs the whole task (20000 steps, twice the participants' longest
-# run). The model's request settings (reasoning, max_tokens 8000, no temperature) belong to its registration.
+# run). The model's request settings (reasoning, max_tokens 8000, no temperature) belong to its registration. The
+# briefing, the reply grammar and the kept turns are not the author's: they are the general act part's
+# (brainscore.model_helpers.screen) and the harness's own task rules; the score's ``settings`` says so.
 AUTHOR_COMMIT = '0ef0518'
-AUTHOR_SETTINGS = f"the NodeKit author's settings, umi-nkl {AUTHOR_COMMIT}"
+AUTHOR_SETTINGS = (f"the NodeKit author's picture size, acts limit, looks, hand, practice block and test slice, turns, "
+                   f"task clock and realtime pacing in the agent view, umi-nkl {AUTHOR_COMMIT}; the briefing, the reply "
+                   "grammar and the kept turns are the general act part's and the harness's, not the author's")
 AUTHOR_PICTURE = (640, 480)
 AUTHOR_ACTS = 100
 AUTHOR_MOTOR = {'top_speed': 5.0, 'top_acceleration': 0.08}
@@ -354,7 +358,7 @@ class NodeKitBenchmark(BenchmarkBase):
                                             instructions=INSTRUCTIONS.get(self.task, ''),
                                             max_steps=self.max_steps, max_ms=self.max_ms, record=record)
         return self.score_result(result, steps=environment.steps, invalid_steps=environment.invalid_steps,
-                                 acts_per_step=environment.acts_per_step,
+                                 refused_steps=environment.refused_steps, acts_per_step=environment.acts_per_step,
                                  run_ms=environment.t_ms, end_reason=session.source.end_reason,
                                  stop_cause=environment.stop_cause, trace=str(environment.trace))
 

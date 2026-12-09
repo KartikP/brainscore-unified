@@ -5,7 +5,6 @@ import pytest
 
 import brainscore.harnesses.nodekit as nodekit
 from brainscore.benchmarks.nodekit import data
-from tests.test_harnesses.test_nodekit import stand_in  # noqa: F401  (the NodeKit stand-in fixture)
 
 pytestmark = pytest.mark.unit
 
@@ -147,7 +146,20 @@ def test_a_subject_without_the_screen_or_the_act_form_is_na_before_any_compute(m
     import brainscore
     from brainscore import BrainScoreModel
     from brainscore_core.compatibility import CompatibilityError, check_compatibility
-    from tests.benchmark_declarations import Declared
+    from brainscore_core.contract import Subject
+
+    class Declared(Subject):
+        """A subject that declares channels and does nothing else."""
+        identifier, traits = 'declared-only', set()
+
+        def __init__(self, in_channels, out_channels):
+            self._in, self._out = frozenset(in_channels), frozenset(out_channels)
+
+        in_channels = property(lambda self: self._in)
+        out_channels = property(lambda self: self._out)
+
+        def participate(self, session):
+            raise AssertionError('pre-flight must not run a session')
     benchmark = NodeKitBenchmark(identifier, task)
     assert benchmark.requested_output_channels == {form}
     with pytest.raises(CompatibilityError, match='motor'):
@@ -226,13 +238,13 @@ def test_no_nodekit_benchmark_is_on_the_leaderboard_and_the_score_says_why(clone
 
 def test_the_score_states_why_the_run_stopped(clone, monkeypatch):
     from types import SimpleNamespace
-    environment = SimpleNamespace(steps=4, invalid_steps=4, acts_per_step=100, t_ms=10.0, trace=None,
+    environment = SimpleNamespace(steps=4, invalid_steps=4, refused_steps=1, acts_per_step=100, t_ms=10.0, trace=None,
                                   stop_cause='invalid answers in a row')
     session = SimpleNamespace(source=SimpleNamespace(end_reason='truncated'))
     monkeypatch.setattr(nodekit, 'play', lambda *args, **kwargs: (None, environment, session))
     monkeypatch.setattr(nodekit, 'bundle', lambda task: task)
     score = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor', record='unused')(object())
-    assert score.attrs['stop_cause'] == 'invalid answers in a row'
+    assert score.attrs['stop_cause'] == 'invalid answers in a row' and score.attrs['refused_steps'] == 1
 
 
 def test_a_pair_shown_twice_has_the_mean_distance():
@@ -270,6 +282,7 @@ def test_the_faces_score_states_how_far_each_arrangement_spreads():
 def test_the_defaults_are_the_nodekit_author_s_settings_and_the_score_states_them(clone):
     attrs = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor').score_result(None).attrs
     assert 'NodeKit author' in attrs['settings'] and attrs['view'] == 'agent' and attrs['picture'] == (640, 480)
+    assert 'general act part' in attrs['settings']           # the briefing and the grammar are not the author's
     assert attrs['trials'] == 'slice' and attrs['acts_per_step_limit'] == 100 and attrs['motor']['top_speed'] == 5.0
     changed = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor', pacing='frozen').score_result(None).attrs
     assert 'settings' not in changed and changed['pacing'] == 'frozen'
@@ -327,14 +340,11 @@ def test_a_pile_of_faces_and_a_trial_with_no_positions_leave_the_correlation(mon
     assert benchmark.score_result(arranged + [unplaced]).attrs['n_invalid'] == 1
 
 
-def test_a_run_with_no_valid_act_has_no_result_and_every_test_trial_is_missing(clone, stand_in):
-    """The stand-in program ends only on an answer: a subject that never gives a valid act truncates the run."""
-    from brainscore import BrainScoreModel
-    from tests.test_harnesses.test_nodekit import _program
-    subject = BrainScoreModel('mute', policy=lambda row: {'motor:key': None}, policy_in_channels=('vision:image',),
-                              policy_out_channels=('motor:key',))
-    result, environment, _ = nodekit.play(subject, _program(clone / 'mute'), form='motor:key')
+def test_a_run_with_no_valid_act_has_no_result_and_every_test_trial_is_missing(clone):
+    """A trial ends on an answer: a run in which no step gives a valid act (the harness stops it after
+    ``MAX_INVALID_IN_A_ROW`` such steps) has no result."""
+    steps = nodekit.MAX_INVALID_IN_A_ROW
     score = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor', trials='all').score_result(
-        result, steps=environment.steps, invalid_steps=environment.invalid_steps)
-    assert result is None and score.attrs['n_missing'] == 2 and score.attrs['n_invalid'] == 0
+        None, steps=steps, invalid_steps=steps)
+    assert score.attrs['n_missing'] == 2 and score.attrs['n_invalid'] == 0
     assert score.attrs['result_validity'] == 'invalid' and score.attrs['invalid_step_share'] == 1.0

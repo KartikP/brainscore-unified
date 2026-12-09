@@ -1,110 +1,16 @@
-"""The NodeKit harness with a stand-in at the child-process boundary: a small worker that speaks the
-worker's protocol without nkl (one question; an arrow key answers it). No clone, no nkl, no browser:
-nkl's Chrome download is a stand-in that writes an empty file."""
+"""The NodeKit harness with a stand-in at the child-process boundary (``tests.nodekit_stand_in``): no clone, no
+nkl, no browser. The worker's own act translation runs on a stand-in of the nkl names it reads."""
 import json
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
 
 import brainscore.harnesses.nodekit as nodekit
 from brainscore import BrainScoreModel
+from tests.act_stand_ins import api_subject, in_session
+from tests.nodekit_stand_in import program as _program, stand_in  # noqa: F401  (the NodeKit stand-in fixture)
 
 pytestmark = pytest.mark.unit
-
-STAND_IN = '''
-import base64, json, os, sys
-read_fd, write_fd = (int(fd) for fd in os.environ['BRAINSCORE_CHILD_FDS'].split(','))
-commands, messages = os.fdopen(read_fd, 'rb'), os.fdopen(write_fd, 'wb')
-width, height = int(sys.argv[3]), int(sys.argv[4])
-answer, t, left, settings, log = None, 0.0, False, None, []
-def send(message):
-    messages.write((json.dumps(message) + '\\n').encode()); messages.flush()
-KEYS = ['ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'KeyA', 'KeyB', 'KeyC']
-def screen(facts=None, start=None, file=None):
-    ended = answer is not None or left
-    reply = {'t_ms': t, 'ended': ended, 'body': {'pointer': [0.0, 0.0], 'pointer_down': False,
-             'pointer_connected': True, 'keys_down': []}, 'extent': [width, height],
-             'acts_per_step': 20}
-    if not ended:
-        reply['picture'] = {'data': base64.b64encode(bytes([128]) * (width * height * 3)).decode(),
-                            'shape': [height, width, 3], 'at_ms': t}
-    if file:
-        times = [k * 1000 / 60 for k in range(1, 100000) if start < k * 1000 / 60 < t]
-        open(file, 'wb').write(bytes([64]) * (len(times) * 512 * 384 * 3))
-        reply['frames'] = {'file': file, 'shape': [len(times), 384, 512, 3], 'at_ms': times, 'not_sent': 0}
-    if facts is not None:
-        reply['facts'] = facts
-    return reply
-while line := commands.readline():
-    command = json.loads(line)
-    if 'reset' in command:
-        answer, t, left, settings = None, 0.0, False, command['reset']
-        send({'done': screen({'keys': KEYS, 'press_ms': 1.0, 'looks': 4,
-                              'strokes': [[51, 120.0], [205, 240.0], [819, 480.0]],
-                              'network_ms': 500.0 if settings['pacing'][0] == 'Realtime' else None})})
-    elif 'step' in command:
-        step, start = command['step'], t
-        log.append(step)
-        t += step['seconds'] * 1000 if settings['pacing'][0] == 'Realtime' else 0.0
-        unknown = [a['key'] for a in step['acts'] if a['act'] in ('press', 'release') and a['key'] not in KEYS]
-        for act in [] if unknown else step['acts']:
-            t += act.get('ms', 1.0)
-            if act['act'] == 'press' and act['key'] in ('ArrowLeft', 'ArrowRight'):
-                answer = act['key']
-        done = screen(start=start, file=step.get('frames'))
-        if unknown:
-            done['refused'] = f'{unknown[0]!r} is not a key of the task'
-        send({'done': done})
-    elif 'leave' in command:
-        left = True
-        send({'done': True})
-    elif 'trace' in command:
-        open(command['trace'], 'w').write(json.dumps([[0, 0, 'TraceStart', {}]] + [[1, 0, 'Step', s] for s in log]))
-        send({'done': command['trace']})
-    else:
-        send({'done': [{'response': answer, 'program': sys.argv[1]}] if answer else None})
-'''
-
-
-def _program(folder: Path, imports=("keyboard.inputs",)) -> Path:
-    folder.mkdir(parents=True)
-    (folder / 'program.json').write_text(json.dumps({'program': {'format': 'nkl-ir/8', 'imports': imports},
-                                                     'arguments': [], 'sidecar': {}}))
-    return folder
-
-
-# nkl's Chrome download, which the harness asks for on Linux before the worker starts: an empty file here.
-STAND_IN_CHROME = '''
-import os, pathlib
-def fetch_chrome():
-    chrome = pathlib.Path(os.environ['HOME']) / 'chrome' / 'chrome'
-    chrome.parent.mkdir(parents=True, exist_ok=True)
-    chrome.touch()
-    return chrome
-'''
-
-
-@pytest.fixture
-def stand_in(tmp_path, monkeypatch):
-    """nkl's folder with a virtual environment of this Python as its environment (it holds only the stand-in
-    of nkl's Chrome download), and the stand-in worker."""
-    folder = tmp_path / 'environments' / 'nodekit' / 'ready'
-    (folder / 'env' / 'bin').mkdir(parents=True)
-    (folder / 'env' / 'bin' / 'python').symlink_to(sys.executable)
-    (folder / 'env' / 'pyvenv.cfg').write_text(f'home = {Path(sys.executable).parent}\n')
-    chrome = (folder / 'env' / 'lib' / f'python{sys.version_info[0]}.{sys.version_info[1]}' / 'site-packages' / 'nkl'
-              / '_core' / 'server' / 'chrome.py')
-    chrome.parent.mkdir(parents=True)
-    chrome.write_text(STAND_IN_CHROME)
-    worker = tmp_path / 'stand_in_worker.py'
-    worker.write_text(STAND_IN)
-    monkeypatch.setattr(nodekit, 'library', lambda: None)
-    monkeypatch.setattr(nodekit, 'ready_folder', lambda library, identifier, given=None: folder)
-    monkeypatch.setattr(nodekit, '_WORKER', worker)
-    return tmp_path
-
 
 def _keys(answer):
     """A policy that waits on the first screen and then presses ``answer``; it records what it saw."""
@@ -116,33 +22,6 @@ def _keys(answer):
             return {'motor:key': [{'act': 'wait', 'ms': 250}]}
         return {'motor:key': [{'act': 'press', 'key': answer}, {'act': 'release', 'key': answer}]}
     return policy, seen
-
-
-class Rows:
-    """An environment that sends ``rows``, one a step, then ends; ``outputs`` keeps what each step got."""
-
-    def __init__(self, rows):
-        self.rows, self.outputs = list(rows), []
-
-    def reset(self, **_):
-        self._left = iter(self.rows)
-        return next(self._left)
-
-    def step(self, outputs):
-        self.outputs.append(outputs)
-        row = next(self._left, None)
-        return ({}, 'terminal') if row is None else (row, None)
-
-
-def in_session(policy, rows, form='motor:key', inputs=('vision:image', 'vision:video', 'instruction', 'observation')):
-    """Each answer of ``policy`` (a mapping of channel to event) to ``rows``, sent through ``participate`` in an
-    environment session that requests ``form``."""
-    from brainscore_core.streaming_helpers import environment_session
-    answers = []
-    subject = BrainScoreModel('rows', policy=lambda row: answers.append(policy(row)) or answers[-1],
-                              policy_in_channels=inputs, policy_out_channels=(form,))
-    subject.participate(environment_session(Rows(rows), [form], action_channel=form))
-    return answers
 
 
 def _subject(identifier, policy, form='motor:key'):
@@ -159,7 +38,7 @@ def test_a_subject_takes_part_through_participate_and_the_program_result_comes_b
     assert session.source.end_reason == 'terminal'
     picture = seen[0]['vision:image']
     assert picture.shape == (768, 1024, 3) and picture.dtype == np.uint8
-    assert seen[0]['instruction'].endswith('Answer with an arrow key.')        # nkl's briefing, then the benchmark's
+    assert 'Answer with an arrow key.' in seen[0]['instruction']       # the harness's task rules end with the benchmark's
     assert seen[1]['observation']['t_ms'] == 250.0 and 'act_form' not in seen[1]['observation']
     # The frames since the last turn: one at each frame time the clock passed, at half size, with their times.
     assert seen[1]['vision:video'].shape == (14, 384, 512, 3) and len(seen[1]['observation']['frame_t_ms']) == 14
@@ -396,13 +275,9 @@ def test_an_api_model_with_pictures_takes_the_participant_view_with_the_last_scr
 
 # --- the general act part on NodeKit (the stand-in worker) ----------------------------------------------------------
 
-def api_subject(monkeypatch, replies, identifier='claude-sonnet-5-5-bedrock'):
-    """An API model as its plugin builds it, with a stand-in reply that answers ``replies`` in order."""
-    import brainscore.models.api_closed.model as api_closed
-    prompts, replies = [], iter(replies)
-    monkeypatch.setattr(api_closed, 'build_api_reply',
-                        lambda *a, **k: lambda prompt: prompts.append(prompt) or next(replies))
-    return api_closed.get_model(identifier), prompts
+def _text(prompt) -> str:
+    """All the text of a prompt."""
+    return '\n'.join(value for kind, value in prompt.parts if kind == 'text')
 
 
 def test_the_general_act_part_takes_part_in_nodekit_with_the_harness_s_own_task_rules(stand_in, monkeypatch):
@@ -412,12 +287,12 @@ def test_the_general_act_part_takes_part_in_nodekit_with_the_harness_s_own_task_
     result, environment, _ = nodekit.play(subject, _program(stand_in / 'keys'), form='motor:key',
                                           instructions='Answer with an arrow key.')
     assert result[0]['response'] == 'ArrowLeft' and environment.invalid_steps == 1
-    system = prompts[0].parts[0][1]
-    # The part's grammar (the catalog's acts as JSON lines), then the harness's own words: no command syntax of nkl.
-    assert '{"act": "press", "key": KEY}' in system and '"do"' not in system
-    assert system.endswith(environment.system) and environment.system.endswith('Answer with an arrow key.')
-    assert 'A press or a release takes 1 ms' in environment.system and 'ArrowLeft ArrowRight' in environment.system
-    assert 'the reply holds no act' in prompts[1].parts[1][1]           # the reason, at the next turn
+    # The part's grammar (the catalog's acts), then the harness's own words: no command syntax of nkl.
+    assert '"press"' in _text(prompts[0]) and '"do"' not in _text(prompts[0])
+    assert environment.system in _text(prompts[0]) and 'Answer with an arrow key.' in environment.system
+    assert 'ArrowLeft' in environment.system and str(environment.acts_per_step) in environment.system
+    assert 'turns_left' in environment.system                          # what the facts' turns_left means
+    assert 'holds no act' in _text(prompts[1])                         # the reason, at the next turn
     assert [said for _, said in prompts[2].history] == ['I look first.', '{"act": "wait", "ms": 250}']
 
 
@@ -426,15 +301,111 @@ def test_the_general_act_part_keeps_eight_turns_in_the_agent_view(stand_in, monk
     nodekit.play(subject, _program(stand_in / 'waits'), form='motor:key', view='agent', max_steps=10)
     assert [len(prompt.history) for prompt in prompts] == [0, 1, 2, 3, 4, 5, 6, 7, 8, 8]
     assert all(kind == 'text' for earlier, _ in prompts[-1].history for kind, _ in earlier.parts)
+    # The kept turns hold the facts and the reasons, no caption of a picture that is not sent again.
+    assert all(name == 'turn' for earlier, _ in prompts[-1].history for name in earlier.names)
 
 
-def test_a_key_that_nkl_does_not_name_is_refused_and_more_acts_than_the_limit_are_left_out(stand_in, monkeypatch):
-    many = '\n'.join(['{"act": "wait", "ms": 1}'] * 25)
-    subject, prompts = api_subject(monkeypatch, ['{"act": "press", "key": "F13"}', many, many])
-    _, environment, _ = nodekit.play(subject, _program(stand_in / 'keys'), form='motor:key', max_steps=3)
-    assert environment.invalid_steps == 1                                # the refused step
-    assert '"not_done": "\'F13\' is not a key of the task"' in prompts[1].parts[1][1]
-    assert '"acts_not_done": 5' in prompts[2].parts[1][1]               # 20 acts a step in the participant view
+def test_a_step_the_task_cannot_take_is_refused_whole_and_counted_at_the_last_step_too(stand_in):
+    many = [{'act': 'press', 'key': 'KeyA'}, {'act': 'release', 'key': 'KeyA'}] * 11       # 22 acts; a reply holds 20
+    answers, reasons = iter([[{'act': 'press', 'key': 'F13'}], many, many]), []
+
+    def policy(row):
+        reasons.append(row['observation'].get('not_done'))
+        return {'motor:key': next(answers)}
+    _, environment, _ = nodekit.play(_subject('refused', policy), _program(stand_in / 'keys'), form='motor:key',
+                                     max_steps=3, record=stand_in / 'r', name='run')
+    # The environment keeps the counts: the refusal of the last step, which no row follows, is counted too.
+    assert environment.refused_steps == environment.invalid_steps == 3
+    assert reasons[0] is None and 'F13' in reasons[1] and '22' in reasons[2] and '20' in reasons[2]
+    steps = [line[3]['acts'] for line in json.loads(environment.trace.read_text()) if line[2] == 'Step']
+    assert steps[1:] == [[], []]                                        # no act of a refused reply is done
+
+
+def test_the_reason_of_a_refused_step_reaches_the_general_part_at_the_next_turn(stand_in, monkeypatch):
+    subject, prompts = api_subject(monkeypatch, ['{"act": "press", "key": "F13"}', '{"act": "wait", "ms": 1}'])
+    nodekit.play(subject, _program(stand_in / 'keys'), form='motor:key', max_steps=2)
+    assert 'F13' in _text(prompts[1]) and 'nkl' not in _text(prompts[1])
+
+
+def test_the_pointer_task_rules_name_no_position_frame(stand_in, monkeypatch):
+    subject, _ = api_subject(monkeypatch, ['{"act": "wait", "ms": 1}'])
+    _, environment, _ = nodekit.play(subject, _program(stand_in / 'points'), form='motor:pointer', max_steps=1)
+    assert 'stroke' in environment.system and 'pixel' not in environment.system
+
+
+# The worker's own act translation (it runs in nkl's environment), on a stand-in of the nkl names it reads.
+
+def _worker(monkeypatch, fault=None):
+    """The worker module with a stand-in of nkl: each nkl action is a tuple; the key table is nkl's, cut down.
+    ``fault``: an error that nkl's key press raises (a fault of the library, not a refusal)."""
+    import importlib
+    import sys
+    import types
+    from types import SimpleNamespace
+
+    def made(kind):
+        def action(*fields):
+            if fault is not None and kind == 'press':
+                raise fault
+            return (kind, *fields)
+        return action
+    fsim = types.ModuleType('nkl.fsim')
+    fsim.Keyboard = SimpleNamespace(Press=made('press'), Release=made('release'))
+    fsim.Pointer = SimpleNamespace(Move=made('move'), Down=made('down'), Up=made('up'))
+    agents = types.ModuleType('nkl.agents')
+    agents.keys, agents.Wait = lambda: ('KeyA', 'ShiftLeft', 'Enter', 'ArrowLeft'), made('wait')
+    host = types.ModuleType('nkl._core.host.agents')
+    host.MODIFIERS = ('ShiftLeft', 'ShiftRight')
+    host.TYPED = {'a': ('KeyA', False), 'A': ('KeyA', True), 'c': ('KeyC', False), 'f': ('KeyF', False)}
+    host.Stroke, host.TakeLook, host.to_scene = made('stroke'), made('look'), lambda x, y, frame, extent: (x, y)
+    nkl = types.ModuleType('nkl')
+    nkl.fsim, nkl.agents = fsim, agents
+    for name, module in {'nkl': nkl, 'nkl.fsim': fsim, 'nkl.agents': agents, 'nkl._core': types.ModuleType('nkl._core'),
+                         'nkl._core.host': types.ModuleType('nkl._core.host'), 'nkl._core.host.agents': host}.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    return importlib.import_module('brainscore.harnesses.nodekit._worker')
+
+
+def _context(held=()):
+    from types import SimpleNamespace
+    return SimpleNamespace(screen=SimpleNamespace(width=640, height=480), extent=(1024, 768),
+                           body=SimpleNamespace(keyboard=SimpleNamespace(down=tuple(held))))
+
+
+# What nkl's own reader said in these cases (the pinned wheel, nkl/_core/host/agents.py): "... (a W3C KeyboardEvent
+# code nkl names)"; 'command 1 ({"do": "type", "text": "café"}): "é" can't be typed: ...'; "release ShiftLeft before
+# typing" (not seen when the press came in the same reply); "(x, y) is off the screen, ...".
+NKL_FORMS = ('nkl', '"do"', 'command 1', "can't be typed")
+
+
+@pytest.mark.parametrize('acts, named', [
+    ([{'act': 'press', 'key': 'F13'}], 'F13'),
+    ([{'act': 'type', 'text': 'café'}], 'é'),
+    ([{'act': 'press', 'key': 'ShiftLeft'}, {'act': 'type', 'text': 'a'}], 'ShiftLeft'),   # held by an act before it
+    ([{'act': 'move', 'x': 700, 'y': 10}], '700'),                                        # off the 640-pixel picture
+    ([{'act': 'stroke', 'points': [[10, 10], [10, 500]]}], '500'),
+])
+def test_the_worker_refuses_what_the_task_cannot_take_in_the_harness_s_words(monkeypatch, acts, named):
+    worker = _worker(monkeypatch)
+    with pytest.raises(worker.Refused) as refused:
+        worker.actions(acts, _context())
+    reason = str(refused.value)
+    assert named in reason and acts[-1]['act'] in reason                # the catalog's act name
+    assert not any(form in reason for form in NKL_FORMS)
+
+
+def test_the_keys_held_follow_the_acts_of_the_step_in_order(monkeypatch):
+    worker = _worker(monkeypatch)
+    made = worker.actions([{'act': 'release', 'key': 'ShiftLeft'}, {'act': 'type', 'text': 'A'}],
+                          _context(held=('ShiftLeft',)))
+    assert ('press', 'KeyA') in made and made[0] == ('release', 'ShiftLeft')
+
+
+def test_an_error_of_the_library_is_not_a_refusal(monkeypatch):
+    worker = _worker(monkeypatch, fault=ValueError('a fault inside the library'))
+    with pytest.raises(ValueError) as error:
+        worker.actions([{'act': 'press', 'key': 'KeyA'}], _context())
+    assert not isinstance(error.value, worker.Refused)
 
 
 def test_a_text_model_is_na_on_a_pointer_task_before_any_compute(monkeypatch):
