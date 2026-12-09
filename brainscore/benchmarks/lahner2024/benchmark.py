@@ -528,7 +528,11 @@ class Lahner2024BOLDMoments(BenchmarkBase):
 
         Limit: when the probe gives no feature width (the subject gives no response to the
         probe row), the memory check does not run: the guard is off for that run, and the
-        score states the reason in ``attrs['memory_check']``."""
+        score states the reason in ``attrs['memory_check']``.
+
+        Limit: the plan counts neither the targets nor the data that a run of the visual forms reads
+        (no record gives the size of the data step alone); on made-up data of 20,484 voxels the
+        peak is about 130 times the estimate."""
         n_clips = len(self.stimulus_set)
         return ExecutionPlan(
             # ponytail: the frames route holds the most rows; a clip subject holds fewer.

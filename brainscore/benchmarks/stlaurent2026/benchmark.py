@@ -116,6 +116,8 @@ def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identi
     # 40 layers (the most of a reference plugin).
     # Limit: the memory plan counts the fit for 40 layers (4000 columns); the fit of a model with more layers is larger
     # than the plan counts.
+    # Limit: for a model with fewer or narrower layers the plan counts more than the run holds, so a pair that fits
+    # can be refused (on made-up data with 12 layers of 17 units: the estimate is about 15 times the peak).
     # The data, from the sizes of the cortex trials (_cortex_sizes): the target of the fit is at most the cortex
     # voxels of a participant; each kept participant holds at most half of its trial values (trials x voxels x 4
     # bytes; 0.37 measured on a test), and the band array, its rows of one participant and their mask (9 bytes per

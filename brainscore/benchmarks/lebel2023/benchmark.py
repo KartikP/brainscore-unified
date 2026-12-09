@@ -153,7 +153,11 @@ def _encoding_fit(alpha_grid, per_voxel_alpha=False, random_state=0):
 
 
 class LeBel2023Encoding(BenchmarkBase):
-    """Voxelwise encoding score over all measured cortical vertices."""
+    """Voxelwise encoding score over all measured cortical vertices.
+
+    Limit: the benchmark states no memory plan and no stimulus set, so the memory check makes no
+    estimate and the guard is off for a run (the check states the reason in ``attrs['memory_check']``).
+    """
 
     # Sends the story words as text; each row carries its own context, so trials
     # are independent. The requested region is set from `region` in __init__.
