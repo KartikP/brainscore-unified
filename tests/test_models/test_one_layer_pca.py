@@ -6,7 +6,7 @@ import numpy as np
 import scipy.linalg
 from sklearn.decomposition import PCA
 
-from brainscore.models import _shared
+from brainscore.models._shared import one_layer_pca
 
 N_PICTURES, N_UNITS, LIMIT = 6, 40, 100     # 240 elements, past the patched limit
 
@@ -37,7 +37,7 @@ def _fit(monkeypatch, values, n_components):
     """The fit of one_layer_pca for one layer of ``values`` (pictures x units)."""
     from brainscore_vision.model_helpers.activations import pca as vision_pca
     monkeypatch.setattr(vision_pca, '_get_imagenet_val', lambda num_images: [f'{i}.png' for i in range(num_images)])
-    fit = _shared.one_layer_pca()(_Extractor(values), n_components)
+    fit = one_layer_pca()(_Extractor(values), n_components)
     fit.handle = SimpleNamespace(disable=lambda: None, enable=lambda: None)
     return fit._compute_pcas('synthetic', ['layer'], n_components, None)['layer']
 
@@ -52,7 +52,7 @@ def _limit_lapack(monkeypatch):
                              'overflow in LAPACK.')
         return svd(a, *args, **kwargs)
     monkeypatch.setattr(scipy.linalg, 'svd', limited_svd)
-    monkeypatch.setattr(_shared, '_LAPACK_INDEX_LIMIT', LIMIT, raising=False)
+    monkeypatch.setattr('brainscore.models._shared._LAPACK_INDEX_LIMIT', LIMIT, raising=False)
 
 
 def test_a_layer_past_the_lapack_limit_gets_the_components_of_the_full_svd(monkeypatch):
