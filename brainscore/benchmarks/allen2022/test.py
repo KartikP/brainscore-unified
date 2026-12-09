@@ -783,7 +783,8 @@ def test_the_plan_states_the_data_of_the_participants(packaged, monkeypatch):
     _on_the_gpu(monkeypatch)                # the arrays of himalaya on the host: the test below
     plan = _benchmark(packaged).execution_plan     # 2 participants, the 515 images, 60 reliable vertices; the products of
                                                    # the 60 made-up images of the stimulus set
-    assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 + nsd_benchmark._kept_products(N_IMAGES) and plan.part_copy_bytes == 16
+    assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 + nsd_benchmark._kept_products(N_IMAGES) + 2 * 60 * (
+        40 * 4 + 5 * 2) and plan.part_copy_bytes == 16       # the band weights and the image counts of each vertex
     # 40 layers of products in float64: kept, each participant's rows and the scaled kernels of one fit
     assert nsd_benchmark._kept_products(515) == 3 * 40 * 515 ** 2 * 8
     reading, draws = 3 * 1000 * 4 + 3 * 515 * 4, 4 * 515 * 4 + nsd_benchmark._draw_bytes(515)
@@ -814,7 +815,7 @@ def test_the_plan_of_the_map_holds_the_vertices_of_the_map_and_reads_every_verte
     benchmark = _benchmark(packaged, all_vertices=True)
     plan = benchmark.execution_plan
     assert plan.n_targets == len(in_map)
-    assert plan.data_bytes == 3 * 2 * 515 * len(in_map) * 4 + nsd_benchmark._kept_products(N_IMAGES)
+    assert plan.data_bytes == (3 * 515 * 4 + 40 * 4 + 5 * 2) * 2 * len(in_map) + nsd_benchmark._kept_products(N_IMAGES)
     assert plan.data_peak_bytes >= plan.data_bytes + 3 * 1000 * N_VERTICES * 4          # the repetitions read
 
 
@@ -822,7 +823,7 @@ def test_the_own_images_plan_states_one_participant_and_the_work_block(packaged_
     _on_the_gpu(monkeypatch)                # the arrays of himalaya on the host: the test below
     own = _own(packaged_own).execution_plan                  # one participant at a time, 10,000 images
     products = nsd_benchmark._kept_products(10_000, own=True)
-    assert own.data_bytes == 10_000 * (60 * 4 + nsd_benchmark.COLUMN_BLOCK * 16) + products
+    assert own.data_bytes == 10_000 * (60 * 4 + nsd_benchmark.COLUMN_BLOCK * 16) + products + 2 * 60 * (40 * 4 + 2)
     assert products == 2 * 40 * 10_000 ** 2 * 4         # float32 kernels: kept and the scaled kernels of the fit
     assert own.part_copy_bytes is None
 
@@ -1010,6 +1011,50 @@ def test_the_region_values_change_no_value_bit_for_bit(packaged):
     for participant, facts in without.attrs['per_participant'].items():
         assert 'region_values' not in facts
         assert facts == {key: value for key, value in with_regions.attrs['per_participant'][participant].items()
-                         if key not in ('region_values', 'region_median_r', 'n_vertices_by_region')}
+                         if key not in ('region_values', 'region_median_r', 'n_vertices_by_region',
+                                        'region_band_weights')}
         for key, value in without.attrs['per_vertex'][participant].items():
             assert np.array_equal(value, with_regions.attrs['per_vertex'][participant][key]), key
+
+
+# The values of the made-up case before the region facts, the band weights and the significance were stated (unified
+# b1c779ae, on the Mac): value, raw, ceiling in hex and the sha1 of the per-vertex r of each participant.
+BEFORE_THE_FACTS = {
+    False: ('0x1.febee144e75a2p-1', '0x1.f90af6999999ap-1', '0x1.f3682c55966eap-1',
+            {'subj01': 'f50cf4d5b95deef2', 'subj02': 'a1a92757349a0dd9'}),
+    True: ('0x1.febee144e75a2p-1', '0x1.f90af6999999ap-1', '0x1.f3682c55966eap-1',
+           {'subj01': '1c62aba6548f6ec0', 'subj02': '2c2c96b7b78d3b13'})}
+
+
+@pytest.mark.parametrize('all_vertices', [False, True])
+def test_the_facts_of_each_vertex_keep_the_value_raw_ceiling_and_r_bit_for_bit(packaged, all_vertices):
+    import hashlib
+    score = brainscore.score(_model(), _benchmark(packaged, all_vertices=all_vertices), check_mem=False)
+    value, raw, ceiling, r = BEFORE_THE_FACTS[all_vertices]
+    assert (float(score).hex(), float(score.attrs['raw']).hex(), float(score.attrs['ceiling']).hex()) == (
+        value, raw, ceiling)
+    assert {p: hashlib.sha1(np.ascontiguousarray(kept['r']).tobytes()).hexdigest()[:16]
+            for p, kept in score.attrs['per_vertex'].items()} == r
+
+
+def test_the_band_weights_of_each_vertex_give_the_depth_profile_of_each_region(packaged):
+    score = brainscore.score(_model(cortex=('early', 'middle', 'late')), _benchmark(packaged), check_mem=False)
+    profiles = []
+    for participant, kept in score.attrs['per_vertex'].items():
+        weights, facts = kept['band_weights'], score.attrs['per_participant'][participant]
+        assert weights.dtype == np.float32 and weights.shape == (3, int(kept['selected'].sum()))
+        layers = score.attrs['layers']                  # the order of the response
+        assert list(kept['band_layer']) == layers and np.allclose(weights.sum(axis=0), 1, atol=1e-5)
+        # the mean over the vertices is the band weight the score already stated per participant
+        assert weights.mean(axis=1, dtype=np.float64) == pytest.approx(list(facts['band_weights'].values()), rel=1e-5)
+        region = np.array([_region_by_hand(v) for v in kept['vertex'][kept['selected']]])
+        profile = facts['region_band_weights']
+        assert list(profile) == list(nsd_benchmark.REGIONS)
+        for name in nsd_benchmark.REGIONS:
+            assert list(profile[name]) == layers
+            expected = weights[:, region == name].mean(axis=1)
+            assert list(profile[name].values()) == pytest.approx(list(expected), rel=1e-6)
+        profiles.append(profile)
+    assert score.attrs['region_band_weights']['V1']['late'] == pytest.approx(
+        np.mean([profile['V1']['late'] for profile in profiles]), rel=1e-12)
+    assert 'region_band_weights' in score.attrs['regions']

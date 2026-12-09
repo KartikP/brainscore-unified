@@ -85,7 +85,10 @@ visual (``dorsal_lateral``) and ``other``, as ``regions.csv`` of the data plugin
 ``vertices.npz`` (V1, V2, V4 and IT as the brainscore_vision Allen2022 surface benchmarks; ``STATED_REGIONS``). Each is
 the function of the value (``_value_of_one_fit``) on the vertices of the region, with the fit of the score; the value,
 the fit and the selected vertices do not read the regions. The regions cost one read of two atlas arrays of
-``vertices.npz`` per participant, in every form.
+``vertices.npz`` per participant, in every form. ``per_vertex`` also holds, for each selected vertex, the weight the
+search chose for each layer (``band_weights``, the mean over the folds of the score, float32, rows named by
+``band_layer`` in the order of the response), and the score states the plain mean of each layer's weight over the
+vertices of each region (``region_band_weights``, a depth profile in the order of the layers).
 
 ``Allen2022-fMRI-nsd-cortex-shared1000`` (``n_images=1000``) has the same steps on more images and fewer
 participants: the 1,000 shared images in 5 folds of 200 (fold 1 the score images of the hosted sets of the
@@ -240,7 +243,10 @@ STATED_REGIONS = (
     'sign over the median internal consistency of those vertices; the mean over the folds of the score) and the fit '
     'of the score; region_median_r: the raw value of each region, the median r of its vertices (the mean over the '
     'folds, then over the participants), as raw and median_r are of the whole set; n_vertices_by_region: the '
-    'selected vertices in each region (on the score, the sum over the participants). The regions are those of '
+    'selected vertices in each region (on the score, the sum over the participants); region_band_weights: per region '
+    'and layer (in the order of the layers), the plain mean over the selected vertices of the region of the weight of '
+    'that layer (the band weight the search chose per vertex, the mean over the folds of the score; per_vertex '
+    'band_weights and band_layer hold them, for the selected vertices). The regions are those of '
     'regions.csv of the data plugin, by the atlas labels of vertices.npz: V1, '
     'V2 and V4 the Kastner2015 areas and IT the ventral label of the NSD streams atlas, as the brainscore_vision '
     'Allen2022 surface benchmarks; V3 the Kastner2015 V3v and V3d; dorsal_lateral the midlateral, midparietal, '
@@ -394,16 +400,24 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
     if own:
         products = _kept_products(n_images, own)
         return {'n_targets': vertices,
-                'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 16) + products + banded_ridge_bytes(
+                'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 16) + products
+                + len(participants) * vertices() * _vertex_facts_bytes(1) + banded_ridge_bytes(
                     n_images - SHARED_IMAGES, SHARED_IMAGES, 40, len(ALPHA_GRID), vertices(), itemsize=4),
                 'data_peak_bytes': lambda: ((2 * n_images + 6 * SHARED_IMAGES) * vertices() + n_images * read()) * 4}
     # the products of the images of the stimulus set (its rows, as the products have)
     images = functools.lru_cache(maxsize=1)(lambda: len(load_stimulus_set(DATA, n_images)))
-    kept = lambda: 3 * len(participants) * n_images * vertices() * 4 + _kept_products(images()) + banded_ridge_bytes(
+    kept = lambda: (3 * n_images * 4 + _vertex_facts_bytes(N_FOLDS)) * len(participants) * vertices() + _kept_products(
+        images()) + banded_ridge_bytes(
         images() - images() // N_FOLDS, images() // N_FOLDS, 40, len(ALPHA_GRID), vertices())
     return {'n_targets': vertices, 'data_bytes': kept,
             'data_peak_bytes': lambda: kept() + max(3 * SHARED_IMAGES * 4 * read() + 3 * n_images * 4 * vertices(),
                                                     vertices() * (4 * n_images * 4 + _draw_bytes(n_images)))}
+
+
+def _vertex_facts_bytes(fits: int) -> int:
+    """Bytes per vertex of the per-vertex facts every participant keeps until the score: the band weights of 40 layers
+    (float32) and the count of test images with data of each fit of the score (int16)."""
+    return 40 * 4 + fits * 2
 
 
 def _kept_products(n_images: int, own: bool = False) -> int:
@@ -553,7 +567,7 @@ def _fit(response, layers, part) -> tuple:
     shape = (int(scored.sum()), mean.shape[1])
     prediction, kept, fold, r = np.full(shape, np.nan, np.float32), np.full(shape, np.nan, np.float32), np.zeros(
         len(scored), dtype=int), []
-    chosen = []
+    chosen, counted, weights = [], [], 0.0
     for index, test in enumerate(cuts):
         target, with_data = _z_scored(mean, test)
         if index == len(cuts) - 1:
@@ -562,8 +576,13 @@ def _fit(response, layers, part) -> tuple:
         r.append(_pearson_over_rows_with_data(target[test], held))
         if index < N_FOLDS:
             prediction[test[scored]], kept[test[scored]], fold[test] = held, target[test], index + 1
+            weights = weights + of_fit.pop('target_band_weights').astype(np.float64)
+            counted.append((np.isfinite(target[test]) & np.isfinite(held)).sum(axis=0))     # the rows of the r
             chosen.append(of_fit)
-    part.update(prediction=prediction, target=kept, fold=fold)
+    # Per selected vertex, the weight of each layer (the mean over the folds of the score), in the order of `layers`;
+    # and per fit of the score and vertex, the test images with data, the count of its r (the significance).
+    part.update(prediction=prediction, target=kept, fold=fold, band_weights=(weights / len(chosen)).astype(np.float32),
+                band_layer=np.asarray(layers).astype(str), n_images_with_data=np.array(counted, dtype=np.int16))
     return np.stack(r), {
         **{end: float(np.mean([of_fit[end] for of_fit in chosen])) for end in ('penalty_at_lowest', 'penalty_at_highest')},
         'band_weights': dict(zip(np.asarray(layers).astype(str).tolist(),
@@ -579,11 +598,11 @@ def _one_fit(products, target, test, selected, with_data) -> tuple:
     held = np.full((int(test.sum()), target.shape[1]), np.nan, dtype=target.dtype)
     fitted = selected
     if selected.all():
-        held[:], chosen = banded_ridge(products, target[train], train, test, alphas=ALPHA_GRID)
+        held[:], chosen = banded_ridge(products, target[train], train, test, alphas=ALPHA_GRID, target_weights=True)
     else:       # a map of the cortex surface: the other vertices are fitted the same way, after the selected ones
         target = target[train]          # a selection of columns is copied in row order, as the fit above reads it
         held[:, selected], chosen = banded_ridge(products, np.ascontiguousarray(target[:, selected]), train, test,
-                                                 alphas=ALPHA_GRID)
+                                                 alphas=ALPHA_GRID, target_weights=True)
         # A vertex with no response is not fitted: its prediction stays missing. In blocks, to bound the memory.
         other = np.flatnonzero(~selected & with_data)
         for first in range(0, len(other), MAP_BLOCK):
@@ -640,15 +659,24 @@ def _region_values(benchmark, r, ceilings, part) -> dict:
             values[name], median_r[name] = (float(np.mean([fit[index] for fit in of_fits])) for index in (0, 1))
         except ValueError as refused:       # no vertex, or no ceiling above 0, in this region
             values[name], median_r[name], notes[name] = float('nan'), float('nan'), f'no value: {refused}'
-    return {'region_values': values, 'region_median_r': median_r, 'n_vertices_by_region': counts,
-            **({'region_notes': notes} if notes else {})}
+    stated = {'region_values': values, 'region_median_r': median_r, 'n_vertices_by_region': counts}
+    if 'band_weights' in part:      # a stored record of an earlier run has no band weights
+        of_selected = part['region'][part['selected']]
+        stated['region_band_weights'] = {name: dict(zip(part['band_layer'].tolist(), (
+            part['band_weights'][:, of_selected == name].mean(axis=1, dtype=np.float64).tolist()
+            if counts[name] else [float('nan')] * len(part['band_layer'])))) for name in REGIONS}
+    return {**stated, **({'region_notes': notes} if notes else {})}
 
 
 def _over_participants(regions: list) -> dict:
-    """The region values of the score from those of the participants (``_region_values``): the mean of the values and
-    of the median r (NaN when a participant has none) and the sum of the counts."""
-    return {**{key: {name: float(np.mean([of[key][name] for of in regions])) for name in REGIONS}
-               for key in ('region_values', 'region_median_r')},
+    """The region values of the score from those of the participants (``_region_values``): the mean of the values, of
+    the median r and of the band weights of each layer (NaN when a participant has none) and the sum of the counts."""
+    mean = lambda values: float(np.mean(values))
+    profile = {'region_band_weights': {name: {layer: mean([of['region_band_weights'][name][layer] for of in regions])
+                                              for layer in regions[0]['region_band_weights'][name]}
+                                       for name in REGIONS}} if 'region_band_weights' in regions[0] else {}
+    return {**{key: {name: mean([of[key][name] for of in regions]) for name in REGIONS}
+               for key in ('region_values', 'region_median_r')}, **profile,
             'n_vertices_by_region': {name: sum(of['n_vertices_by_region'][name] for of in regions) for name in REGIONS}}
 
 
@@ -684,6 +712,9 @@ def _per_vertex(part, r) -> dict:
             'vertex_index': part['vertex_index'],      # the vertex of its fsaverage hemisphere
             'r': r if several else r[0], 'ceiling': part['ceiling'] if several else part['ceiling'][0],
             'selected': part['selected'],
+            'n_images_with_data': part['n_images_with_data'] if several else part['n_images_with_data'][0],
+            'band_weights': part['band_weights'],       # layers x selected vertices (the vertices of `selected`)
+            'band_layer': part['band_layer'],           # the layer of each row of band_weights
             'stimulus_id': np.asarray(part['stimulus_id']).astype(str)[scored],   # rows of the next two
             'prediction': part['prediction'],                  # images x vertices
             'target': part['target'],

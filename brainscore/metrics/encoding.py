@@ -560,7 +560,7 @@ def layer_products(n_rows: int, *, centre=None, block: Optional[int] = None, dty
 
 
 def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[float],
-                 groups=None) -> Tuple[np.ndarray, dict]:
+                 groups=None, target_weights: bool = False) -> Tuple[np.ndarray, dict]:
     """``(predictions, chosen)``: the predictions of the ``test`` rows by a banded ridge fitted on the ``train`` rows,
     and what the search chose (``_chosen``).
 
@@ -575,6 +575,7 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
         alphas: the penalties tried for each draw of band weights.
         groups: a label per training row; the inner folds keep the rows of a label on one side (None: each row
             alone).
+        target_weights: also give the weight of each band for each target (``_chosen``).
 
     Each band is first scaled to the same total variance on the training rows: the trace of its training kernel,
     centred there, over the training rows (for features: the sum of the variances of its columns there). A band
@@ -614,26 +615,30 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
         model.fit(fit_bands, np.asarray(Y_train, dtype=dtype))
         predictions = model.predict(test_bands)
         return (np.asarray(backend.to_numpy(predictions), dtype=np.float64),
-                _chosen(backend.to_numpy(model.deltas_), backend.to_numpy(model.best_alphas_), kept, alphas))
+                _chosen(backend.to_numpy(model.deltas_), backend.to_numpy(model.best_alphas_), kept, alphas,
+                        target_weights))
     finally:
         set_backend(previous)
 
 
-def _chosen(deltas, best_alphas, kept: np.ndarray, alphas: Sequence[float]) -> dict:
+def _chosen(deltas, best_alphas, kept: np.ndarray, alphas: Sequence[float], target_weights: bool = False) -> dict:
     """What the search chose, over the targets: ``penalty_at_lowest`` and ``penalty_at_highest``, the share of
     targets whose penalty is the lowest or the highest of ``alphas`` (a large share at an end says the list is too
     narrow), and ``band_weights``, the mean over the targets of the weight of each band given (0 for a band left out as
     constant). himalaya states ``deltas = log(weight / penalty)`` per band and target, the weights summing to 1, and
-    ``best_alphas`` the penalty of each target."""
+    ``best_alphas`` the penalty of each target. With ``target_weights``, ``target_band_weights`` holds the weight of
+    each band for each target (bands x targets, float32)."""
     deltas, best = np.asarray(deltas, dtype=np.float64), np.asarray(best_alphas, dtype=np.float64)
     deltas, best = deltas.reshape(len(deltas), -1), best.reshape(-1)
-    weights = np.zeros(len(kept))
-    weights[kept] = (np.exp(deltas) * best).mean(axis=1)
+    of_targets = np.zeros((len(kept), deltas.shape[1]))
+    of_targets[kept] = np.exp(deltas) * best
+    weights = of_targets.mean(axis=1)
     ends = np.asarray(alphas, dtype=np.float64)
     # No absolute tolerance: with the default (1e-8) every penalty below 1e-8 would count as the lowest.
     return {'penalty_at_lowest': float(np.isclose(best, ends.min(), rtol=1e-4, atol=0).mean()),
             'penalty_at_highest': float(np.isclose(best, ends.max(), rtol=1e-4, atol=0).mean()),
-            'band_weights': weights.tolist()}
+            'band_weights': weights.tolist(),
+            **({'target_band_weights': of_targets.astype(np.float32)} if target_weights else {})}
 
 
 def banded_ridge_bytes(train_rows: int, test_rows: int, bands: int, alphas: int, targets: int, *,
