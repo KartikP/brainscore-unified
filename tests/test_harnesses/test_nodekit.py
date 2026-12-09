@@ -21,7 +21,8 @@ width, height = int(sys.argv[3]), int(sys.argv[4])
 answer, t, left, settings, log = None, 0.0, False, None, []
 def send(message):
     messages.write((json.dumps(message) + '\\n').encode()); messages.flush()
-def screen(system=None, start=None, file=None):
+KEYS = ['ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'KeyA', 'KeyB', 'KeyC']
+def screen(facts=None, start=None, file=None):
     ended = answer is not None or left
     reply = {'t_ms': t, 'ended': ended, 'body': {'pointer': [0.0, 0.0], 'pointer_down': False,
              'pointer_connected': True, 'keys_down': []}, 'extent': [width, height],
@@ -33,23 +34,29 @@ def screen(system=None, start=None, file=None):
         times = [k * 1000 / 60 for k in range(1, 100000) if start < k * 1000 / 60 < t]
         open(file, 'wb').write(bytes([64]) * (len(times) * 512 * 384 * 3))
         reply['frames'] = {'file': file, 'shape': [len(times), 384, 512, 3], 'at_ms': times, 'not_sent': 0}
-    if system is not None:
-        reply['system'] = system
+    if facts is not None:
+        reply['facts'] = facts
     return reply
 while line := commands.readline():
     command = json.loads(line)
     if 'reset' in command:
         answer, t, left, settings = None, 0.0, False, command['reset']
-        send({'done': screen(f"pacing {settings['pacing'][0]}; seconds {settings['seconds']}; " + settings['instructions'])})
+        send({'done': screen({'keys': KEYS, 'press_ms': 1.0, 'looks': 4,
+                              'strokes': [[51, 120.0], [205, 240.0], [819, 480.0]],
+                              'network_ms': 500.0 if settings['pacing'][0] == 'Realtime' else None})})
     elif 'step' in command:
         step, start = command['step'], t
         log.append(step)
         t += step['seconds'] * 1000 if settings['pacing'][0] == 'Realtime' else 0.0
-        for act in step['acts']:
+        unknown = [a['key'] for a in step['acts'] if a['act'] in ('press', 'release') and a['key'] not in KEYS]
+        for act in [] if unknown else step['acts']:
             t += act.get('ms', 1.0)
             if act['act'] == 'press' and act['key'] in ('ArrowLeft', 'ArrowRight'):
                 answer = act['key']
-        send({'done': screen(start=start, file=step.get('frames'))})
+        done = screen(start=start, file=step.get('frames'))
+        if unknown:
+            done['refused'] = f'{unknown[0]!r} is not a key of the task'
+        send({'done': done})
     elif 'leave' in command:
         left = True
         send({'done': True})
@@ -164,10 +171,10 @@ def test_the_pacing_is_frozen_by_default_and_a_setting(stand_in):
     program = _program(stand_in / 'keys')
     policy, seen = _keys('ArrowLeft')
     nodekit.play(_subject('keys', policy), program, form='motor:key')
-    assert seen[0]['instruction'].startswith('pacing Frozen')
+    assert "The task's clock stops while you answer" in seen[0]['instruction']
     policy, seen = _keys('ArrowLeft')
     nodekit.play(_subject('keys', policy), program, form='motor:key', pacing='realtime')
-    assert seen[0]['instruction'].startswith('pacing Realtime') and seen[1]['observation']['t_ms'] > 250.0
+    assert 'less 500 ms for the network' in seen[0]['instruction'] and seen[1]['observation']['t_ms'] > 250.0
     with pytest.raises(ValueError, match='pacing'):
         nodekit.play(_subject('keys', policy), program, form='motor:key', pacing='fast')
 
@@ -213,63 +220,6 @@ def test_a_subject_that_takes_only_pictures_gets_the_last_screen_only(stand_in):
     assert all(set(row) == {'vision:image'} and row['vision:image'].shape == (768, 1024, 3) for row in seen)
 
 
-# --- the act policy, with a stand-in for nkl's reader at its child-process boundary ---------------------------
-READER = '''
-import json, os
-read_fd, write_fd = (int(fd) for fd in os.environ['BRAINSCORE_CHILD_FDS'].split(','))
-commands, messages = os.fdopen(read_fd, 'rb'), os.fdopen(write_fd, 'wb')
-def send(message):
-    messages.write((json.dumps(message) + '\\n').encode()); messages.flush()
-while line := commands.readline():
-    command = json.loads(line)
-    if 'system' in command:
-        width, height = command['system']['grid']
-        send({'done': f'Positions are on a grid laid over it: {width} x {height}.'})
-    elif 'brief' in command:
-        turn = command['brief']
-        send({'done': [['problems: ' + '; '.join(turn['problems']), None], ['The screen now:', 'screen']]})
-    else:
-        turn = command['read']
-        if turn['text'] == 'look':
-            send({'done': {'acts': None, 'memories': [], 'problems': ['command 1 (look): look is not offered here']}})
-        else:
-            send({'done': {'acts': json.loads(turn['text']), 'memories': [], 'problems': []}})
-'''
-
-
-def test_the_act_policy_reads_each_reply_and_shows_its_problems_and_changed_frames(stand_in, monkeypatch):
-    import brainscore.harnesses._environment_folder as environment_folder
-    import brainscore.harnesses.nodekit.policy as act
-    reader = stand_in / 'stand_in_reader.py'
-    reader.write_text(READER)
-    monkeypatch.setattr(act, '_READER', reader)
-    monkeypatch.setattr(environment_folder, 'ready_folder', nodekit.ready_folder)
-    replies = iter(['look', '[{"act": "wait", "ms": 250}]',
-                    '[{"act": "press", "key": "ArrowLeft"}, {"act": "release", "key": "ArrowLeft"}]'])
-    prompts = []
-
-    def reply(prompt):
-        prompts.append(prompt)
-        return next(replies)
-    policy = act.act_policy(reply)
-    subject = BrainScoreModel('text-subject', policy=policy,
-                              policy_in_channels=('vision:image', 'vision:video', 'instruction', 'observation'),
-                              policy_out_channels=('motor:key', 'motor:pointer'))
-    result, environment, session = nodekit.play(subject, _program(stand_in / 'keys'), form='motor:key')
-    assert result[0]['response'] == 'ArrowLeft' and environment.invalid_steps == 1
-    assert prompts[0].names[0] == 'instruction' and prompts[0].parts[0][1] == environment.system
-    assert 'look is not offered' in prompts[1].parts[1][1]                     # the problem, at the next turn
-    # The 250 ms wait passed 15 frame times; the frames are equal, so one changed frame is shown, then the screen.
-    assert prompts[2].names.count('frame') == 2 and prompts[2].names[-1] == 'screen'
-    assert [turn['problems'] for turn in policy.trace][:1] == [['command 1 (look): look is not offered here']]
-    assert prompts[0].response.temperature is None and prompts[0].response.seed is None
-    # The earlier turns come before, as text: the briefing and the reply, no picture.
-    assert prompts[0].history == ()
-    assert [answered for _, answered in prompts[2].history] == ['look', '[{"act": "wait", "ms": 250}]']
-    assert all(kind == 'text' for earlier, _ in prompts[2].history for kind, _ in earlier.parts)
-    policy.close()
-
-
 def test_changed_frames_keeps_frames_that_differ_up_to_the_cap():
     from brainscore.model_helpers.screen import changed_frames
     video = np.zeros((10, 2, 2, 3), np.uint8)
@@ -284,12 +234,6 @@ def test_the_outputs_hold_the_act_form(stand_in):
     policy, _ = _keys('ArrowLeft')
     with pytest.raises(ValueError, match='act form'):
         nodekit.play(_subject('keys', policy), _program(stand_in / 'keys'), form='motor:key', outputs=['neural:IT'])
-
-
-def test_the_act_policy_gives_each_turn_the_sampling_settings():
-    from brainscore.harnesses.nodekit.policy import act_policy
-    policy = act_policy(lambda prompt: '', temperature=0.7, seed=3)
-    assert callable(policy.reset) and policy.trace == []
 
 
 def test_chrome_on_linux_is_wrapped_once_with_the_gpu_flags(tmp_path):
@@ -313,27 +257,6 @@ def test_a_run_stops_after_answers_in_a_row_that_give_no_act(stand_in):
         environment.close()
 
 
-def test_the_act_policy_compares_frames_with_the_last_frame_and_cleans_its_pictures(stand_in, monkeypatch):
-    import brainscore.harnesses._environment_folder as environment_folder
-    import brainscore.harnesses.nodekit.policy as act
-    reader = stand_in / 'stand_in_reader.py'
-    reader.write_text(READER)
-    monkeypatch.setattr(act, '_READER', reader)
-    monkeypatch.setattr(environment_folder, 'ready_folder', nodekit.ready_folder)
-    prompts = []
-    policy = act.act_policy(lambda prompt: prompts.append(prompt) or '[{"act": "wait", "ms": 100}]')
-    still = np.zeros((3, 384, 512, 3), np.uint8)
-    row = {'vision:image': np.zeros((768, 1024, 3), np.uint8), 'vision:video': still, 'instruction': 'brief',
-           'observation': {'t_ms': 0.0, 'frame_t_ms': [1.0, 2.0, 3.0]}}
-    in_session(policy, [row, row])      # the same frames as the last frame before: none changed
-    assert prompts[0].names.count('frame') == 2 and prompts[1].names.count('frame') == 0
-    pictures = Path(prompts[0].parts[-1][1]).parent
-    assert pictures.is_dir()
-    policy.reset()
-    assert not pictures.exists()
-    policy.close()
-
-
 def test_the_agent_view_names_its_pictures_and_a_look_is_refused_in_the_participant_view(stand_in):
     seen = []
 
@@ -345,31 +268,12 @@ def test_the_agent_view_names_its_pictures_and_a_look_is_refused_in_the_particip
     nodekit.play(subject, _program(stand_in / 'keys'), form='motor:key', view='agent')
     assert set(seen[0]['vision:image']) == {'screen'} and 'vision:video' not in seen[0]
     assert seen[0]['observation']['view'] == 'agent'
-    with pytest.raises(ValueError, match='agent view'):
-        nodekit.play(subject, _program(stand_in / 'keys2'), form='motor:key')
-
-
-def test_the_act_policy_shows_no_earlier_turn_in_the_agent_view(stand_in, monkeypatch):
-    import brainscore.harnesses._environment_folder as environment_folder
-    import brainscore.harnesses.nodekit.policy as act
-    reader = stand_in / 'stand_in_reader.py'
-    reader.write_text(READER)
-    monkeypatch.setattr(act, '_READER', reader)
-    monkeypatch.setattr(environment_folder, 'ready_folder', nodekit.ready_folder)
-    prompts = []
-    policy = act.act_policy(lambda prompt: prompts.append(prompt) or '[{"act": "wait", "ms": 100}]')
-    from brainscore_core.streaming import NamedStreams
-    row = {'vision:image': NamedStreams({'screen': np.zeros((768, 1024, 3), np.uint8)}), 'instruction': 'brief',
-           'observation': {'t_ms': 0.0, 'view': 'agent'}}
-    in_session(policy, [row, row])
-    assert prompts[1].history == ()
-    policy.close()
-
-
-def test_positions_on_the_model_s_grid_become_pixels():
-    from brainscore.harnesses.nodekit.policy import to_pixels
-    # The 30B's case: a target it wrote on the grid stays on face 2 (nkl's grid option shows and reads the grid).
-    assert to_pixels([{'act': 'stroke', 'points': [[680, 170]]}], 1000, 1024, 768)[0]['points'] == [[696.32, 130.56]]
+    # The participant view does not serve a look: the step is refused (no act done, an invalid step, the reason
+    # with the next row), and the run goes on.
+    seen.clear()
+    result, environment, _ = nodekit.play(subject, _program(stand_in / 'keys2'), form='motor:key', max_steps=2)
+    assert result is None and environment.invalid_steps == 2
+    assert 'look is not offered' in seen[1]['observation']['not_done']
 
 
 def test_each_run_has_nkl_data_of_its_own_and_a_shared_home(stand_in):
@@ -385,25 +289,6 @@ def test_a_run_stops_after_the_same_acts_in_a_row(stand_in):
     # rule stops the same acts on screens that change).
     assert session.source.end_reason == 'truncated' and environment.stop_cause == 'a cycle of the same acts and screens'
     assert environment.steps == nodekit.CYCLE_REPEATS
-
-
-def test_under_a_grid_the_system_briefing_is_nkl_s_for_its_grid(stand_in, monkeypatch):
-    import brainscore.harnesses._environment_folder as environment_folder
-    import brainscore.harnesses.nodekit.policy as act
-    reader = stand_in / 'stand_in_reader.py'
-    reader.write_text(READER)
-    monkeypatch.setattr(act, '_READER', reader)
-    monkeypatch.setattr(environment_folder, 'ready_folder', nodekit.ready_folder)
-    prompts = []
-    policy = act.act_policy(lambda prompt: prompts.append(prompt) or '[]', position_grid=1000)
-    row = {'vision:image': np.zeros((768, 1024, 3), np.uint8), 'instruction': 'The screen image is 1024 x 768 pixels.',
-           'observation': {'t_ms': 0.0, 'pointer': [0.0, 0.0],
-                           'briefing': {'pacing': ['Frozen', 16667], 'limits': {'turns': 5}, 'seconds': 1,
-                                        'instructions': ''}}}
-    in_session(policy, [row])
-    system = prompts[0].parts[0][1]
-    assert '1000 x 1000' in system and system != row['instruction']
-    policy.close()
 
 
 def test_a_run_stops_after_a_cycle_of_the_same_acts_and_screens(stand_in):
@@ -434,28 +319,25 @@ def test_the_looks_nkl_keeps_are_a_stated_setting(stand_in):
 
 # The screen policies: each takes every row the harness sends, in both views, and never raises on a reply.
 
-WAIT = {'act': '[{"act": "wait", "ms": 100}]',
+WAIT = {'act': '{"act": "wait", "ms": 100}',
         'computer_use': '<tool_call>{"name": "computer_use", "arguments": {"action": "wait", "time": 0.1}}</tool_call>'}
 
 
-def _screen_policy(kind, stand_in, monkeypatch, said, **settings):
-    """The act policy (with the stand-in nkl reader) or Qwen3-VL's computer-use policy, answering ``said``."""
-    import brainscore.harnesses._environment_folder as environment_folder
-    import brainscore.harnesses.nodekit.policy as act
+def _screen_policy(kind, said, **settings):
+    """The general act part (pixels: the stand-in screens are small) or Qwen3-VL's computer-use policy,
+    answering ``said``."""
+    from brainscore.model_helpers.screen import build_act_policy
     from brainscore.models.umi_dev_models.computer_use import computer_use_policy
-    reader = stand_in / 'stand_in_reader.py'
-    reader.write_text(READER)
-    monkeypatch.setattr(act, '_READER', reader)
-    monkeypatch.setattr(environment_folder, 'ready_folder', nodekit.ready_folder)
-    build = act.act_policy if kind == 'act' else computer_use_policy
-    return build(lambda prompt: said, **settings)
+    if kind == 'act':
+        return build_act_policy(lambda prompt: said, position_grid=None, **settings)
+    return computer_use_policy(lambda prompt: said, **settings)
 
 
 def _screen_row(view, form='motor:key', size=(48, 64)):
     """A row as the harness sends it: the participant view's screen and frames, or the agent view's named pictures."""
     from brainscore_core.streaming import NamedStreams
     screen = np.zeros((*size, 3), np.uint8)
-    seen = {'t_ms': 0.0, 'view': view, 'task': 'Press a key.'}
+    seen = {'t_ms': 0.0, 'view': view}
     row = {'vision:image': screen, 'instruction': 'brief', 'observation': seen}
     if view == 'agent':
         row['vision:image'] = NamedStreams({'screen': screen, 'look:t1': screen + 1})
@@ -473,7 +355,7 @@ def test_a_screen_policy_takes_every_row_the_harness_sends_and_leaves_no_file(ki
     import tempfile
     (tmp_path / 'temp').mkdir()
     monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path / 'temp'))
-    policy = _screen_policy(kind, stand_in, monkeypatch, WAIT[kind])
+    policy = _screen_policy(kind, WAIT[kind])
     ((event,),) = [answer.values() for answer in in_session(policy, [_screen_row(view)])]
     assert event.payload == [{'act': 'wait', 'ms': 100}] and event.meta['valid']
     policy.reset()
@@ -490,42 +372,18 @@ def test_a_screen_policy_takes_every_row_the_harness_sends_and_leaves_no_file(ki
 def test_a_reply_that_core_would_refuse_is_an_invalid_turn_of_the_computer_use_policy(form, arguments, stand_in,
                                                                                      monkeypatch):
     said = '<tool_call>' + json.dumps({'name': 'computer_use', 'arguments': arguments}) + '</tool_call>'
-    policy = _screen_policy('computer_use', stand_in, monkeypatch, said)
+    policy = _screen_policy('computer_use', said)
     ((event,),) = [answer.values() for answer in in_session(policy, [_screen_row('agent')], form)]
     assert event.payload is None and event.meta['parse_error']
     policy.close()
 
 
-def test_the_act_policy_asks_nkl_for_the_grid_briefing_again_when_the_picture_size_changes(stand_in, monkeypatch):
-    import brainscore.harnesses._environment_folder as environment_folder
-    import brainscore.harnesses.nodekit.policy as act
-    reader = stand_in / 'stand_in_reader.py'
-    reader.write_text(READER.replace("send({'done': f'Positions are on a grid laid over it: {width} x {height}.'})",
-                                     "send({'done': f\"A grid over the {command['system']['screen']} picture.\"})"))
-    monkeypatch.setattr(act, '_READER', reader)
-    monkeypatch.setattr(environment_folder, 'ready_folder', nodekit.ready_folder)
-    prompts = []
-    policy = act.act_policy(lambda prompt: prompts.append(prompt) or '[]', position_grid=1000)
-    rows = [_screen_row('agent', size=size) for size in ((48, 64), (96, 128))]
-    for row in rows:
-        row['observation']['briefing'] = {'limits': {'turns': 10}}
-    in_session(policy, rows)
-    policy.close()
-    assert '[64, 48]' in prompts[0].parts[0][1] and '[128, 96]' in prompts[1].parts[0][1]
-
-
 def test_an_api_model_with_pictures_takes_the_participant_view_with_the_last_screen_only(stand_in, monkeypatch):
-    import brainscore.harnesses._environment_folder as environment_folder
-    import brainscore.harnesses.nodekit.policy as act
     import brainscore.models.api_closed.model as api_closed
     from brainscore.benchmarks.nodekit.benchmark import NodeKitBenchmark
     from brainscore_core.compatibility import check_compatibility
-    reader = stand_in / 'stand_in_reader.py'
-    reader.write_text(READER)
-    monkeypatch.setattr(act, '_READER', reader)
-    monkeypatch.setattr(environment_folder, 'ready_folder', nodekit.ready_folder)
-    prompts, replies = [], iter(['[{"act": "wait", "ms": 250}]',
-                                 '[{"act": "press", "key": "ArrowLeft"}, {"act": "release", "key": "ArrowLeft"}]'])
+    prompts, replies = [], iter(['{"act": "wait", "ms": 250}',
+                                 '{"act": "press", "key": "ArrowLeft"}\n{"act": "release", "key": "ArrowLeft"}'])
     monkeypatch.setattr(api_closed, 'build_api_reply',
                         lambda *a, **k: lambda prompt: prompts.append(prompt) or next(replies))
     subject = api_closed.get_model('claude-sonnet-5-5-bedrock')
@@ -534,3 +392,57 @@ def test_an_api_model_with_pictures_takes_the_participant_view_with_the_last_scr
     result, environment, _ = nodekit.play(subject, _program(stand_in / 'keys'), form='motor:key')
     assert result[0]['response'] == 'ArrowLeft' and environment.frames is False
     assert all(name != 'frame' for prompt in prompts for name in prompt.names)
+
+
+# --- the general act part on NodeKit (the stand-in worker) ----------------------------------------------------------
+
+def api_subject(monkeypatch, replies, identifier='claude-sonnet-5-5-bedrock'):
+    """An API model as its plugin builds it, with a stand-in reply that answers ``replies`` in order."""
+    import brainscore.models.api_closed.model as api_closed
+    prompts, replies = [], iter(replies)
+    monkeypatch.setattr(api_closed, 'build_api_reply',
+                        lambda *a, **k: lambda prompt: prompts.append(prompt) or next(replies))
+    return api_closed.get_model(identifier), prompts
+
+
+def test_the_general_act_part_takes_part_in_nodekit_with_the_harness_s_own_task_rules(stand_in, monkeypatch):
+    subject, prompts = api_subject(monkeypatch, ['I look first.', '{"act": "wait", "ms": 250}',
+                                                  '{"act": "press", "key": "ArrowLeft"}\n'
+                                                  '{"act": "release", "key": "ArrowLeft"}'])
+    result, environment, _ = nodekit.play(subject, _program(stand_in / 'keys'), form='motor:key',
+                                          instructions='Answer with an arrow key.')
+    assert result[0]['response'] == 'ArrowLeft' and environment.invalid_steps == 1
+    system = prompts[0].parts[0][1]
+    # The part's grammar (the catalog's acts as JSON lines), then the harness's own words: no command syntax of nkl.
+    assert '{"act": "press", "key": KEY}' in system and '"do"' not in system
+    assert system.endswith(environment.system) and environment.system.endswith('Answer with an arrow key.')
+    assert 'A press or a release takes 1 ms' in environment.system and 'ArrowLeft ArrowRight' in environment.system
+    assert 'the reply holds no act' in prompts[1].parts[1][1]           # the reason, at the next turn
+    assert [said for _, said in prompts[2].history] == ['I look first.', '{"act": "wait", "ms": 250}']
+
+
+def test_the_general_act_part_keeps_eight_turns_in_the_agent_view(stand_in, monkeypatch):
+    subject, prompts = api_subject(monkeypatch, [f'{{"act": "wait", "ms": {ms}}}' for ms in range(1, 11)])
+    nodekit.play(subject, _program(stand_in / 'waits'), form='motor:key', view='agent', max_steps=10)
+    assert [len(prompt.history) for prompt in prompts] == [0, 1, 2, 3, 4, 5, 6, 7, 8, 8]
+    assert all(kind == 'text' for earlier, _ in prompts[-1].history for kind, _ in earlier.parts)
+
+
+def test_a_key_that_nkl_does_not_name_is_refused_and_more_acts_than_the_limit_are_left_out(stand_in, monkeypatch):
+    many = '\n'.join(['{"act": "wait", "ms": 1}'] * 25)
+    subject, prompts = api_subject(monkeypatch, ['{"act": "press", "key": "F13"}', many, many])
+    _, environment, _ = nodekit.play(subject, _program(stand_in / 'keys'), form='motor:key', max_steps=3)
+    assert environment.invalid_steps == 1                                # the refused step
+    assert '"not_done": "\'F13\' is not a key of the task"' in prompts[1].parts[1][1]
+    assert '"acts_not_done": 5' in prompts[2].parts[1][1]               # 20 acts a step in the participant view
+
+
+def test_a_text_model_is_na_on_a_pointer_task_before_any_compute(monkeypatch):
+    import brainscore
+    from brainscore.benchmarks.nodekit.benchmark import NodeKitBenchmark
+    subject, prompts = api_subject(monkeypatch, [], identifier='deepseek-chat-behavioral')
+    assert 'motor:key' in subject.out_channels and 'motor:pointer' not in subject.out_channels
+    monkeypatch.setattr(nodekit, 'source', lambda: pytest.fail('N/A must clone and run nothing'))
+    assert np.isnan(float(brainscore.score(subject, NodeKitBenchmark('NodeKit.TripletSimilarity',
+                                                                    'triplet-similarity'))))
+    assert prompts == []

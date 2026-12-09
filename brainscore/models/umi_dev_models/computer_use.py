@@ -4,9 +4,8 @@ on its own action format may be given the task in that format; its plugin turns 
 Source (public): the Qwen3-VL authors' cookbook, QwenLM/Qwen3-VL ``cookbooks/utils/agent_function_call.py`` (the
 ``computer_use`` tool) and ``cookbooks/computer_use.ipynb`` (the system turn by Qwen-Agent's NousFnCallPrompt,
 the screen stated as 1000 x 1000, coordinates on a 0-1000 grid of the picture). The model gets the tool in its
-system turn in the authors' words, and each turn one task line (``TASK_LINE`` and the harness's
-``observation['task']``: the act form and the benchmark's instructions; nkl's own briefing is not used), the
-screen (and the frames since its last turn, as ``frames_as`` says) and its last turns as text. It answers with ``<tool_call>`` blocks; each becomes motor acts:
+system turn in the authors' words, and each turn one task line (``TASK_LINE`` and the task rules the environment
+sends on ``instruction``), the screen (and the frames since its last turn, as ``frames_as`` says) and its last turns as text. It answers with ``<tool_call>`` blocks; each becomes motor acts:
 
 - ``mouse_move``: move; ``left_click``: move to its coordinate (if given), down, up (``double_click`` and
   ``triple_click``: two and three clicks there); ``left_click_drag``: down at
@@ -244,7 +243,7 @@ def computer_use_policy(reply: Callable, *, max_tokens: int = 1024, temperature:
         else:
             shown = changed_frames(video, times, state['last'], FRAMES_SHOWN)
         parts, names = [('text', SYSTEM)], ['instruction']
-        text = [f"{TASK_LINE} {seen.get('task', '')}".strip()]
+        text = [f"{TASK_LINE} {row.get('instruction') or ''}".strip()]
         if state['problems']:
             text.append('Your last reply was not done: ' + '; '.join(state['problems']))
         parts.append(('text', '\n'.join(text))); names.append('task')
@@ -266,7 +265,7 @@ def computer_use_policy(reply: Callable, *, max_tokens: int = 1024, temperature:
                         seed=None if seed is None else seed + state['turn'])
         answer = reply(Prompt(parts=tuple(parts), names=tuple(names), response=settings,
                               history=tuple(state['history'][-TURNS_KEPT:])))
-        state_settings_as(reply, {'action_format': FORMAT, 'position_grid': GRID,
+        state_settings_as(reply, {'act_path': 'native', 'action_format': FORMAT, 'position_grid': GRID,
                                    **({'frames_as': frames_as} if frames_as != 'stills' else {})})
         said = answer.payload if isinstance(answer, StreamEvent) else answer
         acts, problems = read(said, form, seen.get('pointer', (0, 0)), (screen.shape[1], screen.shape[0]))

@@ -67,7 +67,7 @@ def test_a_subject_takes_part_in_its_own_format_through_participate(tmp_path, mo
     monkeypatch.setattr(nodekit, '_WORKER', tmp_path / 'worker.py')
     prompts = []
     policy = computer_use_policy(lambda prompt: prompts.append(prompt) or call(action='key', keys=['left']))
-    subject = BrainScoreModel('format', policy=policy, policy_in_channels=('vision:image', 'observation'),
+    subject = BrainScoreModel('format', policy=policy, policy_in_channels=('vision:image', 'instruction', 'observation'),
                               policy_out_channels=('motor:key',))
     result, _, _ = nodekit.play(subject, _program(tmp_path / 'keys'), form='motor:key', pacing='dense',
                                 dense_step_ms=250)
@@ -133,3 +133,15 @@ def test_frames_as_video_keeps_the_frames_exactly_and_states_the_form():
     assert 'video' not in stills[0] and stills[0].count('image') == 1 + 4      # default: the changed frames as pictures
     with pytest.raises(ValueError, match='frames_as'):
         computer_use_policy(reply, frames_as='film')
+
+
+def test_the_native_path_states_itself_on_the_score():
+    import numpy as np
+    from brainscore.models.umi_dev_models.computer_use import computer_use_policy
+    from brainscore_core.score_metadata import record_measures
+    from tests.test_harnesses.test_nodekit import in_session
+    row = {'vision:image': np.zeros((48, 64, 3), np.uint8), 'instruction': 'Answer.', 'observation': {}}
+    with record_measures() as record:
+        in_session(computer_use_policy(lambda prompt: call(action='key', keys=['left'])), [row])
+    (entry,) = record.provenance
+    assert '"act_path": "native"' in str(entry['parts'])

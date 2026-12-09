@@ -231,7 +231,7 @@ def _spread_attrs(subject: pd.DataFrame, participants: pd.DataFrame) -> dict:
 # The act form each task's participants used (Contract Rules 5.15): the Gabor answer is a key press; the
 # triplet and face answers are pointer acts.
 ACT_FORMS = {'drifting-gabor': 'motor:key', 'triplet-similarity': 'motor:pointer', 'face-arrangement': 'motor:pointer'}
-# The benchmark's instructions at the end of nkl's briefing: what the participants could do that the act form
+# The benchmark's instructions at the end of the harness's task rules: what the participants could do that the act form
 # does not show. Gabor's pages have a Next button for the pointer; in the key form, Enter or the right arrow
 # key does what it does (checked on the first page).
 INSTRUCTIONS = {'drifting-gabor': 'Enter or the right arrow key turns an instruction page, as the Next button does.'}
@@ -300,7 +300,7 @@ class NodeKitBenchmark(BenchmarkBase):
         self.leaderboard_eligible = False       # NOT_ON_LEADERBOARD
         # The screen is the stimulus: a subject that cannot take it never sees the task (N/A, Rule 5.1).
         # In the participant view the frames since the last turn go on vision:video (a subject without it sees the
-        # last screen only; the agent view sends no clip), nkl's briefing on instruction and the facts of each turn (time, hands, turns left) on observation.
+        # last screen only; the agent view sends no clip), the harness's task rules on instruction and the facts of each turn (time, hands, turns left) on observation.
         self.essential_input_channels = frozenset({'vision:image'})
         self.required_input_channels = frozenset(SCREEN_INPUTS) - ({'vision:video'} if view == 'agent' else set())
         self.requested_output_channels = frozenset({ACT_FORMS[task]})

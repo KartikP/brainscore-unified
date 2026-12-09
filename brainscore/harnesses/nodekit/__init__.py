@@ -13,14 +13,16 @@ step holds the screen on ``vision:image`` ((H, W, 3) uint8, 1024 x 768 by defaul
 last turn on ``vision:video`` ((T, 384, 512, 3) uint8: one at each frame time the clock passed, 60 frames a
 second, at half the screen size, as a participant's screen showed them; their times are
 ``observation['frame_t_ms']``; absent when the clock passed no frame time; only for a subject that takes
-``vision:video``, so for another the trace is nkl's agent harness's line for line), nkl's briefing for the task on ``instruction`` (``system_prompt``: the screen, how
-acts take time and how the clock runs under the pacing, the limits, then the benchmark's instructions) and
-the facts of the turn on ``observation`` (``task``: the harness's own words that end nkl's briefing, the act
-form and the benchmark's instructions, for a subject with its own trained action format; ``t_ms``: the screen's time; ``pointer`` in pixels,
-``pointer_down``, ``keys_down``: the subject's own hands; ``turns_left``; ``acts_per_step``). The subject
-answers on the act form the benchmark asks for (``form``, the session's requested output; Contract Rules 5.15),
-``motor:key`` or ``motor:pointer``, with a list of acts (core's ``MOTOR_ACTS``,
-which also checks them): key acts ``press``, ``release`` (a W3C ``KeyboardEvent.code``, such as ``Space``
+``vision:video``, so for another the trace is nkl's agent harness's line for line), the task rules on
+``instruction`` in the harness's own words (``task_rules``: the act form, the view, how the clock runs under the
+pacing, how long each act takes, the key names, then the benchmark's instructions; the facts come from public
+calls of nkl, nkl's own briefing and its command syntax are not sent: the subject's model brings its own act
+syntax, Contract Rules 3.8) and the facts of the turn on ``observation`` (``t_ms``: the screen's time; ``pointer``
+in pixels, ``pointer_down``, ``keys_down``: the subject's own hands; ``turns_left``; ``acts_per_step``; after a
+step that was not done, ``not_done``, the reason; after a step with more acts than ``acts_per_step``,
+``acts_not_done``, the count left out). The subject answers on the act form the benchmark asks for (``form``,
+the session's requested output; Contract Rules 5.15), ``motor:key`` or ``motor:pointer``, with a list of acts
+(core's ``MOTOR_ACTS``, which also checks them): key acts ``press``, ``release`` (a W3C ``KeyboardEvent.code``, such as ``Space``
 or ``ArrowLeft``) and ``type``; pointer acts ``move``, ``down``, ``up`` and ``stroke``; ``wait`` on both.
 Positions are pixels of the last picture: the origin at the top left, x to the right, y down; the child
 converts them with nkl's own conversion. The acts of a step are one schedule: a key or button act takes 1
@@ -40,7 +42,11 @@ a picture during the acts); the next row carries ``vision:image`` as named pictu
 ``acts_per_step`` is nkl's (one a turn under dense). A caller may state another ``acts_per_step``. The score
 states the view, the pacing, the dense step and the action limit. An
 empty list is a valid step with no act and None an answer that could not be read (counted in
-``invalid_steps``); under frozen or realtime pacing neither moves the clock. ``MAX_INVALID_IN_A_ROW`` answers
+``invalid_steps``); under frozen or realtime pacing neither moves the clock. A step with an act that the task
+does not serve (a look in the participant view, a key nkl does not name, a text nkl cannot type) is refused: none
+of its acts is done, it counts as an invalid step and the reason arrives with the next row (``not_done``).
+The first ``acts_per_step`` acts of a step are done; the others are left out and counted (``acts_not_done``).
+``MAX_INVALID_IN_A_ROW`` answers
 in a row with no act stop the run, as do ``MAX_SAME_IN_A_ROW`` identical act lists in a row (a subject that
 is stuck), and a cycle of up to ``CYCLE_PERIODS`` steps of the same acts and screens repeated ``CYCLE_REPEATS``
 times (a subject that goes round in a loop; checked not to cut the finished Gabor runs) (``stop_cause``). The run ends when the program
@@ -54,8 +60,13 @@ participant's submission in the task repository, so ``python -m brainscore.harne
 <record>`` opens the repository's replay viewer on it (``replay``), as on the participants' runs.
 
 Limit: a subject that takes ``vision:image`` and not ``vision:video`` sees only the screen at the end of each
-step: a brief stimulus (the 45 ms Gabor patch) is seen only when a step ends while it is shown. nkl's
-``look`` act is offered in the agent view (``view='agent'``, Contract Rules 5.15) and refused in the participant view.
+step: a brief stimulus (the 45 ms Gabor patch) is seen only when a step ends while it is shown. The ``look`` act
+is offered in the agent view (``view='agent'``, Contract Rules 5.15) and refused in the participant view.
+
+Limit: the task rules state the facts nkl gives by public calls; nkl's memory acts, which are not acts of the
+catalog, are not offered.
+
+Limit: each act counts as one toward ``acts_per_step``; nkl's own reader counts a run of pointer moves as one.
 
 Limit: a session takes its acts on one channel: a program that needs key and pointer acts in one run (type
 a text, then click) runs with the one form its benchmark asks for, and a step that needs the other form
@@ -113,11 +124,16 @@ VIEWER_FOLDERS = {'drifting-gabor': 'gabor', 'triplet-similarity': 'triplets', '
 # The arguments of each bundle that are the main block's parallel lists of trials (the trials and their media):
 # ``shown`` keeps their first n, as the task code's own ``shown`` does (the practice block stays whole).
 MAIN_BLOCK = {'drifting-gabor': (5,), 'triplet-similarity': (8, 9, 10, 11)}
-# What the briefing adds before the benchmark's instructions: the one act form the run reads, and the
-# act it does not offer.
+# The task rules before the benchmark's instructions, in the harness's own words: the one act form the run reads,
+# the view, the clock of each pacing.
 _SESSION_WORDS = {'motor:key': 'This task takes keyboard actions only: a pointer action is not done.',
                   'motor:pointer': 'This task takes pointer actions only: a keyboard action is not done.'}
-_NO_LOOK = 'The look action is not offered: you see the screen when each reply has played out.'
+_NO_LOOK = 'The look act is not offered: you see the screen when the acts of each reply have played out.'
+_CLOCK = {'frozen': "The task's clock stops while you answer; it runs while your acts play out.",
+          'realtime': "The task's clock runs while you answer: the time you take passes before your first act, less "
+                      "{network:g} ms for the network; it also runs while your acts play out.",
+          'dense': "The task's clock moves on {step:g} ms each turn, and longer when your acts take longer; you see "
+                   "the screen every turn."}
 _WORKER = Path(__file__).with_name('_worker.py')
 # Seconds the child may take for one command (a first reset starts nkl's server and Chrome).
 _CHILD_SILENCE_S = 600.0
@@ -187,7 +203,8 @@ def bundle(name: str) -> Path:
 class NodeKitEnvironment:
     """One run of the nkl program in the bundle folder ``program``, with ``seed`` (a bundle's trials are
     already dealt; the seed is nkl's run seed), on a screen of ``screen`` pixels; the subject acts on
-    ``form`` (``motor:key`` or ``motor:pointer``) under ``pacing``; ``instructions`` end nkl's briefing.
+    ``form`` (``motor:key`` or ``motor:pointer``) under ``pacing``; ``instructions`` end the task rules
+    (``task_rules``).
     ``picture``: the size of the picture the subject sees, (w, h) pixels of the screen read back (None: the
     screen's size); positions are pixels of that picture. ``motor``: nkl's ``Motor`` settings (``top_speed``,
     ``top_acceleration``, ``press``, ``rate``; None: nkl's own). ``shown``: the main block ends after its first
@@ -247,8 +264,7 @@ class NodeKitEnvironment:
             return {}
         picture = answer['picture']
         observation = {'t_ms': picture['at_ms'], **answer['body'], 'turns_left': self.max_steps - self.steps,
-                       'acts_per_step': answer['acts_per_step'], 'task': self.task,
-                       'briefing': self.briefing}
+                       'acts_per_step': answer['acts_per_step']}
 
         def decoded(part):
             return np.frombuffer(base64.b64decode(part['data']), np.uint8).reshape(part['shape'])
@@ -295,42 +311,61 @@ class NodeKitEnvironment:
                                    idle_timeout_s=_CHILD_SILENCE_S).__enter__()
         self.steps, self.result, self.invalid_steps, self.trace = 0, None, 0, None
         self.invalid_in_a_row, self.same_in_a_row, self._last_acts, self._steps_seen, self.stop_cause = 0, 0, None, [], None
-        words = _SESSION_WORDS[self.form] + (f' {_NO_LOOK}' if self.view == 'participant' else '')
-        self.task = f'{_SESSION_WORDS[self.form]}\n\n{self.instructions}'.strip()
-        # The arguments of nkl's briefing, also in each row (observation['briefing']): a subject that reads
-        # positions on its own grid has nkl write the same briefing for its screen.
-        self.briefing = {'pacing': [self.pacing.capitalize(), round(self.dense_step_ms * 1000)],
-                         'limits': {'turns': self.max_steps, 'actions': self._acts_per_step, 'looks': self.looks_kept},
-                         'seconds': self.max_ms / 1000, 'instructions': f'{words}\n\n{self.instructions}'.strip(),
-                         'motor': self.motor}
-        answer = self._child.ask({'reset': {**self.briefing, 'picture': self.picture, 'shown': self.shown,
-                                            'main': MAIN_BLOCK.get(self.program.name, ())}})
-        self.briefing['extent'] = answer['extent']
-        self.system, self.acts_per_step = answer['system'], answer['acts_per_step']
+        answer = self._child.ask({'reset': {
+            'pacing': [self.pacing.capitalize(), round(self.dense_step_ms * 1000)],
+            'limits': {'turns': self.max_steps, 'actions': self._acts_per_step, 'looks': self.looks_kept},
+            'motor': self.motor, 'picture': self.picture, 'shown': self.shown,
+            'main': MAIN_BLOCK.get(self.program.name, ())}})
+        self.system, self.acts_per_step = self.task_rules(answer['facts']), answer['acts_per_step']
         if list(answer['extent']) != list(self.screen):
             raise RuntimeError(f'nkl shows the program on {answer["extent"]} scene units, not the {self.screen} '
-                               'pixels of the screen; the briefing and the act positions assume one unit a pixel.')
+                               'pixels of the screen; the task rules and the act positions assume one unit a pixel.')
         row = self._row(answer)
         return self._ended(row, 'terminal') if answer['ended'] else row
+
+    def task_rules(self, facts: dict) -> str:
+        """The task rules on ``instruction``, in the harness's own words, from the run's settings and ``facts``
+        (read from nkl by public calls, ``_worker.facts_of``): the act form, the view, the clock, how long each act
+        takes, the key names, then the benchmark's instructions."""
+        press = facts['press_ms']
+        rules = [_SESSION_WORDS[self.form],
+                 _NO_LOOK if self.view == 'participant' else f'Your newest {facts["looks"]} looks are kept.',
+                 _CLOCK[self.pacing].format(network=facts.get('network_ms') or 0, step=self.dense_step_ms)]
+        if self.form == 'motor:key':
+            rules += [f'A press or a release takes {press:g} ms; type takes a press and a release for each character, '
+                      'two more for a character typed with Shift. Hold no modifier key while you type.',
+                      f'The keys: {" ".join(facts["keys"])}.']
+        else:
+            strokes = ', '.join(f'{ms:.0f} ms for {pixels} pixels' for pixels, ms in facts['strokes'])
+            rules.append(f'A move, a down or an up takes {press:g} ms; a stroke takes about {strokes} of the picture.')
+        return '\n'.join(rules) + (f'\n\n{self.instructions}' if self.instructions else '')
 
     def step(self, outputs):
         thought = time.monotonic() - self._shown
         acts = outputs[self.form]          # checked by the session (core's MOTOR_ACTS)
+        refused = None
         if self.view == 'participant' and any(act['act'] == 'look' for act in acts or ()):
-            raise ValueError(f'{self.program.name} runs in the participant view: a look is offered only in the '
-                             f'agent view (view="agent"); the frames since the last step are on vision:video.')
-        self.invalid_in_a_row = self.invalid_in_a_row + 1 if acts is None else 0
+            refused, acts = 'look is not offered in this view: you see the screen when your acts have played out', None
+        left_out = 0
+        if acts and self.acts_per_step and len(acts) > self.acts_per_step:
+            left_out, acts = len(acts) - self.acts_per_step, acts[:self.acts_per_step]
         self.same_in_a_row = self.same_in_a_row + 1 if acts and acts == self._last_acts else 0
         self._last_acts = acts
-        if acts is None:
-            self.invalid_steps += 1
         frames = None
         if self.frames:
             (self.folder / 'frames').mkdir(exist_ok=True)
             frames = str(self.folder / 'frames' / f'{os.getpid()}-{id(self)}.raw')
         answer = self._child.ask({'step': {'acts': acts or [], 'seconds': thought, 'frames': frames}})
+        refused = refused or answer.get('refused')
+        invalid = acts is None or refused is not None
+        self.invalid_in_a_row = self.invalid_in_a_row + 1 if invalid else 0
+        self.invalid_steps += invalid
         self.steps += 1
         row = self._row(answer)
+        if row and refused is not None:
+            row['observation']['not_done'] = refused
+        if row and left_out:
+            row['observation']['acts_not_done'] = left_out
         if answer['ended']:
             return self._ended(row, 'terminal')
         if row:
