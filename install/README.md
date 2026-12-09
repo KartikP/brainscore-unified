@@ -63,7 +63,7 @@ conda run -n brainscore-unified python -m pip install --no-deps -e ./core -e ./v
 
 Code without `.git` (an archive) names its commit in a file `COMMIT` in each repository's
 folder (`git rev-parse HEAD > COMMIT` when the archive is made); a score then records it in
-`code_commits`, else None.
+`code_commits`, else None (unknown). A package the run did not import has `'not imported'`.
 
 ## Common mistakes
 
