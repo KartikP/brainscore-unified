@@ -231,6 +231,7 @@
     "dtype": "bfloat16",
     "download_gb": 14.8,
     "image_processor_kwargs": {},
+    "exact_long_side": true,
     "video": false,
     "device_map": null,
     "packages": []

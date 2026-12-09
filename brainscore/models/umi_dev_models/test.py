@@ -580,6 +580,27 @@ def test_one_whole_image_per_picture_or_a_refusal(tmp_path, processor, whole, ti
         study._whole_images(paths, image_processor, tiled)
 
 
+
+def test_the_janus_resize_gives_the_stated_square_and_keeps_every_picture_the_processor_sized():
+    """Janus-Pro's processor (the installed class, default settings, no checkpoint): with ``exact_long_side``
+    every picture is one ``size`` x ``size`` square, and each picture the processor itself gave as ``size``
+    keeps its pixels bit for bit (the pictures of the stored values)."""
+    from PIL import Image
+    own, exact = transformers.JanusImageProcessor(), transformers.JanusImageProcessor()
+    study._exact_long_side(exact)
+    side = own.size['height']
+    pictures = [(s, s) for s in (47, 94, 147, 307, 383, 384, 425, 500, 535, 588, 1000)] + \
+               [(w, h) for w in (500, 535, 588, 1024) for h in (300, 375, 683)] + [(375, 500), (427, 640)]
+    kept = 0
+    for index, (width, height) in enumerate(pictures):
+        picture = Image.fromarray(np.random.RandomState(index).randint(0, 256, (height, width, 3), np.uint8))
+        before, after = (p(images=[picture], return_tensors='np')['pixel_values'] for p in (own, exact))
+        assert after.shape == (1, 3, side, side)
+        if before.shape == after.shape:
+            np.testing.assert_array_equal(after, before)
+            kept += 1
+    assert kept >= len(pictures) // 2
+
 class _PartOn(torch.nn.Module):
     """A stand-in part whose parameters are on the named devices (no accelerator needed); its input
     embeddings, when given, are another such part."""

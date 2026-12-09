@@ -240,6 +240,30 @@ def _whole_images(paths, image_processor, settings):
     return np.concatenate(rows)
 
 
+def _exact_long_side(image_processor):
+    """Janus-Pro's stated resize on its image processor: the longest side becomes ``size`` and the other side
+    is scaled by the aspect ratio, then the picture is padded to a ``size`` x ``size`` square (the words of
+    transformers' ``JanusImageProcessor``). transformers 4.57.6 computes the longest side as
+    ``int(side * (size / side))``, which floating point gives as ``size - 1`` for some sides (a 535 x 535
+    picture gives 383 x 383), and the vision part refuses that square. Here the longest side is ``size``
+    exactly; the other side keeps the processor's own formula, so a picture whose longest side the processor
+    gave as ``size`` goes through the same call as before."""
+    from transformers.image_transforms import resize
+    from transformers.image_processing_utils import get_size_dict
+    from transformers.image_utils import get_image_size, infer_channel_dimension_format
+
+    def exact(image, size, resample=None, data_format=None, input_data_format=None, **kwargs):
+        input_data_format = input_data_format or infer_channel_dimension_format(image)
+        height, width = get_image_size(image, input_data_format)
+        side, longest = get_size_dict(size, default_to_square=True)['height'], max(height, width)
+        shape = [side if n == longest else max(int(n * (side / longest)), image_processor.min_size)
+                 for n in (height, width)]
+        return resize(image, size=shape, resample=image_processor.resample if resample is None else resample,
+                      data_format=data_format,
+                      input_data_format=input_data_format, **kwargs)
+    image_processor.resize = exact
+
+
 class _StatedProcessor:
     """The model's processor for the answering parts, called with the stated whole-image settings, so
     that a model sees the same picture when it answers as when it is recorded (a parent processor can
@@ -334,6 +358,8 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
     config = MODEL_CONFIGS[identifier]
     _refuse(identifier, config)
     model, processor = _load(identifier, config)
+    if config.get('exact_long_side'):
+        _exact_long_side(processor.image_processor)
     vision_module, vision_blocks = _blocks(model, config['vision'])
     language_module, language_blocks = _blocks(model, config['language'])
     region_layer_map = depth_layers(vision_blocks, DEPTH_TABLE['vision'])
