@@ -33,10 +33,6 @@ KNOWN = {      # (benchmark, check) -> the fault the failure shows
     ('Algonauts2025-video', 'bound'): 'F6: the peak is about 5 times the estimate (cause not traced in phase 1)',
     ('LeBel2023', 'bound'): 'the memory check makes no estimate: the benchmark states no plan and no stimulus set',
     ('Yeatman2021-readout', 'bound'): 'F6: the readout fit of a behavior category is not counted; peak 12 times',
-    ('StLaurent2026-cortex', 'targets'): 'F6: the estimate does not move from 100 to 400 targets (cause not traced)',
-    ('Allen2022-cortex', 'float64'): 'F6 (core#279 F7 point 1): a stated width skips the probe; 4 bytes a value',
-    ('Allen2022-cortex', 'time-bins'): ('F6 (core#279 F7 point 1): a stated width skips the probe; the estimate grows '
-                                        'by 64 percent of the bytes that 16 time bins add'),
     ('LeBel2023', 'float64'): 'the memory check makes no estimate (see bound)',
     ('LeBel2023', 'time-bins'): 'the memory check makes no estimate (see bound)',
 }
@@ -65,8 +61,8 @@ def _peak(subject, benchmark):
         tracemalloc.stop()
 
 
-def _subject(benchmark, **arguments):
-    return _StandIn(benchmark, layers=LAYERS, width=17, **arguments)
+def _subject(benchmark, width=17, **arguments):
+    return _StandIn(benchmark, layers=LAYERS, width=width, **arguments)
 
 
 def _cases(*checks, names=tuple(BUILDERS)):
@@ -93,9 +89,10 @@ def _with_targets(name, count, tmp_path, monkeypatch):
         monkeypatch.setattr(allen, 'RELIABLE', np.ones(count, bool))
     monkeypatch.setattr(paugam, 'N_PARCELS', count)
     region = stlaurent._region
-    monkeypatch.setattr(stlaurent, '_region', lambda rng, area, atlas, n, **options: region(
-        rng, area, atlas, count if area == 'cortex' else n, **options))
-    return BUILDERS[name](tmp_path, monkeypatch)
+    with monkeypatch.context() as patch:        # undone after the packaging: the next count wraps the original
+        patch.setattr(stlaurent, '_region', lambda rng, area, atlas, n, **options: region(
+            rng, area, atlas, count if area == 'cortex' else n, **options))
+        return BUILDERS[name](tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize('name, check', _cases('targets', names=('StLaurent2026-cortex', 'Paugam2025-cortex',
@@ -125,13 +122,15 @@ def test_a_subject_that_does_not_split_its_layers_is_estimated_as_one_that_split
 
 @pytest.mark.parametrize('name, check', _cases('time-bins', 'float64'))
 def test_the_estimate_grows_by_what_more_time_bins_and_wider_values_hold(name, check, tmp_path, monkeypatch):
-    benchmark = BUILDERS[name](tmp_path, monkeypatch)
+    # 12 layers of 400 units: the held response is above the benchmark's own floor (Allen2022 reads its data, 2 MB of
+    # made-up data, before the run; an estimate held at that floor does not grow, and nor does the measured peak).
+    benchmark, width = BUILDERS[name](tmp_path, monkeypatch), 400
     wider = {'time-bins': {'bins': 16}, 'float64': {'dtype': np.float64}}[check]
-    one, more = (_estimate(_subject(benchmark, **arguments), benchmark, monkeypatch)
+    one, more = (_estimate(_subject(benchmark, width=width, **arguments), benchmark, monkeypatch)
                  for arguments in ({'bins': None if check == 'float64' else 1}, wider))
     plan = getattr(benchmark, 'execution_plan', None)
     rows = plan.n_extraction_presentations if plan is not None else len(benchmark.stimulus_set)
-    held = rows * len(LAYERS) * 17 * 4 * (15 if check == 'time-bins' else 1)    # the bytes the change adds
+    held = rows * len(LAYERS) * width * 4 * (15 if check == 'time-bins' else 1)    # the bytes the change adds
     print(f'G4 {name} {check}: estimate {one / 1e6:.2f} -> {more / 1e6:.2f} MB, held bytes added {held / 1e6:.2f} MB')
     assert more - one >= 0.9 * held
 
