@@ -4,12 +4,15 @@
   extractors and the random-init null.
 - HuggingFace image processors (CLIP, BLIP-2): the image loader of their
   ``PytorchWrapper`` extractors.
-- ``one_layer_pca``: ``LayerPCA`` that fits one layer at a time (BLIP-2, the study models).
+- ``one_layer_pca``: ``LayerPCA`` that fits one layer at a time (BLIP-2, the study models), also a layer past the
+  index limit of LAPACK.
 
 A registration then names its network, layers and real choices only.
 """
 import numpy as np
 from PIL import Image
+from sklearn.decomposition import PCA
+from sklearn.utils.extmath import svd_flip
 
 
 AUDIO_HF_ID = 'facebook/wav2vec2-base'
@@ -78,10 +81,58 @@ def one_layer_pca():
     Limit: two processes that fit the same reduction entry of one model on an empty store at one time
     collide in the store package's temporary file name, and the second fails. Run the first pair of a
     model alone, so that it fills the store before other pairs start."""
-    from brainscore_vision.model_helpers.activations.pca import LayerPCA
+    from brainscore_vision.model_helpers.activations import pca as vision_pca
 
-    class OneLayerPCA(LayerPCA):
+    class OneLayerPCA(vision_pca.LayerPCA):
         def _compute_pcas(self, identifier, layers, n_components, extraction_fingerprint):
-            return {layer: super(OneLayerPCA, self)._compute_pcas(
-                identifier, [layer], n_components, extraction_fingerprint)[layer] for layer in layers}
+            # The fit of the vision LayerPCA, with _GramPCA in place of its PCA for the time of the fit: a layer past
+            # the index limit of LAPACK is fitted, a layer below it gets sklearn's fit unchanged.
+            vision_pca.PCA = _GramPCA
+            try:
+                return {layer: super(OneLayerPCA, self)._compute_pcas(
+                    identifier, [layer], n_components, extraction_fingerprint)[layer] for layer in layers}
+            finally:
+                vision_pca.PCA = PCA
     return OneLayerPCA
+
+
+_LAPACK_INDEX_LIMIT = np.iinfo(np.int32).max    # scipy refuses an SVD of a matrix of more elements
+
+
+class _GramPCA(PCA):
+    """sklearn's ``PCA``. A layer of more elements than LAPACK can index (pictures x units past 2^31 - 1; scipy
+    refuses its SVD) gets the same decomposition from the Gram matrix of its centered samples Xc: the eigenvectors
+    U and eigenvalues S^2 of Xc Xc^T give the components S^-1 U^T Xc (the right singular vectors of Xc), in the order
+    and sign of sklearn's full solver. A component of singular value 0 (the last one, when the components equal the
+    pictures) has no direction in either method. Below the limit the fit is sklearn's, unchanged.
+
+    Limit: the Gram matrix is samples x samples, so the path serves the LayerPCA form (few pictures, many units)."""
+
+    def fit(self, X, y=None):
+        if X.size <= _LAPACK_INDEX_LIMIT:
+            return super().fit(X, y)
+        n_samples, n_features = X.shape
+        mean = X.mean(axis=0)
+        step = max(1, (1 << 26) // n_samples)   # 512 MB of float64 per block of units
+        blocks = [slice(start, start + step) for start in range(0, n_features, step)]
+
+        def centered(block):
+            return (X[:, block] - mean[block]).astype(np.float64)
+        eigenvalues, vectors = np.linalg.eigh(sum(part @ part.T for part in map(centered, blocks)))
+        eigenvalues, vectors = np.clip(eigenvalues[::-1], 0, None), vectors[:, ::-1][:, :self.n_components]
+        components = np.empty((self.n_components, n_features), dtype=X.dtype)
+        norms = np.zeros(self.n_components)
+        for block in blocks:
+            components[:, block] = projection = vectors.T @ centered(block)
+            norms += (projection ** 2).sum(axis=1)
+        norms = np.sqrt(norms)
+        components /= np.where(norms > 0, norms, 1)[:, None]
+        _, components = svd_flip(None, components, u_based_decision=False)
+        variance = (eigenvalues / (n_samples - 1)).astype(X.dtype)
+        self.n_features_in_, self.n_samples_, self.n_components_ = n_features, n_samples, self.n_components
+        self.mean_, self.components_ = mean, components
+        self.explained_variance_ = variance[:self.n_components]
+        self.explained_variance_ratio_ = self.explained_variance_ / variance.sum()
+        self.singular_values_ = np.sqrt(self.explained_variance_ * (n_samples - 1))
+        self.noise_variance_ = variance[self.n_components:].mean() if self.n_components < len(variance) else 0.
+        return self
