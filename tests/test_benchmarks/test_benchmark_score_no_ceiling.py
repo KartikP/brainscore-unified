@@ -45,19 +45,19 @@ CASES = {
     'one_divided': (
         lambda: old_benchmark_score(_bench(Score(1.0)), RAW / 1.0, raw=RAW, metric='m',
                                     normalized=False),
-        lambda: benchmark_score(_bench(not_estimated()), raw=RAW, metric='m'),
+        lambda: benchmark_score(_bench(not_estimated('a stand-in reference')), raw=RAW, metric='m'),
         'not_estimated', False, False),
     # LeBel2023: Score(1.0) meant "none" and did not divide.
     'one_not_divided': (
         lambda: old_benchmark_score(_bench(Score(1.0)), RAW, raw=RAW, metric='m',
                                     normalized=False),
-        lambda: benchmark_score(_bench(not_estimated()), raw=RAW, metric='m'),
+        lambda: benchmark_score(_bench(not_estimated('a stand-in reference')), raw=RAW, metric='m'),
         'not_estimated', False, False),
     # Algonauts2025, EWoK, CogGym (adapter_score): already not_estimated().
     'not_estimated': (
         lambda: old_benchmark_score(_bench(old_not_estimated()), RAW, raw=RAW, metric='m',
                                     normalized=False),
-        lambda: benchmark_score(_bench(not_estimated()), raw=RAW, metric='m'),
+        lambda: benchmark_score(_bench(not_estimated('a stand-in reference')), raw=RAW, metric='m'),
         'not_estimated', False, False),
     # Lahner2024-fMRI-naturalistic-visualROI: a per-voxel normalization keeps value=.
     'per_target': (
@@ -77,7 +77,7 @@ CASES = {
     'template': (
         lambda: old_benchmark_score(_bench(Score(1.0)), float(_array_raw()) / 1.0,
                                     raw=_array_raw(), metric='m', normalized=True),
-        lambda: benchmark_score(_bench(not_estimated()), raw=_array_raw(), metric='m'),
+        lambda: benchmark_score(_bench(not_estimated('a stand-in reference')), raw=_array_raw(), metric='m'),
         'not_estimated', True, False),
 }
 

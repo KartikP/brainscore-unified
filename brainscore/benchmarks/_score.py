@@ -8,6 +8,9 @@ keys on every unified score:
 - ``ceiling``: a ``Score``, the reference the benchmark holds. When no ceiling
   is measured it is :func:`not_estimated` (NaN, ``attrs['status'] ==
   'not_estimated'``); a ceiling of 1.0 never means "none";
+- ``reference``: written when the ceiling is :func:`not_estimated`: what the raw
+  value is read against (human data, a criterion or reference models), in the
+  benchmark's own words (Contract Rule 5.13);
 - ``normalized``: ``True`` when the score is the raw value normalized by a measured
   ceiling (``raw / ceiling`` by default; a voxel score takes the unit of
   :func:`voxel_score`, stated in its ``unit``), ``False`` when the score is the raw
@@ -59,14 +62,23 @@ from brainscore_core.metrics import Score
 # The attributes benchmark_score writes; a caller cannot set them.
 _DERIVED = ('raw', 'ceiling', 'normalized', 'metric', 'benchmark_version', 'leaderboard_eligible',
             'n_trials', 'n_valid', 'n_invalid', 'n_missing', 'counts_by_condition',
-            'answer_policy', 'result_validity', 'result_validity_reason')
+            'answer_policy', 'result_validity', 'result_validity_reason', 'reference')
 _STATES = ('valid', 'invalid', 'missing')
 
 
-def not_estimated() -> Score:
-    """The ceiling of a benchmark that measures none: the score is the raw value."""
+def not_estimated(reference: str) -> Score:
+    """The ceiling of a benchmark that measures none: the score is the raw value.
+
+    ``reference`` states what the raw value is read against: human data, a criterion or
+    reference models, in the benchmark's own words (Contract Rule 5.13). Each score of the
+    benchmark carries it as ``reference``.
+    """
+    if not isinstance(reference, str) or not reference.strip():
+        raise TypeError('not_estimated states what the raw value is read against: pass reference, '
+                        'a sentence that names the human data, the criterion or the reference models')
     ceiling = Score(float('nan'))
     ceiling.attrs['status'] = 'not_estimated'
+    ceiling.attrs['reference'] = reference
     return ceiling
 
 
@@ -154,8 +166,8 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
     if not isinstance(ceiling, Score):
         ceiling = Score(float(ceiling))
     normalized = not math.isnan(float(ceiling))
-    if not normalized and ceiling.attrs.get('status') != 'not_estimated':
-        raise ValueError('the ceiling is NaN but not not_estimated(); pass not_estimated() '
+    if not normalized and (ceiling.attrs.get('status') != 'not_estimated' or 'reference' not in ceiling.attrs):
+        raise ValueError('the ceiling is NaN but not not_estimated(); pass not_estimated(reference) '
                          'for a benchmark that measures no ceiling')
     if value is None:
         value = float(raw) / float(ceiling) if normalized else float(raw)
@@ -167,6 +179,8 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
     score.attrs['normalized'] = normalized
     score.attrs['metric'] = metric
     score.attrs['benchmark_version'] = benchmark.version
+    if not normalized:
+        score.attrs['reference'] = ceiling.attrs['reference']
     eligible = getattr(benchmark, 'leaderboard_eligible', None)
     if eligible is not None:
         score.attrs['leaderboard_eligible'] = eligible

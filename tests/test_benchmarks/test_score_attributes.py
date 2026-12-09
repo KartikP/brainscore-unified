@@ -35,7 +35,7 @@ def test_a_normalized_score_carries_raw_ceiling_and_metric():
 
 
 def test_a_raw_score_carries_the_not_estimated_ceiling():
-    score = benchmark_score(_benchmark(not_estimated()), raw=0.2, metric='r')
+    score = benchmark_score(_benchmark(not_estimated('a stand-in reference')), raw=0.2, metric='r')
     assert float(score) == 0.2
     assert score.attrs['normalized'] is False
     assert math.isnan(float(score.attrs['ceiling']))
@@ -43,21 +43,21 @@ def test_a_raw_score_carries_the_not_estimated_ceiling():
 
 
 def test_another_reference_is_kept_as_a_score():
-    score = benchmark_score(_benchmark(not_estimated()), raw=0.4, metric='r', ceiling=0.8)
+    score = benchmark_score(_benchmark(not_estimated('a stand-in reference')), raw=0.4, metric='r', ceiling=0.8)
     assert isinstance(score.attrs['ceiling'], Score) and float(score.attrs['ceiling']) == 0.8
     assert float(score) == 0.4 / 0.8 and score.attrs['normalized'] is True
 
 
 def test_a_per_target_value_needs_a_measured_ceiling():
-    score = benchmark_score(_benchmark(not_estimated()), value=0.7, raw=0.4, metric='r',
+    score = benchmark_score(_benchmark(not_estimated('a stand-in reference')), value=0.7, raw=0.4, metric='r',
                             ceiling=Score(0.6))
     assert float(score) == 0.7 and score.attrs['normalized'] is True
     with pytest.raises(ValueError, match='measured ceiling'):
-        benchmark_score(_benchmark(not_estimated()), value=0.7, raw=0.4, metric='r')
+        benchmark_score(_benchmark(not_estimated('a stand-in reference')), value=0.7, raw=0.4, metric='r')
 
 
 @pytest.mark.parametrize('ceiling,flag', [
-    (not_estimated(), True), (Score(0.8), False), (Score(0.8), 1), (not_estimated(), 'yes')])
+    (not_estimated('a stand-in reference'), True), (Score(0.8), False), (Score(0.8), 1), (not_estimated('a stand-in reference'), 'yes')])
 def test_the_normalized_flag_cannot_be_set(ceiling, flag):
     with pytest.raises(TypeError, match="normalized"):
         benchmark_score(_benchmark(ceiling), raw=0.4, metric='r', normalized=flag)
@@ -80,7 +80,7 @@ def test_benchmark_version_cannot_be_set():
 @pytest.mark.parametrize('ceiling', [Score(float('nan')), float('nan')])
 def test_an_untagged_nan_ceiling_is_refused(ceiling):
     with pytest.raises(ValueError, match=r'not_estimated\(\)'):
-        benchmark_score(_benchmark(not_estimated()), raw=0.4, metric='r', ceiling=ceiling)
+        benchmark_score(_benchmark(not_estimated('a stand-in reference')), raw=0.4, metric='r', ceiling=ceiling)
     with pytest.raises(ValueError, match=r'not_estimated\(\)'):
         benchmark_score(_benchmark(Score(float('nan'))), raw=0.4, metric='r')
 
@@ -124,3 +124,32 @@ def test_a_behavior_benchmark_plugin_names_its_parent_behavior():
     found = [str(path.relative_to(folder)) for path in sorted(folder.rglob('*.py'))
              if re.search(r"parent\s*=\s*['\"]behavioral['\"]", path.read_text())]
     assert not found, f"use parent='behavior' in {found}"
+
+
+def test_a_raw_score_states_its_reference():
+    score = benchmark_score(_benchmark(not_estimated('the reports of three participants')), raw=0.2, metric='r')
+    assert score.attrs['reference'] == 'the reports of three participants'
+    measured = benchmark_score(_benchmark(not_estimated('the reports')), raw=0.4, metric='r', ceiling=0.8)
+    assert 'reference' not in measured.attrs     # a measured ceiling is the reference
+    with pytest.raises(TypeError, match='reference'):
+        benchmark_score(_benchmark(not_estimated('the reports')), raw=0.2, metric='r', reference='other')
+
+
+@pytest.mark.parametrize('reference', [None, '', '  ', 3])
+def test_not_estimated_needs_a_stated_reference(reference):
+    with pytest.raises(TypeError, match='read against'):
+        not_estimated(reference)
+
+
+def test_every_benchmark_states_the_reference_of_a_raw_score():
+    """Contract Rule 5.13: each call of not_estimated in the library states its reference as text."""
+    from tests.architecture_support import python_files
+    root = Path(__file__).parents[2] / 'brainscore'
+    calls = []
+    for relative, source in python_files(root):
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Call) and getattr(node.func, 'id', getattr(node.func, 'attr', None)) == 'not_estimated':
+                stated = len(node.args) == 1 and isinstance(node.args[0], (ast.Constant, ast.JoinedStr))
+                calls.append((str(relative), node.lineno, stated))
+    assert calls, 'no benchmark calls not_estimated: the check reads nothing'
+    assert [call for call in calls if not call[2]] == []
