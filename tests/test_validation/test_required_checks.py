@@ -225,7 +225,7 @@ def test_installed_mode_refuses_a_wheel_without_a_plugin_test(tmp_path):
 def test_a_test_worker_keeps_one_math_thread_and_a_plain_run_its_own(monkeypatch):
     threadpoolctl = pytest.importorskip('threadpoolctl')
     import numpy  # noqa: F401  (loads the math library whose threads are counted)
-    from brainscore.validation.cpu_profile import worker_math_threads
+    from tests.markers import worker_math_threads
     monkeypatch.delenv('PYTEST_XDIST_WORKER', raising=False)
     before = [pool['num_threads'] for pool in threadpoolctl.threadpool_info()]
     with worker_math_threads():
