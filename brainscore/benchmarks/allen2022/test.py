@@ -189,12 +189,16 @@ def test_a_vertex_without_data_in_one_repetition_uses_the_others_and_one_without
     by_repetition = np.load(packaged / 'subj01' / 'shared_per_rep.npy')
     by_repetition[:, 0, 3] = np.nan         # one session missing
     by_repetition[:, :, 5] = np.nan         # no data
+    by_repetition[0, :, 7] = np.nan         # no data for one image
     np.save(packaged / 'subj01' / 'shared_per_rep.npy', by_repetition)
     score = brainscore.score(_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
     r = score.attrs['per_vertex']['subj01']['r']
     assert (r[:, 3] > 0.5).all() and np.isnan(r[:, 5]).all()
     facts = score.attrs['per_participant']['subj01']
-    assert facts['n_vertices_scored'] == [59] * 5 and facts['n_vertices_without_data_in_a_repetition'] == 2
+    assert facts['n_vertices_scored'] == [59] * 5 and facts['n_vertices_without_data_in_a_repetition'] == 3
+    # each vertex counts its own test images with data (each image is a test image in one fold)
+    counts = score.attrs['per_vertex']['subj01']['n_images_with_data'].sum(axis=0)
+    assert counts[3] == 60 and counts[5] == 0 and counts[7] == 59
 
 
 def test_the_form_with_1000_images_states_its_split_and_a_participant_without_them_is_told_why(packaged):
@@ -1012,7 +1016,8 @@ def test_the_region_values_change_no_value_bit_for_bit(packaged):
         assert 'region_values' not in facts
         assert facts == {key: value for key, value in with_regions.attrs['per_participant'][participant].items()
                          if key not in ('region_values', 'region_median_r', 'n_vertices_by_region',
-                                        'region_band_weights')}
+                                        'region_band_weights', 'n_vertices_significant_by_region',
+                                        'region_share_significant')}
         for key, value in without.attrs['per_vertex'][participant].items():
             assert np.array_equal(value, with_regions.attrs['per_vertex'][participant][key]), key
 
@@ -1058,3 +1063,37 @@ def test_the_band_weights_of_each_vertex_give_the_depth_profile_of_each_region(p
     assert score.attrs['region_band_weights']['V1']['late'] == pytest.approx(
         np.mean([profile['V1']['late'] for profile in profiles]), rel=1e-12)
     assert 'region_band_weights' in score.attrs['regions']
+
+
+def test_a_vertex_is_significant_by_stouffer_over_the_folds_and_benjamini_hochberg_per_participant():
+    from scipy.stats import norm
+    n = np.array([103, 103, 103, 103, 103, 103, 3, 103])
+    # one-sided p of one fit; the family is the 7 selected vertices (BH limits 0.05 k / 7: 0.0071, 0.0143, 0.0214,
+    # 0.0286): 0.005, 0.012 and 0.02 pass, 0.15 does not (Bonferroni would pass 0.005 only); then r = 0, no r, too few
+    # test images (p = 1 for both), and a vertex that is not selected
+    p = np.array([0.005, 0.012, 0.02, 0.15, 0.5, np.nan, 0.001, 1e-9])
+    r = np.tanh(norm.isf(p) / np.sqrt(n - 3))
+    selected = np.array([True] * 7 + [False])
+    one = nsd_benchmark._significant(r[None], n[None], selected)
+    assert one.tolist() == [True, True, True, False, False, False, False, False]
+    # the same r in each of 5 folds: z grows by the square root of 5, so 0.15 passes too (p 0.0103)
+    five = nsd_benchmark._significant(np.tile(r, (5, 1)), np.tile(n, (5, 1)), selected)
+    assert five.tolist() == [True, True, True, True, False, False, False, False]
+
+
+def test_the_score_states_the_significant_vertices_per_participant_region_and_mean(packaged):
+    score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    shares = []
+    for participant, facts in score.attrs['per_participant'].items():
+        kept = score.attrs['per_vertex'][participant]
+        images = [int((kept['fold'] == fold).sum()) for fold in range(1, 6)]      # every image has data
+        assert kept['n_images_with_data'].tolist() == [[count] * 60 for count in images]
+        expected = nsd_benchmark._significant(kept['r'][:5], kept['n_images_with_data'], kept['selected'])
+        assert facts['n_vertices_significant'] == int(expected.sum()) > 0
+        assert facts['share_significant'] == facts['n_vertices_significant'] / 60
+        assert sum(facts['n_vertices_significant_by_region'].values()) == facts['n_vertices_significant']
+        assert facts['region_share_significant']['V1'] == (
+            facts['n_vertices_significant_by_region']['V1'] / facts['n_vertices_by_region']['V1'])
+        shares.append(facts['share_significant'])
+    assert score.attrs['share_significant'] == pytest.approx(np.mean(shares), rel=1e-12)
+    assert 'Benjamini-Hochberg' in score.attrs['significance'] and 'region_share_significant' in score.attrs

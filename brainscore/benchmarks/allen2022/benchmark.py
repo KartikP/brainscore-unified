@@ -90,6 +90,14 @@ search chose for each layer (``band_weights``, the mean over the folds of the sc
 ``band_layer`` in the order of the response), and the score states the plain mean of each layer's weight over the
 vertices of each region (``region_band_weights``, a depth profile in the order of the layers).
 
+The score also states how many selected vertices have a held-out r above 0 (``n_vertices_significant``,
+``share_significant``; per region ``region_share_significant``), a fact that selects no vertex for the value. Per
+vertex and fold of the score, z = atanh(r) sqrt(n - 3) (Fisher; n the test images with data of that vertex,
+``n_images_with_data`` of ``per_vertex``); the folds combine by Stouffer, sum z / sqrt(5), one-sided; then
+Benjamini-Hochberg at a false discovery rate of 0.05 over the selected vertices of each participant. Stouffer over the
+folds tests the r of the score itself, and the folds have disjoint test images, so their tests are independent given
+the fits; one r over the predictions of all folds would mix five fits (each with its own intercept and scale).
+
 ``Allen2022-fMRI-nsd-cortex-shared1000`` (``n_images=1000``) has the same steps on more images and fewer
 participants: the 1,000 shared images in 5 folds of 200 (fold 1 the score images of the hosted sets of the
 brainscore_vision benchmarks on these images, 800 for the fit and 200 for the score) of participants 1, 2, 5 and 7,
@@ -172,6 +180,7 @@ DRAWS = 100                         # the image bootstrap draws of the error (se
 # The regions of the region values (``regions.csv`` of the data plugin; module docstring); other: every other vertex.
 REGIONS = ('V1', 'V2', 'V3', 'V4', 'IT', 'dorsal_lateral', 'other')
 REGIONS_TABLE = Path(nsd_data_plugin.__file__).with_name('regions.csv')
+FALSE_DISCOVERY_RATE = 0.05         # Benjamini-Hochberg over the selected vertices of one participant (significance)
 CUTS = tuple(f'fold{k}' for k in range(1, N_FOLDS + 1)) + tuple(f'scene_group{k}' for k in range(1, N_FOLDS + 1))
 STATED = {
     'responses': 'NSD single-trial responses on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), '
@@ -237,6 +246,14 @@ SURFACE_MAP = ('per_vertex holds every surface vertex in a cortex area (an HCP_M
                'prediction, r or ceiling. The value, raw and ceiling are of the selected vertices only. Limit: the cortex of the map '
                'is the HCP_MMP1 atlas of fsaverage (a label above 0); the FreeSurfer cortex label differs from it on '
                '7,371 of 327,684 vertices, and a vertex outside the atlas has no map value unless it is selected.')
+STATED_SIGNIFICANCE = (
+    'n_vertices_significant and share_significant: per participant, the selected vertices whose held-out r is above 0 '
+    'and their share; share_significant on the score: the mean over the participants; per region '
+    'n_vertices_significant_by_region and region_share_significant. Per vertex and fold of the score z = atanh(r) '
+    'sqrt(n - 3), n its test images with data (per_vertex n_images_with_data); Stouffer over the folds, sum z / '
+    'sqrt(folds), one-sided; Benjamini-Hochberg at a false discovery rate of 0.05 over the selected vertices of the '
+    'participant (one family per participant; the regions count from it). A vertex without an r or with 3 test images '
+    'or fewer in a fold has p = 1. A fact only: it selects no vertex for the value.')
 STATED_REGIONS = (
     'region_values: the value of the selected vertices in each region, per participant (per_participant) and the mean '
     'over the participants, by the function of the value (_value_of_one_fit: per fit, (median r) squared with its '
@@ -349,7 +366,9 @@ def _value_with_vertices(benchmark, r, part) -> tuple:
     participant: with each participant's own images the part is freed after its value, so ``stated`` does not see
     it."""
     value, median_r, ceiling, facts = _value_of_one_fit(benchmark, r[0], part['ceiling'][0], part['selected'])
+    part['significant'] = _significant(r[:1], part['n_images_with_data'], part['selected'])
     return value, median_r, ceiling, {**facts, **_region_values(benchmark, r[:1], part['ceiling'][:1], part),
+                                      **_significance(part),
                                       'per_vertex': _per_vertex(part, r)}
 
 
@@ -361,6 +380,7 @@ def _stated_own_images(layers, fitted, *, all_vertices: bool = False) -> dict:
     if all_vertices:
         stated['surface_map'] = SURFACE_MAP.replace('per_vertex holds',
                                                     "per_participant[<participant>]['per_vertex'] holds")
+    stated['significance'] = STATED_SIGNIFICANCE + ' In this form, per participant only, on its one fit.'
     # The part of each participant is freed after its value, so the region values are per participant only.
     stated['regions'] = STATED_REGIONS + (' In this form the region values and counts are per participant only (no '
                                           'mean over the participants on the score), when the packaged '
@@ -633,8 +653,9 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
     part['image_draws'] = np.mean(drawn, axis=0)        # the participant's value in each draw
     folds = of_cuts[:N_FOLDS]
     value, median_r, ceiling = (float(np.mean([fold[index] for fold in folds])) for index in range(3))
+    part['significant'] = _significant(r[:N_FOLDS], part['n_images_with_data'], part['selected'])
     part['regions'] = _region_values(benchmark, r[:N_FOLDS], part['ceiling'][:N_FOLDS], part)
-    return value, median_r, ceiling, {**part['regions'],
+    return value, median_r, ceiling, {**part['regions'], **_significance(part),
         'ceiling': ceiling, 'fold_values': part['values'][:N_FOLDS], 'fold_median_r': [fold[1] for fold in folds],
         'fold_ceilings': [fold[2] for fold in folds],
         'median_of_vertex_values': float(np.mean([fold[3]['median_of_vertex_values'] for fold in folds])),
@@ -660,6 +681,10 @@ def _region_values(benchmark, r, ceilings, part) -> dict:
         except ValueError as refused:       # no vertex, or no ceiling above 0, in this region
             values[name], median_r[name], notes[name] = float('nan'), float('nan'), f'no value: {refused}'
     stated = {'region_values': values, 'region_median_r': median_r, 'n_vertices_by_region': counts}
+    if 'significant' in part:
+        found = {name: int((part['significant'] & (part['region'] == name)).sum()) for name in REGIONS}
+        stated.update(n_vertices_significant_by_region=found, region_share_significant={
+            name: found[name] / counts[name] if counts[name] else float('nan') for name in REGIONS})
     if 'band_weights' in part:      # a stored record of an earlier run has no band weights
         of_selected = part['region'][part['selected']]
         stated['region_band_weights'] = {name: dict(zip(part['band_layer'].tolist(), (
@@ -676,8 +701,32 @@ def _over_participants(regions: list) -> dict:
                                               for layer in regions[0]['region_band_weights'][name]}
                                        for name in REGIONS}} if 'region_band_weights' in regions[0] else {}
     return {**{key: {name: mean([of[key][name] for of in regions]) for name in REGIONS}
-               for key in ('region_values', 'region_median_r')}, **profile,
-            'n_vertices_by_region': {name: sum(of['n_vertices_by_region'][name] for of in regions) for name in REGIONS}}
+               for key in ('region_values', 'region_median_r', 'region_share_significant') if key in regions[0]},
+            **profile,
+            **{key: {name: sum(of[key][name] for of in regions) for name in REGIONS}
+               for key in ('n_vertices_by_region', 'n_vertices_significant_by_region') if key in regions[0]}}
+
+
+def _significance(part) -> dict:
+    """The count and the share of the selected vertices whose held-out r is significant (``_significant``)."""
+    found = int(part['significant'].sum())
+    return {'n_vertices_significant': found, 'share_significant': found / int(part['selected'].sum())}
+
+
+def _significant(r, n_images, selected) -> np.ndarray:
+    """Per vertex: whether its held-out r is above 0 (module docstring), from the r (fits x vertices) and the test
+    images with data of each fit; a selected vertex without an r, or with 3 test images or fewer, in a fit has p = 1;
+    Benjamini-Hochberg over the selected vertices (false for the others)."""
+    from scipy.stats import norm
+    with np.errstate(invalid='ignore', divide='ignore'):
+        z = np.arctanh(np.asarray(r, dtype=np.float64)) * np.sqrt(np.where(n_images > 3, n_images - 3, np.nan))
+        p = norm.sf(z.sum(axis=0) / np.sqrt(len(z)))
+    p = np.where(np.isfinite(p), p, 1.0)[selected]
+    ordered = np.sort(p)
+    below = np.flatnonzero(ordered <= FALSE_DISCOVERY_RATE * np.arange(1, len(p) + 1) / len(p))
+    significant = np.zeros(len(selected), dtype=bool)
+    significant[np.flatnonzero(selected)] = p <= ordered[below[-1]] if len(below) else False
+    return significant
 
 
 def _value_of_one_fit(benchmark, r, ceilings, selected) -> tuple:
@@ -744,6 +793,8 @@ def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False) 
                    f'{len(fitted)} of the 8 participants')
     if all_vertices:
         stated['surface_map'] = SURFACE_MAP
+    stated.update(significance=STATED_SIGNIFICANCE, share_significant=float(np.mean(
+        [_significance(part)['share_significant'] for part, _ in fitted.values()])))
     regions = [part['regions'] for part, _ in fitted.values()]
     if all(regions):
         stated.update(regions=STATED_REGIONS, **_over_participants(regions))
