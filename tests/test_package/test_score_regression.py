@@ -649,9 +649,11 @@ def _exact(value, math_threads='torch=8'):
 
 
 def _run_table(tmp_path, change, rows, scorer, *flags):
-    """``_run`` on a temporary copy of the table; ``change`` maps a row id to the keys it gains."""
+    """``_run`` on a temporary copy of the table with no ``exact``; ``change`` maps a row id to the
+    keys it gains."""
     table = json.loads(regression.TABLE.read_text())
     for row in table['scores']:
+        row.pop('exact', None)
         row.update(change.get(regression.row_id(row), {}))
     path = tmp_path / 'table.json'
     path.write_text(json.dumps(table))
@@ -773,8 +775,10 @@ def test_the_candidate_table_gains_exact_only_in_a_stated_environment_and_only_f
 
 
 @pytest.mark.unit
-def test_the_present_rows_state_no_new_key_and_compare_as_before(tmp_path):
-    assert not any({'exact', 'expected_status'} & set(row) for row in TABLE['scores'])
+def test_the_present_rows_state_usable_keys_and_compare_as_before(tmp_path):
+    assert not any('expected_status' in row for row in TABLE['scores'])
+    for row in TABLE['scores']:
+        regression.check_row_rules(row, TABLE['environments'])
     output = tmp_path / 'out.json'
     assert _main(['--tier', 'medium', '--output', str(output)], _scorer()) == 0
     rows = json.loads(output.read_text())['rows']
