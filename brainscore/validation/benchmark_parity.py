@@ -6,6 +6,10 @@ as ``brainscore.score`` does (``subject_for_benchmark``).
 
 This module never downloads weights. The runner is opt-in and uses explicit
 local checkpoints; benchmark assemblies/ceilings/stimuli must already be staged.
+
+Limit: no check reads the adapters (the vision and language adapters, the core facade) for a value
+they rescale, reinterpret or invent (Contract Rule 3.6); this module compares the scores of the
+listed cases only, and it runs by hand.
 """
 import gc
 import os
