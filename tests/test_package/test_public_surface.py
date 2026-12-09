@@ -1,13 +1,16 @@
 """The public surface, frozen: a change of it fails until a person reviews it and writes the snapshot again.
 
-The surface is three parts, in one plain file (``public_surface.txt``, one entry a line):
+The surface is four parts, in one plain file (``public_surface.txt``, one entry a line):
 
 1. ``brainscore``: the ``__all__`` of each public module of the library (no part of its path starts with ``_``;
    plugin folders, such as ``brainscore/models/<name>/``, and tests are not the library). A public module with no
    ``__all__`` fails.
 2. ``brainscore_core`` as unified sees it: each core module that the library or a plugin of unified imports from,
    with its ``__all__``; for a module with no ``__all__``, the names unified imports from it.
-3. The constructor arguments of ``BrainScoreModel``: name, kind and default.
+3. The constructor arguments of ``BrainScoreModel`` and of core's ``Session``: name, kind and default (Contract
+   Rule 9.1: ``Session`` does not change).
+4. The public attributes of core's ``Subject`` with their kind (Contract Rules 1.3 and 9.1: no named evaluation
+   method is added to ``Subject``, and it does not change).
 
 This test is the one stated exception to "a new plugin or argument must not break a test": a new public name or
 argument is a change of the surface, and the person who makes it reviews it here. A new plugin folder does not
@@ -16,7 +19,7 @@ on the Python path)::
 
     python -m tests.test_package.test_public_surface --write
 
-Static for part 2 (files are parsed); parts 1 and 3 import the library.
+Static for part 2 (files are parsed); parts 1, 3 and 4 import the library and core.
 """
 import ast
 import importlib
@@ -74,10 +77,21 @@ def surface():
             lines += [f'brainscore_core | {name} (no __all__: the names unified imports) | {entry}'
                       for entry in sorted(names)]
     from brainscore import BrainScoreModel
-    for parameter in list(inspect.signature(BrainScoreModel.__init__).parameters.values())[1:]:
-        default = '' if parameter.default is inspect.Parameter.empty else f' = {parameter.default!r}'
-        lines.append(f'BrainScoreModel | {parameter.kind.name} | {parameter.name}{default}')
+    from brainscore_core.contract import Subject
+    from brainscore_core.streaming import Session
+    for owner in (BrainScoreModel, Session):
+        for parameter in list(inspect.signature(owner.__init__).parameters.values())[1:]:
+            default = '' if parameter.default is inspect.Parameter.empty else f' = {parameter.default!r}'
+            lines.append(f'{owner.__name__} | {parameter.kind.name} | {parameter.name}{default}')
+    lines += [f'Subject | {_kind(Subject, name)} | {name}' for name in sorted(dir(Subject)) if not name.startswith('_')]
     return lines
+
+
+def _kind(owner, name):
+    attribute = inspect.getattr_static(owner, name)
+    kind = ('property' if isinstance(attribute, property) else 'method' if callable(attribute)
+            else type(attribute).__name__)
+    return f'abstract {kind}' if name in getattr(owner, '__abstractmethods__', ()) else kind
 
 
 def test_each_public_module_of_the_library_states_its_names():

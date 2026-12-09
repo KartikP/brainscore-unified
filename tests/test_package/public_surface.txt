@@ -734,3 +734,17 @@ BrainScoreModel | KEYWORD_ONLY | required_channels = None
 BrainScoreModel | KEYWORD_ONLY | visual_degrees = 8
 BrainScoreModel | KEYWORD_ONLY | behavior_map = None
 BrainScoreModel | KEYWORD_ONLY | output_inputs = None
+Session | POSITIONAL_OR_KEYWORD | source
+Session | POSITIONAL_OR_KEYWORD | outputs = None
+Session | POSITIONAL_OR_KEYWORD | task = None
+Session | KEYWORD_ONLY | stimuli = None
+Session | KEYWORD_ONLY | time_bins = None
+Session | KEYWORD_ONLY | layers_per_pass = None
+Subject | abstract property | identifier
+Subject | abstract property | in_channels
+Subject | abstract property | out_channels
+Subject | property | output_inputs
+Subject | abstract method | participate
+Subject | property | required_channels
+Subject | method | reset
+Subject | property | traits
