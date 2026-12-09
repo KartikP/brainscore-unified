@@ -87,8 +87,9 @@ the function of the value (``_value_of_one_fit``) on the vertices of the region,
 the fit and the selected vertices do not read the regions. The regions cost one read of two atlas arrays of
 ``vertices.npz`` per participant, in every form. ``per_vertex`` also holds, for each selected vertex, the weight the
 search chose for each layer (``band_weights``, the mean over the folds of the score, float32, rows named by
-``band_layer`` in the order of the response), and the score states the plain mean of each layer's weight over the
-vertices of each region (``region_band_weights``, a depth profile in the order of the layers).
+``band_layer`` in the order of the model's layers, the order of the response), and the score states the plain mean of
+each layer's weight over the vertices of each region (``region_band_weights``, a depth profile in the order of the
+model's layers).
 
 The score also states how many selected vertices have a held-out r above 0 (``n_vertices_significant``,
 ``share_significant``; per region ``region_share_significant``), a fact that selects no vertex for the value. Per
@@ -264,7 +265,7 @@ STATED_REGIONS = (
     'of the score; region_median_r: the raw value of each region, the median r of its vertices (the mean over the '
     'folds, then over the participants), as raw and median_r are of the whole set; n_vertices_by_region: the '
     'selected vertices in each region (on the score, the sum over the participants); region_band_weights: per region '
-    'and layer (in the order of the layers), the plain mean over the selected vertices of the region of the weight of '
+    'and layer (in the order of the model\'s layers), the plain mean over the selected vertices of the region of the weight of '
     'that layer (the band weight the search chose per vertex, the mean over the folds of the score; per_vertex '
     'band_weights and band_layer hold them, for the selected vertices). The regions are those of '
     'regions.csv of the data plugin, by the atlas labels of vertices.npz: V1, '
@@ -611,14 +612,19 @@ def _fit(response, layers, part) -> tuple:
             weights = weights + of_fit.pop('target_band_weights').astype(np.float64)
             counted.append((np.isfinite(target[test]) & np.isfinite(held)).sum(axis=0))     # the rows of the r
             chosen.append(of_fit)
-    # Per selected vertex, the weight of each layer (the mean over the folds of the score), in the order of `layers`;
-    # and per fit of the score and vertex, the test images with data, the count of its r (the significance).
-    part.update(prediction=prediction, target=kept, fold=fold, band_weights=(weights / len(chosen)).astype(np.float32),
-                band_layer=np.asarray(layers).astype(str), n_images_with_data=np.array(counted, dtype=np.int16))
+    # Per selected vertex, the weight of each layer (the mean over the folds of the score), in the order of the model's
+    # layers (the fit has them in the order of their names); and per fit of the score and vertex, the test images with
+    # data, the count of its r (the significance).
+    names = np.asarray(layers).astype(str).tolist()
+    place = [names.index(layer) for layer in part['response_layers']]
+    band_weights = np.mean([of_fit['band_weights'] for of_fit in chosen], axis=0)
+    part.update(prediction=prediction, target=kept, fold=fold,
+                band_weights=(weights / len(chosen)).astype(np.float32)[place],
+                band_layer=np.asarray(part['response_layers']).astype(str),
+                n_images_with_data=np.array(counted, dtype=np.int16))
     return np.stack(r), {
         **{end: float(np.mean([of_fit[end] for of_fit in chosen])) for end in ('penalty_at_lowest', 'penalty_at_highest')},
-        'band_weights': dict(zip(np.asarray(layers).astype(str).tolist(),
-                                 np.mean([of_fit['band_weights'] for of_fit in chosen], axis=0).tolist()))}
+        'band_weights': {names[index]: float(band_weights[index]) for index in place}}
 
 
 def _one_fit(products, target, test, selected, with_data) -> tuple:

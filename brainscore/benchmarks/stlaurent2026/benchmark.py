@@ -206,8 +206,9 @@ def _cortex_fit(products, layers, part) -> tuple:
     train, test = ~part['test'], part['test']
     held, chosen = banded_ridge(own, part['target'][train], train, test, alphas=CORTEX_ALPHAS,
                                 groups=category(part['stimulus_id'])[train])
-    return held_out_r(part['target'][test], held), {
-        **chosen, 'band_weights': dict(zip(np.asarray(layers).astype(str).tolist(), chosen['band_weights']))}
+    weights = dict(zip(np.asarray(layers).astype(str).tolist(), chosen['band_weights']))
+    return held_out_r(part['target'][test], held), {      # the weights in the order of the model's layers
+        **chosen, 'band_weights': {layer: weights[layer] for layer in part['response_layers']}}
 
 
 def _normalized(benchmark, r, part) -> tuple:

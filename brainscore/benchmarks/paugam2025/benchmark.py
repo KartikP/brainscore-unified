@@ -254,14 +254,16 @@ def _fit(bands, layers, part) -> tuple:
             band[inside] = hrf_convolve(band[inside], 1 / TR_SECONDS)
         fitted.append(band)
     held, chosen = banded_ridge(fitted, part['target'][train], train, test, alphas=ALPHA_GRID, groups=labels[train])
+    weights = dict(zip(prepared, chosen['band_weights']))
     r = held_out_r(part['target'][test], held)
     finite, median_r, mean_r = summarize(r)
     return r, {'median_r': median_r, 'mean_r': mean_r, 'per_parcel_r': r.tolist(),
                'parcel_names': part['parcel_names'], 'n_trs_fitted': int(train.sum()),
                'n_trs_scored': int(test.sum()), 'n_trs_with_play': int(shown.sum()),
                'n_test_runs': int(len(np.unique(labels[test]))), 'n_runs': int(len(np.unique(labels))),
-               'components_per_band': {layer: int(band.shape[1]) for layer, band in prepared.items()},
-               **chosen, 'band_weights': dict(zip(prepared, chosen['band_weights']))}
+               # the facts per layer in the order of the model's layers (the fit has them in the order of their names)
+               'components_per_band': {layer: int(prepared[layer].shape[1]) for layer in part['response_layers']},
+               **chosen, 'band_weights': {layer: weights[layer] for layer in part['response_layers']}}
 
 
 def button_labels(series) -> np.ndarray:

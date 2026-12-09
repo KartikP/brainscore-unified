@@ -1067,6 +1067,7 @@ def test_the_band_weights_of_each_vertex_give_the_depth_profile_of_each_region(p
         weights, facts = kept['band_weights'], score.attrs['per_participant'][participant]
         assert weights.dtype == np.float32 and weights.shape == (3, int(kept['selected'].sum()))
         layers = score.attrs['layers']                  # the order of the response
+        assert layers == ['early', 'middle', 'late']    # the model's order, not the order of the names
         assert list(kept['band_layer']) == layers and np.allclose(weights.sum(axis=0), 1, atol=1e-5)
         # the mean over the vertices is the band weight the score already stated per participant
         assert weights.mean(axis=1, dtype=np.float64) == pytest.approx(list(facts['band_weights'].values()), rel=1e-5)

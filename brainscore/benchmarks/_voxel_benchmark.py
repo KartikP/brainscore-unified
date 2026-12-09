@@ -56,13 +56,15 @@ every such benchmark; the parts do the steps that belong to one data set:
    The plan's ``n_targets``: the largest target (voxels or vertices) of one participant, or a function that
    returns it from small files (no response is read); not stated, the memory check assumes 100 and says so.
 4. ``fit(features, layers, part)`` gets the rows of the participant's target and returns
-   ``(held-out r per voxel, facts)``. The time steps of a time series (the response delay, the split by runs)
+   ``(held-out r per voxel, facts)``; ``layers`` are those of ``finish()``, and ``part['response_layers']`` the
+   layers in the order of the response (the order of the model's layers), the order of the facts it states per
+   layer. The time steps of a time series (the response delay, the split by runs)
    are the plugin's parts, built from ``brainscore.temporal``.
 5. ``value(benchmark, r, part)`` returns ``(value, median r, ceiling, facts)`` of the participant; ``value``
    and ``ceiling`` are both ``None`` when the benchmark measures no ceiling, else both numbers.
 6. The benchmark value is the mean of the values of the participants that count (the mean of their median r
    with no ceiling); ``raw`` and ``ceiling`` are the means of their median r and ceiling. ``stated(layers,
-   fitted)`` gives the attributes the score states beside the common ones; ``fitted`` maps each participant
+   fitted)`` (the layers in the order of the response) gives the attributes the score states beside the common ones; ``fitted`` maps each participant
    that counts to ``(part, r)``.
 """
 import dataclasses
@@ -260,14 +262,21 @@ class VoxelBenchmark(BenchmarkBase):
                 continue
         return 1
 
-    def _features_of(self, subject, stimuli, part) -> tuple:
-        """The features of the fit: of one participant (``part``), or, with shared stimuli, of all."""
+    def _features_of(self, subject, stimuli, part, response_layers: list) -> tuple:
+        """The features of the fit: of one participant (``part``), or, with shared stimuli, of all.
+        ``response_layers`` gets the layers in the order of the response (the order of the model's layers)."""
         if self._consume is None:
             add, finish = _joined()
         else:
             add, finish = (self._consume(stimuli, MappingProxyType(self._parts)) if self._stimuli is not None
                            else self._consume(part))
-        self._record(subject, stimuli, add)
+        seen = {}
+
+        def add_in_order(values, layers, positions):
+            seen.update(dict.fromkeys(layers))
+            add(values, layers, positions)
+        self._record(subject, stimuli, add_in_order)
+        response_layers.extend(seen)
         return finish()
 
     def _parts_of(self, subject):
@@ -279,13 +288,14 @@ class VoxelBenchmark(BenchmarkBase):
                 if 'excluded' in part:
                     yield participant, part, None, None
                 else:
-                    yield participant, part, *self._features_of(subject, stimuli, part)
+                    part['response_layers'] = []
+                    yield participant, part, *self._features_of(subject, stimuli, part, part['response_layers'])
                 del stimuli, part           # freed before the next participant is read
             return
         stimuli = self.stimulus_set
         if self._parts is None:      # read once, before the first run
             self._parts = {participant: self._data(participant, stimuli) for participant in self._participants}
-        shared = None
+        shared, response_layers = None, []
         order = np.asarray(stimuli['stimulus_id']).astype(str)
         for participant, kept in self._parts.items():
             part = dict(kept)               # a part a run writes on is not the kept one
@@ -294,7 +304,8 @@ class VoxelBenchmark(BenchmarkBase):
                 continue
             if shared is None:
                 table = stimuli if self._form is None else self._form[1][0](stimuli)
-                shared = self._features_of(subject, table, None)
+                shared = self._features_of(subject, table, None, response_layers)
+            part['response_layers'] = response_layers
             yield participant, part, shared[0][_rows(order, part['stimulus_id'], 'the stimulus set')], shared[1]
 
     def __call__(self, subject) -> Score:
@@ -312,8 +323,8 @@ class VoxelBenchmark(BenchmarkBase):
             if 'excluded' in part:
                 by_participant[participant] = dict(part['facts'], excluded=part['excluded'])
                 continue
-            layers = part_layers
-            r, fit_facts = self._fit(features, layers, part)
+            layers = part['response_layers']
+            r, fit_facts = self._fit(features, part_layers, part)
             del features
             value, median_r, ceiling, facts = self._value(self, r, part)
             if (value is None) != (ceiling is None):
@@ -339,7 +350,7 @@ class VoxelBenchmark(BenchmarkBase):
             ceiling=Score(float(np.mean(ceilings))) if measured else None, metric=self._metric,
             participants=sorted(fitted),
             per_participant=by_participant, region=self._region, **form,
-            **self._stated(list(dict.fromkeys(layers)), fitted))
+            **self._stated(layers, fitted))
 
 
 _TRANSIENT = 2.0     # the extractor joins its batches: a part is held up to twice
