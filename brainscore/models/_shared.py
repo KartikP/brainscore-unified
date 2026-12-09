@@ -119,7 +119,9 @@ class _GramPCA(PCA):
         def centered(block):
             return (X[:, block] - mean[block]).astype(np.float64)
         eigenvalues, vectors = np.linalg.eigh(sum(part @ part.T for part in map(centered, blocks)))
-        eigenvalues, vectors = np.clip(eigenvalues[::-1], 0, None), vectors[:, ::-1][:, :self.n_components]
+        # A contiguous copy: a matrix product with a reversed view does not use BLAS (about 70 times slower).
+        eigenvalues = np.clip(eigenvalues[::-1], 0, None)
+        vectors = np.ascontiguousarray(vectors[:, ::-1][:, :self.n_components])
         components = np.empty((self.n_components, n_features), dtype=X.dtype)
         norms = np.zeros(self.n_components)
         for block in blocks:
