@@ -602,3 +602,28 @@ def test_the_banded_ridge_states_the_share_of_penalties_at_the_ends_and_the_mean
     assert chosen['penalty_at_lowest'] == 0.5 and 0 < chosen['penalty_at_highest'] <= 0.5
     _, narrow = banded_ridge(kernels, Y[train], train, test, alphas=[1e-3])        # one penalty: every target at both ends
     assert narrow['penalty_at_lowest'] == narrow['penalty_at_highest'] == 1.0
+
+
+def test_the_share_at_an_end_counts_only_the_penalty_of_that_end(monkeypatch):
+    pytest.importorskip('himalaya')
+    import himalaya.kernel_ridge
+    from brainscore.metrics.encoding import banded_ridge
+    alphas = [1e-10, 1e-9, 1e-8, 1e3, 1e4]
+    chosen_penalties = np.array([1e-10, 1e-9, 1e-8, 1e4])      # the 2nd and 3rd within 1e-8 of the lowest
+
+    class Search:           # himalaya's search, with the penalty of each target given
+        def __init__(self, **settings):
+            pass
+
+        def fit(self, bands, Y):
+            self.best_alphas_ = chosen_penalties
+            self.deltas_ = np.log(0.5 / np.tile(chosen_penalties, (2, 1)))     # two bands, equal weights
+
+        def predict(self, bands):
+            return np.zeros((15, len(chosen_penalties)))
+    monkeypatch.setattr(himalaya.kernel_ridge, 'MultipleKernelRidgeCV', Search)
+    rng = np.random.default_rng(0)
+    kernels, _ = _products_of([rng.standard_normal((60, 4)), rng.standard_normal((60, 6))])
+    train, test = np.arange(60) < 45, np.arange(60) >= 45
+    _, chosen = banded_ridge(kernels, rng.standard_normal((45, 4)), train, test, alphas=alphas)
+    assert chosen['penalty_at_lowest'] == 0.25 and chosen['penalty_at_highest'] == 0.25

@@ -630,8 +630,9 @@ def _chosen(deltas, best_alphas, kept: np.ndarray, alphas: Sequence[float]) -> d
     weights = np.zeros(len(kept))
     weights[kept] = (np.exp(deltas) * best).mean(axis=1)
     ends = np.asarray(alphas, dtype=np.float64)
-    return {'penalty_at_lowest': float(np.isclose(best, ends.min(), rtol=1e-4).mean()),
-            'penalty_at_highest': float(np.isclose(best, ends.max(), rtol=1e-4).mean()),
+    # No absolute tolerance: with the default (1e-8) every penalty below 1e-8 would count as the lowest.
+    return {'penalty_at_lowest': float(np.isclose(best, ends.min(), rtol=1e-4, atol=0).mean()),
+            'penalty_at_highest': float(np.isclose(best, ends.max(), rtol=1e-4, atol=0).mean()),
             'band_weights': weights.tolist()}
 
 
