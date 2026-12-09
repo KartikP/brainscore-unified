@@ -446,12 +446,19 @@ def build_api_answer(
 # settings. CogGym needs one. It uses the same clients as the answer part.
 
 
+# An earlier answer that was empty, as it is sent in a request: the providers refuse an empty text block.
+_NO_REPLY = '(no reply)'
+
+
 def _reply_messages(prompt) -> Tuple[Optional[str], list]:
     """The system text and the user and assistant turns of one trial.
 
     The task's instruction becomes the system text, as CogGym's own client
     sends it; the other parts form the user turn in order. Earlier trials
-    (``prompt.history``) come first as user and assistant turns.
+    (``prompt.history``) come first as user and assistant turns. An earlier
+    answer that is empty (or only white space) is sent as ``_NO_REPLY``, as
+    Bedrock and the Anthropic API refuse an empty text block: the subject
+    sees that text as its own earlier turn. The kept history is not changed.
     """
     def parts(shown, names):
         content, system = [], None
@@ -472,6 +479,7 @@ def _reply_messages(prompt) -> Tuple[Optional[str], list]:
     messages = []
     for earlier, answered in prompt.history:
         messages.append({'role': 'user', 'content': parts(earlier.parts, earlier.names)[1]})
+        answered = answered if (answered or '').strip() else _NO_REPLY
         messages.append({'role': 'assistant', 'content': [{'type': 'text', 'text': answered}]})
     system, content = parts(prompt.parts, prompt.names)
     messages.append({'role': 'user', 'content': content})

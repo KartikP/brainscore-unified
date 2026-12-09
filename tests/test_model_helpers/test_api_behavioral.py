@@ -4,6 +4,8 @@ Uses a mock callable provider, so these exercise the full closure logic (modalit
 dispatch, response caching, label parsing) and the registration wiring without
 ever hitting a live API.
 """
+import json
+
 import pandas as pd
 import pytest
 
@@ -801,6 +803,31 @@ class TestBedrock:
         monkeypatch.setitem(sys.modules, 'boto3', types.SimpleNamespace(client=lambda service, region_name=None, **settings: Client()))
         from brainscore.model_helpers.api_behavioral import _bedrock_client
         _bedrock_client.cache_clear()
+
+    def test_an_empty_earlier_answer_is_sent_as_stated_text_and_other_requests_do_not_change(self):
+        from brainscore_core.responses import Prompt, Text
+        from brainscore.model_helpers.api_behavioral import build_api_reply
+        sent = []
+
+        def provider(model, system, messages, settings):
+            sent.append(messages)
+            return 'ok'
+        reply = build_api_reply(provider, 'stand-in', temperature=0)
+
+        def prompt(*answers):
+            history = tuple((Prompt(parts=(('text', f'turn {n}'),), names=('turn',)), said) for n, said in enumerate(answers))
+            return Prompt(parts=(('text', 'You take part.'), ('text', 'now')), names=('instruction', 'turn'),
+                          response=Text(max_tokens=8), history=history)
+        reply(prompt('a', '', '  '))
+        answers = [m['content'][0]['text'] for m in sent[0] if m['role'] == 'assistant']
+        assert answers[0] == 'a' and answers[1] == answers[2] != '' and answers[1].strip()
+        # A request with no empty earlier answer is the same, byte for byte, as the builder made it before.
+        reply(prompt('a', 'b'))
+        turn = lambda text: [{'type': 'text', 'text': text}]
+        assert json.dumps(sent[1]) == json.dumps([
+            {'role': 'user', 'content': turn('turn 0')}, {'role': 'assistant', 'content': turn('a')},
+            {'role': 'user', 'content': turn('turn 1')}, {'role': 'assistant', 'content': turn('b')},
+            {'role': 'user', 'content': turn('now')}])
 
     def test_a_reply_cut_at_the_token_limit_keeps_its_stop_reason(self, monkeypatch):
         from brainscore_core.responses import Prompt, Text
