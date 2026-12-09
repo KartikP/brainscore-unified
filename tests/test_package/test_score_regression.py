@@ -575,14 +575,19 @@ def test_the_result_holds_the_machine_the_leaderboard_delta_and_the_table_run_co
 @pytest.mark.unit
 def test_a_reference_row_is_compared_without_its_stored_commits_and_without_made_up_commits(tmp_path, monkeypatch):
     import brainscore_core.environment_check as environment_check
+    calls, rule = [], environment_check.bit_for_bit_comparable
 
-    def refused(*arguments):
-        raise AssertionError('bit_for_bit_comparable is not called with made-up commits')
-    monkeypatch.setattr(environment_check, 'bit_for_bit_comparable', refused)
+    def recorded(first, second, commits_left_out=()):
+        calls.append((first, second, tuple(commits_left_out)))
+        return rule(first, second, commits_left_out=commits_left_out)
+    monkeypatch.setattr(environment_check, 'bit_for_bit_comparable', recorded)
     stored = {run: TABLE['runs'][run]['commits'] for run in BY_ID[REFERENCE]['runs']}
     assert all(commits != COMMITS for commits in stored.values())          # the stored runs have other commits
     code, output = _run(tmp_path, [REFERENCE], _scorer())
     assert code == 0 and output['rows'][0]['status'] == 'equal'
+    # the core rule sees no commits: the four packages are left out, none is made up
+    assert calls and all('code_commits' not in first and 'code_commits' not in second
+                         and left_out == regression.PACKAGES for first, second, left_out in calls)
     assert output['rows'][0]['code_commits'] == COMMITS and output['rows'][0]['table_run_commits'] == stored
     moved = math.nextafter(BY_ID[REFERENCE]['value'], 2.0)
     code, output = _run(tmp_path, [REFERENCE], _scorer(values={REFERENCE: moved}), '--require-bit-for-bit')

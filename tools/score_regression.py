@@ -210,17 +210,21 @@ def _reference_software(row: dict, environments: dict) -> dict:
             'accelerator': environment.get('accelerator'), 'math_threads': row.get('math_threads')}
 
 
-# Interim rule, replaced by the planned core argument of ``bit_for_bit_comparable`` that leaves
-# the code commits out: until then this tool compares the environment values itself. ``stated``
-# is the rule of ``bit_for_bit_comparable`` (only a private, nested function in core).
-def _stated(value) -> bool:
-    from brainscore_core.environment_check import UNAVAILABLE
-    return isinstance(value, str) and 'not stated' not in value and not value.startswith(UNAVAILABLE)
-
-
 def same_environment(first: dict, second: dict, keys=('environment_fingerprint', 'accelerator', 'math_threads')) -> bool:
-    """Whether each of ``keys`` is stated and equal in the two ``software`` mappings."""
-    return all(_stated(first.get(key)) and first.get(key) == second.get(key) for key in keys)
+    """Whether each of ``keys`` is stated and equal in the two ``software`` mappings. The rule of
+    ``bit_for_bit_comparable`` for a subset of its keys, which that function does not take."""
+    from brainscore_core.environment_check import UNAVAILABLE
+    return all(isinstance(first.get(key), str) and 'not stated' not in first[key]
+               and not first[key].startswith(UNAVAILABLE) and first[key] == second.get(key) for key in keys)
+
+
+def _comparable(stored: dict, scored: dict) -> bool:
+    """Whether a stored measurement and a scored row may be compared bit for bit: the core rule for
+    the environment (the stored commits are left out) and every commit of the code under test known."""
+    from brainscore_core.environment_check import bit_for_bit_comparable
+    return (bit_for_bit_comparable({'software': stored}, {'software': scored.get('software') or {}},
+                                   commits_left_out=PACKAGES)
+            and commits_known(scored.get('code_commits')))
 
 
 def commits_known(code_commits) -> bool:
@@ -236,8 +240,7 @@ def compare(row: dict, environments: dict, scored: dict) -> dict:
         return {'status': 'reported', 'comparable': False}
     same = row['value'] is not None and new.hex() == float(row['value']).hex()
     if row['kind'] == 'reference':
-        comparable = (same_environment(_reference_software(row, environments), scored.get('software') or {})
-                      and commits_known(scored.get('code_commits')))
+        comparable = _comparable(_reference_software(row, environments), scored)
         status = ('equal' if same else 'different') if comparable else 'not_comparable'
         return {'status': status, 'comparable': comparable}
     anchor = row['production_baseline'] if row.get('match') is True else row['value']
@@ -246,8 +249,7 @@ def compare(row: dict, environments: dict, scored: dict) -> dict:
     exact = row.get('exact')
     if exact is None:
         result.update(exact_verdict='not_checked', exact_reason='the row states no exact value')
-    elif not (same_environment(_exact_software(exact, environments), scored.get('software') or {})
-              and commits_known(scored.get('code_commits'))):
+    elif not _comparable(_exact_software(exact, environments), scored):
         result.update(exact_verdict='not_checked', exact_reason='the machine is not comparable with exact')
     else:
         result.update(comparable=True,
