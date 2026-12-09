@@ -30,6 +30,8 @@ from brainscore.model_helpers.extractors import (
 )
 
 
+__all__ = ['align_word_times_to_tokens', 'TextWrapper']
+
 logger = logging.getLogger(__name__)
 
 def align_word_times_to_tokens(word_ids, word_onsets_ms, word_durations_ms):

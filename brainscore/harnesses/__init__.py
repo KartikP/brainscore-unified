@@ -12,3 +12,5 @@ from . import robotics
 from . import human
 from . import grid_game
 from . import multi_agent
+
+__all__ = ['robotics', 'human', 'grid_game', 'multi_agent']

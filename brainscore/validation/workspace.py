@@ -21,6 +21,11 @@ import zipfile
 
 from .required_checks import PLUGIN_TESTS, installed_argument
 
+__all__ = [
+    'SUITES', 'PARALLEL', 'WORKERS', 'suite_arguments', 'stage_tests', 'EVALUATOR_HELPER', 'missing_plugin_tests',
+    'qualify', 'main',
+]
+
 # Keep offline selections explicit: mixed files contain real-model/data tests.
 SUITES = {
     'core': [

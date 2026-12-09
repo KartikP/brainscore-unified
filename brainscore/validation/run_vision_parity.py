@@ -19,6 +19,8 @@ import psutil
 from .benchmark_parity import RELEASE_CASES, CPU_FP32_POLICY
 
 
+__all__ = ['VISION_CASES', 'GIB', 'main']
+
 VISION_CASES = tuple(case.legacy for case in RELEASE_CASES if case.domain == 'vision')
 GIB = 2 ** 30
 

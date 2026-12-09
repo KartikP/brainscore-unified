@@ -3,6 +3,9 @@ from contextlib import contextmanager, ExitStack
 from typing import Any, Callable, Iterator
 
 
+__all__ = ['transform']
+
+
 @contextmanager
 def transform(instrumentation: Any, targets: Any, apply: Callable[[Any], Any]) -> Iterator[None]:
     import torch

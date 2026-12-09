@@ -20,6 +20,9 @@ from brainscore_core.supported_data_standards.brainio.assemblies import (
 )
 
 
+__all__ = ['LinearProbe']
+
+
 class LinearProbe(Tool):
     """A standardized logistic readout that never changes model activity.
 

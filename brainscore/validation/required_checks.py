@@ -7,6 +7,11 @@ import pytest
 
 from .optional_checks import OPTIONAL_SKIPS
 
+__all__ = [
+    'PLUGIN_TESTS', 'installed_argument', 'plugin_nodeid', 'pytest_pycollect_makemodule', 'pytest_addoption',
+    'pytest_configure', 'RequiredChecks',
+]
+
 # Benchmark plugins keep their tests in their own folders. An installed run takes
 # them from the installed package, not from a copy: a copy would import as source.
 PLUGIN_TESTS = 'brainscore/benchmarks'

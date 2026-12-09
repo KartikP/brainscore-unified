@@ -7,6 +7,12 @@ from typing import Any, List, Optional, Tuple, Union
 from brainscore_core.events import Selection
 
 
+__all__ = [
+    'UnitSelector', 'LayerSelector', 'CompositeSelector', 'UnitSelection', 'require_resolved', 'IndexSelection',
+    'RandomSelection', 'FunctionalSelection',
+]
+
+
 class UnitSelector(ABC):
     """Base for selectors used as ``region_layer_map`` values.
 

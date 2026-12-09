@@ -13,3 +13,5 @@ benchmark is a `VoxelBenchmark` built with the parts of its data set.
 """
 from ._score import benchmark_score, noise_ceiling, not_estimated, voxel_score  # noqa: F401
 from ._voxel_benchmark import VoxelBenchmark  # noqa: F401
+
+__all__ = ['benchmark_score', 'noise_ceiling', 'not_estimated', 'voxel_score', 'VoxelBenchmark']

@@ -55,6 +55,8 @@ from brainscore.model_helpers.extractors import (
 )
 
 
+__all__ = ['AudioWrapper']
+
 logger = logging.getLogger(__name__)
 
 # ── Default audio loader ────────────────────────────────────────────

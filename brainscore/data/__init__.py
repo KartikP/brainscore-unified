@@ -8,3 +8,5 @@ not plugins. Actual data I/O stays deferred until ``brainscore.load_dataset``,
 """
 
 from brainscore.data.packaging import DataBuilder, package_data
+
+__all__ = ['DataBuilder', 'package_data']

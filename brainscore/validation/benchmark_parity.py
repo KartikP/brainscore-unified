@@ -19,6 +19,15 @@ import numpy as np
 from .parity_storage import CHUNK_BYTES, snapshot
 
 
+__all__ = [
+    'ParityCase', 'CASES', 'RIDGE_CASES', 'RELEASE_CASES', 'ADAPTER_SCORE_ULPS', 'HISTORICAL_POLICY',
+    'CPU_FP32_POLICY', 'L4_FP32_POLICY', 'FP32_POLICIES', 'POLICIES', 'CPU_NATIVE_ULPS', 'L4_NATIVE_ULPS',
+    'CPU_SCORE_ATOL', 'CPU_MEAN_DRIFT_ATOL', 'ParityFailure', 'PEREIRA_ULP_MAGNITUDE_FLOOR', 'fp32_ulp_tolerance',
+    'assert_pereira_activations', 'assert_pereira_score_drift', 'adapter_score_tolerance', 'validate_case',
+    'local_subject',
+]
+
+
 @dataclass(frozen=True)
 class ParityCase:
     legacy: str

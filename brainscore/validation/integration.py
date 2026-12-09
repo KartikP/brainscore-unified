@@ -24,6 +24,11 @@ from .required_checks import installed_argument
 from .workspace import stage_tests
 
 
+__all__ = [
+    'CACHE_PATHS', 'validate_pca_assets', 'fingerprint', 'prepare_assets', 'child_environment', 'bounded_run',
+    'read_evidence', 'qualify', 'main',
+]
+
 CACHE_PATHS = {
     'huggingface': 'HF_HOME', 'brainio': 'BRAINIO_HOME', 'torch': 'TORCH_HOME',
     'model_tools': 'MT_HOME',

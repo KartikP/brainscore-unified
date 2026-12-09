@@ -8,6 +8,8 @@ import shutil
 import numpy as np
 
 
+__all__ = ['CHUNK_BYTES', 'ActivationSnapshot', 'snapshot']
+
 CHUNK_BYTES = 8 * 1024 * 1024
 
 

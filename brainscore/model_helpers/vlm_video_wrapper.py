@@ -22,6 +22,9 @@ from brainscore.model_helpers.device import input_device
 from brainscore.model_helpers.extractors import LiveRecording, as_float32, value
 
 
+__all__ = ['read_clip', 'clip_metadata', 'VLMVideoWrapper']
+
+
 def read_clip(path):
     """All frames of a video as ``(T, H, W, 3)`` uint8 RGB, and its frame rate."""
     import cv2
