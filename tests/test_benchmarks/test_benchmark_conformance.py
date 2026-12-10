@@ -37,6 +37,11 @@ def _allen(tmp_path, monkeypatch):
     return made_up._benchmark(made_up.packaged.__wrapped__(tmp_path, monkeypatch), layers_per_pass=1)
 
 
+def _gifford(tmp_path, monkeypatch):
+    from brainscore.benchmarks.gifford2022 import test as made_up
+    return made_up._benchmark(made_up.packaged.__wrapped__(tmp_path, monkeypatch))
+
+
 def _lahner(identifier):
     def build(tmp_path, monkeypatch):
         from tests.lahner_synthetic import install
@@ -136,7 +141,7 @@ def _sensor_time(tmp_path, monkeypatch, late_end=110, windows=((30, 60), (60, 90
     return benchmark
 
 BUILDERS = {'StLaurent2026-cortex': _stlaurent('cortex'), 'StLaurent2026-V1': _stlaurent('V1'),
-            'Paugam2025-cortex': _paugam, 'Allen2022-cortex': _allen,
+            'Paugam2025-cortex': _paugam, 'Allen2022-cortex': _allen, 'Gifford2022-EEG': _gifford,
             'Lahner2024-clips': _lahner('Lahner2024-fMRI-naturalistic'),
             'Lahner2024-frames': _lahner('Lahner2024-fMRI-naturalistic-frames'),
             'Lahner2024-multimodal': _lahner('Lahner2024-fMRI-naturalistic-multimodal'),
@@ -152,7 +157,7 @@ NOT_COVERED = {     # registered, with the reason they are not a case of their o
 
 _ALL = tuple(BUILDERS)
 KNOWN = {}
-BANDED = {'Allen2022-cortex', 'StLaurent2026-cortex', 'Paugam2025-cortex'}     # the forms of banded_ridge
+BANDED = {'Allen2022-cortex', 'StLaurent2026-cortex', 'Paugam2025-cortex', 'Gifford2022-EEG'}   # banded_ridge
 
 
 class _StandIn(Subject):

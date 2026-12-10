@@ -210,7 +210,9 @@ weights and the penalty chosen per target on 5 inner folds of the training rows 
 example a run or a category, on one side). Give it the products of the rows of each layer (`layer_products`,
 the benchmark's `consume`) when the rows are few, or the bands themselves when the rows are many. State
 `banded_ridge_stated(alphas)` on the score. `brainscore/benchmarks/allen2022`, `stlaurent2026` (the cortex form)
-and `paugam2025` (the cortex form) use it.
+and `paugam2025` (the cortex form) use it. A measurement that names no brain region (scalp EEG, MEG sensors) asks
+for `neural:cortex`, states a `Limit:` sentence and fits the same way: `brainscore/benchmarks/gifford2022` predicts
+each sensor at each time point and scores each time point against its own ceiling.
 
 ## Checklist
 

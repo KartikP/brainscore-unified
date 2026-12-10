@@ -583,6 +583,32 @@ def test_the_inner_folds_keep_the_rows_of_a_group_on_one_side(monkeypatch):
         assert len(fit_rows) + len(check_rows) == 30
 
 
+def test_the_memory_settings_of_the_banded_ridge_reach_himalaya_and_leave_the_default_call_as_it_was(monkeypatch):
+    """With no memory setting, himalaya gets the settings of the stored whole-brain values (no n_alphas_batch, 8192
+    targets a batch, the kernels on the device); a setting given reaches its solver, and the predictions stay those
+    of the default call (numpy backend)."""
+    pytest.importorskip('himalaya')
+    import himalaya.kernel_ridge
+    from brainscore.metrics.encoding import banded_ridge
+    seen = []
+
+    class Recorded(himalaya.kernel_ridge.MultipleKernelRidgeCV):
+        def fit(self, *args, **kwargs):
+            seen.append(dict(self.solver_params))
+            return super().fit(*args, **kwargs)
+    monkeypatch.setattr(himalaya.kernel_ridge, 'MultipleKernelRidgeCV', Recorded)
+    X, Y = _bands_of()
+    kernels, train, test = _products_of(X)[0], np.arange(40) < 30, np.arange(40) >= 30
+    default, _ = banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10])
+    batched, _ = banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10],
+                              memory={'n_alphas_batch': 1, 'n_targets_batch': 3, 'Ks_in_cpu': True})
+    assert not {'n_alphas_batch', 'Ks_in_cpu'} & set(seen[0]) and seen[0]['n_targets_batch'] == 8192
+    assert seen[1]['n_alphas_batch'] == 1 and seen[1]['n_targets_batch'] == 3 and seen[1]['Ks_in_cpu']
+    assert np.allclose(default, batched, rtol=1e-9, atol=1e-12)
+    with pytest.raises(ValueError, match='n_alphas_batch'):
+        banded_ridge(kernels, Y[train], train, test, alphas=[0.1], memory={'n_iter': 3})
+
+
 def test_the_banded_ridge_states_the_share_of_penalties_at_the_ends_and_the_mean_band_weights():
     pytest.importorskip('himalaya')
     from brainscore.metrics.encoding import banded_ridge

@@ -1,0 +1,124 @@
+"""Read the packaged THINGS EEG2 files: the trials of one participant and split
+(``load_dataset('things-eeg2', participant, split)``) and the images (``load_stimulus_set('things-eeg2')``).
+
+The files are read from ``$BRAINSCORE_DATA_HOME/packaged/things-eeg2`` (where ``package_data('things-eeg2')``
+writes them). A file that is not there is fetched from the Brain-Score storage
+(``s3://brainscore-storage/brainscore-datasets/things_eeg2/v1/``) with the AWS credentials of the user and checked
+against its sha256 (``packaged.sha256``, the list of the hosted files). These hosted files are for the Brain-Score
+organization only. Without access, package the data on this machine with the one command of ``README.md``.
+
+The images: the THINGS images at the ``things-images`` place (``$BRAINSCORE_DATA_HOME/things-images``, the THINGS
+``object_images`` folder) when it is there, else ``images/`` of the packaged folder, where a missing image is
+fetched from the hosted copy. Each image must have the sha256 that ``stimuli.csv`` records.
+"""
+import hashlib
+from pathlib import Path
+
+import pandas as pd
+
+NAME = 'things-eeg2'
+BUCKET = 'brainscore-storage'
+HOSTED = 'brainscore-datasets/things_eeg2/v1'
+CHECKSUMS = Path(__file__).parent / 'packaged.sha256'       # sha256, bytes, file: the 23 hosted packaged files
+PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))
+SPLITS = ('training', 'test')
+PACKAGE = ('python -m brainscore.data package things-eeg2 --source <the folder that holds the THINGS '
+           'object_images folder>')
+
+
+def folder(root=None) -> Path:
+    """The packaged folder: ``root``, or the place ``package_data('things-eeg2')`` writes."""
+    from brainscore.data.local import data_home
+    return Path(root) if root is not None else data_home() / 'packaged' / NAME
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open('rb') as handle:
+        for block in iter(lambda: handle.read(1 << 20), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _hosted_sha256() -> dict:
+    rows = (line.split() for line in CHECKSUMS.read_text().splitlines() if line.strip())
+    return {name: digest for digest, _, name in rows}
+
+
+def _client():
+    import boto3
+    return boto3.client('s3')
+
+
+def _fetch(key: str, path: Path, expected: str, client=None) -> Path:
+    """``key`` of the hosted folder into ``path``, checked against its sha256; an error that names the local
+    packaging when the user has no access."""
+    from botocore.exceptions import BotoCoreError, ClientError
+    from brainscore.data.local import LocalDataMissing
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + '.part')
+    try:
+        (client or _client()).download_file(BUCKET, f'{HOSTED}/{key}', str(part))
+    except (BotoCoreError, ClientError) as error:
+        part.unlink(missing_ok=True)
+        raise LocalDataMissing(
+            f'{path} is not there, and the hosted copy s3://{BUCKET}/{HOSTED}/{key} could not be read ({error}). '
+            f'The hosted THINGS EEG2 files are for the Brain-Score organization only. Package the data on this '
+            f'machine: {PACKAGE} (see brainscore/data/things_eeg2/README.md); it writes {path.parent}.') from None
+    have = sha256(part)
+    if have != expected:
+        part.unlink()
+        raise ValueError(f's3://{BUCKET}/{HOSTED}/{key}: sha256 {have}, not the recorded {expected}.')
+    part.rename(path)
+    return path
+
+
+def packaged_file(name: str, root=None) -> Path:
+    """One packaged file; fetched from the hosted copy when it is not in the packaged folder."""
+    path = folder(root) / name
+    return path if path.is_file() else _fetch(f'packaged/{name}', path, _hosted_sha256()[name])
+
+
+def load_trials(participant: str, split: str, root=None):
+    """Every trial of ``participant`` in ``split`` (``training``: 16,540 images x 4 repetitions; ``test``: 200
+    images x 80): ``presentation`` x ``sensor`` x ``time_bin``, the source values (``package.assembly``). The file
+    is opened, not read: its values are read when they are used, so its sizes cost no read."""
+    import xarray as xr
+    if participant not in PARTICIPANTS or split not in SPLITS:
+        raise ValueError(f'a participant of {PARTICIPANTS} and a split of {SPLITS}; got {participant!r}, {split!r}')
+    return xr.open_dataarray(packaged_file(f'{participant}_{split}.nc', root))
+
+
+def load_stimulus_set(root=None):
+    """The 16,740 images, training then test, each in ``image_index`` order (the row order of the EEG arrays):
+    ``stimulus_id``, ``split``, ``image_index``, ``concept``, ``image_path``."""
+    from brainscore.data import local
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    table = pd.read_csv(packaged_file('stimuli.csv', root))
+    table = pd.concat([table[table['split'] == split].sort_values('image_index') for split in SPLITS],
+                      ignore_index=True)
+    things = local.data_home() / 'things-images'
+    images = things if things.exists() else folder(root) / 'images'
+    paths = [images / file for file in table['file']]
+    missing = [(f'images/{file}', path, digest) for path, file, digest in zip(paths, table['file'], table['sha256'])
+               if not path.is_file()]
+    if missing and images == things:
+        raise local.LocalDataMissing(f'{len(missing)} images are not in the THINGS images at {things} (for example '
+                                     f'{missing[0][1]}): put the whole THINGS object_images folder there '
+                                     '(images_THINGS.zip, https://osf.io/jum2f).')
+    if missing:
+        from concurrent.futures import ThreadPoolExecutor
+        client = _client()
+        with ThreadPoolExecutor(16) as pool:
+            list(pool.map(lambda item: _fetch(*item, client=client), missing))
+    wrong = [str(path) for path, digest in zip(paths, table['sha256']) if sha256(path) != digest]
+    if wrong:
+        raise ValueError(f'{len(wrong)} of {len(paths)} images differ from the bytes stimuli.csv records (for '
+                         f'example {wrong[0]}): use the THINGS files (https://osf.io/jum2f) unchanged.')
+    stimuli = StimulusSet(pd.DataFrame({
+        'stimulus_id': table['stimulus_id'].astype(str), 'split': table['split'],
+        'image_index': table['image_index'], 'concept': table['concept'].astype(str),
+        'image_path': [str(path) for path in paths]}))
+    stimuli.identifier = NAME
+    stimuli.stimulus_paths = dict(zip(stimuli['stimulus_id'], stimuli['image_path']))
+    return stimuli

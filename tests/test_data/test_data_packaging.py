@@ -28,6 +28,7 @@ import xarray as xr
 import brainscore
 import brainscore.data
 from brainscore import data_builder_registry
+from tests.test_data.test_things_eeg2 import make_source as make_things_eeg2_source
 from brainscore.data import DataBuilder, package_data
 from brainscore.data import local
 from brainscore.data.local import LocalDataMissing
@@ -866,6 +867,7 @@ SOURCES = {'allen2022-nsd': _nsd_source, 'allen2022-nsd-images': _nsd_images_sou
            'lahner2024-motion': _lahner_motion_source, 'rajalingham2018-2afc': _rajalingham_source,
            'sun2025': _sun2025_source, 'cneuromod-things': _cneuromod_source,
            'cneuromod-things-timeseries': _cneuromod_source, 'cneuromod-movie10-timeseries': _cneuromod_source,
+           'things-eeg2': lambda tmp_path, monkeypatch, offline: make_things_eeg2_source(tmp_path / 'things-eeg2'),
            'cneuromod-mario-timeseries': _cneuromod_source}
 UPLOAD_FLAGS = {'lebel2023': '--upload', 'lahner2024-timeresolved': '--upload-to-s3',
                 'lahner2024-motion': '--upload-to-s3'}

@@ -556,7 +556,8 @@ def layer_products(n_rows: int, *, centre=None, block: Optional[int] = None, dty
 
 
 def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[float],
-                 groups=None, target_weights: bool = False) -> Tuple[np.ndarray, dict]:
+                 groups=None, target_weights: bool = False,
+                 memory: Optional[dict] = None) -> Tuple[np.ndarray, dict]:
     """``(predictions, chosen)``: the predictions of the ``test`` rows by a banded ridge fitted on the ``train`` rows,
     and what the search chose (``_chosen``).
 
@@ -572,6 +573,15 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
         groups: a label per training row; the inner folds keep the rows of a label on one side (None: each row
             alone).
         target_weights: also give the weight of each band for each target (``_chosen``).
+        memory: how himalaya holds its work, ``_MEMORY_SETTINGS``; ``None``: as the whole-brain forms fit (every
+            penalty at once, ``_TARGET_BATCH`` targets a product, the kernels on the device). ``n_alphas_batch``:
+            the penalties solved at one time (the refit holds one train x train matrix per penalty).
+            ``n_targets_batch``: the targets of one product in the search; in float32 a product with another count
+            of targets can round differently and so choose other band weights for a target near a tie, so a
+            benchmark that fits the targets of several participants in one call gives each participant's targets
+            as one batch. ``Ks_in_cpu``: the kernels of the bands stay on the host and only their weighted sum of a
+            draw goes to the device (the device holds one copy of each band, not three). Each changes where and in
+            what groups the same steps run; on a GPU the rounding can differ, so a benchmark keeps one setting.
 
     Each band is first scaled to the same total variance on the training rows: the trace of its training kernel,
     centred there, over the training rows (for features: the sum of the variances of its columns there). A band
@@ -602,7 +612,7 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
     settings = dict(solver='random_search', fit_intercept=True, cv=inner, random_state=search['random_state'],
                     solver_params=dict(n_iter=search['n_iter'], concentration=list(search['concentration']),
                                        alphas=np.asarray(alphas, dtype=dtype), local_alpha=search['local_alpha'],
-                                       n_targets_batch=_TARGET_BATCH, progress_bar=False))
+                                       progress_bar=False, **{'n_targets_batch': _TARGET_BATCH, **_memory(memory)}))
     previous = get_backend().name
     backend = set_backend(name)
     try:
@@ -615,6 +625,17 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
                         target_weights))
     finally:
         set_backend(previous)
+
+
+_MEMORY_SETTINGS = ('n_alphas_batch', 'n_targets_batch', 'Ks_in_cpu')
+
+
+def _memory(memory: Optional[dict]) -> dict:
+    """The himalaya settings of ``banded_ridge``'s ``memory``, or an error that names the allowed ones."""
+    memory = dict(memory or {})
+    if set(memory) - set(_MEMORY_SETTINGS):
+        raise ValueError(f'banded_ridge memory takes {list(_MEMORY_SETTINGS)}; got {sorted(memory)}')
+    return memory
 
 
 def _chosen(deltas, best_alphas, kept: np.ndarray, alphas: Sequence[float], target_weights: bool = False) -> dict:
