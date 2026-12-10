@@ -21,8 +21,8 @@ from brainscore_core.metrics import per_unit_pearson
 from brainscore.metrics.encoding import (
     NormalEquations,
     SklearnRidge,
+    _fixed,
     cross_validated_r,
-    fixed,
     grid_search,
     group_kfold,
     held_out_r,
@@ -167,7 +167,7 @@ class TestChoosers:
             assert choose(NormalEquations(), [X], both, None).shared == alone
 
     def test_fixed(self):
-        chosen = fixed(3.0)(None, [np.zeros((4, 2)), np.zeros((4, 1))], np.zeros((4, 5)), None)
+        chosen = _fixed(3.0)(None, [np.zeros((4, 2)), np.zeros((4, 1))], np.zeros((4, 5)), None)
         assert chosen.shared == (3.0, 3.0)
         _same(chosen.per_target(), np.full((5, 2), 3.0))
 

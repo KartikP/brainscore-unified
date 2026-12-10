@@ -167,7 +167,6 @@ brainscore | brainscore.harnesses.robotics | validate_cameras
 brainscore | brainscore.instrumentation | Call
 brainscore | brainscore.instrumentation | observed
 brainscore | brainscore.metrics | (empty)
-brainscore | brainscore.metrics.encoding | Chosen
 brainscore | brainscore.metrics.encoding | FeatureProjection
 brainscore | brainscore.metrics.encoding | NormalEquations
 brainscore | brainscore.metrics.encoding | SklearnRidge
@@ -175,7 +174,6 @@ brainscore | brainscore.metrics.encoding | banded_ridge
 brainscore | brainscore.metrics.encoding | banded_ridge_bytes
 brainscore | brainscore.metrics.encoding | banded_ridge_stated
 brainscore | brainscore.metrics.encoding | cross_validated_r
-brainscore | brainscore.metrics.encoding | fixed
 brainscore | brainscore.metrics.encoding | grid_search
 brainscore | brainscore.metrics.encoding | group_kfold
 brainscore | brainscore.metrics.encoding | held_out_r

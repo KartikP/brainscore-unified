@@ -46,8 +46,8 @@ import pandas as pd
 from brainscore_core.metrics import per_unit_pearson
 
 __all__ = [
-    'Chosen', 'FeatureProjection', 'NormalEquations', 'SklearnRidge',
-    'cross_validated_r', 'fixed', 'grid_search', 'group_kfold',
+    'FeatureProjection', 'NormalEquations', 'SklearnRidge',
+    'cross_validated_r', 'grid_search', 'group_kfold',
     'held_out_r', 'penalty_grid', 'prepare_bands', 'random_group_split',
     'banded_ridge', 'banded_ridge_bytes', 'banded_ridge_stated', 'layer_products', 'ridge', 'row_kfold', 'summarize',
 ]
@@ -56,7 +56,7 @@ __all__ = [
 # -- Penalties chosen ----------------------------------------------------------
 
 @dataclass(frozen=True, eq=False)
-class Chosen:
+class _Chosen:
     """The penalties of one fit: the candidates and the index chosen for each target."""
 
     candidates: Tuple[Tuple[float, ...], ...]
@@ -353,11 +353,11 @@ def penalty_grid(values: Sequence[float], n_bands: int,
     return sorted(tuples)
 
 
-def fixed(alpha: float):
+def _fixed(alpha: float):
     """A chooser that gives every band and every target the penalty ``alpha``."""
     def choose(solver, train_bands, Y_train, groups):
-        return Chosen(((alpha,) * len(train_bands),),
-                      np.zeros(Y_train.shape[1], dtype=int))
+        return _Chosen(((alpha,) * len(train_bands),),
+                       np.zeros(Y_train.shape[1], dtype=int))
     return choose
 
 
@@ -427,7 +427,7 @@ def grid_search(candidates: Iterable[Sequence[float]], split: Callable, *,
             index = np.argmax(ranked, axis=0)
         else:
             index = np.full(Y_train.shape[1], int(np.argmax(ranked)))
-        return Chosen(candidates, index)
+        return _Chosen(candidates, index)
 
     return choose
 
@@ -437,12 +437,12 @@ def grid_search(candidates: Iterable[Sequence[float]], split: Callable, *,
 def ridge(penalty, solver):
     """A fit: choose the penalties on the training rows, then refit and predict.
 
-    ``penalty`` is a number or a chooser (``fixed``, ``grid_search``). The
-    returned fit is ``fit(train_bands, Y_train, test_bands, groups=None) ->
-    (predictions, Chosen)``. Targets with different penalties are refitted in
+    ``penalty`` is a number (one penalty for every band and target) or a chooser
+    (``grid_search``). The returned fit is ``fit(train_bands, Y_train, test_bands, groups=None) ->
+    (predictions, _Chosen)``. Targets with different penalties are refitted in
     groups, one solve per distinct tuple.
     """
-    choose = fixed(penalty) if isinstance(penalty, Real) else penalty
+    choose = _fixed(penalty) if isinstance(penalty, Real) else penalty
 
     def fit(train_bands, Y_train, test_bands, groups=None):
         train_bands, test_bands = _as_bands(train_bands), _as_bands(test_bands)
