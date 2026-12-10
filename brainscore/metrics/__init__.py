@@ -9,3 +9,5 @@ Import a metric class from its plugin, for example
 ``readout`` holds the fitted readouts that a ``BrainScoreModel`` and a benchmark both fit; it
 registers nothing.
 """
+
+__all__ = []

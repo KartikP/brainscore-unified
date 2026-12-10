@@ -42,6 +42,12 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 
+__all__ = [
+    'LocalDataMissing', 'HOME_VARIABLE', 'data_home', 'LocalAsset', 'REGISTRY', 'register', 'path', 'status',
+    'format_status', 'check_benchmark_assets',
+]
+
+
 class LocalDataMissing(FileNotFoundError):
     """A required local asset is absent. The message says how to get it."""
 

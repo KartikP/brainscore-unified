@@ -15,8 +15,14 @@ every such benchmark; the parts do the steps that belong to one data set:
    the facts that ``fit`` and ``value`` return (they are written in ``per_participant``), not through ``stated``.
 2. The class asks the subject for ``neural:<region>`` on the inputs the plugin states (``inputs``: image,
    video, sound), in one session over the stimuli, or one session per ``rows_per_session`` rows; it averages
-   the time bins and puts each session's rows in table order. A response with a value that is not a number
-   (NaN or infinite) is an error of the run, before any fit (Contract Rule 6.2). ``consume`` (optional) returns
+   the time bins and puts each session's rows in table order. A response with no time axis is one response
+   for each stimulus. This class chooses to give that response to the fit of each target column, so a target
+   of sensors by time (its columns flattened on the data side, one for each sensor at each time point) gets
+   the same response for each time point; this is the choice of this benchmark class, not a rule for every
+   benchmark: each benchmark decides how it uses time. A response with its own time bins is averaged over them, and the score states the count
+   (``time_bins_averaged``, the largest count when the parts differ; not stated for a response with no time
+   axis). A response with a value that is not a number (NaN or infinite) is an error of the run, before any
+   fit (Contract Rule 6.2). ``consume`` (optional) returns
    ``(add, finish)``: ``add(values, layers, positions)`` takes each session's response (``positions``: its rows
    in the table) and keeps what the fit needs, so a long session is not held whole; ``finish()`` returns
    ``(features, layers)``, the features of the fit. With shared stimuli ``consume(stimuli, parts)`` gets the
@@ -131,6 +137,7 @@ class VoxelBenchmark(BenchmarkBase):
             stimuli, participant_stimuli, None, None)
         self._data, self._consume, self._layers_per_pass = data, consume, layers_per_pass
         self._chosen = self._itemsize = None
+        self._averaged = set()          # the time-bin counts of the responses this run averaged
         self._plan = {'metric_category': 'ridge', 'runs_ceiling_metric': False, **(execution_plan or {})}
         fields = {field.name for field in dataclasses.fields(ExecutionPlan)} - _PLAN_OF_THE_CLASS
         if set(self._plan) - fields:
@@ -138,8 +145,8 @@ class VoxelBenchmark(BenchmarkBase):
                              f'class sets {sorted(_PLAN_OF_THE_CLASS)} itself).')
         self._fit, self._value, self._stated = fit, value, stated
         self._rows_per_session, self._metric = rows_per_session, metric
-        super().__init__(identifier=identifier, version=version, parent='neural', ceiling=not_estimated(),
-                         bibtex=bibtex)
+        super().__init__(identifier=identifier, version=version, parent='neural', ceiling=not_estimated(
+            'the fMRI responses of the participants, no ceiling measured: the raw correlation'), bibtex=bibtex)
 
     @property
     def stimulus_set(self):
@@ -181,7 +188,8 @@ class VoxelBenchmark(BenchmarkBase):
                 chunk.identifier = f'{stimuli.identifier}-{start}'
             positions = np.arange(start, start + len(chunk))
             if self._layers_per_pass is None:
-                _add_response(neural_response(subject, chunk, [channel]), chunk, positions, add, subject, channel)
+                self._averaged.add(_add_response(neural_response(subject, chunk, [channel]), chunk, positions, add,
+                                                 subject, channel))
                 continue
             if self._layers_per_pass == 'memory' and self._chosen is None:     # once for the run
                 self._chosen = self._from_memory(subject, chunk)
@@ -200,7 +208,8 @@ class VoxelBenchmark(BenchmarkBase):
                         break
                     del waiting[first]
                     given.append(first)
-                    _add_response(_joined_events(channel, events), chunk, positions, add, subject, channel)
+                    self._averaged.add(_add_response(_joined_events(channel, events), chunk, positions, add,
+                                                     subject, channel))
             with session.observe(on_output=take):
                 subject.participate(session)
             if not given and not waiting:
@@ -310,6 +319,7 @@ class VoxelBenchmark(BenchmarkBase):
 
     def __call__(self, subject) -> Score:
         self._chosen = self._itemsize = None        # layers_per_pass='memory': chosen once for this run
+        self._averaged = set()
         try:
             return self._score(subject)
         finally:
@@ -345,6 +355,9 @@ class VoxelBenchmark(BenchmarkBase):
         if None in ceilings and any(ceiling is not None for ceiling in ceilings):
             raise ValueError(f'some participants of {self.identifier} have a ceiling and some none: {ceilings}')
         measured = None not in ceilings        # else no ceiling: the raw score, benchmark.ceiling not_estimated()
+        averaged = self._averaged - {None}
+        if averaged:
+            form['time_bins_averaged'] = max(averaged)
         return benchmark_score(
             self, value=float(np.mean(values)) if measured else None, raw=float(np.mean(raws)),
             ceiling=Score(float(np.mean(ceilings))) if measured else None, metric=self._metric,
@@ -378,8 +391,9 @@ def _joined_events(channel, events):
         'neuroid_id': ('neuroid', [f'{channel}.{i}' for i in range(values.shape[1])])})
 
 
-def _add_response(response, stimuli, positions, add, subject, channel) -> None:
-    """Give one response (an assembly of every row of ``stimuli``, time bins averaged) to ``add`` in table order.
+def _add_response(response, stimuli, positions, add, subject, channel) -> Optional[int]:
+    """Give one response (an assembly of every row of ``stimuli``, time bins averaged) to ``add`` in table order;
+    return the count of its time bins, ``None`` for a response with no time axis.
     A response with a value that is not a number never reaches here: the session refuses it (the channel catalog of
     core), so the mean skips none."""
     from brainscore.presentation import response_stimulus_ids     # each stimulus shown, answered once
@@ -388,7 +402,11 @@ def _add_response(response, stimuli, positions, add, subject, channel) -> None:
     # last digits of a 32-bit number from the mean of a whole response, because the order of the sum depends on the
     # memory layout; the value of a video or sound model can so differ in its last digits between machines with
     # different memory.
-    if 'time_bin' in response.dims:
+    # Limit: a response with its own time bins is averaged over them before the fit: a voxel benchmark scores one static
+    # response of each stimulus (static-feature encoding), not the dynamics of a model; the score states the count
+    # (time_bins_averaged). A benchmark that fits a model's time bins to those of the data is later work.
+    bins = response.sizes.get('time_bin')
+    if bins is not None:
         response = response.mean('time_bin')
     response = response.transpose('presentation', 'neuroid')
     try:                        # a coordinate, or a level of the neuroid index
@@ -400,6 +418,7 @@ def _add_response(response, stimuli, positions, add, subject, channel) -> None:
     if not np.array_equal(rows, np.arange(len(rows))):      # rows in another order: put them in order
         values = values[rows]
     add(values, layers, positions)
+    return bins
 
 
 

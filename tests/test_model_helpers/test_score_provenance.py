@@ -36,7 +36,7 @@ class _Neural(BenchmarkBase):
     def __init__(self, stimuli, outputs):
         self.stimulus_set, self.outputs = stimuli, sorted(outputs)
         self.requested_output_channels = frozenset(outputs)
-        super().__init__(identifier='provenance-neural', version=1, parent='neural', ceiling=not_estimated())
+        super().__init__(identifier='provenance-neural', version=1, parent='neural', ceiling=not_estimated('a stand-in reference'))
 
     def __call__(self, subject):
         session = stimulus_session(self.stimulus_set, self.outputs, TaskContext(task_type='passive'))
@@ -384,7 +384,7 @@ class _Conversation(BenchmarkBase):
         self.partner = partner
         self.required_input_channels = frozenset({'text'})
         super().__init__(identifier='provenance-conversation', version=1, parent='behavior',
-                         ceiling=not_estimated())
+                         ceiling=not_estimated('a stand-in reference'))
 
     def __call__(self, subject):
         from brainscore.harnesses.multi_agent import DialogueMediator, multi_agent_rollout
@@ -443,7 +443,7 @@ class _Sessions(BenchmarkBase):
         self.requested_output_channels = frozenset(outputs)
         self.required_input_channels = frozenset(inputs)
         super().__init__(identifier='provenance-sessions', version=1, parent='behavior',
-                         ceiling=not_estimated())
+                         ceiling=not_estimated('a stand-in reference'))
 
     def __call__(self, subject):
         answers = 0
@@ -641,7 +641,7 @@ class _InnerScore(BenchmarkBase):
         self.inner = inner
         self.required_input_channels = frozenset({'text'})
         super().__init__(identifier='provenance-inner-score', version=1, parent='behavior',
-                         ceiling=not_estimated())
+                         ceiling=not_estimated('a stand-in reference'))
 
     def __call__(self, subject):
         inner = brainscore.score(self.inner, pseudo.PseudoChoice(), check_mem=False)

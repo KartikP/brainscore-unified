@@ -9,6 +9,9 @@ adapts it only when the form is missing, recording the adaptation on the score:
 """
 
 
+__all__ = ['takes_clips', 'takes_stills', 'frames_from_clip', 'response_stimulus_ids']
+
+
 def takes_clips(subject) -> bool:
     """Whether the subject takes video clips natively."""
     return 'vision:video' in subject.in_channels

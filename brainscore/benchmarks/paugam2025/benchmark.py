@@ -282,8 +282,8 @@ class Paugam2025MarioButtons(BenchmarkBase):
     def __init__(self, participants=PARTICIPANTS, *, identifier: str, root=None):
         self._participants = tuple(participants)
         self._root = root
-        super().__init__(identifier=identifier, version=1, parent='behavior', ceiling=not_estimated(),
-                         bibtex=BIBTEX)
+        super().__init__(identifier=identifier, version=1, parent='behavior', ceiling=not_estimated(
+            'the buttons the participant held in each TR; the chance rates are stated on the score'), bibtex=BIBTEX)
 
     @property
     def execution_plan(self) -> ExecutionPlan:

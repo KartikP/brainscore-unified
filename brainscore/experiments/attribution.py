@@ -10,6 +10,9 @@ from typing import Any, Callable, Iterator
 import numpy as np
 
 
+__all__ = ['reference_digest', 'attribute', 'validate_reference', 'patch']
+
+
 def _tensor(output):
     import torch
     value = output[0] if isinstance(output, tuple) and output else output

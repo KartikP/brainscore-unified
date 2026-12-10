@@ -11,6 +11,8 @@ import sys
 import tempfile
 
 
+__all__ = ['EXCLUDED', 'SELECTED', 'SHARED_FOLDERS', 'execute', 'run', 'main']
+
 # Downloads, GPU runs and full scientific reruns have separate qualification requirements.
 EXCLUDED = {
     'experiments/02_which_layer_matches_which_region.ipynb': 'Pretrained ResNet-50 download',

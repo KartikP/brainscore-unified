@@ -8,6 +8,9 @@ from .runner import Tool
 from .tools import RecordInputsOutputs
 
 
+__all__ = ['RecordReasoning']
+
+
 def _answer_reasoning(output):
     """Read the reasoning in the extra data of an answer event; never infer it from answer text."""
     if isinstance(output, StreamEvent) and isinstance(output.meta, dict):

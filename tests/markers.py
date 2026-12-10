@@ -20,11 +20,12 @@ SERIAL_FILES = {
     'test_record_validation.py', 'test_libero_transport.py', 'test_run_candidate.py',
     'test_openpi_remote.py', 'test_integration_runner.py', 'test_check_pins.py',
     'test_environment_sessions.py', 'test_required_checks.py',
-    'test_mirage_umi.py', 'test_mirage_overhead.py',
+    'test_mirage_umi.py', 'test_mirage_overhead.py', 'test_generic_plugin_suite.py',
 }
 # Qualification and documented-example tests. The per-PR tier skips them (see
 # brainscore.validation.workspace); push to v2 and a manual full run include them.
-QUALIFICATION_FILES = {'test_external_qualification.py', 'test_mirage_umi.py', 'test_mirage_overhead.py'}
+QUALIFICATION_FILES = {'test_external_qualification.py', 'test_mirage_umi.py', 'test_mirage_overhead.py',
+                       'test_generic_plugin_suite.py'}
 QUALIFICATION_TESTS = {
     'test_contrastive_steering_tool.py::test_documented_steering_example_runs',
     'test_leace_tool.py::test_documented_leace_example_runs',

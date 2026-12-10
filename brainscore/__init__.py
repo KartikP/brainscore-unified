@@ -22,6 +22,14 @@ from brainscore_core.contract import Subject
 from brainscore_core.benchmarks import Benchmark
 from brainscore_core.metrics import Metric, Score
 
+__all__ = [
+    'model_registry', 'benchmark_registry', 'metric_registry', 'data_registry', 'stimulus_set_registry',
+    'data_builder_registry', 'LoadError', 'list_models', 'list_benchmarks', 'load_model', 'load_benchmark',
+    'load_metric', 'load_dataset', 'load_stimulus_set', 'score', 'PluginNotFoundError', 'BrainScoreModel',
+    'CompositeSelector', 'FunctionalSelection', 'IndexSelection', 'LayerSelector', 'RandomSelection',
+    'UnitSelection', 'UnitSelector', 'Subject', 'Benchmark', 'Metric', 'Score',
+]
+
 _logger = logging.getLogger(__name__)
 
 class _Registry(dict):

@@ -462,7 +462,7 @@ def test_the_ceiling_is_the_reliability_of_the_mean_of_three_and_uses_the_images
 def test_a_negative_median_r_gives_a_negative_value_and_a_missing_test_response_is_not_scored():
     class Stand:
         from brainscore.benchmarks import not_estimated
-        ceiling, version = not_estimated(), 1
+        ceiling, version = not_estimated('a stand-in reference'), 1
     r = np.array([-0.3, -0.2, -0.4, np.nan])
     value, median_r, ceiling, facts = nsd_benchmark._value_of_one_fit(
         Stand(), r, np.array([0.5, 0.0, 0.5, 0.5]), np.ones(4, dtype=bool))

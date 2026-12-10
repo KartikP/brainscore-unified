@@ -192,6 +192,10 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
     Limit: the ``_readout`` variant refuses a region recording that keeps a time axis of two or
     more bins (``time_bin``), after the recording: its readout fits one feature vector per word,
     and no reduction over time is chosen. One bin holds the same values and is removed.
+
+    Limit: the memory check does not count the fit of the ``_readout`` variant's readout (a
+    logistic regression on the recorded region); on made-up data the peak is about 12 times the
+    estimate.
     """
 
     # Every word is an independent trial.

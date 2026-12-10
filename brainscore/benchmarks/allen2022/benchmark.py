@@ -140,11 +140,11 @@ from typing import Optional
 from functools import partial
 
 import numpy as np
+import pandas as pd
 
 from brainscore_core.metrics import per_unit_pearson
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, voxel_score
-from brainscore.benchmarks._voxel_benchmark import _rows
 from brainscore.data import allen2022 as nsd_data_plugin
 from brainscore.metrics.encoding import (
     banded_ridge, banded_ridge_bytes, banded_ridge_stated, layer_products)
@@ -354,7 +354,7 @@ def _with_own_images(shared, participant, stimuli, test, root, all_vertices: boo
     if set(own) & set(np.asarray(stimuli['stimulus_id'][test]).astype(str)):
         raise ValueError(f'{participant}: an image is both an own (fit) and a shared (score) image.')
     means = load_dataset(f'{DATA}-means', participant, -1.0 if all_vertices else NC_THRESHOLD, root=root)
-    rows = _rows(means['stimulus_id'].values.astype(str), own, participant)
+    rows = _rows_of(means['stimulus_id'].values.astype(str), own, participant)
     values = means.values[np.ix_(rows, columns)]
     # As every shared image (each of its repetitions has data): each own image seen three times and with a response.
     lacking = (means['n_repetitions'].values[rows] < REPETITIONS) | np.isnan(values).all(axis=1)
@@ -455,6 +455,16 @@ def _kept_products(n_images: int, own: bool = False) -> int:
     return 40 * n_images ** 2 * (2 * 4 if own else 3 * 8)
 
 
+def _rows_of(have, wanted, participant: str) -> np.ndarray:
+    """The row of each wanted stimulus identifier in ``have`` (its identifiers are unique: an image's mean, or one
+    repetition of each image)."""
+    rows = pd.Index(have).get_indexer(wanted)
+    if (rows < 0).any():
+        raise ValueError(f'{participant} has no row for {int((rows < 0).sum())} stimuli '
+                         f'(for example {np.asarray(wanted)[rows < 0][0]}).')
+    return rows
+
+
 def _draw_bytes(n_images: int) -> int:
     """Bytes per vertex of the image bootstrap of one fold at its peak (n the images of one fold), an upper bound of
     both of its steps: the ceilings of the reading hold the fold's repetitions in float64, the centred pair and a
@@ -538,7 +548,7 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
     outside = int((selected & ~in_area).sum())
     image, repetition = trials['stimulus_id'].values.astype(str), trials['repetition'].values
     cube = np.stack([trials.values[np.ix_(np.flatnonzero(repetition == number)[
-        _rows(image[repetition == number], shown['stimulus_id'], participant)], columns)]
+        _rows_of(image[repetition == number], shown['stimulus_id'], participant)], columns)]
         for number in range(1, REPETITIONS + 1)], axis=1)                # images x repetitions x vertices
     place = {key: trials[key].values[columns] for key in ('hemisphere', 'vertex_index', 'vertex')}
     region = _regions(root, place['vertex'])               # the region values, beside the value (no value reads it)

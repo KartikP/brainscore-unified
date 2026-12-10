@@ -29,6 +29,8 @@ from typing import Any, Dict, List, Optional
 
 from brainscore_core.streaming import CONTROL_CHANNEL, parse_channel
 
+__all__ = ['STIMULUS', 'INTERVENTION', 'ENV_STEP', 'WitnessEvent', 'Witness']
+
 # Event-type tags
 STIMULUS, INTERVENTION, ENV_STEP = 'stimuli', 'intervention', 'environment_step'
 

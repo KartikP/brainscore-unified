@@ -16,6 +16,8 @@ from typing import Dict, Optional, Sequence, Tuple, Union
 import numpy as np
 
 
+__all__ = ['ablation_effect_bar', 'response_heatmap', 'before_after_difference']
+
 # Stable colours per condition so every ablation figure across the site reads
 # the same way.
 _CONDITION_COLORS = {

@@ -27,6 +27,9 @@ from .runner import SessionProtocol, Tool
 from .tools import RecordInputsOutputs
 
 
+__all__ = ['TaskProtocol', 'RecordNeural', 'RecordBehavior', 'Intervene']
+
+
 class TaskProtocol(SessionProtocol):
     """Present ``stimuli`` under ``task``, once per condition and repetition.
 

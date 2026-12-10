@@ -21,6 +21,13 @@ from typing import Optional, Sequence, Tuple
 import numpy as np
 
 
+__all__ = [
+    'SCHAEFER_7NETWORKS', 'normalize_values', 'parcel_grid_heatmap', 'network_strip', 'parcels_to_vertices',
+    'fetch_schaefer_fsaverage_annot', 'vertex_surface_map', 'cortical_surface_map', 'cortical_surface_movie',
+    'voxel_surface_map', 'QUICKBRAIN_INSTALL_HINT', 'parcels_to_nifti', 'quickbrain_outline_map', 'glass_brain_map',
+    'glass_brain_movie', 'quickbrain_outline_movie',
+]
+
 # Schaefer 2018 7-network order; the 1000-parcel atlas is 500/hemi, each parcel
 # named e.g. '7Networks_LH_Vis_1'. The seven networks in canonical order:
 SCHAEFER_7NETWORKS = ['Vis', 'SomMot', 'DorsAttn', 'SalVentAttn', 'Limbic',

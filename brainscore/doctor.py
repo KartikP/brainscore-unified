@@ -17,6 +17,12 @@ import sys
 from pathlib import Path
 
 
+__all__ = [
+    'IMPORT_CHECKS', 'LOCKS', 'read_lock', 'read_lock_python', 'python_difference', 'lock_differences', 'report',
+    'main',
+]
+
+
 def _dependency_rows():
     from brainscore_core.environment_check import describe_env
     return describe_env()

@@ -210,7 +210,7 @@ class YourBenchmark(BenchmarkBase):
     requested_output_channels = {'neural:IT'}
 
     def __init__(self):
-        super().__init__(identifier='my-benchmark', ceiling=not_estimated(),  # or Score(your estimate)
+        super().__init__(identifier='my-benchmark', ceiling=not_estimated('the recorded responses'),  # or Score(your estimate)
                          version=1, parent='neural', bibtex=BIBTEX)
         self._assembly = load_dataset('your-measurements')      # target measurements
         self.stimulus_set = load_stimulus_set('your-stimuli')
@@ -233,7 +233,7 @@ benchmark_registry['my-benchmark'] = lambda: YourBenchmark()
 
 `benchmark_score` writes the attributes every unified score carries (`raw`, `ceiling`,
 `normalized`, `metric`, `benchmark_version`). The score is `raw` divided by a measured
-ceiling; with `not_estimated()` it is `raw`, and `normalized` says which. `templates/new_benchmark/benchmark.py` is a
+ceiling; with `not_estimated(reference)` it is `raw`, and the score states `reference`, and `normalized` says which. `templates/new_benchmark/benchmark.py` is a
 complete version of this class that scores the template model as shipped.
 
 The folder registers by its presence. For naturalistic /

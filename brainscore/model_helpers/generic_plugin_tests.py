@@ -33,6 +33,11 @@ from brainscore_core.plugin_management.generic_plugin_tests_helper import pytest
 from brainscore_core.plugin_management.parse_plugin_changes import get_plugin_ids
 from brainscore import load_model
 
+__all__ = [
+    'HEAVY', 'test_the_init_states_the_identifier_once_and_loads_nothing', 'test_identifier_and_declaration',
+    'test_an_undeclared_input_never_reaches_the_subject', 'test_a_second_session_on_the_busy_subject_is_refused',
+]
+
 HEAVY = ('torch', 'torchvision', 'timm', 'transformers', 'cv2', 'sklearn')
 # Imports one module with every heavy package refused, so the traceback names the line that asked for one.
 # The refusal is not an ImportError (nor an Exception), so a plugin's ``except ImportError`` cannot hide it;

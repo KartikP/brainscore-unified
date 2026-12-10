@@ -30,6 +30,9 @@ from brainscore_core.supported_data_standards.brainio.assemblies import (
 )
 
 
+__all__ = ['RatingRegressor', 'ProbabilitiesClassifier']
+
+
 class RatingRegressor:
     """Ridge regression readout for numeric answers (ratings).
 

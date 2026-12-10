@@ -22,6 +22,9 @@ from brainscore_core.io_catalog import form_problem
 from brainscore_core.streaming import StreamEvent
 
 
+__all__ = ['HumanSubject']
+
+
 def _no_hardware(*_args, **_kwargs):
     raise NotImplementedError(
         "HumanSubject has no hardware attached. Inject present_fn / record_fn / "

@@ -138,7 +138,8 @@ class CogGymBenchmark(BenchmarkBase):
             identifier=identifier,
             version=1,
             parent='behavior',
-            ceiling=not_estimated(),
+            ceiling=not_estimated("the human data of the CogGym experiment: CogGym's raw R² of the model's "
+                                  "answers against the human answers, no human ceiling"),
             bibtex='@misc{coggym2026, title={CogGym: Towards Large-Scale Comparative '
                    'Evaluation of Human and Machine Cognition}, year={2026}, '
                    'url={https://arxiv.org/abs/2609.21259}}',
