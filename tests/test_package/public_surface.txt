@@ -251,7 +251,9 @@ brainscore | brainscore.model_helpers.replies | plain_text_scores
 brainscore | brainscore.model_helpers.replies | segment_log_probabilities
 brainscore | brainscore.model_helpers.screen | SCREEN_FORMS
 brainscore | brainscore.model_helpers.screen | SCREEN_INPUTS
+brainscore | brainscore.model_helpers.screen | build_act_policy
 brainscore | brainscore.model_helpers.screen | changed_frames
+brainscore | brainscore.model_helpers.screen | requested_act_form
 brainscore | brainscore.model_helpers.screen | screen_and_grid_parts
 brainscore | brainscore.model_helpers.selection | INPUT_SITE
 brainscore | brainscore.model_helpers.selection | selection_view
