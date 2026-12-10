@@ -100,10 +100,6 @@ Add one entry to `model_configs.json` and one registry line to `__init__.py`. Th
   processor, with the `source` of the values.
 - `token_pool` (optional): the side of the block of the patch grid that a whole-picture layer averages
   before its PCA; only when the whole grid is too large for the fit (Gemma 3: 4).
-- `exact_long_side` (optional): `true` when the image processor states that the longest side becomes its
-  `size` and computes it as `size - 1` for some sides (Janus-Pro in transformers 4.57.6: a 535 x 535
-  picture gives 383 x 383); the study sets that side to `size` exactly, and every picture that the
-  processor gave as `size` keeps its pixels.
 - `device_map`: `"auto"` when the weights (2 bytes per parameter) take more than about two thirds
   of one accelerator.
 - `packages`: the packages the model's processor or forward imports beyond the reference
