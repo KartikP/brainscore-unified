@@ -346,6 +346,7 @@ def _visual_benchmark(*, identifier: str, form: str, reliability_threshold: Opti
     channel, show, adaptation, rows_per_clip = forms[form]
     benchmark = VoxelBenchmark(
         identifier, region='IT', participants=('participant-mean',), bibtex=BIBTEX, version=2,
+        measures_ceiling=reliability_threshold is not None,
         stimuli=lambda: load_stimulus_set('BOLDMoments'),
         inputs={channel: (show, adaptation)},
         data=lambda participant, stimuli: _visual_data(stimuli, reliability_threshold),

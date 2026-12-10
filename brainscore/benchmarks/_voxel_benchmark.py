@@ -104,6 +104,8 @@ class VoxelBenchmark(BenchmarkBase):
         layers_per_pass: ask the response in parts of at most this many layers (module docstring, step 3).
         execution_plan: fields of the execution plan that the plugin states (module docstring, step 3).
         version, metric: the benchmark version and the name of the score's metric.
+        measures_ceiling: the ``value`` part gives a ceiling (step 5); it chooses the reference text of
+            ``benchmark.ceiling``. Only the text depends on it: a score with a measured ceiling carries that ceiling.
     """
 
     trial_memory = 'none'
@@ -113,7 +115,7 @@ class VoxelBenchmark(BenchmarkBase):
                  participant_stimuli: Optional[Callable] = None, consume: Optional[Callable] = None,
                  inputs: Union[Iterable[str], Mapping] = ('vision:image',), rows_per_session: Optional[int] = None,
                  layers_per_pass: Union[int, str, None] = None, execution_plan: Optional[dict] = None,
-                 version: int = 1, metric: str = 'median_per_voxel_pearson_r'):
+                 version: int = 1, metric: str = 'median_per_voxel_pearson_r', measures_ceiling: bool = False):
         if (stimuli is None) == (participant_stimuli is None):
             raise ValueError('give the stimuli every participant saw (stimuli) or each participant\'s own '
                              '(participant_stimuli), one of the two')
@@ -146,6 +148,11 @@ class VoxelBenchmark(BenchmarkBase):
         self._fit, self._value, self._stated = fit, value, stated
         self._rows_per_session, self._metric = rows_per_session, metric
         super().__init__(identifier=identifier, version=version, parent='neural', ceiling=not_estimated(
+            'The responses of the participants to the stimuli. Measure: sign(m) m^2 / C (voxel_score), m the median r '
+            'over the targets that count and C their median reliability; the benchmark value is the mean over the '
+            'participants of these values (a benchmark that takes them per fold or per time point first averages '
+            'those). Ceiling: the reliability of each target, a share of variance, from the repeated presentations '
+            'of the test stimuli; each score states it.') if measures_ceiling else not_estimated(
             'The fMRI responses of the participants. Measure: the raw correlation. No ceiling: none is measured.'),
             bibtex=bibtex)
 
