@@ -1,10 +1,14 @@
 """Data plugin for THINGS EEG2 (Gifford et al. 2022, NeuroImage 264:119754): 10 participants, 17 channels.
 
 The packaging keeps the general form: every trial (presentation x sensor x time_bin), one file per participant
-and split, and the image table. Brain-Score hosts none of these files here: a user packages them locally from
-OSF with the THINGS images they obtained. See ``README.md``.
+and split, and the image table. Brain-Score hosts the packaged files and the images for its organization only
+(``data.py``); a user without access packages them locally from OSF with the THINGS images they obtained. See
+``README.md``.
+
+Registered, with no I/O until called: dataset ``things-eeg2`` (``load_dataset('things-eeg2', participant, split)``)
+and stimulus set ``things-eeg2``.
 """
-from brainscore import data_builder_registry
+from brainscore import data_builder_registry, data_registry, stimulus_set_registry
 from brainscore.data.packaging import DataBuilder
 
 data_builder_registry['things-eeg2'] = lambda: DataBuilder(
@@ -28,3 +32,17 @@ data_builder_registry['things-eeg2'] = lambda: DataBuilder(
           '--work {work} --part {part}',
     requires=('object_images',),
 )
+
+
+def _trials(participant: str, split: str, root=None):
+    from .data import load_trials
+    return load_trials(participant, split, root=root)
+
+
+def _stimuli(root=None):
+    from .data import load_stimulus_set
+    return load_stimulus_set(root=root)
+
+
+data_registry['things-eeg2'] = _trials
+stimulus_set_registry['things-eeg2'] = _stimuli

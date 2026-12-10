@@ -57,3 +57,40 @@ def test_a_missing_image_is_refused_before_any_eeg_file_is_read(tmp_path):
     (source / 'osf' / 'sub-01.zip').unlink()            # never reached
     with pytest.raises(FileNotFoundError, match='abacus/abacus_01b.jpg'):
         package(source, tmp_path / 'out', tmp_path / 'work')
+
+
+class _Storage:
+    """A stand-in of the S3 client: ``download_file`` writes the bytes it holds for a key, else refuses as S3 does
+    for a reader without access."""
+
+    def __init__(self, files):
+        self.files, self.asked = files, []
+
+    def download_file(self, bucket, key, path):
+        from botocore.exceptions import ClientError
+        self.asked.append(key)
+        if key not in self.files:
+            raise ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
+        with open(path, 'wb') as handle:
+            handle.write(self.files[key])
+
+
+def test_a_missing_packaged_file_is_fetched_from_the_hosted_copy_and_checked(tmp_path, monkeypatch):
+    import hashlib
+    from brainscore.data.local import LocalDataMissing
+    from brainscore.data.things_eeg2 import data
+    good = b'stimuli'
+    monkeypatch.setattr(data, '_hosted_sha256', lambda: {'stimuli.csv': hashlib.sha256(good).hexdigest(),
+                                                          'files.csv': hashlib.sha256(b'other').hexdigest()})
+    storage = _Storage({f'{data.HOSTED}/packaged/stimuli.csv': good,
+                        f'{data.HOSTED}/packaged/files.csv': b'changed'})
+    monkeypatch.setattr(data, '_client', lambda: storage)
+    assert data.packaged_file('stimuli.csv', tmp_path).read_bytes() == good
+    data.packaged_file('stimuli.csv', tmp_path)                     # read where it is: no second fetch
+    assert storage.asked == [f'{data.HOSTED}/packaged/stimuli.csv']
+    with pytest.raises(ValueError, match='sha256'):
+        data.packaged_file('files.csv', tmp_path)
+    assert not (tmp_path / 'files.csv').exists()
+    monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': '0' * 64})
+    with pytest.raises(LocalDataMissing, match='python -m brainscore.data package things-eeg2'):
+        data.packaged_file('sub-01_test.nc', tmp_path)
