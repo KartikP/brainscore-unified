@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from brainscore import BrainScoreModel
-from brainscore.harnesses.grid_game import GridGameEnv, GridGameEnvironment
+from brainscore.harnesses.grid_game import GridGame, GridGameEnvironment
 from brainscore_core.compatibility import check_compatibility
 from brainscore_core.contract import TaskContext
 from brainscore_core.events import Perturbation, PerturbationApplied, Selection, StateChange
@@ -124,6 +124,6 @@ def test_a_declared_perturbation_runs_through_its_session():
 
 def test_a_declared_motor_output_runs_an_environment():
     calls = []
-    trajectory = run_environment(_model(calls), GridGameEnvironment(GridGameEnv()))
+    trajectory = run_environment(_model(calls), GridGameEnvironment(GridGame()))
     assert calls and set(calls) == {'policy'}
     assert len(trajectory) == len(calls)

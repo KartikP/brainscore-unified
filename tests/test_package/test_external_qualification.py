@@ -102,14 +102,14 @@ def test_gates_raise_under_python_optimize():
 @pytest.mark.parametrize('max_steps', [1, 3, 40])
 def test_direct_loop_and_session_end_on_the_same_step(max_steps):
     """Goal reached and step limit both stop the direct loop and the session alike."""
-    from brainscore.harnesses.grid_game import GridGameEnv, greedy_oracle_policy, play_game
+    from brainscore.harnesses.grid_game import GridGame, greedy_oracle_policy, play_game
     from brainscore import BrainScoreModel
     from native_environment_toolbox import direct_episode
 
     for seed in (0, 1, 5):
         direct = direct_episode(greedy_oracle_policy, seed, size=4, max_steps=max_steps)
         subject = BrainScoreModel(identifier='oracle', policy=greedy_oracle_policy)
-        session = play_game(subject, GridGameEnv(size=4, seed=seed, max_steps=max_steps), seed=seed)
+        session = play_game(subject, GridGame(size=4, seed=seed, max_steps=max_steps), seed=seed)
         assert session['actions'] == direct['actions']
         assert session['total_reward'] == round(direct['total_reward'], 4)
         assert len(direct['actions']) == min(max_steps, session['optimal_steps'])

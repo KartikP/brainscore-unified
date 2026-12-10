@@ -18,7 +18,7 @@ from brainscore_core.streaming_helpers import (behavioral_response, drain_sessio
                                                neural_response, session_stimuli)
 from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly, NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-from brainscore.harnesses.grid_game import GridGameEnv, play_game, greedy_oracle_policy
+from brainscore.harnesses.grid_game import GridGame, play_game, greedy_oracle_policy
 from brainscore.witness import Witness
 
 
@@ -28,7 +28,7 @@ def _oracle_model():
 
 def test_witness_records_environment_steps():
     model = _oracle_model()
-    env = GridGameEnv(size=5, seed=504, max_steps=20)
+    env = GridGame(size=5, seed=504, max_steps=20)
     with Witness(model, label='oracle') as w:
         res = play_game(model, env, max_steps=20)
     assert res['solved'] and res['steps'] == res['optimal_steps']
@@ -46,14 +46,14 @@ def test_witness_restores_participate_on_exit():
     with Witness(model):
         assert 'participate' in vars(model)            # watched
     assert 'participate' not in vars(model)            # the class method again
-    env = GridGameEnv(size=5, seed=1, max_steps=10)
+    env = GridGame(size=5, seed=1, max_steps=10)
     res = play_game(model, env, max_steps=10)
     assert 'solved' in res
 
 
 def test_witness_trace_is_json_serializable():
     model = _oracle_model()
-    env = GridGameEnv(size=5, seed=504, max_steps=20)
+    env = GridGame(size=5, seed=504, max_steps=20)
     with Witness(model) as w:
         play_game(model, env, max_steps=20)
     blob = json.dumps({'summary': w.summary(), 'events': w.trace()}, default=str)

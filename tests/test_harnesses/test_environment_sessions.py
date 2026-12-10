@@ -11,7 +11,7 @@ from brainscore_core.streaming import Session
 from brainscore_core.streaming_helpers import EnvironmentSource, run_environment
 from brainscore.experiments import Experiment, SessionProtocol, RecordInputsOutputs
 from brainscore.experiments.replay import read_events, replay_sessions
-from brainscore.harnesses.grid_game import GridGameEnv, GridGameEnvironment, greedy_oracle_policy, play_game
+from brainscore.harnesses.grid_game import GridGame, GridGameEnvironment, greedy_oracle_policy, play_game
 from brainscore.harnesses.gymnasium_harness import GymnasiumEnvironment, play_gym_episode
 
 
@@ -41,7 +41,7 @@ def test_action_spec_is_one_shared_definition():
 @pytest.mark.parametrize('seed', [0, 7, 21])
 def test_grid_session_preserves_reference_actions_rewards_and_score(seed):
     # Independent direct loop: no session or wrapper drives this reference.
-    env = GridGameEnv(seed=seed)
+    env = GridGame(seed=seed)
     obs = env.reset()
     distance = env._manhattan()
     actions, total = [], 0.
@@ -52,7 +52,7 @@ def test_grid_session_preserves_reference_actions_rewards_and_score(seed):
         total += reward
         if done:
             break
-    result = play_game(subject(), GridGameEnv(seed=seed))
+    result = play_game(subject(), GridGame(seed=seed))
     assert result['actions'] == actions
     assert result['total_reward'] == round(total, 4)
     assert result['solved'] == info['reached_goal']
@@ -60,7 +60,7 @@ def test_grid_session_preserves_reference_actions_rewards_and_score(seed):
 
 
 def test_grid_limit_is_truncation_and_reset_seed_reproduces_start():
-    wrapper = GridGameEnvironment(GridGameEnv(), max_steps=1)
+    wrapper = GridGameEnvironment(GridGame(), max_steps=1)
     start = wrapper.reset(seed=12)
     start_again = wrapper.reset(seed=12)
     np.testing.assert_array_equal(start['vision:image'], start_again['vision:image'])
@@ -116,7 +116,7 @@ def test_session_tools_record_applied_actions_and_replay_saved_observations(tmp_
     @contextmanager
     def factory(trial):
         source = EnvironmentSource(
-            GridGameEnvironment(GridGameEnv(size=4)), seed=trial.identifier, require_specs=True)
+            GridGameEnvironment(GridGame(size=4)), seed=trial.identifier, require_specs=True)
         with Session(source, ('motor',)) as session:
             sessions.append(session)
             yield session
@@ -183,7 +183,7 @@ def test_early_subject_return_cannot_complete_an_episode(tmp_path):
             session.next_input()
     @contextmanager
     def factory(trial):
-        with Session(EnvironmentSource(GridGameEnvironment(GridGameEnv())), ('motor',)) as session:
+        with Session(EnvironmentSource(GridGameEnvironment(GridGame())), ('motor',)) as session:
             yield session
     with pytest.raises(RuntimeError, match='before episode completion'):
         Experiment(
@@ -200,7 +200,7 @@ def test_record_episode_without_collecting_retained_history(tmp_path, history_li
     @contextmanager
     def factory(trial):
         source = EnvironmentSource(
-            GridGameEnvironment(GridGameEnv(), max_steps=20),
+            GridGameEnvironment(GridGame(), max_steps=20),
             seed=7,
             require_specs=True,
             history_limit=history_limit,

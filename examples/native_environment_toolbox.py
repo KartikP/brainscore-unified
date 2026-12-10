@@ -3,7 +3,7 @@
 SmolVLM-256M reads the rendered GridGameEnvironment frame on CPU with greedy
 decoding. The script compares four runs on the same seeds:
 
-1. a direct loop over GridGameEnv, with no session, subject or tools;
+1. a direct loop over GridGame, with no session, subject or tools;
 2. Experiment(SessionProtocol) with RecordInputsOutputs;
 3. the same plus Ablate on half of one MLP projection, with activity recorded
    before and after the intervention;
@@ -38,7 +38,7 @@ from brainscore.experiments import (
     Ablate, Experiment, RecordActivity, RecordInputsOutputs, SessionProtocol,
     TorchInstrumentation,
 )
-from brainscore.harnesses.grid_game import ACTIONS, GridGameEnv, GridGameEnvironment
+from brainscore.harnesses.grid_game import ACTIONS, GridGame, GridGameEnvironment
 from brainscore.model_helpers.api_behavioral import read_action
 from brainscore_core.events import Selection
 from brainscore import BrainScoreModel
@@ -175,7 +175,7 @@ def direct_episode(policy: Callable, seed: int, *, size: int, max_steps: int) ->
 
     The policy returns ``{'motor': action}``; the action may be a ``StreamEvent``.
     """
-    env = GridGameEnv(size=size, seed=seed, max_steps=max_steps)
+    env = GridGame(size=size, seed=seed, max_steps=max_steps)
     observation = env.reset(seed=seed)
     actions, total = [], 0.
     for _ in range(max_steps):
@@ -231,7 +231,7 @@ def qualify(output_dir: Path, load: Callable[[], tuple], *, asset_dir: Path | No
 
             @contextmanager
             def factory(trial):
-                env = _LoggedGrid(GridGameEnv(size=size, seed=trial.identifier, max_steps=max_steps))
+                env = _LoggedGrid(GridGame(size=size, seed=trial.identifier, max_steps=max_steps))
                 environments[trial.identifier] = env
                 source = EnvironmentSource(env, seed=trial.identifier, require_specs=True)
                 with Session(source, ('motor',)) as session:

@@ -639,7 +639,7 @@ def build_api_policy(
     history_window: int = 0,
 ) -> Callable:
     """Build a ``policy(row) -> {'motor': StreamEvent}`` that plays a grid
-    episode (GridGameEnv or Gymnasium/MiniGrid) via a closed-weight API model.
+    episode (GridGame or Gymnasium/MiniGrid) via a closed-weight API model.
     It reads the board in the form the row holds (the frame on ``vision:image``, sent as a picture, or the
     text board on ``text``), ``observation`` (the legal acts) and ``instruction``; the benchmark decides the
     form. It keeps its own history (``.trace``) and clears it in ``reset()``. The two prompts differ only in

@@ -137,7 +137,7 @@ brainscore | brainscore.harnesses.adapter | run_request
 brainscore | brainscore.harnesses.droid_policy | DroidPolicy
 brainscore | brainscore.harnesses.ewok | EWoKProvider
 brainscore | brainscore.harnesses.grid_game | ACTIONS
-brainscore | brainscore.harnesses.grid_game | GridGameEnv
+brainscore | brainscore.harnesses.grid_game | GridGame
 brainscore | brainscore.harnesses.grid_game | GridGameEnvironment
 brainscore | brainscore.harnesses.grid_game | evaluate_policy
 brainscore | brainscore.harnesses.grid_game | greedy_oracle_policy

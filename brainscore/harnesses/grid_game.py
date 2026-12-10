@@ -13,7 +13,7 @@ from brainscore_core.environment import DiscreteSpec, MappingSpec, TextSpec
 from brainscore_core.streaming_helpers import environment_session
 
 __all__ = [
-    'ACTIONS', 'GridGameEnv', 'GridGameEnvironment', 'greedy_oracle_policy', 'random_action_policy', 'play_game',
+    'ACTIONS', 'GridGame', 'GridGameEnvironment', 'greedy_oracle_policy', 'random_action_policy', 'play_game',
     'evaluate_policy',
 ]
 
@@ -38,7 +38,7 @@ def _or_invalid_move(moves: DiscreteSpec):
         describe=lambda: {**moves.describe(), 'none': 'an invalid move: the agent stays'})
 
 
-class GridGameEnv:
+class GridGame:
     """A tiny grid-navigation video game.
 
     :param size: grid side length (``size`` x ``size`` cells).
@@ -143,7 +143,7 @@ class GridGameEnv:
 
 
 def _render(state: Mapping[str, Any]) -> np.ndarray:
-    """The frame of a board state (``GridGameEnv._state``): an ``(H, W, 3) uint8`` RGB array."""
+    """The frame of a board state (``GridGame._state``): an ``(H, W, 3) uint8`` RGB array."""
     k, n = state['cell_px'], state['size']
     img = np.zeros((n * k, n * k, 3), dtype=np.uint8)
     img[:, :] = _BG
@@ -175,7 +175,7 @@ class GridGameEnvironment:
     oracle state, never the board itself. There is no physical clock: steps count decisions and t_ms is unknown.
     """
 
-    def __init__(self, env: GridGameEnv, *, max_steps=None, channels=('vision:image',)):
+    def __init__(self, env: GridGame, *, max_steps=None, channels=('vision:image',)):
         self.env = env
         self.max_steps = env.max_steps if max_steps is None else max_steps
         if type(self.max_steps) is not int or self.max_steps < 1:
@@ -271,7 +271,7 @@ def _seeded_random_policy(seed: int, n_actions: Callable, view: Callable) -> Cal
     return policy
 
 
-def play_game(subject, env: GridGameEnv, max_steps: Optional[int] = None,
+def play_game(subject, env: GridGame, max_steps: Optional[int] = None,
               *, seed=None, channels=('vision:image',)) -> Dict[str, Any]:
     """Run one grid episode through an EnvironmentSource; return the usual score and, for each step, the raw
     reply of the policy (``meta['answer']`` of its motor event; None for a policy that writes none).
@@ -320,7 +320,7 @@ def evaluate_policy(make_model: Callable[[Callable], Any],
     """
     solves, steps, effs = [], [], []
     for i in range(n_episodes):
-        env = GridGameEnv(size=size, n_walls=n_walls, seed=base_seed + i)
+        env = GridGame(size=size, n_walls=n_walls, seed=base_seed + i)
         model = make_model(policy)
         res = play_game(model, env)
         solves.append(1.0 if res['solved'] else 0.0)
