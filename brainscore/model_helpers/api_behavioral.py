@@ -148,17 +148,29 @@ def _call_anthropic(model, system, messages, settings):
     usage = getattr(resp, 'usage', None)
     return _with_meta(text, reasoning, None if usage is None else {
         'input_tokens': usage.input_tokens, 'output_tokens': usage.output_tokens},
-        cut=getattr(resp, 'stop_reason', None) == 'max_tokens')
+        stop=getattr(resp, 'stop_reason', None),
+        dropped=[b.type for b in resp.content if b.type not in ('text', 'thinking')])
 
 
-def _with_meta(text, reasoning, token_usage, cut=False):
+# The providers' words for a reply that ended normally, and for one cut at the token limit.
+_NORMAL_ENDS = ('end_turn', 'stop_sequence', 'stop')
+_TOKEN_LIMIT = ('max_tokens', 'length')
+
+
+def _with_meta(text, reasoning, token_usage, stop=None, dropped=()):
     """A reply with its extra data: a ``StreamEvent`` with the text as payload and,
-    in meta, ``reasoning`` and ``token_usage`` when the provider gives them, and
-    ``stop_reason`` ``'max_tokens'`` when the reply stopped at the token limit.
+    in meta, ``reasoning`` and ``token_usage`` when the provider gives them;
+    ``stop_reason`` when the provider ended the reply other than normally
+    (``'max_tokens'`` for a cut at the token limit, else the provider's own word,
+    for example ``'content_filtered'``); and ``dropped_blocks``, the types of the
+    reply's parts that are not text and are not read (a tool use, for example).
     The text alone when it gives none of them."""
     from brainscore_core.streaming import StreamEvent
+    stop = stop if isinstance(stop, str) and stop not in _NORMAL_ENDS else None
+    stop = 'max_tokens' if stop in _TOKEN_LIMIT else stop
+    dropped = [str(kind) for kind in dropped] if isinstance(dropped, (list, tuple)) else []
     meta = {name: value for name, value in (('reasoning', reasoning), ('token_usage', token_usage),
-                                            ('stop_reason', 'max_tokens' if cut else None))
+                                            ('stop_reason', stop), ('dropped_blocks', dropped))
             if value}
     return StreamEvent('behavior:text', text, None, meta) if meta else text
 
@@ -202,13 +214,15 @@ def _make_openai_compatible(base_url=None, api_key_env='OPENAI_API_KEY', label='
                     f"google/gemini-2.0-flash-001).") from e
             raise
         message = resp.choices[0].message
+        calls = getattr(message, 'tool_calls', None)
         # DeepSeek names the reasoning reasoning_content; OpenRouter names it reasoning.
         reasoning = getattr(message, 'reasoning_content', None) or getattr(message, 'reasoning', None)
         usage = getattr(resp, 'usage', None)
         return _with_meta(message.content or '', reasoning,   # the content exactly as given
                           None if usage is None else {'input_tokens': usage.prompt_tokens,
                                                       'output_tokens': usage.completion_tokens},
-                          cut=getattr(resp.choices[0], 'finish_reason', None) == 'length')
+                          stop=getattr(resp.choices[0], 'finish_reason', None),
+                          dropped=['tool_calls'] if isinstance(calls, list) and calls else [])
     call.__name__ = f'_call_{label}'
     return call
 
@@ -256,7 +270,8 @@ def _call_bedrock(model, system, messages, settings):
                                         'output_tokens': usage.get('outputTokens', 0),
                                         'cache_read_tokens': usage.get('cacheReadInputTokens', 0),
                                         'cache_write_tokens': usage.get('cacheWriteInputTokens', 0)}
-                      if usage else None, cut=resp.get('stopReason') == 'max_tokens')
+                      if usage else None, stop=resp.get('stopReason'),
+                      dropped=[next(iter(b), 'empty') for b in blocks if 'text' not in b and 'reasoningContent' not in b])
 
 
 @functools.lru_cache(maxsize=None)

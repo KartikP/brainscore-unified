@@ -785,7 +785,7 @@ def test_every_request_of_a_registered_api_model_states_its_temperature(identifi
 class TestBedrock:
     """The bedrock provider with a stand-in at the boto3 client boundary (no AWS call)."""
 
-    def _boto3(self, monkeypatch, calls, stop='end_turn'):
+    def _boto3(self, monkeypatch, calls, stop='end_turn', blocks=None):
         import sys
         import types
 
@@ -794,7 +794,7 @@ class TestBedrock:
 
             def converse(self, **request):
                 calls.append(request)
-                return {'output': {'message': {'content': [{'text': 'press Space'}]}},
+                return {'output': {'message': {'content': [{'text': 'press Space'}] if blocks is None else blocks}},
                         'usage': {'inputTokens': 12, 'outputTokens': 3}, 'stopReason': stop}
         botocore = types.ModuleType('botocore')
         botocore.exceptions = types.SimpleNamespace(NoCredentialsError=type('NoCredentialsError', (Exception,), {}))
@@ -828,6 +828,33 @@ class TestBedrock:
             {'role': 'user', 'content': turn('turn 0')}, {'role': 'assistant', 'content': turn('a')},
             {'role': 'user', 'content': turn('turn 1')}, {'role': 'assistant', 'content': turn('b')},
             {'role': 'user', 'content': turn('now')}])
+
+    @pytest.mark.parametrize('stop, blocks, kept', [
+        ('content_filtered', [], {'stop_reason': 'content_filtered'}),
+        ('tool_use', [{'toolUse': {'toolUseId': 't1', 'name': 'x', 'input': {}}}],
+         {'stop_reason': 'tool_use', 'dropped_blocks': ['toolUse']}),
+        ('end_turn', None, {}),
+    ])
+    def test_a_provider_stop_that_is_not_a_normal_end_reaches_the_meta_and_the_reason(self, monkeypatch, stop,
+                                                                                   blocks, kept):
+        import numpy as np
+        from brainscore_core.responses import Prompt, Text
+        from brainscore.model_helpers.api_behavioral import build_api_reply
+        from brainscore.model_helpers.screen import build_act_policy
+        from tests.act_stand_ins import in_session
+        self._boto3(monkeypatch, [], stop=stop, blocks=blocks)
+        reply = build_api_reply('bedrock', 'qwen.qwen3-vl-235b-a22b')
+        answer = reply(Prompt(parts=(('text', 'Answer.'),), names=('turn',), response=Text(max_tokens=8)))
+        meta = answer.meta if hasattr(answer, 'meta') else {}
+        # A normal end keeps the meta as before: no stop reason, no dropped part.
+        assert {key: meta[key] for key in ('stop_reason', 'dropped_blocks') if key in meta} == kept
+        row = {'vision:image': np.zeros((4, 4, 3), np.uint8), 'instruction': 'Press a key.', 'observation': {}}
+        ((event,),) = [answer.values() for answer in in_session(build_act_policy(reply), [row])]
+        if kept:                       # no act in the reply: the reason and the record name the provider's stop
+            assert event.payload is None and stop in event.meta['parse_error']
+            assert event.meta['stop_reason'] == stop
+        else:                          # 'press Space' holds no JSON act: the reason names no stop
+            assert 'stop_reason' not in event.meta and 'stop reason' not in event.meta['parse_error']
 
     def test_a_reply_cut_at_the_token_limit_keeps_its_stop_reason(self, monkeypatch):
         from brainscore_core.responses import Prompt, Text

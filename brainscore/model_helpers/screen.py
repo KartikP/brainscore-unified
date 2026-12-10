@@ -160,8 +160,9 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
 
     A reply with an act that core refuses, a line with ``{`` or ``[`` that is not exactly one JSON object, a
     position off the grid (or the picture), or no act is an invalid answer (None) with its reason (Contract
-    Rules 6.2): no act of it is done; the reason is shown at the next turn. A reply that stopped at the token
-    limit (its meta's ``stop_reason``) says so in the reason. The meta's ``valid`` says that the reply was read
+    Rules 6.2): no act of it is done; the reason is shown at the next turn. A reply that the provider ended other
+    than normally (its meta's ``stop_reason``: the token limit, a content filter, ...), or one with parts that are
+    not text (``dropped_blocks``), says so in the reason and in the record. The meta's ``valid`` says that the reply was read
     (core's ``RESPONSE_META_KEYS``); an environment may still refuse a read reply, and it counts that refusal
     itself. A pointer turn needs the picture of the screen: without one the part refuses the turn (an error, not
     an answer). The score states the path (``converted``), this version and the settings, ``temperature`` and
@@ -255,9 +256,12 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
         meta = answer.meta if isinstance(answer, StreamEvent) else {}
         size = None if screen is None else (screen.shape[1], screen.shape[0])
         acts, problems = _read(said, form, position_grid, size)
-        stop = meta.get('stop_reason')
-        if problems and stop:
-            problems = [f'the reply stopped at the token limit ({max_tokens} tokens; stop reason {stop})', *problems]
+        stop, dropped = meta.get('stop_reason'), meta.get('dropped_blocks')
+        if problems and (stop or dropped):
+            why = (f'the reply stopped at the token limit ({max_tokens} tokens)' if stop == 'max_tokens' else
+                   f'the provider ended the reply with stop reason {stop}' if stop else 'the reply was read')
+            problems = [why + (f'; its parts that are not text were not read: {", ".join(dropped)}' if dropped else ''),
+                        *problems]
         # The kept turns: the facts and the reasons of each turn, as text; no caption of a picture not sent again.
         earlier = [(part, name) for part, name in zip(parts, names) if part[0] == 'text' and name == 'turn']
         state['history'].append((Prompt(parts=tuple(p for p, _ in earlier), names=tuple(n for _, n in earlier)),
@@ -269,7 +273,8 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
                       'reasoning': meta.get('reasoning')})
         return {form: StreamEvent(form, acts, None, {
             'answer': said, 'valid': not problems, 'frames_shown': [at for at, _ in shown],
-            'parse_error': '; '.join(problems) or None, **({'stop_reason': stop} if stop else {})})}
+            'parse_error': '; '.join(problems) or None, **({'stop_reason': stop} if stop else {}),
+            **({'dropped_blocks': dropped} if dropped else {})})}
 
     def reset():
         clear()
