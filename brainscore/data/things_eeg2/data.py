@@ -81,12 +81,12 @@ def packaged_file(name: str, root=None) -> Path:
 
 def load_trials(participant: str, split: str, root=None):
     """Every trial of ``participant`` in ``split`` (``training``: 16,540 images x 4 repetitions; ``test``: 200
-    images x 80): ``presentation`` x ``sensor`` x ``time_bin``, the source values (``package.assembly``)."""
+    images x 80): ``presentation`` x ``sensor`` x ``time_bin``, the source values (``package.assembly``). The file
+    is opened, not read: its values are read when they are used, so its sizes cost no read."""
     import xarray as xr
     if participant not in PARTICIPANTS or split not in SPLITS:
         raise ValueError(f'a participant of {PARTICIPANTS} and a split of {SPLITS}; got {participant!r}, {split!r}')
-    with xr.open_dataarray(packaged_file(f'{participant}_{split}.nc', root)) as data:
-        return data.load()
+    return xr.open_dataarray(packaged_file(f'{participant}_{split}.nc', root))
 
 
 def load_stimulus_set(root=None):
