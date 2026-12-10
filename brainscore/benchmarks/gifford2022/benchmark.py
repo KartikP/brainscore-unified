@@ -129,13 +129,16 @@ def Gifford2022Things(participants=PARTICIPANTS, *, identifier: str, root=None) 
         stated=partial(_stated, run=run),
         execution_plan={
             'n_targets': targets, 'metric_feature_width': lambda: sizes()['images'], 'part_copy_bytes': 16,
-            # the products kept, the class's copy of them for a participant, the scaled training kernels and the
-            # three copies himalaya makes of them on the host (MEMORY), and the arrays it keeps on the host
-            'data_bytes': lambda: kept() + 2 * products() + 4 * PLAN_BANDS * sizes()['training'] ** 2 * 4 +
-            banded_ridge_bytes(sizes()['training'], sizes()['images'] - sizes()['training'], PLAN_BANDS,
-                               len(ALPHAS), targets()),
-            # one participant read: its trials in float64, and their window as columns
-            'data_peak_bytes': lambda: kept() + 2 * sizes()['trial_values'] * 8})
+            # While the model answers: the targets and the products kept as the layers come.
+            'data_bytes': lambda: kept() + products(),
+            # A peak of its own, when no part of the response is held: the larger of the reading of one participant
+            # (its trials in float64, and their window as columns) and the fit (the products, the class's copy of
+            # them for a participant, the scaled training kernels and the three copies himalaya makes of them on
+            # the host, MEMORY, and the arrays it keeps on the host). Measured on alexnet (7 bands, 2026-12-10):
+            # 44.7 GB at the fit.
+            'data_peak_bytes': lambda: kept() + max(2 * sizes()['trial_values'] * 8, 2 * products() + 4 * PLAN_BANDS *
+                                                    sizes()['training'] ** 2 * 4 + banded_ridge_bytes(
+                sizes()['training'], sizes()['images'] - sizes()['training'], PLAN_BANDS, len(ALPHAS), targets()))})
 
 
 def _sizes(participant: str, root) -> dict:
