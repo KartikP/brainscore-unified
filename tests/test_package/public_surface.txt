@@ -196,7 +196,6 @@ brainscore | brainscore.model_helpers.api_behavioral | build_api_policy
 brainscore | brainscore.model_helpers.api_behavioral | build_api_reply
 brainscore | brainscore.model_helpers.api_behavioral | read_action
 brainscore | brainscore.model_helpers.api_behavioral | reply_client
-brainscore | brainscore.model_helpers.api_behavioral | row_parts
 brainscore | brainscore.model_helpers.audio_wrapper | AudioWrapper
 brainscore | brainscore.model_helpers.causal_lm | CausalLMParts
 brainscore | brainscore.model_helpers.causal_lm | build_causal_lm_subject
@@ -246,6 +245,7 @@ brainscore | brainscore.model_helpers.replies | chat_inputs
 brainscore | brainscore.model_helpers.replies | chat_parts
 brainscore | brainscore.model_helpers.replies | generation_settings
 brainscore | brainscore.model_helpers.replies | plain_text_scores
+brainscore | brainscore.model_helpers.replies | row_parts
 brainscore | brainscore.model_helpers.replies | segment_log_probabilities
 brainscore | brainscore.model_helpers.screen | SCREEN_FORMS
 brainscore | brainscore.model_helpers.screen | SCREEN_INPUTS

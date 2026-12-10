@@ -12,9 +12,8 @@ import pytest
 from tests.command_stand_ins import pinned_git  # noqa: F401  (a fixture: git reads the checkout as clean)
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
-from brainscore.model_helpers.api_behavioral import (
-    build_api_answer, _find_column, answer_text, row_parts, _CACHE_FORM,
-)
+from brainscore.model_helpers.api_behavioral import build_api_answer, answer_text, _CACHE_FORM
+from brainscore.model_helpers.replies import _find_column, row_parts
 
 
 class TestPureHelpers:

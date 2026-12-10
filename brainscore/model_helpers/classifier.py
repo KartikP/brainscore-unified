@@ -49,7 +49,7 @@ def imagenet_answer(extractor) -> Callable:
     have 1000 values is refused at its first answer.
     """
     from brainscore_vision.model_helpers.brain_transformation.behavior import LabelToImagenetIndices
-    from brainscore.model_helpers.api_behavioral import row_parts
+    from brainscore.model_helpers.replies import row_parts
 
     from brainscore_core.compatibility import ExecutionNotFeasibleError
 

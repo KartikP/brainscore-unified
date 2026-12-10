@@ -56,8 +56,8 @@ def _make_answer(model, processor, max_new_tokens: int = 16):
     so the reply is short; the generated text is returned exactly."""
     import torch
     from PIL import Image
-    from brainscore.model_helpers.api_behavioral import (
-        answer_text, row_parts)
+    from brainscore.model_helpers.api_behavioral import answer_text
+    from brainscore.model_helpers.replies import row_parts
 
     def answer(stimulus_row, instruction, label_set):
         prompt = answer_text(instruction, label_set)

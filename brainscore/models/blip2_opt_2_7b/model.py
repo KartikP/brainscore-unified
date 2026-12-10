@@ -77,7 +77,7 @@ def _make_answer(blip_model, blip_processor, max_new_tokens: int = 8):
     question-and-answer form, "Question: {instruction} Choose from: {labels}. Answer:",
     and the model's completion is returned for ``BrainScoreModel`` to parse.
     """
-    from brainscore.model_helpers.api_behavioral import row_parts
+    from brainscore.model_helpers.replies import row_parts
 
     def generate(stimulus_row, instruction: str, label_set: List[str]) -> str:
         image_column, text_column = row_parts(stimulus_row, 'BLIP-2 answer')
