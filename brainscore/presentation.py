@@ -4,26 +4,26 @@ A subject declares the visual forms it has (``vision:image``, ``vision:video``).
 A benchmark presents the stimulus in its own form when the subject has it, and
 adapts it only when the form is missing, recording the adaptation on the score:
 
-    adaptation = None if takes_clips(subject) else frames_from_clip(sample_times_ms)
+    adaptation = None if takes_video(subject) else frames_from_clip(sample_times_ms)
     score.attrs['input_adaptation'] = adaptation
 """
 
 
-__all__ = ['takes_clips', 'takes_stills', 'frames_from_clip', 'response_stimulus_ids']
+__all__ = ['takes_video', 'takes_images', 'frames_from_clip', 'response_stimulus_ids']
 
 
-def takes_clips(subject) -> bool:
-    """Whether the subject takes video clips natively."""
+def takes_video(subject) -> bool:
+    """Whether the subject takes video natively (it declares ``vision:video``)."""
     return 'vision:video' in subject.in_channels
 
 
-def takes_stills(subject) -> bool:
-    """Whether the subject takes still images natively."""
+def takes_images(subject) -> bool:
+    """Whether the subject takes images natively (it declares ``vision:image``)."""
     return 'vision:image' in subject.in_channels
 
 
 def frames_from_clip(sample_times_ms, aggregate='mean'):
-    """The record of showing a stills-only subject frames sampled from each clip."""
+    """The record of showing a subject that takes only images the frames sampled from each clip."""
     return {'kind': 'frames_from_clip', 'sample_times_ms': [float(t) for t in sample_times_ms],
             'aggregate': aggregate}
 

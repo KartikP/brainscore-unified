@@ -637,8 +637,8 @@ class Lahner2024BOLDMoments(BenchmarkBase):
 
     def _visual_attrs(self, subject) -> dict:
         """The route of a one-stream score: whole clips, or frames sampled from them."""
-        from brainscore.presentation import frames_from_clip, takes_clips
-        if takes_clips(subject):
+        from brainscore.presentation import frames_from_clip, takes_video
+        if takes_video(subject):
             return {'pipeline': 'video_native', 'input_adaptation': None, 'note': (
                 'Video-native model: full temporal dynamics preserved '
                 'through the encoder; features mean-pooled across output '

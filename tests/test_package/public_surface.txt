@@ -271,8 +271,8 @@ brainscore | brainscore.model_helpers.vlm_vision_wrapper | VLMVisionWrapper
 brainscore | brainscore.models | (empty)
 brainscore | brainscore.presentation | frames_from_clip
 brainscore | brainscore.presentation | response_stimulus_ids
-brainscore | brainscore.presentation | takes_clips
-brainscore | brainscore.presentation | takes_stills
+brainscore | brainscore.presentation | takes_images
+brainscore | brainscore.presentation | takes_video
 brainscore | brainscore.run_record | PayloadCodec
 brainscore | brainscore.run_record | RecordingBudgetExceeded
 brainscore | brainscore.run_record | RunRecord
