@@ -321,6 +321,19 @@ def test_a_step_the_task_cannot_take_is_refused_whole_and_counted_at_the_last_st
     assert steps[1:] == [[], []]                                        # no act of a refused reply is done
 
 
+def test_a_reply_the_provider_stopped_is_an_invalid_step_counted_apart(stand_in, monkeypatch):
+    from brainscore_core.streaming import StreamEvent
+    filtered = StreamEvent('behavior:text', '', None, {'stop_reason': 'content_filtered'})
+    cut = StreamEvent('behavior:text', 'I', None, {'stop_reason': 'max_tokens'})     # the token limit is not one
+    wait = '{"act": "wait", "ms": 1}'
+    runs, program = {}, _program(stand_in / 'waits')
+    for name, replies in (('filtered', [wait, filtered, cut, wait]), ('none', [wait, 'no act', cut, wait])):
+        subject, _ = api_subject(monkeypatch, replies)
+        _, environment, _ = nodekit.play(subject, program, form='motor:key', max_steps=4)
+        runs[name] = (environment.provider_stopped_steps, environment.invalid_steps, environment.steps)
+    assert runs == {'filtered': (1, 2, 4), 'none': (0, 2, 4)}
+
+
 def test_the_reason_of_a_refused_step_reaches_the_general_part_at_the_next_turn(stand_in, monkeypatch):
     subject, prompts = api_subject(monkeypatch, ['{"act": "press", "key": "F13"}', '{"act": "wait", "ms": 1}'])
     nodekit.play(subject, _program(stand_in / 'keys'), form='motor:key', max_steps=2)

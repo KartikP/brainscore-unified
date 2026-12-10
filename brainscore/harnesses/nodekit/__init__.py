@@ -49,6 +49,8 @@ it counts in ``invalid_steps`` and in ``refused_steps`` (the environment keeps b
 and the reason arrives with the next row (``not_done``). The policy's ``valid`` says that its reply was read
 (core's ``RESPONSE_META_KEYS``); ``refused_steps`` counts the read replies the task refused. Only the harness's
 own refusal is an invalid step: any other error of nkl or of the worker is an error of the run.
+``provider_stopped_steps`` counts the invalid steps whose reply the provider stopped (its meta's ``stop_reason`` is
+one of ``_PROVIDER_STOPS``); they stay invalid steps, counted apart.
 ``MAX_INVALID_IN_A_ROW`` answers
 in a row with no act stop the run, as do ``MAX_SAME_IN_A_ROW`` identical act lists in a row (a subject that
 is stuck), and a cycle of up to ``CYCLE_PERIODS`` steps of the same acts and screens repeated ``CYCLE_REPEATS``
@@ -74,6 +76,9 @@ Limit: each act counts as one toward ``acts_per_step``; nkl's own reader counts 
 Limit: a session takes its acts on one channel: a program that needs key and pointer acts in one run (type
 a text, then click) runs with the one form its benchmark asks for, and a step that needs the other form
 cannot be taken.
+
+Limit: only this harness counts the steps a provider stopped; the grid game, CogGym and the one-turn answer read
+such a reply as the subject's empty answer (the one-turn reply keeps no stop reason).
 """
 from __future__ import annotations
 
@@ -107,6 +112,10 @@ VIEWS = ('participant', 'agent')
 PARTICIPANT_ACTS_PER_STEP = 20  # the acts of one step in the participant view, under every pacing
 MAX_INVALID_IN_A_ROW = 20       # a run with this many answers in a row that give no act stops (truncated)
 MAX_SAME_IN_A_ROW = 40          # a run with this many identical act lists in a row (stuck) stops (truncated)
+# The stop reasons by which a provider ended a reply in place of the subject (a content filter, a guardrail, a
+# refusal), in the words of Bedrock, the OpenAI-compatible endpoints and Anthropic, as the API reply keeps them in
+# ``meta['stop_reason']``. A cut at the token limit (``max_tokens``) and a tool use are not among them.
+_PROVIDER_STOPS = ('content_filtered', 'content_filter', 'guardrail_intervened', 'refusal')
 CYCLE_PERIODS, CYCLE_REPEATS = 10, 5   # a run whose last steps repeat one cycle of (acts, screen) stops (stuck)
 
 
@@ -256,7 +265,7 @@ class NodeKitEnvironment:
         self.folder = ready_folder(library(), f'NodeKit {self.program.name}', folder)
         self.log_directory = Path(log_directory) if log_directory else self.folder / 'logs'
         self._child, self.steps, self.t_ms, self.result, self.invalid_steps, self.trace = None, 0, 0.0, None, 0, None
-        self.refused_steps = 0
+        self.refused_steps, self.provider_stopped_steps = 0, 0
         self.system, self._shown, self.invalid_in_a_row, self.stop_cause = None, None, 0, None
         self.same_in_a_row, self._last_acts, self._steps_seen = 0, None, []
         self.acts_per_step = None
@@ -314,6 +323,7 @@ class NodeKitEnvironment:
                                    env=environment, log_directory=self.log_directory,
                                    idle_timeout_s=_CHILD_SILENCE_S).__enter__()
         self.steps, self.result, self.invalid_steps, self.refused_steps, self.trace = 0, None, 0, 0, None
+        self.provider_stopped_steps = 0
         self.invalid_in_a_row, self.same_in_a_row, self._last_acts, self._steps_seen, self.stop_cause = 0, 0, None, [], None
         answer = self._child.ask({'reset': {
             'pacing': [self.pacing.capitalize(), round(self.dense_step_ms * 1000)],
@@ -432,7 +442,13 @@ def play(subject, program, *, form: str, outputs=None, **settings):
             raise ValueError(f'outputs {requested} must hold the act form {form!r} the run reads.')
         # history_limit=0: the source keeps no copy of each screen and act; the session keeps the responses.
         session = environment_session(environment, requested, action_channel=form, history_limit=0)
-        subject.participate(session)
+
+        def stopped(event):
+            meta = event.meta or {}
+            if event.channel == form and meta.get('valid') is False and meta.get('stop_reason') in _PROVIDER_STOPS:
+                environment.provider_stopped_steps += 1
+        with session.observe(on_output=stopped):
+            subject.participate(session)
         return environment.result, environment, session
     finally:
         environment.close()

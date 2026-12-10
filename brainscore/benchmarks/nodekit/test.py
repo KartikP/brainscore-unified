@@ -1,5 +1,6 @@
 """NodeKit benchmarks and their data reader, on small synthetic stand-ins (no clone, no nkl)."""
 import json
+import pickle
 
 import pytest
 
@@ -238,13 +239,32 @@ def test_no_nodekit_benchmark_is_on_the_leaderboard_and_the_score_says_why(clone
 
 def test_the_score_states_why_the_run_stopped(clone, monkeypatch):
     from types import SimpleNamespace
-    environment = SimpleNamespace(steps=4, invalid_steps=4, refused_steps=1, acts_per_step=100, t_ms=10.0, trace=None,
+    environment = SimpleNamespace(steps=4, invalid_steps=4, refused_steps=1, provider_stopped_steps=0, acts_per_step=100,
+                                  t_ms=10.0, trace=None,
                                   stop_cause='invalid answers in a row')
     session = SimpleNamespace(source=SimpleNamespace(end_reason='truncated'))
     monkeypatch.setattr(nodekit, 'play', lambda *args, **kwargs: (None, environment, session))
     monkeypatch.setattr(nodekit, 'bundle', lambda task: task)
     score = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor', record='unused')(object())
     assert score.attrs['stop_cause'] == 'invalid answers in a row' and score.attrs['refused_steps'] == 1
+
+
+def test_the_steps_a_provider_stopped_are_stated_apart_and_no_other_fact_moves(monkeypatch):
+    people = pd.concat([_faces(0.1, 'p1'), _faces(0.2, 'p2'), _faces(0.3, 'p3')], ignore_index=True)
+    benchmark = NodeKitBenchmark('NodeKit.FaceArrangement', 'face-arrangement')
+    monkeypatch.setattr(NodeKitBenchmark, 'participants', people)
+    monkeypatch.setattr(NodeKitBenchmark, 'ceiling', Score(1.0))
+    spread = [{'face_arrangement_trial': {'phase': 'test', 'face_ids': ['1', '2', '3']},
+               'distances': [[0, 0.1, 0.5], [0.1, 0, 0.3], [0.5, 0.3, 0]]}]
+    run = dict(steps=10, invalid_steps=2, refused_steps=0)
+    before = benchmark.score_result(spread, **run)                  # the facts as the score gave them before
+    scores = {count: benchmark.score_result(spread, **run, provider_stopped_steps=count) for count in (0, 1)}
+    assert [scores[count].attrs['provider_stopped_steps'] for count in (0, 1)] == [0, 1]
+    for score in scores.values():
+        assert pickle.dumps(float(score)) == pickle.dumps(float(before))
+        facts = {key: value for key, value in score.attrs.items() if key != 'provider_stopped_steps'}
+        assert pickle.dumps(facts) == pickle.dumps(dict(before.attrs))
+        assert score.attrs['invalid_step_share'] == 0.2
 
 
 def test_a_pair_shown_twice_has_the_mean_distance():

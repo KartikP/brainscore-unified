@@ -273,7 +273,9 @@ class NodeKitBenchmark(BenchmarkBase):
     missing (the result is invalid above the invalid limit).
 
     Limit: a trial with no valid act cannot be found from nkl's records (a trial record holds no start or end
-    time), so the share of invalid steps (``invalid_step_share``) is stated and does not change an answer state."""
+    time), so the share of invalid steps (``invalid_step_share``) is stated and does not change an answer state.
+    The steps whose reply the provider stopped (a content filter) are among them and are stated apart
+    (``provider_stopped_steps``)."""
 
     trial_memory = 'none'       # one run of the task is one episode that starts empty
 
@@ -358,7 +360,8 @@ class NodeKitBenchmark(BenchmarkBase):
                                             instructions=INSTRUCTIONS.get(self.task, ''),
                                             max_steps=self.max_steps, max_ms=self.max_ms, record=record)
         return self.score_result(result, steps=environment.steps, invalid_steps=environment.invalid_steps,
-                                 refused_steps=environment.refused_steps, acts_per_step=environment.acts_per_step,
+                                 refused_steps=environment.refused_steps,
+                                 provider_stopped_steps=environment.provider_stopped_steps, acts_per_step=environment.acts_per_step,
                                  run_ms=environment.t_ms, end_reason=session.source.end_reason,
                                  stop_cause=environment.stop_cause, trace=str(environment.trace))
 
