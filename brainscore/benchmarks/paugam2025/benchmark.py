@@ -252,6 +252,8 @@ def _fit(bands, layers, part) -> tuple:
     prepared, _ = prepare_bands({layer: (bands[layer], None) for layer in sorted(bands)}, train & shown,
                                 BAND_COMPONENTS)
     fitted = []
+    # Limit: a TR without play gets the training mean of a band over the TRs with play, not a level of its own; the
+    # step between play and no play is not in a band.
     for band in prepared.values():
         band = np.where(shown[:, None], band, 0.0)            # no play, no input
         for label in np.unique(labels):
