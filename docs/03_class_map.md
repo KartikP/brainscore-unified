@@ -197,3 +197,5 @@ classDiagram
 | The other wrappers | `brainscore.model_helpers.<name>_wrapper` |
 | `Experiment`, protocols, tools, replay | `brainscore.experiments` |
 | `RunRecord` | `brainscore.run_record` |
+
+`brainscore.validation` holds the test and release tools of the repository (pytest hooks, parity checks). It is internal: do not import from it.

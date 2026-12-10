@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from typing import Callable, Dict
 
 from brainscore_core.events import PerturbationApplied
-from ..model_helpers.selection import split_site
+from ..model_helpers.sites import split_site
 from ..selection import require_resolved
 
 

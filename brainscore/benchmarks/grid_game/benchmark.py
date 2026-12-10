@@ -1,6 +1,6 @@
 """Closed-loop grid game as a registered Brain-Score benchmark.
 
-Wraps the closed-loop ``GridGameEnv`` (``brainscore.harnesses.grid_game``) as a
+Wraps the closed-loop ``GridGame`` (``brainscore.harnesses.grid_game``) as a
 proper ``Benchmark``: ``__call__(subject)`` runs N reach-the-goal episodes
 through ``run_environment(subject, ...)`` (the subject's ``participate``) and
 returns the success rate,
@@ -23,7 +23,7 @@ from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.metrics import Score
 from brainscore import BrainScoreModel
 from brainscore.harnesses.grid_game import (
-    GridGameEnv, play_game, greedy_oracle_policy, random_action_policy,
+    GridGame, play_game, greedy_oracle_policy, random_action_policy,
 )
 from brainscore.benchmarks import benchmark_score
 
@@ -39,7 +39,7 @@ def _run(subject, n_episodes, size, max_steps, base_seed, channels):
     step states of each episode, the raw replies of each episode)."""
     solves, effs, states, replies = [], [], [], []
     for i in range(n_episodes):
-        env = GridGameEnv(size=size, seed=base_seed + i, max_steps=max_steps)
+        env = GridGame(size=size, seed=base_seed + i, max_steps=max_steps)
         res = play_game(subject, env, channels=channels)
         solves.append(1.0 if res['solved'] else 0.0)
         states.append(res['step_states'])

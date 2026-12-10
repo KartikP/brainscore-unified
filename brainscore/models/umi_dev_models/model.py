@@ -277,14 +277,14 @@ def _pixel_extractor(token_pool=None):
     the extractors' own hook helper; the network computes in bfloat16, other dtypes export unchanged.
     With ``token_pool``, each layer's patch tokens are pooled (``_pool_tokens``) before any PCA."""
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
-    from brainscore.model_helpers.extractors import hook, as_numpy
+    from brainscore.model_helpers.extractors import as_array, hook
 
     class Float32Export(PytorchWrapper):
         independent_layers = True      # a layer's pooled tokens and its PCA depend on that layer alone
 
         def register_hook(self, layer, layer_name, target_dict):
             def keep(output, name=layer_name):
-                activity = as_numpy(output)
+                activity = as_array(output, cast='none')
                 target_dict[name] = activity if token_pool is None else _pool_tokens(activity, token_pool)
             return hook(layer, layer_name, keep)
     return Float32Export

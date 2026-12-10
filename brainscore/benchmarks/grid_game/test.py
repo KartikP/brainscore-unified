@@ -68,10 +68,10 @@ def test_the_registered_floor_is_the_mean_rate_of_the_random_policy_over_seeds_0
 
 
 def test_a_seeded_null_gives_an_episode_the_same_actions_after_any_other_episode():
-    from brainscore.harnesses.grid_game import GridGameEnv, play_game
+    from brainscore.harnesses.grid_game import GridGame, play_game
 
     def episode(seed):
-        return GridGameEnv(size=5, seed=seed, max_steps=20)
+        return GridGame(size=5, seed=seed, max_steps=20)
 
     def actions(subject, seed):
         return play_game(subject, episode(seed))['actions']
@@ -90,9 +90,9 @@ def test_a_seeded_null_gives_an_episode_the_same_actions_after_any_other_episode
 
 
 def test_a_seeded_null_still_draws_new_actions_across_steps_and_episodes():
-    from brainscore.harnesses.grid_game import GridGameEnv, play_game
+    from brainscore.harnesses.grid_game import GridGame, play_game
     subject = policy_model(random_action_policy(0), 'random')
-    actions = [play_game(subject, GridGameEnv(size=5, seed=500 + i, max_steps=20))['actions']
+    actions = [play_game(subject, GridGame(size=5, seed=500 + i, max_steps=20))['actions']
                for i in range(3)]
     assert all(len(set(episode)) > 1 for episode in actions)
     assert len({tuple(episode[:5]) for episode in actions}) == 3

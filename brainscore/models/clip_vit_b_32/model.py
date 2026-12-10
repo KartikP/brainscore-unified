@@ -110,7 +110,7 @@ def zero_shot_answer(clip_model, clip_processor):
     The registration states the method ``similarity``: the part declares no instruction
     input, so a session never gives it one (``instruction`` is always None here).
     """
-    from brainscore.model_helpers.api_behavioral import row_parts
+    from brainscore.model_helpers.replies import row_parts
     from brainscore.model_helpers.device import select_device
 
     # The complete network (projection heads included) and its inputs go to the

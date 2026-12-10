@@ -7,7 +7,7 @@ import sys
 import numpy as np
 import pytest
 
-from brainscore.robotics import ActionSpec, droid_steps, evaluate_droid_episode, staged_droid_episodes
+from brainscore.harnesses.robotics import ActionSpec, droid_steps, evaluate_droid_episode, staged_droid_episodes
 
 
 @pytest.fixture

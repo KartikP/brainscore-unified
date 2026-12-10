@@ -178,8 +178,8 @@ def record_visual(subject, clips, frames, regions=('IT',)):
 
     The tables are built only for the route taken.
     """
-    from brainscore.presentation import takes_clips
-    if takes_clips(subject):
+    from brainscore.presentation import takes_video
+    if takes_video(subject):
         return record_clips(subject, clips(), regions)
     return record_frames_per_clip(subject, frames(), regions)
 

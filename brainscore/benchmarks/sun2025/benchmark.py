@@ -125,7 +125,10 @@ class Sun2025MotionBenchmark(BenchmarkBase):
                                 trial_memory='none')
         self.reference = reference
         super().__init__(identifier=identifier, version=1, parent='behavior',
-                         ceiling=not_estimated('three study participants (no ceiling estimated)'),
+                         ceiling=not_estimated('The mean reports of three study participants. Measure: the '
+                                               'endpoint error in displayed pixels per frame; lower is nearer. '
+                                               'No ceiling: none is estimated; the no-motion answer gives the '
+                                               'floor.'),
                          bibtex='@article{sun2025motion, title={Machine learning modelling for '
                          'multi-order human visual motion processing}, author={Sun and others}, '
                          'journal={Nature Machine Intelligence}, year={2025}, '

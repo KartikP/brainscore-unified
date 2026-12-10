@@ -303,7 +303,7 @@ class TorchInstrumentation:
                     tensor = first_tensor_out(output)
                     if tensor is None:
                         raise TypeError('Activity target must expose a tensor')
-                    from brainscore.model_helpers.selection import selection_view
+                    from brainscore.model_helpers.sites import selection_view
                     tensor, axis = selection_view(tensor, selection)
                     if selection.indices is not None:
                         import torch

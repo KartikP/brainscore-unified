@@ -17,7 +17,7 @@ from typing import List, Set
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.extraction_cache import activation_cache_disabled
 from brainscore_core.io_catalog import canonical_modality
-from brainscore.model_helpers.selection import split_site
+from brainscore.model_helpers.sites import split_site
 
 
 def fused_for(owner, detected):

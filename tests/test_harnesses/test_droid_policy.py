@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 from brainscore.harnesses.droid_policy import DroidPolicy
-from brainscore.robotics import ActionSpec
+from brainscore.harnesses.robotics import ActionSpec
 
 pytestmark = pytest.mark.unit
 

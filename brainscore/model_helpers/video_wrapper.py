@@ -57,6 +57,7 @@ increased if memory permits.
 import logging
 import os
 from collections import OrderedDict
+from functools import partial
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
@@ -74,7 +75,7 @@ from brainscore_core.supported_data_standards.brainio.assemblies import (
 from brainscore.temporal import window_plan
 from brainscore_core.extraction_cache import store_xarray
 from brainscore.model_helpers.extractors import (
-    CachingExtractor, LiveRecording, as_float32, catalog_columns, catalog_paths,
+    CachingExtractor, LiveRecording, as_array, catalog_columns, catalog_paths,
 )
 
 
@@ -378,7 +379,8 @@ class VideoWrapper(CachingExtractor):
             video_batch = video_batch.to(model_dtype)
 
         self._model.eval()
-        with LiveRecording(self._model, self._model, layers, as_float32) as recording, torch.no_grad():
+        with LiveRecording(self._model, self._model, layers, partial(as_array, cast='all')) as recording, \
+                torch.no_grad():
             self._model(video_batch, **self._forward_kwargs)
             layer_outputs, _ = recording.take()
         return {ln: self._flatten_layer_output(arr) for ln, arr in layer_outputs.items()}
@@ -552,7 +554,8 @@ class VideoWrapper(CachingExtractor):
             return {layer: self._package(OrderedDict([(layer, [_window_features(a, window)])]), [clock], [path])
                     for layer, a in flat.items()}
 
-        return LiveRecording(self._model, self._model, layers, as_float32, package, inputs, one_input=True)
+        return LiveRecording(self._model, self._model, layers, partial(as_array, cast='all'), package, inputs,
+                             one_input=True)
 
     def _package(
         self,
