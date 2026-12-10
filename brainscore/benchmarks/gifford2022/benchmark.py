@@ -124,7 +124,7 @@ def Gifford2022Things(participants=PARTICIPANTS, *, identifier: str, root=None) 
     kept = lambda: targets() * (sizes()['images'] + 2) * 8                   # the targets and ceilings, float64
     products = lambda: PLAN_BANDS * sizes()['images'] ** 2 * 4
     return VoxelBenchmark(
-        identifier, region='cortex', participants=participants, bibtex=BIBTEX,
+        identifier, region='cortex', participants=participants, bibtex=BIBTEX, measures_ceiling=True,
         stimuli=partial(load_stimulus_set, DATA, root=root), data=partial(_data, root=root),
         consume=consume, layers_per_pass='memory', fit=partial(_fit, run=run), value=_value,
         stated=partial(_stated, run=run),

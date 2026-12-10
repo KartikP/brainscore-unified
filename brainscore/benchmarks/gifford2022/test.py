@@ -172,6 +172,8 @@ def test_the_registered_benchmark_asks_cortex_on_images():
     benchmark = brainscore.load_benchmark('Gifford2022-EEG-things')
     assert benchmark.requested_output_channels == {'neural:cortex'}
     assert benchmark.required_input_channels == {'vision:image'} and benchmark.version == 1
+    # The benchmark measures a ceiling: its reference text says where it comes from, not "No ceiling".
+    assert 'Ceiling: the reliability of each target' in benchmark.ceiling.attrs['reference']
 
 
 def test_the_memory_plan_counts_the_points_of_every_participant(packaged):
