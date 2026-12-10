@@ -273,11 +273,6 @@ brainscore | brainscore.presentation | frames_from_clip
 brainscore | brainscore.presentation | response_stimulus_ids
 brainscore | brainscore.presentation | takes_clips
 brainscore | brainscore.presentation | takes_stills
-brainscore | brainscore.robotics | ActionSpec
-brainscore | brainscore.robotics | droid_steps
-brainscore | brainscore.robotics | evaluate_droid_episode
-brainscore | brainscore.robotics | staged_droid_episodes
-brainscore | brainscore.robotics | validate_cameras
 brainscore | brainscore.run_record | PayloadCodec
 brainscore | brainscore.run_record | RecordingBudgetExceeded
 brainscore | brainscore.run_record | RunRecord

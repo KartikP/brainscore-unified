@@ -34,7 +34,7 @@ class RememberingOracle:
 
 
 def test_action_spec_is_one_shared_definition():
-    from brainscore.robotics import ActionSpec as RoboticsActionSpec
+    from brainscore.harnesses.robotics import ActionSpec as RoboticsActionSpec
     assert RoboticsActionSpec is ActionSpec
 
 

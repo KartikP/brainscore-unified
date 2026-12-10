@@ -2,7 +2,7 @@
 import numpy as np
 
 from brainscore_core.streaming import StreamEvent
-from brainscore.robotics import validate_cameras
+from brainscore.harnesses.robotics import validate_cameras
 
 
 __all__ = ['DroidPolicy']
