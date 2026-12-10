@@ -49,6 +49,8 @@ import numpy as np
 from brainscore.model_helpers.selection import split_site
 from brainscore_core.events import Perturbation, PerturbationApplied, Selection, StateChange
 
+__all__ = ['INTERVENTION_CHANNELS', 'build_pytorch_intervention']
+
 # The catalog's intervention input channels; the target is in the payload (rule 3.1).
 INTERVENTION_CHANNELS = ('lesion', 'stimulation', 'pharmacological')
 

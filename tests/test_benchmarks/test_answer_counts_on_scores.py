@@ -11,7 +11,7 @@ pytestmark = pytest.mark.unit
 
 
 def _benchmark():
-    return StandInBenchmark(ceiling=not_estimated(), version=1)
+    return StandInBenchmark(ceiling=not_estimated('a stand-in reference'), version=1)
 
 
 def _answer(states):

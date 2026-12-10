@@ -18,6 +18,8 @@ import zipfile
 import pytest
 
 
+__all__ = ['PACKAGES', 'verify_wheels', 'InstalledImports', 'ROOTS_ENV', 'REPORTS_ENV', 'pytest_configure', 'main']
+
 PACKAGES = ('brainscore_core', 'brainscore_vision', 'brainscore_language', 'brainscore')
 
 

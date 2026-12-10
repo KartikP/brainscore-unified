@@ -124,7 +124,8 @@ class Sun2025MotionBenchmark(BenchmarkBase):
         self.task = TaskContext(instruction=INSTRUCTION, response=Text(max_tokens=64, temperature=0),
                                 trial_memory='none')
         self.reference = reference
-        super().__init__(identifier=identifier, version=1, parent='behavior', ceiling=not_estimated(),
+        super().__init__(identifier=identifier, version=1, parent='behavior',
+                         ceiling=not_estimated('three study participants (no ceiling estimated)'),
                          bibtex='@article{sun2025motion, title={Machine learning modelling for '
                          'multi-order human visual motion processing}, author={Sun and others}, '
                          'journal={Nature Machine Intelligence}, year={2025}, '
@@ -154,7 +155,6 @@ class Sun2025MotionBenchmark(BenchmarkBase):
             self, raw=raw, metric='mean_vector_endpoint_error', answers=reports,
             answer_policy=ANSWER_POLICY, invalid_limit=0.0,
             units='displayed pixels per frame', higher_is_better=False,
-            reference='three study participants (no ceiling estimated)',
             floor=floor, floor_method='no-motion answer (speed 0) for every trial',
             errors_by_participant=by_participant, reports=reports,
             full_study=self.full_study,

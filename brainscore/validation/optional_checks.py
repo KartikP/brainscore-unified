@@ -7,6 +7,8 @@ Remote client skips are permitted only here; the dedicated openpi-client job
 installs the pinned client and allows no skips.
 """
 
+__all__ = ['OPTIONAL_SKIPS']
+
 OPTIONAL_SKIPS = {
     'unified': {
         'tests/test_experiments/test_openpi_instrumentation.py': 'Set OPENPI_SOURCE for optional OpenPI/JAX qualification',

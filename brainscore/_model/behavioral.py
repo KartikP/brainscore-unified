@@ -948,6 +948,10 @@ class BehavioralReadout:
         # Under 'all' one presentation gives the answer and the recording, as for a part
         # that answers: it is not a call shared by regions, so it does not read
         # independent_layers.
+        # Limit: during a readout task the recording is the activity of the pass that gave the
+        # answer; on an extractor that does not state independent_layers its values can differ
+        # from the same region recorded alone (no registered benchmark asks for a readout and a
+        # region in one session).
         from brainscore.model_helpers.extractors import LayerDtypesDiffer
         joint = None
         plan = owner._session_plan

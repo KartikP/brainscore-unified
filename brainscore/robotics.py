@@ -17,6 +17,9 @@ from brainscore_core.streaming_helpers import environment_session
 from brainscore_core.environment import ActionSpec
 
 
+__all__ = ['validate_cameras', 'droid_steps', 'evaluate_droid_episode', 'staged_droid_episodes', 'ActionSpec']
+
+
 def validate_cameras(cameras) -> None:
     """Reject malformed camera frames before they reach a policy.
 

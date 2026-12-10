@@ -43,7 +43,9 @@ class YourBenchmark(BenchmarkBase):
         # Score(estimate). Until then the ceiling is not estimated and the score is the raw
         # value (normalized=False), which is not comparable to a ceiled score.
         super().__init__(identifier='your-benchmark',
-                         ceiling=not_estimated(), version=1,
+                         ceiling=not_estimated('TODO: what the raw value is read against: '
+                                               'human data, a criterion or reference models'),
+                         version=1,
                          parent='neural',            # 'neural' | 'behavioral' | 'engineering'
                          bibtex=BIBTEX)
         self._assembly = load_assembly()

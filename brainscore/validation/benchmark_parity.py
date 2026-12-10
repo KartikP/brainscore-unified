@@ -6,6 +6,10 @@ as ``brainscore.score`` does (``subject_for_benchmark``).
 
 This module never downloads weights. The runner is opt-in and uses explicit
 local checkpoints; benchmark assemblies/ceilings/stimuli must already be staged.
+
+Limit: no check reads the adapters (the vision and language adapters, the core facade) for a value
+they rescale, reinterpret or invent (Contract Rule 3.6); this module compares the scores of the
+listed cases only, and it runs by hand.
 """
 import gc
 import os
@@ -17,6 +21,15 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from .parity_storage import CHUNK_BYTES, snapshot
+
+
+__all__ = [
+    'ParityCase', 'CASES', 'RIDGE_CASES', 'RELEASE_CASES', 'ADAPTER_SCORE_ULPS', 'HISTORICAL_POLICY',
+    'CPU_FP32_POLICY', 'L4_FP32_POLICY', 'FP32_POLICIES', 'POLICIES', 'CPU_NATIVE_ULPS', 'L4_NATIVE_ULPS',
+    'CPU_SCORE_ATOL', 'CPU_MEAN_DRIFT_ATOL', 'ParityFailure', 'PEREIRA_ULP_MAGNITUDE_FLOOR', 'fp32_ulp_tolerance',
+    'assert_pereira_activations', 'assert_pereira_score_drift', 'adapter_score_tolerance', 'validate_case',
+    'local_subject',
+]
 
 
 @dataclass(frozen=True)

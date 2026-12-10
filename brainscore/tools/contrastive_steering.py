@@ -11,6 +11,9 @@ from ._activity_data import _fitting_data, _fitting_provenance
 from ._fitted_transform import FittedActivityTransform
 
 
+__all__ = ['ContrastiveSteering']
+
+
 class ContrastiveSteering(FittedActivityTransform):
     """Add strength times a saved positive-minus-negative group-mean direction."""
     identifier = 'contrastive-steering'

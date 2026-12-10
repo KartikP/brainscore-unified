@@ -11,6 +11,8 @@ import re
 import subprocess
 
 
+__all__ = ['REPOSITORIES', 'parse_override', 'resolve', 'verify', 'main']
+
 REPOSITORIES = {
     'core': 'brain-score/core',
     'vision': 'brain-score/vision',

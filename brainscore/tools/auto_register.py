@@ -46,6 +46,12 @@ import re
 import textwrap
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+__all__ = [
+    'DEFAULT_VISION_REGIONS', 'DEFAULT_LANGUAGE_REGIONS', 'DEFAULT_AUDIO_REGIONS', 'BlockGroup',
+    'WrapperRecommendation', 'ModelProfile', 'find_block_groups', 'space_layers', 'inspect_model',
+    'scaffold_registration', 'auto_register',
+]
+
 # Canonical brain regions, ordered shallow → deep, used only to *space* a
 # provisional map across the detected blocks. The layer-mapping explorer
 # refines this.

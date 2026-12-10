@@ -10,6 +10,9 @@ takes one per modality; the keys declare the modalities the subject takes in.
 from typing import Any, Protocol, Sequence
 
 
+__all__ = ['Extractor']
+
+
 class Extractor(Protocol):
     """Callable ``(stimuli, layers) -> NeuroidAssembly``.
 

@@ -4,6 +4,9 @@ import os
 import pytest
 
 
+__all__ = ['requested_cpu_profile']
+
+
 @pytest.fixture(autouse=True)
 def requested_cpu_profile(monkeypatch):
     """Keep CPU checks off accelerators; individual device tests may override this."""

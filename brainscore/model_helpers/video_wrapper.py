@@ -78,6 +78,11 @@ from brainscore.model_helpers.extractors import (
 )
 
 
+__all__ = [
+    'pad_out_of_bound', 'default_uniform_frame_sampler', 'tubelet_spatial_mean', 'fit_frames', 'VideoWrapper',
+    'CLOCK_TOLERANCE_FRACTION',
+]
+
 logger = logging.getLogger(__name__)
 
 def pad_out_of_bound(frames: List[Optional[np.ndarray]], oob_mask: List[bool],

@@ -165,6 +165,7 @@ class _StandIn(Subject):
     def __init__(self, benchmark, mode='whole', out_channels=None, layers=LAYERS, width=WIDTH, bins=None,
                  dtype=np.float32):
         self._in, self.mode, self.calls = frozenset(benchmark_input_channels(benchmark)), mode, 0
+        self.requested = []     # the outputs each session requests, in session order
         self._out = frozenset(out_channels or benchmark.requested_output_channels)
         self.layers, self.width, self.dtype = layers, width, dtype
         self.bins = {'nan-bin': 2, 'empty-bins': 0}.get(mode, bins)
@@ -178,6 +179,7 @@ class _StandIn(Subject):
 
     def participate(self, session):
         self.calls += 1
+        self.requested.append(session.outputs)
         ids = [str(i) for i in session_stimuli(session, drain_session_inputs(session))['stimulus_id']]
         for channel in list(session.outputs) + (['neural:unrequested'] if self.mode == 'extra' else []):
             for part, layers in self._parts():
@@ -259,6 +261,18 @@ def test_an_incompatible_subject_is_not_applicable_before_any_call_and_an_unrequ
     assert np.isnan(float(score)) and subject.calls == 0
 
 
+@pytest.mark.parametrize('name', BUILDERS)
+def test_each_session_requests_exactly_the_outputs_the_benchmark_names(name, tmp_path, monkeypatch):
+    """Contract Rule 5.1a: each session asks only outputs the benchmark names, and its sessions together ask every
+    one (a benchmark may record its regions in one session per input stream, as Lahner2024 multimodal does)."""
+    benchmark = BUILDERS[name](tmp_path, monkeypatch)
+    subject = _StandIn(benchmark)
+    brainscore.score(subject, benchmark, check_mem=False)
+    named = set(benchmark.requested_output_channels)
+    assert subject.requested and all(outputs and set(outputs) <= named for outputs in subject.requested)
+    assert set().union(*subject.requested) == named
+
+
 def _images(labels):
     import pandas as pd
     from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
@@ -279,26 +293,47 @@ class _Extractor:
         return _response([str(i) for i in stimuli['stimulus_id']], list(layers))
 
 
-@pytest.mark.parametrize('regions, outputs', [
-    pytest.param({'V1': 'l1', 'IT': 'l2'}, ['neural:V1', 'neural:IT'], id='two-regions-one-layer-per-pass'),
-    pytest.param({'V4': 'l3'}, ['behavior:choice', 'neural:V4'], id='readout-of-dependent-layers', marks=[
-        pytest.mark.xfail(strict=True, reason='F7 (unified#206 M4): the readout and the region share one call of an '
-                                              'extractor that does not state independent layers')])])
-def test_a_model_records_its_layers_as_the_session_and_its_extractor_allow(regions, outputs):
+def _driver_model(regions, extractor, readout=False):
     from brainscore import BrainScoreModel
-    from brainscore_core.contract import TaskContext
-    from brainscore_core.responses import Choice
+    parts = {'behavioral_readout_layer': 'readout',
+             'behavior_map': {'behavior:choice': ('readout', 'argmax')}} if readout else {}
+    return BrainScoreModel('driver-model', region_layer_map=regions, extractor={'vision': extractor}, **parts)
+
+
+def test_a_model_records_two_regions_in_one_pass_each_when_the_session_asks_one_layer_per_pass():
     from brainscore_core.streaming_helpers import stimulus_session
-    extractor = _Extractor(independent_layers=len(regions) > 1)
-    readout = {} if len(regions) > 1 else {'behavioral_readout_layer': 'readout',
-                                           'behavior_map': {'behavior:choice': ('readout', 'argmax')}}
-    model = BrainScoreModel('driver-model', region_layer_map=regions, extractor={'vision': extractor}, **readout)
-    task = None if len(regions) > 1 else TaskContext(response=Choice(['cat', 'dog']),
-                                                     fitting_stimuli=_images(['cat', 'dog'] * 4))
-    per_pass = {'layers_per_pass': 1} if len(regions) > 1 else {}
-    model.participate(stimulus_session(_images(['cat', 'dog']), outputs, task, **per_pass))
+    extractor = _Extractor(independent_layers=True)
+    model = _driver_model({'V1': 'l1', 'IT': 'l2'}, extractor)
+    model.participate(stimulus_session(_images(['cat', 'dog']), ['neural:V1', 'neural:IT'], None, layers_per_pass=1))
     joint = [call for call in extractor.calls if len(call) > 1]
     assert extractor.calls and not joint, f'layers recorded in one call: {joint}'
+
+
+class _LayerCountExtractor(_Extractor):
+    """A layer's values depend on the other layers of the call (a stand-in for a forward pass that changes with
+    what is asked): each value is shifted by the count of layers asked."""
+
+    def __call__(self, stimuli, layers):
+        return super().__call__(stimuli, layers) + len(layers)
+
+
+def test_limit_a_readout_task_records_its_region_in_the_pass_that_gives_the_answer():
+    """Limit (``_model/behavioral.py``): during a readout task the recording is the activity of the pass that gave
+    the answer, one call with the readout layer, also on an extractor that does not state independent layers; its
+    region values then differ from the region recorded alone (here by 1, the stand-in's shift for the extra layer).
+    No registered benchmark asks for a readout and a region in one session (each states one output family)."""
+    from brainscore_core.contract import TaskContext
+    from brainscore_core.responses import Choice
+    from brainscore_core.streaming_helpers import neural_response, stimulus_session
+    task = TaskContext(response=Choice(['cat', 'dog']), fitting_stimuli=_images(['cat', 'dog'] * 4))
+    extractor = _LayerCountExtractor(independent_layers=False)
+    session = stimulus_session(_images(['cat', 'dog']), ['behavior:choice', 'neural:V4'], task)
+    _driver_model({'V4': 'l3'}, extractor, readout=True).participate(session)
+    assert ['readout', 'l3'] in extractor.calls                 # one pass for the answer and the recording
+    during_task = session.collect('neural:V4')
+    alone = neural_response(_driver_model({'V4': 'l3'}, _LayerCountExtractor(independent_layers=False)),
+                            _images(['cat', 'dog']), ['neural:V4'])
+    np.testing.assert_allclose(during_task.values - alone.values, 1, atol=1e-5)
 
 
 def test_join_events_joins_an_addressed_behavior_channel_as_collect_or_refuses_it_and_checks_the_channel():

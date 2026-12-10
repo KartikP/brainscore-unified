@@ -30,6 +30,8 @@ from brainscore.selection import FunctionalSelection, RandomSelection
 from .runner import Experiment
 from .task import Intervene, RecordBehavior, TaskProtocol
 
+__all__ = ['READING_TESTS', 'induced_dyslexia']
+
 READING_TESTS = {'vision:image': 'Yeatman2021-lexical_decision_answer-image',
                  'text': 'Yeatman2021-lexical_decision_answer-text'}
 
