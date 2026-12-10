@@ -66,12 +66,82 @@ def _yeatman(tmp_path, monkeypatch):
     return Yeatman2021LexicalDecision(channels=('text',), region='language_system', identifier='Yeatman2021-test')
 
 
+
+# A made-up benchmark of sensors by time (phase 5): the parts a sensor-time plugin states, with no shared code of its
+# own. Its target is presentation x sensor x time, flattened into one column per sensor and time bin on the data
+# side; one fit per column; each time bin is scored against its own ceiling (voxel_score), then the mean over the
+# bins of the window, with the curve, the peak time and three window means beside it.
+SENSORS, REPEATS, IMAGES, BIN_STARTS = 4, 4, 60, tuple(range(0, 140, 10))       # ms, 10 ms bins
+
+
+def _sensor_time(tmp_path, monkeypatch, late_end=110, windows=((30, 60), (60, 90), (90, 110))):
+    from brainscore.benchmarks import VoxelBenchmark
+    from brainscore.benchmarks._score import noise_ceiling, voxel_score
+    from brainscore.metrics.encoding import NormalEquations, cross_validated_r, ridge
+    images = _images(['img'] * IMAGES)
+    ids = [str(i) for i in images['stimulus_id']]
+    features = _values(ids, LAYERS)[0].astype(float)
+    starts = np.array(BIN_STARTS)
+    kept = (starts >= 30) & (starts < late_end)         # the window: from 30 ms to its late end
+
+    def data(participant, stimuli):
+        rng = np.random.default_rng(zlib.crc32(participant.encode()))
+        gain = np.exp(-((starts - 60) / 20.0) ** 2) * (starts >= 30)        # signal from 30 ms, largest at 60 ms
+        clean = np.einsum('if,fs,t->ist', features, rng.standard_normal((features.shape[1], SENSORS)), gain)
+        trials = clean[:, None] + 2 * rng.standard_normal((IMAGES, REPEATS, SENSORS, len(starts)))
+        trials = trials[..., kept].reshape(IMAGES * REPEATS, -1)            # one column per sensor and time bin
+        image, viewing = np.repeat(ids, REPEATS), np.tile(np.arange(1, REPEATS + 1), IMAGES)
+        return {'facts': {'n_sensors': SENSORS}, 'stimulus_id': np.array(ids), 'test': np.arange(IMAGES) >= 40,
+                'target': trials.reshape(IMAGES, REPEATS, -1).mean(axis=1),
+                'ceiling': noise_ceiling(trials, image, viewing, REPEATS)[0] / 100,
+                'bin_start': np.tile(starts[kept], SENSORS)}
+
+    def fit(features, layers, part):
+        folds = [(~part['test'], part['test'])]
+        return cross_validated_r(features, part['target'], folds, ridge(1.0, NormalEquations()))[0], {}
+
+    def curve(r, part):
+        """Each time bin against its own ceiling: {bin start: (value, median r, ceiling)}; a bin where no
+        sensor counts is left out."""
+        out = {}
+        for start in np.unique(part['bin_start']):
+            at = part['bin_start'] == start
+            if (np.isfinite(r[at]) & (part['ceiling'][at] > 0)).any():
+                score = voxel_score(benchmark, r[at], part['ceiling'][at])
+                out[int(start)] = (float(score), float(score.attrs['raw']), float(score.attrs['ceiling']))
+        return out
+
+    def facts(points):
+        times = sorted(points)
+        value, median_r = (np.array([points[t][i] for t in times]) for i in (0, 1))
+        return {'time_course_ms': times, 'time_course_value': value.tolist(),
+                'time_course_median_r': median_r.tolist(), 'peak_time_ms': times[int(np.argmax(median_r))],
+                'window_means': {f'{a}-{b}': float(np.mean([v for t, v in zip(times, value) if a <= t < b]))
+                                 for a, b in windows}}
+
+    def value(benchmark, r, part):
+        points = curve(r, part)
+        mean = lambda i: float(np.mean([point[i] for point in points.values()]))
+        return mean(0), mean(1), mean(2), facts(points)
+
+    def stated(layers, fitted):
+        points = [curve(r, part) for part, r in fitted.values()]
+        common = sorted(set.intersection(*(set(p) for p in points)))
+        return {'window_ms': [30, late_end], 'unit': 'mean over the time bins of the window of sign(m) m^2 / C per '
+                                                     'bin, m the median r and C the median ceiling of its sensors',
+                **facts({t: tuple(np.mean([p[t][i] for p in points]) for i in range(3)) for t in common})}
+
+    benchmark = VoxelBenchmark('SensorTime-made-up', region='cortex', participants=('p1', 'p2'), bibtex='',
+                               stimuli=lambda: images, data=data, fit=fit, value=value, stated=stated)
+    return benchmark
+
 BUILDERS = {'StLaurent2026-cortex': _stlaurent('cortex'), 'StLaurent2026-V1': _stlaurent('V1'),
             'Paugam2025-cortex': _paugam, 'Allen2022-cortex': _allen,
             'Lahner2024-clips': _lahner('Lahner2024-fMRI-naturalistic'),
             'Lahner2024-frames': _lahner('Lahner2024-fMRI-naturalistic-frames'),
             'Lahner2024-multimodal': _lahner('Lahner2024-fMRI-naturalistic-multimodal'),
-            'Algonauts2025-video': _algonauts, 'LeBel2023': _lebel, 'Yeatman2021-readout': _yeatman}
+            'Algonauts2025-video': _algonauts, 'LeBel2023': _lebel, 'Yeatman2021-readout': _yeatman,
+            'SensorTime-made-up': _sensor_time}
 NOT_COVERED = {     # registered, with the reason they are not a case of their own
     'the other StLaurent2026 regions, Allen2022 forms, Lahner2024 ROI variants, Algonauts2025 forms and splits, '
     'LeBel2023 variants, Yeatman2021 readout on images': 'the class and path of a covered case, other arguments',
@@ -282,3 +352,17 @@ def test_join_events_joins_an_addressed_behavior_channel_as_collect_or_refuses_i
         pass                                    # refused: only collect joins the checked answers
     with pytest.raises(ValueError):
         streaming.join_events('neural:V1', [StreamEvent('neural:IT', _response(['cat-0'], ['l0']), None)])
+
+
+def test_a_sensor_time_target_scores_a_static_response_and_states_an_averaged_time_axis(tmp_path, monkeypatch):
+    """A subject with no time axis gives one response for each image, used for every time bin; one with its own time
+    bins (here two equal bins) gives the same value and the score states the count; a NaN in one bin is an error."""
+    benchmark = _sensor_time(tmp_path, monkeypatch)
+    static = brainscore.score(_StandIn(benchmark), benchmark, check_mem=False)
+    timed = brainscore.score(_StandIn(benchmark, bins=2), benchmark, check_mem=False)
+    assert 'time_bins_averaged' not in static.attrs and timed.attrs['time_bins_averaged'] == 2
+    assert float(timed).hex() == float(static).hex() and 0 < float(static) < 2
+    assert static.attrs['peak_time_ms'] == 60 and static.attrs['time_course_ms'][0] == 30
+    assert set(static.attrs['window_means']) == {'30-60', '60-90', '90-110'}
+    with pytest.raises(Exception, match='neural:|stand-in-'):
+        brainscore.score(_StandIn(benchmark, 'nan-bin'), benchmark, check_mem=False)
