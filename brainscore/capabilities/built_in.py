@@ -16,6 +16,7 @@ import pandas as pd
 
 from .base import Capability
 from .._model.owners import ANSWER_METHODS, _declared_formats
+from .._model import parts
 from .._model.dispatch import act
 from .._model.intervention import region_layers
 from .._model.recording import (open_recordings, planned_recordings, records_while_answering,
@@ -138,7 +139,7 @@ class MotorSessions(Capability):
                 "table session has no steps. Run the policy in environment_session(environment, "
                 "outputs, task).", channels=set(requested))
         regions = [parse_channel(c)[1] for c in requested if parse_channel(c)[0] == 'neural']
-        with _PolicySteps(subject, session, regions) as steps:
+        with _PolicySteps(subject, session, regions, requested) as steps:
             _drivers.drive_environment_session(steps, session, on_begin=steps.begin)
 
 
@@ -149,8 +150,8 @@ class _PolicySteps:
     the policy ran.
     """
 
-    def __init__(self, subject, session, regions) -> None:
-        self.subject, self.session = subject, session
+    def __init__(self, subject, session, regions, requested=()) -> None:
+        self.subject, self.session, self.requested = subject, session, tuple(requested)
         self.layers = {region: list(region_selector(subject, region).layer_paths)
                        for region in regions}
         self.step = 0
@@ -183,7 +184,9 @@ class _PolicySteps:
         self.subject._begin_episode()
 
     def process(self, row):
-        outputs = act(self.subject, row)
+        # The policy serves the session's requested outputs: a policy reads its act form from them (Rule 5.15).
+        with parts.serving(self.requested):
+            outputs = act(self.subject, row)
         if not self.layers:
             return outputs
         trial = {regions: recording.take(None) for regions, recording in self.live.items()}

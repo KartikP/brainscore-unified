@@ -1,7 +1,7 @@
 # file | allow-list | entries (frozen 2026-12-07; a count may only go down)
 tests/test_model/test_private_model_imports.py | ALLOWED | 0
 tests/test_model/test_private_model_imports.py | DISCOVERY_ALLOWED | 11
-tests/test_package/test_models_import_no_harness.py | ALLOWED | 4
+tests/test_package/test_models_import_no_harness.py | ALLOWED | 0
 tests/test_package/test_public_boundaries.py | ALLOWED | 0
 tests/test_package/test_responsibility_owners.py | ALLOWED | 0
 tests/test_package/test_responsibility_owners.py | STATED_EXCEPTIONS | 5

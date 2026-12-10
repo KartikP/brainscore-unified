@@ -231,7 +231,7 @@ def _spread_attrs(subject: pd.DataFrame, participants: pd.DataFrame) -> dict:
 # The act form each task's participants used (Contract Rules 5.15): the Gabor answer is a key press; the
 # triplet and face answers are pointer acts.
 ACT_FORMS = {'drifting-gabor': 'motor:key', 'triplet-similarity': 'motor:pointer', 'face-arrangement': 'motor:pointer'}
-# The benchmark's instructions at the end of nkl's briefing: what the participants could do that the act form
+# The benchmark's instructions at the end of the harness's task rules: what the participants could do that the act form
 # does not show. Gabor's pages have a Next button for the pointer; in the key form, Enter or the right arrow
 # key does what it does (checked on the first page).
 INSTRUCTIONS = {'drifting-gabor': 'Enter or the right arrow key turns an instruction page, as the Next button does.'}
@@ -243,9 +243,13 @@ METRICS = {'drifting-gabor': (gabor, gabor_ceiling), 'triplet-similarity': (trip
 # 640 x 480 picture of the 1024 x 768 screen, 100 acts a reply, 4 looks, his hand (``AUTHOR_MOTOR``), and for each
 # task his slice, turns and task clock (``AUTHOR_TASKS``: Gabor and triplets, the practice block and the first 10 test
 # trials; faces, its 10 trials). ``trials='all'`` runs the whole task (20000 steps, twice the participants' longest
-# run). The model's request settings (reasoning, max_tokens 8000, no temperature) belong to its registration.
+# run). The model's request settings (reasoning, max_tokens 8000, no temperature) belong to its registration. The
+# briefing, the reply grammar and the kept turns are not the author's: they are the general act part's
+# (brainscore.model_helpers.screen) and the harness's own task rules; the score's ``settings`` says so.
 AUTHOR_COMMIT = '0ef0518'
-AUTHOR_SETTINGS = f"the NodeKit author's settings, umi-nkl {AUTHOR_COMMIT}"
+AUTHOR_SETTINGS = (f"the NodeKit author's picture size, acts limit, looks, hand, practice block and test slice, turns, "
+                   f"task clock and realtime pacing in the agent view, umi-nkl {AUTHOR_COMMIT}; the briefing, the reply "
+                   "grammar and the kept turns are the general act part's and the harness's, not the author's")
 AUTHOR_PICTURE = (640, 480)
 AUTHOR_ACTS = 100
 AUTHOR_MOTOR = {'top_speed': 5.0, 'top_acceleration': 0.08}
@@ -260,7 +264,18 @@ UNARRANGED_SPREAD = 0.5
 class NodeKitBenchmark(BenchmarkBase):
     """One NodeKit task (a bundle of the task repository) as a behavior benchmark. The subject sees the
     screen on ``vision:image`` (and the acts on ``instruction``) and acts on the form its participants used
-    (``ACT_FORMS``): a subject that does not declare that form is N/A before any compute."""
+    (``ACT_FORMS``): a subject that does not declare that form is N/A before any compute.
+
+    A test trial's answer state comes from the program's result: a trial with a record is valid (invalid only when
+    the measure is not a number, or for faces when the faces were not arranged); a trial with no record is missing.
+    A trial ends on an answer (each of the participants' 820 Gabor and triplet records at the pinned commit holds
+    one), so a run with no valid act for a whole trial does not complete: it has no result, and every test trial is
+    missing (the result is invalid above the invalid limit).
+
+    Limit: a trial with no valid act cannot be found from nkl's records (a trial record holds no start or end
+    time), so the share of invalid steps (``invalid_step_share``) is stated and does not change an answer state.
+    The steps whose reply the provider stopped (a content filter) are among them and are stated apart
+    (``provider_stopped_steps``)."""
 
     trial_memory = 'none'       # one run of the task is one episode that starts empty
 
@@ -300,7 +315,7 @@ class NodeKitBenchmark(BenchmarkBase):
         self.leaderboard_eligible = False       # NOT_ON_LEADERBOARD
         # The screen is the stimulus: a subject that cannot take it never sees the task (N/A, Rule 5.1).
         # In the participant view the frames since the last turn go on vision:video (a subject without it sees the
-        # last screen only; the agent view sends no clip), nkl's briefing on instruction and the facts of each turn (time, hands, turns left) on observation.
+        # last screen only; the agent view sends no clip), the harness's task rules on instruction and the facts of each turn (time, hands, turns left) on observation.
         self.essential_input_channels = frozenset({'vision:image'})
         self.required_input_channels = frozenset(SCREEN_INPUTS) - ({'vision:video'} if view == 'agent' else set())
         self.requested_output_channels = frozenset({ACT_FORMS[task]})
@@ -345,7 +360,8 @@ class NodeKitBenchmark(BenchmarkBase):
                                             instructions=INSTRUCTIONS.get(self.task, ''),
                                             max_steps=self.max_steps, max_ms=self.max_ms, record=record)
         return self.score_result(result, steps=environment.steps, invalid_steps=environment.invalid_steps,
-                                 acts_per_step=environment.acts_per_step,
+                                 refused_steps=environment.refused_steps,
+                                 provider_stopped_steps=environment.provider_stopped_steps, acts_per_step=environment.acts_per_step,
                                  run_ms=environment.t_ms, end_reason=session.source.end_reason,
                                  stop_cause=environment.stop_cause, trace=str(environment.trace))
 

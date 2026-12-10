@@ -276,7 +276,7 @@ def test_each_declared_output_comes_out_of_one_session(stand_in, identifier):
         'behavior:rt', 'behavior:text', 'motor'} <= subject.out_channels
     assert subject.output_inputs['motor'] == {'observation', 'vision:image', 'text'}
     assert {'motor:key', 'motor:pointer'} <= subject.out_channels       # a task on a screen, by the act policy
-    assert {'vision:image', 'instruction', 'observation'} <= subject.output_inputs['motor:key']
+    assert 'vision:image' in subject.output_inputs['motor:key']        # keys from the screen (or text)
     assert ('vision:video' in subject.in_channels) == config['video']
     pixel = config['image_processor_kwargs'] is not None
     assert ('perturbation' in subject.out_channels) == (not pixel) == ('lesion' in subject.in_channels)
@@ -882,12 +882,6 @@ def test_all_frames_registration_differs_only_in_the_frame_setting(base):
     assert _frames_kept(16, 30, variant['video_sampling']) == 16
     assert {k: v for k, v in variant['video_sampling'].items() if k not in ('min_frames', 'source')} == \
         {k: v for k, v in default['video_sampling'].items() if k not in ('min_frames', 'source')}
-
-
-
-def test_qwen3_vl_states_its_position_grid():
-    assert study._position_settings('qwen3-vl-8b_UMI-dev') == {'position_grid': 1000}
-    assert study._position_settings('qwen2.5-vl-7b_UMI-dev') == {}
 
 
 VISION_TOWERS = {       # the vision part of each family as transformers builds it, with no weights

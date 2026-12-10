@@ -219,11 +219,7 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
     ``behavior:probabilities`` (and, by the link, ``behavior:rt``): ``'readout'`` (fitted on
     the task's fitting stimuli) or ``'likelihood'`` (the softmax of the option likelihoods).
     The registry passes it for each registration; ``None`` takes the same choice: the
-    likelihood for a variant with the word-form region, else the readout.
-
-    Limit: the model imports NodeKit's act policy from its harness
-    (``brainscore.harnesses.nodekit.policy``), against Contract Rules 3.8; the redesign of the act
-    outputs removes this import."""
+    likelihood for a variant with the word-form region, else the readout."""
     if probabilities is None:
         probabilities = 'likelihood' if identifier in VARIANTS else 'readout'
     bf16 = identifier == BF16_IDENTIFIER
@@ -238,13 +234,12 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
     # The format a session requests selects the part that answers it (the statement below); there is no
     # fallback to another part.
     answering = answering_parts(qwen_model, qwen_processor)
-    # Acts: a task on a screen through NodeKit's act policy, the grid game through build_api_policy, both by the reply.
-    # The model takes no clips (above), so a screen task gives it the last screen only.
-    from brainscore.harnesses.nodekit.policy import act_policy
+    # Acts: a task with keys or a pointer through the general act part, the grid game through build_api_policy, both
+    # by the reply. The model takes no clips (above), so a screen task gives it the last screen only.
     from brainscore.model_helpers.screen import screen_and_grid_parts
     from brainscore.model_helpers.api_behavioral import build_api_policy, reply_client
     reply = answering['reply']
-    acts = screen_and_grid_parts(act_policy(reply), build_api_policy(reply_client(reply), identifier), clips=False)
+    acts = screen_and_grid_parts(reply, build_api_policy(reply_client(reply), identifier))
 
     # The picture tokens enter the language model, so its layer is reached from text and from a
     # picture in an answering pass (rule 2.5); the text extractor records it.

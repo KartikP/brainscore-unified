@@ -152,15 +152,30 @@ def _call_anthropic(model, system, messages, settings):
     reasoning = ''.join(b.thinking for b in resp.content if b.type == 'thinking') or None
     usage = getattr(resp, 'usage', None)
     return _with_meta(text, reasoning, None if usage is None else {
-        'input_tokens': usage.input_tokens, 'output_tokens': usage.output_tokens})
+        'input_tokens': usage.input_tokens, 'output_tokens': usage.output_tokens},
+        stop=getattr(resp, 'stop_reason', None),
+        dropped=[b.type for b in resp.content if b.type not in ('text', 'thinking')])
 
 
-def _with_meta(text, reasoning, token_usage):
+# The providers' words for a reply that ended normally, and for one cut at the token limit.
+_NORMAL_ENDS = ('end_turn', 'stop_sequence', 'stop')
+_TOKEN_LIMIT = ('max_tokens', 'length')
+
+
+def _with_meta(text, reasoning, token_usage, stop=None, dropped=()):
     """A reply with its extra data: a ``StreamEvent`` with the text as payload and,
-    in meta, ``reasoning`` and ``token_usage`` when the provider gives them.
-    The text alone when it gives neither."""
+    in meta, ``reasoning`` and ``token_usage`` when the provider gives them;
+    ``stop_reason`` when the provider ended the reply other than normally
+    (``'max_tokens'`` for a cut at the token limit, else the provider's own word,
+    for example ``'content_filtered'``); and ``dropped_blocks``, the types of the
+    reply's parts that are not text and are not read (a tool use, for example).
+    The text alone when it gives none of them."""
     from brainscore_core.streaming import StreamEvent
-    meta = {name: value for name, value in (('reasoning', reasoning), ('token_usage', token_usage))
+    stop = stop if isinstance(stop, str) and stop not in _NORMAL_ENDS else None
+    stop = 'max_tokens' if stop in _TOKEN_LIMIT else stop
+    dropped = [str(kind) for kind in dropped] if isinstance(dropped, (list, tuple)) else []
+    meta = {name: value for name, value in (('reasoning', reasoning), ('token_usage', token_usage),
+                                            ('stop_reason', stop), ('dropped_blocks', dropped))
             if value}
     return StreamEvent('behavior:text', text, None, meta) if meta else text
 
@@ -204,12 +219,15 @@ def _make_openai_compatible(base_url=None, api_key_env='OPENAI_API_KEY', label='
                     f"google/gemini-2.0-flash-001).") from e
             raise
         message = resp.choices[0].message
+        calls = getattr(message, 'tool_calls', None)
         # DeepSeek names the reasoning reasoning_content; OpenRouter names it reasoning.
         reasoning = getattr(message, 'reasoning_content', None) or getattr(message, 'reasoning', None)
         usage = getattr(resp, 'usage', None)
         return _with_meta(message.content or '', reasoning,   # the content exactly as given
                           None if usage is None else {'input_tokens': usage.prompt_tokens,
-                                                      'output_tokens': usage.completion_tokens})
+                                                      'output_tokens': usage.completion_tokens},
+                          stop=getattr(resp.choices[0], 'finish_reason', None),
+                          dropped=['tool_calls'] if isinstance(calls, list) and calls else [])
     call.__name__ = f'_call_{label}'
     return call
 
@@ -257,7 +275,8 @@ def _call_bedrock(model, system, messages, settings):
                                         'output_tokens': usage.get('outputTokens', 0),
                                         'cache_read_tokens': usage.get('cacheReadInputTokens', 0),
                                         'cache_write_tokens': usage.get('cacheWriteInputTokens', 0)}
-                      if usage else None)
+                      if usage else None, stop=resp.get('stopReason'),
+                      dropped=[next(iter(b), 'empty') for b in blocks if 'text' not in b and 'reasoningContent' not in b])
 
 
 @functools.lru_cache(maxsize=None)
@@ -447,12 +466,19 @@ def build_api_answer(
 # settings. CogGym needs one. It uses the same clients as the answer part.
 
 
+# An earlier answer that was empty, as it is sent in a request: the providers refuse an empty text block.
+_NO_REPLY = '(no reply)'
+
+
 def _reply_messages(prompt) -> Tuple[Optional[str], list]:
     """The system text and the user and assistant turns of one trial.
 
     The task's instruction becomes the system text, as CogGym's own client
     sends it; the other parts form the user turn in order. Earlier trials
-    (``prompt.history``) come first as user and assistant turns.
+    (``prompt.history``) come first as user and assistant turns. An earlier
+    answer that is empty (or only white space) is sent as ``_NO_REPLY``, as
+    Bedrock and the Anthropic API refuse an empty text block: the subject
+    sees that text as its own earlier turn. The kept history is not changed.
     """
     def parts(shown, names):
         content, system = [], None
@@ -473,6 +499,7 @@ def _reply_messages(prompt) -> Tuple[Optional[str], list]:
     messages = []
     for earlier, answered in prompt.history:
         messages.append({'role': 'user', 'content': parts(earlier.parts, earlier.names)[1]})
+        answered = answered if (answered or '').strip() else _NO_REPLY
         messages.append({'role': 'assistant', 'content': [{'type': 'text', 'text': answered}]})
     system, content = parts(prompt.parts, prompt.names)
     messages.append({'role': 'user', 'content': content})

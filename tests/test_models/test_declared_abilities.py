@@ -373,7 +373,8 @@ def test_gpt_4o_answers_the_buttons_shape_from_the_picture_offline(monkeypatch, 
     from brainscore_core.compatibility import check_compatibility
     calls = []
     subject = _gpt_4o(monkeypatch, tmp_path, calls)
-    assert check_compatibility(subject, Buttons()).consumed_inputs == {'vision:image', 'vision:video'}
+    # The model takes pictures, not clips (it states no adaptation of a clip to pictures).
+    assert check_compatibility(subject, Buttons()).consumed_inputs == {'vision:image'}
     session = _buttons_session(tmp_path)
     subject.participate(session)
     assert len(calls) == 2
@@ -398,15 +399,32 @@ def test_gpt_4o_answers_a_picture_and_clip_table_from_the_picture(monkeypatch, t
     assert len(calls) == 2
 
 
-def test_gpt_4o_refuses_trials_with_only_a_clip_before_any_request(monkeypatch, tmp_path):
+def test_gpt_4o_takes_no_clips_so_a_clip_task_is_na_before_any_request(monkeypatch, tmp_path):
+    from brainscore_core.compatibility import CompatibilityError, check_compatibility
+    calls = []
+    subject = _gpt_4o(monkeypatch, tmp_path, calls)
+
+    class Clips:
+        identifier, trial_memory = 'made-up-clips', 'none'
+        required_input_channels = frozenset({'vision:video'})
+        requested_output_channels = frozenset({'behavior:text'})
+    with pytest.raises(CompatibilityError):
+        check_compatibility(subject, Clips())
+    assert calls == []
+
+
+def test_an_answer_part_that_reads_pictures_refuses_trials_with_only_a_clip_before_any_request(tmp_path):
     """A table whose trials show only what the answer part does not read is refused, never answered from the
     instruction alone (pre-flight makes such a pair N/A when the benchmark states its inputs)."""
+    from brainscore import BrainScoreModel
     from brainscore_core.compatibility import ExecutionNotFeasibleError
     from brainscore_core.contract import TaskContext
     from brainscore_core.responses import Text
     from brainscore_core.streaming_helpers import stimulus_session
     calls = []
-    subject = _gpt_4o(monkeypatch, tmp_path, calls)
+    subject = BrainScoreModel('pictures-answer', in_channels={'vision:image', 'vision:video', 'text'},
+                              reply=lambda prompt: calls.append(prompt) or 'left',
+                              output_inputs={'behavior:text': {'vision:image', 'text'}})
     stimuli = StimulusSet(buttons_shape(tmp_path)[['stimulus_id', 'video_path']])
     stimuli.identifier = 'made-up-clips'
     session = stimulus_session(stimuli, ['behavior:text'], TaskContext(

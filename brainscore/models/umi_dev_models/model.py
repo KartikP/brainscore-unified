@@ -7,7 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
 from pathlib import Path
 
-from brainscore.model_helpers.screen import SCREEN_FORMS, SCREEN_INPUTS, screen_and_grid_parts
+from brainscore.model_helpers.screen import screen_and_grid_parts
 from brainscore.model_helpers.provenance import ProvenanceSubject
 from brainscore.models._shared import one_layer_pca
 
@@ -76,7 +76,9 @@ class _StudySubject(ProvenanceSubject):
     """The study's provenance on every response, and the inputs the policy acts on: on the grid game it
     reads the board in the form the benchmark sends (the frame or the text board) and the legal acts of the
     observation; on a task on a
-    screen (``motor:key``, ``motor:pointer``) it reads the screen, its frames, the briefing and the turn. The study records the
+    screen (``motor:key``, ``motor:pointer``) it reads the screen, its frames, the task rules and the turn (keys
+    are answered from a picture or text, the pointer only from a picture: ``screen_and_grid_parts``). The study
+    records the
     language layer in a passive session only: a session that asks for it under a task (the planner runs
     the task even when only neural outputs are requested) or together with an answer is refused before
     any compute."""
@@ -89,8 +91,6 @@ class _StudySubject(ProvenanceSubject):
         inputs = dict(self._subject.output_inputs)
         if 'motor' in self._subject.out_channels:
             inputs['motor'] = frozenset({'observation', 'vision:image', 'text'}) & self.in_channels
-        inputs.update({form: frozenset(SCREEN_INPUTS) & self.in_channels
-                       for form in SCREEN_FORMS if form in self._subject.out_channels})
         inputs.update({output: frozenset({'vision:image'}) for output in self.READOUT if output in self._subject.out_channels})
         return inputs
 
@@ -290,41 +290,27 @@ def _pixel_extractor(token_pool=None):
     return Float32Export
 
 
-# How a model writes positions in its answers, when not in pixels (its own convention; the act policy scales them
-# to the pixels of the picture, Contract Rules 5.15, and states the grid on the score). Qwen3-VL: a 0-1000 grid of
-# the picture, measured on 2026-11-25 (NodeKit faces, the Next button at about (754, 528) of 1024 x 768 pixels):
-# qwen3-vl-8b clicked (738, 692) and qwen3-vl-30b-a3b (733, 703) at every turn, that is (755, 531) and (750, 540)
-# on a 0-1000 grid.
-POSITION_GRID = {'qwen3-vl': 1000}
-
-
-def _position_settings(identifier: str) -> dict:
-    grid = next((size for family, size in POSITION_GRID.items() if identifier.startswith(family)), None)
-    return {'position_grid': grid} if grid else {}
-
-
 def _policy(reply, identifier, turn_settings, clips):
-    """The policy parts for the study's two closed loops (``screen_and_grid_parts``): a screen goes to NodeKit's act
-    policy with ``turn_settings`` (or, with ``action_format: 'computer_use'``, to Qwen3-VL's own trained interface,
-    ``computer_use.py``); the grid game's board (frame or text) goes to ``build_api_policy`` through the model's reply.
-
-    Limit: the act policy is imported from NodeKit's harness (``brainscore.harnesses.nodekit.policy``),
-    against Contract Rules 3.8; the redesign of the act outputs removes this import."""
-    from brainscore.harnesses.nodekit.policy import act_policy
+    """The policy parts for the study's two closed loops (``screen_and_grid_parts``): a task with keys or a pointer
+    goes to the general act part with ``turn_settings`` (or, with ``action_format: 'computer_use'``, to Qwen3-VL's
+    own trained interface, ``computer_use.py``: the native path); the grid game's board (frame or text) goes to
+    ``build_api_policy`` through the model's reply."""
     from brainscore.model_helpers.api_behavioral import build_api_policy, reply_client
     turn_settings = dict(turn_settings)
+    native = None
     if turn_settings.pop('action_format', None) == 'computer_use':    # the model's own trained interface
         from .computer_use import computer_use_policy
         turn_settings.pop('position_grid', None)                       # the format states its own grid
-        screen = computer_use_policy(reply, **turn_settings)
-    else:
-        screen = act_policy(reply, **turn_settings)
-    return screen_and_grid_parts(screen, build_api_policy(reply_client(reply), identifier), clips=clips)
+        native, turn_settings = computer_use_policy(reply, **turn_settings), {}
+    return screen_and_grid_parts(reply, build_api_policy(reply_client(reply), identifier), native=native,
+                                 pictures=('vision:image', 'vision:video') if clips else ('vision:image',),
+                                 **turn_settings)
 
 
 def get_model(identifier: str, turn_settings: Optional[dict] = None):
-    """The study model ``identifier``. ``turn_settings`` are the act policy's settings for a task on a screen
-    (``brainscore.harnesses.nodekit.policy.act_policy``: ``temperature``, ``seed``, ``max_tokens``, ...)."""
+    """The study model ``identifier``. ``turn_settings`` are the act part's settings for a task with keys or a
+    pointer (``brainscore.model_helpers.screen.build_act_policy``: ``temperature``, ``seed``, ``max_tokens``, ...;
+    with ``action_format: 'computer_use'``, Qwen3-VL's own format instead)."""
     from brainscore import BrainScoreModel
     from brainscore.model_helpers.intervention import build_pytorch_intervention
     from brainscore.model_helpers.replies import chat_parts
@@ -386,7 +372,7 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
         identifier, model, region_layer_map, extractor=extractor, reply=reply, likelihood=likelihood,
         behavioral_readout_layer=region_layer_map['IT'],
         # A model without video takes the screen task's last screen only (no vision:video).
-        **_policy(reply, identifier, {**_position_settings(identifier), **(turn_settings or {})}, config['video']),
+        **_policy(reply, identifier, turn_settings or {}, config['video']),
         behavior_map={'behavior:rating': 'generation', 'behavior:probabilities': 'readout'},
         **parts)
     depths = ', '.join(f'{region} {f:.2f}' for table in DEPTH_TABLE.values() for region, f in table.items())
