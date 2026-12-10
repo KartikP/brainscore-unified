@@ -99,9 +99,9 @@ def test_a_clip_pair_refuses_a_picture_region_on_sentences_before_any_tower(monk
 def play_grid(subject, channels=('vision:image',)):
     """One grid episode through ``participate`` on the board form ``channels``; returns the first move the
     environment got."""
-    from brainscore.harnesses.grid_game import GridGameEnv, GridGameEnvironment
+    from brainscore.harnesses.grid_game import GridGame, GridGameEnvironment
     from brainscore_core.streaming_helpers import environment_session
-    session = environment_session(GridGameEnvironment(GridGameEnv(size=3, seed=0), channels=channels),
+    session = environment_session(GridGameEnvironment(GridGame(size=3, seed=0), channels=channels),
                                   require_specs=True)
     subject.participate(session)
     assert session.complete

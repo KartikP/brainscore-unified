@@ -314,8 +314,8 @@ def test_each_declared_output_comes_out_of_one_session(stand_in, identifier):
         outside = _collect(subject, sentences, ['behavior:rating'], TaskContext(response=Scale(1, 7, 1)))['behavior:rating']
         assert set(outside['response_state'].values) == {'invalid'}
         REPLY = ['Action', ':', '1']
-        from brainscore.harnesses.grid_game import GridGameEnv, play_game
-        assert set(play_game(subject, GridGameEnv(size=5, seed=1, max_steps=3))['actions']) == {1}
+        from brainscore.harnesses.grid_game import GridGame, play_game
+        assert set(play_game(subject, GridGame(size=5, seed=1, max_steps=3))['actions']) == {1}
     finally:
         REPLY = given
     subject.reset()
@@ -844,8 +844,8 @@ def test_qualify_the_family(identifier, monkeypatch, tmp_path):
     continuations.identifier = 'umi-dev-qualify-continuations'
     assert np.isfinite(_collect(subject, continuations, ['behavior:log_probabilities'], TaskContext(
         response=Choice(labels='options', verbatim=True)))['behavior:log_probabilities'].values).all()
-    from brainscore.harnesses.grid_game import GridGameEnv, play_game
-    assert play_game(subject, GridGameEnv(size=5, seed=1, max_steps=2))['actions']
+    from brainscore.harnesses.grid_game import GridGame, play_game
+    assert play_game(subject, GridGame(size=5, seed=1, max_steps=2))['actions']
     if config['video']:
         assert _collect(subject, _clip(tmp_path), ['neural:IT'], passive)['neural:IT'].shape[0] == 1
     # A written answer with the language layer, on a picture and text: refused before compute.

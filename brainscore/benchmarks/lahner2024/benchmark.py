@@ -346,6 +346,7 @@ def _visual_benchmark(*, identifier: str, form: str, reliability_threshold: Opti
     channel, show, adaptation, rows_per_clip = forms[form]
     benchmark = VoxelBenchmark(
         identifier, region='IT', participants=('participant-mean',), bibtex=BIBTEX, version=2,
+        measures_ceiling=reliability_threshold is not None,
         stimuli=lambda: load_stimulus_set('BOLDMoments'),
         inputs={channel: (show, adaptation)},
         data=lambda participant, stimuli: _visual_data(stimuli, reliability_threshold),
@@ -474,7 +475,8 @@ class Lahner2024BOLDMoments(BenchmarkBase):
             identifier=identifier,
             version=2,
             parent='naturalistic',
-            ceiling=not_estimated('the fMRI responses of the participants, no ceiling measured: the raw correlation')
+            ceiling=not_estimated('The fMRI responses of the participants. Measure: the raw correlation. '
+                                  'No ceiling: none is measured.')
             if ceiling is None else Score(float(ceiling)),
             bibtex=BIBTEX,
         )
@@ -637,8 +639,8 @@ class Lahner2024BOLDMoments(BenchmarkBase):
 
     def _visual_attrs(self, subject) -> dict:
         """The route of a one-stream score: whole clips, or frames sampled from them."""
-        from brainscore.presentation import frames_from_clip, takes_clips
-        if takes_clips(subject):
+        from brainscore.presentation import frames_from_clip, takes_video
+        if takes_video(subject):
             return {'pipeline': 'video_native', 'input_adaptation': None, 'note': (
                 'Video-native model: full temporal dynamics preserved '
                 'through the encoder; features mean-pooled across output '

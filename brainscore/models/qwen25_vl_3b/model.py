@@ -103,7 +103,7 @@ def _make_answer(qwen_model, qwen_processor, max_new_tokens: int = 8):
     Signature (the ``answer`` part of BrainScoreModel):
         fn(stimulus_row, instruction, label_set) -> the generated text
     """
-    from brainscore.model_helpers.api_behavioral import row_parts
+    from brainscore.model_helpers.replies import row_parts
     device = next(qwen_model.parameters()).device
 
     def generate(stimulus_row, instruction: str, label_set: List[str]) -> str:

@@ -194,8 +194,8 @@ class Algonauts2025(BenchmarkBase):
             identifier=identifier,
             version=2,
             parent='naturalistic',
-            ceiling=not_estimated('the fMRI responses of the participants to the films: the raw median '
-                                  'per-parcel Pearson r, no ceiling measured'),
+            ceiling=not_estimated('The fMRI responses of the participant to the films. Measure: the raw median '
+                                  'Pearson r over parcels. No ceiling: none is measured.'),
             bibtex=BIBTEX,
         )
 

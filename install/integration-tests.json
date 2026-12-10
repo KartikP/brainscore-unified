@@ -345,7 +345,7 @@
         "timeout_minutes": 30,
         "memory_gib": 16
       },
-      "acceptance": "On two seeded 4x4 boards of at most six steps, recorded and restored Experiment runs give the same applied actions and total rewards as a direct GridGameEnv loop; after Ablate on half of one MLP projection the selected outputs are zero and the others unchanged; no hooks remain. Changed actions are reported, not required. This qualifies tool and session behavior with a trained model, not navigation performance.",
+      "acceptance": "On two seeded 4x4 boards of at most six steps, recorded and restored Experiment runs give the same applied actions and total rewards as a direct GridGame loop; after Ablate on half of one MLP projection the selected outputs are zero and the others unchanged; no hooks remain. Changed actions are reported, not required. This qualifies tool and session behavior with a trained model, not navigation performance.",
       "activation": "pending pinned assets and bounded Linux qualification",
       "expected_collection": [
         "tests/test_package/test_external_qualification.py::test_native_trained_smolvlm_qualification"

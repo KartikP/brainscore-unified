@@ -306,7 +306,7 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
     if n_images not in WITH_EVERY_IMAGE:
         raise ValueError(f'n_images is {n_images!r}; the forms are {sorted(WITH_EVERY_IMAGE)}.')
     participants = WITH_EVERY_IMAGE[n_images] if participants is None else participants
-    return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
+    return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX, measures_ceiling=True,
                           stimuli=partial(load_stimulus_set, DATA, n_images),
                           data=partial(_data, root=root, all_vertices=all_vertices),
                           consume=_products, layers_per_pass=layers_per_pass,
@@ -335,7 +335,7 @@ def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier
             probe of the widest layer on one image; or a number; or None (the whole response).
     """
     banded_ridge_stated(ALPHA_GRID)  # the fit needs himalaya: refused before any model pass
-    return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
+    return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX, measures_ceiling=True,
                           participant_stimuli=partial(load_stimulus_set, f'{DATA}-images', root=images_root),
                           data=partial(_data, root=root, all_vertices=all_vertices, own=True),
                           consume=_products_in_blocks, layers_per_pass=layers_per_pass,

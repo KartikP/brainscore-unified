@@ -595,7 +595,7 @@ class TestArrayDrive:
 
 # ── Strict site parser ───────────────────────────────────────────────
 
-from brainscore.model_helpers.selection import split_site
+from brainscore.model_helpers.sites import split_site
 
 
 @pytest.mark.parametrize('layer, expected', [

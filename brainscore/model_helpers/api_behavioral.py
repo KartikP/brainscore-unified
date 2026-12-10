@@ -38,48 +38,15 @@ from typing import Callable, Optional, Sequence, Tuple, Union
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.responses import Choice
+from brainscore.model_helpers.replies import row_parts
 
 __all__ = [
-    'row_parts', 'answer_text', 'PROVIDERS', 'build_api_answer', 'build_api_reply', 'read_action', 'reply_client',
+    'answer_text', 'PROVIDERS', 'build_api_answer', 'build_api_reply', 'read_action', 'reply_client',
     'build_api_policy',
 ]
 
 _IMG_MIME = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
              '.gif': 'image/gif', '.webp': 'image/webp'}
-
-
-def _find_column(row, kind: str) -> Optional[str]:
-    """The first column of ``row`` that the core catalog binds to the part ``kind``
-    (``'image'``, ``'text'``, ...), in the catalog's order, with a usable value.
-
-    It is the rule a trial's prompt uses (``brainscore_core.responses.part_columns``),
-    so an ``answer`` part reads the same column as a ``reply`` part.
-    """
-    from brainscore_core.responses import part_columns
-    for column in part_columns(kind):
-        try:
-            value = row[column]
-        except (KeyError, TypeError, IndexError):
-            continue
-        # pandas Series rows: a missing/NaN cell is not a usable path/string
-        if value is not None and not (isinstance(value, float) and value != value):
-            return column
-    return None
-
-
-def row_parts(row, part: str) -> Tuple[Optional[str], Optional[str]]:
-    """The picture column and the text column of ``row`` (``_find_column``), either may be
-    ``None``; a row with neither raises a ValueError that names the accepted columns.
-
-    An answer part shows what the row has: its picture, its text, or both.
-    """
-    from brainscore_core.responses import part_columns
-    image, text = _find_column(row, 'image'), _find_column(row, 'text')
-    if image is None and text is None:
-        raise ValueError(f"{part}: the stimulus row has no image column and no text column; "
-                         f"accepted columns, in order: image {list(part_columns('image'))}, "
-                         f"text {list(part_columns('text'))}.")
-    return image, text
 
 
 def _encode_image(path: Union[str, Path]) -> Tuple[str, str]:
@@ -672,7 +639,7 @@ def build_api_policy(
     history_window: int = 0,
 ) -> Callable:
     """Build a ``policy(row) -> {'motor': StreamEvent}`` that plays a grid
-    episode (GridGameEnv or Gymnasium/MiniGrid) via a closed-weight API model.
+    episode (GridGame or Gymnasium/MiniGrid) via a closed-weight API model.
     It reads the board in the form the row holds (the frame on ``vision:image``, sent as a picture, or the
     text board on ``text``), ``observation`` (the legal acts) and ``instruction``; the benchmark decides the
     form. It keeps its own history (``.trace``) and clears it in ``reset()``. The two prompts differ only in

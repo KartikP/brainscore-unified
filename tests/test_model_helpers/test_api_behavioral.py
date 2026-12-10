@@ -12,9 +12,8 @@ import pytest
 from tests.command_stand_ins import pinned_git  # noqa: F401  (a fixture: git reads the checkout as clean)
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
-from brainscore.model_helpers.api_behavioral import (
-    build_api_answer, _find_column, answer_text, row_parts, _CACHE_FORM,
-)
+from brainscore.model_helpers.api_behavioral import build_api_answer, answer_text, _CACHE_FORM
+from brainscore.model_helpers.replies import _find_column, row_parts
 
 
 class TestPureHelpers:
@@ -340,13 +339,13 @@ class TestGameActionFn:
         environment as no move, marked invalid with the raw reply. The grid game's policy
         (rule 4.12): the agent stays for that step and the episode goes on."""
         from brainscore import BrainScoreModel
-        from brainscore.harnesses.grid_game import GridGameEnv, GridGameEnvironment
+        from brainscore.harnesses.grid_game import GridGame, GridGameEnvironment
         from brainscore.model_helpers.api_behavioral import build_api_policy
         from brainscore_core.streaming_helpers import environment_session
         model = BrainScoreModel(identifier='unreadable-api', policy=build_api_policy(
             self._mock('no idea'), 'mock'),
             policy_in_channels=('observation', 'instruction', 'text'))
-        session = environment_session(GridGameEnvironment(GridGameEnv(size=3, seed=0), channels=('text',)),
+        session = environment_session(GridGameEnvironment(GridGame(size=3, seed=0), channels=('text',)),
                                       require_specs=True)
         model.participate(session)
         assert session.complete                   # the episode went on to its end

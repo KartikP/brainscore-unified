@@ -104,6 +104,9 @@ class TestLanguageMaskVariant:
             LeBel2023EncodingLanguageMask)
         benchmark = benchmark_registry['LeBel2023-UTS03-encoding-languagemask']()
         assert isinstance(benchmark, LeBel2023EncodingLanguageMask)
+        # Its reference names the mean over the mask; the plain variant keeps the median over vertices.
+        assert 'mean Pearson r over the vertices of the language mask' in benchmark.ceiling.attrs['reference']
+        assert 'median Pearson r' in benchmark_registry['LeBel2023-UTS03-encoding']().ceiling.attrs['reference']
 
     def test_subsampling_targets_is_refused(self):
         """A random target subset would not line up with the mask."""

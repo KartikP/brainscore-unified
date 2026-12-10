@@ -11,7 +11,7 @@ def transform(instrumentation: Any, targets: Any, apply: Callable[[Any], Any]) -
     import torch
     from .tools import _forward_hook, _selection
     from .attribution import _tensor, _replace
-    from brainscore.model_helpers.selection import selection_view
+    from brainscore.model_helpers.sites import selection_view
 
     targets = tuple(targets)
     instrumentation.validate('transform', targets)

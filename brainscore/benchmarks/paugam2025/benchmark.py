@@ -283,7 +283,8 @@ class Paugam2025MarioButtons(BenchmarkBase):
         self._participants = tuple(participants)
         self._root = root
         super().__init__(identifier=identifier, version=1, parent='behavior', ceiling=not_estimated(
-            'the buttons the participant held in each TR; the chance rates are stated on the score'), bibtex=BIBTEX)
+            'The buttons that each participant held in each TR. Measure: the raw accuracy on the test TRs. '
+            'No ceiling: no play is repeated; the chance rates are stated on the score.'), bibtex=BIBTEX)
 
     @property
     def execution_plan(self) -> ExecutionPlan:
