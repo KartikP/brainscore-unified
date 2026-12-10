@@ -16,9 +16,10 @@ every such benchmark; the parts do the steps that belong to one data set:
 2. The class asks the subject for ``neural:<region>`` on the inputs the plugin states (``inputs``: image,
    video, sound), in one session over the stimuli, or one session per ``rows_per_session`` rows; it averages
    the time bins and puts each session's rows in table order. A response with no time axis is one response
-   for each stimulus; the fit of each target column uses it, so a target of sensors by time (its columns
-   flattened on the data side, one for each sensor at each time point) gets the same response for each time
-   bin. A response with its own time bins is averaged over them, and the score states the count
+   for each stimulus. This class chooses to give that response to the fit of each target column, so a target
+   of sensors by time (its columns flattened on the data side, one for each sensor at each time point) gets
+   the same response for each time point; this is the choice of this benchmark class, not a rule for every
+   benchmark: each benchmark decides how it uses time. A response with its own time bins is averaged over them, and the score states the count
    (``time_bins_averaged``, the largest count when the parts differ; not stated for a response with no time
    axis). A response with a value that is not a number (NaN or infinite) is an error of the run, before any
    fit (Contract Rule 6.2). ``consume`` (optional) returns
