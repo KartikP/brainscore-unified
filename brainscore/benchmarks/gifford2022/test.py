@@ -100,7 +100,7 @@ def test_a_model_whose_layers_carry_the_signal_scores_near_its_ceiling_and_state
     assert set(score.attrs['window_means']) == {'60-150', '150-300', '300-500'}
     assert score.attrs['bands'] == ['early', 'late'] and set(score.attrs['fit_chosen']['band_weights']) == {
         'early', 'late'}
-    assert score.attrs['fit_search']['n_alphas_batch'] == eeg_benchmark.N_ALPHAS_BATCH
+    assert score.attrs['fit_search']['memory']['Ks_in_cpu'] and score.attrs['fit_search']['memory']['n_alphas_batch'] == 1
 
 
 def test_a_point_counts_only_with_a_training_ceiling_above_zero(packaged):

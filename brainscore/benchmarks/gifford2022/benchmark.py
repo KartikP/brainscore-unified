@@ -54,16 +54,25 @@ WINDOWS_MS = ((60, 150), (150, 300), (300, 500))
 # The penalties of the whole-brain forms (StLaurent2026 cortex), for kernels of total variance 1: 10^-4 to 10^6 in
 # half decades.
 ALPHAS = tuple(float(10.0 ** (e / 2)) for e in range(-8, 13))
-# himalaya refits with every chosen penalty at once (one training x training matrix each: 21 x 1.1 GB at 16,540
-# images); one penalty at a time holds one.
-N_ALPHAS_BATCH = 1
-# The GPU memory of the fit (torch_cuda backend), in training x training matrices of float32: three copies of each
-# band's kernel (the copy himalaya makes on the device, the copy its intercept centres, the weighted sum of a draw
-# before its sum) and the matrices of one penalty and of the inner folds.
-GPU_COPIES_PER_BAND, GPU_FIXED_COPIES = 3, 2
-# Limit: the host memory plan counts the products of 12 bands; a model with more layers holds more than the plan
-# counts (on a GPU of 48 GB the fit check below refuses such a model).
+# How himalaya holds its work (banded_ridge ``memory``), measured on 16,540 training images and a GPU of 44.4 GiB
+# (2026-12-10): with the kernels on the device it holds three copies of each band (its copy, the copy its intercept
+# centres, the weighted kernels of a draw before their sum), and random-vit-b-32 (12 bands) ran out of GPU memory.
+# The kernels stay on the host (one copy of each band on the device); the refit solves one penalty at a time (one
+# training x training matrix, not one per penalty); each participant's points are one batch of the search
+# (``_fit``; ``n_targets_batch`` is set there).
+MEMORY = {'n_alphas_batch': 1, 'Ks_in_cpu': True}
+# The GPU memory of the fit (torch_cuda backend), in training x training matrices of float32: one copy of each band
+# and at most 8 more (the weighted kernel of a draw, the inner-fold kernels and their decomposition, the matrices
+# of one penalty; 6 measured with pixels, 2026-12-10).
+GPU_COPIES_PER_BAND, GPU_FIXED_COPIES = 1, 8
+# Limit: the host memory plan counts 12 bands (the products kept and the class's copy of them, the scaled training
+# kernels, and the three copies himalaya makes on the host: its copy, the centred copy, the weighted kernels of a
+# draw); a model with more layers holds more than the plan counts, about 6.6 GB of host memory per layer.
 PLAN_BANDS = 12
+# One fit for the points of all participants against a fit of one participant alone (alexnet, sub-01, 2026-12-10):
+# the same search, the refit rounds otherwise in float32; the largest difference was 1.9e-8 in the participant value
+# and 7.6e-7 in the r of a point. The tolerance this benchmark states for the two strategies (Contract Rule 4.10 b).
+ONE_FIT_TOLERANCE = 1e-6
 STATED = {
     'data': 'THINGS EEG2 (Gifford et al. 2022), the 17 occipital and parietal channels of the authors\' '
             'preprocessing (OSF 3jk45; data plugin things-eeg2)',
@@ -120,9 +129,9 @@ def Gifford2022Things(participants=PARTICIPANTS, *, identifier: str, root=None) 
         stated=partial(_stated, run=run),
         execution_plan={
             'n_targets': targets, 'metric_feature_width': lambda: sizes()['images'], 'part_copy_bytes': 16,
-            # the products kept, the class's copy of them for a participant, the scaled training kernels, and the
-            # arrays himalaya allocates itself on the host
-            'data_bytes': lambda: kept() + 2 * products() + PLAN_BANDS * sizes()['training'] ** 2 * 4 +
+            # the products kept, the class's copy of them for a participant, the scaled training kernels and the
+            # three copies himalaya makes of them on the host (MEMORY), and the arrays it keeps on the host
+            'data_bytes': lambda: kept() + 2 * products() + 4 * PLAN_BANDS * sizes()['training'] ** 2 * 4 +
             banded_ridge_bytes(sizes()['training'], sizes()['images'] - sizes()['training'], PLAN_BANDS,
                                len(ALPHAS), targets()),
             # one participant read: its trials in float64, and their window as columns
@@ -194,7 +203,7 @@ def _fit(products, layers, part, *, run) -> tuple:
         _check_gpu(products.shape[1], int(train.sum()))
         target = np.concatenate([run['parts'][name]['target'][train] for name in names], axis=1)
         held, chosen = banded_ridge(products, target, train, test, alphas=ALPHAS, groups=part['concept'][train],
-                                    n_alphas_batch=N_ALPHAS_BATCH, n_targets_batch=points.pop())
+                                    memory={**MEMORY, 'n_targets_batch': points.pop()})
         width = held.shape[1] // len(names)
         run['held'] = {name: held[:, place * width:(place + 1) * width] for place, name in enumerate(names)}
         weights = dict(zip(np.asarray(layers).astype(str).tolist(), chosen['band_weights']))
@@ -214,7 +223,7 @@ def _check_gpu(bands: int, rows: int) -> None:
     if needed > available:
         raise CheckRefused(
             f'Gifford2022-EEG-things: the fit of {bands} bands needs about {needed / 2 ** 30:.1f} GiB of GPU memory '
-            f'({GPU_COPIES_PER_BAND} copies of each band\'s kernel of {rows} x {rows} float32 and '
+            f'({GPU_COPIES_PER_BAND} copy of each band\'s kernel of {rows} x {rows} float32 and '
             f'{GPU_FIXED_COPIES} more); this GPU has {available / 2 ** 30:.1f} GiB of {total / 2 ** 30:.1f} GiB '
             f'free. A model with at most {int((available / (rows ** 2 * 4) - GPU_FIXED_COPIES) // GPU_COPIES_PER_BAND)} '
             'cortex layers fits on this GPU.')
@@ -255,7 +264,8 @@ def _stated(layers, fitted, *, run) -> dict:
     mean = {t: tuple(float(np.mean([part['course'][t][i] for part in parts])) for i in range(3)) +
             (int(sum(part['course'][t][3] for part in parts)),) for t in common}
     stated = banded_ridge_stated(ALPHAS)
-    stated['fit_search'] = {**stated['fit_search'], 'n_alphas_batch': N_ALPHAS_BATCH}
+    stated['fit_search'] = {**stated['fit_search'], 'one_fit_tolerance': ONE_FIT_TOLERANCE,
+                            'memory': {**MEMORY, 'n_targets_batch': 'the points of one participant'}}
     return dict(STATED, n_time_bins=parts[0]['n_time_bins'], bands=list(layers), **stated,
                 n_points_counted=int(sum(part['facts']['n_points_counted'] for part in parts)),
                 n_points=int(sum(part['facts']['n_points'] for part in parts)),
