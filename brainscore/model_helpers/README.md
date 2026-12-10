@@ -38,7 +38,7 @@ The reader is a person who registers a model.
 - `api_behavioral.py`: the parts that use a closed-weight model behind a web service.
 - `classifier.py`: the answer part of a picture network with an ImageNet classifier.
 - `intervention.py`: the intervention part for a PyTorch model.
-- `selection.py`: the tensor coordinates and layer-site names that recording and intervention share.
+- `sites.py`: the tensor coordinates and layer-site names that recording and intervention share.
 - `provenance.py`: the response wrapper for provenance and the per-session note of the parts used.
 - `screen.py`: the channels of a task on a screen (`SCREEN_INPUTS`, `SCREEN_FORMS`), the frames since the last turn that a policy shows (`changed_frames`) and the policy parts of a model that acts on a screen and plays the grid game (`screen_and_grid_parts`).
 

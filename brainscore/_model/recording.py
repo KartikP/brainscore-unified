@@ -10,7 +10,7 @@ from typing import Dict, List, Optional, Tuple, Union
 
 from brainscore_core.io_catalog import canonical_modality
 from ..selection import LayerSelector, UnitSelector
-from brainscore.model_helpers.selection import split_site
+from brainscore.model_helpers.sites import split_site
 
 
 

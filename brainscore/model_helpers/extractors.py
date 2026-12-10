@@ -27,7 +27,7 @@ from tqdm.auto import tqdm
 from brainscore_core.assembly_builder import make_assembly, make_layer_neuroid_coords, make_neuroid_ids
 from brainscore_core.extraction_cache import extraction_fingerprint, file_inputs, model_config, store_enabled
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-from brainscore.model_helpers.selection import split_site
+from brainscore.model_helpers.sites import split_site
 
 
 

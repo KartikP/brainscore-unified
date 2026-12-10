@@ -46,7 +46,7 @@ import weakref
 
 import numpy as np
 
-from brainscore.model_helpers.selection import split_site
+from brainscore.model_helpers.sites import split_site
 from brainscore_core.events import Perturbation, PerturbationApplied, Selection, StateChange
 
 __all__ = ['INTERVENTION_CHANNELS', 'build_pytorch_intervention']
@@ -198,7 +198,7 @@ def build_pytorch_intervention(model: Any) -> Callable:
                     f"'{selection.layer}' gives a {type(tensor).__name__}, not a tensor: an "
                     f"intervention changes a tensor or the leading tensor of a tuple. Select "
                     f"a module whose output (or ':input' first argument) is a tensor.")
-            from brainscore.model_helpers.selection import selection_view
+            from brainscore.model_helpers.sites import selection_view
             view, axis = selection_view(tensor, selection)
             if indices is None:
                 # ablate the whole layer

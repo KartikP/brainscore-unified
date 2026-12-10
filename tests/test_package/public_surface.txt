@@ -253,9 +253,9 @@ brainscore | brainscore.model_helpers.screen | build_act_policy
 brainscore | brainscore.model_helpers.screen | changed_frames
 brainscore | brainscore.model_helpers.screen | requested_act_form
 brainscore | brainscore.model_helpers.screen | screen_and_grid_parts
-brainscore | brainscore.model_helpers.selection | INPUT_SITE
-brainscore | brainscore.model_helpers.selection | selection_view
-brainscore | brainscore.model_helpers.selection | split_site
+brainscore | brainscore.model_helpers.sites | INPUT_SITE
+brainscore | brainscore.model_helpers.sites | selection_view
+brainscore | brainscore.model_helpers.sites | split_site
 brainscore | brainscore.model_helpers.text_wrapper | TextWrapper
 brainscore | brainscore.model_helpers.text_wrapper | align_word_times_to_tokens
 brainscore | brainscore.model_helpers.video_wrapper | CLOCK_TOLERANCE_FRACTION
