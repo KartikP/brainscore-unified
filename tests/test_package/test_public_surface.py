@@ -4,7 +4,8 @@ The surface is four parts, in one plain file (``public_surface.txt``, one entry 
 
 1. ``brainscore``: the ``__all__`` of each public module of the library (no part of its path starts with ``_``;
    plugin folders, such as ``brainscore/models/<name>/``, and tests are not the library). A public module with no
-   ``__all__`` fails.
+   ``__all__`` fails. A module of ``INTERNAL`` (the test and release tools of ``brainscore.validation``) is listed
+   as ``brainscore (internal)``: a change of it is reviewed here too, but it is not a surface for users.
 2. ``brainscore_core`` as unified sees it: each core module that the library or a plugin of unified imports from,
    with its ``__all__``; for a module with no ``__all__``, the names unified imports from it.
 3. The constructor arguments of ``BrainScoreModel`` and of core's ``Session``: name, kind and default (Contract
@@ -36,6 +37,7 @@ pytestmark = pytest.mark.unit
 SNAPSHOT = Path(__file__).parent / 'public_surface.txt'
 ROOT = package_root('brainscore')
 PLUGIN_KINDS = ('benchmarks', 'models', 'data', 'metrics', 'experiments', 'harnesses', 'tools')
+INTERNAL = ('brainscore.validation',)   # the test and release tools: listed, but not a surface for users
 
 
 def _library_modules():
@@ -67,8 +69,9 @@ def surface():
     for name in _library_modules():
         module = importlib.import_module(name)
         names = getattr(module, '__all__', None)
-        lines += ([f'brainscore | {name} | {entry}' for entry in sorted(names)] if names
-                  else [f'brainscore | {name} | (empty)' if names is not None else f'brainscore | {name} | NO __all__'])
+        part = 'brainscore (internal)' if any(name == p or name.startswith(p + '.') for p in INTERNAL) else 'brainscore'
+        lines += ([f'{part} | {name} | {entry}' for entry in sorted(names)] if names
+                  else [f'{part} | {name} | (empty)' if names is not None else f'{part} | {name} | NO __all__'])
     for name, names in sorted(_core_imports().items()):
         stated = getattr(importlib.import_module(name), '__all__', None)
         if stated is not None:

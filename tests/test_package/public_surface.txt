@@ -353,93 +353,93 @@ brainscore | brainscore.tools.percept_window | denormalize_image
 brainscore | brainscore.tools.percept_window | find_normalization
 brainscore | brainscore.tools.percept_window | infer_modality
 brainscore | brainscore.tools.percept_window | minmax_image
-brainscore | brainscore.validation | (empty)
-brainscore | brainscore.validation.benchmark_parity | ADAPTER_SCORE_ULPS
-brainscore | brainscore.validation.benchmark_parity | CASES
-brainscore | brainscore.validation.benchmark_parity | CPU_FP32_POLICY
-brainscore | brainscore.validation.benchmark_parity | CPU_MEAN_DRIFT_ATOL
-brainscore | brainscore.validation.benchmark_parity | CPU_NATIVE_ULPS
-brainscore | brainscore.validation.benchmark_parity | CPU_SCORE_ATOL
-brainscore | brainscore.validation.benchmark_parity | FP32_POLICIES
-brainscore | brainscore.validation.benchmark_parity | HISTORICAL_POLICY
-brainscore | brainscore.validation.benchmark_parity | L4_FP32_POLICY
-brainscore | brainscore.validation.benchmark_parity | L4_NATIVE_ULPS
-brainscore | brainscore.validation.benchmark_parity | PEREIRA_ULP_MAGNITUDE_FLOOR
-brainscore | brainscore.validation.benchmark_parity | POLICIES
-brainscore | brainscore.validation.benchmark_parity | ParityCase
-brainscore | brainscore.validation.benchmark_parity | ParityFailure
-brainscore | brainscore.validation.benchmark_parity | RELEASE_CASES
-brainscore | brainscore.validation.benchmark_parity | RIDGE_CASES
-brainscore | brainscore.validation.benchmark_parity | adapter_score_tolerance
-brainscore | brainscore.validation.benchmark_parity | assert_pereira_activations
-brainscore | brainscore.validation.benchmark_parity | assert_pereira_score_drift
-brainscore | brainscore.validation.benchmark_parity | fp32_ulp_tolerance
-brainscore | brainscore.validation.benchmark_parity | local_subject
-brainscore | brainscore.validation.benchmark_parity | validate_case
-brainscore | brainscore.validation.cpu_profile | requested_cpu_profile
-brainscore | brainscore.validation.installed | InstalledImports
-brainscore | brainscore.validation.installed | PACKAGES
-brainscore | brainscore.validation.installed | REPORTS_ENV
-brainscore | brainscore.validation.installed | ROOTS_ENV
-brainscore | brainscore.validation.installed | main
-brainscore | brainscore.validation.installed | pytest_configure
-brainscore | brainscore.validation.installed | verify_wheels
-brainscore | brainscore.validation.integration | CACHE_PATHS
-brainscore | brainscore.validation.integration | bounded_run
-brainscore | brainscore.validation.integration | child_environment
-brainscore | brainscore.validation.integration | fingerprint
-brainscore | brainscore.validation.integration | main
-brainscore | brainscore.validation.integration | prepare_assets
-brainscore | brainscore.validation.integration | qualify
-brainscore | brainscore.validation.integration | read_evidence
-brainscore | brainscore.validation.integration | validate_pca_assets
-brainscore | brainscore.validation.integration_checks | IntegrationChecks
-brainscore | brainscore.validation.integration_checks | pytest_addoption
-brainscore | brainscore.validation.integration_checks | pytest_configure
-brainscore | brainscore.validation.integration_checks | record_placement
-brainscore | brainscore.validation.notebooks | EXCLUDED
-brainscore | brainscore.validation.notebooks | SELECTED
-brainscore | brainscore.validation.notebooks | SHARED_FOLDERS
-brainscore | brainscore.validation.notebooks | execute
-brainscore | brainscore.validation.notebooks | main
-brainscore | brainscore.validation.notebooks | run
-brainscore | brainscore.validation.optional_checks | OPTIONAL_SKIPS
-brainscore | brainscore.validation.package_contents | PERSONAL_PATH
-brainscore | brainscore.validation.package_contents | REQUIRED
-brainscore | brainscore.validation.package_contents | inspect_wheel
-brainscore | brainscore.validation.package_contents | main
-brainscore | brainscore.validation.parity_runtime | CPU_GPT2_SHA256
-brainscore | brainscore.validation.parity_runtime | checkpoint_manifest
-brainscore | brainscore.validation.parity_runtime | execution
-brainscore | brainscore.validation.parity_runtime | require_cpu_reference
-brainscore | brainscore.validation.parity_storage | ActivationSnapshot
-brainscore | brainscore.validation.parity_storage | CHUNK_BYTES
-brainscore | brainscore.validation.parity_storage | snapshot
-brainscore | brainscore.validation.required_checks | PLUGIN_TESTS
-brainscore | brainscore.validation.required_checks | RequiredChecks
-brainscore | brainscore.validation.required_checks | installed_argument
-brainscore | brainscore.validation.required_checks | plugin_nodeid
-brainscore | brainscore.validation.required_checks | pytest_addoption
-brainscore | brainscore.validation.required_checks | pytest_configure
-brainscore | brainscore.validation.required_checks | pytest_pycollect_makemodule
-brainscore | brainscore.validation.revisions | REPOSITORIES
-brainscore | brainscore.validation.revisions | main
-brainscore | brainscore.validation.revisions | parse_override
-brainscore | brainscore.validation.revisions | resolve
-brainscore | brainscore.validation.revisions | verify
-brainscore | brainscore.validation.run_parity | main
-brainscore | brainscore.validation.run_vision_parity | GIB
-brainscore | brainscore.validation.run_vision_parity | VISION_CASES
-brainscore | brainscore.validation.run_vision_parity | main
-brainscore | brainscore.validation.workspace | EVALUATOR_HELPER
-brainscore | brainscore.validation.workspace | PARALLEL
-brainscore | brainscore.validation.workspace | SUITES
-brainscore | brainscore.validation.workspace | WORKERS
-brainscore | brainscore.validation.workspace | main
-brainscore | brainscore.validation.workspace | missing_plugin_tests
-brainscore | brainscore.validation.workspace | qualify
-brainscore | brainscore.validation.workspace | stage_tests
-brainscore | brainscore.validation.workspace | suite_arguments
+brainscore (internal) | brainscore.validation | (empty)
+brainscore (internal) | brainscore.validation.benchmark_parity | ADAPTER_SCORE_ULPS
+brainscore (internal) | brainscore.validation.benchmark_parity | CASES
+brainscore (internal) | brainscore.validation.benchmark_parity | CPU_FP32_POLICY
+brainscore (internal) | brainscore.validation.benchmark_parity | CPU_MEAN_DRIFT_ATOL
+brainscore (internal) | brainscore.validation.benchmark_parity | CPU_NATIVE_ULPS
+brainscore (internal) | brainscore.validation.benchmark_parity | CPU_SCORE_ATOL
+brainscore (internal) | brainscore.validation.benchmark_parity | FP32_POLICIES
+brainscore (internal) | brainscore.validation.benchmark_parity | HISTORICAL_POLICY
+brainscore (internal) | brainscore.validation.benchmark_parity | L4_FP32_POLICY
+brainscore (internal) | brainscore.validation.benchmark_parity | L4_NATIVE_ULPS
+brainscore (internal) | brainscore.validation.benchmark_parity | PEREIRA_ULP_MAGNITUDE_FLOOR
+brainscore (internal) | brainscore.validation.benchmark_parity | POLICIES
+brainscore (internal) | brainscore.validation.benchmark_parity | ParityCase
+brainscore (internal) | brainscore.validation.benchmark_parity | ParityFailure
+brainscore (internal) | brainscore.validation.benchmark_parity | RELEASE_CASES
+brainscore (internal) | brainscore.validation.benchmark_parity | RIDGE_CASES
+brainscore (internal) | brainscore.validation.benchmark_parity | adapter_score_tolerance
+brainscore (internal) | brainscore.validation.benchmark_parity | assert_pereira_activations
+brainscore (internal) | brainscore.validation.benchmark_parity | assert_pereira_score_drift
+brainscore (internal) | brainscore.validation.benchmark_parity | fp32_ulp_tolerance
+brainscore (internal) | brainscore.validation.benchmark_parity | local_subject
+brainscore (internal) | brainscore.validation.benchmark_parity | validate_case
+brainscore (internal) | brainscore.validation.cpu_profile | requested_cpu_profile
+brainscore (internal) | brainscore.validation.installed | InstalledImports
+brainscore (internal) | brainscore.validation.installed | PACKAGES
+brainscore (internal) | brainscore.validation.installed | REPORTS_ENV
+brainscore (internal) | brainscore.validation.installed | ROOTS_ENV
+brainscore (internal) | brainscore.validation.installed | main
+brainscore (internal) | brainscore.validation.installed | pytest_configure
+brainscore (internal) | brainscore.validation.installed | verify_wheels
+brainscore (internal) | brainscore.validation.integration | CACHE_PATHS
+brainscore (internal) | brainscore.validation.integration | bounded_run
+brainscore (internal) | brainscore.validation.integration | child_environment
+brainscore (internal) | brainscore.validation.integration | fingerprint
+brainscore (internal) | brainscore.validation.integration | main
+brainscore (internal) | brainscore.validation.integration | prepare_assets
+brainscore (internal) | brainscore.validation.integration | qualify
+brainscore (internal) | brainscore.validation.integration | read_evidence
+brainscore (internal) | brainscore.validation.integration | validate_pca_assets
+brainscore (internal) | brainscore.validation.integration_checks | IntegrationChecks
+brainscore (internal) | brainscore.validation.integration_checks | pytest_addoption
+brainscore (internal) | brainscore.validation.integration_checks | pytest_configure
+brainscore (internal) | brainscore.validation.integration_checks | record_placement
+brainscore (internal) | brainscore.validation.notebooks | EXCLUDED
+brainscore (internal) | brainscore.validation.notebooks | SELECTED
+brainscore (internal) | brainscore.validation.notebooks | SHARED_FOLDERS
+brainscore (internal) | brainscore.validation.notebooks | execute
+brainscore (internal) | brainscore.validation.notebooks | main
+brainscore (internal) | brainscore.validation.notebooks | run
+brainscore (internal) | brainscore.validation.optional_checks | OPTIONAL_SKIPS
+brainscore (internal) | brainscore.validation.package_contents | PERSONAL_PATH
+brainscore (internal) | brainscore.validation.package_contents | REQUIRED
+brainscore (internal) | brainscore.validation.package_contents | inspect_wheel
+brainscore (internal) | brainscore.validation.package_contents | main
+brainscore (internal) | brainscore.validation.parity_runtime | CPU_GPT2_SHA256
+brainscore (internal) | brainscore.validation.parity_runtime | checkpoint_manifest
+brainscore (internal) | brainscore.validation.parity_runtime | execution
+brainscore (internal) | brainscore.validation.parity_runtime | require_cpu_reference
+brainscore (internal) | brainscore.validation.parity_storage | ActivationSnapshot
+brainscore (internal) | brainscore.validation.parity_storage | CHUNK_BYTES
+brainscore (internal) | brainscore.validation.parity_storage | snapshot
+brainscore (internal) | brainscore.validation.required_checks | PLUGIN_TESTS
+brainscore (internal) | brainscore.validation.required_checks | RequiredChecks
+brainscore (internal) | brainscore.validation.required_checks | installed_argument
+brainscore (internal) | brainscore.validation.required_checks | plugin_nodeid
+brainscore (internal) | brainscore.validation.required_checks | pytest_addoption
+brainscore (internal) | brainscore.validation.required_checks | pytest_configure
+brainscore (internal) | brainscore.validation.required_checks | pytest_pycollect_makemodule
+brainscore (internal) | brainscore.validation.revisions | REPOSITORIES
+brainscore (internal) | brainscore.validation.revisions | main
+brainscore (internal) | brainscore.validation.revisions | parse_override
+brainscore (internal) | brainscore.validation.revisions | resolve
+brainscore (internal) | brainscore.validation.revisions | verify
+brainscore (internal) | brainscore.validation.run_parity | main
+brainscore (internal) | brainscore.validation.run_vision_parity | GIB
+brainscore (internal) | brainscore.validation.run_vision_parity | VISION_CASES
+brainscore (internal) | brainscore.validation.run_vision_parity | main
+brainscore (internal) | brainscore.validation.workspace | EVALUATOR_HELPER
+brainscore (internal) | brainscore.validation.workspace | PARALLEL
+brainscore (internal) | brainscore.validation.workspace | SUITES
+brainscore (internal) | brainscore.validation.workspace | WORKERS
+brainscore (internal) | brainscore.validation.workspace | main
+brainscore (internal) | brainscore.validation.workspace | missing_plugin_tests
+brainscore (internal) | brainscore.validation.workspace | qualify
+brainscore (internal) | brainscore.validation.workspace | stage_tests
+brainscore (internal) | brainscore.validation.workspace | suite_arguments
 brainscore | brainscore.visualization | SCHAEFER_7NETWORKS
 brainscore | brainscore.visualization | ablation_effect_bar
 brainscore | brainscore.visualization | before_after_difference
