@@ -23,8 +23,11 @@ participant's own play, it does not play. For each participant:
    participant's runs, drawn once with seed 2026 within groups of the run's main level). The paper
    used an 80/10/10 split of the plays, balanced by level.
 4. Target: each parcel z-scored within each run.
-5. Fit: banded ridge on the training runs (one penalty per band, one penalty tuple for all parcels,
-   chosen on one held-out fold of training runs); Pearson r per parcel on the TRs of the test runs.
+5. Fit: the banded ridge of the whole-brain benchmarks (``brainscore.metrics.encoding.banded_ridge``, the himalaya
+   package, random search, its feature form: the TRs are too many for a kernel of them; owner, 2026-12-08) on the
+   training runs: each band scaled to the same total variance on the training TRs, the band weights and the penalty
+   chosen per parcel on 5 inner folds of training runs (100 draws of band weights, the first one equal weights;
+   seed 0); no scale is applied to the units. Pearson r per parcel on the TRs of the test runs.
 6. Score: the median r over parcels, raw (no ceiling: no play is repeated frame for frame); the
    benchmark value is the mean over the participants. Each participant's median r and per-parcel r
    are on the score.
@@ -58,7 +61,7 @@ from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark
 from brainscore.benchmarks import benchmark_score, not_estimated
 from brainscore.metrics.encoding import (
-    NormalEquations, cross_validated_r, grid_search, group_kfold, penalty_grid, prepare_bands, ridge, summarize)
+    banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r, prepare_bands, summarize)
 from brainscore.temporal import hrf_convolve
 
 BIBTEX = """@article{paugam2025brittle,
@@ -73,10 +76,12 @@ DATA = 'cneuromod-mario'
 PARTICIPANTS = ('sub-01', 'sub-02', 'sub-03', 'sub-05', 'sub-06')
 TEST_RUNS = frozenset((Path(__file__).parent / 'test_runs.txt').read_text().split())
 TR_SECONDS = 1.49
-ALPHA_GRID = tuple(float(10.0 ** e) for e in range(-2, 9))
+# The penalties of the fit, for bands of total variance 1 and z-scored targets: the grid of the release (10^-2 to
+# 10^8 on bands of 100 components of variance 1 each, summed over the layers) is 10^-5 to 10^5 on this scale;
+# 10^-4 to 10^6 in half decades covers it and the larger penalties of many TRs.
+ALPHA_GRID = tuple(float(10.0 ** (e / 2)) for e in range(-8, 13))
 LAYER_UNITS = 1000          # the fixed projection of each layer before the fit
 BAND_COMPONENTS = 100
-BANDED_CANDIDATES = 60
 CHUNK_ROWS = 2000           # TRs per session: a layer of a chunk is reduced before the next chunk runs
 STATED = {
     'responses': 'cneuromod2026 time series (1134 parcels, own atlas, MNI space), made from the public '
@@ -88,7 +93,11 @@ STATED = {
                 'TRs; SPM double-gamma HRF per run',
     'target': 'each parcel z-scored within each run',
     'split': f'by run: {len(TEST_RUNS)} test runs (test_runs.txt, about 20 percent, by main level, seed 2026); '
-             'penalty on one held-out fold of training runs. The paper used 80/10/10 of the plays by level',
+             'band weights and penalties on 5 inner folds of training runs. The paper used 80/10/10 of the plays by '
+             'level',
+    'fit': 'a banded ridge (himalaya, random search, feature form): one band per layer, each band scaled to the same '
+           'total variance on the training TRs; the band weights and the penalty chosen per parcel on 5 inner folds '
+           'of the training runs',
     'ceiling_method': 'none: the score is the raw median per-parcel Pearson r',
 }
 # Stated references of the cortex form, measured on the packaged data with this split (2026-11-26). The task
@@ -102,6 +111,9 @@ REFERENCES = {
     'random-vit-b-32': {'mean': 0.1700, 'what': 'CLIP ViT-B/32 architecture with random weights'},
     'random-wav2vec2-base': {'mean': 0.1750, 'what': 'wav2vec2-base architecture with random weights, sound only'},
 }
+REFERENCES_FIT = ('the two models were scored with the fit of 2026-11-26 (one penalty tuple for all parcels, chosen on '
+                  'one held-out fold of training runs), not with the himalaya fit of this score; the task regressors '
+                  'are a ridge of their own')
 
 
 BUTTONS = ('A', 'B', 'LEFT', 'RIGHT', 'UP', 'DOWN')
@@ -136,6 +148,7 @@ def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) ->
     the general voxel class with the parts of this data set. One participant at a time is read, recorded in
     sessions of ``CHUNK_ROWS`` TRs (each layer projected into one buffer of its TRs) and fitted."""
     participants = tuple(participants)
+    banded_ridge_stated(ALPHA_GRID)  # the fit needs himalaya: refused before any model pass
     shape = lru_cache(maxsize=1)(partial(_series_shape, participants, root))     # read once
     return VoxelBenchmark(
         identifier, region='cortex', participants=participants, bibtex=BIBTEX,
@@ -152,12 +165,20 @@ def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) ->
         # Limit: the memory plan does not count the projected bands of every layer (TRs x 1000 float32 each, held
         # until the fit) and the projection matrices kept for up to 12 layer widths (width x 1000 float32 each).
         # The fit sees every TR of a participant and every parcel (_series_shape).
+        # Limit: the memory check judges host memory; the GPU memory of the fit (float32, with a CUDA device) is not
+        # checked.
+        # The arrays himalaya allocates itself on the host (feature form, 40 layers of 100 columns; about a fifth of
+        # the TRs are in the test runs).
         execution_plan={'metric_feature_width': 40 * BAND_COMPONENTS, 'part_copy_bytes': 12,
-                        'metric_observations': lambda: shape()[0], 'n_targets': lambda: shape()[1]},
+                        'metric_observations': lambda: shape()[0], 'n_targets': lambda: shape()[1],
+                        'data_bytes': lambda: banded_ridge_bytes(
+                            shape()[0] - shape()[0] // 5, shape()[0] // 5 + 1, 40, len(ALPHA_GRID), shape()[1],
+                            columns=40 * BAND_COMPONENTS)},
         value=lambda benchmark, r, part: (None, summarize(r)[1], None, {}),
         stated=lambda layers, fitted: {
-            'bands': layers, **STATED,
-            **({'references': REFERENCES} if set(participants) == set(PARTICIPANTS) else {})})
+            'bands': layers, **STATED, **banded_ridge_stated(ALPHA_GRID),
+            **({'references': REFERENCES, 'references_fit': REFERENCES_FIT}
+               if set(participants) == set(PARTICIPANTS) else {})})
 
 
 def _series_shape(participants, root) -> tuple:
@@ -210,17 +231,20 @@ def _bands(part):
         if missing:
             raise ValueError(f'the response gave layer {missing[0]!r} for some sessions only: each session must '
                              'give every layer.')
-        return bands, np.array(list(bands))
+        return bands, np.array(sorted(bands))
     return add, finish
 
 
 def _fit(bands, layers, part) -> tuple:
     """Bands of at most ``BAND_COMPONENTS`` components on the training TRs with play, 0 at a TR without play,
-    the SPM HRF per run (``brainscore.temporal.hrf_convolve``), banded ridge; the held-out r per parcel."""
+    the SPM HRF per run (``brainscore.temporal.hrf_convolve``), ``banded_ridge`` (feature form, inner folds by run);
+    the held-out r per parcel."""
     labels, train, test = part['labels'], part['train'], part['test']
     shown = np.zeros(part['n_rows'], bool)
     shown[part['rows']] = True
-    prepared, _ = prepare_bands({layer: (band, None) for layer, band in bands.items()}, train & shown,
+    # The bands in the order of the layer names: the random search draws the band weights by the place of a band, so
+    # the order in which the parts of a response come does not change the value.
+    prepared, _ = prepare_bands({layer: (bands[layer], None) for layer in sorted(bands)}, train & shown,
                                 BAND_COMPONENTS)
     fitted = []
     for band in prepared.values():
@@ -229,15 +253,17 @@ def _fit(bands, layers, part) -> tuple:
             inside = labels == label
             band[inside] = hrf_convolve(band[inside], 1 / TR_SECONDS)
         fitted.append(band)
-    fit = ridge(grid_search(penalty_grid(ALPHA_GRID, len(fitted), BANDED_CANDIDATES),
-                            partial(group_kfold, n_splits=5, n_used=1)), NormalEquations())
-    r, _ = cross_validated_r(fitted, part['target'], [(train, test)], fit, groups=labels)
+    held, chosen = banded_ridge(fitted, part['target'][train], train, test, alphas=ALPHA_GRID, groups=labels[train])
+    weights = dict(zip(prepared, chosen['band_weights']))
+    r = held_out_r(part['target'][test], held)
     finite, median_r, mean_r = summarize(r)
     return r, {'median_r': median_r, 'mean_r': mean_r, 'per_parcel_r': r.tolist(),
                'parcel_names': part['parcel_names'], 'n_trs_fitted': int(train.sum()),
                'n_trs_scored': int(test.sum()), 'n_trs_with_play': int(shown.sum()),
                'n_test_runs': int(len(np.unique(labels[test]))), 'n_runs': int(len(np.unique(labels))),
-               'components_per_band': {layer: int(band.shape[1]) for layer, band in prepared.items()}}
+               # the facts per layer in the order of the model's layers (the fit has them in the order of their names)
+               'components_per_band': {layer: int(prepared[layer].shape[1]) for layer in part['response_layers']},
+               **chosen, 'band_weights': {layer: weights[layer] for layer in part['response_layers']}}
 
 
 def button_labels(series) -> np.ndarray:

@@ -109,7 +109,7 @@ class _Extractor:
     def layer_names(self):
         if self.identifier.endswith('-text'):
             return [f'layers.{i}' for i in range(32)]
-        return [f'encoder.layers.{i}' for i in range(39)]
+        return [f'encoder.layers.{i}{part}' for i in range(39) for part in ('', '.mlp.activation_fn')]
 
     def __call__(self, stimuli, layers, **kwargs):
         ids = list(stimuli['stimulus_id'])

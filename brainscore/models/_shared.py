@@ -4,12 +4,15 @@
   extractors and the random-init null.
 - HuggingFace image processors (CLIP, BLIP-2): the image loader of their
   ``PytorchWrapper`` extractors.
-- ``one_layer_pca``: ``LayerPCA`` that fits one layer at a time (BLIP-2, the study models).
+- ``one_layer_pca``: ``LayerPCA`` that fits one layer at a time (BLIP-2, the study models), also a layer past the
+  index limit of LAPACK.
 
 A registration then names its network, layers and real choices only.
 """
 import numpy as np
 from PIL import Image
+from sklearn.decomposition import PCA
+from sklearn.utils.extmath import svd_flip
 
 
 AUDIO_HF_ID = 'facebook/wav2vec2-base'
@@ -75,13 +78,132 @@ def one_layer_pca():
     components depend on that layer alone (the same pictures, order, number format and random state):
     they are the same bits as a fit of several layers together.
 
+    A batch releases the fitted reductions of the layers it does not carry before it fits its own, so a run in
+    parts of one layer (``layers_per_pass=1``) holds the reduction of one layer, not of every layer it passed
+    (one is 1000 x the layer's units in float32: 16.8 GB for a layer of 4.2 M units). A layer asked again is
+    fitted again, from the same pictures: the same bits when the model's pass is deterministic.
+
     Limit: two processes that fit the same reduction entry of one model on an empty store at one time
     collide in the store package's temporary file name, and the second fails. Run the first pair of a
-    model alone, so that it fills the store before other pairs start."""
-    from brainscore_vision.model_helpers.activations.pca import LayerPCA
+    model alone, so that it fills the store before other pairs start.
+    Limit: with the store on, the store keeps the reductions of a model in one file, and the reading of one
+    layer loads every stored layer; the release bounds the memory with the store off
+    (``RESULTCACHING_DISABLE=1``).
+    Limit: the memory check does not count the reduction stage of a pass: it reads the process after the layer-width
+    probe, which ends with the reduction of one layer kept (the model base B and that reduction X), while each pass of
+    the run fits its layer again at about B + 3.8 X (the ImageNet extraction of the layer and the fit; measured on the
+    study models, 2026-12-09), about 2.8 X more than the check judges (26 GB for janus-pro-7b, 47 GB for internvl3).
+    The probe runs the same stage before the check, so a run that reaches the check has held it once; a run whose
+    data adds more than that margin ends out of memory, not refused."""
+    from brainscore_vision.model_helpers.activations import pca as vision_pca
 
-    class OneLayerPCA(LayerPCA):
+    class OneLayerPCA(vision_pca.LayerPCA):
+        def _ensure_initialized(self, layers):
+            self._layer_pcas = {layer: pca for layer, pca in self._layer_pcas.items() if layer in layers}
+            super()._ensure_initialized(layers)
+
         def _compute_pcas(self, identifier, layers, n_components, extraction_fingerprint):
-            return {layer: super(OneLayerPCA, self)._compute_pcas(
-                identifier, [layer], n_components, extraction_fingerprint)[layer] for layer in layers}
+            # The fit of the vision LayerPCA, with _GramPCA in place of its PCA for the time of the fit: a layer past
+            # the index limit of LAPACK is fitted, a layer below it gets sklearn's fit unchanged.
+            vision_pca.PCA = _GramPCA
+            try:
+                return {layer: super(OneLayerPCA, self)._compute_pcas(
+                    identifier, [layer], n_components, extraction_fingerprint)[layer] for layer in layers}
+            finally:
+                vision_pca.PCA = PCA
+    # Outside the class body: the fingerprint of a stored reduction hashes the class source (``implementation_config``
+    # of core), and this wrapper changes no value, so the keys of the stored reductions and responses stay.
+    OneLayerPCA._compute_pcas = _same_basis_at_each_fit(OneLayerPCA._compute_pcas)
     return OneLayerPCA
+
+
+_BASIS_TOLERANCE = 1e-5     # of a signature value (about 1 for a component of length 1)
+
+
+def _basis_signature(pca) -> np.ndarray:
+    """One float per component of a fitted reduction: its product with one fixed vector (seed 0) of the layer's
+    units. Another basis, or a component of the other sign, gives other values."""
+    probe = np.random.default_rng(0).standard_normal(pca.components_.shape[1]).astype(pca.components_.dtype)
+    return (pca.components_ @ probe).astype(np.float64)
+
+
+def _same_basis_at_each_fit(compute):
+    """``compute`` (the fit of ``OneLayerPCA``), then the vision module's ``PCA`` put back as it was before the fit,
+    and each layer's basis compared with that of its first fit in this reduction: a layer released and fitted again
+    must give the same basis, else the rows of one layer would come from two bases. Each layer keeps its signature
+    (``_basis_signature``: 8 bytes per component, 8 KB at 1,000 components); a value that moves by more than
+    ``_BASIS_TOLERANCE`` (a sign flip, another basis) is an error of the run that names the layer."""
+    def checked(self, identifier, layers, n_components, extraction_fingerprint):
+        from brainscore_vision.model_helpers.activations import pca as vision_pca
+        before = vision_pca.PCA
+        try:
+            fitted = compute(self, identifier, layers, n_components, extraction_fingerprint)
+        finally:
+            vision_pca.PCA = before
+        first = self.__dict__.setdefault('_first_basis', {})
+        for layer, pca in fitted.items():
+            if pca is None:             # a layer no wider than the components is not reduced
+                continue
+            signature = _basis_signature(pca)
+            if layer not in first:
+                first[layer] = signature
+            elif not np.allclose(signature, first[layer], rtol=0, atol=_BASIS_TOLERANCE):
+                moved = int(np.argmax(np.abs(signature - first[layer])))
+                raise ValueError(f'{identifier}: the reduction of layer {layer!r} fitted again has another basis than '
+                                 f'its first fit (component {moved} moved by '
+                                 f'{abs(signature[moved] - first[layer][moved]):.3g}): the pass of the model on the '
+                                 'reduction pictures is not deterministic. Ask the response of this model whole '
+                                 '(no layers_per_pass), or run it where its pass is deterministic.')
+        return fitted
+    return checked
+
+
+_LAPACK_INDEX_LIMIT = np.iinfo(np.int32).max    # scipy refuses an SVD of a matrix of more elements
+
+
+class _GramPCA(PCA):
+    """sklearn's ``PCA``. A layer of more elements than LAPACK can index (pictures x units past 2^31 - 1; scipy
+    refuses its SVD) gets the same decomposition from the Gram matrix of its centered samples Xc: the eigenvectors
+    U and eigenvalues S^2 of Xc Xc^T give the components S^-1 U^T Xc (the right singular vectors of Xc), in the order
+    and sign of sklearn's full solver. A component of singular value 0 (the last one, when the components equal the
+    pictures) has no direction in either method. Below the limit the fit is sklearn's, unchanged.
+
+    Limit: the Gram matrix is samples x samples, so the path serves the LayerPCA form (few pictures, many units).
+    Limit: the fingerprint of a stored reduction hashes the source of ``OneLayerPCA`` and the vision ``LayerPCA``, not
+    of this class (a key that covered it would change the key of every reduction, also of those below the limit): a
+    change of this fit keeps the stored reductions of the old one; clear the store of the models past the limit when
+    this fit changes.
+    Limit: during a fit of ``OneLayerPCA`` the vision module's ``PCA`` is this class in the whole process; a plain
+    vision ``LayerPCA`` that fits in another thread at that time gets this fit (the same bits below the limit; past
+    it a fit where sklearn's would fail)."""
+
+    def fit(self, X, y=None):
+        if X.size <= _LAPACK_INDEX_LIMIT:
+            return super().fit(X, y)
+        n_samples, n_features = X.shape
+        mean = X.mean(axis=0)
+        step = max(1, (1 << 26) // n_samples)   # 512 MB of float64 per block of units
+        blocks = [slice(start, start + step) for start in range(0, n_features, step)]
+
+        def centered(block):
+            return (X[:, block] - mean[block]).astype(np.float64)
+        eigenvalues, vectors = np.linalg.eigh(sum(part @ part.T for part in map(centered, blocks)))
+        # A contiguous copy: a matrix product with a reversed view does not use BLAS (about 70 times slower).
+        eigenvalues = np.clip(eigenvalues[::-1], 0, None)
+        vectors = np.ascontiguousarray(vectors[:, ::-1][:, :self.n_components])
+        components = np.empty((self.n_components, n_features), dtype=X.dtype)
+        norms = np.zeros(self.n_components)
+        for block in blocks:
+            components[:, block] = projection = vectors.T @ centered(block)
+            norms += (projection ** 2).sum(axis=1)
+        norms = np.sqrt(norms)
+        components /= np.where(norms > 0, norms, 1)[:, None]
+        _, components = svd_flip(None, components, u_based_decision=False)
+        variance = (eigenvalues / (n_samples - 1)).astype(X.dtype)
+        self.n_features_in_, self.n_samples_, self.n_components_ = n_features, n_samples, self.n_components
+        self.mean_, self.components_ = mean, components
+        self.explained_variance_ = variance[:self.n_components]
+        self.explained_variance_ratio_ = self.explained_variance_ / variance.sum()
+        self.singular_values_ = np.sqrt(self.explained_variance_ * (n_samples - 1))
+        self.noise_variance_ = variance[self.n_components:].mean() if self.n_components < len(variance) else 0.
+        return self

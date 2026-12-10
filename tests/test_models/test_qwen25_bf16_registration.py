@@ -16,6 +16,14 @@ from brainscore.models.qwen25_vl_3b import model as registration
 from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
 
 
+class _VisionBlock(torch.nn.Identity):
+    """A vision block stand-in with the MLP part to which the Qwen2.5-VL load adds its hidden module."""
+
+    def __init__(self):
+        super().__init__()
+        self.mlp = torch.nn.Module()
+
+
 @pytest.fixture
 def build(monkeypatch, tmp_path):
     import transformers.utils.hub as hub
@@ -29,7 +37,7 @@ def build(monkeypatch, tmp_path):
             super().__init__()
             self.weight = torch.nn.Parameter(torch.zeros(1, dtype=dtype))
             visual = torch.nn.Module()                 # model.visual.blocks.{0-31}
-            visual.blocks = torch.nn.ModuleList([torch.nn.Identity() for _ in range(32)])
+            visual.blocks = torch.nn.ModuleList([_VisionBlock() for _ in range(32)])
             language_model = torch.nn.Module()         # model.language_model.layers.{0-35}
             language_model.layers = torch.nn.ModuleList([torch.nn.Identity() for _ in range(36)])
             self.model = SimpleNamespace(visual=visual, language_model=language_model)

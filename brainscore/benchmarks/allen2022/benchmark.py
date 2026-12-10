@@ -7,12 +7,12 @@ fsaverage surface (version 3, betas_fithrf_GLMdenoise_RR), packaged locally with
 
 ``Allen2022-fMRI-nsd-cortex-shared515`` asks ``neural:cortex`` on ``vision:image``. The target is every cortex vertex
 of a participant with a reliable response, inside and outside the four regions of the brainscore_vision
-Allen2022 benchmarks. The model's ``cortex`` selector names its layers, as many as it wants. The region is
-one band (Contract Rule 5.1a): each layer is centred and scaled to the same total variance on the training
-images, so a wide layer does not outweigh a narrow one, and one ridge with one penalty for all vertices of a
-participant maps the whole response to the vertices. The penalty is chosen on one held-out fold of training
-images. No layer is reduced: the fit is done on the image-by-image products of the response, which hold the
-same information for a ridge.
+Allen2022 benchmarks. The model's ``cortex`` selector names its layers, as many as it wants. Each layer is one
+band (Contract Rule 5.1a): a banded ridge (the himalaya package, ``brainscore.metrics.encoding.banded_ridge``) maps
+the layers to the vertices, each layer centred and scaled to the same total variance on the training images, with
+the band weights and the penalty chosen per vertex on 5 inner folds of the training images (100 draws of band
+weights, the first one equal weights; seed 0). No layer is reduced: each band is the image-by-image product of its
+layer (its kernel), which holds the same information for a ridge.
 
 The benchmark uses a part of the data set: 515 of the 1,000 shared images, and none of the about 9,000 images
 that only one participant saw.
@@ -29,9 +29,9 @@ Allen2022 surface benchmarks. For each participant:
    images of the fit. A training image without data counts as 0, the mean; a test image without data is left
    out of the r of that vertex.
 3. Vertices: those whose released NSD noise ceiling, for the mean of 3 repetitions, is above 30 percent.
-4. Fit: the model's features for ``cortex`` (one ``participate`` session over the 515 images), one fit on
+4. Fit: the model's features for ``cortex`` (one ``participate`` session over the 515 images), one banded ridge on
    the training images of each fold; Pearson r per vertex on its test images. The model runs once: each layer
-   is reduced to its image-by-image products, from which the band of every fit is made, and then dropped. ``Allen2022Cortex(..., layers_per_pass=1)`` asks the response one layer at a
+   is reduced to its image-by-image products, the band of that layer in every fit, and then dropped. ``Allen2022Cortex(..., layers_per_pass=1)`` asks the response one layer at a
    time, so the run holds one layer, not the whole response, with the same values (a subject that answers
    in one event, as a legacy model, gives the same values too). The registered benchmarks ask the whole
    response (the default, ``None``) until the parts are proven on real models.
@@ -79,32 +79,45 @@ and its vertex number on the fsaverage surface (for a brain map), and for every 
 the fold where it is a test image, the measured response and its ``fold`` (images x vertices), so that a score of
 any set of vertices can be computed later with no model run.
 
+Beside the value, the score states the value of each region of the selected vertices (``region_values``, per
+participant and the mean over the participants, with ``n_vertices_by_region``): V1, V2, V3, V4, IT, dorsal and lateral
+visual (``dorsal_lateral``) and ``other``, as ``regions.csv`` of the data plugin defines them from the atlas labels of
+``vertices.npz`` (V1, V2, V4 and IT as the brainscore_vision Allen2022 surface benchmarks; ``STATED_REGIONS``). Each is
+the function of the value (``_value_of_one_fit``) on the vertices of the region, with the fit of the score; the value,
+the fit and the selected vertices do not read the regions. The regions cost one read of two atlas arrays of
+``vertices.npz`` per participant, in every form. ``per_vertex`` also holds, for each selected vertex, the weight the
+search chose for each layer (``band_weights``, the mean over the folds of the score, float32, rows named by
+``band_layer`` in the order of the model's layers, the order of the response), and the score states the plain mean of
+each layer's weight over the vertices of each region (``region_band_weights``, a depth profile in the order of the
+model's layers).
+
+The score also states how many selected vertices have a held-out r above 0 (``n_vertices_significant``,
+``share_significant``; per region ``region_share_significant``), a fact that selects no vertex for the value. Per
+vertex and fold of the score, z = atanh(r) sqrt(n - 3) (Fisher; n the test images with data of that vertex,
+``n_images_with_data`` of ``per_vertex``); the folds combine by Stouffer, sum z / sqrt(5), one-sided; then
+Benjamini-Hochberg at a false discovery rate of 0.05 over the selected vertices of each participant. Stouffer over the
+folds tests the r of the score itself, and the folds have disjoint test images, so their tests are independent given
+the fits; one r over the predictions of all folds would mix five fits (each with its own intercept and scale).
+
 ``Allen2022-fMRI-nsd-cortex-shared1000`` (``n_images=1000``) has the same steps on more images and fewer
 participants: the 1,000 shared images in 5 folds of 200 (fold 1 the score images of the hosted sets of the
 brainscore_vision benchmarks on these images, 800 for the fit and 200 for the score) of participants 1, 2, 5 and 7,
 who saw each of them three times.
 
-``Allen2022Cortex(..., all_vertices=True)`` is the same benchmark with a map of the cortex surface: the fit, the
-penalty and the score are those of the reliable vertices (step 3), equal to the benchmark without the option;
-the other vertices are then predicted with the penalty chosen there, and ``per_vertex`` holds every vertex in a
+``Allen2022Cortex(..., all_vertices=True)`` is the same benchmark with a map of the cortex surface: the fit and the
+score of the reliable vertices (step 3) are equal to the benchmark without the option; the other vertices are fitted
+the same way, each with its own band weights and penalty, and ``per_vertex`` holds every vertex in a
 cortex area (an HCP_MMP1 label above 0: the medial wall is left out) and every reliable vertex, with ``selected``
 true for the reliable ones. A vertex below the limit has a ceiling near 0: read its r, not a
 normalized value.
 
-The standard form applies no scale to the units: the unit values are the model's own, and a model that wants a scale
-applies it in its own extractor. The scaled forms of ``unit_scale`` (in ``Allen2022Cortex`` and
-``Allen2022CortexOwnImages``) are for comparison only: ``unit_scale=True`` gives each unit mean 0 and standard deviation
-1 on the training images of each fit and applies the same numbers to its test images (a unit constant there, a standard
-deviation at most ``UNIT_FLOOR`` of its root mean square, is 0); ``unit_scale=f``, a number between 0 and 1, does the
-same with a gain limit (the standard deviation of a unit is not taken below ``f`` times the median standard deviation of
-the units of its layer that are not constant, on the training images of the fit); ``unit_scale='range'`` does the same
-and limits each scaled value of a test image to the range of its unit on the training images of the fit. Each layer is
-then scaled to the same total variance, as in the standard form. With ``unit_scale=True`` one fold of four models on
-form 515 broke (measured on 2026-12-06); the two limits removed those breaks. The score states its form in ``fit`` and
-in the attribute ``unit_scale`` (False, True, ``f`` or ``'range'``). With a scale, each fit needs its own products of
-each layer, so the band takes about as many times the products' time as there are fits. The band holds at most two
-float64 copies of one layer with any form (measured on a test: 1.8 times one layer in float64 without a scale, which
-copies the training rows, 1.5 times with a scale).
+The benchmark applies no scale to the units (owner, 2026-12-08): the unit values are the model's own, and a model that
+wants a scale applies it in its own extractor. Each layer as a whole is scaled to the same total variance on the
+training images of each fit (``banded_ridge``).
+Limit: the memory plan counts the kept products (images x images per layer) for 40 layers; a model with more layers
+holds more than the plan counts. Limit: the memory check judges host memory; the GPU memory of the fit (the kernels in
+float32, with a CUDA device) is not checked. The limits of the search itself (100 draws: a per-vertex map is not
+stable) are those of ``banded_ridge``, stated on the score (``fit_limits``).
 
 The full form (``Allen2022CortexOwnImages``, ``Allen2022-fMRI-nsd-cortex-full``; reserved by the owner for gated
 scoring, which the code does not mark yet: no gate is built): participants 1, 2, 5 and 7 saw each of their 10,000
@@ -119,8 +132,8 @@ memory holds) and multiplies each layer in blocks of ``COLUMN_BLOCK`` units; the
 another order than in the other forms, which agree with it to rounding. The score states what differs
 (``differs_from_the_shared_forms``) and holds the per-vertex values in ``per_participant``.
 """
+import csv
 import functools
-import numbers
 from pathlib import Path
 import warnings
 from typing import Optional
@@ -132,8 +145,9 @@ import pandas as pd
 from brainscore_core.metrics import per_unit_pearson
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, voxel_score
+from brainscore.data import allen2022 as nsd_data_plugin
 from brainscore.metrics.encoding import (
-    NormalEquations, grid_search, group_kfold, ridge)
+    banded_ridge, banded_ridge_bytes, banded_ridge_stated, layer_products)
 
 BIBTEX = """@article{allen_massive_2022,
     title = {A massive 7T fMRI dataset to bridge cognitive neuroscience and artificial intelligence},
@@ -159,9 +173,18 @@ COLUMN_BLOCK = 16_384               # units of one product in the form with own 
 OWN_IMAGES_PARTICIPANTS = ('subj01', 'subj02', 'subj05', 'subj07')     # each saw its 10,000 images three times
 OWN_IMAGES = 10_000
 SHARED_IMAGES = 1_000               # the shared images of the packaged repetitions (shared_per_rep.npy)
+# The list stops at 1e-4: a lower penalty is below the precision of the float32 products of the fit (a list to 1e-10
+# lowered the held-out value in float32 and not in float64).
 ALPHA_GRID = tuple(float(10.0 ** (e / 2)) for e in range(-8, 9))    # the response has unit mean variance
 N_FOLDS = 5                         # the folds of the shared forms, and as many scene groups (folds.csv)
 DRAWS = 100                         # the image bootstrap draws of the error (seeds 5000 + draw)
+# The regions of the region values (``regions.csv`` of the data plugin; module docstring); other: every other vertex.
+REGIONS = ('V1', 'V2', 'V3', 'V4', 'IT', 'dorsal_lateral', 'other')
+REGIONS_TABLE = Path(nsd_data_plugin.__file__).with_name('regions.csv')
+# A region with fewer selected vertices for a participant states its value with a note (proposed 2026-12-09; the
+# number is the owner's decision).
+FEW_REGION_VERTICES = 100
+FALSE_DISCOVERY_RATE = 0.05         # Benjamini-Hochberg over the selected vertices of one participant (significance)
 CUTS = tuple(f'fold{k}' for k in range(1, N_FOLDS + 1)) + tuple(f'scene_group{k}' for k in range(1, N_FOLDS + 1))
 STATED = {
     'responses': 'NSD single-trial responses on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), '
@@ -173,8 +196,8 @@ STATED = {
                        f'{NC_THRESHOLD:g} percent, in the whole cortex',
     'split': 'the 515 shared images that all 8 participants saw three times, in 5 folds of 103; each fold scored by '
              'a fit on the other four (412 images); fold 1 is the score images of the brainscore_vision Allen2022 '
-             'benchmarks, folds 2 to 5 a fixed cut of their fit images (folds.csv of the data plugin); penalties on '
-             'one held-out fold of training images',
+             'benchmarks, folds 2 to 5 a fixed cut of their fit images (folds.csv of the data plugin); band weights '
+             'and penalties on 5 inner folds of training images',
     'ceiling_method': 'internal consistency of the test repetitions for the mean of three: per vertex, the mean '
                       'of the Pearson r between each pair of repetitions over the test images, Spearman-Brown for '
                       'three repetitions; the median over the vertices; a vertex with a consistency of 0 (a mean '
@@ -186,8 +209,9 @@ STATED = {
     'differs_from_brainscore_vision': 'the Spearman-Brown step is for three repetitions (there: for two halves, on '
                                       'one repetition against two); the sign of a negative median r is kept; a '
                                       'test image without data is left out, not scored as 0',
-    'fit': 'one ridge on the whole response for cortex, each layer scaled to the same total variance on the '
-           'training images, no reduction; one penalty for all vertices of a participant',
+    'fit': 'a banded ridge (himalaya MultipleKernelRidgeCV, random search): one band per layer, each layer centred '
+           'and scaled to the same total variance on the training images, no reduction (the kernel of each layer); '
+           'the band weights and the penalty chosen per vertex on 5 inner folds of the training images',
     'subset': 'a part of the data set: 515 of the 1,000 shared images, none of the images of one participant only',
     'visual_degrees': 8.4,
     'space': 'fsaverage surface, 163,842 vertices per hemisphere; `vertex` counts the left hemisphere, then the '
@@ -215,30 +239,56 @@ STATED_OF_THE_FOLDS = {             # the shared forms
                     'much of a value needs score images like the fit images. On the 515 images the difference '
                     'between models is carried only weakly (check of 2026-12-04)',
 }
-UNIT_FLOOR = 1e-6                   # unit_scale: a unit whose SD is at most this share of its RMS is constant (0)
-UNIT_SCALE_FIT = ('one ridge on the whole response for cortex, each unit of each layer scaled to mean 0 and standard '
-                  'deviation 1 on the training images of each fit (a unit constant there, SD at most 1e-6 of its root '
-                  'mean square, is 0), then each layer scaled to the same total variance on the training images, no '
-                  'reduction; one penalty for all vertices of a participant')
-UNIT_SCALE_LIMITS = {
-    'gain': ('; the SD of a unit is not taken below {f:g} times the median SD of the units of its layer that are not '
-             'constant, on the training images of the fit'),
-    'range': '; each scaled value of a test image is limited to the range of its unit on the training images of the fit'}
+OWN_IMAGES_KERNELS = ('; the products of the about 10,000 images of a participant kept in float32 (the GPU fit computes '
+                      'in float32 too)')
 SURFACE_MAP = ('per_vertex holds every surface vertex in a cortex area (an HCP_MMP1 label above 0 in `vertices.npz`: '
                'the medial wall is left out) and every selected vertex; per participant, n_vertices_in_map counts them '
                'and n_vertices_selected_outside_cortex counts the selected vertices with the label 0, which stay in '
                'the score. `selected` marks the vertices of the score (voxel_selection). A '
-               'vertex that is not selected was fitted with the penalty chosen on the selected ones, which is too '
-               'small for a vertex with little signal and can lower its r, by an amount that differs between models; '
-               'read its r, not r squared over its ceiling; a vertex with no response has no prediction, r or '
-               'ceiling. The value, raw and ceiling are of the selected vertices only. Limit: the cortex of the map '
+               'vertex that is not selected is fitted as a selected one, with its own band weights and penalty; its '
+               'ceiling is near 0, so read its r, not r squared over its ceiling; a vertex with no response has no '
+               'prediction, r or ceiling. The value, raw and ceiling are of the selected vertices only. Limit: the cortex of the map '
                'is the HCP_MMP1 atlas of fsaverage (a label above 0); the FreeSurfer cortex label differs from it on '
                '7,371 of 327,684 vertices, and a vertex outside the atlas has no map value unless it is selected.')
+STATED_SIGNIFICANCE = (
+    'n_vertices_significant and share_significant: per participant, the selected vertices whose held-out r is above 0 '
+    'and their share; share_significant on the score: the mean over the participants; per region '
+    'n_vertices_significant_by_region and region_share_significant. Per vertex and fold of the score z = atanh(r) '
+    'sqrt(n - 3), n its test images with data (per_vertex n_images_with_data); Stouffer over the folds, sum z / '
+    'sqrt(folds), one-sided; Benjamini-Hochberg at a false discovery rate of 0.05 over the selected vertices of the '
+    'participant (one family per participant; the regions count from it). A vertex without an r or with 3 test images '
+    'or fewer in a fold has p = 1. A fact only: it selects no vertex for the value.')
+STATED_REGIONS = (
+    'region_values: the value of the selected vertices in each region, per participant (per_participant) and the mean '
+    'over the participants, by the function of the value (_value_of_one_fit: per fit, (median r) squared with its '
+    'sign over the median internal consistency of those vertices; the mean over the folds of the score) and the fit '
+    'of the score; region_median_r: the raw value of each region, the median r of its vertices (the mean over the '
+    'folds, then over the participants), as raw and median_r are of the whole set; n_vertices_by_region: the '
+    'selected vertices in each region (on the score, the sum over the participants); region_band_weights: per region '
+    'and layer (in the order of the model\'s layers), the plain mean over the selected vertices of the region of the weight of '
+    'that layer (the band weight the search chose per vertex, the mean over the folds of the score; per_vertex '
+    'band_weights and band_layer hold them, for the selected vertices). The regions are those of '
+    'regions.csv of the data plugin, by the atlas labels of vertices.npz: V1, '
+    'V2 and V4 the Kastner2015 areas and IT the ventral label of the NSD streams atlas, as the brainscore_vision '
+    'Allen2022 surface benchmarks; V3 the Kastner2015 V3v and V3d; dorsal_lateral the midlateral, midparietal, '
+    'lateral and parietal streams labels and the Kastner2015 areas TO1 to SPL1; other every other selected vertex. '
+    'A vertex is in the region of the first row of the table that one of its labels matches, so the regions are '
+    'disjoint and hold every selected vertex. The value of the score is not a weighted sum of the region values. A '
+    'region with no vertex that has an r and an internal consistency, or with a median internal consistency not '
+    'above 0, has no value (NaN, the reason in region_notes), and then its mean is NaN. A region with fewer than '
+    f'{FEW_REGION_VERTICES} '
+    'selected vertices for a participant states its value with a note in region_notes (the number is proposed and '
+    'is the owner\'s decision).'
+    ' Limit: no error is stated for a region value. Limit: where atlases overlap the first row wins, so the '
+    'selected hV4 and V1 to V3 vertices in the streams ventral label (29 to 46 per participant) count in V1 to '
+    'V4, and IT holds the legacy IT less those vertices. Limit: other holds the selected vertices of the streams early '
+    'and midventral labels outside the Kastner2015 areas (430 to 1,470 per participant) besides the cortex '
+    'outside the visual atlases.')
 
 
 def Allen2022Cortex(participants=None, *, identifier: str, root=None,
                     all_vertices: bool = False, n_images: int = 515,
-                    layers_per_pass: Optional[int] = None, unit_scale=False) -> VoxelBenchmark:
+                    layers_per_pass: Optional[int] = None) -> VoxelBenchmark:
     """Predict the responses of the reliable cortex vertices to natural scenes (module docstring).
 
     Args:
@@ -251,31 +301,26 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
         layers_per_pass: ask the response in parts of this many layers (step 4); None: the whole response.
         n_images: 515 (the shared images that all 8 participants saw three times) or 1000 (every shared image;
             for participants 1, 2, 5 and 7).
-        unit_scale: False (the default): no scale, the unit values of the model. For comparison only: True (each
-            unit scaled on the training images of each fit), a gain limit ``f`` (a number between 0 and 1) or
-            ``'range'`` (each scaled test value limited to the range of its unit there). Module docstring.
     """
-    _unit_scale_rule(unit_scale)
+    banded_ridge_stated(ALPHA_GRID)  # the fit needs himalaya: refused before any model pass
     if n_images not in WITH_EVERY_IMAGE:
         raise ValueError(f'n_images is {n_images!r}; the forms are {sorted(WITH_EVERY_IMAGE)}.')
     participants = WITH_EVERY_IMAGE[n_images] if participants is None else participants
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
                           stimuli=partial(load_stimulus_set, DATA, n_images),
                           data=partial(_data, root=root, all_vertices=all_vertices),
-                          consume=lambda stimuli, parts: _one_band(stimuli, unit_scale), layers_per_pass=layers_per_pass,
-                          # The fit sees at most one column per image; the band holds at most two float64 copies of
-                          # one layer at a time (part_copy_bytes 16: the layer and, without a scale, its training rows;
-                          # measured 1.5 to 1.8 times the layer in float64); the plan states the participants' data.
+                          consume=_products, layers_per_pass=layers_per_pass,
+                          # The fit sees at most one column per image per band; the products hold at most two float64
+                          # copies of one layer at a time (part_copy_bytes 16: the layer and the training rows of its
+                          # centring); the plan states the participants' data and the kept products.
                           execution_plan={'metric_feature_width': n_images, 'part_copy_bytes': 16,
                                           **_data_plan(participants, root, all_vertices, n_images)},
                           fit=_fit, value=_signed_r_squared_over_ceiling,
-                          stated=partial(_stated, n_images=n_images, all_vertices=all_vertices,
-                                         unit_scale=unit_scale))
+                          stated=partial(_stated, n_images=n_images, all_vertices=all_vertices))
 
 
 def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier: str, root=None, images_root=None,
-                             all_vertices: bool = False, layers_per_pass='memory',
-                             unit_scale=False) -> VoxelBenchmark:
+                             all_vertices: bool = False, layers_per_pass='memory') -> VoxelBenchmark:
     """The full form (``Allen2022-fMRI-nsd-cortex-full``): fit on the about 9,000 images that only that
     participant saw, score on the 1,000 shared images (module docstring, "The full form"). Reserved by the owner
     for gated scoring; the code has no mark for it yet.
@@ -288,19 +333,18 @@ def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier
         all_vertices: as ``Allen2022Cortex``.
         layers_per_pass: ``'memory'`` (the default): as many layers per pass as the host memory holds, from a
             probe of the widest layer on one image; or a number; or None (the whole response).
-        unit_scale: as ``Allen2022Cortex``.
     """
-    _unit_scale_rule(unit_scale)
+    banded_ridge_stated(ALPHA_GRID)  # the fit needs himalaya: refused before any model pass
     return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX,
                           participant_stimuli=partial(load_stimulus_set, f'{DATA}-images', root=images_root),
                           data=partial(_data, root=root, all_vertices=all_vertices, own=True),
-                          consume=partial(_one_band_in_blocks, unit_scale=unit_scale), layers_per_pass=layers_per_pass,
+                          consume=_products_in_blocks, layers_per_pass=layers_per_pass,
                           # The fit sees at most one column per image; the run holds one part in float32 (the
                           # float64 copies are of one block of COLUMN_BLOCK units: at most two, as in the shared forms).
                           execution_plan={'metric_feature_width': OWN_IMAGES,
                                           **_data_plan(participants, root, all_vertices, OWN_IMAGES, own=True)},
                           fit=_fit, value=_value_with_vertices,
-                          stated=partial(_stated_own_images, all_vertices=all_vertices, unit_scale=unit_scale))
+                          stated=partial(_stated_own_images, all_vertices=all_vertices))
 
 
 def _with_own_images(shared, participant, stimuli, test, root, all_vertices: bool, columns) -> np.ndarray:
@@ -329,29 +373,36 @@ def _value_with_vertices(benchmark, r, part) -> tuple:
     participant: with each participant's own images the part is freed after its value, so ``stated`` does not see
     it."""
     value, median_r, ceiling, facts = _value_of_one_fit(benchmark, r[0], part['ceiling'][0], part['selected'])
-    return value, median_r, ceiling, {**facts, 'per_vertex': _per_vertex(part, r)}
+    part['significant'] = _significant(r[:1], part['n_images_with_data'], part['selected'])
+    return value, median_r, ceiling, {**facts, **_region_values(benchmark, r[:1], part['ceiling'][:1], part),
+                                      **_significance(part),
+                                      'per_vertex': _per_vertex(part, r)}
 
 
-def _stated_own_images(layers, fitted, *, all_vertices: bool = False, unit_scale=False) -> dict:
+def _stated_own_images(layers, fitted, *, all_vertices: bool = False) -> dict:
     # One fit, no folds; the per-vertex values are per participant: per_participant[<participant>]['per_vertex'].
     stated = dict(ceiling_aggregation='median_over_vertices', layers=layers, **STATED)
-    stated['unit_scale'] = _unit_scale_value(unit_scale)       # the form of the scale, as given: no text to read
-    if unit_scale is not False:
-        stated['fit'] = _unit_scale_fit(unit_scale)
+    stated['fit'] += OWN_IMAGES_KERNELS
+    stated.update(banded_ridge_stated(ALPHA_GRID))
     if all_vertices:
         stated['surface_map'] = SURFACE_MAP.replace('per_vertex holds',
                                                     "per_participant[<participant>]['per_vertex'] holds")
+    stated['significance'] = STATED_SIGNIFICANCE + ' In this form, per participant only, on its one fit.'
+    # The part of each participant is freed after its value, so the region values are per participant only.
+    stated['regions'] = STATED_REGIONS + (' In this form the region values and counts are per participant only (no '
+                                          'mean over the participants on the score), when the packaged '
+                                          'vertices.npz has the atlases of the table.')
     stated.update(
         split='each participant\'s own images (about 9,000, seen by that participant only) for the fit, the 1,000 '
-              'shared images for the score; penalties on one held-out fold of training images',
+              'shared images for the score; band weights and penalties on 5 inner folds of training images',
         subset=f'{len(fitted)} of the 8 participants (those who saw each of their 10,000 images three times); every '
                'image of each',
         target=STATED['target'] + '; the mean and standard deviation are over the participant\'s own images',
         differs_from_the_shared_forms='the images of the fit are those of one participant, not shared images; the '
                                       'fit images and the score images differ in kind (own and shared); each layer '
-                                      'is centred and multiplied in blocks of units, so the sums of the band run in '
-                                      'another order (values agree to rounding); the per-vertex values are in '
-                                      'per_participant')
+                                      'is centred and multiplied in blocks of units, so the sums of the products run '
+                                      'in another order (values agree to rounding), and the products are kept in '
+                                      'float32; the per-vertex values are in per_participant')
     return stated
 
 
@@ -368,16 +419,40 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
     (images x COLUMN_BLOCK x 16 bytes); the reading holds at its peak the means of all its images (images x R), the
     target, a copy of the own images, the cube of the shared images, its copy of the selected vertices and their
     mean (at most (2 x images + 6 x 1,000) x T); the repetitions (3,000 x R) are freed before. The float64 copies of
-    one layer in the band of the shared forms are ``part_copy_bytes`` (16)."""
+    one layer in the products of the shared forms are ``part_copy_bytes`` (16). Both forms add the kept products of the
+    layers (``_kept_products``) and the arrays himalaya allocates itself on the host in the fit (``banded_ridge_bytes``,
+    40 layers)."""
     vertices = functools.lru_cache(maxsize=1)(partial(_n_targets, participants, root, all_vertices))   # ncsnr read once
     read = functools.lru_cache(maxsize=1)(lambda: _cortex_areas(root).size if all_vertices else vertices())
     if own:
-        return {'n_targets': vertices, 'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 16),
+        products = _kept_products(n_images, own)
+        return {'n_targets': vertices,
+                'data_bytes': lambda: n_images * (vertices() * 4 + COLUMN_BLOCK * 16) + products
+                + len(participants) * vertices() * _vertex_facts_bytes(1) + banded_ridge_bytes(
+                    n_images - SHARED_IMAGES, SHARED_IMAGES, 40, len(ALPHA_GRID), vertices(), itemsize=4),
                 'data_peak_bytes': lambda: ((2 * n_images + 6 * SHARED_IMAGES) * vertices() + n_images * read()) * 4}
-    kept = lambda: 3 * len(participants) * n_images * vertices() * 4
+    # the products of the images of the stimulus set (its rows, as the products have)
+    images = functools.lru_cache(maxsize=1)(lambda: len(load_stimulus_set(DATA, n_images)))
+    kept = lambda: (3 * n_images * 4 + _vertex_facts_bytes(N_FOLDS)) * len(participants) * vertices() + _kept_products(
+        images()) + banded_ridge_bytes(
+        images() - images() // N_FOLDS, images() // N_FOLDS, 40, len(ALPHA_GRID), vertices())
     return {'n_targets': vertices, 'data_bytes': kept,
             'data_peak_bytes': lambda: kept() + max(3 * SHARED_IMAGES * 4 * read() + 3 * n_images * 4 * vertices(),
                                                     vertices() * (4 * n_images * 4 + _draw_bytes(n_images)))}
+
+
+def _vertex_facts_bytes(fits: int) -> int:
+    """Bytes per vertex of the per-vertex facts every participant keeps until the score: the band weights of 40 layers
+    (float32) and the count of test images with data of each fit of the score (int16)."""
+    return 40 * 4 + fits * 2
+
+
+def _kept_products(n_images: int, own: bool = False) -> int:
+    """Bytes of the products of the layers, counted for 40 layers (a ``Limit:`` of the module docstring): images x
+    images per layer, and the copies of them at most as large, which the fit makes: the scaled kernels of one fit
+    (``banded_ridge``) and, with shared images, each participant's rows. Shared forms: three copies in float64; own
+    images: two in float32 (``OWN_IMAGES_KERNELS``)."""
+    return 40 * n_images ** 2 * (2 * 4 if own else 3 * 8)
 
 
 def _rows_of(have, wanted, participant: str) -> np.ndarray:
@@ -406,11 +481,15 @@ def _n_targets(participants, root, all_vertices: bool) -> int:
     return max(int((in_area | (ceiling > NC_THRESHOLD)).sum()) for ceiling in ceilings)
 
 
+def _vertices_file(root) -> Path:
+    from brainscore.data.local import data_home
+    return (Path(root) if root is not None else data_home() / 'packaged' / DATA) / 'vertices.npz'
+
+
 def _cortex_areas(root) -> np.ndarray:
     """The HCP_MMP1 label of each surface vertex in the order of the packaged files (0: in no cortex area), from
     ``vertices.npz``; read for the map only."""
-    from brainscore.data.local import data_home
-    path = (Path(root) if root is not None else data_home() / 'packaged' / DATA) / 'vertices.npz'
+    path = _vertices_file(root)
     with np.load(path) as vertices:
         if 'HCP_MMP1' not in vertices.files:
             raise ValueError(f"{path} has no HCP_MMP1 label: the map (all_vertices=True) "
@@ -419,6 +498,33 @@ def _cortex_areas(root) -> np.ndarray:
                              "participant: `brainscore.data.package_data('allen2022-nsd', output=<new folder>, "
                              "part='subj01')`, and give that folder as root; or score without all_vertices.")
         return vertices['HCP_MMP1']
+
+
+def _regions(root, vertex: np.ndarray) -> Optional[np.ndarray]:
+    """The region (``REGIONS``) of each surface vertex ``vertex``: the region of the first row of ``regions.csv``
+    whose atlas label the vertex has in ``vertices.npz``, else ``other``. None when the packaged file lacks an atlas
+    of the table (packaged before the atlas labels): no region values, and no value changes. An atlas without the
+    names of its labels, or with another name at a label of the table, is an error."""
+    with REGIONS_TABLE.open() as handle:
+        table = list(csv.DictReader(handle))
+    region = np.full(len(vertex), 'other', dtype=object)
+    with np.load(_vertices_file(root)) as vertices:
+        if not {row['atlas'] for row in table} <= set(vertices.files):
+            return None
+        labels = {atlas: vertices[atlas][vertex].astype(int) for atlas in {row['atlas'] for row in table}}
+        unnamed = sorted(atlas for atlas in labels if f'{atlas}_names' not in vertices.files)
+        if unnamed:     # the packaging writes the labels and their names together
+            raise ValueError(f"vertices.npz has the labels of {', '.join(unnamed)} without their names "
+                             f"(<atlas>_names): the labels of {REGIONS_TABLE.name} cannot be checked. Package the "
+                             "data again.")
+        names = {atlas: vertices[f'{atlas}_names'] for atlas in labels}
+    for row in reversed(table):         # the first row a vertex matches is written last
+        atlas, label = row['atlas'], int(row['label'])
+        if str(names[atlas][label]) != row['area']:
+            raise ValueError(f"{REGIONS_TABLE.name}: label {label} of {atlas} is {names[atlas][label]!r} in "
+                             f"vertices.npz, not {row['area']!r}: the packaged atlas is not the one of the table.")
+        region[labels[atlas] == label] = row['region']
+    return region
 
 
 def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: bool = False) -> dict:
@@ -445,6 +551,7 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
         _rows_of(image[repetition == number], shown['stimulus_id'], participant)], columns)]
         for number in range(1, REPETITIONS + 1)], axis=1)                # images x repetitions x vertices
     place = {key: trials[key].values[columns] for key in ('hemisphere', 'vertex_index', 'vertex')}
+    region = _regions(root, place['vertex'])               # the region values, beside the value (no value reads it)
     selected = selected[columns]
     del trials                                                  # every shared image by repetition: not needed again
     of_selected = cube if selected.all() else cube[:, :, selected]
@@ -466,7 +573,7 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
             counts[:, cut], cube[cut][:, :, full].astype(np.float64)), axis=1) for cut, full in zip(cuts, complete)])}
     return {'stimulus_id': stimuli['stimulus_id'], 'mean': mean, 'test': test, 'cuts': cuts, **drawn,
             'ceiling': np.stack([_internal_consistency(cube if own else cube[cut]) for cut in cuts]),
-            **place, 'selected': selected,
+            **place, 'selected': selected, 'region': region,
             'facts': {'n_vertices_selected': int(selected.sum()), 'n_images_fitted': int((~test).sum()),
                       'n_images_scored': int(test.sum()),
                       'n_vertices_without_data_in_a_repetition': int(np.isnan(of_selected).any(axis=(0, 1)).sum()),
@@ -494,55 +601,67 @@ def _z_scored(mean, test) -> tuple:
 
 
 def _fit(response, layers, part) -> tuple:
-    """Held-out r per vertex of each fit (cuts x vertices, step 4), each on the band of its cut (``response[:, cut]``).
+    """Held-out r per vertex of each fit (cuts x vertices, step 4), each on the products of the layers (``_products``).
     The predictions and the targets of the test images of the folds of the score (each image once; with own images
-    the one fit) are kept on ``part`` for ``per_vertex``, with the ``fold`` of each image (0: not scored)."""
+    the one fit) are kept on ``part`` for ``per_vertex``, with the ``fold`` of each image (0: not scored). The facts
+    state what the search chose for the selected vertices (``banded_ridge``), the mean over the folds of the score."""
     mean, cuts = part.pop('mean'), part['cuts']
     scored = np.logical_or.reduce(cuts[:N_FOLDS])
     shape = (int(scored.sum()), mean.shape[1])
     prediction, kept, fold, r = np.full(shape, np.nan, np.float32), np.full(shape, np.nan, np.float32), np.zeros(
         len(scored), dtype=int), []
+    chosen, counted, weights = [], [], 0.0
     for index, test in enumerate(cuts):
         target, with_data = _z_scored(mean, test)
         if index == len(cuts) - 1:
             del mean                        # with own images the part is not kept: the means are freed before the fit
-        band = response[:, index]
-        band = band[:, :int(band.any(axis=0).sum())]        # the columns of this cut (finish pads with zero columns)
-        held = _one_fit(band, target, test, part['selected'], with_data)
+        held, of_fit = _one_fit(response, target, test, part['selected'], with_data)
         r.append(_pearson_over_rows_with_data(target[test], held))
         if index < N_FOLDS:
             prediction[test[scored]], kept[test[scored]], fold[test] = held, target[test], index + 1
-    part.update(prediction=prediction, target=kept, fold=fold)
-    return np.stack(r), {}
+            weights = weights + of_fit.pop('target_band_weights').astype(np.float64)
+            counted.append((np.isfinite(target[test]) & np.isfinite(held)).sum(axis=0))     # the rows of the r
+            chosen.append(of_fit)
+    # Per selected vertex, the weight of each layer (the mean over the folds of the score), in the order of the model's
+    # layers (the fit has them in the order of their names); and per fit of the score and vertex, the test images with
+    # data, the count of its r (the significance).
+    names = np.asarray(layers).astype(str).tolist()
+    place = [names.index(layer) for layer in part['response_layers']]
+    band_weights = np.mean([of_fit['band_weights'] for of_fit in chosen], axis=0)
+    part.update(prediction=prediction, target=kept, fold=fold,
+                band_weights=(weights / len(chosen)).astype(np.float32)[place],
+                band_layer=np.asarray(part['response_layers']).astype(str),
+                n_images_with_data=np.array(counted, dtype=np.int16))
+    return np.stack(r), {
+        **{end: float(np.mean([of_fit[end] for of_fit in chosen])) for end in ('penalty_at_lowest', 'penalty_at_highest')},
+        'band_weights': {names[index]: float(band_weights[index]) for index in place}}
 
 
-def _one_fit(band, target, test, selected, with_data) -> np.ndarray:
-    """The predictions of the test images by one fit on the training images; the penalty on one held-out fold of
-    training images."""
+def _one_fit(products, target, test, selected, with_data) -> tuple:
+    """``(predictions, chosen)``: the predictions of the test images by one banded ridge on the training images
+    (``banded_ridge``): one band per layer (``products``: images x layers x images), each scaled to the same total
+    variance on the training images; the band weights and the penalty chosen per vertex on inner folds of training
+    images. ``chosen``: what the search chose for the selected vertices."""
     train = ~test
-    fit = ridge(grid_search([(alpha,) for alpha in ALPHA_GRID], partial(group_kfold, n_splits=5, n_used=1)),
-                NormalEquations())
-    groups = np.arange(len(train))[train]      # each image is its own group
     held = np.full((int(test.sum()), target.shape[1]), np.nan, dtype=target.dtype)
     fitted = selected
     if selected.all():
-        held[:], _ = fit([band[train]], target[train], [band[test]], groups)
-    else:       # a map of the cortex surface: the other vertices take the penalty chosen on the selected ones
+        held[:], chosen = banded_ridge(products, target[train], train, test, alphas=ALPHA_GRID, target_weights=True)
+    else:       # a map of the cortex surface: the other vertices are fitted the same way, after the selected ones
         target = target[train]          # a selection of columns is copied in row order, as the fit above reads it
-        held[:, selected], chosen = fit(
-            [band[train]], np.ascontiguousarray(target[:, selected]), [band[test]], groups)
+        held[:, selected], chosen = banded_ridge(products, np.ascontiguousarray(target[:, selected]), train, test,
+                                                 alphas=ALPHA_GRID, target_weights=True)
         # A vertex with no response is not fitted: its prediction stays missing. In blocks, to bound the memory.
         other = np.flatnonzero(~selected & with_data)
-        with_chosen = ridge(float(chosen.shared[0]), NormalEquations())
         for first in range(0, len(other), MAP_BLOCK):
             block = other[first:first + MAP_BLOCK]
-            held[:, block], _ = with_chosen(
-                [band[train]], np.ascontiguousarray(target[:, block]), [band[test]], groups)
+            held[:, block] = banded_ridge(products, np.ascontiguousarray(target[:, block]), train, test,
+                                          alphas=ALPHA_GRID)[0]
         fitted = selected | with_data
     if not np.isfinite(held[:, fitted]).all():      # a prediction without a value is a fault of the run, not data
         raise ValueError('the fit gave a prediction that is not a number: the response of the subject or the fit '
                          'is not usable.')
-    return held
+    return held, chosen
 
 
 def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
@@ -562,12 +681,84 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
     part['image_draws'] = np.mean(drawn, axis=0)        # the participant's value in each draw
     folds = of_cuts[:N_FOLDS]
     value, median_r, ceiling = (float(np.mean([fold[index] for fold in folds])) for index in range(3))
-    return value, median_r, ceiling, {
+    part['significant'] = _significant(r[:N_FOLDS], part['n_images_with_data'], part['selected'])
+    part['regions'] = _region_values(benchmark, r[:N_FOLDS], part['ceiling'][:N_FOLDS], part)
+    return value, median_r, ceiling, {**part['regions'], **_significance(part),
         'ceiling': ceiling, 'fold_values': part['values'][:N_FOLDS], 'fold_median_r': [fold[1] for fold in folds],
         'fold_ceilings': [fold[2] for fold in folds],
         'median_of_vertex_values': float(np.mean([fold[3]['median_of_vertex_values'] for fold in folds])),
         **{key: [fold[3][key] for fold in folds] for key in ('n_vertices_scored', 'n_vertices_with_own_ceiling')},
         'scene_group_values': part['values'][N_FOLDS:]}
+
+
+def _region_values(benchmark, r, ceilings, part) -> dict:
+    """The value of the selected vertices of each region (``REGIONS``): the mean over the fits ``r`` of
+    ``_value_of_one_fit``, the function of the value; the mean of its median r (the raw value, before the square and
+    the ceiling); their count; and the reason of a region with no value. Empty when the packaged file has no region
+    (``_regions``)."""
+    if part['region'] is None:
+        return {}
+    values, median_r, counts, notes = {}, {}, {}, {}
+    for name in REGIONS:
+        inside = part['selected'] & (part['region'] == name)
+        counts[name] = int(inside.sum())
+        try:
+            of_fits = [_value_of_one_fit(benchmark, r_of_fit, ceiling, inside)
+                       for r_of_fit, ceiling in zip(r, ceilings)]
+            values[name], median_r[name] = (float(np.mean([fit[index] for fit in of_fits])) for index in (0, 1))
+        except ValueError as refused:       # no vertex, or no ceiling above 0, in this region
+            values[name], median_r[name], notes[name] = float('nan'), float('nan'), f'no value: {refused}'
+            continue
+        if counts[name] < FEW_REGION_VERTICES:
+            notes[name] = (f'{counts[name]} selected vertices, fewer than {FEW_REGION_VERTICES}: the value is stated; '
+                           'its median is of few vertices')
+    stated = {'region_values': values, 'region_median_r': median_r, 'n_vertices_by_region': counts}
+    if 'significant' in part:
+        found = {name: int((part['significant'] & (part['region'] == name)).sum()) for name in REGIONS}
+        stated.update(n_vertices_significant_by_region=found, region_share_significant={
+            name: found[name] / counts[name] if counts[name] else float('nan') for name in REGIONS})
+    if 'band_weights' in part:      # a stored record of an earlier run has no band weights
+        of_selected = part['region'][part['selected']]
+        stated['region_band_weights'] = {name: dict(zip(part['band_layer'].tolist(), (
+            part['band_weights'][:, of_selected == name].mean(axis=1, dtype=np.float64).tolist()
+            if counts[name] else [float('nan')] * len(part['band_layer'])))) for name in REGIONS}
+    return {**stated, **({'region_notes': notes} if notes else {})}
+
+
+def _over_participants(regions: list) -> dict:
+    """The region values of the score from those of the participants (``_region_values``): the mean of the values, of
+    the median r and of the band weights of each layer (NaN when a participant has none) and the sum of the counts."""
+    mean = lambda values: float(np.mean(values))
+    profile = {'region_band_weights': {name: {layer: mean([of['region_band_weights'][name][layer] for of in regions])
+                                              for layer in regions[0]['region_band_weights'][name]}
+                                       for name in REGIONS}} if 'region_band_weights' in regions[0] else {}
+    return {**{key: {name: mean([of[key][name] for of in regions]) for name in REGIONS}
+               for key in ('region_values', 'region_median_r', 'region_share_significant') if key in regions[0]},
+            **profile,
+            **{key: {name: sum(of[key][name] for of in regions) for name in REGIONS}
+               for key in ('n_vertices_by_region', 'n_vertices_significant_by_region') if key in regions[0]}}
+
+
+def _significance(part) -> dict:
+    """The count and the share of the selected vertices whose held-out r is significant (``_significant``)."""
+    found = int(part['significant'].sum())
+    return {'n_vertices_significant': found, 'share_significant': found / int(part['selected'].sum())}
+
+
+def _significant(r, n_images, selected) -> np.ndarray:
+    """Per vertex: whether its held-out r is above 0 (module docstring), from the r (fits x vertices) and the test
+    images with data of each fit; a selected vertex without an r, or with 3 test images or fewer, in a fit has p = 1;
+    Benjamini-Hochberg over the selected vertices (false for the others)."""
+    from scipy.stats import norm
+    with np.errstate(invalid='ignore', divide='ignore'):
+        z = np.arctanh(np.asarray(r, dtype=np.float64)) * np.sqrt(np.where(n_images > 3, n_images - 3, np.nan))
+        p = norm.sf(z.sum(axis=0) / np.sqrt(len(z)))
+    p = np.where(np.isfinite(p), p, 1.0)[selected]
+    ordered = np.sort(p)
+    below = np.flatnonzero(ordered <= FALSE_DISCOVERY_RATE * np.arange(1, len(p) + 1) / len(p))
+    significant = np.zeros(len(selected), dtype=bool)
+    significant[np.flatnonzero(selected)] = p <= ordered[below[-1]] if len(below) else False
+    return significant
 
 
 def _value_of_one_fit(benchmark, r, ceilings, selected) -> tuple:
@@ -602,13 +793,16 @@ def _per_vertex(part, r) -> dict:
             'vertex_index': part['vertex_index'],      # the vertex of its fsaverage hemisphere
             'r': r if several else r[0], 'ceiling': part['ceiling'] if several else part['ceiling'][0],
             'selected': part['selected'],
+            'n_images_with_data': part['n_images_with_data'] if several else part['n_images_with_data'][0],
+            'band_weights': part['band_weights'],       # layers x selected vertices (the vertices of `selected`)
+            'band_layer': part['band_layer'],           # the layer of each row of band_weights
             'stimulus_id': np.asarray(part['stimulus_id']).astype(str)[scored],   # rows of the next two
             'prediction': part['prediction'],                  # images x vertices
             'target': part['target'],
             **({'cut': np.array(CUTS), 'fold': part['fold'][scored]} if several else {})}
 
 
-def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False, unit_scale=False) -> dict:
+def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False) -> dict:
     per_vertex = {participant: _per_vertex(part, r) for participant, (part, r) in fitted.items()}
     values = np.array([part['values'] for part, _ in fitted.values()])        # participants x fits (CUTS)
     of_participant = values[:, :N_FOLDS].mean(axis=1)
@@ -625,183 +819,37 @@ def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False, 
             split='the 1,000 shared images, for the participants who saw each of them three times, in 5 folds of 200; '
                   'each fold scored by a fit on the other four (800 images); fold 1 is the score images of the '
                   'brainscore_vision Allen2022 benchmarks on these images, folds 2 to 5 a fixed cut of their fit '
-                  'images (folds.csv of the data plugin); penalties on one held-out fold of training images',
+                  'images (folds.csv of the data plugin); band weights and penalties on 5 inner folds of training '
+                  'images',
             subset='a part of the data set: the 1,000 shared images, none of the images of one participant only; '
                    f'{len(fitted)} of the 8 participants')
     if all_vertices:
         stated['surface_map'] = SURFACE_MAP
-    stated['unit_scale'] = _unit_scale_value(unit_scale)       # the form of the scale, as given: no text to read
-    if unit_scale is not False:
-        stated['fit'] = _unit_scale_fit(unit_scale)
+    stated.update(significance=STATED_SIGNIFICANCE, share_significant=float(np.mean(
+        [_significance(part)['share_significant'] for part, _ in fitted.values()])))
+    regions = [part['regions'] for part, _ in fitted.values()]
+    if all(regions):
+        stated.update(regions=STATED_REGIONS, **_over_participants(regions))
+    else:
+        stated['regions'] = ('no region values: the packaged vertices.npz lacks an atlas of regions.csv (packaged '
+                             'before the atlas labels); package the data again for them')
+    stated.update(banded_ridge_stated(ALPHA_GRID))
     return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **stated)
 
 
-def _one_band(stimuli, unit_scale=False) -> tuple:
-    """``(add, finish)`` (the benchmark's ``consume``): the response as one band per fit (``_cuts``) of at most as
-    many columns as images, equal for a ridge to the layers side by side, each centred and scaled to unit mean
-    variance on the training rows of that fit.
-
-    A ridge reads its features only through the products of rows. ``add`` takes the response of every image,
-    one or more layers at a time, and adds the products of each layer; the layer is then dropped. ``finish``
-    returns columns that have the summed products, and the layer names. So no layer is cut, and neither the
-    fit nor the memory grows with the count of layers; the model runs once for every fit. ``unit_scale``: each unit
-    scaled on the training rows of each fit first (``_band``).
-    """
-    return _band(_cuts(stimuli), unit_scale=unit_scale)
+def _products(stimuli, parts) -> tuple:
+    """The shared forms' ``consume``: the products of the rows of each layer (``layer_products``), each layer centred
+    on the training images of the first fit; one product serves every fit, since the fit centres each product on its
+    own training rows."""
+    return layer_products(len(stimuli), centre=~_cuts(stimuli)[0])
 
 
-def _one_band_in_blocks(part, unit_scale=False) -> tuple:
-    """``_one_band`` for each participant's own images (``consume(part)``), with each layer centred and multiplied
-    in blocks of ``COLUMN_BLOCK`` units: the run holds one layer in float32 and one block in float64, not the layer
-    in float64. The sums of a product run in another order than in ``_one_band``: the values agree to rounding."""
-    return _band(part['cuts'], COLUMN_BLOCK, unit_scale)
-
-
-def _band(cuts, block=None, unit_scale=False) -> tuple:
-    """``(add, finish)`` of ``_one_band`` for the fits whose test rows are ``cuts``; ``block``: the units of one
-    product. Each layer is centred on the training rows of the first fit and multiplied once; for each other fit
-    its products are centred on the training rows of that fit (the same values as centring the layer, to
-    rounding). ``finish`` returns images x fits x columns: the columns of each fit, then zero columns.
-    ``unit_scale``: for each fit, each unit of the layer is scaled on the training rows of that fit
-    (``_unit_scaled``) and the layer multiplied again, since a scale per unit is not a step on the products.
-    A layer comes whole in one ``add``, so the scale is the same for one part and for many. A gain limit
-    (``_unit_scale_rule``) reads the units of the whole layer first (``_layer_sd``: their median SD), then scales
-    them."""
-    fraction, clip = _unit_scale_rule(unit_scale)
-    rows, train = len(cuts[0]), ~cuts[0]
-    products = np.zeros((len(cuts), rows, rows))
-    names = []
-
-    def add(features, layers, positions):
-        if len(positions) != rows:
-            raise ValueError(f'the products of rows need the response of all {rows} images at once; '
-                             f'got {len(positions)}.')
-        for name in dict.fromkeys(layers):
-            if name in names:
-                raise ValueError(f'the response gave layer {name!r} twice.')
-            names.append(name)
-            if unit_scale is not False:
-                columns = np.flatnonzero(layers == name)
-                step = block or len(columns)
-                for index, cut in enumerate(cuts):
-                    floor = fraction * _layer_sd(features, columns, step, ~cut) if fraction else 0.0
-                    of_layer = np.zeros((rows, rows))
-                    for first in range(0, len(columns), step):
-                        layer = _unit_scaled(np.asarray(features[:, columns[first:first + step]], dtype=np.float64),
-                                             ~cut, floor, clip)
-                        of_layer += layer @ layer.T
-                    spread = of_layer.diagonal()[~cut].sum() / (~cut).sum()     # the units that are not constant
-                    if spread > 0:
-                        products[index] += of_layer / spread
-                    del layer, of_layer
-                continue
-            if block is None:
-                layer = np.asarray(features[:, layers == name], dtype=np.float64)
-                layer -= layer[train].mean(axis=0)
-                of_layer = layer @ layer.T
-            else:
-                columns, of_layer = np.flatnonzero(layers == name), np.zeros((rows, rows))
-                for first in range(0, len(columns), block):
-                    layer = np.asarray(features[:, columns[first:first + block]], dtype=np.float64)
-                    layer -= layer[train].mean(axis=0)
-                    of_layer += layer @ layer.T
-            spread = of_layer.diagonal()[train].sum() / train.sum()    # the trace of the training block, no copy
-            if spread > 0:                                  # a layer that is constant over the images adds nothing
-                products[0] += of_layer / spread
-                for index, cut in enumerate(cuts[1:], start=1):
-                    mean = of_layer[:, ~cut].mean(axis=1)
-                    centred = of_layer - mean[:, None] - mean[None, :] + mean[~cut].mean()
-                    spread = centred.diagonal()[~cut].sum() / (~cut).sum()
-                    if spread > 0:
-                        products[index] += centred / spread
-                    del centred
-            del layer, of_layer
-
-    def finish():
-        bands = []
-        for of_cut in products:
-            values, vectors = np.linalg.eigh(of_cut / len(names))
-            if not values.max() > 0:
-                raise ValueError('every layer of the response is constant over the images: nothing to fit.')
-            # The columns keep each direction above a rounding cut. The cut reads all rows; it only drops directions
-            # that are zero to 12 digits, so it gives the fit no information about the test images.
-            keep = values > values.max() * 1e-12
-            bands.append(vectors[:, keep] * np.sqrt(values[keep]))
-        if len(bands) == 1:                         # one fit (own images): the band itself, no copy
-            return bands[0][:, None, :], np.array(names)
-        columns = np.zeros((rows, len(bands), max(band.shape[1] for band in bands)))
-        for index, band in enumerate(bands):
-            columns[:, index, :band.shape[1]] = band
-        return columns, np.array(names)
-    return add, finish
-
-
-def _unit_scale_rule(unit_scale) -> tuple:
-    """``(f, clip)`` of a ``unit_scale`` value: True (the scale), a number ``f`` between 0 and 1 (the gain limit) or
-    ``'range'`` (the range limit); False (no scale) gives ``(0.0, False)`` too. Any other value is refused."""
-    if unit_scale is False or unit_scale is True:
-        return 0.0, False
-    if unit_scale == 'range':
-        return 0.0, True
-    if isinstance(unit_scale, numbers.Real) and not isinstance(unit_scale, (bool, np.bool_)) and 0 < unit_scale < 1:
-        return float(unit_scale), False
-    raise ValueError(f"unit_scale is {unit_scale!r}; give False, True, a gain limit between 0 and 1, or 'range'.")
-
-
-def _unit_scale_value(unit_scale):
-    """The ``unit_scale`` attribute of a score: False, True, the gain limit as a float, or ``'range'``; one value per
-    form, so that a value of one form is not taken for a value of another."""
-    fraction, clip = _unit_scale_rule(unit_scale)
-    return fraction if fraction else 'range' if clip else bool(unit_scale)
-
-
-def _unit_scale_fit(unit_scale) -> str:
-    """The ``fit`` text of a score with the scale on."""
-    fraction, clip = _unit_scale_rule(unit_scale)
-    limit = UNIT_SCALE_LIMITS['gain'].format(f=fraction) if fraction else UNIT_SCALE_LIMITS['range'] if clip else ''
-    return UNIT_SCALE_FIT.replace(' is 0), then', f' is 0{limit}), then')
-
-
-def _centred(layer: np.ndarray, weights: np.ndarray) -> tuple:
-    """Each unit of ``layer`` centred in place on the rows with a weight; ``(variance, constant)`` of each unit there,
-    constant: a standard deviation at most ``UNIT_FLOOR`` of its root mean square (constant to the rounding of float32).
-    The sums over the rows are weighted sums, so no copy of the rows is made. A value that is not finite is refused:
-    a weight of 0 does not keep it out of a sum (0 x NaN is NaN), so a test row would enter the training sums."""
-    square = np.einsum('i,ij,ij->j', weights, layer, layer)
-    if not np.isfinite(square).all():
-        raise ValueError(f'the response has a value that is not finite (NaN or Inf) in '
-                         f'{int((~np.isfinite(square)).sum())} units; the unit scale needs finite values.')
-    layer -= weights @ layer
-    variance = np.einsum('i,ij,ij->j', weights, layer, layer)
-    return variance, variance <= UNIT_FLOOR ** 2 * square
-
-
-def _layer_sd(features, columns, step: int, train: np.ndarray) -> float:
-    """The median standard deviation, on the rows ``train``, of the units ``columns`` of ``features`` that are not
-    constant there (0 when every unit is constant); read ``step`` units at a time."""
-    weights, varying = train / train.sum(), []
-    for first in range(0, len(columns), step):
-        variance, constant = _centred(np.asarray(features[:, columns[first:first + step]], dtype=np.float64), weights)
-        varying.append(variance[~constant])
-    varying = np.concatenate(varying)
-    return float(np.median(np.sqrt(varying))) if len(varying) else 0.0
-
-
-def _unit_scaled(layer: np.ndarray, train: np.ndarray, floor: float = 0.0, clip: bool = False) -> np.ndarray:
-    """``layer`` (rows x units, float64) changed in place: each unit at mean 0 and standard deviation 1 on the rows
-    ``train``, the same numbers applied to the other rows; a unit constant on ``train`` (``_centred``) is 0. ``floor``:
-    a standard deviation below it is taken as ``floor`` (the gain limit). ``clip``: each value limited to the range of
-    its unit on ``train`` (the range limit; the minimum and maximum read only the rows ``train``, with no copy of
-    them)."""
-    variance, constant = _centred(layer, train / train.sum())
-    if floor:
-        variance = np.maximum(variance, floor ** 2)
-    layer *= np.where(constant, 0.0, 1 / np.sqrt(np.where(constant, 1.0, variance)))
-    if clip:
-        rows = train[:, None]
-        np.clip(layer, np.min(layer, axis=0, where=rows, initial=np.inf),
-                np.max(layer, axis=0, where=rows, initial=-np.inf), out=layer)
-    return layer
+def _products_in_blocks(part) -> tuple:
+    """``_products`` for each participant's own images (``consume(part)``), each layer multiplied in blocks of
+    ``COLUMN_BLOCK`` units (the run holds one layer in float32 and one block in float64, not the layer in float64)
+    and the products kept in float32 (``OWN_IMAGES_KERNELS``). The sums run in another order than in ``_products``:
+    the values agree to rounding."""
+    return layer_products(len(part['cuts'][0]), centre=~part['cuts'][0], block=COLUMN_BLOCK, dtype=np.float32)
 
 
 def _draw_counts(n_images: int) -> np.ndarray:

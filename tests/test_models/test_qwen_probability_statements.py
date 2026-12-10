@@ -39,7 +39,7 @@ class _Extractor:
         """The layers of the tower it wraps: the decoder for text, else the picture tower."""
         if self.identifier.endswith('-text'):
             return [f'layers.{i}' for i in range(64)]
-        return [f'blocks.{i}' for i in range(32)]
+        return [f'blocks.{i}{part}' for i in range(32) for part in ('', '.mlp.hidden')]
 
     def __call__(self, stimuli, layers, **kwargs):
         ids = list(stimuli['stimulus_id'])

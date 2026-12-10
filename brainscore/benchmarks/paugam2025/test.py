@@ -101,20 +101,31 @@ def test_a_model_whose_layers_carry_the_signal_of_the_play_predicts_the_held_out
     assert 'references' not in score.attrs          # the references are of the full participant set
 
 
-def test_no_test_run_reaches_the_fit(packaged, monkeypatch):
+def test_no_test_run_reaches_the_fit_or_its_inner_folds(packaged, monkeypatch):
     seen = []
-    real = mario_benchmark.cross_validated_r
+    real = mario_benchmark.banded_ridge
 
-    def spy(features, Y, folds, fit, *, groups=None, **kwargs):
-        seen.append((folds, groups))
-        return real(features, Y, folds, fit, groups=groups, **kwargs)
-    monkeypatch.setattr(mario_benchmark, 'cross_validated_r', spy)
-    brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    def spy(bands, Y_train, train, test, *, alphas, groups=None):
+        seen.append((np.asarray(train), np.asarray(test), groups, bands))
+        return real(bands, Y_train, train, test, alphas=alphas, groups=groups)
+    monkeypatch.setattr(mario_benchmark, 'banded_ridge', spy)
+    score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
     assert len(seen) == 2
-    for folds, groups in seen:
-        for train, test in folds:
-            assert not set(groups[train]) & MADE_UP_TEST
-            assert set(groups[test]) <= MADE_UP_TEST
+    for (train, test, groups, bands), name in zip(seen, ('sub-01', 'sub-02')):
+        assert isinstance(bands, list)              # the bands as arrays of TRs (banded_ridge chooses the form)
+        assert len(groups) == train.sum() and not set(groups) & MADE_UP_TEST
+        assert test.sum() == score.attrs['per_participant'][name]['n_trs_scored']
+    assert 'banded ridge' in score.attrs['fit'] and 'not stable at 100 draws' in score.attrs['fit_limits']
+    facts = score.attrs['per_participant']['sub-01']
+    assert list(facts['band_weights']) == ['early', 'late'] and 0 <= facts['penalty_at_lowest'] <= 1
+
+
+def test_the_fit_keeps_the_value_of_this_case(packaged):
+    # The value of this synthetic case with the banded ridge of himalaya (numpy backend, on the Mac, 2026-12-08; the
+    # feature form gave it, and the kernel form that these few TRs now take gives it to 1e-9). The fit of release b8d3f43a (one penalty tuple for all parcels) gave 0.9363384965131638. The tolerance only
+    # allows the rounding of another machine.
+    score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    assert float(score) == pytest.approx(0.9360804917523476, rel=1e-9)
 
 
 def test_a_model_without_a_cortex_layer_is_not_applicable_before_any_data_is_read(tmp_path):
@@ -129,7 +140,7 @@ THIRTEEN = tuple(f'layer{i}' for i in range(13))
 
 def test_every_layer_the_model_names_is_one_band(packaged):
     score = brainscore.score(_model(cortex=THIRTEEN), _benchmark(packaged), check_mem=False)
-    assert score.attrs['bands'] == list(THIRTEEN) and np.isfinite(float(score))
+    assert score.attrs['bands'] == list(THIRTEEN) and np.isfinite(float(score))     # the model's order
     assert score.attrs['per_participant']['sub-01']['components_per_band'] == {layer: 12 for layer in THIRTEEN}
 
 
@@ -278,6 +289,19 @@ def test_a_layer_given_for_some_sessions_only_is_an_error(packaged, monkeypatch)
     subject = _parts_subject(parts_of)
     with pytest.raises(ValueError, match='some sessions only'):
         brainscore.score(subject, _benchmark(packaged), check_mem=False)
+
+
+def test_the_memory_plan_counts_the_arrays_of_himalaya_on_the_host(packaged, monkeypatch):
+    from brainscore.metrics import encoding
+    plan = lambda: _benchmark(packaged).execution_plan.data_bytes
+    rows = len(RUNS) * N_TRS
+    of_himalaya = lambda: encoding.banded_ridge_bytes(rows - rows // 5, rows // 5 + 1, 40, len(mario_benchmark.ALPHA_GRID),
+                                                      N_PARCELS, columns=4000)
+    monkeypatch.setattr(encoding, '_himalaya_backend', lambda: 'torch_cuda')
+    on_the_gpu = plan()
+    assert on_the_gpu == of_himalaya() > 0          # with CUDA, the arrays himalaya keeps on the host
+    monkeypatch.setattr(encoding, '_himalaya_backend', lambda: 'numpy')
+    assert plan() == of_himalaya() > on_the_gpu
 
 
 def test_the_memory_plan_counts_every_tr_and_parcel_of_a_participant(packaged):

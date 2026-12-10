@@ -39,15 +39,17 @@ REMOVED = {'preprocessors', 'activations_model', 'generation_fn', 'action_fn', '
            'region_modality_map', 'backbone_id'}
 PUBLIC_SLOTS = {'extractor', 'answer', 'policy', 'intervention'}
 RESPONSES = {4: ' Real ', 5: 'it looks pseudo to me', 6: 'unsure'}  # keyed by image width
-LAYERS = {'vision_model': [f'encoder.layers.{i}' for i in range(12)],
+LAYERS = {'vision_model': [f'encoder.layers.{i}{part}' for i in range(12) for part in ('', '.mlp.activation_fn')],
           'text_model': [f'encoder.layers.{i}' for i in range(12)],
-          'visual': [f'blocks.{i}' for i in range(32)],
+          'visual': [f'blocks.{i}{part}' for i in range(32) for part in ('', '.mlp.hidden')],
           'language_model': [f'layers.{i}' for i in range(36)]}
 
 
 # --- deterministic stand-ins -------------------------------------------------
 
 class _Part:
+    blocks = ()         # the Qwen2.5-VL load gives each vision block a hidden module: a stand-in has no block
+
     def __init__(self, name):
         self.name = name
 

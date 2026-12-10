@@ -27,8 +27,10 @@ REQUIREMENTS = [re.split(r'[<>=!~;\[ ]', line.strip())[0] for line in
 
 # The depth hypothesis: a region's layer is the block at f * (N - 1) of a part's N blocks,
 # rounded half up. No data chose these values; a change of a value takes a new version word.
-# v2 adds V3 and the fLoc category regions (as IT and VWFA) and the cortex rule; the v1 depths hold.
-DEPTH_HYPOTHESIS = 'depth hypothesis v2'
+# v2 adds V3 and the fLoc category regions (as IT and VWFA) and the cortex rule; the v1 depths hold. v3 (2026-12-08):
+# each cortex band is the MLP hidden layer of its block (``cortex_module`` of the configuration; a gated MLP: the product
+# of its two branches); the depths hold.
+DEPTH_HYPOTHESIS = 'depth hypothesis v3'
 DEPTH_TABLE = {
     'vision': {'V1': 0.10, 'V2': 0.25, 'V3': 0.35, 'V4': 0.50, 'IT': 0.90, 'VWFA': 0.90,
                **dict.fromkeys(('FFA', 'OFA', 'pSTS', 'PPA', 'OPA', 'MPA', 'EBA'), 0.90)},
@@ -45,6 +47,23 @@ def depth_layers(block_paths, depths):
     n = len(block_paths)
     return {} if n == 0 else {region: block_paths[int((Decimal(str(f)) * (n - 1)).quantize(Decimal(1), ROUND_HALF_UP))]
                               for region, f in depths.items()}
+
+
+def add_mlp_hidden_modules(blocks) -> None:
+    """Give the gated MLP of each block its hidden layer as a module ``hidden``: the forward becomes
+    ``down_proj(hidden(act_fn(gate_proj(x)) * up_proj(x)))``, with ``hidden`` an identity, so every value of the model
+    stays the same (a test compares the outputs). The forward is a method bound to its module, so a deep copy computes
+    with its own modules."""
+    import types
+    import torch
+    for block in blocks:
+        block.mlp.hidden = torch.nn.Identity()
+        block.mlp.forward = types.MethodType(_gated_mlp, block.mlp)
+
+
+def _gated_mlp(self, x):
+    """The forward of a gated MLP with its hidden layer as a module."""
+    return self.down_proj(self.hidden(self.act_fn(self.gate_proj(x)) * self.up_proj(x)))
 
 
 def cortex_layers(block_paths, n_max=CORTEX_BANDS):
@@ -318,7 +337,13 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
     vision_module, vision_blocks = _blocks(model, config['vision'])
     language_module, language_blocks = _blocks(model, config['language'])
     region_layer_map = depth_layers(vision_blocks, DEPTH_TABLE['vision'])
-    region_layer_map['cortex'] = CompositeSelector(tuple((block, None) for block in cortex_layers(vision_blocks)))
+    # Each cortex band is the MLP hidden layer of its block (the stated ``cortex_module``: the output of the activation
+    # of the block's feed-forward part; owner, 2026-12-08). A gated MLP (``gated_mlp``: Qwen2.5-VL) has its hidden
+    # layer, the product of its two branches, as the added module ``mlp.hidden`` (owner, 2026-12-08).
+    if config.get('gated_mlp'):
+        add_mlp_hidden_modules(vision_module.get_submodule(config['vision'][1]))
+    region_layer_map['cortex'] = CompositeSelector(tuple((f"{block}.{config['cortex_module']}", None)
+                                                         for block in cortex_layers(vision_blocks)))
     language_layer = depth_layers(language_blocks, DEPTH_TABLE['language'])['language_system']
     # Recorded from text, in a session without an answer (README: one session for regions, one for an answer).
     # Limit: pictures and clips also reach the language layer in a Qwen3-VL pass, but a region's input tuple cannot
@@ -365,7 +390,7 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
         behavior_map={'behavior:rating': 'generation', 'behavior:probabilities': 'readout'},
         **parts)
     depths = ', '.join(f'{region} {f:.2f}' for table in DEPTH_TABLE.values() for region, f in table.items())
-    depths += f"; cortex {', '.join(cortex_layers(vision_blocks))}"
+    depths += f"; cortex {', '.join(region_layer_map['cortex'].layer_paths)}"
     return _StudySubject(subject, {
         'study': 'umi_dev_models', 'checkpoint': config['hf_id'], 'revision': config['revision'],
         'dtype': config['dtype'],

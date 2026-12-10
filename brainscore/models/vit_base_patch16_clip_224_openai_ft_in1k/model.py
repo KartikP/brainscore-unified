@@ -4,8 +4,9 @@ from brainscore import CompositeSelector
 
 BIBTEX = """"""
 
-# The output of each of the 12 transformer blocks.
-LAYERS = [f'blocks.{block}' for block in range(12)]
+# The MLP hidden layer of each transformer block (``mlp.act``: the output of the activation of the block's
+# feed-forward part; owner, 2026-12-08).
+LAYERS = [f'blocks.{block}.mlp.act' for block in range(12)]
 
 # The four regions as brainscore_vision committed them for this network, and cortex: every layer above.
 REGION_LAYER_MAP = {

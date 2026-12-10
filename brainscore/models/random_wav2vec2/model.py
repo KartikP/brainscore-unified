@@ -17,8 +17,9 @@ from brainscore import BrainScoreModel
 from brainscore.models._shared import AUDIO_LAYER, build_audio_wrapper
 
 REGION_LAYER_MAP = {'A1': AUDIO_LAYER}
-# ``cortex`` (the whole-cortex benchmarks): the 12 encoder layers, one band each, as wav2vec2-base.
-CORTEX_LAYERS = tuple(f'encoder.layers.{i}' for i in range(12))
+# ``cortex`` (the whole-cortex benchmarks): the MLP hidden layer of each of the 12 encoder layers, one band each, as
+# wav2vec2-base.
+CORTEX_LAYERS = tuple(f'encoder.layers.{i}.feed_forward.intermediate_act_fn' for i in range(12))
 
 
 def region_layers() -> dict:

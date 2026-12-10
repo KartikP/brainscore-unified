@@ -203,6 +203,15 @@ penalty chosen with `grid_search` is scored on inner check folds; a check fold w
 than three rows is refused with a `ValueError`. `brainscore/benchmarks/lahner2024` and
 `brainscore/benchmarks/lebel2023` use it.
 
+A whole-brain benchmark (one that predicts every cortex vertex, voxel or parcel; owner, 2026-12-08) fits with
+`banded_ridge` of the same module: the banded ridge of the himalaya package, one band per layer the model names,
+each band scaled to the same total variance on the training rows, no scale applied to the units, and the band
+weights and the penalty chosen per target on 5 inner folds of the training rows (`groups=` keeps a group, for
+example a run or a category, on one side). Give it the products of the rows of each layer (`layer_products`,
+the benchmark's `consume`) when the rows are few, or the bands themselves when the rows are many. State
+`banded_ridge_stated(alphas)` on the score. `brainscore/benchmarks/allen2022`, `stlaurent2026` (the cortex form)
+and `paugam2025` (the cortex form) use it.
+
 ## Checklist
 
 - Score the null model that fits your benchmark first. A model result is only meaningful above that floor, and a null on which the benchmark is N/A tells you nothing.

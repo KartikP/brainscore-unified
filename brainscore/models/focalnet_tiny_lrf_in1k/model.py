@@ -4,8 +4,9 @@ from brainscore import CompositeSelector
 
 BIBTEX = ''
 
-# The output of each of the 12 FocalNet blocks of the four stages (depths 2, 2, 6, 2), first to last.
-LAYERS = [f'layers.{stage}.blocks.{block}' for stage, depth in enumerate((2, 2, 6, 2)) for block in range(depth)]
+# The MLP hidden layer of each of the 12 FocalNet blocks of the four stages (depths 2, 2, 6, 2), first to last
+# (``mlp.act``: the output of the activation of the block's feed-forward part; owner, 2026-12-08).
+LAYERS = [f'layers.{stage}.blocks.{block}.mlp.act' for stage, depth in enumerate((2, 2, 6, 2)) for block in range(depth)]
 
 # The four regions as the production database holds them (the result of the legacy layer search),
 # and cortex: every layer above.

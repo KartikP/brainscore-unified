@@ -150,13 +150,9 @@ NOT_COVERED = {     # registered, with the reason they are not a case of their o
 }
 
 
-def _known(check, fault, *names):
-    return {(name, check): fault for name in names}
-
-
 _ALL = tuple(BUILDERS)
-_F3 = 'F3 (cortex-210 M2): parts in another order change the value'
-KNOWN = _known('reversed', _F3, 'StLaurent2026-cortex', 'Paugam2025-cortex')
+KNOWN = {}
+BANDED = {'Allen2022-cortex', 'StLaurent2026-cortex', 'Paugam2025-cortex'}     # the forms of banded_ridge
 
 
 class _StandIn(Subject):
@@ -245,7 +241,11 @@ def test_a_response_that_is_not_valid_is_an_error_of_the_run(name, mode, tmp_pat
 @pytest.mark.parametrize('name, mode', _cases('parts', 'reversed'))
 def test_a_response_in_parts_gives_the_values_of_the_whole_response(name, mode, tmp_path, monkeypatch):
     whole, parted = (float(_run(name, tmp_path / m, monkeypatch, m)) for m in ('whole', mode))
-    assert np.isfinite(whole) and parted == pytest.approx(whole, rel=1e-5, abs=1e-6)     # rounding of the order
+    assert np.isfinite(whole)
+    if name in BANDED:      # each band of the whole-brain fit, in the order of the layer names: equal bit for bit
+        assert float(parted).hex() == float(whole).hex()
+    else:                   # a fit on the layers joined in one array: another order sums in another order (rounding)
+        assert parted == pytest.approx(whole, rel=1e-5, abs=1e-6)
 
 
 @pytest.mark.parametrize('name, check', _cases('not-applicable', 'unrequested'))

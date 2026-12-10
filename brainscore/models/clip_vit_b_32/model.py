@@ -34,8 +34,10 @@ REGION_LAYER_MAP = {
     # Language region -- relative to text_model (TextWrapper root)
     'language_system': 'encoder.layers.10',
 }
-# The region cortex: every k-th vision block, at most 12 (the rule of the study models); of 12 blocks, all.
-CORTEX_LAYERS = tuple(f'encoder.layers.{i}' for i in range(12))
+# The region cortex: every k-th vision block, at most 12 (the rule of the study models); of 12 blocks, all. Each band is
+# the MLP hidden layer of its block (``mlp.activation_fn``: the output of the activation of the block's feed-forward
+# part; owner, 2026-12-08).
+CORTEX_LAYERS = tuple(f'encoder.layers.{i}.mlp.activation_fn' for i in range(12))
 
 
 def region_layers() -> dict:

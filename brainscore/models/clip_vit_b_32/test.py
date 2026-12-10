@@ -484,3 +484,13 @@ def test_zero_shot_receives_no_instruction(monkeypatch, stand_ins, tmp_path):
 def _layer(value):
     """The layer of a ``region_layer_map`` entry: a layer name, or a selector's ``layer_path``."""
     return value if isinstance(value, str) else value.layer_path
+
+
+def test_each_cortex_layer_is_the_mlp_hidden_layer_of_a_vision_block_with_no_weights():
+    transformers = pytest.importorskip('transformers')
+    import torch
+    from brainscore.models.clip_vit_b_32.model import CORTEX_LAYERS
+    with torch.device('meta'):
+        network = transformers.CLIPVisionModel(transformers.CLIPVisionConfig()).vision_model   # ViT-B/32
+    modules = dict(network.named_modules())
+    assert all(layer.endswith('.mlp.activation_fn') and layer in modules for layer in CORTEX_LAYERS)

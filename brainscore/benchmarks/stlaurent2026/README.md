@@ -40,9 +40,12 @@ values and counts are on the score (`per_participant`).
 `StLaurent2026-fMRI-things-cortex` asks `neural:cortex`. The target is the cortical voxels of each
 participant's fMRIPrep segmentation (`aparcaseg`, native space; sub-01: 70900 voxels), for sub-01,
 02, 03 and 06. The model names its layers for `cortex` (for example a `CompositeSelector`); each
-layer is one band, reduced to at most 100 components on the training images, one band for every layer
-the model names; the response is asked in parts of layers and each layer is dropped once it is reduced. A
-banded ridge (our own solver, `brainscore.metrics.encoding`) gives each band its penalty, one
-penalty tuple for all voxels, chosen on one held-out fold of training categories from 60 tuples of
-the grid. Voxel selection, target, split, ceiling and score are those of the region form, so the
-value is also ceiling-normalized.
+layer is one band. The fit is the banded ridge of the whole-brain benchmarks (the himalaya package, random
+search; `brainscore.metrics.encoding.banded_ridge`): each layer scaled to the same total variance on the
+training images, no layer reduced (each band is the image-by-image product of its layer), no scale applied to
+the units, the band weights and the penalty chosen per voxel on 5 inner folds of the training categories (100
+draws of band weights, seed 0). The response is asked in parts of layers and each layer is dropped once its
+products are kept. Voxel selection, target, split, ceiling and score are those of the region form, so the
+value is also ceiling-normalized. The score states the himalaya version, the backend, the search and its limits
+(`fit_limits`: the band weights and the penalty of one voxel are not stable at 100 draws), and per participant what the
+search chose (`penalty_at_lowest`, `penalty_at_highest`, `band_weights`; `fit_choice`).

@@ -50,11 +50,12 @@ REGION_MODALITY_MAP = {
 
 
 # ``clip-wav2vec2-fused``: one region ``cortex`` with 12 bands from the two towers (at most 12): every 2nd of the
-# 12 CLIP vision blocks and every 2nd of the 12 Wav2Vec2 encoder layers. A layer path names its tower first.
+# 12 CLIP vision blocks and every 2nd of the 12 Wav2Vec2 encoder layers, each band the MLP hidden layer of its block
+# (the output of the activation of its feed-forward part; owner, 2026-12-08). A layer path names its tower first.
 # CLIP sees FRAMES frames evenly spaced over the clip, one at a time; its features are averaged over the frames.
 FRAMES = 8
-CORTEX_LAYERS = (tuple(f'video/model.encoder.layers.{i}' for i in (1, 3, 5, 7, 9, 11))
-                 + tuple(f'audio/encoder.layers.{i}' for i in (1, 3, 5, 7, 9, 11)))
+CORTEX_LAYERS = (tuple(f'video/model.encoder.layers.{i}.mlp.activation_fn' for i in (1, 3, 5, 7, 9, 11))
+                 + tuple(f'audio/encoder.layers.{i}.feed_forward.intermediate_act_fn' for i in (1, 3, 5, 7, 9, 11)))
 
 
 class ClipAndSoundExtractor:
