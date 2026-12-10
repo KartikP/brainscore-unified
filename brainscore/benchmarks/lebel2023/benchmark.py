@@ -173,8 +173,8 @@ class LeBel2023Encoding(BenchmarkBase):
         # No ceiling is estimable here (see module docstring); the reported
         # value is therefore a raw correlation.
         super().__init__(identifier=identifier, ceiling=not_estimated(
-            'the fMRI responses of the participant to the stories: the raw median per-vertex Pearson r; one '
-            'presentation of each story, so no noise ceiling'),
+            'The fMRI responses of the participant to the stories. Measure: the raw median Pearson r over '
+            'vertices. No ceiling: each story has one presentation.'),
                          version=1, parent='neural_language', bibtex=BIBTEX)
         self._region = region
         self.requested_output_channels = frozenset({f'neural:{region}'})

@@ -146,7 +146,8 @@ class VoxelBenchmark(BenchmarkBase):
         self._fit, self._value, self._stated = fit, value, stated
         self._rows_per_session, self._metric = rows_per_session, metric
         super().__init__(identifier=identifier, version=version, parent='neural', ceiling=not_estimated(
-            'the fMRI responses of the participants, no ceiling measured: the raw correlation'), bibtex=bibtex)
+            'The fMRI responses of the participants. Measure: the raw correlation. No ceiling: none is measured.'),
+            bibtex=bibtex)
 
     @property
     def stimulus_set(self):

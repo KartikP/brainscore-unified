@@ -217,8 +217,9 @@ class EWoKBenchmark(BenchmarkBase):
             identifier += f'-domains-{hashlib.sha256(selection).hexdigest()[:12]}'
         super().__init__(
             identifier=identifier, version=1, parent='behavior',
-            ceiling=not_estimated('the EWoK criterion: each target is more likely in its own context than '
-                                  'in the other context; exact ties earn half credit'),
+            ceiling=not_estimated('The EWoK criterion: each target is more likely in its own context than in '
+                                  'the other context. Measure: the share of items that meet it; an exact tie '
+                                  'counts as half. No ceiling: the criterion has none.'),
             bibtex='@article{ivanova2025elements, title={Elements of World Knowledge}, '
                    'author={Ivanova, Anna and others}, year={2025}, '
                    'journal={Transactions of the Association for Computational Linguistics}, '

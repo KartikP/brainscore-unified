@@ -474,7 +474,8 @@ class Lahner2024BOLDMoments(BenchmarkBase):
             identifier=identifier,
             version=2,
             parent='naturalistic',
-            ceiling=not_estimated('the fMRI responses of the participants, no ceiling measured: the raw correlation')
+            ceiling=not_estimated('The fMRI responses of the participants. Measure: the raw correlation. '
+                                  'No ceiling: none is measured.')
             if ceiling is None else Score(float(ceiling)),
             bibtex=BIBTEX,
         )
