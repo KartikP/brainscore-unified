@@ -556,7 +556,8 @@ def layer_products(n_rows: int, *, centre=None, block: Optional[int] = None, dty
 
 
 def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[float],
-                 groups=None, target_weights: bool = False) -> Tuple[np.ndarray, dict]:
+                 groups=None, target_weights: bool = False, n_alphas_batch: Optional[int] = None,
+                 n_targets_batch: int = _TARGET_BATCH) -> Tuple[np.ndarray, dict]:
     """``(predictions, chosen)``: the predictions of the ``test`` rows by a banded ridge fitted on the ``train`` rows,
     and what the search chose (``_chosen``).
 
@@ -572,6 +573,15 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
         groups: a label per training row; the inner folds keep the rows of a label on one side (None: each row
             alone).
         target_weights: also give the weight of each band for each target (``_chosen``).
+        n_alphas_batch: the penalties himalaya solves at one time (its ``n_alphas_batch``); ``None``: all of them, as
+            the whole-brain forms fit. A batch holds less memory at a time (one train x train matrix per penalty in
+            the refit); each penalty is computed by the same steps, but a batch of another size can round
+            differently on a GPU, so a benchmark keeps one setting.
+        n_targets_batch: the targets of one product in the search (``_TARGET_BATCH`` by default). A target's values
+            are computed from that target alone, but in float32 a product with another count of targets can round
+            differently and so choose other band weights for a target that is near a tie; a benchmark that fits
+            the targets of several participants in one call gives each participant's targets as one batch, so each
+            gets the search it gets alone.
 
     Each band is first scaled to the same total variance on the training rows: the trace of its training kernel,
     centred there, over the training rows (for features: the sum of the variances of its columns there). A band
@@ -602,7 +612,8 @@ def banded_ridge(bands, Y_train: np.ndarray, train, test, *, alphas: Sequence[fl
     settings = dict(solver='random_search', fit_intercept=True, cv=inner, random_state=search['random_state'],
                     solver_params=dict(n_iter=search['n_iter'], concentration=list(search['concentration']),
                                        alphas=np.asarray(alphas, dtype=dtype), local_alpha=search['local_alpha'],
-                                       n_targets_batch=_TARGET_BATCH, progress_bar=False))
+                                       n_targets_batch=n_targets_batch, progress_bar=False,
+                                       **({} if n_alphas_batch is None else {'n_alphas_batch': n_alphas_batch})))
     previous = get_backend().name
     backend = set_backend(name)
     try:
