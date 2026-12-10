@@ -49,6 +49,9 @@ import sys
 import time
 
 
+__all__ = ['main']
+
+
 def main(argv=None):
     from brainscore.validation.benchmark_parity import (
         RELEASE_CASES, RIDGE_CASES, local_subject, validate_case,

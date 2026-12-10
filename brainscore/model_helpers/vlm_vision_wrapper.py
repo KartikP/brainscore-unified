@@ -32,6 +32,8 @@ from brainscore.model_helpers.extractors import (
 )
 
 
+__all__ = ['VLMVisionWrapper']
+
 logger = logging.getLogger(__name__)
 
 class VLMVisionWrapper(CachingExtractor):

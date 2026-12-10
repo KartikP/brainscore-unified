@@ -8,6 +8,9 @@ from brainscore_core.events import Selection, Perturbation, StateChange
 from .runner import Tool
 
 
+__all__ = ['RecordInputsOutputs', 'RecordActivity', 'Ablate', 'ScaleActivity', 'PatchActivity', 'TorchInstrumentation']
+
+
 class RecordInputsOutputs(Tool):
     """Snapshot events with repetition IDs, call IDs, source and elapsed time.
 

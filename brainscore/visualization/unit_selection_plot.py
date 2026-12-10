@@ -17,6 +17,9 @@ from typing import Dict, Optional, Sequence
 import numpy as np
 
 
+__all__ = ['composite_selection_map', 'units_per_layer_bar', 'selectivity_histogram']
+
+
 def composite_selection_map(selection_by_layer: Dict[str, Sequence[int]],
                             units_per_layer: Dict[str, int], *,
                             max_cols: int = 400, title: Optional[str] = None,

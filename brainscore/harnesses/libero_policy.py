@@ -11,6 +11,9 @@ import numpy as np
 from brainscore_core.streaming import StreamEvent
 
 
+__all__ = ['LiberoChunkPolicy']
+
+
 class LiberoChunkPolicy:
     """Adapt ``infer(request)`` to a UMI policy part without consuming chunks.
 

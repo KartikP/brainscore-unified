@@ -9,6 +9,9 @@ from brainscore_core.streaming import CONTROL_CHANNEL, Session, StreamEvent
 from .runner import SessionProtocol, CallableProtocol, _SESSION_CONTEXT_FIELDS
 
 
+__all__ = ['read_events', 'replay_sessions', 'replay_calls', 'compare_outputs']
+
+
 def read_events(directory):
     """Load verified events only from a completed experiment and recorder."""
     directory = Path(directory)

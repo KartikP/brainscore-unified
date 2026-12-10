@@ -11,6 +11,8 @@ import re
 from zipfile import ZipFile
 
 
+__all__ = ['REQUIRED', 'PERSONAL_PATH', 'inspect_wheel', 'main']
+
 REQUIRED = {
     'brainscore_core': ['*.dist-info/LICENSE', 'brainscore_core/plugin_management/test_plugin.sh'],
     'brainscore_vision': ['*.dist-info/LICENSE',

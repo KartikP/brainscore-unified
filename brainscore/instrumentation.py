@@ -12,6 +12,9 @@ import time
 import uuid
 
 
+__all__ = ['Call', 'observed']
+
+
 @dataclass
 class Call:
     """One method call of an external system that is not a subject.

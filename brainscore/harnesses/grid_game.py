@@ -12,6 +12,11 @@ import numpy as np
 from brainscore_core.environment import DiscreteSpec, MappingSpec, TextSpec
 from brainscore_core.streaming_helpers import environment_session
 
+__all__ = [
+    'ACTIONS', 'GridGameEnv', 'GridGameEnvironment', 'greedy_oracle_policy', 'random_action_policy', 'play_game',
+    'evaluate_policy',
+]
+
 # Discrete action space. Row 0 is the top of the grid, so "up" decreases row.
 ACTIONS: Dict[int, str] = {0: 'up', 1: 'down', 2: 'left', 3: 'right'}
 _DELTA: Dict[int, Tuple[int, int]] = {0: (-1, 0), 1: (1, 0), 2: (0, -1), 3: (0, 1)}

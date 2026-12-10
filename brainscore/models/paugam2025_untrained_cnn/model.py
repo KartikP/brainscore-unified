@@ -4,7 +4,8 @@ The architecture and the weight initialization of their PPO agent (``code/src/mo
 https://github.com/courtois-neuromod/mario_generalization, MIT licence, Copyright (c) 2025 CNeuromod):
 four 3 x 3 convolutions (32 channels, stride 2, ReLU) and a linear layer of 512 units, on a stack of 4
 grey 84 x 84 frames; orthogonal weights with the ReLU gain, zero biases. Untrained: its weights are drawn
-once with seed 0.
+once with seed 0. It is the floor of the Paugam2025 cortex benchmarks (the paper's input preparation, no
+heads); ``mario-ppo-untrained`` is the floor of play.
 
 Limit: the paper's untrained weights (``models/untrained_model.pt``) are not released; these are new draws
 of the same initialization, so they are not the paper's weights.

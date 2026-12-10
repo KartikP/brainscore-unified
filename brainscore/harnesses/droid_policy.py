@@ -5,6 +5,9 @@ from brainscore_core.streaming import StreamEvent
 from brainscore.robotics import validate_cameras
 
 
+__all__ = ['DroidPolicy']
+
+
 class DroidPolicy:
     """Map DROID rows to ``policy.infer(request)['actions']``.
 

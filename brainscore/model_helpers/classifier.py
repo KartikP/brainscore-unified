@@ -30,6 +30,8 @@ from typing import Callable, List
 
 import numpy as np
 
+__all__ = ['imagenet_answer']
+
 _CLASSES = 1000
 
 

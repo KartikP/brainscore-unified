@@ -8,6 +8,8 @@ from typing import Callable
 
 import numpy as np
 
+__all__ = ['SCREEN_INPUTS', 'SCREEN_FORMS', 'changed_frames', 'screen_and_grid_parts']
+
 # A task on a screen: the inputs each row sends (the screen, the frames since the last turn in the participant view,
 # the briefing, the facts of the turn) and the act forms a subject can act on (Contract Rules 5.15).
 SCREEN_INPUTS = ('vision:image', 'vision:video', 'instruction', 'observation')
