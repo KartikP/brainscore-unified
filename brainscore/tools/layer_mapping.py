@@ -39,6 +39,13 @@ from brainscore import CompositeSelector
 from brainscore.metrics.encoding import NormalEquations, grid_search, ridge, row_kfold
 
 
+__all__ = [
+    'per_voxel_train_test', 'compute_rdm', 'rsa_score', 'rsa_layer_sweep', 'effective_dimensionality',
+    'normalize_by_ceiling', 'LayerMappingResult', 'explore_layer_mapping', 'score_approaches',
+    'extract_features_by_layer', 'score_budget_curve', 'sweep_model',
+]
+
+
 def per_voxel_train_test(X_tr, Y_tr, X_te, Y_te,
                          alpha: Union[float, Sequence[float]] = 1.0) -> np.ndarray:
     """Fit ridge on the localizer rows, score per-voxel Pearson r on the test rows.

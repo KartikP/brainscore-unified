@@ -1,3 +1,4 @@
+import pytest
 from brainscore import load_model
 
 
@@ -40,7 +41,8 @@ def _stand_in_blip2(monkeypatch):
     network.language_model.model.decoder = torch.nn.Linear(1, 1)
     monkeypatch.setattr(family, 'load_blip2', lambda identifier: (network, SimpleNamespace(tokenizer=None)))
     monkeypatch.setattr(family, 'picture_extractor', lambda model, processor, identifier, backbone_id=None:
-                        _StandInExtractor(identifier, [f'encoder.layers.{i}' for i in range(39)]))
+                        _StandInExtractor(identifier, [f'encoder.layers.{i}{part}' for i in range(39)
+                                                       for part in ('', '.mlp.activation_fn')]))
     monkeypatch.setattr(family, 'TextWrapper', lambda identifier, **kwargs:
                         _StandInExtractor(identifier, [f'layers.{i}' for i in range(32)]))
     return family
@@ -66,7 +68,7 @@ def test_cortex_names_every_fourth_vision_block_and_a_session_answers_it(monkeyp
     import numpy as np
     from brainscore_core.streaming_helpers import neural_response
     family = _stand_in_blip2(monkeypatch)
-    expected = tuple(f'encoder.layers.{i}' for i in (3, 7, 11, 15, 19, 23, 27, 31, 35))
+    expected = tuple(f'encoder.layers.{i}.mlp.activation_fn' for i in (3, 7, 11, 15, 19, 23, 27, 31, 35))
     assert family.CORTEX_LAYERS == expected
     subject = family.get_model('blip2-opt-2.7b')
     assert subject.region_layer_map['cortex'].layer_paths == expected
@@ -94,3 +96,13 @@ def _assert_nsd_takes_the_image_only(subject):
 def _layer(value):
     """The layer of a ``region_layer_map`` entry: a layer name, or a selector's ``layer_path``."""
     return value if isinstance(value, str) else value.layer_path
+
+
+def test_each_cortex_layer_is_the_mlp_hidden_layer_of_a_vision_block_with_no_weights():
+    transformers = pytest.importorskip('transformers')
+    import torch
+    from .model import CORTEX_LAYERS
+    with torch.device('meta'):      # the 39 blocks of the ViT-G of BLIP-2
+        network = transformers.Blip2VisionModel(transformers.Blip2VisionConfig(num_hidden_layers=39))
+    modules = dict(network.named_modules())
+    assert all(layer.endswith('.mlp.activation_fn') and layer in modules for layer in CORTEX_LAYERS)

@@ -18,6 +18,14 @@ packaged files. Brain-Score hosts none of these files.
   values of 0 or 1 per image). `data_packaging/folds.py` made the file from the COCO 2017 instance annotations
   and the NSD image table; its docstring states the sources and the steps. You need neither source: the file
   is committed.
+- `regions.csv`: the regions of the region values of the whole-cortex benchmarks (V1, V2, V3, V4, IT,
+  `dorsal_lateral`; every other vertex is `other`), by the atlas labels of `vertices.npz`. A vertex is in the
+  region of the first row whose `atlas` label it has (`area` is the name of that label in the atlas colour table).
+  V1 (Kastner2015 V1v, V1d), V2 (V2v, V2d), V4 (hV4) and IT (the `ventral` label of the NSD `streams` atlas) are
+  the regions of the brainscore_vision Allen2022 surface benchmarks; V3 is Kastner2015 V3v and V3d;
+  `dorsal_lateral` is the `midlateral`, `midparietal`, `lateral` and `parietal` streams labels and the Kastner2015
+  areas TO1 to SPL1. The atlases are the NSD fsaverage files `Kastner2015.mgz` (Wang et al. 2015, Cerebral Cortex
+  25:3911) and `streams.mgz` (NSD), whose colour tables have the sha1 of `nsd_source_sha1.csv`.
 - `load_dataset('allen2022-nsd-means', 'subj01', noise_ceiling)`: every image of a participant (the 1,000
   shared, then its own), the mean over its repetitions.
 - `load_dataset('allen2022-nsd-noise-ceiling', 'subj01')`: the noise ceiling of each vertex, from `ncsnr.npy` alone.

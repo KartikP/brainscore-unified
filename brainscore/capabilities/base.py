@@ -1,6 +1,9 @@
 """Capability extension contract for BrainScoreModel."""
 
 
+__all__ = ['Capability']
+
+
 class Capability:
     """One ability of a BrainScoreModel: it runs the sessions it claims.
 

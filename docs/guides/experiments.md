@@ -337,7 +337,7 @@ shares, so a new adapter writes only what is specific to its library:
    library request, and how the library parses the answer.
 3. How the library scores the answers, as one number.
 4. The benchmark: `required_input_channels`, `requested_output_channels`,
-   `trial_memory`, `ceiling=not_estimated()`, a `protocol()` that returns a
+   `trial_memory`, `ceiling=not_estimated(reference)`, a `protocol()` that returns a
    `CallableProtocol`, a `__call__` that returns
    `run_recorded(subject, self.protocol(), output_dir)`, and the score from
    `adapter_score(self, value, metric=..., input_adaptation=..., context=context)`,

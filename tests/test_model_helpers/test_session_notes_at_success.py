@@ -55,7 +55,7 @@ class _Retry(BenchmarkBase):
         self.attempt, self.refusal = attempt, refusal
         self.required_input_channels = frozenset({'vision:image'})
         self.requested_output_channels = frozenset({'behavior:choice'})
-        super().__init__(identifier='notes-retry', version=1, parent='behavior', ceiling=not_estimated())
+        super().__init__(identifier='notes-retry', version=1, parent='behavior', ceiling=not_estimated('a stand-in reference'))
 
     def __call__(self, subject):
         if self.attempt is not None:
@@ -156,7 +156,7 @@ class _Conversation(BenchmarkBase):
         self.required_input_channels = frozenset({'text'})
         self.requested_output_channels = frozenset({'behavior:text'})
         super().__init__(identifier='notes-conversation', version=1, parent='behavior',
-                         ceiling=not_estimated())
+                         ceiling=not_estimated('a stand-in reference'))
 
     def __call__(self, subject):
         with pytest.raises(RuntimeError, match='cannot answer'):
@@ -178,7 +178,7 @@ class _NoTurns(BenchmarkBase):
     def __init__(self):
         self.required_input_channels = frozenset({'text'})
         self.requested_output_channels = frozenset({'behavior:text'})
-        super().__init__(identifier='notes-no-turns', version=1, parent='behavior', ceiling=not_estimated())
+        super().__init__(identifier='notes-no-turns', version=1, parent='behavior', ceiling=not_estimated('a stand-in reference'))
 
     def __call__(self, subject):
         multi_agent_rollout([subject], DialogueMediator(), n_turns=0)
@@ -201,7 +201,7 @@ class _Inner(BenchmarkBase):
     def __init__(self):
         self.required_input_channels = frozenset({'text'})
         self.requested_output_channels = frozenset({'behavior:text'})
-        super().__init__(identifier='notes-inner', version=1, parent='behavior', ceiling=not_estimated())
+        super().__init__(identifier='notes-inner', version=1, parent='behavior', ceiling=not_estimated('a stand-in reference'))
 
     def __call__(self, subject):
         multi_agent_rollout([subject], DialogueMediator(), n_turns=1)

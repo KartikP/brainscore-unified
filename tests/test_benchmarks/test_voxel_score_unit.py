@@ -24,7 +24,7 @@ CEILING_NAME = re.compile(r'ceiling|reliab|^rel$|^nc$', re.IGNORECASE)
 
 
 def _benchmark(ceiling=None):
-    return StandInBenchmark(ceiling=not_estimated() if ceiling is None else Score(ceiling), version=1,
+    return StandInBenchmark(ceiling=not_estimated('a stand-in reference') if ceiling is None else Score(ceiling), version=1,
                             voxel_mask=None)
 
 

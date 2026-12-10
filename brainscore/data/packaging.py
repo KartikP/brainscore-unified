@@ -34,6 +34,8 @@ from brainscore import data_builder_registry
 from brainscore.data import local
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
 
+__all__ = ['DataBuilder', 'source_folder', 'TOLERANCE', 'NO_PARSER', 'brainio_home', 'package_data', 'listing']
+
 _LISTED_FILES = 20      # files printed one by one; the rest are only in build.json
 
 

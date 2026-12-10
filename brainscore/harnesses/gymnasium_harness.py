@@ -6,6 +6,8 @@ import numpy as np
 from brainscore_core.environment import DiscreteSpec, MappingSpec, TextSpec
 from brainscore_core.streaming_helpers import run_environment
 
+__all__ = ['MINIGRID_ACTIONS', 'GymnasiumEnvironment', 'play_gym_episode', 'random_gym_policy']
+
 # MiniGrid's discrete action set (Actions enum), described for a language policy.
 MINIGRID_ACTIONS: Dict[int, str] = {
     0: 'turn left',

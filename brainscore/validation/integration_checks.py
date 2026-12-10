@@ -10,6 +10,9 @@ import pytest
 from .required_checks import pytest_pycollect_makemodule  # noqa: F401
 
 
+__all__ = ['pytest_addoption', 'pytest_configure', 'IntegrationChecks', 'record_placement']
+
+
 def pytest_addoption(parser) -> None:
     parser.addoption('--umi-integration-profile', required=False)
     parser.addoption('--umi-integration-report', required=False)

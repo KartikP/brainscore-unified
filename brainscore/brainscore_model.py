@@ -20,6 +20,8 @@ from .selection import UnitSelector, _promote_to_selector, _with_modality
 from brainscore_core.extraction_cache import weight_fingerprint_scope
 
 
+__all__ = ['BrainScoreModel']
+
 # The extractor key that declares each input channel (``vision`` declares
 # ``vision:image``, ``video`` declares ``vision:video``).
 _KEY_FOR_CHANNEL = {channel: key for key, channel in MODALITY_TO_INPUT_CHANNEL.items()}

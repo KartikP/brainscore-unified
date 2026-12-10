@@ -25,6 +25,12 @@ from brainscore_core import session_drivers as _drivers
 from brainscore_core.streaming_helpers import drain_session_inputs, session_stimuli
 from brainscore_core.streaming import CONTROL_CHANNEL, RESPOND, StreamEvent, parse_channel
 
+__all__ = [
+    'NeuralSessions', 'BehaviorSessions', 'MotorSessions', 'InterventionSessions', 'built_in_capabilities',
+    'drive_behavior_and_neural_session',
+]
+
+
 class NeuralSessions(Capability):
     identifier = 'neural-sessions'
 

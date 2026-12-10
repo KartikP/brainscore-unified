@@ -10,6 +10,14 @@ from brainscore_core.streaming_helpers import apply_state_change, neural_respons
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 from brainscore.experiments.induced_dyslexia import induced_dyslexia
 
+
+class _VisionBlock(torch.nn.Identity):
+    """A vision block stand-in with the MLP part to which the Qwen2.5-VL load adds its hidden module."""
+
+    def __init__(self):
+        super().__init__()
+        self.mlp = torch.nn.Module()
+
 pytestmark = pytest.mark.integration
 
 
@@ -46,7 +54,7 @@ class Visual(torch.nn.Module):
     def __init__(self):
         super().__init__()
         self.weight = torch.nn.Parameter(torch.ones(1))
-        self.blocks = torch.nn.ModuleList([torch.nn.Identity() for _ in range(32)])  # model.visual.blocks.{0-31}
+        self.blocks = torch.nn.ModuleList([_VisionBlock() for _ in range(32)])  # model.visual.blocks.{0-31}
 
     def forward(self, values, grid_thw=None):
         for block in self.blocks:

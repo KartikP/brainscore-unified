@@ -5,7 +5,8 @@ accepts, found by halving. The peak is measured by ``tracemalloc`` over one run 
 imports are done). ``tracemalloc`` sees the arrays of numpy and the objects of Python; it does not see the
 work memory of BLAS and LAPACK, memory a library allocates in C without telling Python, mapped files, or
 the process before the run. The gate is a coarse safety bound; every ratio is printed (run with ``-s``).
-A check that fails on the present code is on ``KNOWN`` with the fault it shows (release plan, phase 1).
+A benchmark whose estimate misses the bound by a measured fact states it in a ``Limit:`` sentence (``LIMITS``);
+its case checks that the fact still holds.
 """
 import tracemalloc
 
@@ -24,21 +25,12 @@ from tests.test_benchmarks.test_benchmark_conformance import BUILDERS, _StandIn
 
 pytestmark = pytest.mark.integration
 LAYERS = tuple(f'l{i}' for i in range(12))       # 12 layers of 17 units: width 204, answered in one event
-_DATA = ('F6 (cortex-210 M1): the plan does not count the targets and data the run reads (20484 made-up voxels); '
-         'the peak is about 130 times the estimate')
-KNOWN = {      # (benchmark, check) -> the fault the failure shows
-    ('StLaurent2026-cortex', 'bound'): ('F6: the plan states a band array of 4000 columns (40 x 100) for any subject; '
-                                        'the estimate is about 15 times the peak'),
-    ('Lahner2024-clips', 'bound'): _DATA, ('Lahner2024-frames', 'bound'): _DATA,
-    ('Algonauts2025-video', 'bound'): 'F6: the peak is about 5 times the estimate (cause not traced in phase 1)',
-    ('LeBel2023', 'bound'): 'the memory check makes no estimate: the benchmark states no plan and no stimulus set',
-    ('Yeatman2021-readout', 'bound'): 'F6: the readout fit of a behavior category is not counted; peak 12 times',
-    ('StLaurent2026-cortex', 'targets'): 'F6: the estimate does not move from 100 to 400 targets (cause not traced)',
-    ('Allen2022-cortex', 'float64'): 'F6 (core#279 F7 point 1): a stated width skips the probe; 4 bytes a value',
-    ('Allen2022-cortex', 'time-bins'): ('F6 (core#279 F7 point 1): a stated width skips the probe; the estimate grows '
-                                        'by 64 percent of the bytes that 16 time bins add'),
-    ('LeBel2023', 'float64'): 'the memory check makes no estimate (see bound)',
-    ('LeBel2023', 'time-bins'): 'the memory check makes no estimate (see bound)',
+LIMITS = {      # benchmark -> (where its Limit: sentence is, what the bound check measures on made-up data)
+    'Lahner2024-clips': ('lahner2024/benchmark.py, execution_plan', 'under'),            # peak about 130 times
+    'Lahner2024-frames': ('lahner2024/benchmark.py, execution_plan', 'under'),
+    'Algonauts2025-video': ('algonauts2025/benchmark.py, execution_plan', 'under'),      # peak about 5 times
+    'LeBel2023': ('lebel2023/benchmark.py, LeBel2023Encoding', 'no estimate'),
+    'Yeatman2021-readout': ('roar_yeatman2021/benchmark.py, Yeatman2021LexicalDecision', 'under'),   # 12 times
 }
 
 
@@ -65,23 +57,38 @@ def _peak(subject, benchmark):
         tracemalloc.stop()
 
 
-def _subject(benchmark, **arguments):
-    return _StandIn(benchmark, layers=LAYERS, width=17, **arguments)
+def _subject(benchmark, width=17, **arguments):
+    return _StandIn(benchmark, layers=LAYERS, width=width, **arguments)
 
 
 def _cases(*checks, names=tuple(BUILDERS)):
-    return [pytest.param(name, check, id=f'{name}-{check}', marks=[pytest.mark.xfail(
-        strict=True, reason=KNOWN[name, check])] if (name, check) in KNOWN else [])
-        for name in names for check in checks]
+    return [pytest.param(name, check, id=f'{name}-{check}') for name in names for check in checks]
 
 
-@pytest.mark.parametrize('name, check', _cases('bound'))
+@pytest.mark.parametrize('name, check', _cases('bound', names=tuple(name for name in BUILDERS if name not in LIMITS)))
 def test_the_measured_peak_and_the_estimate_are_within_a_coarse_bound(name, check, tmp_path, monkeypatch):
     benchmark = BUILDERS[name](tmp_path, monkeypatch)
     _peak(_subject(benchmark), benchmark)
     estimate, peak = _estimate(_subject(benchmark), benchmark, monkeypatch), _peak(_subject(benchmark), benchmark)
     print(f'G4 {name}: peak {peak / 1e6:.2f} MB, estimate {estimate / 1e6:.2f} MB, ratio {peak / estimate:.2f}')
     assert peak <= 2.5 * estimate and estimate <= 10 * peak
+
+
+@pytest.mark.parametrize('name', sorted(LIMITS))
+def test_limit_the_estimate_of_a_benchmark_with_a_stated_limit_is_outside_the_bound_as_stated(
+        name, tmp_path, monkeypatch):
+    """Each benchmark of ``LIMITS`` states in a ``Limit:`` sentence that its estimate misses the coarse bound, and
+    in which direction. A repair that brings it inside the bound fails this case: delete the sentence and the
+    entry, and the benchmark joins the bound check."""
+    benchmark = BUILDERS[name](tmp_path, monkeypatch)
+    place, direction = LIMITS[name]
+    if direction == 'no estimate':
+        assert memory.check_memory(_subject(benchmark), benchmark).startswith('not run'), place
+        return
+    _peak(_subject(benchmark), benchmark)
+    estimate, peak = _estimate(_subject(benchmark), benchmark, monkeypatch), _peak(_subject(benchmark), benchmark)
+    print(f'G4 limit {name}: peak {peak / 1e6:.2f} MB, estimate {estimate / 1e6:.2f} MB, ratio {peak / estimate:.2f}')
+    assert (estimate > 10 * peak) if direction == 'over' else (peak > 2.5 * estimate), place
 
 
 def _with_targets(name, count, tmp_path, monkeypatch):
@@ -93,9 +100,10 @@ def _with_targets(name, count, tmp_path, monkeypatch):
         monkeypatch.setattr(allen, 'RELIABLE', np.ones(count, bool))
     monkeypatch.setattr(paugam, 'N_PARCELS', count)
     region = stlaurent._region
-    monkeypatch.setattr(stlaurent, '_region', lambda rng, area, atlas, n, **options: region(
-        rng, area, atlas, count if area == 'cortex' else n, **options))
-    return BUILDERS[name](tmp_path, monkeypatch)
+    with monkeypatch.context() as patch:        # undone after the packaging: the next count wraps the original
+        patch.setattr(stlaurent, '_region', lambda rng, area, atlas, n, **options: region(
+            rng, area, atlas, count if area == 'cortex' else n, **options))
+        return BUILDERS[name](tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize('name, check', _cases('targets', names=('StLaurent2026-cortex', 'Paugam2025-cortex',
@@ -123,15 +131,18 @@ def test_a_subject_that_does_not_split_its_layers_is_estimated_as_one_that_split
     assert whole <= 1.05 * split + 1.5 * held
 
 
-@pytest.mark.parametrize('name, check', _cases('time-bins', 'float64'))
+@pytest.mark.parametrize('name, check', _cases('time-bins', 'float64', names=tuple(
+    name for name in BUILDERS if LIMITS.get(name, (None, None))[1] != 'no estimate')))
 def test_the_estimate_grows_by_what_more_time_bins_and_wider_values_hold(name, check, tmp_path, monkeypatch):
-    benchmark = BUILDERS[name](tmp_path, monkeypatch)
+    # 12 layers of 400 units: the held response is above the benchmark's own floor (Allen2022 reads its data, 2 MB of
+    # made-up data, before the run; an estimate held at that floor does not grow, and nor does the measured peak).
+    benchmark, width = BUILDERS[name](tmp_path, monkeypatch), 400
     wider = {'time-bins': {'bins': 16}, 'float64': {'dtype': np.float64}}[check]
-    one, more = (_estimate(_subject(benchmark, **arguments), benchmark, monkeypatch)
+    one, more = (_estimate(_subject(benchmark, width=width, **arguments), benchmark, monkeypatch)
                  for arguments in ({'bins': None if check == 'float64' else 1}, wider))
     plan = getattr(benchmark, 'execution_plan', None)
     rows = plan.n_extraction_presentations if plan is not None else len(benchmark.stimulus_set)
-    held = rows * len(LAYERS) * 17 * 4 * (15 if check == 'time-bins' else 1)    # the bytes the change adds
+    held = rows * len(LAYERS) * width * 4 * (15 if check == 'time-bins' else 1)    # the bytes the change adds
     print(f'G4 {name} {check}: estimate {one / 1e6:.2f} -> {more / 1e6:.2f} MB, held bytes added {held / 1e6:.2f} MB')
     assert more - one >= 0.9 * held
 

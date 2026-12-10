@@ -1,6 +1,6 @@
 # Template: a new benchmark
 
-This template evaluates a subject through task/recording helpers and returns a `Score`: the raw value divided by a measured ceiling, or the raw value when the ceiling is `not_estimated()` (as shipped). Never use `Score(1.0)` to mean "no ceiling".
+This template evaluates a subject through task/recording helpers and returns a `Score`: the raw value divided by a measured ceiling, or the raw value when the ceiling is `not_estimated(reference)` (as shipped; state what the raw value is read against). Never use `Score(1.0)` to mean "no ceiling".
 See `EXTENDING.md` (Seam 2) for the contract.
 
 ## Use it

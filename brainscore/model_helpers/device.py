@@ -1,6 +1,9 @@
 """Shared device selection for the extractor wrappers."""
 
 
+__all__ = ['select_device', 'place_model', 'input_device', 'stated_device', 'canonical_device']
+
+
 def select_device(device=None):
     """``device`` if given (``'cpu'``, ``'cuda'``, ``'mps'``), else the best available:
     CUDA, else MPS (Apple Silicon), else CPU.

@@ -33,6 +33,9 @@ from brainscore_core.responses import Choice, Text
 from brainscore.model_helpers.device import input_device
 
 
+__all__ = ['chat_parts', 'plain_text_scores', 'segment_log_probabilities', 'generation_settings', 'chat_inputs']
+
+
 def chat_parts(model, processor, *, max_new_tokens: int = 64,
                chat_template_kwargs: Optional[Mapping] = None):
     tokenizer = getattr(processor, 'tokenizer', processor)

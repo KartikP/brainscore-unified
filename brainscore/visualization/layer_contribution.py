@@ -13,6 +13,9 @@ from typing import Dict, List, Optional, Sequence
 import numpy as np
 
 
+__all__ = ['layer_modality_heatmap', 'layer_unit_heatmap']
+
+
 def layer_modality_heatmap(contribution: Dict[str, Sequence[float]], *,
                            layer_axis: Optional[Sequence[int]] = None,
                            normalize: str = 'row', cmap: str = 'magma',

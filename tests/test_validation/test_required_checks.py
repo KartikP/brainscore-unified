@@ -220,3 +220,16 @@ def test_installed_mode_refuses_a_wheel_without_a_plugin_test(tmp_path):
         archive.writestr('brainscore-0.1.dist-info/RECORD',
                          'brainscore/benchmarks/demo/test.py,sha256=x,0\n')
     assert missing_plugin_tests(checkout, wheels) == ['brainscore/benchmarks/demo/test_topic.py']
+
+
+def test_a_test_worker_keeps_one_math_thread_and_a_plain_run_its_own(monkeypatch):
+    threadpoolctl = pytest.importorskip('threadpoolctl')
+    import numpy  # noqa: F401  (loads the math library whose threads are counted)
+    from tests.markers import worker_math_threads
+    monkeypatch.delenv('PYTEST_XDIST_WORKER', raising=False)
+    before = [pool['num_threads'] for pool in threadpoolctl.threadpool_info()]
+    with worker_math_threads():
+        assert [pool['num_threads'] for pool in threadpoolctl.threadpool_info()] == before
+    monkeypatch.setenv('PYTEST_XDIST_WORKER', 'gw0')
+    with worker_math_threads():
+        assert all(pool['num_threads'] == 1 for pool in threadpoolctl.threadpool_info())

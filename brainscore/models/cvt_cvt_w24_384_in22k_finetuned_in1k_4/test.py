@@ -17,3 +17,13 @@ def test_has_identifier_and_takes_pictures():
     model = load_model('cvt_cvt-w24-384-in22k_finetuned-in1k_4')
     assert model.identifier == 'cvt_cvt-w24-384-in22k_finetuned-in1k_4' and 'vision:image' in model.in_channels
     assert {'neural:V1', 'neural:V2', 'neural:V4', 'neural:IT', 'neural:cortex'} <= set(model.out_channels)
+
+
+def test_each_cortex_layer_is_the_mlp_hidden_layer_of_a_block_with_no_weights():
+    transformers = pytest.importorskip('transformers')
+    import torch
+    from brainscore.models.cvt_cvt_w24_384_in22k_finetuned_in1k_4.model import LAYERS
+    with torch.device('meta'):
+        network = transformers.CvtForImageClassification(transformers.CvtConfig(depth=[2, 2, 20]))
+    modules = dict(network.named_modules())
+    assert all(layer.endswith('.intermediate.activation') and layer in modules for layer in LAYERS)

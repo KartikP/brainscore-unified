@@ -3,6 +3,9 @@ from collections.abc import Sequence
 from typing import Any
 
 
+__all__ = ['EWoKProvider']
+
+
 class EWoKProvider:
     """Score options with EWoK's own ``score``: a ``likelihood`` part.
 

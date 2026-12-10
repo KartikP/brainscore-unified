@@ -31,6 +31,9 @@ from brainscore.model_helpers.text_wrapper import TextWrapper
 from brainscore.model_helpers.intervention import build_pytorch_intervention
 
 
+__all__ = ['CausalLMParts', 'build_causal_lm_subject']
+
+
 class CausalLMParts:
     """The ``reply`` and ``likelihood`` parts of a text-only causal LM."""
 

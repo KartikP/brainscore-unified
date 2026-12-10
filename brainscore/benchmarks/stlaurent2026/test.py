@@ -180,8 +180,11 @@ def test_a_model_without_a_layer_for_the_region_is_not_applicable_before_any_dat
 
 def test_the_cortex_form_fits_one_band_per_layer_of_the_cortex_selector(packaged):
     score = brainscore.score(_model(), _benchmark('cortex', packaged), check_mem=False)
-    assert score.attrs['bands'] == ['early', 'late']
-    assert score.attrs['per_participant']['sub-01']['components_per_band'] == {'early': 12, 'late': 12}
+    assert score.attrs['bands'] == ['early', 'late'] and 'banded ridge' in score.attrs['fit']
+    assert score.attrs['fit_search']['alphas'] == list(things_benchmark.CORTEX_ALPHAS)
+    assert 'not stable at 100 draws' in score.attrs['fit_limits']
+    facts = score.attrs['per_participant']['sub-01']
+    assert list(facts['band_weights']) == ['early', 'late'] and 0 <= facts['penalty_at_highest'] <= 1
     assert float(score) > 0.8 and score.attrs['per_participant']['sub-01']['atlas'] == 'aparcaseg'
 
 
@@ -190,8 +193,7 @@ THIRTEEN = tuple(f'layer{i}' for i in range(13))
 
 def test_the_cortex_form_takes_every_layer_the_model_names(packaged):
     score = brainscore.score(_model(cortex=THIRTEEN), _benchmark('cortex', packaged), check_mem=False)
-    assert score.attrs['bands'] == list(THIRTEEN) and np.isfinite(float(score))
-    assert score.attrs['per_participant']['sub-01']['components_per_band'] == {layer: 12 for layer in THIRTEEN}
+    assert score.attrs['bands'] == list(THIRTEEN) and np.isfinite(float(score))     # the model's order
 
 
 def test_the_cortex_form_in_parts_of_one_layer_gives_the_values_of_one_pass(packaged, monkeypatch):
@@ -208,44 +210,61 @@ def test_the_cortex_form_in_parts_of_one_layer_gives_the_values_of_one_pass(pack
                 == float(whole.attrs['per_participant'][name]['median_r']).hex())
 
 
-def _release(packaged, participants=('sub-01', 'sub-02')):
-    """The cortex form with the fit of the release on the whole response (``_release_fit``)."""
+def _feature_form(packaged, participants=('sub-01', 'sub-02')):
+    """The cortex form with the fit on each participant's features (the feature form of ``banded_ridge``), the
+    whole response and no products: a second path to the same estimator."""
     from functools import partial
     from brainscore import load_stimulus_set
     from brainscore.benchmarks import VoxelBenchmark
     return VoxelBenchmark(
         'StLaurent2026-fMRI-things-cortex', region='cortex', participants=participants, bibtex='',
-        stimuli=partial(load_stimulus_set, things_benchmark.DATA, root=packaged), fit=_release_fit,
+        stimuli=partial(load_stimulus_set, things_benchmark.DATA, root=packaged), fit=_feature_fit,
         data=partial(things_benchmark._data, region='cortex', root=packaged, participants=participants),
         value=things_benchmark._normalized, stated=lambda layers, fitted: {})
 
 
-def _release_fit(features, layers, part):
-    """The cortex fit of the release (unified b8d3f43a) on the whole response, kept as the reference: the value of a
-    subject of 12 layers or fewer does not move."""
-    from functools import partial
-    from brainscore.metrics.encoding import (
-        NormalEquations, cross_validated_r, grid_search, group_kfold, penalty_grid, prepare_bands, ridge)
-    bands = {layer: (features[:, layers == layer], None) for layer in dict.fromkeys(layers)}
-    prepared, _ = prepare_bands(bands, ~part['test'], 100)
-    fit = ridge(grid_search(penalty_grid(things_benchmark.ALPHA_GRID, len(prepared), 60),
-                            partial(group_kfold, n_splits=5, n_used=1)), NormalEquations())
-    return cross_validated_r(list(prepared.values()), part['target'], [(~part['test'], part['test'])], fit,
-                             groups=things_benchmark.category(part['stimulus_id']))[0], {}
+def _feature_fit(features, layers, part):
+    from brainscore.metrics.encoding import banded_ridge, held_out_r
+    bands = [features[:, layers == layer] for layer in dict.fromkeys(layers)]
+    train, test = ~part['test'], part['test']
+    held, _ = banded_ridge(bands, part['target'][train], train, test, alphas=things_benchmark.CORTEX_ALPHAS,
+                        groups=things_benchmark.category(part['stimulus_id'])[train])
+    return held_out_r(part['target'][test], held), {}
 
 
-def test_the_cortex_form_gives_the_value_of_the_release_fit_on_the_whole_response(packaged):
-    participants = ('sub-01', 'sub-02')
-    model = lambda: _model(cortex=('early', 'middle', 'late', 'last'), units=150)    # 150 units: reduced to 100
+def test_the_cortex_form_gives_the_values_of_the_feature_form_on_the_whole_response(packaged, monkeypatch):
+    from brainscore.metrics import encoding
+    monkeypatch.setattr(encoding, '_KERNEL_BYTES', 0)           # the reference takes the feature form
+    model = lambda: _model(cortex=('early', 'middle', 'late', 'last'), units=150)
     score, expected = (brainscore.score(model(), benchmark, check_mem=False)
-                       for benchmark in (_benchmark('cortex', packaged), _release(packaged)))
-    assert float(score).hex() == float(expected).hex()
-    for name in participants:
-        assert score.attrs['per_participant'][name]['components_per_band'] == dict.fromkeys(
-            ('early', 'middle', 'late', 'last'), 100)
+                       for benchmark in (_benchmark('cortex', packaged), _feature_form(packaged)))
+    assert float(score) == pytest.approx(float(expected), rel=1e-6)
+    for name in ('sub-01', 'sub-02'):
         for fact in ('value', 'median_r'):
-            assert (float(score.attrs['per_participant'][name][fact]).hex()
-                    == float(expected.attrs['per_participant'][name][fact]).hex())
+            assert score.attrs['per_participant'][name][fact] == pytest.approx(
+                expected.attrs['per_participant'][name][fact], rel=1e-6)
+
+
+def test_the_cortex_form_keeps_the_value_of_this_case(packaged):
+    # The value of this synthetic case with the banded ridge of himalaya (numpy backend, on the Mac, 2026-12-08). The
+    # fit of release b8d3f43a (100 components a layer, one penalty tuple for all voxels) gave 0.9988151655269567. The tolerance
+    # only allows the rounding of another machine.
+    score = brainscore.score(_model(), _benchmark('cortex', packaged), check_mem=False)
+    assert float(score) == pytest.approx(0.9989660446698705, rel=1e-9)
+
+
+def test_no_test_category_reaches_the_cortex_fit_or_its_inner_folds(packaged, monkeypatch):
+    seen = []
+    real = things_benchmark.banded_ridge
+
+    def spy(bands, Y_train, train, test, *, alphas, groups=None):
+        seen.append((np.asarray(train), groups))
+        return real(bands, Y_train, train, test, alphas=alphas, groups=groups)
+    monkeypatch.setattr(things_benchmark, 'banded_ridge', spy)
+    brainscore.score(_model(), _benchmark('cortex', packaged), check_mem=False)
+    assert len(seen) == 2                       # one fit per participant
+    for train, groups in seen:
+        assert len(groups) == train.sum() and not set(groups) & TEST_CATEGORIES
 
 
 def test_every_region_is_registered_with_its_request():
@@ -276,27 +295,26 @@ def test_a_nan_of_the_response_is_an_error_of_the_run_before_any_band(packaged):
         brainscore.score(_model(regions=(), extractor=_NaNExtractor()), _benchmark('cortex', packaged), check_mem=False)
 
 
-def test_ragged_bands_reduced_in_parts_give_the_values_of_the_release_fit(tmp_path, packaged, monkeypatch):
-    """sub-02 saw 90 images (54 for the fit): its bands of 150 units have 54 components, those of sub-01 100."""
+def test_participants_with_other_images_take_their_own_rows_of_the_products_in_parts_and_whole(tmp_path, packaged,
+                                                                                               monkeypatch):
+    """sub-02 saw 90 of the 180 images: its fit takes its own rows and columns of the products of every image."""
     import brainscore_core.memory as memory
     rng = np.random.default_rng(5)
     root = tmp_path / 'ragged'
     _package(root, 'sub-01', [_region(rng, 'cortex', 'aparcaseg', 80)], seed=3)
     _package(root, 'sub-02', [_region(rng, 'cortex', 'aparcaseg', 80)], seed=4, images=IMAGES[:90])
     model = lambda: _model(cortex=('early', 'middle', 'late'), units=150)
-    expected = brainscore.score(model(), _release(root), check_mem=False)
+    expected = brainscore.score(model(), _feature_form(root), check_mem=False)
     whole = brainscore.score(model(), _benchmark('cortex', root), check_mem=False)
     monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 1)       # the host holds one layer at most
     parts = brainscore.score(model(), _benchmark('cortex', root), check_mem=False)
     assert parts.attrs['neuroid_parts'] == 3 and whole.attrs['neuroid_parts'] == 1
-    assert whole.attrs['per_participant']['sub-02']['components_per_band'] == dict.fromkeys(('early', 'middle', 'late'), 54)
-    for score in (whole, parts):
-        assert float(score).hex() == float(expected).hex()
-        for name in ('sub-01', 'sub-02'):
-            assert (score.attrs['per_participant'][name]['components_per_band']
-                    == whole.attrs['per_participant'][name]['components_per_band'])
-            assert (float(score.attrs['per_participant'][name]['median_r']).hex()
-                    == float(expected.attrs['per_participant'][name]['median_r']).hex())
+    assert whole.attrs['per_participant']['sub-02']['n_images'] == 90
+    assert float(parts).hex() == float(whole).hex()
+    assert float(whole) == pytest.approx(float(expected), rel=1e-6)
+    for name in ('sub-01', 'sub-02'):
+        assert whole.attrs['per_participant'][name]['median_r'] == pytest.approx(
+            expected.attrs['per_participant'][name]['median_r'], rel=1e-6)
 
 
 def _two_parts_of(layer_names):
@@ -335,6 +353,18 @@ def test_a_participant_named_twice_counts_once(packaged):
     twice = StLaurent2026Things('cortex', ('sub-01', 'sub-01', 'sub-02'), identifier='twice', root=packaged)
     score = brainscore.score(_model(), twice, check_mem=False)
     assert float(score).hex() == float(brainscore.score(_model(), _benchmark('cortex', packaged), check_mem=False)).hex()
+
+
+def test_the_memory_plan_counts_the_arrays_of_himalaya_on_the_host(packaged, monkeypatch):
+    from brainscore.metrics import encoding
+    plan = lambda: _benchmark('cortex', packaged).execution_plan.data_bytes
+    of_himalaya = lambda: encoding.banded_ridge_bytes(144, 37, 40, len(things_benchmark.CORTEX_ALPHAS), 80)  # 180 images
+    counted = {}
+    for backend in ('torch_cuda', 'numpy'):
+        monkeypatch.setattr(encoding, '_himalaya_backend', lambda backend=backend: backend)
+        counted[backend] = plan(), of_himalaya()
+    assert counted['numpy'][0] - counted['torch_cuda'][0] == counted['numpy'][1] - counted['torch_cuda'][1]
+    assert counted['numpy'][1] > counted['torch_cuda'][1] > 0      # with CUDA, the arrays it keeps on the host
 
 
 def test_the_memory_plan_counts_the_target_and_the_data_it_reads(tmp_path, packaged):

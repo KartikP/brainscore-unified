@@ -42,6 +42,8 @@ from brainscore_core.environment import DiscreteSpec
 from brainscore_core.metrics import Score
 from brainscore_core.streaming_helpers import run_environment
 
+__all__ = ['HumanEpisode', 'ReplayEnvironment', 'replay_actions', 'human_agreement', 'HumanAgreementBenchmark']
+
 HumanEpisode = Sequence[Tuple[Mapping[str, Any], Sequence[int]]]
 
 
