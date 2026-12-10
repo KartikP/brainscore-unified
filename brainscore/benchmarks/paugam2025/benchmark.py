@@ -31,10 +31,11 @@ participant's own play, it does not play. For each participant:
 6. Score: the median r over parcels, raw (no ceiling: no play is repeated frame for frame); the
    benchmark value is the mean over the participants. Each participant's median r and per-parcel r
    are on the score.
-7. References on the score of the full participant set (``REFERENCES``; a run on fewer participants has none): a
-   ridge on the task alone (seconds of play and presses per button, with the HRF; no model), mean 0.154, and the
-   floors random-vit-b-32, 0.170 (pictures), and random-wav2vec2-base, 0.175 (sound). Much of a model's score
-   here can come from the timing of play and presses; a model must be above this reference to show more than that.
+7. References on the score of the full participant set (``REFERENCES``; a run on fewer participants has none), each
+   with the fit of this score: the task alone (seconds of play and presses per button, one band; no model), mean
+   0.137, and the floors random-vit-b-32, 0.175 (pictures), and random-wav2vec2-base, 0.179 (sound). Much of a
+   model's score here can come from the timing of play and presses; a model must be above this reference to show
+   more than that.
 
 ``Paugam2025-behavior-mario-buttons`` asks ``behavior:choice``: which buttons the participant held in
 each TR, on the same input rows. The answer is one label per TR: the buttons held for at least half
@@ -100,20 +101,24 @@ STATED = {
            'of the training runs',
     'ceiling_method': 'none: the score is the raw median per-parcel Pearson r',
 }
-# Stated references of the cortex form, measured on the packaged data with this split (2026-11-26). The task
-# regressors: one ridge per participant on the seconds of play and the presses of each button per TR, each convolved
-# with the SPM HRF per run; no model. Much of a model's score here can come from the timing of play and presses; a
+# Stated references of the cortex form, measured on the packaged data with this split and the fit of this score
+# (2026-12-10, unified 17b18fa5). The task regressors: the seconds of play and the presses of each button per TR as one
+# band of _fit, so they get what a layer gets (centred on the training TRs with play, 0 at a TR without play, the SPM
+# HRF per run, banded_ridge); no model. Much of a model's score here can come from the timing of play and presses; a
 # model must be above this reference to show more than that.
 REFERENCES = {
-    'task_regressors': {'mean': 0.1538, 'per_participant': {'sub-01': 0.1961, 'sub-02': 0.1397, 'sub-03': 0.1516,
-                                                            'sub-05': 0.1484, 'sub-06': 0.1334},
-                        'what': 'ridge on play seconds and presses per button per TR, SPM HRF per run; no model'},
-    'random-vit-b-32': {'mean': 0.1700, 'what': 'CLIP ViT-B/32 architecture with random weights'},
-    'random-wav2vec2-base': {'mean': 0.1750, 'what': 'wav2vec2-base architecture with random weights, sound only'},
+    'task_regressors': {'mean': 0.1370, 'per_participant': {'sub-01': 0.1816, 'sub-02': 0.1221, 'sub-03': 0.1229,
+                                                            'sub-05': 0.1342, 'sub-06': 0.1244},
+                        'what': 'play seconds and presses per button per TR as one band of this fit; no model'},
+    'random-vit-b-32': {'mean': 0.1754, 'per_participant': {'sub-01': 0.2147, 'sub-02': 0.1602, 'sub-03': 0.1962,
+                                                            'sub-05': 0.1374, 'sub-06': 0.1688},
+                        'what': 'CLIP ViT-B/32 architecture with random weights'},
+    'random-wav2vec2-base': {'mean': 0.1788, 'per_participant': {'sub-01': 0.2379, 'sub-02': 0.1585,
+                                                                 'sub-03': 0.1888, 'sub-05': 0.1634, 'sub-06': 0.1456},
+                             'what': 'wav2vec2-base architecture with random weights, sound only'},
 }
-REFERENCES_FIT = ('the two models were scored with the fit of 2026-11-26 (one penalty tuple for all parcels, chosen on '
-                  'one held-out fold of training runs), not with the himalaya fit of this score; the task regressors '
-                  'are a ridge of their own')
+REFERENCES_FIT = ('each reference was measured with the himalaya fit of this score (2026-12-10); the task regressors are '
+                  'one band of it')
 
 
 BUTTONS = ('A', 'B', 'LEFT', 'RIGHT', 'UP', 'DOWN')
@@ -247,6 +252,8 @@ def _fit(bands, layers, part) -> tuple:
     prepared, _ = prepare_bands({layer: (bands[layer], None) for layer in sorted(bands)}, train & shown,
                                 BAND_COMPONENTS)
     fitted = []
+    # Limit: a TR without play gets the training mean of a band over the TRs with play, not a level of its own; the
+    # step between play and no play is not in a band.
     for band in prepared.values():
         band = np.where(shown[:, None], band, 0.0)            # no play, no input
         for label in np.unique(labels):

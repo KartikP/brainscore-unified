@@ -101,6 +101,13 @@ def test_a_model_whose_layers_carry_the_signal_of_the_play_predicts_the_held_out
     assert 'references' not in score.attrs          # the references are of the full participant set
 
 
+def test_each_reference_states_every_participant_and_their_mean():
+    for name, reference in mario_benchmark.REFERENCES.items():
+        values = reference['per_participant']
+        assert set(values) == set(mario_benchmark.PARTICIPANTS), name
+        assert reference['mean'] == pytest.approx(np.mean(list(values.values())), abs=1e-4), name
+
+
 def test_no_test_run_reaches_the_fit_or_its_inner_folds(packaged, monkeypatch):
     seen = []
     real = mario_benchmark.banded_ridge
