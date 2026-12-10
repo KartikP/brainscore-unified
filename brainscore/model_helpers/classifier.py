@@ -1,4 +1,4 @@
-"""The ``answer`` part of a picture network with its own ImageNet classifier: ``imagenet_answer``.
+"""The ``answer`` part of a picture network with its own ImageNet classifier: ``build_imagenet_answer``.
 
 The network's output (the ``logits`` layer of its picture extractor, 1000 ImageNet classes)
 answers a choice among labels, as brainscore_vision's ``LabelBehavior`` does for a Brain-Score 2.0
@@ -30,7 +30,7 @@ from typing import Callable, List
 
 import numpy as np
 
-__all__ = ['imagenet_answer']
+__all__ = ['build_imagenet_answer']
 
 _CLASSES = 1000
 
@@ -40,7 +40,7 @@ def _synsets() -> List[str]:
     return (Path(transformation.__file__).parent / 'imagenet_classes.txt').read_text().splitlines()
 
 
-def imagenet_answer(extractor) -> Callable:
+def build_imagenet_answer(extractor) -> Callable:
     """The ``answer`` part: ``answer(stimulus_row, instruction, label_set) -> label``.
 
     ``extractor``: the picture extractor of the registration (a ``PytorchWrapper`` of the whole
@@ -67,23 +67,23 @@ def imagenet_answer(extractor) -> Callable:
                 fault = ('is a synset in a label set with labels that are not synsets'
                          if str(label) in synset_index else 'has no ImageNet classes')
                 raise ExecutionNotFeasibleError(
-                    f'imagenet_answer: the label {label!r} {fault}; the classifier answers a label set of '
+                    f'build_imagenet_answer: the label {label!r} {fault}; the classifier answers a label set of '
                     f'ImageNet synsets only or of LabelToImagenetIndices labels only.',
                     channels={'behavior:choice'}) from None
         return None, classes
 
     def answer(stimulus_row, instruction, label_set: List[str]) -> str:
         synsets, classes = classes_of(label_set)
-        image_column, _ = row_parts(stimulus_row, 'imagenet_answer')
+        image_column, _ = row_parts(stimulus_row, 'build_imagenet_answer')
         if image_column is None:
-            raise ValueError('imagenet_answer: the stimulus row has no image.')
+            raise ValueError('build_imagenet_answer: the stimulus row has no image.')
         logits = np.asarray(extractor([str(stimulus_row[image_column])], layers=['logits']).values,
                             dtype=np.float32).reshape(1, -1)
         if logits.shape[1] != _CLASSES:
-            raise ValueError(f'imagenet_answer: the output of {extractor.identifier} has {logits.shape[1]} values, '
-                             f'not the {_CLASSES} ImageNet classes; this network has no ImageNet classifier.')
+            raise ValueError(f'build_imagenet_answer: the output of {extractor.identifier} has {logits.shape[1]} '
+                             f'values, not the {_CLASSES} ImageNet classes; this network has no ImageNet classifier.')
         if not np.isfinite(logits).all():
-            raise ValueError(f'imagenet_answer: the output of {extractor.identifier} has a value that is not a '
+            raise ValueError(f'build_imagenet_answer: the output of {extractor.identifier} has a value that is not a '
                              'number; no label can be read from it.')
         if synsets is not None:
             return label_set[int(np.argmax(logits[0, synsets]))]

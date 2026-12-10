@@ -199,7 +199,7 @@ brainscore | brainscore.model_helpers.api_behavioral | reply_client
 brainscore | brainscore.model_helpers.audio_wrapper | AudioWrapper
 brainscore | brainscore.model_helpers.causal_lm | CausalLMParts
 brainscore | brainscore.model_helpers.causal_lm | build_causal_lm_subject
-brainscore | brainscore.model_helpers.classifier | imagenet_answer
+brainscore | brainscore.model_helpers.classifier | build_imagenet_answer
 brainscore | brainscore.model_helpers.device | canonical_device
 brainscore | brainscore.model_helpers.device | input_device
 brainscore | brainscore.model_helpers.device | place_model
