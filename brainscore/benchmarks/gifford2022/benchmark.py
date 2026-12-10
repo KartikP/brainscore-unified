@@ -1,0 +1,262 @@
+"""THINGS EEG2 benchmark (Gifford et al. 2022, NeuroImage 264:119754): ``Gifford2022-EEG-things``.
+
+Ten participants saw THINGS images in a rapid serial visual presentation while their EEG was recorded: 16,540
+training images (1,654 concepts x 10 images, 4 repetitions each) and 200 test images (200 other concepts, 80
+repetitions each). The data are the 17 occipital and parietal channels of the authors' preprocessing, 100 samples
+from -200 to 790 ms (the data plugin ``things-eeg2``; its README states the steps of the source).
+
+The benchmark asks ``neural:cortex`` on ``vision:image``: a scalp measurement names no brain region (Contract Rule
+5.1a). Limit: scalp sensors sum the activity of more of the brain than the layers a model names for ``cortex``; the
+17 channels are the occipital and parietal set of Gifford et al. 2022, not a region of the model.
+
+1. Target: one column for each sensor at each time point of the window, 60 ms to 500 ms (500 excluded: 44 time
+   points of 10 ms); per image, the mean over its repetitions (4 for a training image, 80 for a test image).
+2. Points: a sensor-time point counts when its noise ceiling (``noise_ceiling``) on the 4 training repetitions is
+   above 0, measured on the training images only. The score states how many points count, per participant and per
+   time point. A time point of a participant with no point that counts is left out of that participant's mean.
+3. Fit: the banded ridge of the whole-brain forms (``banded_ridge``, himalaya, random search): one band for each
+   layer that the model names for ``cortex``, each band the image-by-image product of its layer
+   (``layer_products``, kept in float32), the band weights and the penalty chosen per point on 5 inner folds of the
+   training images, the folds by concept. One fit for the points of all participants: they saw the same images,
+   and the search chooses for each point alone (see ``_fit``). Each image's response is one response of the model
+   (a static response), used for every time point; a response with its own time bins is averaged over them, and
+   the score states the count (``time_bins_averaged``, the voxel class).
+4. Value of a time point: sign(m) m^2 / C (``voxel_score``), m the median held-out r over the points that count at
+   that time (r against the mean of the 80 test repetitions) and C their median reliability (the noise ceiling of
+   the 80 test repetitions / 100). A participant's value: the mean over the time points of the window. The
+   benchmark value: the mean over the participants.
+
+Reference: the ceiling of the repeated test presentations (step 4); the null models ``pixels`` and
+``random-vit-b-32`` are the floors (their values are in ``README.md``).
+"""
+from functools import lru_cache, partial
+
+import numpy as np
+
+from brainscore import load_dataset, load_stimulus_set
+from brainscore.benchmarks import VoxelBenchmark, noise_ceiling, voxel_score
+from brainscore.metrics.encoding import (
+    banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r, layer_products)
+
+BIBTEX = """@article{gifford2022things,
+  title={A large and rich EEG dataset for modeling human visual object recognition},
+  author={Gifford, Alessandro T. and Dwivedi, Kshitij and Roig, Gemma and Cichy, Radoslaw M.},
+  journal={NeuroImage},
+  volume={264},
+  pages={119754},
+  year={2022},
+}"""
+
+DATA = 'things-eeg2'
+PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))
+WINDOW_MS = (60, 500)                       # the late end excluded: 44 time points of 10 ms
+WINDOWS_MS = ((60, 150), (150, 300), (300, 500))
+# The penalties of the whole-brain forms (StLaurent2026 cortex), for kernels of total variance 1: 10^-4 to 10^6 in
+# half decades.
+ALPHAS = tuple(float(10.0 ** (e / 2)) for e in range(-8, 13))
+# himalaya refits with every chosen penalty at once (one training x training matrix each: 21 x 1.1 GB at 16,540
+# images); one penalty at a time holds one.
+N_ALPHAS_BATCH = 1
+# The GPU memory of the fit (torch_cuda backend), in training x training matrices of float32: three copies of each
+# band's kernel (the copy himalaya makes on the device, the copy its intercept centres, the weighted sum of a draw
+# before its sum) and the matrices of one penalty and of the inner folds.
+GPU_COPIES_PER_BAND, GPU_FIXED_COPIES = 3, 2
+# Limit: the host memory plan counts the products of 12 bands; a model with more layers holds more than the plan
+# counts (on a GPU of 48 GB the fit check below refuses such a model).
+PLAN_BANDS = 12
+STATED = {
+    'data': 'THINGS EEG2 (Gifford et al. 2022), the 17 occipital and parietal channels of the authors\' '
+            'preprocessing (OSF 3jk45; data plugin things-eeg2)',
+    'target': 'one column per sensor and time point of the window; per image the mean over its repetitions (4 '
+              'training, 80 test)',
+    'window_ms': list(WINDOW_MS),
+    'point_selection': 'a sensor-time point counts when its noise ceiling (noise_ceiling) on the 4 training '
+                       'repetitions of the training images is above 0',
+    'split': 'the authors\' split: 16,540 training images (the fit) and 200 test images '
+             '(the score); band weights and penalties on 5 inner folds of the training images by concept',
+    'ceiling_method': 'per point the reliability NC / 100, NC the noise ceiling of the 80 test repetitions; per time '
+                      'point sign(m) * m ** 2 / C, m the median r and C the median reliability of the points that '
+                      'count there',
+    'unit': 'mean over participants of the participant values; each participant: the mean over the time points of '
+            'the window of sign(m) * m ** 2 / C',
+    'ceiling_aggregation': 'mean over participants of the mean over the time points of the median reliability',
+    'floors': 'the null models pixels and random-vit-b-32, scored on this benchmark (README.md); the ceiling is '
+                 'that of the 80 repeated test presentations',
+    'region_note': 'cortex: a scalp measurement names no brain region (Contract Rule 5.1a); Limit: scalp sensors sum '
+                   'the activity of more of the brain than the layers a model names for cortex',
+    'fit': 'a banded ridge (himalaya, random search): one band per layer the model names for cortex, each layer '
+           'centred and scaled to the same total variance on the training images, no reduction (the kernel of each '
+           'layer, float32); band weights and penalty chosen per point on 5 inner folds of the training images by '
+           'concept; one fit for the points of all participants',
+    'visual_degrees': 7,          # "presented centrally with a visual angle of 7 degrees" (p.2)
+}
+
+
+def Gifford2022Things(participants=PARTICIPANTS, *, identifier: str, root=None) -> VoxelBenchmark:
+    """Predict the EEG of each sensor and time point of the window from a model's ``cortex`` layers (module
+    docstring).
+
+    Args:
+        participants: the participants scored.
+        identifier: the registry key.
+        root: the packaged folder (default: the place ``package_data('things-eeg2')`` writes, or the hosted copy).
+    """
+    banded_ridge_stated(ALPHAS)         # the fit needs himalaya: refused before any model pass
+    participants = tuple(dict.fromkeys(participants))
+    run = {}                            # the parts of this run and the one fit of all participants (_fit)
+
+    def consume(stimuli, parts):
+        run.clear()
+        run['parts'] = parts
+        return layer_products(len(stimuli), dtype=np.float32)
+    sizes = lru_cache(maxsize=1)(partial(_sizes, participants[0], root))      # read once, without the values
+    targets = lambda: sizes()['points'] * len(participants)                   # at most: every point counts
+    kept = lambda: targets() * (sizes()['images'] + 2) * 8                   # the targets and ceilings, float64
+    products = lambda: PLAN_BANDS * sizes()['images'] ** 2 * 4
+    return VoxelBenchmark(
+        identifier, region='cortex', participants=participants, bibtex=BIBTEX,
+        stimuli=partial(load_stimulus_set, DATA, root=root), data=partial(_data, root=root),
+        consume=consume, layers_per_pass='memory', fit=partial(_fit, run=run), value=_value,
+        stated=partial(_stated, run=run),
+        execution_plan={
+            'n_targets': targets, 'metric_feature_width': lambda: sizes()['images'], 'part_copy_bytes': 16,
+            # the products kept, the class's copy of them for a participant, the scaled training kernels, and the
+            # arrays himalaya allocates itself on the host
+            'data_bytes': lambda: kept() + 2 * products() + PLAN_BANDS * sizes()['training'] ** 2 * 4 +
+            banded_ridge_bytes(sizes()['training'], sizes()['images'] - sizes()['training'], PLAN_BANDS,
+                               len(ALPHAS), targets()),
+            # one participant read: its trials in float64, and their window as columns
+            'data_peak_bytes': lambda: kept() + 2 * sizes()['trial_values'] * 8})
+
+
+def _sizes(participant: str, root) -> dict:
+    """The counts of the memory plan, from one participant's packaged files read without their values: the images,
+    the training images, the sensor-time points of the window, and the trial values of both splits."""
+    counts = {'images': 0, 'trial_values': 0}
+    for split in ('training', 'test'):
+        with load_dataset(DATA, participant, split, root=root) as trials:        # opened, not read
+            images = len(np.unique(trials['image_index'].values))
+            counts['images'] += images
+            counts['training'] = counts.get('training', images)
+            counts['trial_values'] += int(np.prod(list(trials.sizes.values())))
+            times = trials['time_ms'].values
+            counts['points'] = trials.sizes['sensor'] * int(((times >= WINDOW_MS[0]) & (times < WINDOW_MS[1])).sum())
+    return counts
+
+
+def _data(participant: str, stimuli, *, root) -> dict:
+    """The target, the points that count and the ceilings of one participant (steps 1, 2 and 4)."""
+    split = {}
+    for name in ('training', 'test'):
+        trials = load_dataset(DATA, participant, name, root=root).load()
+        in_window = (trials['time_ms'].values >= WINDOW_MS[0]) & (trials['time_ms'].values < WINDOW_MS[1])
+        values = trials.values[:, :, in_window].reshape(len(trials), -1)       # one column per sensor and time
+        repetition = trials['repetition'].values
+        n = int(repetition.max()) + 1
+        image = trials['stimulus_id'].values.astype(str)
+        if not (np.bincount(trials['image_index'].values) == n).all():
+            raise ValueError(f'{participant} {name}: an image without {n} repetitions.')
+        split[name] = (image[::n], values.reshape(-1, n, values.shape[1]).mean(axis=1),
+                       noise_ceiling(values, image, repetition + 1, n)[0])
+        sensors = np.repeat(trials['sensor'].values.astype(str), in_window.sum())
+        times = np.tile(trials['time_ms'].values[in_window], trials.sizes['sensor'])
+        del trials, values
+    (train_ids, train_mean, train_ceiling), (test_ids, test_mean, test_ceiling) = split['training'], split['test']
+    ids = np.concatenate([train_ids, test_ids])
+    expected = np.asarray(stimuli['stimulus_id']).astype(str) if stimuli is not None else ids
+    if not np.array_equal(ids, expected):
+        raise ValueError(f'{participant}: the images of the data are not those of the stimulus set, in its order.')
+    counts = train_ceiling > 0                      # the points that enter the value; every point is fitted
+    facts = {'n_points': int(counts.size), 'n_points_counted': int(counts.sum()),
+             'n_images_fitted': len(train_ids), 'n_images_scored': len(test_ids)}
+    if not counts.any():
+        return {'facts': facts, 'excluded': 'no sensor-time point with a training noise ceiling above 0'}
+    concept = np.concatenate([[i.rsplit('_', 1)[0] for i in train_ids], [i.rsplit('_', 1)[0] for i in test_ids]])
+    return {'facts': facts, 'participant': participant, 'n_time_bins': len(np.unique(times)), 'stimulus_id': ids,
+            'test': np.arange(len(ids)) >= len(train_ids), 'concept': concept,
+            'target': np.concatenate([train_mean, test_mean]), 'ceiling': test_ceiling / 100, 'counts': counts,
+            'sensor': sensors, 'time_ms': times}
+
+
+def _fit(products, layers, part, *, run) -> tuple:
+    """The held-out r of each point of the participant. The first call fits the points of every participant of the
+    run at once (``run['parts']``: the same images in the same order, and the same count of points) and keeps the
+    predictions; the later calls read them. The search draws the same band weights for every point, chooses the
+    weights and the penalty of each point from that point alone, and takes each participant's points as one batch
+    (``n_targets_batch``), so each point gets the search it gets in a fit of its participant alone (in float32 a
+    batch of another size can round differently and so choose otherwise for a point near a tie)."""
+    if 'held' not in run:
+        names = [name for name, kept in run['parts'].items() if 'excluded' not in kept]
+        points = {run['parts'][name]['target'].shape[1] for name in names}
+        if len(points) != 1:
+            raise ValueError(f'the participants have different counts of sensor-time points: {sorted(points)}')
+        train, test = ~part['test'], part['test']
+        _check_gpu(products.shape[1], int(train.sum()))
+        target = np.concatenate([run['parts'][name]['target'][train] for name in names], axis=1)
+        held, chosen = banded_ridge(products, target, train, test, alphas=ALPHAS, groups=part['concept'][train],
+                                    n_alphas_batch=N_ALPHAS_BATCH, n_targets_batch=points.pop())
+        width = held.shape[1] // len(names)
+        run['held'] = {name: held[:, place * width:(place + 1) * width] for place, name in enumerate(names)}
+        weights = dict(zip(np.asarray(layers).astype(str).tolist(), chosen['band_weights']))
+        run['chosen'] = {**chosen, 'band_weights': {layer: weights[layer] for layer in part['response_layers']}}
+    return held_out_r(part['target'][part['test']], run['held'].pop(part['participant'])), {}
+
+
+def _check_gpu(bands: int, rows: int) -> None:
+    """Refuse a fit that the GPU cannot hold, before it starts (the memory check of core judges the host only)."""
+    if banded_ridge_stated(ALPHAS)['fit_backend'] != 'torch_cuda':
+        return
+    import torch
+    from brainscore_core.memory import MemoryError as CheckRefused
+    free, total = torch.cuda.mem_get_info()
+    available = free + torch.cuda.memory_reserved() - torch.cuda.memory_allocated()
+    needed = (GPU_COPIES_PER_BAND * bands + GPU_FIXED_COPIES) * rows ** 2 * 4
+    if needed > available:
+        raise CheckRefused(
+            f'Gifford2022-EEG-things: the fit of {bands} bands needs about {needed / 2 ** 30:.1f} GiB of GPU memory '
+            f'({GPU_COPIES_PER_BAND} copies of each band\'s kernel of {rows} x {rows} float32 and '
+            f'{GPU_FIXED_COPIES} more); this GPU has {available / 2 ** 30:.1f} GiB of {total / 2 ** 30:.1f} GiB '
+            f'free. A model with at most {int((available / (rows ** 2 * 4) - GPU_FIXED_COPIES) // GPU_COPIES_PER_BAND)} '
+            'cortex layers fits on this GPU.')
+
+
+def _value(benchmark, r, part) -> tuple:
+    """The participant's value: the mean over the time points of the window of ``voxel_score`` at each time point
+    (step 4); its time course and window means are facts."""
+    course = {}
+    for time in np.unique(part['time_ms']):
+        at = (part['time_ms'] == time) & part['counts']
+        if (np.isfinite(r[at]) & (part['ceiling'][at] > 0)).any():
+            score = voxel_score(benchmark, r[at], part['ceiling'][at])
+            course[int(time)] = (float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), int(at.sum()))
+    times = sorted(course)
+    value, raw, ceiling = (float(np.mean([course[t][i] for t in times])) for i in range(3))
+    part['course'] = course
+    return value, raw, ceiling, {'n_time_bins_scored': len(times), **_course_facts(course)}
+
+
+def _course_facts(course: dict) -> dict:
+    times = sorted(course)
+    values = [course[t][0] for t in times]
+    return {'time_course_ms': times, 'time_course_value': values,
+            'time_course_median_r': [course[t][1] for t in times],
+            'time_course_points_counted': [course[t][3] for t in times],
+            'peak_time_ms': times[int(np.argmax([course[t][1] for t in times]))],
+            'window_means': {f'{a}-{b}': float(np.mean([v for t, v in zip(times, values) if a <= t < b]))
+                             for a, b in WINDOWS_MS}}
+
+
+def _stated(layers, fitted, *, run) -> dict:
+    """The attributes beside the common ones: the method (``STATED``), the fit, the count of time points
+    (Contract Rule 6.1) and the time course over the participants (the mean at each time point that every
+    participant scored)."""
+    parts = [part for part, _ in fitted.values()]
+    common = sorted(set.intersection(*(set(part['course']) for part in parts)))
+    mean = {t: tuple(float(np.mean([part['course'][t][i] for part in parts])) for i in range(3)) +
+            (int(sum(part['course'][t][3] for part in parts)),) for t in common}
+    stated = banded_ridge_stated(ALPHAS)
+    stated['fit_search'] = {**stated['fit_search'], 'n_alphas_batch': N_ALPHAS_BATCH}
+    return dict(STATED, n_time_bins=parts[0]['n_time_bins'], bands=list(layers), **stated,
+                n_points_counted=int(sum(part['facts']['n_points_counted'] for part in parts)),
+                n_points=int(sum(part['facts']['n_points'] for part in parts)),
+                fit_chosen=run['chosen'], **_course_facts(mean))
