@@ -67,7 +67,8 @@ MEMORY = {'n_alphas_batch': 1, 'Ks_in_cpu': True}
 GPU_COPIES_PER_BAND, GPU_FIXED_COPIES = 1, 8
 # Limit: the host memory plan counts 12 bands (the products kept and the class's copy of them, the scaled training
 # kernels, and the three copies himalaya makes on the host: its copy, the centred copy, the weighted kernels of a
-# draw); a model with more layers holds more than the plan counts, about 6.6 GB of host memory per layer.
+# draw); a model with more layers holds more than the plan counts, about 6.6 GB of host memory per layer, and the
+# check before the fit (_check_fit_memory) refuses it there, after the response.
 PLAN_BANDS = 12
 # One fit for the points of all participants against a fit of one participant alone (alexnet, sub-01, 2026-12-10):
 # the same search, the refit rounds otherwise in float32; the largest difference was 1.9e-8 in the participant value
@@ -203,7 +204,7 @@ def _fit(products, layers, part, *, run) -> tuple:
         if len(points) != 1:
             raise ValueError(f'the participants have different counts of sensor-time points: {sorted(points)}')
         train, test = ~part['test'], part['test']
-        _check_gpu(products.shape[1], int(train.sum()))
+        _check_fit_memory(products.shape[1], int(train.sum()))
         target = np.concatenate([run['parts'][name]['target'][train] for name in names], axis=1)
         held, chosen = banded_ridge(products, target, train, test, alphas=ALPHAS, groups=part['concept'][train],
                                     memory={**MEMORY, 'n_targets_batch': points.pop()})
@@ -214,12 +215,21 @@ def _fit(products, layers, part, *, run) -> tuple:
     return held_out_r(part['target'][part['test']], run['held'].pop(part['participant'])), {}
 
 
-def _check_gpu(bands: int, rows: int) -> None:
-    """Refuse a fit that the GPU cannot hold, before it starts (the memory check of core judges the host only)."""
+def _check_fit_memory(bands: int, rows: int) -> None:
+    """Refuse a fit that the host or the GPU cannot hold, before it starts: the memory check of core judges the host
+    for the plan's 12 bands and never the GPU; here the bands are known. The host: the scaled training kernels and
+    the three copies himalaya makes of them (MEMORY), beside what the process holds now."""
+    from brainscore_core import memory
+    from brainscore_core.memory import MemoryError as CheckRefused
+    host = 4 * bands * rows ** 2 * 4
+    if host > memory.get_host_available_memory():
+        raise CheckRefused(
+            f'Gifford2022-EEG-things: the fit of {bands} bands needs about {host / 1e9:.1f} GB more host memory (the '
+            f'kernels of {rows} x {rows} float32, four copies of each band); {memory.get_host_available_memory() / 1e9:.1f} '
+            'GB are available. Run it on a machine with more memory.')
     if banded_ridge_stated(ALPHAS)['fit_backend'] != 'torch_cuda':
         return
     import torch
-    from brainscore_core.memory import MemoryError as CheckRefused
     free, total = torch.cuda.mem_get_info()
     available = free + torch.cuda.memory_reserved() - torch.cuda.memory_allocated()
     needed = (GPU_COPIES_PER_BAND * bands + GPU_FIXED_COPIES) * rows ** 2 * 4

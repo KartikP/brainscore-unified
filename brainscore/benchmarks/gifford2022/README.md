@@ -57,7 +57,7 @@ A model value at or below these floors is noise.
 
 - The fit keeps the kernels of the bands on the host and one copy of each on the GPU: about 1 GiB of GPU memory and
   6.6 GB of host memory per `cortex` layer of the model (measured: 12 layers, 19.7 GiB on the GPU, 72.7 GB on the
-  host). The benchmark refuses a fit the GPU cannot hold before it starts, after the response.
+  host). The benchmark refuses a fit the GPU or the host cannot hold before it starts, after the response.
 - The host memory plan counts the products of 12 bands; a model with more layers holds more than the plan counts.
 - One fit for the points of all participants rounds otherwise than a fit of one participant alone: measured on
   alexnet, 1.9e-8 in the participant value; the score states the tolerance 1e-6.

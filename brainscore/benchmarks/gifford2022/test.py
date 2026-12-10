@@ -177,3 +177,13 @@ def test_the_registered_benchmark_asks_cortex_on_images():
 def test_the_memory_plan_counts_the_points_of_every_participant(packaged):
     plan = _benchmark(packaged).execution_plan
     assert plan.n_targets == 2 * SENSORS * 44 and plan.metric_feature_width == len(TRAINING + TEST)
+
+
+def test_a_fit_the_host_cannot_hold_is_refused_before_it_starts(packaged, monkeypatch):
+    from brainscore_core import memory
+    called = []
+    monkeypatch.setattr(eeg_benchmark, 'banded_ridge', lambda *arguments, **options: called.append(1))
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 1000)
+    with pytest.raises(memory.MemoryError, match='2 bands'):
+        brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    assert not called
