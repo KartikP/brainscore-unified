@@ -32,7 +32,7 @@ from brainscore.model_helpers.selection import split_site
 
 
 __all__ = [
-    'get_layer', 'as_array', 'as_numpy', 'as_float32', 'hook', 'LiveRecording', 'value', 'attention_mask',
+    'get_layer', 'as_array', 'hook', 'LiveRecording', 'value', 'attention_mask',
     'LayerDtypesDiffer', 'one_dtype', 'LAYER_AGGREGATIONS', 'checked_aggregation', 'run_batches', 'layer_assembly',
     'kind', 'cache_signature', 'CachingExtractor', 'c_order', 'labelled', 'in_layer_order', 'catalog_paths',
     'catalog_columns', 'attach_stimulus_set',
@@ -60,37 +60,26 @@ def get_layer(root, layer: str):
     return module
 
 
-def as_array(output) -> np.ndarray:
-    """A hooked output as numpy: the first element of a tuple, floats as float32.
+def as_array(output, cast: str = 'floats') -> np.ndarray:
+    """A hooked output as numpy: the first element of a tuple.
 
-    numpy has no bfloat16, and large models load in it, so every float width is
-    promoted on the way out.
+    ``cast`` names the types that become float32. ``'floats'`` (the default):
+    every float width, since numpy has no bfloat16 and large models load in it;
+    other types keep their own. ``'all'``: every type, integers too. ``'none'``:
+    only a float type that numpy cannot hold (bfloat16); the audio extractor
+    keeps the precision of its network up to its temporal reduction.
     """
+    if cast not in ('floats', 'all', 'none'):
+        raise ValueError(f"cast is 'floats', 'all' or 'none', not {cast!r}")
     activity = _tensor(output).cpu()
-    if activity.dtype.is_floating_point:
-        activity = activity.float()
-    return activity.numpy()
-
-
-def as_numpy(output) -> np.ndarray:
-    """A hooked output as numpy in its own dtype: the first element of a tuple.
-
-    Only a float type that numpy cannot hold (bfloat16) becomes float32. The
-    audio extractor keeps the precision of its network up to its temporal
-    reduction.
-    """
-    activity = _tensor(output).cpu()
+    if cast == 'all' or (cast == 'floats' and activity.dtype.is_floating_point):
+        return activity.float().numpy()
     try:
         return activity.numpy()
     except TypeError:
         if not activity.dtype.is_floating_point:
             raise
         return activity.float().numpy()
-
-
-def as_float32(output) -> np.ndarray:
-    """A hooked output as float32 numpy, whatever its type: the first element of a tuple."""
-    return _tensor(output).cpu().float().numpy()
 
 
 def _tensor(output):

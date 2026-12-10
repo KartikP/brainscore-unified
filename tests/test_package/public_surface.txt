@@ -215,8 +215,6 @@ brainscore | brainscore.model_helpers.extractors | LAYER_AGGREGATIONS
 brainscore | brainscore.model_helpers.extractors | LayerDtypesDiffer
 brainscore | brainscore.model_helpers.extractors | LiveRecording
 brainscore | brainscore.model_helpers.extractors | as_array
-brainscore | brainscore.model_helpers.extractors | as_float32
-brainscore | brainscore.model_helpers.extractors | as_numpy
 brainscore | brainscore.model_helpers.extractors | attach_stimulus_set
 brainscore | brainscore.model_helpers.extractors | attention_mask
 brainscore | brainscore.model_helpers.extractors | c_order

@@ -5,6 +5,7 @@ and the live recordings taken during the pass that answers a task or acts
 in a closed loop (``open_recordings``, ``per_stimulus``, ``trial_regions``).
 """
 
+from functools import partial
 from typing import Dict, List, Optional, Tuple, Union
 
 from brainscore_core.io_catalog import canonical_modality
@@ -268,9 +269,9 @@ def _hook_recording(model, layers, identifier):
     previous take, each layer's output flattened per presentation, as a
     still-image extractor packages it.
     """
-    from brainscore.model_helpers.extractors import LiveRecording, as_float32, layer_assembly
+    from brainscore.model_helpers.extractors import LiveRecording, as_array, layer_assembly
 
-    return LiveRecording(model, model, layers, as_float32, lambda activity, _read, _row: {
+    return LiveRecording(model, model, layers, partial(as_array, cast='all'), lambda activity, _read, _row: {
         layer: layer_assembly(identifier, layer, values.reshape(1, -1)) for layer, values in activity.items()})
 
 

@@ -12,6 +12,7 @@ frame pairs into temporal patches. Each temporal patch becomes one time bin,
 spanning ``temporal_patch_size / fps`` seconds, with activity averaged over
 the patch's spatial positions. Output: ``(presentation, time_bin, neuroid)``.
 """
+from functools import partial
 from typing import List
 
 import numpy as np
@@ -19,7 +20,7 @@ import numpy as np
 from brainscore_core.responses import part_columns
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore.model_helpers.device import input_device
-from brainscore.model_helpers.extractors import LiveRecording, as_float32, value
+from brainscore.model_helpers.extractors import LiveRecording, as_array, value
 
 
 __all__ = ['read_clip', 'clip_metadata', 'VLMVideoWrapper']
@@ -83,7 +84,7 @@ class VLMVideoWrapper:
         per_clip = []
         for path in paths:
             inputs = self._inputs(path)
-            with LiveRecording(self._model, self._model, layers, as_float32, self._steps,
+            with LiveRecording(self._model, self._model, layers, partial(as_array, cast='all'), self._steps,
                                _grid) as recording, torch.no_grad():
                 device, dtype = input_device(self._model), next(self._model.parameters()).dtype
                 self._model(inputs['pixel_values_videos'].to(device, dtype),
@@ -109,7 +110,8 @@ class VLMVideoWrapper:
                                         for path in self._paths(stimuli)}) > 1:
             raise ValueError('The clips give different numbers of time steps, so they share no time '
                              'axis; present clips of one length together.')
-        return LiveRecording(self._model, self._model, layers, as_float32, lambda activity, grid, row: {
+        return LiveRecording(self._model, self._model, layers, partial(as_array, cast='all'),
+                             lambda activity, grid, row: {
             layer: self._package({layer: steps[None]}, {'stimulus_id': ['?']})
             for layer, steps in self._steps(activity, grid, row).items()}, _grid, one_input=True)
 
