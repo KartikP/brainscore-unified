@@ -42,19 +42,22 @@ the means of 60-150, 150-300 and 300-500 ms, the count of time points (`n_time_b
 
 ## Reference
 
-The ceiling of the 80 repeated test presentations (step 4). Floors, scored on this benchmark: see the report of the
-first run (values below are filled from it).
+The ceiling of the 80 repeated test presentations (step 4; the mean reliability 0.614). Floors, scored on this
+benchmark on a cloud GPU (NVIDIA L40S, himalaya torch_cuda backend, 2026-12-10):
 
-| Model | Value |
-|---|---|
-| `pixels` | (to be measured) |
-| `random-vit-b-32` | (to be measured) |
+| Model | Value | Note |
+|---|---|---|
+| `pixels` | 0.0359 | run with the kernels on the GPU (commit 54fa6721); the change to host kernels moved alexnet by 2.2e-7 |
+| `random-vit-b-32` | 0.0906 | |
+| `alexnet` (for comparison) | 0.3510 | |
 
 A model value at or below these floors is noise.
 
 ## Limits
 
-- The GPU fit holds three copies of each band's kernel (16,540 x 16,540 float32, 1.1 GB): a model with more than
-  about 12 `cortex` layers does not fit on a GPU of 48 GB; the benchmark refuses it before the fit, after the
-  response.
+- The fit keeps the kernels of the bands on the host and one copy of each on the GPU: about 1 GiB of GPU memory and
+  6.6 GB of host memory per `cortex` layer of the model (measured: 12 layers, 19.7 GiB on the GPU, 72.7 GB on the
+  host). The benchmark refuses a fit the GPU cannot hold before it starts, after the response.
 - The host memory plan counts the products of 12 bands; a model with more layers holds more than the plan counts.
+- One fit for the points of all participants rounds otherwise than a fit of one participant alone: measured on
+  alexnet, 1.9e-8 in the participant value; the score states the tolerance 1e-6.
