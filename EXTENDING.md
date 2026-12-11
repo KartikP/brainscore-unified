@@ -357,7 +357,23 @@ runs one end to end.
 
 ## Before a pull request
 
-Run the check for each plugin kind you changed, from the root of the checkout, with `RESULTCACHING_DISABLE=1`.
+First read the source of your plugin folder with the linter. It loads no model, reads no data and takes
+seconds. It gives one line for each finding (file, line, rule, what is wrong, what to do) and exits with 1
+when it finds something:
+
+```bash
+python -m brainscore.lint brainscore/models/<name>       # or brainscore/benchmarks/<name>, data, metrics, tools, ...
+python -m brainscore.lint                                # every plugin folder
+```
+
+It finds what a read of the source can find: an ability found by `hasattr`, a private read or a class check,
+a named method on a subject, a private name imported from the library or from another plugin, a heavy import
+that the registration loads, a registration line the plugin runner cannot read, a missing `test.py`, the bare
+channel `vision`, and the rules of a benchmark (no `reset()` on the subject, no `region_layer_map`, answers
+and answer policy, no square root of a ceiling, no `available_modalities`, no `Score(` of its own). It cannot
+see what needs a run: that a declaration is true, or a score.
+
+Then run the check for each plugin kind you changed, from the root of the checkout, with `RESULTCACHING_DISABLE=1`.
 
 ```bash
 # A model: its own test, then the generic suite (it runs once for each identifier the folder registers)
@@ -371,8 +387,9 @@ pytest brainscore/benchmarks/<name>
 pytest tests/test_data/test_<name>.py
 pytest tests/test_metrics/test_<name>.py
 
-# Every plugin: the checks that read all plugins (registration lines, one owner for each rule, data packaging)
-pytest tests/test_package/test_plugin_registrations.py tests/test_package/test_responsibility_owners.py tests/test_data/test_data_packaging.py
+# Every plugin: the checks that import all plugins (registration lines, data packaging)
+pytest tests/test_package/test_plugin_registrations.py tests/test_data/test_data_packaging.py
 ```
 
-A failure of `test_responsibility_owners` names the rule and what to do (for R15: build a ceiling inside `ceiling=` and return the score with `benchmark_score`).
+A finding of the linter names the rule and what to do (for R15: build a ceiling inside `ceiling=` and return the
+score with `benchmark_score`). The repository's tests run the same finders on the whole library.
