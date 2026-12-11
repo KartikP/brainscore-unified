@@ -265,6 +265,11 @@ def _bedrock_region() -> str:
     return _bedrock_client(os.getenv('AWS_REGION')).meta.region_name
 
 
+def _with_region(call, settings) -> dict:
+    """``settings`` as a score states them: with the region of the client for a Bedrock call."""
+    return {**settings, 'region': _bedrock_region()} if call is _call_bedrock else settings
+
+
 # Bedrock models that refuse a temperature (they sample at their own default and take no seed): Claude, and
 # Moonshot's Kimi K3 and K3.1 ('This model doesn't support the temperature field', 2026-11-25).
 _BEDROCK_SAMPLES_ONLY = ('anthropic.', 'moonshotai.kimi-k3')
@@ -413,7 +418,7 @@ def build_api_answer(
         payload_hash = hashlib.sha256(payload.encode('utf-8')).hexdigest()[:16]
 
         key = _key(prompt, label_set, stim_key, payload_hash)
-        _state_settings(generate, provider_name, model, _one_turn_settings(call, model, max_tokens))
+        _state_settings(generate, provider_name, model, _with_region(call, _one_turn_settings(call, model, max_tokens)))
         # Anthropic gets no temperature and no seed: its reply is a sample, never stored.
         use_cache = cache is not None and not _samples_only(call, model)
         response = cache.get(key) if use_cache else None
@@ -537,8 +542,7 @@ def build_api_reply(
             settings['request_fields'] = request_fields
         if _samples_only(call, model):
             _anthropic_settings(settings, f'{provider_name} model {model!r}')   # fail before the cache or a request
-        _state_settings(reply, provider_name, model,
-                        {**settings, 'region': _bedrock_region()} if call is _call_bedrock else settings)
+        _state_settings(reply, provider_name, model, _with_region(call, settings))
         system, messages = _reply_messages(prompt)
         key = hashlib.sha256(json.dumps([provider_name, model, system, messages, settings,
                                          _CACHE_FORM], sort_keys=True).encode('utf-8')).hexdigest()
@@ -749,7 +753,7 @@ def build_api_policy(
 
         from brainscore.model_helpers.provenance import state_settings_as
         state_settings_as(settings={'provider': provider_name, 'model': model,
-                                    **_one_turn_settings(call, model, max_tokens)})
+                                    **_with_region(call, _one_turn_settings(call, model, max_tokens))})
         response = None
         key = None
         use_cache = cache is not None and not _samples_only(call, model)

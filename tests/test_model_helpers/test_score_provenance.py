@@ -715,3 +715,34 @@ def test_an_api_policy_states_its_provider_snapshot_and_generation_settings(tmp_
     for fact in ('"provider": "stand_in_client"', '"model": "snapshot-2026-01-01"', '"temperature": 0',
                  '"max_tokens": 16'):
         assert fact in item['settings']
+
+
+@pytest.mark.parametrize('part', ['answer', 'reply', 'policy'])
+def test_a_bedrock_part_states_the_region_of_its_client(part, tmp_path, monkeypatch):
+    # A stand-in boto3 client in us-east-2: no AWS call, no credential.
+    import sys
+    import types
+    from brainscore.model_helpers import api_behavioral
+    text = 'Action: 0' if part == 'policy' else pseudo.OPTIONS[0]
+    client = types.SimpleNamespace(meta=types.SimpleNamespace(region_name='us-east-2'), converse=lambda **request: {
+        'output': {'message': {'content': [{'text': text}]}}})
+    monkeypatch.setitem(sys.modules, 'boto3', types.SimpleNamespace(client=lambda *a, **k: client))
+    monkeypatch.setitem(sys.modules, 'botocore', types.SimpleNamespace(exceptions=types.SimpleNamespace(
+        NoCredentialsError=type('NoCredentialsError', (Exception,), {}))))
+    monkeypatch.setitem(sys.modules, 'botocore.exceptions', sys.modules['botocore'].exceptions)
+    monkeypatch.delenv('AWS_REGION', raising=False)
+    api_behavioral._bedrock_client.cache_clear()
+    build = {'answer': api_behavioral.build_api_answer, 'reply': api_behavioral.build_api_reply,
+             'policy': api_behavioral.build_api_policy}[part]
+    function = build('bedrock', 'meta.llama3-70b', max_tokens=16, cache_dir=tmp_path / 'store')
+    if part == 'policy':
+        from brainscore.benchmarks.grid_game.benchmark import GridGameBenchmark, policy_model
+        score = _score(policy_model(function, 'bedrock-policy'), GridGameBenchmark(
+            size=5, n_episodes=1, max_steps=2, channels=('text',)))
+        (entry,) = [entry for entry in score.attrs['provenance'] if entry['subject'] == 'bedrock-policy']
+        (item,) = entry['parts']
+    else:
+        subject = BrainScoreModel(f'bedrock-{part}', in_channels={'text'}, **{part: function})
+        (item,) = _entry(_score(subject, pseudo.PseudoChoice()))['parts']
+    api_behavioral._bedrock_client.cache_clear()
+    assert '"provider": "bedrock"' in item['settings'] and '"region": "us-east-2"' in item['settings']

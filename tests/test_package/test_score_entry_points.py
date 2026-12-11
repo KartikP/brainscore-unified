@@ -73,6 +73,10 @@ STATED_EXCEPTIONS = {
     ("attrs['model_identifier']", 'vision+language'): _SOURCE + ' (unified writes it in _stamp_subject)',
     ('call statement_hint', 'unified'): _STATEMENT,
     ("attrs['reason']", 'unified'): _STATEMENT,
+    ('raise ValueError', 'unified'):
+        'Contract Rule 11.5: unified score() makes a value that is not a number an error of the '
+        'run, unless the score states an invalid result with its reason; vision and language '
+        'keep the Brain-Score 2.0 result of their own score()',
 }
 
 
