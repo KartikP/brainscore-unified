@@ -50,6 +50,7 @@ from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.metrics import Score
 from brainscore_core.contract import TaskContext
+from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.responses import Choice
 from brainscore_core.response_formats import argmax
 from brainscore_core.streaming_helpers import neural_response, stimulus_session
@@ -192,10 +193,6 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
     Limit: the ``_readout`` variant refuses a region recording that keeps a time axis of two or
     more bins (``time_bin``), after the recording: its readout fits one feature vector per word,
     and no reduction over time is chosen. One bin holds the same values and is removed.
-
-    Limit: the memory check does not count the fit of the ``_readout`` variant's readout (a
-    logistic regression on the recorded region); on made-up data the peak is about 12 times the
-    estimate.
     """
 
     # Every word is an independent trial.
@@ -250,6 +247,17 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
             instruction='Is this a real word or a pseudo word?',
             response=Choice(['real', 'pseudo']),
         )
+
+    @property
+    def execution_plan(self) -> Optional[ExecutionPlan]:
+        """The ``_readout`` variant holds the recordings of the training and test words and fits its
+        readout on the training words; the ``_answer`` variant fits nothing and states no plan."""
+        if self.region is None:
+            return None
+        return ExecutionPlan(
+            n_extraction_presentations=len(self._train_stimuli) + len(self.stimulus_set),
+            metric_observations=len(self._train_stimuli), metric_category='behavioral',
+            runs_ceiling_metric=False, n_targets=len(set(self._train_stimuli['image_label'])))
 
     def __call__(self, subject) -> Score:
         if self.region is not None:

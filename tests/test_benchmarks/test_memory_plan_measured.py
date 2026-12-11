@@ -30,7 +30,6 @@ LIMITS = {      # benchmark -> (where its Limit: sentence is, what the bound che
     'Lahner2024-frames': ('lahner2024/benchmark.py, execution_plan', 'under'),
     'Algonauts2025-video': ('algonauts2025/benchmark.py, execution_plan', 'under'),      # peak about 5 times
     'LeBel2023': ('lebel2023/benchmark.py, LeBel2023Encoding', 'no estimate'),
-    'Yeatman2021-readout': ('roar_yeatman2021/benchmark.py, Yeatman2021LexicalDecision', 'under'),   # 12 times
 }
 
 # The fit is a peak of its own (the plan's data_peak_bytes, when no part of the response is held); on the made-up data
