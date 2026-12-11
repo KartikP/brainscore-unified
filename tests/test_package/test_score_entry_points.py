@@ -43,6 +43,12 @@ _SOURCE = ('Contract Rule 11.6: one name can be in the unified registry and '
            'in a domain registry, so unified score() states the registry load_model took the model from; '
            'vision and language each have one registry')
 
+_NOT_A_NUMBER = ('Contract Rule 11.5: unified score() makes a value that is not a number an error of '
+                 'the run, unless the score states an invalid result with its reason; when every '
+                 'response record of the run states the method uniform, unified score() states the '
+                 'invalid result itself; vision and language keep the Brain-Score 2.0 result of '
+                 'their own score()')
+
 # (step, entry points that have it): reason. Violations only; the target is empty.
 ALLOWED = {}
 
@@ -73,10 +79,9 @@ STATED_EXCEPTIONS = {
     ("attrs['model_identifier']", 'vision+language'): _SOURCE + ' (unified writes it in _stamp_subject)',
     ('call statement_hint', 'unified'): _STATEMENT,
     ("attrs['reason']", 'unified'): _STATEMENT,
-    ('raise ValueError', 'unified'):
-        'Contract Rule 11.5: unified score() makes a value that is not a number an error of the '
-        'run, unless the score states an invalid result with its reason; vision and language '
-        'keep the Brain-Score 2.0 result of their own score()',
+    ('raise ValueError', 'unified'): _NOT_A_NUMBER,
+    ("attrs['result_validity']", 'unified'): _NOT_A_NUMBER,
+    ("attrs['result_validity_reason']", 'unified'): _NOT_A_NUMBER,
 }
 
 

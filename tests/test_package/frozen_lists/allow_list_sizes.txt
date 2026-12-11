@@ -6,4 +6,4 @@ tests/test_package/test_public_boundaries.py | ALLOWED | 0
 tests/test_package/test_responsibility_owners.py | ALLOWED | 0
 tests/test_package/test_responsibility_owners.py | STATED_EXCEPTIONS | 5
 tests/test_package/test_score_entry_points.py | ALLOWED | 0
-tests/test_package/test_score_entry_points.py | STATED_EXCEPTIONS | 10
+tests/test_package/test_score_entry_points.py | STATED_EXCEPTIONS | 12

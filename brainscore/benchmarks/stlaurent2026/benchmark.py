@@ -125,7 +125,8 @@ def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identi
     # voxels of a participant; each kept participant holds at most half of its trial values (trials x voxels x 4
     # bytes; 0.37 measured on a test); the reading of one participant peaks at 5 times its trial values (4.8 measured
     # on a test), with the kept participants.
-    parts = {}
+    # A region form: the target of a participant's fit is at most the voxels of its mask (_region_voxels).
+    parts = {'execution_plan': {'n_targets': partial(_region_voxels, participants, region, root)}}
     if cortex:
         banded_ridge_stated(CORTEX_ALPHAS)  # the fit needs himalaya: refused before any model pass
         sizes = lru_cache(maxsize=1)(partial(_cortex_sizes, participants, root))     # read once
@@ -189,6 +190,18 @@ def _cortex_sizes(participants, root) -> tuple:
         images.update(trials['stimulus_id'].values.astype(str))
         del trials
     return sizes, len(images)
+
+
+def _region_voxels(participants, region, root) -> int:
+    """The most voxels of ``region`` in one participant, for the memory plan: each participant's region trials are
+    read once, one at a time, and only their voxel count is kept (the run reads them again). The region part of the
+    files only; no other part has a reader of its sizes alone."""
+    most = 0
+    for participant in participants:
+        trials = load_dataset(DATA, participant, PACKAGED_REGION.get(region, region), root=root)
+        most = max(most, trials.sizes['neuroid'])
+        del trials
+    return most
 
 
 def _ridge(features, layers, part) -> tuple:
