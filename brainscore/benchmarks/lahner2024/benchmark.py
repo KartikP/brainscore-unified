@@ -142,6 +142,9 @@ BIBTEX = """@article{lahner2024modeling,
 }"""
 
 _VISUAL = ('vision:image', 'vision:video')
+# The neuroids of Lahner2024-fMRI: the vertices of fsaverage5, both hemispheres. The memory plan of every form states
+# them as the targets of the fit; a form with a voxel mask fits fewer (an upper bound there).
+_VERTICES = 20484
 
 
 def _ceiling_measured(benchmark) -> bool:
@@ -353,7 +356,7 @@ def _visual_benchmark(*, identifier: str, form: str, reliability_threshold: Opti
         consume=lambda table, parts: _per_clip(table), fit=_visual_fit, value=_visual_value,
         stated=lambda layers, fitted: _visual_stated(fitted, reliability_threshold),
         execution_plan={'n_extraction_presentations': lambda: len(benchmark.stimulus_set) * rows_per_clip,
-                        'metric_observations': lambda: len(benchmark.stimulus_set)})
+                        'metric_observations': lambda: len(benchmark.stimulus_set), 'n_targets': _VERTICES})
     return benchmark
 
 
@@ -531,17 +534,13 @@ class Lahner2024BOLDMoments(BenchmarkBase):
 
         Limit: when the probe gives no feature width (the subject gives no response to the
         probe row), the memory check does not run: the guard is off for that run, and the
-        score states the reason in ``attrs['memory_check']``.
-
-        Limit: the plan counts neither the targets nor the data that a run of the visual forms reads
-        (no record gives the size of the data step alone); on made-up data of 20,484 voxels the
-        peak is about 130 times the estimate."""
+        score states the reason in ``attrs['memory_check']``."""
         n_clips = len(self.stimulus_set)
         return ExecutionPlan(
             # ponytail: the frames route holds the most rows; a clip subject holds fewer.
             n_extraction_presentations=n_clips * len(self._sample_times_ms),
             metric_observations=n_clips, metric_category='ridge', runs_ceiling_metric=False,
-            probe_stimuli=self._probe)
+            n_targets=_VERTICES, probe_stimuli=self._probe)
 
     def _probe(self, subject):
         """One row: the first clip in every stream the run shows ``subject`` (the clip

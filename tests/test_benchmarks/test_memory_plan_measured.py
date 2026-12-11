@@ -26,10 +26,7 @@ from tests.test_benchmarks.test_benchmark_conformance import BUILDERS, _StandIn
 pytestmark = pytest.mark.integration
 LAYERS = tuple(f'l{i}' for i in range(12))       # 12 layers of 17 units: width 204, answered in one event
 LIMITS = {      # benchmark -> (where its Limit: sentence is, what the bound check measures on made-up data)
-    'Lahner2024-clips': ('lahner2024/benchmark.py, execution_plan', 'under'),            # peak about 130 times
-    'Lahner2024-frames': ('lahner2024/benchmark.py, execution_plan', 'under'),
     'Algonauts2025-video': ('algonauts2025/benchmark.py, execution_plan', 'under'),      # peak about 5 times
-    'LeBel2023': ('lebel2023/benchmark.py, LeBel2023Encoding', 'no estimate'),
 }
 
 # The fit is a peak of its own (the plan's data_peak_bytes, when no part of the response is held); on the made-up data

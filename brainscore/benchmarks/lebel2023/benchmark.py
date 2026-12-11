@@ -23,11 +23,13 @@ are no repeats from which to estimate a noise ceiling, and no normalisation is
 applied.
 """
 
+from collections import Counter
 from functools import partial
 
 import numpy as np
 
 from brainscore_core.benchmarks import BenchmarkBase
+from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
 from brainscore_core.streaming_helpers import neural_response
 from brainscore.benchmarks import benchmark_score, not_estimated
@@ -153,11 +155,7 @@ def _encoding_fit(alpha_grid, per_voxel_alpha=False, random_state=0):
 
 
 class LeBel2023Encoding(BenchmarkBase):
-    """Voxelwise encoding score over all measured cortical vertices.
-
-    Limit: the benchmark states no memory plan and no stimulus set, so the memory check makes no
-    estimate and the guard is off for a run (the check states the reason in ``attrs['memory_check']``).
-    """
+    """Voxelwise encoding score over all measured cortical vertices."""
 
     # Sends the story words as text; each row carries its own context, so trials
     # are independent. The requested region is set from `region` in __init__.
@@ -165,6 +163,8 @@ class LeBel2023Encoding(BenchmarkBase):
     # What the reported value is; a variant that reports another summary names it.
     metric = 'median_per_vertex_pearson_r'
     trial_memory = 'none'
+    # The vertices of the responses (fsaverage5, both hemispheres; module docstring): the targets of the fit.
+    _vertices = 20484
 
     def __init__(self, identifier='LeBel2023-UTS03-encoding', region='language_system',
                  delays=DEFAULT_DELAYS, alpha_grid=DEFAULT_ALPHA_GRID,
@@ -188,15 +188,42 @@ class LeBel2023Encoding(BenchmarkBase):
         # One penalty per target rather than one shared across all of them.
         self._per_voxel_alpha = per_voxel_alpha
         self._random_state = random_state
-        self._cached = None
+        self._cached = self._trs = None
+
+    def _tr_table(self):
+        """The TR stimulus set: one row per retained TR of the responses, in their order (a small file)."""
+        if self._trs is None:
+            from brainscore import load_stimulus_set
+            self._trs = load_stimulus_set('LeBel2023-UTS03', context_window_tr=self._context_window_tr)
+        return self._trs
+
+    def _shown(self):
+        """The table the subject is shown: one context window per TR."""
+        return self._tr_table()
 
     def _data(self):
         if self._cached is None:
-            from brainscore import load_dataset, load_stimulus_set
-            self._cached = (
-                load_stimulus_set('LeBel2023-UTS03', context_window_tr=self._context_window_tr),
-                load_dataset('LeBel2023-UTS03'))
+            from brainscore import load_dataset
+            self._cached = (self._tr_table(), load_dataset('LeBel2023-UTS03'))
         return self._cached
+
+    @property
+    def execution_plan(self) -> ExecutionPlan:
+        """The memory plan, from the stimulus tables (small files), not the responses: one extracted row per row
+        shown; the fit rows are the TRs with every delay inside their story; the targets are the vertices (or
+        ``max_targets``); the responses and their z-scored copy (float32) are held while the subject is recorded
+        and fitted; a ridge fit and no ceiling metric.
+
+        Limit: the plan counts the fit on the probed width; the fit sees one copy of it for each delay (4 by
+        default), so the feature terms of the estimate are low by up to that factor."""
+        stories = Counter(str(stimulus_id).rsplit('_tr', 1)[0] for stimulus_id in self._tr_table()['stimulus_id'])
+        shown = self._shown()
+        return ExecutionPlan(
+            n_extraction_presentations=len(shown),
+            metric_observations=sum(max(rows - max(self._delays), 0) for rows in stories.values()),
+            metric_category='ridge', runs_ceiling_metric=False,
+            n_targets=min(self._max_targets or self._vertices, self._vertices),
+            data_bytes=2 * sum(stories.values()) * self._vertices * 4, probe_stimuli=shown.iloc[:1])
 
     def _model_features(self, subject, stimuli, assembly):
         """Drive the subject and return features in the assembly's row order.
@@ -308,12 +335,19 @@ class LeBel2023EncodingWordLevel(LeBel2023Encoding):
         super().__init__(**kwargs)
         self._pooling = pooling
         self._context_words = context_words
-        self._word_cached = None
+        self._word_cached = self._words = None
+
+    def _shown(self):
+        """The table the subject is shown: one row per word (a small file)."""
+        if self._words is None:
+            from brainscore import load_stimulus_set
+            self._words = load_stimulus_set('LeBel2023-UTS03-words', context_words=self._context_words)
+        return self._words
 
     def _word_data(self):
         if self._word_cached is None:
-            from brainscore import load_dataset, load_stimulus_set
-            word_stimuli = load_stimulus_set('LeBel2023-UTS03-words', context_words=self._context_words)
+            from brainscore import load_dataset
+            word_stimuli = self._shown()
             assembly = load_dataset('LeBel2023-UTS03')
             # Each story's retained TR times, in story order, from the responses themselves.
             stories = np.asarray(assembly['story_id'].values)

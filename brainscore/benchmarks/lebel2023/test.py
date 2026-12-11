@@ -215,6 +215,11 @@ class TestScoringEndToEnd:
                     'vertex_index': ('neuroid', np.arange(n_vertices))})
 
         class _Synthetic(LeBel2023Encoding):
+            _vertices = n_vertices
+
+            def _tr_table(self):
+                return stim
+
             def _data(self):
                 return stim, assembly
 
@@ -581,3 +586,19 @@ class TestDeclarations:
         score = Synthetic(identifier='synthetic', n_splits=3)(subject)
         assert np.isfinite(float(score))
         assert subject.sessions == [('neural:language_system',)]
+
+
+@pytest.mark.parametrize('max_targets, targets', [(None, 20484), (2000, 2000)])
+def test_the_word_level_plan_reads_the_stimulus_tables_not_the_responses(max_targets, targets):
+    """Rows shown: the words; fit rows: the TRs past the longest delay in each story; targets: the vertices."""
+    import pandas as pd
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    from brainscore.benchmarks.lebel2023.benchmark import LeBel2023EncodingWordLevel
+    trs = StimulusSet(pd.DataFrame({'stimulus_id': [f's{s}_tr{i:04d}' for s in range(3) for i in range(10)]}))
+    words = StimulusSet(pd.DataFrame({'stimulus_id': [f'w{i}' for i in range(70)], 'sentence': ['x'] * 70}))
+    benchmark = LeBel2023EncodingWordLevel(identifier='synthetic', max_targets=max_targets)
+    benchmark._trs, benchmark._words = trs, words      # the two small tables; the responses are never read
+    plan = benchmark.execution_plan
+    assert plan.n_extraction_presentations == 70 and len(plan.probe_stimuli) == 1
+    assert plan.metric_observations == 3 * (10 - max(DEFAULT_DELAYS))
+    assert plan.n_targets == targets and plan.data_bytes == 2 * 30 * 20484 * 4

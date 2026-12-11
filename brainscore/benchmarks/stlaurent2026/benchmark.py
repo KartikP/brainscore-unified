@@ -125,7 +125,8 @@ def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identi
     # voxels of a participant; each kept participant holds at most half of its trial values (trials x voxels x 4
     # bytes; 0.37 measured on a test); the reading of one participant peaks at 5 times its trial values (4.8 measured
     # on a test), with the kept participants.
-    parts = {}
+    # A region form: the target of a participant's fit is at most the voxels of its mask (_region_voxels).
+    parts = {'execution_plan': {'n_targets': partial(_region_voxels, participants, region, root)}}
     if cortex:
         banded_ridge_stated(CORTEX_ALPHAS)  # the fit needs himalaya: refused before any model pass
         sizes = lru_cache(maxsize=1)(partial(_cortex_sizes, participants, root))     # read once
@@ -189,6 +190,22 @@ def _cortex_sizes(participants, root) -> tuple:
         images.update(trials['stimulus_id'].values.astype(str))
         del trials
     return sizes, len(images)
+
+
+def _region_voxels(participants, region, root) -> int:
+    """The most voxels of ``region`` in one participant, for the memory plan: read from the region coordinate of each
+    participant's first session file (every session holds the same mask), not from its responses."""
+    import xarray as xr
+    from brainscore.data.cneuromod.data import packaged
+    name, most = PACKAGED_REGION.get(region, region), 0
+    for participant in participants:
+        paths = sorted((packaged(root) / participant).glob('ses-*/trials.nc'))
+        if not paths:
+            raise FileNotFoundError(f'no ses-*/trials.nc under {packaged(root) / participant}: package {participant} '
+                                    f"(`package_data('{DATA}', part='{participant}')`).")
+        with xr.open_dataarray(paths[0]) as session:
+            most = max(most, int((session['region'].values == name).sum()))
+    return most
 
 
 def _ridge(features, layers, part) -> tuple:

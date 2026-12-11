@@ -131,10 +131,11 @@ class _Coord:
 
 
 class _MockAssembly:
-    """Stands in for the loaded fMRI assembly: stimulus_id + run coords, no data."""
+    """Stands in for the loaded fMRI assembly: stimulus_id + run coords and the sizes (1000 parcels), no data."""
     def __init__(self, stim_ids, runs):
         self._stim = stim_ids
         self._run = runs
+        self.sizes = {'presentation': len(stim_ids), 'neuroid': 1000}
     def __getitem__(self, key):
         return _Coord(self._stim if key == 'stimulus_id' else self._run)
 
@@ -169,6 +170,7 @@ def test_execution_plan_declares_TR_cardinality_and_a_band_bound(tmp_path):
     assert plan.resolved_metric_observations == n_trs - excluded * n_runs
     assert plan.metric_category == 'ridge'                          # not the mis-detected PLS
     assert plan.runs_ceiling_metric is False                       # constant Score(1.0) ceiling
+    assert plan.n_targets == 1000                                   # the parcels of the assembly, not assumed
     assert plan.probe_stimuli is not None                          # image frame, not a video row
 
 
