@@ -39,7 +39,6 @@ tests/test_model/test_conformance_t4_formats.py
 tests/test_model/test_model_implementation_boundary.py
 tests/test_model_helpers/test_api_behavioral.py
 tests/test_model_helpers/test_causal_lm.py
-tests/test_model_helpers/test_family_defaults.py
 tests/test_model_helpers/test_score_provenance.py
 tests/test_model_helpers/test_video_wrapper.py
 tests/test_models/test_answer_parts_parse.py

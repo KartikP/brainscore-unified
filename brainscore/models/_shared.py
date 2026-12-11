@@ -2,15 +2,12 @@
 
 - Wav2Vec2-base: ``build_audio_wrapper`` and its wav loader, for the audio
   extractors and the random-init null.
-- HuggingFace image processors (CLIP, BLIP-2): the image loader of their
-  ``PytorchWrapper`` extractors.
 - ``one_layer_pca``: ``LayerPCA`` that fits one layer at a time (BLIP-2, the study models), also a layer past the
   index limit of LAPACK.
 
 A registration then names its network, layers and real choices only.
 """
 import numpy as np
-from PIL import Image
 from sklearn.decomposition import PCA
 from sklearn.utils.extmath import svd_flip
 
@@ -18,17 +15,6 @@ from sklearn.utils.extmath import svd_flip
 AUDIO_HF_ID = 'facebook/wav2vec2-base'
 AUDIO_LAYER = 'encoder.layers.6'
 
-
-def _load_preprocess_images(image_filepaths, processor):
-    """The images at ``image_filepaths`` as RGB, prepared by a HuggingFace image ``processor``."""
-    images = []
-    for path in image_filepaths:
-        with Image.open(path) as img:
-            if img.mode != 'RGB':
-                img = img.convert('RGB')
-            images.append(img.copy())
-    processed = processor(images=images, return_tensors='pt')
-    return processed['pixel_values'].numpy()
 
 
 def build_audio_wrapper(combo_identifier: str, random_init: bool = False):

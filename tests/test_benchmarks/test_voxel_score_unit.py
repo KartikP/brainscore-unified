@@ -7,7 +7,6 @@ plugin (no ceiling or reliability goes through a square root). Allen2022 cortex 
 its own code, with another rule for a reliability of 0; its own tests check its value. No data, no weights.
 """
 import ast
-import re
 from pathlib import Path
 
 import numpy as np
@@ -15,12 +14,11 @@ import pytest
 
 import brainscore.benchmarks
 from brainscore.benchmarks import not_estimated, voxel_score
+from brainscore.validation.source_checks import ceiling_square_roots
 from brainscore_core.metrics import Score
 from tests.benchmark_stand_in import StandInBenchmark
 
 BENCHMARKS = Path(brainscore.benchmarks.__file__).resolve().parent   # also an installed package
-# A name that holds a ceiling or a reliability (``rel`` and ``nc`` as whole names).
-CEILING_NAME = re.compile(r'ceiling|reliab|^rel$|^nc$', re.IGNORECASE)
 
 
 def _benchmark(ceiling=None):
@@ -69,53 +67,10 @@ def test_no_voxel_that_counts_is_a_clear_error(ceiling, reliability, cause):
     assert cause in str(error.value)
 
 
-def _is_half(node) -> bool:
-    """Whether ``node`` is a constant expression equal to 0.5 (``0.5``, ``1 / 2``, ``.5``)."""
-    allowed = (ast.Expression, ast.Constant, ast.BinOp, ast.UnaryOp, ast.operator, ast.unaryop)
-    if not all(isinstance(child, allowed) for child in ast.walk(node)):
-        return False
-    try:
-        return eval(compile(ast.Expression(node), '<exponent>', 'eval'), {'__builtins__': {}}) == 0.5
-    except Exception:
-        return False
-
-
 def _ceiling_square_roots(path: Path, root: Path = BENCHMARKS) -> list:
-    """The lines of ``path`` that take a square root of a ceiling or a reliability: ``sqrt(x)`` (also under
-    another name, ``from numpy import sqrt as root``), ``power(x, 0.5)``, ``pow(x, 0.5)`` or ``x ** 0.5`` (any
-    constant exponent equal to 0.5, such as ``1 / 2``), where the operand ``x`` names a ceiling or a
-    reliability (``CEILING_NAME``). A square root inside the computation of a reliability (a Pearson r over
-    the square root of two variances) or of a standard error (over ``sqrt(n)``) is not flagged.
-
-    It cannot catch: a square root of a value whose names do not say what it is (``share = nc / 100``, then
-    ``np.sqrt(share)``); an exponent computed at run time; a bound loaded already in correlation units; a
-    plugin outside ``brainscore/benchmarks``. It flags a square root of a value named as a ceiling that is
-    not a normalization (for example ``np.sqrt(np.var(ceiling) / n)``)."""
-    tree = ast.parse(path.read_text())
-    sqrt_names = {'sqrt'} | {alias.asname for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
-                             for alias in node.names if alias.name == 'sqrt' and alias.asname}
-
-    def name_of(func):
-        return getattr(func, 'attr', None) or getattr(func, 'id', None)
-
-    def names(node):
-        return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)} | \
-               {n.attr for n in ast.walk(node) if isinstance(n, ast.Attribute)}
-
-    found = []
-    for node in ast.walk(tree):
-        operand = None
-        if isinstance(node, ast.Call) and node.args:
-            if name_of(node.func) in sqrt_names:
-                operand = node.args[0]
-            elif name_of(node.func) in ('power', 'pow', 'float_power') and len(node.args) == 2 \
-                    and _is_half(node.args[1]):
-                operand = node.args[0]
-        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow) and _is_half(node.right):
-            operand = node.left
-        if operand is not None and any(CEILING_NAME.search(name) for name in names(operand)):
-            found.append(node.lineno)
-    return [f'{path.relative_to(root)}:{line}' for line in sorted(found)]
+    """``<path>:<line>`` for each square root of a ceiling or a reliability in a file (the finder is in
+    ``brainscore.validation.source_checks``; ``python -m brainscore.lint`` also runs it)."""
+    return [f'{path.relative_to(root)}:{line}' for line in ceiling_square_roots(ast.parse(path.read_text()))]
 
 
 def test_no_benchmark_divides_by_the_square_root_of_a_ceiling():

@@ -11,7 +11,8 @@ no activations, and no logistic readout. A ``Choice`` task gets uniform rows on
 ``behavior:probabilities`` (an old probabilities benchmark asks there through the
 legacy facade) and, on ``behavior:choice``, the choice derived from those rows by
 core's ``argmax`` (ties go to the first label), with a record that says so. A task
-on bare ``behavior`` gets the uniform rows over its labels through ``process``.
+on bare ``behavior`` gets the uniform rows over its labels through core's session driver,
+which calls the typed answers of ``_UniformAnswers`` (a part of this subject, not the subject).
 """
 
 from typing import Any, Dict, Set
@@ -20,10 +21,8 @@ import numpy as np
 import pandas as pd
 
 from brainscore import BrainScoreModel
-from collections.abc import Mapping
 
 from brainscore_core.contract import Subject, TaskContext
-from brainscore_core.events import StateChange
 from brainscore_core.supported_data_standards.brainio.assemblies import (
     BehavioralAssembly,
 )
@@ -38,7 +37,6 @@ class ChanceBaseline(Subject):
 
     def __init__(self, identifier: str = 'chance-baseline'):
         self._identifier = identifier
-        self._task = None
 
     @property
     def identifier(self) -> str:
@@ -78,13 +76,11 @@ class ChanceBaseline(Subject):
                 f"chance-baseline gives only {sorted(self.out_channels)}; it gives no "
                 f"{sorted(outputs - self.out_channels)}.", channels=outputs - self.out_channels)
         if not outputs or not outputs <= {'behavior:choice', 'behavior:probabilities'}:
-            try:        # the task the session sets holds for this call only
-                if outputs == {'behavior'}:
-                    self._task = session.task
-                    self._label_set()       # a task with no chance answer: refused before the inputs are read
-                return drive_typed_session(self, session)
-            finally:
-                self.reset()
+            answers = _UniformAnswers(self.identifier)      # the task the session sets holds for this call only
+            if outputs == {'behavior'}:
+                answers.start_task(session.task)
+                answers.label_set()         # a task with no chance answer: refused before the inputs are read
+            return drive_typed_session(answers, session)
         refuse_variance(self, session)   # identical rows are no variance: refused before the inputs are read
         # Each requested format from the same inputs: one request for both gives both.
         events = drain_session_inputs(session)
@@ -142,7 +138,22 @@ class ChanceBaseline(Subject):
                                     attrs={'response': response_record('behavior:probabilities', 'uniform')})
         session.respond(StreamEvent('behavior:probabilities', answer, None, {}))
 
-    def _label_set(self) -> list:
+    def reset(self) -> None:
+        pass        # it keeps no state between sessions
+
+    def visual_degrees(self) -> int:
+        return 8
+
+
+class _UniformAnswers:
+    """The typed answers that core's session driver calls for a request on bare ``behavior``
+    (``start_task``, then ``process``): uniform rows over the labels of the task's ``Choice``."""
+
+    def __init__(self, identifier: str):
+        self.identifier = identifier
+        self._task = None
+
+    def label_set(self) -> list:
         """The labels of the task's ``Choice`` (one list for every stimulus). Other tasks (odd one out,
         reading times) have no chance answer here: refused, not invented."""
         from brainscore_core.compatibility import ExecutionNotFeasibleError
@@ -164,20 +175,10 @@ class ChanceBaseline(Subject):
                 task_type=task_or_type, fitting_stimuli=fitting_stimuli,
             )
 
-    def start_recording(self, *args, **kwargs) -> None:
-        pass
-
-    def reset(self) -> None:
-        self._task = None
-
-    def process(self, input_event) -> Any:
-        if isinstance(input_event, (StateChange, Mapping)):
-            from brainscore_core.compatibility import ExecutionNotFeasibleError
-            raise ExecutionNotFeasibleError(
-                "chance-baseline answers stimuli only, not a state change or a closed-loop step. Ask "
-                "for 'behavior', 'behavior:choice' or 'behavior:probabilities' with a stimulus table.")
-        stimuli = input_event
-        label_set = self._label_set()
+    def process(self, stimuli) -> Any:
+        # A state change or a closed-loop step never reaches here: the subject takes neither (no intervention
+        # channel, no 'control'), and its session refuses them before any input.
+        label_set = self.label_set()
         n_stimuli = len(stimuli)
         n_labels = len(label_set)
         # Uniform distribution over labels
@@ -197,9 +198,6 @@ class ChanceBaseline(Subject):
             coords={**presentation_coords, 'choice': label_set},
             dims=['presentation', 'choice'],
         )
-
-    def visual_degrees(self) -> int:
-        return 8
 
 
 def get_model(identifier: str) -> ChanceBaseline:

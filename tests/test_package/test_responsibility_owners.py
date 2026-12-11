@@ -10,65 +10,9 @@ Tests are not read. The rest of vision and language is Brain-Score 2.0 code
 (the plugin folders and the library code such as ``model_helpers``): it is
 permanent and owns nothing of the contract (Contract Rule 11.2), so it is not read.
 
-A static check sees names, not meaning. For each responsibility it checks one
-concrete signal, listed with what it cannot detect:
-
-R1 channel matching. Signal: a function named ``channel_declared`` is defined.
-    Cannot detect: channel names compared inline with ``==`` or ``in``.
-R2 declaration validation. Signal: a function named
-    ``check_channel_compatibility``, ``check_compatibility`` or
-    ``form_problem`` is defined. Cannot detect: the same rules checked under
-    another name (the early ``required_channels`` check of ``BrainScoreModel``
-    is such a check; it is an accepted exception).
-R4 the N/A decision. Signal: ``na_score`` is defined or called. Cannot detect:
-    an N/A score built without ``na_score``.
-R6 one ``Session`` class. Signal: a class lists a base named ``Session``.
-    Cannot detect: a class that copies the session behaviour without the base.
-R7 response validation. Signal: ``check_event`` (the catalog check of one
-    event) is called. Cannot detect: a payload checked by other code.
-R9 extractor choice for a region. Signal: a function named ``extractor_keys``
-    or ``region_extractor_keys`` is defined. Cannot detect: an extractor
-    picked inline from a mapping.
-R11 hooks on a network. Signal: a call of ``register_forward_hook``,
-    ``register_forward_pre_hook`` or ``register_full_backward_hook``. Owners:
-    the extractors (recording), ``model_helpers/intervention.py`` (interventions) and
-    ``TorchInstrumentation`` (experiment tools, House Style pattern 4). Cannot
-    detect: hooks installed through a third-party helper.
-R12 intervention apply and undo. Signal: an in-place write to a tensor's
-    ``.data`` (``.data.copy_``, ``.data.index_copy_``, ``.data.mul_``,
-    ``.data.add_``, ``.data.zero_``, ``.data.fill_``) in core or unified
-    outside the model plugins (weight initialisation of a null model is not an
-    intervention). Cannot detect: interventions made with hooks (R11 reports
-    those, for example the ``Ablate`` tool family) or with ``torch.no_grad``
-    assignments to parameters.
-R14 regression for encoding scores. Signal: a regression estimator of
-    ``sklearn.linear_model`` or ``sklearn.cross_decomposition`` (``REGRESSORS``)
-    is imported or named; a classifier (``LogisticRegression``) is not a
-    regression. Cannot detect: a regression written with numpy, or a fit
-    through a third package.
-R15 score construction. Signal: a call of ``Score(`` in unified
-    ``benchmarks`` or ``harnesses`` that is not part of a ``ceiling=``
-    argument. A metric returns its raw value as a ``Score`` by the core
-    ``Metric`` contract, and a ceiling handed to the base class or to
-    ``benchmark_score``, or returned by a benchmark's ``ceiling`` property
-    (a ceiling measured at first use), is a reference, not a score; neither
-    is score construction. Cannot detect: a score built by a legacy helper
-    (``explained_variance``, ``ceiling_normalize`` in the ``-unified``
-    MajajHong and Pereira pair) or by ``Score.__new__``.
-R17 score metadata stamp. Signal: ``stamp_score_metadata`` is defined or
-    called. Cannot detect: score attributes written directly.
-R18 activation cache validity. Signal: a write to the
-    ``RESULTCACHING_DISABLE`` variable of ``os.environ`` (not an environment
-    built for a child process), a read of it (``os.environ``, ``os.getenv``, or
-    ``is_enabled`` of ``result_caching``), or a definition of
-    ``extraction_fingerprint`` or ``weight_fingerprint_scope``. The one reader
-    is ``store_enabled``; a read is also looked for in the library code of
-    vision (not its plugin folders ``models/``, ``benchmarks/``, ``data/``).
-    Cannot detect: a cache key built under another name, or the variable name
-    built at run time.
-R20 registry assignment. Signal: a module-level name ending in ``_registry``
-    is assigned, or a module-level function ``register_*`` is defined. Cannot
-    detect: a registry held under another name.
+The signal of each responsibility, and what it cannot detect, is written beside it in
+``brainscore.validation.source_checks`` (``RESPONSIBILITIES``), the finder that
+``python -m brainscore.lint`` also runs on a plugin folder.
 
 Each finding is one (responsibility, file). ``ALLOWED`` holds the violations
 of today with a reason; its target is empty. ``STATED_EXCEPTIONS`` holds the
@@ -79,6 +23,8 @@ import ast
 
 import pytest
 
+from brainscore.validation.source_checks import (REMEDIES, RESPONSIBILITIES, reads_cache_switch,
+                                                 responsibility_findings)
 from tests.architecture_support import compare, package_root, python_files
 
 PACKAGES = {'core': 'brainscore_core', 'unified': 'brainscore',
@@ -86,265 +32,6 @@ PACKAGES = {'core': 'brainscore_core', 'unified': 'brainscore',
 # The UMI code of vision and language; the rest is Brain-Score 2.0 code (Contract Rule 11.2).
 UMI_CODE = {'vision': ('__init__.py', 'compat/', 'benchmark_helpers/test_db_contract.py'),
             'language': ('__init__.py', 'compat/')}
-ENTRY_POINTS = {'unified:__init__.py', 'vision:__init__.py', 'language:__init__.py'}
-
-
-def _calls(tree, names):
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            func = node.func
-            name = func.attr if isinstance(func, ast.Attribute) else getattr(func, 'id', None)
-            if name in names:
-                return True
-    return False
-
-
-def _defines(tree, names, module_level=False):
-    nodes = tree.body if module_level else ast.walk(tree)
-    return any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in names
-               for node in nodes)
-
-
-def _subclasses_session(tree):
-    return any(isinstance(node, ast.ClassDef) and
-               any(ast.unparse(base).split('.')[-1] == 'Session' for base in node.bases)
-               for node in ast.walk(tree))
-
-
-_IN_PLACE = {'copy_', 'index_copy_', 'mul_', 'add_', 'zero_', 'fill_'}
-
-
-def _writes_tensor_data(tree):
-    return any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-               and node.func.attr in _IN_PLACE and isinstance(node.func.value, ast.Attribute)
-               and node.func.value.attr == 'data'
-               for node in ast.walk(tree))
-
-
-_REGRESSION_MODULES = ('sklearn.linear_model', 'sklearn.cross_decomposition')
-REGRESSORS = {'LinearRegression', 'Ridge', 'RidgeCV', 'Lasso', 'LassoCV', 'LassoLars',
-              'ElasticNet', 'ElasticNetCV', 'MultiTaskLasso', 'MultiTaskElasticNet',
-              'BayesianRidge', 'HuberRegressor', 'SGDRegressor', 'Lars',
-              'PLSRegression', 'PLSCanonical', 'PLSSVD', 'CCA'}
-
-
-def _module_names(tree):
-    """Local name -> dotted module path, for every ``import x[.y] [as z]`` and
-    ``from x import y [as z]`` (``y`` may be a module)."""
-    names = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.asname:
-                    names[alias.asname] = alias.name
-                else:
-                    root = alias.name.split('.')[0]
-                    names[root] = root
-        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-            for alias in node.names:
-                names[alias.asname or alias.name] = f'{node.module}.{alias.name}'
-    return names
-
-
-def _dotted(expr, names):
-    """The dotted path of ``expr`` with its root name resolved through the imports."""
-    parts = []
-    while isinstance(expr, ast.Attribute):
-        parts.append(expr.attr)
-        expr = expr.value
-    if not isinstance(expr, ast.Name):
-        return None
-    return '.'.join([names.get(expr.id, expr.id)] + parts[::-1])
-
-
-def _imports_sklearn_regression(tree):
-    """A regression estimator imported from, or named through, the two sklearn modules.
-
-    Module aliases are resolved first (``import sklearn.linear_model as lm`` then
-    ``lm.Ridge``); a star import from the modules counts, since its names are unknown.
-    """
-    names = _module_names(tree)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and (node.module or '').startswith(_REGRESSION_MODULES):
-            if any(alias.name in REGRESSORS or alias.name == '*' for alias in node.names):
-                return True
-        elif isinstance(node, ast.Attribute) and node.attr in REGRESSORS \
-                and (_dotted(node.value, names) or '').endswith(_REGRESSION_MODULES):
-            return True
-    return False
-
-
-# The accepted recipients of a ceiling built as Score(...): the score
-# builder ``benchmark_score`` and the benchmark base class constructor, reached as
-# ``super().__init__`` or ``BenchmarkBase.__init__`` / ``BenchmarkBase(...)``.
-CEILING_RECIPIENTS = ('benchmark_score', 'super().__init__', 'BenchmarkBase.__init__',
-                      'BenchmarkBase')
-
-
-def _ceiling_property_returns(cls):
-    """The calls a ``ceiling`` property (or cached property) of ``cls`` returns itself, not
-    the returns of a function nested in it."""
-    for method in cls.body:
-        if not (isinstance(method, ast.FunctionDef) and method.name == 'ceiling' and any(
-                ast.unparse(decorator).split('.')[-1] in ('property', 'cached_property')
-                for decorator in method.decorator_list)):
-            continue
-        pending = list(method.body)
-        while pending:
-            statement = pending.pop()
-            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
-                continue
-            if isinstance(statement, ast.Return) and isinstance(statement.value, ast.Call):
-                yield statement.value
-            pending.extend(ast.iter_child_nodes(statement))
-
-
-def _ceiling_scores(tree):
-    """The ``Score(`` calls that are the reference ceiling of an accepted recipient.
-
-    Accepted expressions: the ``ceiling=`` value itself, a branch of a conditional
-    expression that is the value (``not_estimated() if c is None else Score(c)``), or
-    the value a ``ceiling`` property of a class returns.
-    """
-    accepted = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ClassDef):
-            accepted |= {id(value) for value in _ceiling_property_returns(node)}
-        if isinstance(node, ast.Call) and any(
-                ast.unparse(node.func) in (name, f'self.{name}') or
-                ast.unparse(node.func).endswith(f'.{name}') and '(' not in name
-                for name in CEILING_RECIPIENTS):
-            for keyword in node.keywords:
-                if keyword.arg == 'ceiling':
-                    value = keyword.value
-                    branches = [value.body, value.orelse] if isinstance(value, ast.IfExp) else [value]
-                    accepted.update(id(branch) for branch in branches)
-    return accepted
-
-
-def _builds_score(tree):
-    """A ``Score(`` call (``Score`` resolved through imports) that is not an accepted ceiling."""
-    names = _module_names(tree)
-    accepted = _ceiling_scores(tree)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and id(node) not in accepted:
-            path = _dotted(node.func, names) or ''
-            if path == 'Score' or path.endswith('.Score'):
-                return True
-    return False
-
-
-def _writes_cache_switch(tree):
-    for node in ast.walk(tree):
-        targets = []
-        if isinstance(node, (ast.Assign, ast.AugAssign, ast.Delete)):
-            targets = node.targets if isinstance(node, (ast.Assign, ast.Delete)) else [node.target]
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
-                and node.func.attr in ('pop', 'setdefault', 'update', 'putenv', 'unsetenv'):
-            targets = [node]
-        # ponytail: text match on the unparsed target; a renamed alias of os.environ is not seen
-        if any('RESULTCACHING_DISABLE' in text and 'environ' in text
-               for text in map(ast.unparse, targets)):
-            return True
-    return _reads_cache_switch(tree) or _defines(tree, {'extraction_fingerprint', 'weight_fingerprint_scope'})
-
-
-def _reads_cache_switch(tree):
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module == 'result_caching' \
-                and any(alias.name == 'is_enabled' for alias in node.names):
-            return True
-        if isinstance(node, ast.Attribute) and node.attr == 'is_enabled' \
-                and ast.unparse(node.value).endswith('result_caching'):
-            return True
-        if isinstance(node, ast.Call) and node.args \
-                and ast.unparse(node.func).split('.')[-1] in ('get', 'getenv') \
-                and ast.unparse(node.args[0]) == "'RESULTCACHING_DISABLE'":
-            return True
-        if isinstance(node, ast.Compare) and ast.unparse(node.left) == "'RESULTCACHING_DISABLE'" \
-                and any(isinstance(op, (ast.In, ast.NotIn)) for op in node.ops):
-            return True
-        if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load) \
-                and ast.unparse(node.slice) == "'RESULTCACHING_DISABLE'":
-            return True
-    return False
-
-
-def _defines_registry(tree):
-    for node in tree.body:
-        targets = node.targets if isinstance(node, ast.Assign) else \
-            [node.target] if isinstance(node, ast.AnnAssign) else []
-        if any(isinstance(target, ast.Name) and target.id.endswith('_registry') for target in targets):
-            return True
-    return any(isinstance(node, ast.FunctionDef) and node.name.startswith('register_')
-               for node in tree.body)
-
-
-def _everywhere(site):
-    return True
-
-
-def _core_and_unified_library(site):
-    return site.startswith('core:') or (site.startswith('unified:')
-                                        and not site.startswith('unified:models/'))
-
-
-def _unified_score_code(site):
-    return site.startswith(('unified:benchmarks/', 'unified:harnesses/'))
-
-
-# id: (signal, scope, allowed definition sites)
-RESPONSIBILITIES = {
-    'R1 channel matching': (lambda tree: _defines(tree, {'channel_declared'}), _everywhere,
-                            {'core:streaming.py'}),
-    'R2 declaration validation': (
-        lambda tree: _defines(tree, {'check_channel_compatibility', 'check_compatibility',
-                                     'form_problem'}),
-        _everywhere, {'core:compatibility.py', 'core:io_catalog.py'}),
-    'R4 N/A decision': (lambda tree: _defines(tree, {'na_score'}) or _calls(tree, {'na_score'}),
-                        _everywhere, {'core:score_status.py'} | ENTRY_POINTS),
-    'R6 one Session class': (_subclasses_session, _everywhere, set()),
-    'R7 response validation': (lambda tree: _calls(tree, {'check_event'}), _everywhere,
-                               {'core:streaming.py'}),
-    'R9 extractor choice': (lambda tree: _defines(tree, {'extractor_keys', 'region_extractor_keys'}),
-                            _everywhere, {'unified:_model/dispatch.py', 'unified:_model/recording.py'}),
-    'R11 hooks on a network': (
-        lambda tree: _calls(tree, {'register_forward_hook', 'register_forward_pre_hook',
-                                   'register_full_backward_hook'}),
-        _everywhere, {'unified:model_helpers/extractors.py', 'unified:model_helpers/intervention.py',
-                      'unified:experiments/tools.py'}),
-    'R12 intervention apply and undo': (_writes_tensor_data, _core_and_unified_library,
-                                        {'unified:model_helpers/intervention.py'}),
-    'R14 encoding regression': (_imports_sklearn_regression, _everywhere,
-                                {'unified:metrics/encoding.py', 'unified:metrics/readout.py'}),
-    'R15 score construction': (_builds_score, _unified_score_code,
-                               {'unified:benchmarks/_score.py'}),
-    'R17 metadata stamp': (
-        lambda tree: _defines(tree, {'stamp_score_metadata'}) or _calls(tree, {'stamp_score_metadata'}),
-        _everywhere, {'core:score_metadata.py'} | ENTRY_POINTS),
-    'R18 cache validity': (_writes_cache_switch, _everywhere, {'core:extraction_cache.py'}),
-    'R20 registry assignment': (_defines_registry, _everywhere,
-                                {'unified:__init__.py', 'core:io_catalog.py'}),
-}
-
-# What the author must do when a rule fails (shown by the failure message).
-REMEDIES = {
-    'R1 channel matching': 'call channel_declared from brainscore_core.streaming; do not compare channel names yourself',
-    'R2 declaration validation': 'let score() and pre-flight check the declarations; do not add a second check',
-    'R4 N/A decision': 'do not build an N/A score; declare inputs and outputs, and pre-flight decides',
-    'R6 one Session class': 'do not subclass Session; vary the source and give it to Session(source, outputs, task)',
-    'R7 response validation': 'respond through session.respond; the session checks each event',
-    'R9 extractor choice': 'name the extractor by modality in the extractor= mapping of BrainScoreModel',
-    'R11 hooks on a network': 'attach hooks through an extractor or a build_pytorch_intervention; do not register them yourself',
-    'R12 intervention apply and undo': 'write weights through an intervention capability (it applies and undoes the change)',
-    'R14 encoding regression': 'fit through the metrics of brainscore.metrics.encoding or load_metric; do not import a regressor',
-    'R15 score construction': ('build a ceiling inside the ceiling= argument (or a ceiling property) '
-                               'and return the score with benchmark_score; a benchmark builds no Score itself'),
-    'R17 metadata stamp': 'score() stamps the metadata; do not stamp a score yourself',
-    'R18 cache validity': ('do not switch or read the cache switch yourself; give the extractor a '
-                           'cache_config() and ask brainscore_core.extraction_cache.store_enabled'),
-    'R20 registry assignment': 'register with a line in your plugin __init__.py (for example model_registry[id] = factory)',
-}
 
 # (responsibility, site): reason. Violations only; the target is empty.
 ALLOWED = {}
@@ -373,14 +60,8 @@ def _library_files():
             yield f'{repo}:{path}', source
 
 
-def violations(files, responsibilities=RESPONSIBILITIES):
-    found = set()
-    for site, source in files:
-        tree = ast.parse(source)
-        for name, (signal, scope, allowed) in responsibilities.items():
-            if site not in allowed and scope(site) and signal(tree):
-                found.add((name, site))
-    return found
+def violations(files):
+    return set(responsibility_findings(files))
 
 
 def test_each_exclusive_responsibility_has_one_definition_site():
@@ -523,5 +204,5 @@ def test_no_library_module_of_vision_reads_the_store_switch():
     root = package_root('brainscore_vision')
     folders = [path.name for path in root.iterdir()
                if path.name not in ('models', 'benchmarks', 'data') and (path.is_dir() or path.suffix == '.py')]
-    readers = [path for path, source in python_files(root, folders) if _reads_cache_switch(ast.parse(source))]
+    readers = [path for path, source in python_files(root, folders) if reads_cache_switch(ast.parse(source))]
     assert not readers, f'{readers}: {REMEDIES["R18 cache validity"]}'

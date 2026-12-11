@@ -5,13 +5,12 @@ A static check of every file under ``brainscore/models/`` except a plugin's test
 on a harness). ``ALLOWED`` is empty since the general act outputs (2026-12-09): a model gets its act outputs from
 ``brainscore.model_helpers``. Add no entry without the owner's word.
 """
-import ast
-from importlib.util import resolve_name
 from pathlib import Path
 
 import pytest
 
 import brainscore
+from brainscore.validation.source_checks import harness_imports
 
 pytestmark = pytest.mark.unit
 
@@ -19,20 +18,6 @@ MODELS = Path(brainscore.__file__).resolve().parent / 'models'  # the installed 
 
 # (file under brainscore/models, module, name).
 ALLOWED = set()
-
-
-def harness_imports(source, package='brainscore.models'):
-    """(module, name) for each import of ``brainscore.harnesses`` in ``source``, a module of ``package``."""
-    found = []
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.ImportFrom):         # absolute or relative, the module or a name from its parent
-            module = resolve_name('.' * node.level + (node.module or ''), package)
-            found += [(module, alias.name) for alias in node.names
-                      if f'{module}.{alias.name}.'.startswith('brainscore.harnesses.')]
-        elif isinstance(node, ast.Import):
-            found += [(alias.name, None) for alias in node.names
-                      if (alias.name + '.').startswith('brainscore.harnesses.')]
-    return found
 
 
 def _plugin_files():

@@ -52,7 +52,7 @@ import pandas as pd
 
 from brainscore.experiments import CallableProtocol
 from brainscore.harnesses._child_process import ChildFailed, ChildProcess
-from brainscore.harnesses._environment_folder import (Library, _RUNTIME_VARIABLES, _command_environment,
+from brainscore.harnesses._environment_folder import (Library, RUNTIME_VARIABLES, command_environment,
                                                       environment_python, ready_folder)
 from brainscore.harnesses.adapter import run_request
 from brainscore_core.compatibility import ExecutionNotFeasibleError
@@ -85,7 +85,7 @@ def _check_checkout(checkout):
         # The command environment of CogGym's folder: no GIT_DIR or other setting of this process.
         return subprocess.check_output(
             ['git', '-C', str(checkout), *arguments], text=True,
-            stderr=subprocess.STDOUT, env=_command_environment(),
+            stderr=subprocess.STDOUT, env=command_environment(),
         ).strip()
 
     try:
@@ -104,7 +104,7 @@ def _evaluator(folder: Path, log_directory: Path) -> ChildProcess:
     The child gets the run-time variables only (the user, the locale, the temporary folder):
     no ``PYTHONPATH``, ``PYTHONHOME``, key, proxy, certificate, package index or git setting of
     the scoring environment. It makes no network call (its model calls go to the parent)."""
-    environment = {name: os.environ[name] for name in _RUNTIME_VARIABLES if name in os.environ}
+    environment = {name: os.environ[name] for name in RUNTIME_VARIABLES if name in os.environ}
     return ChildProcess([environment_python(folder), _WORKER, folder / 'checkout'],
                         env={**environment, 'PYTHONNOUSERSITE': '1'},
                         log_directory=log_directory, idle_timeout_s=_EVALUATOR_SILENCE_S)

@@ -183,14 +183,16 @@ class _PixelProcessor:
         return {'pixel_values': torch.from_numpy(np.stack([np.asarray(image, np.float32) for image in images]))}
 
 
-def test_the_shared_image_loader_prepares_images_as_the_old_copies(tmp_path):
-    from brainscore.models._shared import _load_preprocess_images
+@pytest.mark.parametrize('folder', ['clip_vit_b_32', 'blip2_opt_2_7b'])
+def test_the_image_loader_of_each_folder_prepares_images_as_the_old_copies(folder, tmp_path):
+    import importlib
+    load = importlib.import_module(f'brainscore.models.{folder}.model')._load_preprocess_images
     rng = np.random.default_rng(2)
     paths = []
     for mode, shape in (('RGB', (4, 4, 3)), ('L', (4, 4)), ('RGBA', (4, 4, 4))):
         paths.append(str(tmp_path / f'{mode}.png'))
         Image.fromarray(rng.integers(0, 256, shape, dtype=np.uint8), mode).save(paths[-1])
-    result = _load_preprocess_images(paths, processor=_PixelProcessor())
+    result = load(paths, processor=_PixelProcessor())
     expected = _old_load_preprocess_images(paths, processor=_PixelProcessor())
     assert result.dtype == expected.dtype and np.array_equal(result, expected)
 
