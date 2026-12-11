@@ -77,7 +77,8 @@ class _Storage:
 
 def test_a_missing_packaged_file_is_fetched_from_the_hosted_copy_and_checked(tmp_path, monkeypatch):
     import hashlib
-    from brainscore.data.local import LocalDataMissing
+    import brainscore
+    from brainscore import LoadError
     from brainscore.data.things_eeg2 import data
     good = b'stimuli'
     monkeypatch.setattr(data, '_hosted_sha256', lambda: {'stimuli.csv': hashlib.sha256(good).hexdigest(),
@@ -92,5 +93,7 @@ def test_a_missing_packaged_file_is_fetched_from_the_hosted_copy_and_checked(tmp
         data.packaged_file('files.csv', tmp_path)
     assert not (tmp_path / 'files.csv').exists()
     monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': '0' * 64})
-    with pytest.raises(LocalDataMissing, match='python -m brainscore.data package things-eeg2'):
-        data.packaged_file('sub-01_test.nc', tmp_path)
+    with pytest.raises(LoadError, match='python -m brainscore.data package things-eeg2') as caught:
+        brainscore.load_dataset('things-eeg2', 'sub-01', 'test', root=tmp_path)
+    assert 'the request for its neural or behavioral data was refused' in str(caught.value)
+    assert not (tmp_path / 'sub-01_test.nc.part').exists()

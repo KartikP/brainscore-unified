@@ -11,7 +11,7 @@ image.
 ## What it asks
 
 - Input: each image on `vision:image` (7 degrees of visual angle).
-- Output: `neural:cortex`. A scalp measurement names no brain region (Contract Rule 5.1a): the benchmark uses the
+- Output: `neural:cortex`. A scalp measurement names no brain region: the benchmark uses the
   layers the model names for `cortex`. Limit: scalp sensors sum the activity of more of the brain than those layers.
   A model without a `cortex` layer is not applicable, and nothing runs.
 - Trial memory: `none`.

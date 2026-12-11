@@ -17,7 +17,32 @@ conda activate brainscore-unified
 ~~~
 
 Override the env name with `UMI_ENV_NAME=my-env bash setup.sh` if `brainscore-unified`
-already exists.
+already exists. To keep several installs on one machine, run each in its own empty folder and give each its own environment name: `UMI_ENV_NAME=<name> bash setup.sh`, then `conda activate <name>`.
+
+## Several installs on one machine
+
+Run each install in its own empty folder, with its own environment name:
+
+~~~bash
+mkdir -p ~/umi-a && cd ~/umi-a
+base=https://raw.githubusercontent.com/KartikP/brainscore-unified/unified-model-interface-v2/install
+curl -fsSLO "$base/setup.sh" && curl -fsSLO "$base/environment-unified.yml"
+UMI_ENV_NAME=umi-a bash setup.sh
+conda activate umi-a
+~~~
+
+The caches belong to the user account, not to an install: results (`~/.result_caching`),
+hosted data (`~/.brainio`), local data (`~/brainscore-data`) and model weights
+(`~/.cache/huggingface`, `~/.cache/torch`, and `~/.brain-score` for the weights some
+Brain-Score 2.0 models fetch). Two installs of different code then read
+each other's cached results. To keep an install apart, point each cache at a folder of that
+install before you start Python:
+
+~~~bash
+export RESULTCACHING_HOME=~/umi-a/cache/results BRAINIO_HOME=~/umi-a/cache/brainio \
+       BRAINSCORE_DATA_HOME=~/umi-a/data \
+       HF_HOME=~/umi-a/cache/huggingface TORCH_HOME=~/umi-a/cache/torch
+~~~
 
 ## With the four repositories already present
 
@@ -84,7 +109,11 @@ folder (`git rev-parse HEAD > COMMIT` when the archive is made); a score then re
   bash "Miniforge3-$(uname)-$(uname -m).sh" -b -p "$HOME/miniforge3"   # -b: no questions
   eval "$("$HOME/miniforge3/bin/conda" shell.bash hook)"            # conda in this shell
   ~~~
-- `git`, outbound HTTPS to GitHub, ~10 GB free disk.
+  To have conda in each new terminal, run `"$HOME/miniforge3/bin/conda" init "$(basename "$SHELL")"` once.
+- `git`, outbound HTTPS to GitHub, ~10 GB free disk. On macOS, git comes with the Xcode Command
+  Line Tools: `xcode-select --install`.
+- `python3` on the PATH: `setup.sh` reads `peer-revisions.json` with it before the environment
+  exists. The active conda base environment gives one.
 
 ## After installing
 

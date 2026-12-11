@@ -46,6 +46,58 @@ def test_s3_missing_key_counts_as_gone():
     assert 'data are no longer' in _raise_inside(ClientError('missing'), files='data')
 
 
+def _forbidden(*args, credentials=False, **kwargs):
+    """A stand-in for core's brainio fetch of a private file: a signed try (no credentials, or
+    credentials with no read access: 403), then an unsigned try (403); it raises both."""
+    from botocore.exceptions import ClientError, NoCredentialsError
+    forbidden = ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
+    try:
+        raise forbidden if credentials else NoCredentialsError()
+    except Exception as signed:
+        try:
+            raise ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
+        except Exception as unsigned:
+            raise Exception([signed, unsigned])
+
+
+@pytest.mark.parametrize('credentials', [False, True])
+def test_a_refused_request_of_an_old_plugin_is_private_not_gone(credentials):
+    message = _raise_inside(_raise_from(lambda: _forbidden(credentials=credentials)), files='data')
+    assert "the request for its data was refused" in message and 'so the file is private' in message
+    assert 'no longer' not in message and 'packaging script of its data folder' in message
+
+
+def _raise_from(call):
+    try:
+        call()
+    except Exception as error:
+        return error
+
+
+@pytest.mark.parametrize('credentials', [False, True])
+def test_a_refused_unified_file_names_its_part_and_the_local_build(monkeypatch, credentials):
+    from functools import partial
+    from brainscore.data.lebel2023 import hosted
+    monkeypatch.setattr(hosted, '_fetch', partial(_forbidden, credentials=credentials))
+    with pytest.raises(LoadError) as caught:
+        brainscore.load_dataset('LeBel2023-UTS03')
+    assert str(caught.value).startswith("'LeBel2023-UTS03' can't load: the request for its neural or behavioral "
+                                        "data was refused")
+    assert 'python -m brainscore.data package lebel2023' in str(caught.value)
+    with pytest.raises(LoadError, match="'LeBel2023-UTS03-words' can't load: the request for its stimulus set "
+                                        "was refused .*package lebel2023"):
+        brainscore.load_stimulus_set('LeBel2023-UTS03-words')
+
+
+def test_a_refused_file_with_no_packaging_script_says_so(monkeypatch):
+    from brainscore_core.supported_data_standards.brainio import s3
+    monkeypatch.setattr(s3, 'load_stimulus_set_from_s3', _forbidden)
+    with pytest.raises(LoadError) as caught:
+        brainscore.load_stimulus_set('Yeatman2021')
+    assert 'the request for its stimulus set was refused' in str(caught.value)
+    assert 'the data folder has no packaging script for it yet: No public source is known' in str(caught.value)
+
+
 def test_missing_package_names_it_and_the_next_step():
     message = _raise_inside(ModuleNotFoundError("No module named 'timm'", name='timm'))
     assert "needs the package 'timm'" in message and 'BS_INSTALL_DEPENDENCIES' in message
