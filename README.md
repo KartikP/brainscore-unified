@@ -35,7 +35,8 @@ conda activate brainscore-unified
 ```
 
 To keep several installs on one machine, run each in its own empty folder and give each its own
-environment name: `UMI_ENV_NAME=<name> bash setup.sh`, then `conda activate <name>`.
+environment name: `UMI_ENV_NAME=<name> bash setup.sh`, then `conda activate <name>`. The caches
+are shared unless you move them: [Several installs on one machine](install/README.md#several-installs-on-one-machine).
 
 **The exact scoring platform** (Linux x86_64, Python 3.11, CUDA 12.4), for scores to be
 compared bit for bit: the same bootstrap with `--lock` installs every package at the version

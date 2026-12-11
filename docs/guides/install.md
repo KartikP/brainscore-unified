@@ -14,7 +14,8 @@ conda activate brainscore-unified
 ```
 
 To keep several installs on one machine, run each in its own empty folder and give each its own
-environment name: `UMI_ENV_NAME=<name> bash setup.sh`, then `conda activate <name>`.
+environment name: `UMI_ENV_NAME=<name> bash setup.sh`, then `conda activate <name>`. The caches
+are shared unless you move them: [Several installs on one machine](../../install/README.md#several-installs-on-one-machine).
 
 ## With the four repositories already side by side
 
