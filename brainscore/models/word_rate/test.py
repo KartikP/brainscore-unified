@@ -79,3 +79,23 @@ def test_on_the_word_level_story_benchmark_the_response_becomes_the_word_rate():
     other_words = _story_benchmark(lambda n: ['other'] * n)(load_model('word-rate'))
     assert float(some_words) > 0.5
     assert float(some_words) == float(other_words)
+
+
+def test_on_the_context_window_form_the_constant_response_is_an_error_not_a_number():
+    """One row per scan: the response is the same for every row, so the run fails; no NaN score."""
+    import brainscore
+    from brainscore.benchmarks.lebel2023.benchmark import LeBel2023Encoding
+    from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+    rng = np.random.default_rng(0)
+    stories = np.repeat([f's{i}' for i in range(6)], 30)
+    ids = [f'tr{i}' for i in range(len(stories))]
+    stimuli = StimulusSet(pd.DataFrame({'stimulus_id': ids, 'sentence': [f'window {i}' for i in ids],
+                                        'story_id': stories}))
+    stimuli.identifier = 'word-rate-context-window-test'
+    assembly = NeuroidAssembly(rng.normal(size=(len(ids), 3)), dims=['presentation', 'neuroid'],
+                               coords={'stimulus_id': ('presentation', ids), 'story_id': ('presentation', stories),
+                                       'neuroid_id': ('neuroid', ['v0', 'v1', 'v2'])})
+    benchmark = LeBel2023Encoding(identifier='word-rate-context-window-synthetic', alpha_grid=(1.0,))
+    benchmark._cached = (stimuli, assembly)
+    with pytest.raises(ValueError, match='no target of 3 has a finite held-out correlation'):
+        brainscore.score(_model(), benchmark, check_mem=False)

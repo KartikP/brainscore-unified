@@ -12,7 +12,7 @@ of the benchmark's value comes from the timing of the words alone, with no word 
 
 Limit: on a benchmark that presents one row per scan, sentence or clip (``LeBel2023-UTS03-encoding-
 contextwindow``, a sentence benchmark), the response is the same for every row and carries no
-information; its score there has no meaning (a constant design gives no correlation).
+information; the run there is an error, since a constant response gives no correlation.
 
 Word rate counts every row of the word table, the empty words included, as the Huth lab does;
 LITcoder counts only the words that are not empty, in bins of one scan.
