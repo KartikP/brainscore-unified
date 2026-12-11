@@ -50,7 +50,19 @@ from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.responses import Choice, Prompt, Text
 from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 from brainscore_core.hf_compat import pin_image_processor
-from brainscore.models._shared import _load_preprocess_images, one_layer_pca
+from brainscore.models._shared import one_layer_pca
+
+
+def _load_preprocess_images(image_filepaths, processor):
+    """The images at ``image_filepaths`` as RGB, prepared by a HuggingFace image ``processor``."""
+    images = []
+    for path in image_filepaths:
+        with Image.open(path) as img:
+            if img.mode != 'RGB':
+                img = img.convert('RGB')
+            images.append(img.copy())
+    processed = processor(images=images, return_tensors='pt')
+    return processed['pixel_values'].numpy()
 
 
 REGION_LAYER_MAP = {

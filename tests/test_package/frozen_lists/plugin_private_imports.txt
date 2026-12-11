@@ -3,5 +3,3 @@ harnesses/coggym/__init__.py | brainscore.harnesses._environment_folder | _RUNTI
 harnesses/coggym/__init__.py | brainscore.harnesses._environment_folder | _command_environment
 harnesses/mario/__init__.py | brainscore.harnesses._environment_folder | _RUNTIME_VARIABLES
 harnesses/nodekit/__init__.py | brainscore.harnesses._environment_folder | _RUNTIME_VARIABLES
-models/blip2_opt_2_7b/model.py | brainscore.models._shared | _load_preprocess_images
-models/clip_vit_b_32/model.py | brainscore.models._shared | _load_preprocess_images
