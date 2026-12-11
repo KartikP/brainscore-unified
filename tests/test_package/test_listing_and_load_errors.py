@@ -46,6 +46,22 @@ def test_s3_missing_key_counts_as_gone():
     assert 'data are no longer' in _raise_inside(ClientError('missing'), files='data')
 
 
+def test_private_data_without_credentials_is_not_called_gone():
+    """The brainio fetch tries with credentials, then with none, and raises both errors: a 403
+    after no credentials is private data, not data that is gone."""
+    from botocore.exceptions import ClientError, NoCredentialsError
+    with pytest.raises(Exception, match='Unable to locate credentials') as caught, \
+            _explained('some-benchmark', 'vision', 'data'):
+        try:
+            raise NoCredentialsError()
+        except Exception as signed:
+            try:
+                raise ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
+            except Exception as unsigned:
+                raise Exception([signed, unsigned])
+    assert not isinstance(caught.value, LoadError)
+
+
 def test_missing_package_names_it_and_the_next_step():
     message = _raise_inside(ModuleNotFoundError("No module named 'timm'", name='timm'))
     assert "needs the package 'timm'" in message and 'BS_INSTALL_DEPENDENCIES' in message

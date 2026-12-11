@@ -312,7 +312,7 @@ class _explained:
         from brainscore_core.plugin_management.import_plugin import PluginDependencyError
         if isinstance(error, PluginDependencyError):
             raise LoadError(str(error)) from error
-        if _gone(error):
+        if _gone(error) and 'NoCredentialsError' not in repr(error):   # no credentials: not gone
             raise LoadError(
                 f"'{self.identifier}' can't load: its {self.files} are no longer at the address "
                 f"recorded for it ({type(error).__name__}: {str(error).splitlines()[0][:200]}). "
