@@ -70,6 +70,13 @@ class ChanceBaseline(Subject):
         from brainscore_core.streaming_helpers import drain_session_inputs
         from brainscore_core.session_drivers import drive_typed_session, refuse_variance
         outputs = set(session.outputs or ())
+        if outputs - self.out_channels:
+            # An output it does not declare (an old neural benchmark asks through the facade):
+            # refused before the inputs are read.
+            from brainscore_core.compatibility import ExecutionNotFeasibleError
+            raise ExecutionNotFeasibleError(
+                f"chance-baseline gives only {sorted(self.out_channels)}; it gives no "
+                f"{sorted(outputs - self.out_channels)}.", channels=outputs - self.out_channels)
         if not outputs or not outputs <= {'behavior:choice', 'behavior:probabilities'}:
             try:        # the task the session sets holds for this call only
                 if outputs == {'behavior'}:

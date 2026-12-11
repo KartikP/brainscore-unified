@@ -171,6 +171,8 @@ def report():
     if lock is None:
         lines.append('full lock    none for this platform; the bounds above apply '
                      f'(locked platforms: {", ".join(" ".join(key) for key in LOCKS)})')
+        lines.append('             other package versions are expected here, and a score made here is never compared bit '
+                     'for bit with one of a locked platform: the environment fingerprints differ')
     else:
         differences = lock_differences(read_lock(lock), _installed_distributions())
         python = python_difference(read_lock_python(lock), platform.python_version())

@@ -28,7 +28,7 @@ No source is known, so the files cannot be rebuilt yet (see Rebuild below).
 ### yeatman2021
 
 - Source: not stated. The benchmark cites the ROAR lexical decision task of Yeatman et al. 2021 and the protocol of Honarmand et al. 2026; the files were put on the Brain-Score bucket in unified commit e1085ba0 (2026-07-02) with no packaging script. No address and no licence are recorded.
-- Access: not known for the source; the hosted files download with no account.
+- Access: not known for the source; a hosted file that the request reaches is public; a refused request (403) means it is private.
 - Needs: not known.
 - Command: none yet. No public source is known, so no rebuild exists. A maintainer needs: the source of the images and the trials, and its terms, from the ROAR authors (Yeatman lab); then a script in `data_packaging/` that writes the three files, and a comparison with the registered sha1.
 - Writes: `stimulus_Yeatman2021.csv`, `stimulus_Yeatman2021.zip` (word and pseudoword images), `assy_Yeatman2021.nc` (human lexical decisions). Use the hosted files: `brainscore.load_dataset` fetches them.

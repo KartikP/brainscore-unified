@@ -113,6 +113,7 @@ def test_a_platform_without_a_lock_keeps_only_the_bounds(monkeypatch, platform_k
     monkeypatch.setattr(doctor, '_asset_rows', lambda: [])
     text, problems = doctor.report()
     assert 'full lock    none for this platform' in text
+    assert 'never compared bit for bit with one of a locked platform' in ' '.join(text.split())
     assert 'XX' not in text.split('full lock', 1)[1].split('user-supplied', 1)[0]
 
 

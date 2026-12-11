@@ -4,7 +4,7 @@ A **data plugin** holds the source files of a study: the stimuli that were shown
 
 ## Load a dataset
 
-This block downloads the hosted LeBel2023 files on first use and caches them.
+This block downloads the hosted LeBel2023 files on first use and caches them. A hosted file that the request reaches is public; a refused request (403) means the file is private, and the load error names the part and how to build it locally from the source ([Downloads and runtime](score_a_model.md#downloads-and-runtime)).
 
 ```python
 import brainscore

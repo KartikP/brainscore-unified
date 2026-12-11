@@ -191,7 +191,8 @@ class _Benchmark:
     requested_output_channels = set()
 
     def __call__(self, subject):
-        return type('Result', (), {'attrs': {}})()
+        from brainscore_core.metrics import Score
+        return Score(0.5)
 
 
 def test_a_score_states_the_plain_identifier_and_the_registry_however_the_model_is_given(monkeypatch):

@@ -6,6 +6,7 @@ import time
 import pytest
 import brainscore
 from brainscore_core.contract import Subject
+from brainscore_core.metrics import Score
 
 
 class _FakeModel(Subject):
@@ -18,11 +19,6 @@ class _FakeModel(Subject):
         pass
 
 
-class _FakeScore:
-    def __init__(self):
-        self.attrs = {}
-
-
 class _FakeBenchmark:
     identifier = 'fake-benchmark'
     required_modalities = set()
@@ -31,7 +27,7 @@ class _FakeBenchmark:
 
     def __call__(self, model):
         time.sleep(0.02)          # measurable work
-        return _FakeScore()
+        return Score(0.5)
 
 
 def test_score_attaches_runtime_sec(monkeypatch):
@@ -91,7 +87,7 @@ def test_score_object_without_identifier_falls_back(monkeypatch):
 def test_score_identity_must_match_requested_or_resolved_benchmark(monkeypatch, recorded_name):
     class QualifiedBenchmark(_FakeBenchmark):
         def __call__(self, model):
-            score = _FakeScore()
+            score = Score(0.5)
             score.attrs['benchmark_identifier'] = recorded_name
             return score
 

@@ -284,17 +284,43 @@ _GONE_CLASSES = {'RepositoryNotFoundError', 'EntryNotFoundError', 'RevisionNotFo
                  'GatedRepoError', 'FileURLRetrievalError'}
 
 
+def _chain(error):
+    """``(class name, HTTP status, AWS error code)`` of an error and of each error it was raised from."""
+    while error is not None:
+        aws = getattr(error, 'response', None)
+        yield (type(error).__name__, getattr(error, 'code', None) or getattr(aws, 'status_code', None),
+               aws.get('Error', {}).get('Code') if isinstance(aws, dict) else None)
+        error = error.__cause__ or error.__context__
+
+
 def _gone(error) -> bool:
     """Whether an error (or one it was raised from) says a download no longer exists."""
-    while error is not None:
-        status = getattr(error, 'code', None) or getattr(getattr(error, 'response', None), 'status_code', None)
-        aws = getattr(error, 'response', None)
-        aws_code = aws.get('Error', {}).get('Code') if isinstance(aws, dict) else None
-        if (type(error).__name__ in _GONE_CLASSES or status in _GONE_STATUS
-                or aws_code in _GONE_CODES):
-            return True
-        error = error.__cause__ or error.__context__
-    return False
+    return any(name in _GONE_CLASSES or status in _GONE_STATUS or code in _GONE_CODES
+               for name, status, code in _chain(error))
+
+
+def _private(error) -> bool:
+    """Whether a request for a file was refused: a 403, with or without credentials. A file that the
+    request reaches is public; a refused one is private."""
+    return any(name == 'NoCredentialsError' or status == 403 or code in ('403', 'AccessDenied')
+               for name, status, code in _chain(error))
+
+
+def _local_build(identifier: str) -> str:
+    """How a user builds a private part locally: the packaging command of the data folder that
+    writes the file of ``identifier`` (its registered sha1 names the file), when one exists."""
+    for name, factory in dict.items(data_builder_registry):    # the folders imported so far
+        builder = factory()
+        files = {Path(file).stem.removeprefix('stimulus_').removeprefix('assy_') for file in builder.sha1}
+        if name == identifier or identifier in files:
+            if builder.build:
+                return (f'Build it locally from the source with the packaging command of the data folder: '
+                        f'python -m brainscore.data package {name} (its README.md, section Rebuild, names '
+                        f'the source).')
+            return (f'Build it locally from the source; the data folder has no packaging script for it '
+                    f'yet: {builder.cannot}')
+    return ('Build it locally from the source with the packaging script of its data folder '
+            '(data_packaging/), if it has one.')
 
 
 class _explained:
@@ -312,9 +338,17 @@ class _explained:
         from brainscore_core.plugin_management.import_plugin import PluginDependencyError
         if isinstance(error, PluginDependencyError):
             raise LoadError(str(error)) from error
-        if _gone(error):
+        if self.files != 'weights' and _private(error):
             raise LoadError(
-                f"'{self.identifier}' can't load: its {self.files} are no longer at the address "
+                f"'{self.identifier}' can't load: the request for its {self.files} was refused "
+                f"({type(error).__name__}: {str(error).splitlines()[0][:200]}), so the file is private. "
+                f"{_local_build(self.identifier)}") from error
+        if self.domain == 'unified':        # a unified data load: only the private-data text
+            return False
+        if _gone(error) and 'NoCredentialsError' not in repr(error):   # no credentials: not gone
+            verb = 'is' if self.files == 'stimulus set' else 'are'
+            raise LoadError(
+                f"'{self.identifier}' can't load: its {self.files} {verb} no longer at the address "
                 f"recorded for it ({type(error).__name__}: {str(error).splitlines()[0][:200]}). "
                 f"This is a problem with the {self.domain} plugin, not your setup. "
                 f"Please tell a maintainer, quoting this message: {_ISSUES[self.domain]}") from error
@@ -483,7 +517,8 @@ def load_dataset(identifier: str, *args, **kwargs):
     load_model/load_benchmark/load_metric.
     """
     if identifier in data_registry:
-        return data_registry[identifier](*args, **kwargs)
+        with _explained(identifier, 'unified', 'neural or behavioral data'):
+            return data_registry[identifier](*args, **kwargs)
 
     if args or kwargs:
         raise KeyError(
@@ -492,12 +527,14 @@ def load_dataset(identifier: str, *args, **kwargs):
 
     try:
         from brainscore_vision import load_dataset as _vision
-        return _vision(identifier)
+        with _explained(identifier, 'vision', 'neural or behavioral data'):
+            return _vision(identifier)
     except PluginNotFoundError:
         pass
     try:
         from brainscore_language import load_dataset as _language
-        return _language(identifier)
+        with _explained(identifier, 'language', 'neural or behavioral data'):
+            return _language(identifier)
     except PluginNotFoundError:
         pass
     raise _not_found('Dataset', identifier, 'unified, vision, or language', 'data')
@@ -506,7 +543,8 @@ def load_dataset(identifier: str, *args, **kwargs):
 def load_stimulus_set(identifier: str, *args, **kwargs):
     """Load a StimulusSet by identifier (unified first, then domain repos)."""
     if identifier in stimulus_set_registry:
-        return stimulus_set_registry[identifier](*args, **kwargs)
+        with _explained(identifier, 'unified', 'stimulus set'):
+            return stimulus_set_registry[identifier](*args, **kwargs)
 
     if args or kwargs:
         raise KeyError(
@@ -515,7 +553,8 @@ def load_stimulus_set(identifier: str, *args, **kwargs):
 
     try:
         from brainscore_vision import load_stimulus_set as _vision
-        return _vision(identifier)
+        with _explained(identifier, 'vision', 'stimulus set'):
+            return _vision(identifier)
     except PluginNotFoundError:
         pass
     raise _not_found('StimulusSet', identifier, 'unified or vision', 'data')
@@ -595,8 +634,11 @@ def score(model_identifier, benchmark_identifier,
     refusal as the reason. Any other refusal when the run starts (a subject that
     refuses a session after an input, a benchmark's own check) raises
     ``ExecutionNotFeasibleError``; a malformed declaration
-    (``ValueError``) and a memory-check failure raise too.
+    (``ValueError``) and a memory-check failure raise too. A run that gives a value
+    that is not a number raises ``ValueError``, unless the score states an invalid
+    result (``result_validity == 'invalid'`` with its reason).
     """
+    import numpy as np
     from brainscore_core.compatibility import CompatibilityError, check_compatibility
     from brainscore_core.extraction_cache import weight_fingerprint_scope
     from brainscore_core.memory import check_memory
@@ -674,6 +716,15 @@ def score(model_identifier, benchmark_identifier,
     # The run must leave the subject as it found it: every intervention a session
     # of the benchmark applied is undone. Interventions the caller applied stay.
     measures.check_released(benchmark_id, model_id)
+    # A value that is not a number is never a score (every benchmark, the old ones too): it is an
+    # error of the run, unless the score states an invalid result with its reason.
+    if (not np.isfinite(np.asarray(result, dtype=float)).all()
+            and not (result.attrs.get('result_validity') == 'invalid'
+                     and result.attrs.get('result_validity_reason'))):
+        raise ValueError(
+            f'{benchmark_id} gave {model_id} a value that is not a number '
+            f'({np.asarray(result, dtype=float).tolist()}) and states no invalid result; '
+            'a value that is not a number is never a score')
     result.attrs['runtime_sec'] = round(_time.time() - _t0, 2)
     _stamp_subject(result, subject, model_identifier)
     # A benchmark can supply a qualified identity for settings or data subsets.
