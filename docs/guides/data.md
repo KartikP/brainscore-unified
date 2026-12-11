@@ -4,7 +4,7 @@ A **data plugin** holds the source files of a study: the stimuli that were shown
 
 ## Load a dataset
 
-This block downloads the hosted LeBel2023 files on first use and caches them.
+This block downloads the hosted LeBel2023 files on first use and caches them. The hosted files of the table below are not public: they need AWS credentials with read access to the bucket `brainscore-storage` ([Downloads and runtime](score_a_model.md#downloads-and-runtime)).
 
 ```python
 import brainscore
