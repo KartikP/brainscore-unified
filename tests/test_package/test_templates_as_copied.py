@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from brainscore.model_helpers import generic_plugin_tests
+
 pytestmark = pytest.mark.integration
 
 TEMPLATES = Path(__file__).parents[2] / 'templates'
@@ -51,7 +53,9 @@ def test_the_copied_templates_pass_their_own_tests(tmp_path):
     result = subprocess.run(
         [sys.executable, '-m', 'pytest', '-q', '-rs', '-p', 'no:cacheprovider', '-m', 'not slow',
          f'{PACKAGE}/models/your_models/test.py', f'{PACKAGE}/benchmarks/your_benchmarks/test.py',
-         'tests/test_metrics', 'tests/test_data'],
+         'tests/test_metrics', 'tests/test_data',
+         # the generic suite of a model plugin, as EXTENDING.md runs it
+         str(Path(generic_plugin_tests.__file__)), '--plugin_directory', f'{PACKAGE}/models/your_models'],
         cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=600)
     assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-2000:]
     assert 'model template is not installed' not in result.stdout     # the model scored on the benchmark
