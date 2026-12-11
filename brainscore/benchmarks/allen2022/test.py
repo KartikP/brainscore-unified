@@ -18,12 +18,21 @@ from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidA
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 pytestmark = pytest.mark.unit
+pytest.importorskip('himalaya', reason='the whole-cortex fit is the banded ridge of himalaya (unified dependency)')
 
 N_LATENT, N_IMAGES, N_VERTICES = 6, 60, 80
 NSD_IDS = np.arange(100, 100 + N_IMAGES)
 IMAGES = [nsd_data.stimulus_id(i) for i in NSD_IDS]
 LATENT = dict(zip(IMAGES, np.random.default_rng(0).standard_normal((N_IMAGES, N_LATENT))))
 RELIABLE = np.arange(N_VERTICES) < 60       # the other vertices have a noise ceiling below the limit
+# The atlas labels of the regions (regions.csv): with these, every region has selected vertices.
+KASTNER, STREAMS = np.arange(N_VERTICES) % 26, (np.arange(N_VERTICES) // 3) % 8
+ATLASES = {'Kastner2015': KASTNER, 'streams': STREAMS,
+           'Kastner2015_names': np.array(['Unknown', 'V1v', 'V1d', 'V2v', 'V2d', 'V3v', 'V3d', 'hV4', 'VO1', 'VO2',
+                                          'PHC1', 'PHC2', 'TO2', 'TO1', 'LO2', 'LO1', 'V3B', 'V3A', 'IPS0', 'IPS1',
+                                          'IPS2', 'IPS3', 'IPS4', 'IPS5', 'SPL1', 'FEF']),
+           'streams_names': np.array(['Unknown', 'early', 'midventral', 'midlateral', 'midparietal', 'ventral',
+                                      'lateral', 'parietal'])}
 
 
 class _Extractor:
@@ -62,7 +71,7 @@ def packaged(tmp_path, monkeypatch):
     for seed, name in enumerate(('subj01', 'subj02')):
         _participant(root, name, seed)
     np.savez(root / 'vertices.npz', hemisphere=np.repeat(['lh', 'rh'], N_VERTICES // 2),
-             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2), HCP_MMP1=np.arange(1, N_VERTICES + 1))
+             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2), HCP_MMP1=np.arange(1, N_VERTICES + 1), **ATLASES)
     table = pd.DataFrame({'stimulus_id': IMAGES[::-1], 'nsd_id': NSD_IDS[::-1],      # not the packaged order
                           'image_path': [str(tmp_path / f'{i}.jpg') for i in IMAGES[::-1]],
                           'split': ['test'] * 15 + ['train'] * 45,
@@ -125,7 +134,7 @@ def test_a_map_of_all_vertices_keeps_the_score_and_the_values_of_the_selected_ve
     mapped = brainscore.score(_model(), Allen2022Cortex(('subj01', 'subj02'), identifier='Allen2022-fMRI-nsd-cortex-shared515',
                                                         root=packaged, all_vertices=True), check_mem=False)
     assert float(mapped) == float(plain)
-    assert 'surface_map' not in plain.attrs and 'penalty chosen on the selected' in mapped.attrs['surface_map']
+    assert 'surface_map' not in plain.attrs and 'its own band weights and penalty' in mapped.attrs['surface_map']
     for participant in ('subj01', 'subj02'):
         some, every = plain.attrs['per_vertex'][participant], mapped.attrs['per_vertex'][participant]
         assert some['selected'].all() and list(every['selected']) == list(RELIABLE)
@@ -180,12 +189,16 @@ def test_a_vertex_without_data_in_one_repetition_uses_the_others_and_one_without
     by_repetition = np.load(packaged / 'subj01' / 'shared_per_rep.npy')
     by_repetition[:, 0, 3] = np.nan         # one session missing
     by_repetition[:, :, 5] = np.nan         # no data
+    by_repetition[0, :, 7] = np.nan         # no data for one image
     np.save(packaged / 'subj01' / 'shared_per_rep.npy', by_repetition)
     score = brainscore.score(_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
     r = score.attrs['per_vertex']['subj01']['r']
     assert (r[:, 3] > 0.5).all() and np.isnan(r[:, 5]).all()
     facts = score.attrs['per_participant']['subj01']
-    assert facts['n_vertices_scored'] == [59] * 5 and facts['n_vertices_without_data_in_a_repetition'] == 2
+    assert facts['n_vertices_scored'] == [59] * 5 and facts['n_vertices_without_data_in_a_repetition'] == 3
+    # each vertex counts its own test images with data (each image is a test image in one fold)
+    counts = score.attrs['per_vertex']['subj01']['n_images_with_data'].sum(axis=0)
+    assert counts[3] == 60 and counts[5] == 0 and counts[7] == 59
 
 
 def test_the_form_with_1000_images_states_its_split_and_a_participant_without_them_is_told_why(packaged):
@@ -290,20 +303,61 @@ def test_a_model_can_name_many_layers_and_a_wide_layer_does_not_outweigh_the_oth
     assert len(score.attrs['layers']) == 30 and float(score.attrs['raw']) > 0.6
 
 
-def test_the_band_of_each_fit_has_the_products_of_the_layers_scaled_on_its_training_rows():
-    rng = np.random.default_rng(0)
-    narrow, wide = rng.standard_normal((20, 3)), 50 * rng.standard_normal((20, 40))
-    cuts = [np.arange(20) >= 15, np.arange(20) < 4]
-    add, finish = nsd_benchmark._band(cuts)
-    add(np.concatenate([narrow, wide], axis=1), np.repeat(['a', 'b'], [3, 40]), np.arange(20))
-    bands, names = finish()
-    assert list(names) == ['a', 'b'] and bands.shape[:2] == (20, 2)
-    for band, cut in zip(bands.transpose(1, 0, 2), cuts):
-        train = ~cut
-        scaled = [(layer - layer[train].mean(0)) / np.sqrt(((layer - layer[train].mean(0))[train] ** 2).sum() / train.sum())
-                  for layer in (narrow, wide)]
-        side_by_side = np.concatenate(scaled, axis=1) / np.sqrt(2)
-        assert np.allclose(band @ band.T, side_by_side @ side_by_side.T)
+class _SplitExtractor:
+    """Layer ``a`` carries latents 0 to 2, layer ``b`` latents 3 to 5, a layer ``noise<k>`` none (a fixed value per
+    image)."""
+
+    identifier = 'made-up-nsd-split-extractor'
+
+    def __call__(self, stimuli, layers):
+        latent = np.array([LATENT[i] for i in stimuli['stimulus_id']])
+        of = {'a': latent[:, :3] @ np.random.default_rng(1).standard_normal((3, 12)),
+              'b': latent[:, 3:] @ np.random.default_rng(2).standard_normal((3, 12))}
+        for layer in layers:
+            if layer.startswith('noise'):
+                of[layer] = np.array([np.random.default_rng(zlib.crc32((layer + i).encode())).standard_normal(12)
+                                      for i in stimuli['stimulus_id']])
+        return NeuroidAssembly(np.concatenate([of[layer] for layer in layers], axis=1), dims=['presentation', 'neuroid'],
+                               coords={**{column: ('presentation', list(stimuli[column])) for column in stimuli.columns},
+                                       'layer': ('neuroid', [layer for layer in layers for _ in range(12)]),
+                                       'neuroid_id': ('neuroid', [f'{layer}.{u}' for layer in layers for u in range(12)])})
+
+
+def _split_signal(root):
+    """subj01's responses: the first half of the vertices driven by latents 0 to 2, the second half by 3 to 5."""
+    rng = np.random.default_rng(7)
+    latent = np.array([LATENT[i] for i in IMAGES])
+    signal = np.concatenate([latent[:, :3] @ rng.standard_normal((3, N_VERTICES // 2)),
+                             latent[:, 3:] @ rng.standard_normal((3, N_VERTICES // 2))], axis=1)
+    np.save(root / 'subj01' / 'shared_per_rep.npy',
+            (signal[:, None, :] + 0.6 * rng.standard_normal((N_IMAGES, 3, N_VERTICES))).astype(np.float32))
+
+
+def _split_model():
+    from brainscore.selection import CompositeSelector
+    return BrainScoreModel('made-up-nsd-split', extractor={'vision': _SplitExtractor()}, region_layer_map={
+        'cortex': CompositeSelector(tuple((layer, None) for layer in ('a', 'b', 'noise1', 'noise2', 'noise3',
+                                                                      'noise4')))})
+
+
+def test_the_banded_fit_beats_one_band_where_layers_explain_different_vertices(packaged, monkeypatch):
+    from brainscore.metrics import encoding
+    _split_signal(packaged)
+    banded = brainscore.score(_split_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
+    # One band: only the first draw of the search, the equal weights (today's one-band kernel), each penalty per vertex.
+    monkeypatch.setitem(encoding._HIMALAYA_SEARCH, 'n_iter', 1)
+    one = brainscore.score(_split_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
+    assert float(banded.attrs['raw']) > float(one.attrs['raw']) + 0.05
+    assert banded.attrs['fit_search']['n_iter'] == 100 and 'banded ridge' in banded.attrs['fit']
+    assert one.attrs['fit_search']['n_iter'] == 1          # the score states the search that ran
+
+
+def test_a_fixed_seed_gives_equal_values_twice(packaged):
+    first, second = (brainscore.score(_model(), _benchmark(packaged, ('subj01',)), check_mem=False) for _ in range(2))
+    assert float(first) == float(second)
+    for key in ('r', 'prediction'):
+        assert np.array_equal(first.attrs['per_vertex']['subj01'][key], second.attrs['per_vertex']['subj01'][key],
+                              equal_nan=True)
 
 
 def test_a_model_with_no_layers_for_cortex_is_not_applicable(packaged):
@@ -408,7 +462,7 @@ def test_the_ceiling_is_the_reliability_of_the_mean_of_three_and_uses_the_images
 def test_a_negative_median_r_gives_a_negative_value_and_a_missing_test_response_is_not_scored():
     class Stand:
         from brainscore.benchmarks import not_estimated
-        ceiling, version = not_estimated(), 1
+        ceiling, version = not_estimated('a stand-in reference'), 1
     r = np.array([-0.3, -0.2, -0.4, np.nan])
     value, median_r, ceiling, facts = nsd_benchmark._value_of_one_fit(
         Stand(), r, np.array([0.5, 0.0, 0.5, 0.5]), np.ones(4, dtype=bool))
@@ -562,7 +616,7 @@ def packaged_own(tmp_path, monkeypatch):
         stimuli.stimulus_paths = dict(zip(table['stimulus_id'], table['image_path']))
         tables[name] = stimuli
     np.savez(root / 'vertices.npz', hemisphere=np.repeat(['lh', 'rh'], N_VERTICES // 2),
-             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2), HCP_MMP1=np.arange(1, N_VERTICES + 1))
+             vertex_index=np.tile(np.arange(N_VERTICES // 2), 2), HCP_MMP1=np.arange(1, N_VERTICES + 1), **ATLASES)
     monkeypatch.setattr(nsd_benchmark, 'load_stimulus_set', lambda name, participant, root=None: tables[participant])
     return root
 
@@ -581,7 +635,11 @@ def test_the_own_images_form_fits_on_own_images_and_scores_the_shared_ones(packa
     assert kept['prediction'].shape == (N_SHARED, 60) and list(kept['stimulus_id']) == IMAGES[:N_SHARED]
     assert 'own images' in score.attrs['split'] and 'per_vertex' not in score.attrs
     assert 'blocks of units' in score.attrs['differs_from_the_shared_forms']
+    assert 'kept in float32' in score.attrs['fit']        # the products of about 10,000 images (owner, 2026-12-08)
     assert kept['r'].shape == (60,) and 'fold_values' not in score.attrs and 'fold' not in kept     # one fit
+    for of in facts.values():           # the region values of the one fit, per participant only
+        assert sum(of['n_vertices_by_region'].values()) == 60 and np.isfinite(list(of['region_values'].values())).all()
+    assert 'region_values' not in score.attrs and 'per participant only' in score.attrs['regions']
 
 
 @pytest.mark.parametrize('layers_per_pass', [None, 'memory'])
@@ -693,20 +751,6 @@ def test_an_own_image_without_its_responses_is_refused(packaged_own, monkeypatch
         brainscore.score(_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
 
 
-def test_the_band_in_blocks_agrees_with_the_band_to_rounding(monkeypatch):
-    rng = np.random.default_rng(0)
-    features, layers = rng.standard_normal((30, 50)), np.repeat(['a', 'b'], [20, 30])
-    train = np.arange(30) < 24
-    whole = nsd_benchmark._band([~train])
-    monkeypatch.setattr(nsd_benchmark, 'COLUMN_BLOCK', 7)
-    blocked = nsd_benchmark._one_band_in_blocks({'cuts': [~train]})
-    for add, _ in (whole, blocked):
-        add(features, layers, np.arange(30))
-    (band, names), (in_blocks, same) = whole[1](), blocked[1]()
-    band, in_blocks = band[:, 0], in_blocks[:, 0]
-    assert list(names) == list(same) and np.allclose(band @ band.T, in_blocks @ in_blocks.T, atol=1e-10)
-
-
 def test_the_own_images_form_states_its_plan_and_reads_no_response_for_it(packaged_own):
     benchmark = _own(packaged_own)
     plan = benchmark.execution_plan
@@ -720,9 +764,35 @@ def test_the_image_means_name_each_vertex_as_the_trials_do(packaged_own):
     assert list(means['neuroid_id'].values) == list(trials['neuroid_id'].values)
 
 
-def test_the_plan_states_the_data_of_the_participants(packaged):
-    plan = _benchmark(packaged).execution_plan               # 2 participants, the 515 images, 60 reliable vertices
-    assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 and plan.part_copy_bytes == 16
+def _without_himalaya(monkeypatch):
+    """The plan without the arrays of himalaya (the test below counts them)."""
+    monkeypatch.setattr(nsd_benchmark, 'banded_ridge_bytes', lambda *args, **kwargs: 0)
+
+
+@pytest.mark.parametrize('form', ['shared', 'own'])
+def test_the_plan_counts_the_arrays_of_himalaya_on_the_host(request, form, monkeypatch):
+    from brainscore.metrics import encoding
+    root = request.getfixturevalue('packaged' if form == 'shared' else 'packaged_own')
+    plan = lambda: (_benchmark(root) if form == 'shared' else _own(root)).execution_plan.data_bytes
+    alphas = len(nsd_benchmark.ALPHA_GRID)
+    of_himalaya = lambda: (encoding.banded_ridge_bytes(48, 12, 40, alphas, 60) if form == 'shared'   # 60 images
+                           else encoding.banded_ridge_bytes(9_000, 1_000, 40, alphas, 60, itemsize=4))
+    counted = {}
+    for backend in ('torch_cuda', 'numpy'):
+        monkeypatch.setattr(encoding, '_himalaya_backend', lambda backend=backend: backend)
+        counted[backend] = plan(), of_himalaya()
+    assert counted['numpy'][0] - counted['torch_cuda'][0] == counted['numpy'][1] - counted['torch_cuda'][1]
+    assert counted['numpy'][1] > counted['torch_cuda'][1] > 0      # with CUDA, the arrays it keeps on the host
+
+
+def test_the_plan_states_the_data_of_the_participants(packaged, monkeypatch):
+    _without_himalaya(monkeypatch)
+    plan = _benchmark(packaged).execution_plan     # 2 participants, the 515 images, 60 reliable vertices; the products of
+                                                   # the 60 made-up images of the stimulus set
+    assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 + nsd_benchmark._kept_products(N_IMAGES) + 2 * 60 * (
+        40 * 4 + 5 * 2) and plan.part_copy_bytes == 16       # the band weights and the image counts of each vertex
+    # 40 layers of products in float64: kept, each participant's rows and the scaled kernels of one fit
+    assert nsd_benchmark._kept_products(515) == 3 * 40 * 515 ** 2 * 8
     reading, draws = 3 * 1000 * 4 + 3 * 515 * 4, 4 * 515 * 4 + nsd_benchmark._draw_bytes(515)
     assert plan.data_peak_bytes == plan.data_bytes + 60 * max(reading, draws)
 
@@ -745,17 +815,23 @@ def test_the_plan_bounds_the_arrays_of_the_image_bootstrap(n_images):
     assert max(peaks) <= nsd_benchmark._draw_bytes(n_images) * vertices
 
 
-def test_the_plan_of_the_map_holds_the_vertices_of_the_map_and_reads_every_vertex(packaged):
+def test_the_plan_of_the_map_holds_the_vertices_of_the_map_and_reads_every_vertex(packaged, monkeypatch):
+    _without_himalaya(monkeypatch)
     in_map = _without_an_area(packaged)
     benchmark = _benchmark(packaged, all_vertices=True)
     plan = benchmark.execution_plan
-    assert benchmark.execution_plan.n_targets == len(in_map) and plan.data_bytes == 3 * 2 * 515 * len(in_map) * 4
+    assert plan.n_targets == len(in_map)
+    assert plan.data_bytes == (3 * 515 * 4 + 40 * 4 + 5 * 2) * 2 * len(in_map) + nsd_benchmark._kept_products(N_IMAGES)
     assert plan.data_peak_bytes >= plan.data_bytes + 3 * 1000 * N_VERTICES * 4          # the repetitions read
 
 
-def test_the_own_images_plan_states_one_participant_and_the_work_block(packaged_own):
+def test_the_own_images_plan_states_one_participant_and_the_work_block(packaged_own, monkeypatch):
+    _without_himalaya(monkeypatch)
     own = _own(packaged_own).execution_plan                  # one participant at a time, 10,000 images
-    assert own.data_bytes == 10_000 * (60 * 4 + nsd_benchmark.COLUMN_BLOCK * 16) and own.part_copy_bytes is None
+    products = nsd_benchmark._kept_products(10_000, own=True)
+    assert own.data_bytes == 10_000 * (60 * 4 + nsd_benchmark.COLUMN_BLOCK * 16) + products + 2 * 60 * (40 * 4 + 2)
+    assert products == 2 * 40 * 10_000 ** 2 * 4         # float32 kernels: kept and the scaled kernels of the fit
+    assert own.part_copy_bytes is None
 
 
 def test_the_plan_reads_the_noise_ceiling_files_once(packaged, monkeypatch):
@@ -769,13 +845,12 @@ def test_the_plan_reads_the_noise_ceiling_files_once(packaged, monkeypatch):
     assert reads.count('allen2022-nsd-noise-ceiling') == 2           # one per participant, for both plan reads
 
 
-# unit_scale: each unit scaled on the training images of each fit; 'range' is the default, the others are for comparison.
+# Units of one model with very different scales: the benchmark applies no scale to them (owner, 2026-12-08).
 
 class _UnitsExtractor:
     """A made-up model of named units: ``'<layer>:<kind>'``. Kind ``signal<k>`` is the latent feature k of the image,
     ``loud`` has a variance 10,000 times larger and no signal, ``noise<k>`` has the variance of a latent feature and
-    no signal, ``constant`` is the same on every image, ``flat`` differs only by a few float32 roundings, ``rare`` is
-    almost silent (SD 1e-3) on every image except the first image of fold 2, where it is 3."""
+    no signal, ``constant`` is the same on every image, ``flat`` differs only by a few float32 roundings."""
 
     identifier = 'made-up-nsd-units'
 
@@ -784,12 +859,10 @@ class _UnitsExtractor:
 
     def __call__(self, stimuli, layers):
         units = [unit for unit in self.units if unit.split(':')[0] in layers]
-        rare = stimuli['stimulus_id'][stimuli['fold'] == 2].iloc[0] if 'fold' in stimuli.columns else None
         rows = []
         for image in stimuli['stimulus_id']:
             noise = np.random.default_rng(zlib.crc32(image.encode())).standard_normal(2 + N_NOISE)
             kinds = {'loud': 100 * noise[0], 'constant': 5.0, 'flat': 5.0 + 2e-6 * noise[1],
-                     'rare': 3.0 if image == rare else 1e-3 * noise[1],
                      **{f'signal{k}': LATENT[image][k] for k in range(N_LATENT)},
                      **{f'noise{k}': noise[2 + k] for k in range(N_NOISE)}}
             rows.append([kinds[unit.split(':')[1]] for unit in units])
@@ -814,237 +887,232 @@ def _units_model(units=LOUD):
                            region_layer_map={'cortex': CompositeSelector(tuple((layer, None) for layer in layers))})
 
 
-# A unit almost silent on the training rows of a fit and large on one of its test rows, beside the units of the loud
-# case without the loud unit (the case of the models with a fold that breaks with the scale on).
-RARE = ('block:signal0', 'block:signal1', 'block:rare') + LOUD[3:]
-SCALES = (True, 0.1, 0.5, 'range')      # the scale as built and its two limits (the gain limit at two values)
-
-
-def _scaled(root, participants=('subj01', 'subj02'), unit_scale=True, **options):
-    """The registered benchmark with the scale on: an option of its registration, no other name."""
-    return brainscore.load_benchmark('Allen2022-fMRI-nsd-cortex-shared515', participants=participants, root=root,
-                                     unit_scale=unit_scale, **options)
-
-
-def test_the_standard_form_applies_no_scale_and_each_form_states_its_fit(packaged):
-    default = brainscore.score(_units_model(), _benchmark(packaged), check_mem=False)
-    off = brainscore.score(_units_model(), _benchmark(packaged, unit_scale=False), check_mem=False)
-    ranged = brainscore.score(_units_model(), _benchmark(packaged, unit_scale='range'), check_mem=False)
-    _equal_bit_for_bit(off, default)
-    assert default.attrs['fit'] == nsd_benchmark.STATED['fit'] and default.attrs['unit_scale'] is False
-    assert 'range of its unit' in ranged.attrs['fit'] and ranged.attrs['unit_scale'] == 'range'
+def test_the_score_states_its_fit_with_no_unit_scale_and_the_limits_of_the_search(packaged):
+    score = brainscore.score(_units_model(), _benchmark(packaged), check_mem=False)
+    assert score.attrs['fit'] == nsd_benchmark.STATED['fit'] and 'unit_scale' not in score.attrs
+    for facts in score.attrs['per_participant'].values():       # what the search chose, the mean of the 5 folds
+        assert 0 <= facts['penalty_at_lowest'] <= 1 and 0 <= facts['penalty_at_highest'] <= 1
+        assert list(facts['band_weights']) == ['block', 'other'] and sum(facts['band_weights'].values()) == \
+            pytest.approx(1.0)
+    assert 'penalty_at_highest' in score.attrs['fit_choice']
+    assert 'not stable at 100 draws' in score.attrs['fit_limits']
+    with pytest.raises(TypeError, match='unit_scale'):
+        _benchmark(packaged, unit_scale='range')
 
 
 def test_the_standard_form_keeps_the_value_of_the_release(packaged):
-    # The value of this synthetic case on release fd33078c, which has no unit scale (equal there bit for bit on the
-    # Mac; the tolerance only allows the rounding of another machine).
+    # The value of this synthetic case with the banded ridge of himalaya (numpy backend, on the Mac, 2026-12-08). The
+    # one-band fit of release fd33078c gave 0.9978443691359264. The tolerance only allows the rounding of another
+    # machine.
     score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
-    assert float(score) == pytest.approx(0.9978443691359264, rel=1e-9)
+    assert float(score) == pytest.approx(0.9975500485049233, rel=1e-9)
 
 
-@pytest.mark.parametrize('unit_scale, stated', [(False, False), (True, True), (0.1, 0.1), (0.5, 0.5),
-                                                 ('range', 'range')])
-@pytest.mark.parametrize('form', ('packaged', 'packaged_own'))
-def test_each_form_of_the_unit_scale_states_its_own_value(request, form, unit_scale, stated):
-    root = request.getfixturevalue(form)
-    benchmark = (_benchmark(root, unit_scale=unit_scale) if form == 'packaged'
-                 else _own(root, layers_per_pass=None, unit_scale=unit_scale))
-    score = brainscore.score(_units_model(), benchmark, check_mem=False)
-    assert score.attrs['unit_scale'] == stated and type(score.attrs['unit_scale']) is type(stated)
+def test_the_fit_keeps_the_signal_under_a_loud_unit_with_no_unit_scale(packaged):
+    # Every unit in one layer: the band weights can lower a loud layer, not a loud unit inside a layer; the penalty
+    # chosen per vertex down to 1e-4 keeps the signal (measured 2026-12-08: raw 0.912 with the loud unit).
+    one_layer = tuple('block:' + unit.split(':')[1] for unit in LOUD)
+    loud = brainscore.score(_units_model(one_layer), _benchmark(packaged), check_mem=False)
+    quiet = brainscore.score(_units_model(tuple(u for u in one_layer if u != 'block:loud')), _benchmark(packaged),
+                             check_mem=False)
+    assert float(loud.attrs['raw']) == pytest.approx(float(quiet.attrs['raw']), abs=0.05)
 
 
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_the_unit_scale_lifts_the_signal_under_a_loud_unit_and_the_score_states_it(packaged, unit_scale):
-    plain = brainscore.score(_units_model(), _benchmark(packaged, unit_scale=False), check_mem=False)
-    scaled = brainscore.score(_units_model(), _scaled(packaged, unit_scale=unit_scale), check_mem=False)
-    assert float(scaled.attrs['raw']) > float(plain.attrs['raw']) + 0.1 and float(scaled) > float(plain)
-    assert 'each unit of each layer scaled to mean 0' in scaled.attrs['fit']
-    assert 'each unit' not in plain.attrs['fit']
-    # Without the loud unit the scale has little to repair: the two values are near each other.
-    quiet = [float(brainscore.score(_units_model(tuple(u for u in LOUD if u != 'block:loud')), benchmark,
-                                    check_mem=False).attrs['raw'])
-             for benchmark in (_benchmark(packaged, unit_scale=False), _scaled(packaged, unit_scale=unit_scale))]
-    assert quiet[1] == pytest.approx(quiet[0], abs=0.02) and float(scaled.attrs['raw']) == pytest.approx(quiet[1], abs=0.02)
-
-
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_a_constant_unit_and_one_constant_to_rounding_are_zero_with_the_unit_scale(packaged, unit_scale):
-    without = brainscore.score(_units_model(LOUD), _scaled(packaged, unit_scale=unit_scale), check_mem=False)
+def test_a_constant_unit_and_one_constant_to_rounding_add_nothing(packaged):
+    without = brainscore.score(_units_model(LOUD), _benchmark(packaged), check_mem=False)
     with_constant = brainscore.score(_units_model(LOUD[:1] + ('block:constant', 'block:flat') + LOUD[1:]),
-                                     _scaled(packaged, unit_scale=unit_scale), check_mem=False)
-    assert np.isfinite(float(with_constant))
-    assert float(with_constant) == pytest.approx(float(without), rel=1e-9)
-    assert np.allclose(with_constant.attrs['per_vertex']['subj01']['r'], without.attrs['per_vertex']['subj01']['r'],
-                       atol=1e-7)
+                                     _benchmark(packaged), check_mem=False)
+    assert float(with_constant) == pytest.approx(float(without), rel=1e-6)
 
 
-@pytest.mark.parametrize('unit_scale', (False,) + SCALES)
-def test_the_unit_scale_gives_the_same_values_in_parts_and_whole(packaged, unit_scale):
-    model = lambda: _model(cortex=('early', 'middle', 'late'))
-    parts = brainscore.score(model(), _scaled(packaged, unit_scale=unit_scale, layers_per_pass=1), check_mem=False)
-    whole = brainscore.score(model(), _scaled(packaged, unit_scale=unit_scale), check_mem=False)
-    _equal_bit_for_bit(parts, whole)
-    assert parts.attrs['neuroid_parts'] == 3
-
-
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_the_unit_scale_of_each_fit_uses_its_training_rows_only(unit_scale):
-    rng = np.random.default_rng(1)
-    features = rng.standard_normal((20, 5)) * np.array([1.0, 3.0, 0.01, 50.0, 2.0])
-    features[:4] += 40 * rng.standard_normal((4, 5))       # the test rows of the second fit are far off
-    features[:, 4] = 7.0                                    # a constant unit
-    cuts = [np.arange(20) >= 15, np.arange(20) < 4]
-    add, finish = nsd_benchmark._band(cuts, unit_scale=unit_scale)
-    add(features, np.array(['a'] * 5), np.arange(20))
-    bands, _ = finish()
-    fraction = unit_scale if isinstance(unit_scale, float) else 0.0
-    for band, cut in zip(bands.transpose(1, 0, 2), cuts):
-        train = ~cut
-
-        def scaled(rows):
-            spread = features[rows].std(axis=0)
-            varies = spread > 0
-            # the gain limit: no SD below fraction x the median SD of the units that vary
-            spread = np.where(varies, np.maximum(spread, fraction * np.median(spread[varies])), 1)
-            units = (features - features[rows].mean(axis=0)) / spread
-            units[:, ~varies] = 0
-            if unit_scale == 'range':           # the range limit: the range of each unit on the rows
-                units = np.clip(units, units[rows].min(axis=0), units[rows].max(axis=0))
-            return units / np.sqrt((units[rows] ** 2).sum() / rows.sum())   # then the layer at total variance 1
-        assert np.allclose(band @ band.T, scaled(train) @ scaled(train).T)
-        assert not np.allclose(band @ band.T, scaled(np.ones(20, bool)) @ scaled(np.ones(20, bool)).T)
-
-
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_the_own_images_form_takes_the_unit_scale_in_blocks(packaged_own, monkeypatch, unit_scale):
-    whole = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=unit_scale),
-                             check_mem=False)
-    monkeypatch.setattr(nsd_benchmark, 'COLUMN_BLOCK', 2)
-    blocked = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=unit_scale),
-                               check_mem=False)
-    plain = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=False),
-                             check_mem=False)
-    assert float(blocked) == pytest.approx(float(whole), rel=1e-9) and float(whole) > float(plain)
-    assert 'each unit of each layer' in whole.attrs['fit']
-
-
-@pytest.mark.parametrize('block', (None, 2))
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_a_unit_constant_on_the_training_rows_is_zero_on_its_test_rows_too(unit_scale, block):
-    features = np.random.default_rng(5).standard_normal((20, 6))
-    features[:, 5] = 2.0
-    features[1, 5] = 1e6                            # a test row of the fit
-    bands = []
-    for units in (6, 5):                            # with the unit and without it
-        add, finish = nsd_benchmark._band([np.arange(20) < 4], block, unit_scale)
-        add(features[:, :units], np.array(['a'] * units), np.arange(20))
-        bands.append(finish()[0][:, 0])
-    assert np.allclose(bands[0] @ bands[0].T, bands[1] @ bands[1].T, atol=1e-10)
-
-
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_the_unit_scale_in_blocks_reads_the_median_of_the_whole_layer(unit_scale):
-    # Blocks of 3 units: one of loud units, one mixed, one of quiet units and a unit almost silent; the median SD of
-    # each block differs from that of the layer, so a gain limit read per block would give another band.
-    features = np.random.default_rng(4).standard_normal((30, 9)) * np.array([100.0] * 4 + [1.0] * 4 + [1e-3])
-    products = []
-    for block in (None, 3):
-        add, finish = nsd_benchmark._band([np.arange(30) >= 24], block, unit_scale)
-        add(features, np.array(['a'] * 9), np.arange(30))
-        band = finish()[0][:, 0]
-        products.append(band @ band.T)
-    assert np.allclose(products[0], products[1], rtol=1e-9, atol=1e-12)
-
-
-@pytest.mark.parametrize('block', (None, 2))
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_a_layer_constant_on_the_training_rows_adds_nothing_and_alone_is_refused(unit_scale, block):
-    features = np.random.default_rng(7).standard_normal((20, 7))
-    features[:, 4:] = [1.0, -2.0, 0.0]                  # layer b: three constant units
-    features[2, 4:] = 9.0                               # a test row of the fit: still constant on the training rows
-    bands = []
-    for units, names in ((7, ['a'] * 4 + ['b'] * 3), (4, ['a'] * 4)):
-        add, finish = nsd_benchmark._band([np.arange(20) < 4], block, unit_scale)
-        add(features[:, :units], np.array(names), np.arange(20))
-        bands.append(finish()[0][:, 0])
-    # The band divides by the count of layers, so the constant layer halves the products and adds no direction.
-    assert np.allclose(bands[0] @ bands[0].T, (bands[1] @ bands[1].T) / 2, atol=1e-10)
-    add, finish = nsd_benchmark._band([np.arange(20) < 4], block, unit_scale)
-    add(features[:, 4:], np.array(['b'] * 3), np.arange(20))
-    with pytest.raises(ValueError, match='constant'):
-        finish()
-
-
-def test_the_own_images_form_applies_no_scale_by_default(packaged_own):
-    default = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None), check_mem=False)
-    off = brainscore.score(_units_model(), _own(packaged_own, layers_per_pass=None, unit_scale=False), check_mem=False)
-    assert float(default) == float(off) and default.attrs['fit'] == off.attrs['fit'] == nsd_benchmark.STATED['fit']
-    assert default.attrs['unit_scale'] is False
-
-
-def _collapsed(folds) -> bool:
-    """A fold below 60 percent of the median of the other four (the per-fold check of the cloud runs)."""
-    return any(fold < 0.6 * np.median(np.delete(folds, k)) for k, fold in enumerate(folds))
-
-
-def test_a_unit_silent_on_the_training_rows_and_large_on_a_test_row_breaks_the_scale_and_the_limits_lift_it(packaged):
-    without = brainscore.score(_units_model(tuple(u for u in RARE if u != 'block:rare')), _scaled(packaged),
-                               check_mem=False)
-    built = brainscore.score(_units_model(RARE), _scaled(packaged), check_mem=False)
-    # The fit of fold 2 holds the large row as a test image: with the scale as built that fold breaks.
-    assert _collapsed(built.attrs['fold_values']) and not _collapsed(without.attrs['fold_values'])
-    limited = {unit_scale: brainscore.score(_units_model(RARE), _scaled(packaged, unit_scale=unit_scale),
-                                            check_mem=False) for unit_scale in SCALES[1:]}
-    for unit_scale in (0.5, 'range'):       # the strong gain limit and the range limit: no fold breaks
-        assert not _collapsed(limited[unit_scale].attrs['fold_values'])
-    # The gain limit 0.1 lets this unit (SD 1e-3 of the median of its layer) have 10 times the gain of the median
-    # unit, not 1,000 times: the fold rises but is not saved.
-    assert limited[0.1].attrs['fold_values'][1] > built.attrs['fold_values'][1] + 0.05
-    for score in limited.values():
-        assert score.attrs['fit'] != built.attrs['fit'] and 'each unit of each layer scaled' in score.attrs['fit']
-    assert 'median SD' in limited[0.1].attrs['fit'] and 'range of its unit' in limited['range'].attrs['fit']
-
-
-@pytest.mark.parametrize('block', (None, 2))
-@pytest.mark.parametrize('row', (0, 19))           # a test row of the first fit and a training row
-@pytest.mark.parametrize('value', (np.nan, np.inf, -np.inf))
-@pytest.mark.parametrize('unit_scale', SCALES)
-def test_the_unit_scale_refuses_a_value_that_is_not_finite(unit_scale, value, row, block):
-    features = np.random.default_rng(2).standard_normal((20, 5))
-    features[row, 3] = value
-    add, _ = nsd_benchmark._band([np.arange(20) < 4, np.arange(20) >= 16], block, unit_scale)
-    with pytest.raises(ValueError, match='not finite'):
-        add(features, np.array(['a'] * 5), np.arange(20))
-
-
-@pytest.mark.parametrize('form', (nsd_benchmark.Allen2022Cortex, nsd_benchmark.Allen2022CortexOwnImages))
-@pytest.mark.parametrize('unit_scale', (0, 1, 1.5, -0.1, np.nan, np.inf, 'other', 'Range', None, np.float32(2.0),
-                                        np.bool_(True)))
-def test_a_unit_scale_that_is_not_an_option_is_refused(form, unit_scale):
-    with pytest.raises(ValueError, match='unit_scale'):
-        form(identifier='made-up', unit_scale=unit_scale)
-
-
-def test_a_gain_limit_may_be_a_numpy_number(packaged):
-    assert nsd_benchmark._unit_scale_value(np.float32(0.5)) == 0.5
-    assert type(nsd_benchmark._unit_scale_value(np.float32(0.5))) is float
-    _scaled(packaged, unit_scale=np.float64(0.1))
-
-
-def test_the_band_holds_no_more_memory_than_its_plan_and_the_range_limit_no_more_than_no_limit(packaged):
+def test_the_products_hold_no_more_memory_than_the_plan_counts(packaged):
     import tracemalloc
+    from brainscore.metrics.encoding import layer_products
     rows, units = 100, 20000
     features = np.random.default_rng(3).standard_normal((rows, units)).astype(np.float32)
-    cuts, names = [np.arange(rows) % 5 == k for k in range(5)], np.array(['layer'] * units)
-    peaks = {}
-    for unit_scale in (False,) + SCALES:
-        add, _ = nsd_benchmark._band(cuts, unit_scale=unit_scale)
-        tracemalloc.start()
-        add(features, names, np.arange(rows))
-        peaks[unit_scale] = tracemalloc.get_traced_memory()[1]
-        tracemalloc.stop()
-    # The range limit reads the minimum and maximum of the training rows in place: no copy of them.
-    assert peaks['range'] <= 1.05 * peaks[True]
-    assert peaks['range'] < 1.7 * rows * units * 8          # one layer in float64 and its float32 columns
-    copy_bytes = _benchmark(packaged).execution_plan.part_copy_bytes
-    assert max(peaks.values()) <= rows * units * copy_bytes      # the plan holds every form, with no scale too
+    add, _ = layer_products(rows, centre=np.arange(rows) % 5 != 0)
+    tracemalloc.start()
+    add(features, np.array(['layer'] * units), np.arange(rows))
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert peak <= rows * units * _benchmark(packaged).execution_plan.part_copy_bytes
+
+
+def _region_by_hand(vertex: int) -> str:
+    """The region of a vertex of the made-up atlases, by the rules of regions.csv written out."""
+    k, s = KASTNER[vertex], STREAMS[vertex]
+    if k in (1, 2, 3, 4, 5, 6, 7):
+        return {1: 'V1', 2: 'V1', 3: 'V2', 4: 'V2', 5: 'V3', 6: 'V3', 7: 'V4'}[k]
+    if s == 5:
+        return 'IT'
+    return 'dorsal_lateral' if s in (3, 4, 6, 7) or 12 <= k <= 24 else 'other'
+
+
+def test_each_region_value_is_the_function_of_the_value_on_the_vertices_of_the_region(packaged):
+    score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    of_participants = []
+    for participant, kept in score.attrs['per_vertex'].items():
+        region = np.array([_region_by_hand(v) for v in kept['vertex']])
+        expected, raw = {}, {}
+        for name in nsd_benchmark.REGIONS:
+            values, medians = [], []
+            for fold in range(5):
+                r, c = kept['r'][fold][region == name], kept['ceiling'][fold][region == name]
+                m = np.median(r[np.isfinite(r) & np.isfinite(c)])
+                values.append(np.sign(m) * m ** 2 / np.median(c[np.isfinite(r) & np.isfinite(c)]))
+                medians.append(m)
+            expected[name], raw[name] = np.mean(values), np.mean(medians)
+        facts = score.attrs['per_participant'][participant]
+        assert facts['region_values'] == pytest.approx(expected, rel=1e-12)
+        assert facts['region_median_r'] == pytest.approx(raw, rel=1e-6)        # r is float32; the test's median too
+        assert facts['n_vertices_by_region'] == {name: int((region == name).sum()) for name in nsd_benchmark.REGIONS}
+        of_participants.append(facts)
+    for key in ('region_values', 'region_median_r'):
+        assert score.attrs[key] == pytest.approx(
+            {name: np.mean([of[key][name] for of in of_participants]) for name in nsd_benchmark.REGIONS}, rel=1e-12)
+    assert 'brainscore_vision Allen2022 surface benchmarks' in score.attrs['regions']
+    # the made-up participants have 60 selected vertices: each region states its value and the note of few vertices
+    assert all(f'fewer than {nsd_benchmark.FEW_REGION_VERTICES}' in facts['region_notes'][name]
+               for name in nsd_benchmark.REGIONS)
+
+
+def test_a_region_with_enough_vertices_has_no_note(packaged, monkeypatch):
+    monkeypatch.setattr(nsd_benchmark, 'FEW_REGION_VERTICES', 3)
+    score = brainscore.score(_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
+    facts = score.attrs['per_participant']['subj01']
+    assert min(facts['n_vertices_by_region'].values()) >= 3 and 'region_notes' not in facts
+
+
+@pytest.mark.parametrize('all_vertices', [False, True])
+def test_the_regions_partition_the_selected_vertices(packaged, all_vertices):
+    _without_an_area(packaged)          # a selected vertex in no HCP_MMP1 area keeps its region
+    score = brainscore.score(_model(), _benchmark(packaged, all_vertices=all_vertices), check_mem=False)
+    for facts in score.attrs['per_participant'].values():
+        counts = facts['n_vertices_by_region']
+        assert list(counts) == list(nsd_benchmark.REGIONS) and min(counts.values()) > 0
+        assert sum(counts.values()) == facts['n_vertices_selected'] == int(RELIABLE.sum())
+    table = pd.read_csv(nsd_benchmark.REGIONS_TABLE)
+    assert set(table['region']) == set(nsd_benchmark.REGIONS) - {'other'}
+    assert not table.duplicated(['atlas', 'label']).any()          # each label in one row: one region
+    names = dict(np.load(packaged / 'vertices.npz'))
+    names['streams_names'] = names['streams_names'][::-1]
+    np.savez(packaged / 'vertices.npz', **names)
+    with pytest.raises(ValueError, match='not the one of the table'):
+        brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    del names['streams_names']          # labels without their names: nothing to check them by
+    np.savez(packaged / 'vertices.npz', **names)
+    with pytest.raises(ValueError, match='without their names'):
+        brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+
+
+def test_a_region_without_vertices_has_no_value_and_the_reason(packaged):
+    np.savez(packaged / 'vertices.npz', **{**np.load(packaged / 'vertices.npz'), 'streams': np.zeros(N_VERTICES, int)})
+    score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    facts = score.attrs['per_participant']['subj01']
+    assert facts['n_vertices_by_region']['IT'] == 0 and np.isnan(facts['region_values']['IT'])
+    assert 'no vertex' in facts['region_notes']['IT'] and np.isnan(score.attrs['region_values']['IT'])
+    assert np.isnan(facts['region_median_r']['IT'])
+    assert np.isfinite(score.attrs['region_values']['V1'])
+
+
+def test_the_region_values_change_no_value_bit_for_bit(packaged):
+    with_regions = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    np.savez(packaged / 'vertices.npz', **{key: value for key, value in np.load(packaged / 'vertices.npz').items()
+                                           if key not in ATLASES})
+    without = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    assert float(without).hex() == float(with_regions).hex()
+    assert 'region_values' in with_regions.attrs and 'region_values' not in without.attrs
+    assert 'no region values' in without.attrs['regions']
+    for key in ('raw', 'ceiling'):
+        assert float(without.attrs[key]).hex() == float(with_regions.attrs[key]).hex()
+    for key in ('fold_values', 'scene_group_values', 'error', 'error_participants', 'error_images'):
+        assert without.attrs[key] == with_regions.attrs[key], key
+    for participant, facts in without.attrs['per_participant'].items():
+        assert 'region_values' not in facts
+        assert facts == {key: value for key, value in with_regions.attrs['per_participant'][participant].items()
+                         if key not in ('region_values', 'region_median_r', 'n_vertices_by_region',
+                                        'region_band_weights', 'n_vertices_significant_by_region',
+                                        'region_share_significant', 'region_notes')}
+        for key, value in without.attrs['per_vertex'][participant].items():
+            assert np.array_equal(value, with_regions.attrs['per_vertex'][participant][key]), key
+
+
+@pytest.mark.parametrize('all_vertices', [False, True])
+def test_the_band_weights_of_each_vertex_keep_the_value_raw_ceiling_and_r_bit_for_bit(packaged, all_vertices,
+                                                                                    monkeypatch):
+    # The same run with the fit of before (no weights per target asked; made-up weights given to the rest): every
+    # value of the score is equal bit for bit. A pin of r across machines would not hold: the r of the made-up case
+    # differs in its last bits between the Mac and the ubuntu runner.
+    with_weights = brainscore.score(_model(), _benchmark(packaged, all_vertices=all_vertices), check_mem=False)
+    fit = nsd_benchmark.banded_ridge
+
+    def as_before(*args, target_weights=False, **options):
+        held, chosen = fit(*args, **options)
+        return held, {**chosen, 'target_band_weights': np.zeros((2, held.shape[1]), np.float32)}
+    monkeypatch.setattr(nsd_benchmark, 'banded_ridge', as_before)
+    before = brainscore.score(_model(), _benchmark(packaged, all_vertices=all_vertices), check_mem=False)
+    for key in ('raw', 'ceiling', 'error', 'error_participants', 'error_images'):
+        assert float(before.attrs[key]).hex() == float(with_weights.attrs[key]).hex(), key
+    assert float(before).hex() == float(with_weights).hex()
+    assert before.attrs['fold_values'] == with_weights.attrs['fold_values']
+    for participant, kept in before.attrs['per_vertex'].items():
+        for key in ('r', 'ceiling', 'prediction', 'target'):
+            assert np.array_equal(kept[key], with_weights.attrs['per_vertex'][participant][key], equal_nan=True), key
+
+
+def test_the_band_weights_of_each_vertex_give_the_depth_profile_of_each_region(packaged):
+    score = brainscore.score(_model(cortex=('early', 'middle', 'late')), _benchmark(packaged), check_mem=False)
+    profiles = []
+    for participant, kept in score.attrs['per_vertex'].items():
+        weights, facts = kept['band_weights'], score.attrs['per_participant'][participant]
+        assert weights.dtype == np.float32 and weights.shape == (3, int(kept['selected'].sum()))
+        layers = score.attrs['layers']                  # the order of the response
+        assert layers == ['early', 'middle', 'late']    # the model's order, not the order of the names
+        assert list(kept['band_layer']) == layers and np.allclose(weights.sum(axis=0), 1, atol=1e-5)
+        # the mean over the vertices is the band weight the score already stated per participant
+        assert weights.mean(axis=1, dtype=np.float64) == pytest.approx(list(facts['band_weights'].values()), rel=1e-5)
+        region = np.array([_region_by_hand(v) for v in kept['vertex'][kept['selected']]])
+        profile = facts['region_band_weights']
+        assert list(profile) == list(nsd_benchmark.REGIONS)
+        for name in nsd_benchmark.REGIONS:
+            assert list(profile[name]) == layers
+            expected = weights[:, region == name].mean(axis=1)
+            assert list(profile[name].values()) == pytest.approx(list(expected), rel=1e-6)
+        profiles.append(profile)
+    assert score.attrs['region_band_weights']['V1']['late'] == pytest.approx(
+        np.mean([profile['V1']['late'] for profile in profiles]), rel=1e-12)
+    assert 'region_band_weights' in score.attrs['regions']
+
+
+def test_a_vertex_is_significant_by_stouffer_over_the_folds_and_benjamini_hochberg_per_participant():
+    from scipy.stats import norm
+    n = np.array([103, 103, 103, 103, 103, 103, 3, 103])
+    # one-sided p of one fit; the family is the 7 selected vertices (BH limits 0.05 k / 7: 0.0071, 0.0143, 0.0214,
+    # 0.0286): 0.005, 0.012 and 0.02 pass, 0.15 does not (Bonferroni would pass 0.005 only); then r = 0, no r, too few
+    # test images (p = 1 for both), and a vertex that is not selected
+    p = np.array([0.005, 0.012, 0.02, 0.15, 0.5, np.nan, 0.001, 1e-9])
+    r = np.tanh(norm.isf(p) / np.sqrt(n - 3))
+    selected = np.array([True] * 7 + [False])
+    one = nsd_benchmark._significant(r[None], n[None], selected)
+    assert one.tolist() == [True, True, True, False, False, False, False, False]
+    # the same r in each of 5 folds: z grows by the square root of 5, so 0.15 passes too (p 0.0103)
+    five = nsd_benchmark._significant(np.tile(r, (5, 1)), np.tile(n, (5, 1)), selected)
+    assert five.tolist() == [True, True, True, True, False, False, False, False]
+
+
+def test_the_score_states_the_significant_vertices_per_participant_region_and_mean(packaged):
+    score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    shares = []
+    for participant, facts in score.attrs['per_participant'].items():
+        kept = score.attrs['per_vertex'][participant]
+        images = [int((kept['fold'] == fold).sum()) for fold in range(1, 6)]      # every image has data
+        assert kept['n_images_with_data'].tolist() == [[count] * 60 for count in images]
+        expected = nsd_benchmark._significant(kept['r'][:5], kept['n_images_with_data'], kept['selected'])
+        assert facts['n_vertices_significant'] == int(expected.sum()) > 0
+        assert facts['share_significant'] == facts['n_vertices_significant'] / 60
+        assert sum(facts['n_vertices_significant_by_region'].values()) == facts['n_vertices_significant']
+        assert facts['region_share_significant']['V1'] == (
+            facts['n_vertices_significant_by_region']['V1'] / facts['n_vertices_by_region']['V1'])
+        shares.append(facts['share_significant'])
+    assert score.attrs['share_significant'] == pytest.approx(np.mean(shares), rel=1e-12)
+    assert 'Benjamini-Hochberg' in score.attrs['significance'] and 'region_share_significant' in score.attrs

@@ -153,7 +153,11 @@ def _encoding_fit(alpha_grid, per_voxel_alpha=False, random_state=0):
 
 
 class LeBel2023Encoding(BenchmarkBase):
-    """Voxelwise encoding score over all measured cortical vertices."""
+    """Voxelwise encoding score over all measured cortical vertices.
+
+    Limit: the benchmark states no memory plan and no stimulus set, so the memory check makes no
+    estimate and the guard is off for a run (the check states the reason in ``attrs['memory_check']``).
+    """
 
     # Sends the story words as text; each row carries its own context, so trials
     # are independent. The requested region is set from `region` in __init__.
@@ -165,10 +169,13 @@ class LeBel2023Encoding(BenchmarkBase):
     def __init__(self, identifier='LeBel2023-UTS03-encoding', region='language_system',
                  delays=DEFAULT_DELAYS, alpha_grid=DEFAULT_ALPHA_GRID,
                  n_splits=5, context_window_tr=5, max_targets=None,
-                 per_voxel_alpha=False, random_state=0):
+                 per_voxel_alpha=False, random_state=0, ceiling=None):
         # No ceiling is estimable here (see module docstring); the reported
-        # value is therefore a raw correlation.
-        super().__init__(identifier=identifier, ceiling=not_estimated(),
+        # value is therefore a raw correlation. ``ceiling``: the not_estimated reference of a
+        # variant that reports another summary.
+        super().__init__(identifier=identifier, ceiling=ceiling if ceiling is not None else not_estimated(
+            'The fMRI responses of the participant to the stories. Measure: the raw median Pearson r over '
+            'vertices. No ceiling: each story has one presentation.'),
                          version=1, parent='neural_language', bibtex=BIBTEX)
         self._region = region
         self.requested_output_channels = frozenset({f'neural:{region}'})
@@ -408,7 +415,9 @@ class LeBel2023EncodingLanguageMask(LeBel2023EncodingWordLevel):
             raise ValueError(
                 'max_targets subsamples vertices, which breaks the mask '
                 'alignment; score the full set or use the plain variant')
-        super().__init__(identifier=identifier, **kwargs)
+        super().__init__(identifier=identifier, ceiling=not_estimated(
+            'The fMRI responses of the participant to the stories. Measure: the raw mean Pearson r over the '
+            'vertices of the language mask. No ceiling: each story has one presentation.'), **kwargs)
         from .language_mask import DEFAULT_TOP_FRACTION
         self._top_fraction = (DEFAULT_TOP_FRACTION if top_fraction is None
                               else top_fraction)

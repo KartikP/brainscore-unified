@@ -1,5 +1,6 @@
 """NodeKit benchmarks and their data reader, on small synthetic stand-ins (no clone, no nkl)."""
 import json
+import pickle
 
 import pytest
 
@@ -146,7 +147,20 @@ def test_a_subject_without_the_screen_or_the_act_form_is_na_before_any_compute(m
     import brainscore
     from brainscore import BrainScoreModel
     from brainscore_core.compatibility import CompatibilityError, check_compatibility
-    from tests.benchmark_declarations import Declared
+    from brainscore_core.contract import Subject
+
+    class Declared(Subject):
+        """A subject that declares channels and does nothing else."""
+        identifier, traits = 'declared-only', set()
+
+        def __init__(self, in_channels, out_channels):
+            self._in, self._out = frozenset(in_channels), frozenset(out_channels)
+
+        in_channels = property(lambda self: self._in)
+        out_channels = property(lambda self: self._out)
+
+        def participate(self, session):
+            raise AssertionError('pre-flight must not run a session')
     benchmark = NodeKitBenchmark(identifier, task)
     assert benchmark.requested_output_channels == {form}
     with pytest.raises(CompatibilityError, match='motor'):
@@ -225,13 +239,32 @@ def test_no_nodekit_benchmark_is_on_the_leaderboard_and_the_score_says_why(clone
 
 def test_the_score_states_why_the_run_stopped(clone, monkeypatch):
     from types import SimpleNamespace
-    environment = SimpleNamespace(steps=4, invalid_steps=4, acts_per_step=100, t_ms=10.0, trace=None,
+    environment = SimpleNamespace(steps=4, invalid_steps=4, refused_steps=1, provider_stopped_steps=0, acts_per_step=100,
+                                  t_ms=10.0, trace=None,
                                   stop_cause='invalid answers in a row')
     session = SimpleNamespace(source=SimpleNamespace(end_reason='truncated'))
     monkeypatch.setattr(nodekit, 'play', lambda *args, **kwargs: (None, environment, session))
     monkeypatch.setattr(nodekit, 'bundle', lambda task: task)
     score = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor', record='unused')(object())
-    assert score.attrs['stop_cause'] == 'invalid answers in a row'
+    assert score.attrs['stop_cause'] == 'invalid answers in a row' and score.attrs['refused_steps'] == 1
+
+
+def test_the_steps_a_provider_stopped_are_stated_apart_and_no_other_fact_moves(monkeypatch):
+    people = pd.concat([_faces(0.1, 'p1'), _faces(0.2, 'p2'), _faces(0.3, 'p3')], ignore_index=True)
+    benchmark = NodeKitBenchmark('NodeKit.FaceArrangement', 'face-arrangement')
+    monkeypatch.setattr(NodeKitBenchmark, 'participants', people)
+    monkeypatch.setattr(NodeKitBenchmark, 'ceiling', Score(1.0))
+    spread = [{'face_arrangement_trial': {'phase': 'test', 'face_ids': ['1', '2', '3']},
+               'distances': [[0, 0.1, 0.5], [0.1, 0, 0.3], [0.5, 0.3, 0]]}]
+    run = dict(steps=10, invalid_steps=2, refused_steps=0)
+    before = benchmark.score_result(spread, **run)                  # the facts as the score gave them before
+    scores = {count: benchmark.score_result(spread, **run, provider_stopped_steps=count) for count in (0, 1)}
+    assert [scores[count].attrs['provider_stopped_steps'] for count in (0, 1)] == [0, 1]
+    for score in scores.values():
+        assert pickle.dumps(float(score)) == pickle.dumps(float(before))
+        facts = {key: value for key, value in score.attrs.items() if key != 'provider_stopped_steps'}
+        assert pickle.dumps(facts) == pickle.dumps(dict(before.attrs))
+        assert score.attrs['invalid_step_share'] == 0.2
 
 
 def test_a_pair_shown_twice_has_the_mean_distance():
@@ -269,6 +302,7 @@ def test_the_faces_score_states_how_far_each_arrangement_spreads():
 def test_the_defaults_are_the_nodekit_author_s_settings_and_the_score_states_them(clone):
     attrs = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor').score_result(None).attrs
     assert 'NodeKit author' in attrs['settings'] and attrs['view'] == 'agent' and attrs['picture'] == (640, 480)
+    assert 'general act part' in attrs['settings']           # the briefing and the grammar are not the author's
     assert attrs['trials'] == 'slice' and attrs['acts_per_step_limit'] == 100 and attrs['motor']['top_speed'] == 5.0
     changed = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor', pacing='frozen').score_result(None).attrs
     assert 'settings' not in changed and changed['pacing'] == 'frozen'
@@ -324,3 +358,13 @@ def test_a_pile_of_faces_and_a_trial_with_no_positions_leave_the_correlation(mon
     assert float(piled.attrs['raw']) == pytest.approx(faces(data.rows(arranged), two)['raw'])
     unplaced = {key: value for key, value in _face_trial('789', (0.3, 0.8, 1.6)).items() if key != 'positions'}
     assert benchmark.score_result(arranged + [unplaced]).attrs['n_invalid'] == 1
+
+
+def test_a_run_with_no_valid_act_has_no_result_and_every_test_trial_is_missing(clone):
+    """A trial ends on an answer: a run in which no step gives a valid act (the harness stops it after
+    ``MAX_INVALID_IN_A_ROW`` such steps) has no result."""
+    steps = nodekit.MAX_INVALID_IN_A_ROW
+    score = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor', trials='all').score_result(
+        None, steps=steps, invalid_steps=steps)
+    assert score.attrs['n_missing'] == 2 and score.attrs['n_invalid'] == 0
+    assert score.attrs['result_validity'] == 'invalid' and score.attrs['invalid_step_share'] == 1.0

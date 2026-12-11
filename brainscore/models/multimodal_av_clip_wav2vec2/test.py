@@ -45,8 +45,8 @@ class _Tower:
 
 def _fused(video_steps=3, audio_steps=5):
     from .model import fused_model
-    video = _Tower([f'model.encoder.layers.{i}' for i in range(12)], video_steps)
-    audio = _Tower([f'encoder.layers.{i}' for i in range(12)], audio_steps)
+    video = _Tower([f'model.encoder.layers.{i}.mlp.activation_fn' for i in range(12)], video_steps)
+    audio = _Tower([f'encoder.layers.{i}.feed_forward.intermediate_act_fn' for i in range(12)], audio_steps)
     return fused_model('made-up-fused', video, audio), video, audio
 
 
@@ -77,9 +77,9 @@ def test_cortex_is_recorded_from_both_towers_in_one_session(tmp_path):
     assert video.calls == 1 and audio.calls == 1
     values = np.asarray(response.transpose('presentation', 'neuroid').values)
     # each tower's time bins are averaged: row r, steps 0..S-1 -> r + (S - 1) / 2, times the layer's place
-    first_audio = np.asarray(response['layer'].values).astype(str) == 'audio/encoder.layers.1'
+    first_audio = np.asarray(response['layer'].values).astype(str) == 'audio/encoder.layers.1.feed_forward.intermediate_act_fn'
     assert np.allclose(values[:, first_audio], (np.arange(3)[:, None] + 2.0) * 2)
-    first_video = np.asarray(response['layer'].values).astype(str) == 'video/model.encoder.layers.1'
+    first_video = np.asarray(response['layer'].values).astype(str) == 'video/model.encoder.layers.1.mlp.activation_fn'
     assert np.allclose(values[:, first_video], (np.arange(3)[:, None] + 1.0) * 2)
 
 
@@ -161,12 +161,13 @@ def test_cortex_names_every_clip_vision_block_and_a_session_answers_it(monkeypat
     from brainscore.models.clip_vit_b_32.model import CORTEX_LAYERS as VISION_CORTEX_LAYERS
     from . import model as family
     monkeypatch.setattr(family, '_build_clip_towers', lambda identifier, random_init=False: (
-        _StandInExtractor(f'{identifier}-vision', [f'encoder.layers.{i}' for i in range(12)]),
+        _StandInExtractor(f'{identifier}-vision', [f'encoder.layers.{i}{part}' for i in range(12)
+                                                   for part in ('', '.mlp.activation_fn')]),
         _UncalledExtractor(f'{identifier}-text', [family.REGION_LAYER_MAP['language_system']])))
     monkeypatch.setattr(family, 'build_audio_wrapper', lambda identifier, random_init=False: (
         _UncalledExtractor(f'{identifier}-audio', [f'encoder.layers.{i}' for i in range(12)]), None))
     subject = family.get_model(identifier)
-    expected = tuple(f'encoder.layers.{i}' for i in range(12))
+    expected = tuple(f'encoder.layers.{i}.mlp.activation_fn' for i in range(12))
     assert VISION_CORTEX_LAYERS == expected
     assert subject.region_layer_map['cortex'].layer_paths == expected
     assert subject.region_layer_map['cortex'].modality == 'vision'

@@ -38,43 +38,15 @@ from typing import Callable, Optional, Sequence, Tuple, Union
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.responses import Choice
+from brainscore.model_helpers.replies import row_parts
+
+__all__ = [
+    'answer_text', 'PROVIDERS', 'build_api_answer', 'build_api_reply', 'read_action', 'reply_client',
+    'build_api_policy',
+]
 
 _IMG_MIME = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
              '.gif': 'image/gif', '.webp': 'image/webp'}
-
-
-def _find_column(row, kind: str) -> Optional[str]:
-    """The first column of ``row`` that the core catalog binds to the part ``kind``
-    (``'image'``, ``'text'``, ...), in the catalog's order, with a usable value.
-
-    It is the rule a trial's prompt uses (``brainscore_core.responses.part_columns``),
-    so an ``answer`` part reads the same column as a ``reply`` part.
-    """
-    from brainscore_core.responses import part_columns
-    for column in part_columns(kind):
-        try:
-            value = row[column]
-        except (KeyError, TypeError, IndexError):
-            continue
-        # pandas Series rows: a missing/NaN cell is not a usable path/string
-        if value is not None and not (isinstance(value, float) and value != value):
-            return column
-    return None
-
-
-def row_parts(row, part: str) -> Tuple[Optional[str], Optional[str]]:
-    """The picture column and the text column of ``row`` (``_find_column``), either may be
-    ``None``; a row with neither raises a ValueError that names the accepted columns.
-
-    An answer part shows what the row has: its picture, its text, or both.
-    """
-    from brainscore_core.responses import part_columns
-    image, text = _find_column(row, 'image'), _find_column(row, 'text')
-    if image is None and text is None:
-        raise ValueError(f"{part}: the stimulus row has no image column and no text column; "
-                         f"accepted columns, in order: image {list(part_columns('image'))}, "
-                         f"text {list(part_columns('text'))}.")
-    return image, text
 
 
 def _encode_image(path: Union[str, Path]) -> Tuple[str, str]:
@@ -147,15 +119,30 @@ def _call_anthropic(model, system, messages, settings):
     reasoning = ''.join(b.thinking for b in resp.content if b.type == 'thinking') or None
     usage = getattr(resp, 'usage', None)
     return _with_meta(text, reasoning, None if usage is None else {
-        'input_tokens': usage.input_tokens, 'output_tokens': usage.output_tokens})
+        'input_tokens': usage.input_tokens, 'output_tokens': usage.output_tokens},
+        stop=getattr(resp, 'stop_reason', None),
+        dropped=[b.type for b in resp.content if b.type not in ('text', 'thinking')])
 
 
-def _with_meta(text, reasoning, token_usage):
+# The providers' words for a reply that ended normally, and for one cut at the token limit.
+_NORMAL_ENDS = ('end_turn', 'stop_sequence', 'stop')
+_TOKEN_LIMIT = ('max_tokens', 'length')
+
+
+def _with_meta(text, reasoning, token_usage, stop=None, dropped=()):
     """A reply with its extra data: a ``StreamEvent`` with the text as payload and,
-    in meta, ``reasoning`` and ``token_usage`` when the provider gives them.
-    The text alone when it gives neither."""
+    in meta, ``reasoning`` and ``token_usage`` when the provider gives them;
+    ``stop_reason`` when the provider ended the reply other than normally
+    (``'max_tokens'`` for a cut at the token limit, else the provider's own word,
+    for example ``'content_filtered'``); and ``dropped_blocks``, the types of the
+    reply's parts that are not text and are not read (a tool use, for example).
+    The text alone when it gives none of them."""
     from brainscore_core.streaming import StreamEvent
-    meta = {name: value for name, value in (('reasoning', reasoning), ('token_usage', token_usage))
+    stop = stop if isinstance(stop, str) and stop not in _NORMAL_ENDS else None
+    stop = 'max_tokens' if stop in _TOKEN_LIMIT else stop
+    dropped = [str(kind) for kind in dropped] if isinstance(dropped, (list, tuple)) else []
+    meta = {name: value for name, value in (('reasoning', reasoning), ('token_usage', token_usage),
+                                            ('stop_reason', stop), ('dropped_blocks', dropped))
             if value}
     return StreamEvent('behavior:text', text, None, meta) if meta else text
 
@@ -199,12 +186,15 @@ def _make_openai_compatible(base_url=None, api_key_env='OPENAI_API_KEY', label='
                     f"google/gemini-2.0-flash-001).") from e
             raise
         message = resp.choices[0].message
+        calls = getattr(message, 'tool_calls', None)
         # DeepSeek names the reasoning reasoning_content; OpenRouter names it reasoning.
         reasoning = getattr(message, 'reasoning_content', None) or getattr(message, 'reasoning', None)
         usage = getattr(resp, 'usage', None)
         return _with_meta(message.content or '', reasoning,   # the content exactly as given
                           None if usage is None else {'input_tokens': usage.prompt_tokens,
-                                                      'output_tokens': usage.completion_tokens})
+                                                      'output_tokens': usage.completion_tokens},
+                          stop=getattr(resp.choices[0], 'finish_reason', None),
+                          dropped=['tool_calls'] if isinstance(calls, list) and calls else [])
     call.__name__ = f'_call_{label}'
     return call
 
@@ -252,7 +242,8 @@ def _call_bedrock(model, system, messages, settings):
                                         'output_tokens': usage.get('outputTokens', 0),
                                         'cache_read_tokens': usage.get('cacheReadInputTokens', 0),
                                         'cache_write_tokens': usage.get('cacheWriteInputTokens', 0)}
-                      if usage else None)
+                      if usage else None, stop=resp.get('stopReason'),
+                      dropped=[next(iter(b), 'empty') for b in blocks if 'text' not in b and 'reasoningContent' not in b])
 
 
 @functools.lru_cache(maxsize=None)
@@ -442,12 +433,19 @@ def build_api_answer(
 # settings. CogGym needs one. It uses the same clients as the answer part.
 
 
+# An earlier answer that was empty, as it is sent in a request: the providers refuse an empty text block.
+_NO_REPLY = '(no reply)'
+
+
 def _reply_messages(prompt) -> Tuple[Optional[str], list]:
     """The system text and the user and assistant turns of one trial.
 
     The task's instruction becomes the system text, as CogGym's own client
     sends it; the other parts form the user turn in order. Earlier trials
-    (``prompt.history``) come first as user and assistant turns.
+    (``prompt.history``) come first as user and assistant turns. An earlier
+    answer that is empty (or only white space) is sent as ``_NO_REPLY``, as
+    Bedrock and the Anthropic API refuse an empty text block: the subject
+    sees that text as its own earlier turn. The kept history is not changed.
     """
     def parts(shown, names):
         content, system = [], None
@@ -468,6 +466,7 @@ def _reply_messages(prompt) -> Tuple[Optional[str], list]:
     messages = []
     for earlier, answered in prompt.history:
         messages.append({'role': 'user', 'content': parts(earlier.parts, earlier.names)[1]})
+        answered = answered if (answered or '').strip() else _NO_REPLY
         messages.append({'role': 'assistant', 'content': [{'type': 'text', 'text': answered}]})
     system, content = parts(prompt.parts, prompt.names)
     messages.append({'role': 'user', 'content': content})
@@ -640,7 +639,7 @@ def build_api_policy(
     history_window: int = 0,
 ) -> Callable:
     """Build a ``policy(row) -> {'motor': StreamEvent}`` that plays a grid
-    episode (GridGameEnv or Gymnasium/MiniGrid) via a closed-weight API model.
+    episode (GridGame or Gymnasium/MiniGrid) via a closed-weight API model.
     It reads the board in the form the row holds (the frame on ``vision:image``, sent as a picture, or the
     text board on ``text``), ``observation`` (the legal acts) and ``instruction``; the benchmark decides the
     form. It keeps its own history (``.trace``) and clears it in ``reset()``. The two prompts differ only in

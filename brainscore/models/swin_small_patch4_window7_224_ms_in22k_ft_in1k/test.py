@@ -17,3 +17,13 @@ def test_has_identifier_and_takes_pictures():
     model = load_model('swin_small_patch4_window7_224:ms_in22k_ft_in1k')
     assert model.identifier == 'swin_small_patch4_window7_224:ms_in22k_ft_in1k' and 'vision:image' in model.in_channels
     assert {'neural:V1', 'neural:V2', 'neural:V4', 'neural:IT', 'neural:cortex'} <= set(model.out_channels)
+
+
+def test_each_cortex_layer_is_the_mlp_hidden_layer_of_a_block_with_no_weights():
+    timm = pytest.importorskip('timm')
+    import torch
+    from brainscore.models.swin_small_patch4_window7_224_ms_in22k_ft_in1k.model import LAYERS
+    with torch.device('meta'):
+        network = timm.create_model('swin_small_patch4_window7_224.ms_in22k_ft_in1k', pretrained=False)
+    modules = dict(network.named_modules())
+    assert all(layer.endswith('.mlp.act') and layer in modules for layer in LAYERS)

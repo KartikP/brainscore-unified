@@ -33,16 +33,20 @@ most 1000 units by one fixed Gaussian matrix, then reduced to at most 100 compon
 training TRs; a TR without a play has features 0; each band convolved per run with the SPM
 double-gamma HRF. Split by run: `test_runs.txt` holds 88 of 483 runs (about 20 percent of each
 participant's runs, drawn once with seed 2026 within groups of the run's main level); the paper used
-80/10/10 of the plays, balanced by level. Each parcel z-scored within each run. Banded ridge on the
-training runs, one penalty tuple for all parcels chosen on one held-out fold of training runs;
-Pearson r per parcel (1134 parcels of the participant's own cneuromod2026 atlas) on the TRs of the
+80/10/10 of the plays, balanced by level. Each parcel z-scored within each run. The fit is the banded ridge
+of the whole-brain benchmarks (the himalaya package, random search, its feature form; no scale applied to the
+units) on the training runs: each band scaled to the same total variance on the training TRs, the band weights
+and the penalty chosen per parcel on 5 inner folds of training runs (100 draws of band weights, seed 0);
+Each participant states what the search chose (`penalty_at_lowest`, `penalty_at_highest`,
+`band_weights`; `fit_choice`). Pearson r per parcel (1134 parcels of the participant's own cneuromod2026 atlas) on the TRs of the
 test runs. The value is the median r over parcels, raw: no ceiling is measured. The benchmark
 value is the mean over the five participants; each participant's median r and per-parcel r are on
 the score (`per_participant`).
 
-References on the score (`references`): a ridge on the task alone (the seconds of play and the presses
-of each button per TR, with the HRF; no model) reaches 0.154 (sub-01 0.196, sub-02 0.140, sub-03 0.152,
-sub-05 0.148, sub-06 0.133), and random-vit-b-32 reaches 0.170. Much of a model's score here can come
+References on the score (`references`), each measured with the fit of this score (`references_fit`):
+the task alone (the seconds of play and the presses of each button per TR as one band, with the HRF; no
+model) reaches 0.137 (sub-01 0.182, sub-02 0.122, sub-03 0.123, sub-05 0.134, sub-06 0.124);
+random-vit-b-32 reaches 0.175 and random-wav2vec2-base reaches 0.179. Much of a model's score here can come
 from the timing of play and presses; a model must be above this reference to show more than that.
 
 ## The behavior form

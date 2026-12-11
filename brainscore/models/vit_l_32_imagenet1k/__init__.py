@@ -1,5 +1,5 @@
 from brainscore import BrainScoreModel, model_registry
-from brainscore.model_helpers.classifier import imagenet_answer
+from brainscore.model_helpers.classifier import build_imagenet_answer
 from .model import BEHAVIORAL_READOUT_LAYER, REGION_LAYER_MAP, get_model
 
 model_registry['ViT_L_32_imagenet1k'] = lambda: BrainScoreModel(
@@ -11,6 +11,6 @@ model_registry['ViT_L_32_imagenet1k'] = lambda: BrainScoreModel(
     # Limit: the classifier answers every choice, also in a task with fitting stimuli. It declares
     # choice:imagenet_labels only, so a benchmark that lists choice:any_labels is N/A for it; on another
     # benchmark it refuses labels with no ImageNet classes (see brainscore/model_helpers/classifier.py).
-    answer=imagenet_answer(extractor),
+    answer=build_imagenet_answer(extractor),
     behavior_map={'behavior:choice': 'classifier'},
     output_inputs={'behavior:choice': {'vision:image'}})

@@ -1,4 +1,4 @@
-"""``imagenet_answer``: the network's own ImageNet classifier answers a choice, as brainscore_vision's
+"""``build_imagenet_answer``: the network's own ImageNet classifier answers a choice, as brainscore_vision's
 ``LabelBehavior`` does; through ``participate`` on a tiny network of 1000 outputs."""
 import numpy as np
 import pandas as pd
@@ -7,7 +7,7 @@ import torch
 from PIL import Image
 
 from brainscore import BrainScoreModel
-from brainscore.model_helpers.classifier import _synsets, imagenet_answer
+from brainscore.model_helpers.classifier import _synsets, build_imagenet_answer
 from brainscore_core.contract import TaskContext
 from brainscore_core.responses import Choice
 from brainscore_core.streaming_helpers import stimulus_session
@@ -47,7 +47,7 @@ def _extractor(outputs=1000):
 
 def _subject(extractor):
     return BrainScoreModel('imagenet-answer', extractor={'vision': extractor}, region_layer_map={'IT': '1'},
-                           answer=imagenet_answer(extractor), behavior_map={'behavior:choice': 'classifier'},
+                           answer=build_imagenet_answer(extractor), behavior_map={'behavior:choice': 'classifier'},
                            output_inputs={'behavior:choice': {'vision:image'}})
 
 
@@ -61,7 +61,7 @@ def test_a_choice_among_labels_is_the_label_of_the_largest_mean_class_probabilit
 
 
 def test_the_1000_synsets_are_answered_by_the_largest_logit(pictures):
-    answer = imagenet_answer(_extractor())
+    answer = build_imagenet_answer(_extractor())
     synsets = _synsets()
     assert answer(pictures.iloc[1], None, synsets) == synsets[DOG[0]]
     assert answer(pictures.iloc[0], None, synsets) == synsets[CAT[0]]
@@ -70,7 +70,7 @@ def test_the_1000_synsets_are_answered_by_the_largest_logit(pictures):
 def test_a_label_with_no_classes_is_refused_before_any_forward_pass(pictures):
     from brainscore_core.compatibility import ExecutionNotFeasibleError
     calls = []
-    answer = imagenet_answer(lambda *args, **kwargs: calls.append(args))
+    answer = build_imagenet_answer(lambda *args, **kwargs: calls.append(args))
     with pytest.raises(ExecutionNotFeasibleError, match="'word' has no ImageNet classes"):
         answer(pictures.iloc[0], None, ['word', 'pseudoword'])
     with pytest.raises(ExecutionNotFeasibleError, match="is a synset in a label set with labels that are not"):
@@ -80,7 +80,7 @@ def test_a_label_with_no_classes_is_refused_before_any_forward_pass(pictures):
 
 def test_a_network_without_1000_outputs_is_refused(pictures):
     with pytest.raises(ValueError, match='has 10 values'):
-        imagenet_answer(_extractor(outputs=10))(pictures.iloc[0], None, ['cat', 'dog'])
+        build_imagenet_answer(_extractor(outputs=10))(pictures.iloc[0], None, ['cat', 'dog'])
 
 
 def test_a_legacy_label_benchmark_gets_the_classifier_labels_through_the_facade(pictures):
@@ -111,17 +111,17 @@ class _Logits:
 def test_large_logits_give_the_label_and_a_logit_that_is_not_a_number_is_refused(pictures):
     logits = np.zeros(1000)
     logits[CAT], logits[DOG] = 190.0, 200.0            # both overflow float32 without a shift
-    assert imagenet_answer(_Logits(logits))(pictures.iloc[0], None, ['cat', 'dog']) == 'dog'
+    assert build_imagenet_answer(_Logits(logits))(pictures.iloc[0], None, ['cat', 'dog']) == 'dog'
     logits[5] = np.nan
     with pytest.raises(ValueError, match='not a number'):
-        imagenet_answer(_Logits(logits))(pictures.iloc[0], None, ['cat', 'dog'])
+        build_imagenet_answer(_Logits(logits))(pictures.iloc[0], None, ['cat', 'dog'])
 
 
 def test_synsets_in_another_order_or_a_subset_are_answered_by_their_own_logits(pictures):
     synsets = _synsets()
     logits = np.zeros(1000)
     logits[10], logits[20] = 1.0, 2.0
-    answer = imagenet_answer(_Logits(logits))
+    answer = build_imagenet_answer(_Logits(logits))
     assert answer(pictures.iloc[0], None, [synsets[10], synsets[20]]) == synsets[20]
     assert answer(pictures.iloc[0], None, [synsets[10], synsets[30]]) == synsets[10]
     assert answer(pictures.iloc[0], None, list(reversed(synsets))) == synsets[20]

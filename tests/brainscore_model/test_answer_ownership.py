@@ -225,7 +225,7 @@ BLIP2_STATEMENT = {'behavior:rating': 'readout'}
 # part chooses by similarity (rule 4.11).
 ZERO_SHOT_REGISTRATION = 'models/clip_vit_b_32/model.py'
 ZERO_SHOT_STATEMENT = {'behavior:choice': 'similarity'}
-# A registration that wires the network's own ImageNet classifier (``imagenet_answer``) states
+# A registration that wires the network's own ImageNet classifier (``build_imagenet_answer``) states
 # that its answer part answers by ``classifier`` (ADR-0088 decision 6, rule 4.11).
 CLASSIFIER_STATEMENT = {'behavior:choice': 'classifier'}
 API = ('answer', 'reply')
@@ -357,7 +357,7 @@ def test_every_registration_answers_each_format_with_the_part_of_its_part_set():
             references = [BLIP2_STATEMENT]
         if where == ZERO_SHOT_REGISTRATION and tuple(wired) == BLIP2:
             references = [ZERO_SHOT_STATEMENT]
-        if 'imagenet_answer' in (Path(brainscore.__file__).parent / where).read_text(encoding='utf-8'):
+        if 'build_imagenet_answer' in (Path(brainscore.__file__).parent / where).read_text(encoding='utf-8'):
             references = [CLASSIFIER_STATEMENT]
         found = _answering_parts(model)
         assert any(found == _answering_parts(_model(*wired, owners=reference)) for reference in references), (where, found)

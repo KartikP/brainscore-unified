@@ -77,6 +77,19 @@ def test_the_value_is_the_mean_over_the_participants_that_count_and_each_is_stat
     assert float(score) > 0.8 and score.attrs['region'] == 'IT' and score.attrs['layers'] == ['early']
 
 
+def test_the_reference_text_says_no_ceiling_only_for_an_instance_that_measures_none():
+    made = lambda measures: VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli,
+                                           data=_data, fit=_fit, value=_value, stated=lambda layers, fitted: {},
+                                           bibtex='', measures_ceiling=measures)
+    assert 'No ceiling' in made(False).ceiling.attrs['reference']
+    measured = made(True)
+    assert 'No ceiling' not in measured.ceiling.attrs['reference']
+    assert 'Ceiling: the reliability of each target' in measured.ceiling.attrs['reference']
+    # The text enters no value: the score carries the measured ceiling.
+    score = brainscore.score(_model(), measured, check_mem=False)
+    assert score.attrs['normalized'] and 'reference' not in score.attrs['ceiling'].attrs
+
+
 def test_no_participant_that_counts_is_an_error_not_a_score():
     with pytest.raises(ValueError, match='nothing to score'):
         brainscore.score(_model(), _benchmark(participants=('p3',)), check_mem=False)

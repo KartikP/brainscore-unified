@@ -21,8 +21,8 @@ from brainscore_core.metrics import per_unit_pearson
 from brainscore.metrics.encoding import (
     NormalEquations,
     SklearnRidge,
+    _fixed,
     cross_validated_r,
-    fixed,
     grid_search,
     group_kfold,
     held_out_r,
@@ -167,7 +167,7 @@ class TestChoosers:
             assert choose(NormalEquations(), [X], both, None).shared == alone
 
     def test_fixed(self):
-        chosen = fixed(3.0)(None, [np.zeros((4, 2)), np.zeros((4, 1))], np.zeros((4, 5)), None)
+        chosen = _fixed(3.0)(None, [np.zeros((4, 2)), np.zeros((4, 1))], np.zeros((4, 5)), None)
         assert chosen.shared == (3.0, 3.0)
         _same(chosen.per_target(), np.full((5, 2), 3.0))
 
@@ -475,3 +475,226 @@ class TestSmallFolds:
         X, Y = self._twelve()
         r, _ = cross_validated_r(X, Y, row_kfold(12, n_splits=6), ridge(1.0, NormalEquations()))
         assert np.all(np.abs(r) < 1.0) and np.all(r > 0.5)
+
+
+def _bands_of(seed=0, rows=40):
+    rng = np.random.default_rng(seed)
+    X = [rng.standard_normal((rows, 5)), 30 * rng.standard_normal((rows, 8))]
+    Y = X[0] @ rng.standard_normal((5, 6)) + X[1] @ rng.standard_normal((8, 6)) / 30 + rng.standard_normal((rows, 6))
+    return X, Y
+
+
+def _products_of(X):
+    from brainscore.metrics.encoding import layer_products
+    add, finish = layer_products(len(X[0]))
+    add(np.concatenate(X, axis=1), np.repeat([f'layer{k}' for k in range(len(X))], [x.shape[1] for x in X]),
+        np.arange(len(X[0])))
+    return finish()
+
+
+def test_the_banded_ridge_reads_the_test_rows_only_for_their_prediction():
+    pytest.importorskip('himalaya')
+    from brainscore.metrics.encoding import banded_ridge
+    X, Y = _bands_of()
+    kernels, _ = _products_of(X)
+    train, test = np.arange(40) < 30, np.arange(40) >= 30
+    first, _ = banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10])
+    changed = kernels.copy()
+    changed[30:, :, 30:] = 99.0                         # products among test rows: never read
+    changed[35, :, :30] *= 3                            # one test row against the training rows: only its prediction
+    second, _ = banded_ridge(changed, Y[train], train, test, alphas=[0.1, 1, 10])
+    assert np.array_equal(np.delete(first, 5, axis=0), np.delete(second, 5, axis=0))
+    assert not np.allclose(first[5], second[5])
+    assert np.array_equal(first, banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10])[0])   # seed fixed
+
+
+def test_the_products_of_each_layer_are_its_centred_rows_multiplied_in_blocks_or_whole():
+    from brainscore.metrics.encoding import layer_products
+    X, _ = _bands_of()
+    products, names = _products_of(X)
+    assert list(names) == ['layer0', 'layer1'] and products.shape == (40, 2, 40)
+    for index, x in enumerate(X):
+        centred = x - x.mean(axis=0)
+        assert np.allclose(products[:, index], centred @ centred.T)
+    add, finish = layer_products(40, centre=np.arange(40) < 30, block=3, dtype=np.float32)
+    add(np.concatenate(X, axis=1), np.repeat(names, [5, 8]), np.arange(40))
+    blocked, _ = finish()
+    assert blocked.dtype == np.float32
+    for index, x in enumerate(X):       # centred on other rows: equal after the centring of the fit
+        centre = np.eye(40) - 1 / 40
+        assert np.allclose(centre @ blocked[:, index] @ centre, products[:, index], rtol=1e-5, atol=1e-3)
+    with pytest.raises(ValueError, match='twice'):
+        add(X[0], np.array(['layer0'] * 5), np.arange(40))
+    reverse_add, reverse_finish = layer_products(40)            # the layers in reverse order: the same result
+    for index in (1, 0):
+        reverse_add(X[index], np.array([f'layer{index}'] * X[index].shape[1]), np.arange(40))
+    reversed_products, reversed_names = reverse_finish()
+    assert list(reversed_names) == ['layer0', 'layer1'] and np.array_equal(reversed_products, products)
+
+
+def test_each_band_is_scaled_to_the_same_total_variance_on_the_training_rows_and_a_constant_one_left_out():
+    from brainscore.metrics.encoding import _scaled_features, _scaled_kernels
+    X, _ = _bands_of()
+    constant = np.full((40, 3), 2.0)
+    constant[35] = 9.0                  # a test row: still constant on the training rows
+    products, _ = _products_of(X + [constant])
+    train, test = np.flatnonzero(np.arange(40) < 30), np.flatnonzero(np.arange(40) >= 30)
+    fit, held, _ = _scaled_kernels(products, train, test, np.float64)
+    features, features_held, _ = _scaled_features(X + [constant], train, test, np.float64)
+    assert len(fit) == len(features) == 2
+    centre = np.eye(30) - 1 / 30
+    for kernel, band, x in zip(fit, features, X):
+        assert np.trace(centre @ kernel @ centre) / 30 == pytest.approx(1.0)
+        assert np.allclose(centre @ kernel @ centre, centre @ band @ band.T @ centre)
+    with pytest.raises(ValueError, match='constant'):
+        _scaled_kernels(_products_of([constant])[0], train, test, np.float64)
+
+
+def test_the_kernel_form_and_the_feature_form_are_one_estimator(monkeypatch):
+    pytest.importorskip('himalaya')
+    from brainscore.metrics import encoding
+    X, Y = _bands_of(1, rows=60)
+    train, test = np.arange(60) < 45, np.arange(60) >= 45
+    kernel, chosen = encoding.banded_ridge(_products_of(X)[0], Y[train], train, test, alphas=[0.1, 1, 10, 100])
+    small, _ = encoding.banded_ridge(X, Y[train], train, test, alphas=[0.1, 1, 10, 100])     # few rows: kernel form
+    monkeypatch.setattr(encoding, '_KERNEL_BYTES', 0)           # the kernels too large: the feature form
+    feature, of_features = encoding.banded_ridge(X, Y[train], train, test, alphas=[0.1, 1, 10, 100])
+    assert np.allclose(kernel, feature, atol=1e-6) and np.allclose(kernel, small, atol=1e-6)
+    assert np.allclose(chosen['band_weights'], of_features['band_weights'], atol=1e-6)
+
+
+def test_the_inner_folds_keep_the_rows_of_a_group_on_one_side(monkeypatch):
+    pytest.importorskip('himalaya')
+    import himalaya.kernel_ridge
+    from brainscore.metrics.encoding import banded_ridge
+    seen = []
+
+    class Recorded(himalaya.kernel_ridge.MultipleKernelRidgeCV):
+        def fit(self, *args, **kwargs):
+            seen.extend(self.cv)
+            return super().fit(*args, **kwargs)
+    monkeypatch.setattr(himalaya.kernel_ridge, 'MultipleKernelRidgeCV', Recorded)
+    X, Y = _bands_of()
+    groups = np.repeat(np.arange(10), 3)            # the 30 training rows in 10 groups of 3
+    banded_ridge(_products_of(X)[0], Y[:30], np.arange(30), np.arange(30, 40), alphas=[1.0], groups=groups)
+    assert len(seen) == 5
+    for fit_rows, check_rows in seen:
+        assert not set(groups[fit_rows]) & set(groups[check_rows])
+        assert len(fit_rows) + len(check_rows) == 30
+
+
+def test_the_memory_settings_of_the_banded_ridge_reach_himalaya_and_leave_the_default_call_as_it_was(monkeypatch):
+    """With no memory setting, himalaya gets the settings of the stored whole-brain values (no n_alphas_batch, 8192
+    targets a batch, the kernels on the device); a setting given reaches its solver, and the predictions stay those
+    of the default call (numpy backend)."""
+    pytest.importorskip('himalaya')
+    import himalaya.kernel_ridge
+    from brainscore.metrics.encoding import banded_ridge
+    seen = []
+
+    class Recorded(himalaya.kernel_ridge.MultipleKernelRidgeCV):
+        def fit(self, *args, **kwargs):
+            seen.append(dict(self.solver_params))
+            return super().fit(*args, **kwargs)
+    monkeypatch.setattr(himalaya.kernel_ridge, 'MultipleKernelRidgeCV', Recorded)
+    X, Y = _bands_of()
+    kernels, train, test = _products_of(X)[0], np.arange(40) < 30, np.arange(40) >= 30
+    default, _ = banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10])
+    batched, _ = banded_ridge(kernels, Y[train], train, test, alphas=[0.1, 1, 10],
+                              memory={'n_alphas_batch': 1, 'n_targets_batch': 3, 'Ks_in_cpu': True})
+    assert not {'n_alphas_batch', 'Ks_in_cpu'} & set(seen[0]) and seen[0]['n_targets_batch'] == 8192
+    assert seen[1]['n_alphas_batch'] == 1 and seen[1]['n_targets_batch'] == 3 and seen[1]['Ks_in_cpu']
+    assert np.allclose(default, batched, rtol=1e-9, atol=1e-12)
+    with pytest.raises(ValueError, match='n_alphas_batch'):
+        banded_ridge(kernels, Y[train], train, test, alphas=[0.1], memory={'n_iter': 3})
+
+
+def test_the_banded_ridge_states_the_share_of_penalties_at_the_ends_and_the_mean_band_weights():
+    pytest.importorskip('himalaya')
+    from brainscore.metrics.encoding import banded_ridge
+    rng = np.random.default_rng(3)
+    signal, noise = rng.standard_normal((60, 4)), rng.standard_normal((60, 6))
+    Y = np.concatenate([signal @ rng.standard_normal((4, 5)),       # 5 targets driven by the first band
+                        rng.standard_normal((60, 5))], axis=1)       # 5 targets of noise only
+    constant = np.ones((60, 3))
+    kernels, _ = _products_of([signal, noise, constant])
+    train, test = np.arange(60) < 45, np.arange(60) >= 45
+    alphas = [1e-3, 1e-1, 10, 1e3, 1e5]
+    _, chosen = banded_ridge(kernels, Y[train], train, test, alphas=alphas)
+    assert set(chosen) == {'penalty_at_lowest', 'penalty_at_highest', 'band_weights'}
+    assert len(chosen['band_weights']) == 3 and chosen['band_weights'][2] == 0          # the constant band is left out
+    assert sum(chosen['band_weights']) == pytest.approx(1.0)        # the weights of each target sum to 1
+    # the 5 targets of the first band have no noise: the smallest penalty; some targets of noise only: the largest
+    assert chosen['penalty_at_lowest'] == 0.5 and 0 < chosen['penalty_at_highest'] <= 0.5
+    _, narrow = banded_ridge(kernels, Y[train], train, test, alphas=[1e-3])        # one penalty: every target at both ends
+    assert narrow['penalty_at_lowest'] == narrow['penalty_at_highest'] == 1.0
+
+
+def test_the_share_at_an_end_counts_only_the_penalty_of_that_end(monkeypatch):
+    pytest.importorskip('himalaya')
+    import himalaya.kernel_ridge
+    from brainscore.metrics.encoding import banded_ridge
+    alphas = [1e-10, 1e-9, 1e-8, 1e3, 1e4]
+    chosen_penalties = np.array([1e-10, 1e-9, 1e-8, 1e4])      # the 2nd and 3rd within 1e-8 of the lowest
+
+    class Search:           # himalaya's search, with the penalty of each target given
+        def __init__(self, **settings):
+            pass
+
+        def fit(self, bands, Y):
+            self.best_alphas_ = chosen_penalties
+            self.deltas_ = np.log(0.5 / np.tile(chosen_penalties, (2, 1)))     # two bands, equal weights
+
+        def predict(self, bands):
+            return np.zeros((15, len(chosen_penalties)))
+    monkeypatch.setattr(himalaya.kernel_ridge, 'MultipleKernelRidgeCV', Search)
+    rng = np.random.default_rng(0)
+    kernels, _ = _products_of([rng.standard_normal((60, 4)), rng.standard_normal((60, 6))])
+    train, test = np.arange(60) < 45, np.arange(60) >= 45
+    _, chosen = banded_ridge(kernels, rng.standard_normal((45, 4)), train, test, alphas=alphas)
+    assert chosen['penalty_at_lowest'] == 0.25 and chosen['penalty_at_highest'] == 0.25
+
+
+def test_the_banded_ridge_of_one_band_at_one_penalty_is_the_kernel_ridge_of_sklearn_with_an_intercept():
+    pytest.importorskip('himalaya')
+    from sklearn.kernel_ridge import KernelRidge
+    from brainscore.metrics.encoding import banded_ridge
+    X, Y = _bands_of(2, rows=50)
+    train, test = np.arange(50) < 40, np.arange(50) >= 40
+    predicted, _ = banded_ridge([X[1]], Y[train], train, test, alphas=[3.0])
+    # The band scaled to a total variance of 1 on the training rows, the band and the targets centred there.
+    centred = X[1] - X[1][train].mean(axis=0)
+    band = centred / np.sqrt((centred[train] ** 2).sum() / train.sum())
+    expected = KernelRidge(alpha=3.0, kernel='linear').fit(band[train], Y[train] - Y[train].mean(axis=0)).predict(
+        band[test]) + Y[train].mean(axis=0)
+    np.testing.assert_allclose(predicted, expected, rtol=1e-9, atol=1e-9)
+
+
+def test_the_bytes_of_the_banded_ridge_hold_the_measured_peak_of_himalaya_on_the_numpy_backend(monkeypatch):
+    pytest.importorskip('himalaya')
+    import tracemalloc
+    from brainscore.metrics import encoding
+    monkeypatch.setattr(encoding, '_himalaya_backend', lambda: 'numpy')
+    monkeypatch.setitem(encoding._HIMALAYA_SEARCH, 'n_iter', 5)
+    rng = np.random.default_rng(4)
+    for rows, bands, targets in ((150, 6, 3000), (300, 24, 500)):        # many targets; many bands
+        X = rng.standard_normal((rows, bands * 20))
+        kernels, _ = _products_of([X[:, 20 * band:20 * (band + 1)] for band in range(bands)])
+        train, test = np.arange(rows) < rows * 4 // 5, np.arange(rows) >= rows * 4 // 5
+        Y = rng.standard_normal((int(train.sum()), targets))
+        encoding.banded_ridge(kernels[:20, :, :20], Y[:16, :3], np.arange(16), np.arange(16, 20), alphas=[1.0])
+        tracemalloc.start()             # after a first call: the imports are not counted
+        encoding.banded_ridge(kernels, Y, train, test, alphas=[0.1, 1, 10, 100])
+        peak = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+        scaled = bands * train.sum() * rows * 8         # the scaled kernels of banded_ridge: the caller counts them
+        counted = encoding.banded_ridge_bytes(int(train.sum()), int(test.sum()), bands, 4, targets)
+        assert peak - scaled <= counted <= 2 * (peak - scaled)
+
+
+def test_without_himalaya_what_a_banded_score_states_is_an_error_that_names_the_install(monkeypatch):
+    import sys
+    from brainscore.metrics.encoding import banded_ridge_stated
+    monkeypatch.setitem(sys.modules, 'himalaya', None)        # the import fails
+    with pytest.raises(ImportError, match='pip install himalaya==0.4.11'):
+        banded_ridge_stated([1.0])          # a benchmark calls it when it is made: before any model pass

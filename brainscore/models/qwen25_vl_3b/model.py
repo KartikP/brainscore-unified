@@ -42,8 +42,10 @@ REGION_LAYER_MAP = {
 
 # The region cortex: every k-th block of the vision part, at most 12 (the rule of the study models);
 # of the 32 blocks of the vision tower (the same in every size), every 3rd. No layer of the merger
-# or of the decoder.
-CORTEX_LAYERS = tuple(f'blocks.{i}' for i in range(2, 32, 3))
+# or of the decoder. Each band is the MLP hidden layer of its block (owner, 2026-12-08): the MLP is
+# gated, and its hidden layer is the product of the two branches, the input of ``down_proj``; a module
+# ``mlp.hidden`` holds it (``add_mlp_hidden_modules``).
+CORTEX_LAYERS = tuple(f'blocks.{i}.mlp.hidden' for i in range(2, 32, 3))
 CORTEX = CompositeSelector(tuple((layer, None) for layer in CORTEX_LAYERS), modality='vision')
 
 # A declared search population, not an independently validated brain mapping.
@@ -101,7 +103,7 @@ def _make_answer(qwen_model, qwen_processor, max_new_tokens: int = 8):
     Signature (the ``answer`` part of BrainScoreModel):
         fn(stimulus_row, instruction, label_set) -> the generated text
     """
-    from brainscore.model_helpers.api_behavioral import row_parts
+    from brainscore.model_helpers.replies import row_parts
     device = next(qwen_model.parameters()).device
 
     def generate(stimulus_row, instruction: str, label_set: List[str]) -> str:
@@ -165,9 +167,26 @@ def load_qwen(identifier: str, size: str):
     # input embeddings, so moving the towers alone would leave it behind.
     from brainscore.model_helpers.device import select_device
     qwen_model = qwen_model.to(select_device())
+    add_mlp_hidden_modules(qwen_model.model.visual)
     qwen_processor = AutoProcessor.from_pretrained(hf_id, **download)
     qwen_processor = pin_image_processor(qwen_processor, hf_id, **download)
     return qwen_model, qwen_processor, download
+
+
+def add_mlp_hidden_modules(visual) -> None:
+    """Give the gated MLP of each vision block its hidden layer as a module ``hidden``: the forward becomes
+    ``down_proj(hidden(act_fn(gate_proj(x)) * up_proj(x)))``, with ``hidden`` an identity, so every value of the model
+    stays the same (a test compares the outputs) and a hook can record the product of the two branches. The forward is
+    a method bound to its module (``types.MethodType``), so a deep copy computes with its own modules."""
+    import types
+    for block in visual.blocks:
+        block.mlp.hidden = torch.nn.Identity()
+        block.mlp.forward = types.MethodType(_gated_mlp, block.mlp)
+
+
+def _gated_mlp(self, x):
+    """The forward of a gated MLP with its hidden layer as a module."""
+    return self.down_proj(self.hidden(self.act_fn(self.gate_proj(x)) * self.up_proj(x)))
 
 
 def picture_extractor(qwen_model, qwen_processor, identifier: str):
@@ -200,11 +219,7 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
     ``behavior:probabilities`` (and, by the link, ``behavior:rt``): ``'readout'`` (fitted on
     the task's fitting stimuli) or ``'likelihood'`` (the softmax of the option likelihoods).
     The registry passes it for each registration; ``None`` takes the same choice: the
-    likelihood for a variant with the word-form region, else the readout.
-
-    Limit: the model imports NodeKit's act policy from its harness
-    (``brainscore.harnesses.nodekit.policy``), against Contract Rules 3.8; the redesign of the act
-    outputs removes this import."""
+    likelihood for a variant with the word-form region, else the readout."""
     if probabilities is None:
         probabilities = 'likelihood' if identifier in VARIANTS else 'readout'
     bf16 = identifier == BF16_IDENTIFIER
@@ -219,13 +234,12 @@ def get_model(identifier: str, *, probabilities: Optional[str] = None) -> Subjec
     # The format a session requests selects the part that answers it (the statement below); there is no
     # fallback to another part.
     answering = answering_parts(qwen_model, qwen_processor)
-    # Acts: a task on a screen through NodeKit's act policy, the grid game through build_api_policy, both by the reply.
-    # The model takes no clips (above), so a screen task gives it the last screen only.
-    from brainscore.harnesses.nodekit.policy import act_policy
+    # Acts: a task with keys or a pointer through the general act part, the grid game through build_api_policy, both
+    # by the reply. The model takes no clips (above), so a screen task gives it the last screen only.
     from brainscore.model_helpers.screen import screen_and_grid_parts
     from brainscore.model_helpers.api_behavioral import build_api_policy, reply_client
     reply = answering['reply']
-    acts = screen_and_grid_parts(act_policy(reply), build_api_policy(reply_client(reply), identifier), clips=False)
+    acts = screen_and_grid_parts(reply, build_api_policy(reply_client(reply), identifier))
 
     # The picture tokens enter the language model, so its layer is reached from text and from a
     # picture in an answering pass (rule 2.5); the text extractor records it.

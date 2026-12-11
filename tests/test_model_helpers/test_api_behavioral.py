@@ -4,15 +4,16 @@ Uses a mock callable provider, so these exercise the full closure logic (modalit
 dispatch, response caching, label parsing) and the registration wiring without
 ever hitting a live API.
 """
+import json
+
 import pandas as pd
 import pytest
 
 from tests.command_stand_ins import pinned_git  # noqa: F401  (a fixture: git reads the checkout as clean)
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
-from brainscore.model_helpers.api_behavioral import (
-    build_api_answer, _find_column, answer_text, row_parts, _CACHE_FORM,
-)
+from brainscore.model_helpers.api_behavioral import build_api_answer, answer_text, _CACHE_FORM
+from brainscore.model_helpers.replies import _find_column, row_parts
 
 
 class TestPureHelpers:
@@ -338,13 +339,13 @@ class TestGameActionFn:
         environment as no move, marked invalid with the raw reply. The grid game's policy
         (rule 4.12): the agent stays for that step and the episode goes on."""
         from brainscore import BrainScoreModel
-        from brainscore.harnesses.grid_game import GridGameEnv, GridGameEnvironment
+        from brainscore.harnesses.grid_game import GridGame, GridGameEnvironment
         from brainscore.model_helpers.api_behavioral import build_api_policy
         from brainscore_core.streaming_helpers import environment_session
         model = BrainScoreModel(identifier='unreadable-api', policy=build_api_policy(
             self._mock('no idea'), 'mock'),
             policy_in_channels=('observation', 'instruction', 'text'))
-        session = environment_session(GridGameEnvironment(GridGameEnv(size=3, seed=0), channels=('text',)),
+        session = environment_session(GridGameEnvironment(GridGame(size=3, seed=0), channels=('text',)),
                                       require_specs=True)
         model.participate(session)
         assert session.complete                   # the episode went on to its end
@@ -783,7 +784,7 @@ def test_every_request_of_a_registered_api_model_states_its_temperature(identifi
 class TestBedrock:
     """The bedrock provider with a stand-in at the boto3 client boundary (no AWS call)."""
 
-    def _boto3(self, monkeypatch, calls):
+    def _boto3(self, monkeypatch, calls, stop='end_turn', blocks=None):
         import sys
         import types
 
@@ -792,8 +793,8 @@ class TestBedrock:
 
             def converse(self, **request):
                 calls.append(request)
-                return {'output': {'message': {'content': [{'text': 'press Space'}]}},
-                        'usage': {'inputTokens': 12, 'outputTokens': 3}}
+                return {'output': {'message': {'content': [{'text': 'press Space'}] if blocks is None else blocks}},
+                        'usage': {'inputTokens': 12, 'outputTokens': 3}, 'stopReason': stop}
         botocore = types.ModuleType('botocore')
         botocore.exceptions = types.SimpleNamespace(NoCredentialsError=type('NoCredentialsError', (Exception,), {}))
         monkeypatch.setitem(sys.modules, 'botocore', botocore)
@@ -801,6 +802,67 @@ class TestBedrock:
         monkeypatch.setitem(sys.modules, 'boto3', types.SimpleNamespace(client=lambda service, region_name=None, **settings: Client()))
         from brainscore.model_helpers.api_behavioral import _bedrock_client
         _bedrock_client.cache_clear()
+
+    def test_an_empty_earlier_answer_is_sent_as_stated_text_and_other_requests_do_not_change(self):
+        from brainscore_core.responses import Prompt, Text
+        from brainscore.model_helpers.api_behavioral import build_api_reply
+        sent = []
+
+        def provider(model, system, messages, settings):
+            sent.append(messages)
+            return 'ok'
+        reply = build_api_reply(provider, 'stand-in', temperature=0)
+
+        def prompt(*answers):
+            history = tuple((Prompt(parts=(('text', f'turn {n}'),), names=('turn',)), said) for n, said in enumerate(answers))
+            return Prompt(parts=(('text', 'You take part.'), ('text', 'now')), names=('instruction', 'turn'),
+                          response=Text(max_tokens=8), history=history)
+        reply(prompt('a', '', '  '))
+        answers = [m['content'][0]['text'] for m in sent[0] if m['role'] == 'assistant']
+        assert answers[0] == 'a' and answers[1] == answers[2] != '' and answers[1].strip()
+        # A request with no empty earlier answer is the same, byte for byte, as the builder made it before.
+        reply(prompt('a', 'b'))
+        turn = lambda text: [{'type': 'text', 'text': text}]
+        assert json.dumps(sent[1]) == json.dumps([
+            {'role': 'user', 'content': turn('turn 0')}, {'role': 'assistant', 'content': turn('a')},
+            {'role': 'user', 'content': turn('turn 1')}, {'role': 'assistant', 'content': turn('b')},
+            {'role': 'user', 'content': turn('now')}])
+
+    @pytest.mark.parametrize('stop, blocks, kept', [
+        ('content_filtered', [], {'stop_reason': 'content_filtered'}),
+        ('tool_use', [{'toolUse': {'toolUseId': 't1', 'name': 'x', 'input': {}}}],
+         {'stop_reason': 'tool_use', 'dropped_blocks': ['toolUse']}),
+        ('end_turn', None, {}),
+    ])
+    def test_a_provider_stop_that_is_not_a_normal_end_reaches_the_meta_and_the_reason(self, monkeypatch, stop,
+                                                                                   blocks, kept):
+        import numpy as np
+        from brainscore_core.responses import Prompt, Text
+        from brainscore.model_helpers.api_behavioral import build_api_reply
+        from brainscore.model_helpers.screen import build_act_policy
+        from tests.act_stand_ins import in_session
+        self._boto3(monkeypatch, [], stop=stop, blocks=blocks)
+        reply = build_api_reply('bedrock', 'qwen.qwen3-vl-235b-a22b')
+        answer = reply(Prompt(parts=(('text', 'Answer.'),), names=('turn',), response=Text(max_tokens=8)))
+        meta = answer.meta if hasattr(answer, 'meta') else {}
+        # A normal end keeps the meta as before: no stop reason, no dropped part.
+        assert {key: meta[key] for key in ('stop_reason', 'dropped_blocks') if key in meta} == kept
+        row = {'vision:image': np.zeros((4, 4, 3), np.uint8), 'instruction': 'Press a key.', 'observation': {}}
+        ((event,),) = [answer.values() for answer in in_session(build_act_policy(reply), [row])]
+        if kept:                       # no act in the reply: the reason and the record name the provider's stop
+            assert event.payload is None and stop in event.meta['parse_error']
+            assert event.meta['stop_reason'] == stop
+        else:                          # 'press Space' holds no JSON act: the reason names no stop
+            assert 'stop_reason' not in event.meta and 'stop reason' not in event.meta['parse_error']
+
+    def test_a_reply_cut_at_the_token_limit_keeps_its_stop_reason(self, monkeypatch):
+        from brainscore_core.responses import Prompt, Text
+        from brainscore.model_helpers.api_behavioral import build_api_reply
+        prompt = Prompt(parts=(('text', 'Answer.'),), names=('turn',), response=Text(max_tokens=8))
+        self._boto3(monkeypatch, [], stop='max_tokens')
+        assert build_api_reply('bedrock', 'qwen.qwen3-vl-235b-a22b')(prompt).meta['stop_reason'] == 'max_tokens'
+        self._boto3(monkeypatch, [])
+        assert 'stop_reason' not in build_api_reply('bedrock', 'qwen.qwen3-vl-235b-a22b')(prompt).meta
 
     def test_a_claude_reply_on_bedrock_obeys_the_anthropic_settings(self, monkeypatch, tmp_path):
         from PIL import Image

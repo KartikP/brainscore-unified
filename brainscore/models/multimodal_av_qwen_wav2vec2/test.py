@@ -59,7 +59,8 @@ def test_cortex_names_the_vision_blocks_of_qwen_and_a_session_answers_it(monkeyp
     from . import model as family
     monkeypatch.setattr(qwen, 'load_qwen', lambda identifier, size: (torch.nn.Linear(1, 1), None, {}))
     monkeypatch.setattr(qwen, 'picture_extractor', lambda model, processor, identifier:
-                        _StandInExtractor(f'{identifier}-vision', [f'blocks.{i}' for i in range(32)]))
+                        _StandInExtractor(f'{identifier}-vision', [f'blocks.{i}{part}' for i in range(32)
+                                                                   for part in ('', '.mlp.hidden')]))
     # The text extractor and the answering parts read the network; the stand-in has none, and cortex needs neither.
     monkeypatch.setattr(qwen, 'text_extractor', lambda model, processor, identifier:
                         _UncalledExtractor(f'{identifier}-text', [family.LANGUAGE_LAYER]))

@@ -18,6 +18,7 @@ Usage (Qwen2.5-VL):
 
 import logging
 from collections import OrderedDict
+from functools import partial
 from typing import Any, Dict, List, Optional
 
 import numpy as np
@@ -27,10 +28,12 @@ from brainscore_core.assembly_builder import concat_neuroid_assemblies, make_lay
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.extraction_cache import store_xarray
 from brainscore.model_helpers.extractors import (
-    CachingExtractor, LiveRecording, as_float32, catalog_columns, catalog_paths, checked_aggregation,
+    CachingExtractor, LiveRecording, as_array, catalog_columns, catalog_paths, checked_aggregation,
     layer_assembly, run_batches,
 )
 
+
+__all__ = ['VLMVisionWrapper']
 
 logger = logging.getLogger(__name__)
 
@@ -145,7 +148,8 @@ class VLMVisionWrapper(CachingExtractor):
                      for k, v in processed.items()}
 
         self._model.eval()
-        with LiveRecording(self._model, self._model, layer_names, as_float32) as recording, torch.no_grad():
+        with LiveRecording(self._model, self._model, layer_names, partial(as_array, cast='all')) as recording, \
+                torch.no_grad():
             self._forward(processed)
             layer_results, _ = recording.take()
         return self._per_image(layer_results, len(images), self._patch_counts(processed))
@@ -271,7 +275,8 @@ class VLMVisionWrapper(CachingExtractor):
                 return self._layers(per_image, [None])
             return {layer: self._package_parts(layer, values) for layer, values in per_image.items()}
 
-        return LiveRecording(self._model, self._model, layers, as_float32, package, inputs, one_input=True)
+        return LiveRecording(self._model, self._model, layers, partial(as_array, cast='all'), package, inputs,
+                             one_input=True)
 
     def _package_parts(self, layer, values):
         """One trial's images of ``layer`` as ``(presentation=1, part, neuroid)``, in the order shown."""

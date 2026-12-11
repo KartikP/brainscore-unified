@@ -398,7 +398,8 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
             identifier=identifier,
             version=2,
             parent='naturalistic',
-            ceiling=not_estimated() if ceiling is None else Score(float(ceiling)),
+            ceiling=not_estimated('The scanner time series of the participants. Measure: the raw correlation. '
+                                  'No ceiling: none is given.') if ceiling is None else Score(float(ceiling)),
             bibtex=BIBTEX,
         )
 

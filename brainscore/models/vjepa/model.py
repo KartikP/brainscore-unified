@@ -51,8 +51,10 @@ REGION_LAYER_MAP = {
     'IT': 'encoder.layer.16',
 }
 
-# ``cortex`` (the whole-cortex benchmarks): every second encoder block of 24, at most 12 bands, one band each.
-CORTEX_LAYERS = tuple(f'encoder.layer.{i}' for i in range(1, 24, 2))
+# ``cortex`` (the whole-cortex benchmarks): every second encoder block of 24, at most 12 bands, one band each; each band
+# is the MLP hidden layer of its block (``mlp.activation``: the output of the activation of the block's feed-forward
+# part; owner, 2026-12-08).
+CORTEX_LAYERS = tuple(f'encoder.layer.{i}.mlp.activation' for i in range(1, 24, 2))
 
 
 def region_layers() -> dict:

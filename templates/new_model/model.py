@@ -61,6 +61,6 @@ def get_model() -> BrainScoreModel:
         # that its choice is the most probable option:
         # behavior_map={'behavior:choice': ('readout', 'argmax')},
         # An ImageNet classifier that answers by its own classes
-        # (answer=imagenet_answer(vision_extractor), from brainscore.model_helpers.classifier)
+        # (answer=build_imagenet_answer(vision_extractor), from brainscore.model_helpers.classifier)
         # states instead: behavior_map={'behavior:choice': 'classifier'}.
     )

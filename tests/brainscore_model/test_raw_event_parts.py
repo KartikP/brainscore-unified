@@ -53,7 +53,7 @@ def test_an_event_that_names_its_column_keeps_it(channel, column):
 
 
 def test_an_answer_part_reads_the_picture_of_a_raw_event_by_the_catalog():
-    from brainscore.model_helpers.api_behavioral import _find_column
+    from brainscore.model_helpers.replies import _find_column
     rows = []
     model = BrainScoreModel('answers', in_channels={'vision:image'},
                             answer=lambda stimulus_row, instruction, label_set: rows.append(stimulus_row) or label_set[0])

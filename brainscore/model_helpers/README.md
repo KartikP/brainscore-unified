@@ -15,7 +15,7 @@ The reader is a person who registers a model.
 | Record with a plain PyTorch vision module | `PytorchWrapper`, in `brainscore_vision.model_helpers.activations.pytorch` | An extractor for still images; it lives in the vision package, not here. |
 | Let a chat model write an answer and give likelihoods | `replies.py`: `chat_parts` | A `reply` part and a `likelihood` part for a Hugging Face chat model. |
 | Build a text-only causal language model in one call | `causal_lm.py`: `build_causal_lm_subject` | A `BrainScoreModel` that records, takes interventions, replies, scores options and plays the grid game from the text board. |
-| Answer a choice with the network's own ImageNet classifier | `classifier.py`: `imagenet_answer` | An `answer` part: the largest logit among ImageNet synsets, or the label of the largest mean class probability (as `LabelBehavior` of brainscore_vision). The registration states `behavior_map={'behavior:choice': 'classifier'}`. |
+| Answer a choice with the network's own ImageNet classifier | `classifier.py`: `build_imagenet_answer` | An `answer` part: the largest logit among ImageNet synsets, or the label of the largest mean class probability (as `LabelBehavior` of brainscore_vision). The registration states `behavior_map={'behavior:choice': 'classifier'}`. |
 | Use a model behind a web service | `api_behavioral.py`: `build_api_answer`, `build_api_reply`, `build_api_policy`, `reply_client` | An `answer` part, a `reply` part or a `policy` that calls a provider API, with a response cache; `reply_client` lets `build_api_policy` ask a model's own `reply` part. |
 | Lesion or stimulate units | `intervention.py`: `build_pytorch_intervention` | An `intervention` part that installs and removes forward hooks on a torch model. |
 | Choose units or a layer for a region | `brainscore/selection.py` (outside this folder): `UnitSelector`, `LayerSelector`, `CompositeSelector` | Unit selection for a region; the `region_layer_map` of the model names the layers. |
@@ -38,7 +38,7 @@ The reader is a person who registers a model.
 - `api_behavioral.py`: the parts that use a closed-weight model behind a web service.
 - `classifier.py`: the answer part of a picture network with an ImageNet classifier.
 - `intervention.py`: the intervention part for a PyTorch model.
-- `selection.py`: the tensor coordinates and layer-site names that recording and intervention share.
+- `sites.py`: the tensor coordinates and layer-site names that recording and intervention share.
 - `provenance.py`: the response wrapper for provenance and the per-session note of the parts used.
 - `screen.py`: the channels of a task on a screen (`SCREEN_INPUTS`, `SCREEN_FORMS`), the frames since the last turn that a policy shows (`changed_frames`) and the policy parts of a model that acts on a screen and plays the grid game (`screen_and_grid_parts`).
 

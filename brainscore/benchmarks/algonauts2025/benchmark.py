@@ -194,7 +194,8 @@ class Algonauts2025(BenchmarkBase):
             identifier=identifier,
             version=2,
             parent='naturalistic',
-            ceiling=not_estimated(),   # the score is the raw correlation
+            ceiling=not_estimated('The fMRI responses of the participant to the films. Measure: the raw median '
+                                  'Pearson r over parcels. No ceiling: none is measured.'),
             bibtex=BIBTEX,
         )
 
@@ -496,7 +497,13 @@ class Algonauts2025(BenchmarkBase):
         """The memory plan: one extracted row per TR; the metric rows are the TRs
         after the exclusions of each run; the metric width is one reduced band per
         region, stacked over ``stimulus_window``. The pre-flight probes the raw
-        width with one blank frame or clip. No ceiling metric runs."""
+        width with one blank frame or clip. No ceiling metric runs.
+
+        Limit: the ridge term of the memory check counts the Gram matrix in the dual form (rows
+        squared) when there are fewer rows than features, but the banded fit solves in the primal
+        form (features squared, one penalty per band); with fewer kept TRs than stacked features the
+        estimate is low (5 times on made-up data of 64 rows and 600 features). The released data has
+        more TRs than features."""
         n_trs = len(self.assembly['stimulus_id'])
         try:
             stim = self.assembly['stimulus_id'].values

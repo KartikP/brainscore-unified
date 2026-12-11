@@ -49,9 +49,10 @@ REGION_LAYER_MAP = {
 
 # ``vjepa1-wav2vec2-fused``: one region ``cortex`` with 12 bands from the two towers (rule of the study models: at
 # most 12): every 4th of the 24 V-JEPA blocks and every 2nd of the 12 Wav2Vec2 encoder layers. A layer path names
-# its tower first (``video/`` or ``audio/``).
-CORTEX_LAYERS = (tuple(f'video/backbone.blocks.{i}' for i in (3, 7, 11, 15, 19, 23))
-                 + tuple(f'audio/encoder.layers.{i}' for i in (1, 3, 5, 7, 9, 11)))
+# its tower first (``video/`` or ``audio/``). Each band is the MLP hidden layer of its block (the output of the
+# activation of its feed-forward part; owner, 2026-12-08).
+CORTEX_LAYERS = (tuple(f'video/backbone.blocks.{i}.mlp.act' for i in (3, 7, 11, 15, 19, 23))
+                 + tuple(f'audio/encoder.layers.{i}.feed_forward.intermediate_act_fn' for i in (1, 3, 5, 7, 9, 11)))
 
 
 class ClipAndSoundExtractor:

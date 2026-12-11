@@ -346,6 +346,7 @@ def _visual_benchmark(*, identifier: str, form: str, reliability_threshold: Opti
     channel, show, adaptation, rows_per_clip = forms[form]
     benchmark = VoxelBenchmark(
         identifier, region='IT', participants=('participant-mean',), bibtex=BIBTEX, version=2,
+        measures_ceiling=reliability_threshold is not None,
         stimuli=lambda: load_stimulus_set('BOLDMoments'),
         inputs={channel: (show, adaptation)},
         data=lambda participant, stimuli: _visual_data(stimuli, reliability_threshold),
@@ -474,7 +475,9 @@ class Lahner2024BOLDMoments(BenchmarkBase):
             identifier=identifier,
             version=2,
             parent='naturalistic',
-            ceiling=not_estimated() if ceiling is None else Score(float(ceiling)),
+            ceiling=not_estimated('The fMRI responses of the participants. Measure: the raw correlation. '
+                                  'No ceiling: none is measured.')
+            if ceiling is None else Score(float(ceiling)),
             bibtex=BIBTEX,
         )
 
@@ -528,7 +531,11 @@ class Lahner2024BOLDMoments(BenchmarkBase):
 
         Limit: when the probe gives no feature width (the subject gives no response to the
         probe row), the memory check does not run: the guard is off for that run, and the
-        score states the reason in ``attrs['memory_check']``."""
+        score states the reason in ``attrs['memory_check']``.
+
+        Limit: the plan counts neither the targets nor the data that a run of the visual forms reads
+        (no record gives the size of the data step alone); on made-up data of 20,484 voxels the
+        peak is about 130 times the estimate."""
         n_clips = len(self.stimulus_set)
         return ExecutionPlan(
             # ponytail: the frames route holds the most rows; a clip subject holds fewer.
@@ -632,8 +639,8 @@ class Lahner2024BOLDMoments(BenchmarkBase):
 
     def _visual_attrs(self, subject) -> dict:
         """The route of a one-stream score: whole clips, or frames sampled from them."""
-        from brainscore.presentation import frames_from_clip, takes_clips
-        if takes_clips(subject):
+        from brainscore.presentation import frames_from_clip, takes_video
+        if takes_video(subject):
             return {'pipeline': 'video_native', 'input_adaptation': None, 'note': (
                 'Video-native model: full temporal dynamics preserved '
                 'through the encoder; features mean-pooled across output '

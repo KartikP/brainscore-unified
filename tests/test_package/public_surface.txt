@@ -1,0 +1,747 @@
+brainscore | brainscore | Benchmark
+brainscore | brainscore | BrainScoreModel
+brainscore | brainscore | CompositeSelector
+brainscore | brainscore | FunctionalSelection
+brainscore | brainscore | IndexSelection
+brainscore | brainscore | LayerSelector
+brainscore | brainscore | LoadError
+brainscore | brainscore | Metric
+brainscore | brainscore | PluginNotFoundError
+brainscore | brainscore | RandomSelection
+brainscore | brainscore | Score
+brainscore | brainscore | Subject
+brainscore | brainscore | UnitSelection
+brainscore | brainscore | UnitSelector
+brainscore | brainscore | benchmark_registry
+brainscore | brainscore | data_builder_registry
+brainscore | brainscore | data_registry
+brainscore | brainscore | list_benchmarks
+brainscore | brainscore | list_models
+brainscore | brainscore | load_benchmark
+brainscore | brainscore | load_dataset
+brainscore | brainscore | load_metric
+brainscore | brainscore | load_model
+brainscore | brainscore | load_stimulus_set
+brainscore | brainscore | metric_registry
+brainscore | brainscore | model_registry
+brainscore | brainscore | score
+brainscore | brainscore | stimulus_set_registry
+brainscore | brainscore.activation_window | ActivationCapture
+brainscore | brainscore.activation_window | ActivationWindow
+brainscore | brainscore.activation_window | first_tensor_out
+brainscore | brainscore.activation_window | resolve_targets
+brainscore | brainscore.benchmarks | VoxelBenchmark
+brainscore | brainscore.benchmarks | benchmark_score
+brainscore | brainscore.benchmarks | noise_ceiling
+brainscore | brainscore.benchmarks | not_estimated
+brainscore | brainscore.benchmarks | voxel_score
+brainscore | brainscore.brainscore_model | BrainScoreModel
+brainscore | brainscore.capabilities | Capability
+brainscore | brainscore.capabilities.base | Capability
+brainscore | brainscore.capabilities.built_in | BehaviorSessions
+brainscore | brainscore.capabilities.built_in | InterventionSessions
+brainscore | brainscore.capabilities.built_in | MotorSessions
+brainscore | brainscore.capabilities.built_in | NeuralSessions
+brainscore | brainscore.capabilities.built_in | built_in_capabilities
+brainscore | brainscore.capabilities.built_in | drive_behavior_and_neural_session
+brainscore | brainscore.data | DataBuilder
+brainscore | brainscore.data | package_data
+brainscore | brainscore.data.local | HOME_VARIABLE
+brainscore | brainscore.data.local | LocalAsset
+brainscore | brainscore.data.local | LocalDataMissing
+brainscore | brainscore.data.local | REGISTRY
+brainscore | brainscore.data.local | check_benchmark_assets
+brainscore | brainscore.data.local | data_home
+brainscore | brainscore.data.local | format_status
+brainscore | brainscore.data.local | path
+brainscore | brainscore.data.local | register
+brainscore | brainscore.data.local | status
+brainscore | brainscore.data.packaging | DataBuilder
+brainscore | brainscore.data.packaging | NO_PARSER
+brainscore | brainscore.data.packaging | TOLERANCE
+brainscore | brainscore.data.packaging | brainio_home
+brainscore | brainscore.data.packaging | listing
+brainscore | brainscore.data.packaging | package_data
+brainscore | brainscore.data.packaging | source_folder
+brainscore | brainscore.doctor | IMPORT_CHECKS
+brainscore | brainscore.doctor | LOCKS
+brainscore | brainscore.doctor | lock_differences
+brainscore | brainscore.doctor | main
+brainscore | brainscore.doctor | python_difference
+brainscore | brainscore.doctor | read_lock
+brainscore | brainscore.doctor | read_lock_python
+brainscore | brainscore.doctor | report
+brainscore | brainscore.experiments | Ablate
+brainscore | brainscore.experiments | CallableProtocol
+brainscore | brainscore.experiments | Experiment
+brainscore | brainscore.experiments | ExperimentResult
+brainscore | brainscore.experiments | Intervene
+brainscore | brainscore.experiments | OpenPIInstrumentation
+brainscore | brainscore.experiments | OpenPIPolicyClient
+brainscore | brainscore.experiments | OpenPIToolServer
+brainscore | brainscore.experiments | PatchActivity
+brainscore | brainscore.experiments | RecordActivity
+brainscore | brainscore.experiments | RecordBehavior
+brainscore | brainscore.experiments | RecordInputsOutputs
+brainscore | brainscore.experiments | RecordNeural
+brainscore | brainscore.experiments | RecordReasoning
+brainscore | brainscore.experiments | RemoteOpenPIInstrumentation
+brainscore | brainscore.experiments | Repetition
+brainscore | brainscore.experiments | ScaleActivity
+brainscore | brainscore.experiments | SessionProtocol
+brainscore | brainscore.experiments | TaskProtocol
+brainscore | brainscore.experiments | Tool
+brainscore | brainscore.experiments | TorchInstrumentation
+brainscore | brainscore.experiments | compare_outputs
+brainscore | brainscore.experiments | read_events
+brainscore | brainscore.experiments | replay_calls
+brainscore | brainscore.experiments | replay_sessions
+brainscore | brainscore.experiments.attribution | attribute
+brainscore | brainscore.experiments.attribution | patch
+brainscore | brainscore.experiments.attribution | reference_digest
+brainscore | brainscore.experiments.attribution | validate_reference
+brainscore | brainscore.experiments.induced_dyslexia | READING_TESTS
+brainscore | brainscore.experiments.induced_dyslexia | induced_dyslexia
+brainscore | brainscore.experiments.reasoning | RecordReasoning
+brainscore | brainscore.experiments.replay | compare_outputs
+brainscore | brainscore.experiments.replay | read_events
+brainscore | brainscore.experiments.replay | replay_calls
+brainscore | brainscore.experiments.replay | replay_sessions
+brainscore | brainscore.experiments.runner | CallableProtocol
+brainscore | brainscore.experiments.runner | Experiment
+brainscore | brainscore.experiments.runner | ExperimentResult
+brainscore | brainscore.experiments.runner | Repetition
+brainscore | brainscore.experiments.runner | RunContext
+brainscore | brainscore.experiments.runner | SessionProtocol
+brainscore | brainscore.experiments.runner | Tool
+brainscore | brainscore.experiments.runner | participate_observed
+brainscore | brainscore.experiments.task | Intervene
+brainscore | brainscore.experiments.task | RecordBehavior
+brainscore | brainscore.experiments.task | RecordNeural
+brainscore | brainscore.experiments.task | TaskProtocol
+brainscore | brainscore.experiments.tools | Ablate
+brainscore | brainscore.experiments.tools | PatchActivity
+brainscore | brainscore.experiments.tools | RecordActivity
+brainscore | brainscore.experiments.tools | RecordInputsOutputs
+brainscore | brainscore.experiments.tools | ScaleActivity
+brainscore | brainscore.experiments.tools | TorchInstrumentation
+brainscore | brainscore.experiments.transforms | transform
+brainscore | brainscore.extractor | Extractor
+brainscore | brainscore.harnesses | grid_game
+brainscore | brainscore.harnesses | human
+brainscore | brainscore.harnesses | multi_agent
+brainscore | brainscore.harnesses | robotics
+brainscore | brainscore.harnesses.adapter | adapter_score
+brainscore | brainscore.harnesses.adapter | run_recorded
+brainscore | brainscore.harnesses.adapter | run_request
+brainscore | brainscore.harnesses.droid_policy | DroidPolicy
+brainscore | brainscore.harnesses.ewok | EWoKProvider
+brainscore | brainscore.harnesses.grid_game | ACTIONS
+brainscore | brainscore.harnesses.grid_game | GridGame
+brainscore | brainscore.harnesses.grid_game | GridGameEnvironment
+brainscore | brainscore.harnesses.grid_game | evaluate_policy
+brainscore | brainscore.harnesses.grid_game | greedy_oracle_policy
+brainscore | brainscore.harnesses.grid_game | play_game
+brainscore | brainscore.harnesses.grid_game | random_action_policy
+brainscore | brainscore.harnesses.gymnasium_harness | GymnasiumEnvironment
+brainscore | brainscore.harnesses.gymnasium_harness | MINIGRID_ACTIONS
+brainscore | brainscore.harnesses.gymnasium_harness | play_gym_episode
+brainscore | brainscore.harnesses.gymnasium_harness | random_gym_policy
+brainscore | brainscore.harnesses.human | HumanSubject
+brainscore | brainscore.harnesses.human_replay | HumanAgreementBenchmark
+brainscore | brainscore.harnesses.human_replay | HumanEpisode
+brainscore | brainscore.harnesses.human_replay | ReplayEnvironment
+brainscore | brainscore.harnesses.human_replay | human_agreement
+brainscore | brainscore.harnesses.human_replay | replay_actions
+brainscore | brainscore.harnesses.libero_policy | LiberoChunkPolicy
+brainscore | brainscore.harnesses.multi_agent | DialogueMediator
+brainscore | brainscore.harnesses.multi_agent | EchoAgent
+brainscore | brainscore.harnesses.multi_agent | Mediator
+brainscore | brainscore.harnesses.multi_agent | multi_agent_rollout
+brainscore | brainscore.harnesses.robotics | ActionSpec
+brainscore | brainscore.harnesses.robotics | droid_steps
+brainscore | brainscore.harnesses.robotics | evaluate_droid_episode
+brainscore | brainscore.harnesses.robotics | robotics_row
+brainscore | brainscore.harnesses.robotics | staged_droid_episodes
+brainscore | brainscore.harnesses.robotics | validate_cameras
+brainscore | brainscore.instrumentation | Call
+brainscore | brainscore.instrumentation | observed
+brainscore | brainscore.metrics | (empty)
+brainscore | brainscore.metrics.encoding | FeatureProjection
+brainscore | brainscore.metrics.encoding | NormalEquations
+brainscore | brainscore.metrics.encoding | SklearnRidge
+brainscore | brainscore.metrics.encoding | banded_ridge
+brainscore | brainscore.metrics.encoding | banded_ridge_bytes
+brainscore | brainscore.metrics.encoding | banded_ridge_stated
+brainscore | brainscore.metrics.encoding | cross_validated_r
+brainscore | brainscore.metrics.encoding | grid_search
+brainscore | brainscore.metrics.encoding | group_kfold
+brainscore | brainscore.metrics.encoding | held_out_r
+brainscore | brainscore.metrics.encoding | layer_products
+brainscore | brainscore.metrics.encoding | penalty_grid
+brainscore | brainscore.metrics.encoding | prepare_bands
+brainscore | brainscore.metrics.encoding | random_group_split
+brainscore | brainscore.metrics.encoding | ridge
+brainscore | brainscore.metrics.encoding | row_kfold
+brainscore | brainscore.metrics.encoding | summarize
+brainscore | brainscore.metrics.readout | ProbabilitiesClassifier
+brainscore | brainscore.metrics.readout | RatingRegressor
+brainscore | brainscore.model_helpers | (empty)
+brainscore | brainscore.model_helpers.api_behavioral | PROVIDERS
+brainscore | brainscore.model_helpers.api_behavioral | answer_text
+brainscore | brainscore.model_helpers.api_behavioral | build_api_answer
+brainscore | brainscore.model_helpers.api_behavioral | build_api_policy
+brainscore | brainscore.model_helpers.api_behavioral | build_api_reply
+brainscore | brainscore.model_helpers.api_behavioral | read_action
+brainscore | brainscore.model_helpers.api_behavioral | reply_client
+brainscore | brainscore.model_helpers.audio_wrapper | AudioWrapper
+brainscore | brainscore.model_helpers.causal_lm | CausalLMParts
+brainscore | brainscore.model_helpers.causal_lm | build_causal_lm_subject
+brainscore | brainscore.model_helpers.classifier | build_imagenet_answer
+brainscore | brainscore.model_helpers.device | canonical_device
+brainscore | brainscore.model_helpers.device | input_device
+brainscore | brainscore.model_helpers.device | place_model
+brainscore | brainscore.model_helpers.device | select_device
+brainscore | brainscore.model_helpers.device | stated_device
+brainscore | brainscore.model_helpers.downloads | ModelDownloadRequired
+brainscore | brainscore.model_helpers.downloads | SKIP_ENV
+brainscore | brainscore.model_helpers.downloads | file_preflight
+brainscore | brainscore.model_helpers.downloads | hf_preflight
+brainscore | brainscore.model_helpers.extractors | CachingExtractor
+brainscore | brainscore.model_helpers.extractors | LAYER_AGGREGATIONS
+brainscore | brainscore.model_helpers.extractors | LayerDtypesDiffer
+brainscore | brainscore.model_helpers.extractors | LiveRecording
+brainscore | brainscore.model_helpers.extractors | as_array
+brainscore | brainscore.model_helpers.extractors | attach_stimulus_set
+brainscore | brainscore.model_helpers.extractors | attention_mask
+brainscore | brainscore.model_helpers.extractors | c_order
+brainscore | brainscore.model_helpers.extractors | cache_signature
+brainscore | brainscore.model_helpers.extractors | catalog_columns
+brainscore | brainscore.model_helpers.extractors | catalog_paths
+brainscore | brainscore.model_helpers.extractors | checked_aggregation
+brainscore | brainscore.model_helpers.extractors | get_layer
+brainscore | brainscore.model_helpers.extractors | hook
+brainscore | brainscore.model_helpers.extractors | in_layer_order
+brainscore | brainscore.model_helpers.extractors | kind
+brainscore | brainscore.model_helpers.extractors | labelled
+brainscore | brainscore.model_helpers.extractors | layer_assembly
+brainscore | brainscore.model_helpers.extractors | one_dtype
+brainscore | brainscore.model_helpers.extractors | run_batches
+brainscore | brainscore.model_helpers.extractors | value
+brainscore | brainscore.model_helpers.generic_plugin_tests | HEAVY
+brainscore | brainscore.model_helpers.generic_plugin_tests | test_a_second_session_on_the_busy_subject_is_refused
+brainscore | brainscore.model_helpers.generic_plugin_tests | test_an_undeclared_input_never_reaches_the_subject
+brainscore | brainscore.model_helpers.generic_plugin_tests | test_identifier_and_declaration
+brainscore | brainscore.model_helpers.generic_plugin_tests | test_the_init_states_the_identifier_once_and_loads_nothing
+brainscore | brainscore.model_helpers.intervention | INTERVENTION_CHANNELS
+brainscore | brainscore.model_helpers.intervention | build_pytorch_intervention
+brainscore | brainscore.model_helpers.provenance | NOT_STATED
+brainscore | brainscore.model_helpers.provenance | ProvenanceSubject
+brainscore | brainscore.model_helpers.provenance | session_entry
+brainscore | brainscore.model_helpers.provenance | state_settings_as
+brainscore | brainscore.model_helpers.replies | chat_inputs
+brainscore | brainscore.model_helpers.replies | chat_parts
+brainscore | brainscore.model_helpers.replies | generation_settings
+brainscore | brainscore.model_helpers.replies | plain_text_scores
+brainscore | brainscore.model_helpers.replies | row_parts
+brainscore | brainscore.model_helpers.replies | segment_log_probabilities
+brainscore | brainscore.model_helpers.screen | SCREEN_FORMS
+brainscore | brainscore.model_helpers.screen | SCREEN_INPUTS
+brainscore | brainscore.model_helpers.screen | build_act_policy
+brainscore | brainscore.model_helpers.screen | changed_frames
+brainscore | brainscore.model_helpers.screen | requested_act_form
+brainscore | brainscore.model_helpers.screen | screen_and_grid_parts
+brainscore | brainscore.model_helpers.sites | INPUT_SITE
+brainscore | brainscore.model_helpers.sites | selection_view
+brainscore | brainscore.model_helpers.sites | split_site
+brainscore | brainscore.model_helpers.text_wrapper | TextWrapper
+brainscore | brainscore.model_helpers.text_wrapper | align_word_times_to_tokens
+brainscore | brainscore.model_helpers.video_wrapper | CLOCK_TOLERANCE_FRACTION
+brainscore | brainscore.model_helpers.video_wrapper | VideoWrapper
+brainscore | brainscore.model_helpers.video_wrapper | default_uniform_frame_sampler
+brainscore | brainscore.model_helpers.video_wrapper | fit_frames
+brainscore | brainscore.model_helpers.video_wrapper | pad_out_of_bound
+brainscore | brainscore.model_helpers.video_wrapper | tubelet_spatial_mean
+brainscore | brainscore.model_helpers.vlm_video_wrapper | VLMVideoWrapper
+brainscore | brainscore.model_helpers.vlm_video_wrapper | clip_metadata
+brainscore | brainscore.model_helpers.vlm_video_wrapper | read_clip
+brainscore | brainscore.model_helpers.vlm_vision_wrapper | VLMVisionWrapper
+brainscore | brainscore.models | (empty)
+brainscore | brainscore.presentation | frames_from_clip
+brainscore | brainscore.presentation | response_stimulus_ids
+brainscore | brainscore.presentation | takes_images
+brainscore | brainscore.presentation | takes_video
+brainscore | brainscore.run_record | PayloadCodec
+brainscore | brainscore.run_record | RecordingBudgetExceeded
+brainscore | brainscore.run_record | RunRecord
+brainscore | brainscore.run_record | RunRecorder
+brainscore | brainscore.run_record | SCHEMA_VERSION
+brainscore | brainscore.selection | CompositeSelector
+brainscore | brainscore.selection | FunctionalSelection
+brainscore | brainscore.selection | IndexSelection
+brainscore | brainscore.selection | LayerSelector
+brainscore | brainscore.selection | RandomSelection
+brainscore | brainscore.selection | UnitSelection
+brainscore | brainscore.selection | UnitSelector
+brainscore | brainscore.selection | require_resolved
+brainscore | brainscore.temporal | TimeBin
+brainscore | brainscore.temporal | Window
+brainscore | brainscore.temporal | contiguous_block_cv
+brainscore | brainscore.temporal | double_gamma_hrf
+brainscore | brainscore.temporal | expand_clip_to_frames
+brainscore | brainscore.temporal | hrf_convolve
+brainscore | brainscore.temporal | lanczos_downsample
+brainscore | brainscore.temporal | lanczos_kernel
+brainscore | brainscore.temporal | temporal_bin
+brainscore | brainscore.temporal | window_plan
+brainscore | brainscore.tools | BlockGroup
+brainscore | brainscore.tools | LayerMappingResult
+brainscore | brainscore.tools | ModelProfile
+brainscore | brainscore.tools | WrapperRecommendation
+brainscore | brainscore.tools | attach_tools
+brainscore | brainscore.tools | auto_register
+brainscore | brainscore.tools | compute_rdm
+brainscore | brainscore.tools | effective_dimensionality
+brainscore | brainscore.tools | explore_layer_mapping
+brainscore | brainscore.tools | extract_features_by_layer
+brainscore | brainscore.tools | find_block_groups
+brainscore | brainscore.tools | inspect_model
+brainscore | brainscore.tools | list_tools
+brainscore | brainscore.tools | load_tool
+brainscore | brainscore.tools | normalize_by_ceiling
+brainscore | brainscore.tools | per_voxel_train_test
+brainscore | brainscore.tools | register_tool
+brainscore | brainscore.tools | rsa_layer_sweep
+brainscore | brainscore.tools | rsa_score
+brainscore | brainscore.tools | scaffold_registration
+brainscore | brainscore.tools | score_approaches
+brainscore | brainscore.tools | score_budget_curve
+brainscore | brainscore.tools | space_layers
+brainscore | brainscore.tools | sweep_model
+brainscore | brainscore.tools.algonauts2025_predictions | generate_predictions
+brainscore | brainscore.tools.auto_register | BlockGroup
+brainscore | brainscore.tools.auto_register | DEFAULT_AUDIO_REGIONS
+brainscore | brainscore.tools.auto_register | DEFAULT_LANGUAGE_REGIONS
+brainscore | brainscore.tools.auto_register | DEFAULT_VISION_REGIONS
+brainscore | brainscore.tools.auto_register | ModelProfile
+brainscore | brainscore.tools.auto_register | WrapperRecommendation
+brainscore | brainscore.tools.auto_register | auto_register
+brainscore | brainscore.tools.auto_register | find_block_groups
+brainscore | brainscore.tools.auto_register | inspect_model
+brainscore | brainscore.tools.auto_register | scaffold_registration
+brainscore | brainscore.tools.auto_register | space_layers
+brainscore | brainscore.tools.contrastive_steering | ContrastiveSteering
+brainscore | brainscore.tools.layer_mapping | LayerMappingResult
+brainscore | brainscore.tools.layer_mapping | compute_rdm
+brainscore | brainscore.tools.layer_mapping | effective_dimensionality
+brainscore | brainscore.tools.layer_mapping | explore_layer_mapping
+brainscore | brainscore.tools.layer_mapping | extract_features_by_layer
+brainscore | brainscore.tools.layer_mapping | normalize_by_ceiling
+brainscore | brainscore.tools.layer_mapping | per_voxel_train_test
+brainscore | brainscore.tools.layer_mapping | rsa_layer_sweep
+brainscore | brainscore.tools.layer_mapping | rsa_score
+brainscore | brainscore.tools.layer_mapping | score_approaches
+brainscore | brainscore.tools.layer_mapping | score_budget_curve
+brainscore | brainscore.tools.layer_mapping | sweep_model
+brainscore | brainscore.tools.leace | LEACE
+brainscore | brainscore.tools.linear_probe | LinearProbe
+brainscore | brainscore.tools.percept_window | PerceptCapture
+brainscore | brainscore.tools.percept_window | PerceptWindow
+brainscore | brainscore.tools.percept_window | as_waveform
+brainscore | brainscore.tools.percept_window | decode_tokens
+brainscore | brainscore.tools.percept_window | denormalize_image
+brainscore | brainscore.tools.percept_window | find_normalization
+brainscore | brainscore.tools.percept_window | infer_modality
+brainscore | brainscore.tools.percept_window | minmax_image
+brainscore (internal) | brainscore.validation | (empty)
+brainscore (internal) | brainscore.validation.benchmark_parity | ADAPTER_SCORE_ULPS
+brainscore (internal) | brainscore.validation.benchmark_parity | CASES
+brainscore (internal) | brainscore.validation.benchmark_parity | CPU_FP32_POLICY
+brainscore (internal) | brainscore.validation.benchmark_parity | CPU_MEAN_DRIFT_ATOL
+brainscore (internal) | brainscore.validation.benchmark_parity | CPU_NATIVE_ULPS
+brainscore (internal) | brainscore.validation.benchmark_parity | CPU_SCORE_ATOL
+brainscore (internal) | brainscore.validation.benchmark_parity | FP32_POLICIES
+brainscore (internal) | brainscore.validation.benchmark_parity | HISTORICAL_POLICY
+brainscore (internal) | brainscore.validation.benchmark_parity | L4_FP32_POLICY
+brainscore (internal) | brainscore.validation.benchmark_parity | L4_NATIVE_ULPS
+brainscore (internal) | brainscore.validation.benchmark_parity | PEREIRA_ULP_MAGNITUDE_FLOOR
+brainscore (internal) | brainscore.validation.benchmark_parity | POLICIES
+brainscore (internal) | brainscore.validation.benchmark_parity | ParityCase
+brainscore (internal) | brainscore.validation.benchmark_parity | ParityFailure
+brainscore (internal) | brainscore.validation.benchmark_parity | RELEASE_CASES
+brainscore (internal) | brainscore.validation.benchmark_parity | RIDGE_CASES
+brainscore (internal) | brainscore.validation.benchmark_parity | adapter_score_tolerance
+brainscore (internal) | brainscore.validation.benchmark_parity | assert_pereira_activations
+brainscore (internal) | brainscore.validation.benchmark_parity | assert_pereira_score_drift
+brainscore (internal) | brainscore.validation.benchmark_parity | fp32_ulp_tolerance
+brainscore (internal) | brainscore.validation.benchmark_parity | local_subject
+brainscore (internal) | brainscore.validation.benchmark_parity | validate_case
+brainscore (internal) | brainscore.validation.cpu_profile | requested_cpu_profile
+brainscore (internal) | brainscore.validation.installed | InstalledImports
+brainscore (internal) | brainscore.validation.installed | PACKAGES
+brainscore (internal) | brainscore.validation.installed | REPORTS_ENV
+brainscore (internal) | brainscore.validation.installed | ROOTS_ENV
+brainscore (internal) | brainscore.validation.installed | main
+brainscore (internal) | brainscore.validation.installed | pytest_configure
+brainscore (internal) | brainscore.validation.installed | verify_wheels
+brainscore (internal) | brainscore.validation.integration | CACHE_PATHS
+brainscore (internal) | brainscore.validation.integration | bounded_run
+brainscore (internal) | brainscore.validation.integration | child_environment
+brainscore (internal) | brainscore.validation.integration | fingerprint
+brainscore (internal) | brainscore.validation.integration | main
+brainscore (internal) | brainscore.validation.integration | prepare_assets
+brainscore (internal) | brainscore.validation.integration | qualify
+brainscore (internal) | brainscore.validation.integration | read_evidence
+brainscore (internal) | brainscore.validation.integration | validate_pca_assets
+brainscore (internal) | brainscore.validation.integration_checks | IntegrationChecks
+brainscore (internal) | brainscore.validation.integration_checks | pytest_addoption
+brainscore (internal) | brainscore.validation.integration_checks | pytest_configure
+brainscore (internal) | brainscore.validation.integration_checks | record_placement
+brainscore (internal) | brainscore.validation.notebooks | EXCLUDED
+brainscore (internal) | brainscore.validation.notebooks | SELECTED
+brainscore (internal) | brainscore.validation.notebooks | SHARED_FOLDERS
+brainscore (internal) | brainscore.validation.notebooks | execute
+brainscore (internal) | brainscore.validation.notebooks | main
+brainscore (internal) | brainscore.validation.notebooks | run
+brainscore (internal) | brainscore.validation.optional_checks | OPTIONAL_SKIPS
+brainscore (internal) | brainscore.validation.package_contents | PERSONAL_PATH
+brainscore (internal) | brainscore.validation.package_contents | REQUIRED
+brainscore (internal) | brainscore.validation.package_contents | inspect_wheel
+brainscore (internal) | brainscore.validation.package_contents | main
+brainscore (internal) | brainscore.validation.parity_runtime | CPU_GPT2_SHA256
+brainscore (internal) | brainscore.validation.parity_runtime | checkpoint_manifest
+brainscore (internal) | brainscore.validation.parity_runtime | execution
+brainscore (internal) | brainscore.validation.parity_runtime | require_cpu_reference
+brainscore (internal) | brainscore.validation.parity_storage | ActivationSnapshot
+brainscore (internal) | brainscore.validation.parity_storage | CHUNK_BYTES
+brainscore (internal) | brainscore.validation.parity_storage | snapshot
+brainscore (internal) | brainscore.validation.required_checks | PLUGIN_TESTS
+brainscore (internal) | brainscore.validation.required_checks | RequiredChecks
+brainscore (internal) | brainscore.validation.required_checks | installed_argument
+brainscore (internal) | brainscore.validation.required_checks | plugin_nodeid
+brainscore (internal) | brainscore.validation.required_checks | pytest_addoption
+brainscore (internal) | brainscore.validation.required_checks | pytest_configure
+brainscore (internal) | brainscore.validation.required_checks | pytest_pycollect_makemodule
+brainscore (internal) | brainscore.validation.revisions | REPOSITORIES
+brainscore (internal) | brainscore.validation.revisions | main
+brainscore (internal) | brainscore.validation.revisions | parse_override
+brainscore (internal) | brainscore.validation.revisions | resolve
+brainscore (internal) | brainscore.validation.revisions | verify
+brainscore (internal) | brainscore.validation.run_parity | main
+brainscore (internal) | brainscore.validation.run_vision_parity | GIB
+brainscore (internal) | brainscore.validation.run_vision_parity | VISION_CASES
+brainscore (internal) | brainscore.validation.run_vision_parity | main
+brainscore (internal) | brainscore.validation.workspace | EVALUATOR_HELPER
+brainscore (internal) | brainscore.validation.workspace | PARALLEL
+brainscore (internal) | brainscore.validation.workspace | SUITES
+brainscore (internal) | brainscore.validation.workspace | WORKERS
+brainscore (internal) | brainscore.validation.workspace | main
+brainscore (internal) | brainscore.validation.workspace | missing_plugin_tests
+brainscore (internal) | brainscore.validation.workspace | qualify
+brainscore (internal) | brainscore.validation.workspace | stage_tests
+brainscore (internal) | brainscore.validation.workspace | suite_arguments
+brainscore | brainscore.visualization | SCHAEFER_7NETWORKS
+brainscore | brainscore.visualization | ablation_effect_bar
+brainscore | brainscore.visualization | before_after_difference
+brainscore | brainscore.visualization | composite_selection_map
+brainscore | brainscore.visualization | cortical_surface_map
+brainscore | brainscore.visualization | cortical_surface_movie
+brainscore | brainscore.visualization | fetch_schaefer_fsaverage_annot
+brainscore | brainscore.visualization | glass_brain_map
+brainscore | brainscore.visualization | glass_brain_movie
+brainscore | brainscore.visualization | layer_modality_heatmap
+brainscore | brainscore.visualization | layer_unit_heatmap
+brainscore | brainscore.visualization | network_strip
+brainscore | brainscore.visualization | normalize_values
+brainscore | brainscore.visualization | normalized_scaling_overlay
+brainscore | brainscore.visualization | parcel_grid_heatmap
+brainscore | brainscore.visualization | parcels_to_nifti
+brainscore | brainscore.visualization | parcels_to_vertices
+brainscore | brainscore.visualization | quickbrain_outline_map
+brainscore | brainscore.visualization | quickbrain_outline_movie
+brainscore | brainscore.visualization | response_heatmap
+brainscore | brainscore.visualization | scaling_curve_single
+brainscore | brainscore.visualization | scaling_curves_grid
+brainscore | brainscore.visualization | selectivity_histogram
+brainscore | brainscore.visualization | units_per_layer_bar
+brainscore | brainscore.visualization | vertex_surface_map
+brainscore | brainscore.visualization | voxel_surface_map
+brainscore | brainscore.visualization.ablation_plot | ablation_effect_bar
+brainscore | brainscore.visualization.ablation_plot | before_after_difference
+brainscore | brainscore.visualization.ablation_plot | response_heatmap
+brainscore | brainscore.visualization.brain_map | QUICKBRAIN_INSTALL_HINT
+brainscore | brainscore.visualization.brain_map | SCHAEFER_7NETWORKS
+brainscore | brainscore.visualization.brain_map | cortical_surface_map
+brainscore | brainscore.visualization.brain_map | cortical_surface_movie
+brainscore | brainscore.visualization.brain_map | fetch_schaefer_fsaverage_annot
+brainscore | brainscore.visualization.brain_map | glass_brain_map
+brainscore | brainscore.visualization.brain_map | glass_brain_movie
+brainscore | brainscore.visualization.brain_map | network_strip
+brainscore | brainscore.visualization.brain_map | normalize_values
+brainscore | brainscore.visualization.brain_map | parcel_grid_heatmap
+brainscore | brainscore.visualization.brain_map | parcels_to_nifti
+brainscore | brainscore.visualization.brain_map | parcels_to_vertices
+brainscore | brainscore.visualization.brain_map | quickbrain_outline_map
+brainscore | brainscore.visualization.brain_map | quickbrain_outline_movie
+brainscore | brainscore.visualization.brain_map | vertex_surface_map
+brainscore | brainscore.visualization.brain_map | voxel_surface_map
+brainscore | brainscore.visualization.layer_contribution | layer_modality_heatmap
+brainscore | brainscore.visualization.layer_contribution | layer_unit_heatmap
+brainscore | brainscore.visualization.scaling_curve | normalized_scaling_overlay
+brainscore | brainscore.visualization.scaling_curve | scaling_curve_single
+brainscore | brainscore.visualization.scaling_curve | scaling_curves_grid
+brainscore | brainscore.visualization.unit_selection_plot | composite_selection_map
+brainscore | brainscore.visualization.unit_selection_plot | selectivity_histogram
+brainscore | brainscore.visualization.unit_selection_plot | units_per_layer_bar
+brainscore | brainscore.witness | ENV_STEP
+brainscore | brainscore.witness | INTERVENTION
+brainscore | brainscore.witness | STIMULUS
+brainscore | brainscore.witness | Witness
+brainscore | brainscore.witness | WitnessEvent
+brainscore | brainscore.witness_render | render_event
+brainscore_core | brainscore_core | Benchmark
+brainscore_core | brainscore_core | CatalogEntry
+brainscore_core | brainscore_core | CompatibilityError
+brainscore_core | brainscore_core | CompatibilityWarning
+brainscore_core | brainscore_core | ExecutionNotFeasibleError
+brainscore_core | brainscore_core | MemoryError
+brainscore_core | brainscore_core | Metric
+brainscore_core | brainscore_core | Perturbation
+brainscore_core | brainscore_core | PerturbationApplied
+brainscore_core | brainscore_core | Score
+brainscore_core | brainscore_core | Selection
+brainscore_core | brainscore_core | StateChange
+brainscore_core | brainscore_core | Subject
+brainscore_core | brainscore_core | TaskContext
+brainscore_core | brainscore_core | check_compatibility
+brainscore_core | brainscore_core | check_memory
+brainscore_core | brainscore_core | io_catalog
+brainscore_core | brainscore_core.assembly_builder (no __all__: the names unified imports) | concat_neuroid_assemblies
+brainscore_core | brainscore_core.assembly_builder (no __all__: the names unified imports) | make_assembly
+brainscore_core | brainscore_core.assembly_builder (no __all__: the names unified imports) | make_layer_neuroid_coords
+brainscore_core | brainscore_core.assembly_builder (no __all__: the names unified imports) | make_neuroid_ids
+brainscore_core | brainscore_core.assembly_builder (no __all__: the names unified imports) | replace_presentation_coord
+brainscore_core | brainscore_core.benchmarks (no __all__: the names unified imports) | Benchmark
+brainscore_core | brainscore_core.benchmarks (no __all__: the names unified imports) | BenchmarkBase
+brainscore_core | brainscore_core.compatibility | CompatibilityError
+brainscore_core | brainscore_core.compatibility | CompatibilityMatch
+brainscore_core | brainscore_core.compatibility | CompatibilityWarning
+brainscore_core | brainscore_core.compatibility | ExecutionNotFeasibleError
+brainscore_core | brainscore_core.compatibility | benchmark_accepted_input_channels
+brainscore_core | brainscore_core.compatibility | benchmark_input_channels
+brainscore_core | brainscore_core.compatibility | benchmark_requested_output_channels
+brainscore_core | brainscore_core.compatibility | benchmark_required_input_channels
+brainscore_core | brainscore_core.compatibility | check_channel_compatibility
+brainscore_core | brainscore_core.compatibility | check_compatibility
+brainscore_core | brainscore_core.compatibility | ensure_legacy_benchmark_modalities
+brainscore_core | brainscore_core.compatibility | validate_channels
+brainscore_core | brainscore_core.contract | Subject
+brainscore_core | brainscore_core.contract | TaskContext
+brainscore_core | brainscore_core.contract | required_traits_for
+brainscore_core | brainscore_core.environment | ActionSpec
+brainscore_core | brainscore_core.environment | ArraySpec
+brainscore_core | brainscore_core.environment | DiscreteSpec
+brainscore_core | brainscore_core.environment | MappingSpec
+brainscore_core | brainscore_core.environment | TextSpec
+brainscore_core | brainscore_core.environment_check | UNAVAILABLE
+brainscore_core | brainscore_core.environment_check | bit_for_bit_comparable
+brainscore_core | brainscore_core.environment_check | check_env_bounds
+brainscore_core | brainscore_core.environment_check | code_commit
+brainscore_core | brainscore_core.environment_check | describe_env
+brainscore_core | brainscore_core.environment_check | environment_distributions
+brainscore_core | brainscore_core.environment_check | environment_fingerprint
+brainscore_core | brainscore_core.environment_check | math_threads
+brainscore_core | brainscore_core.environment_check | warn_on_drift
+brainscore_core | brainscore_core.events | Perturbation
+brainscore_core | brainscore_core.events | PerturbationApplied
+brainscore_core | brainscore_core.events | Selection
+brainscore_core | brainscore_core.events | StateChange
+brainscore_core | brainscore_core.execution_plan | ExecutionPlan
+brainscore_core | brainscore_core.extraction_cache | FileContent
+brainscore_core | brainscore_core.extraction_cache | UncacheableConfiguration
+brainscore_core | brainscore_core.extraction_cache | activation_cache_disabled
+brainscore_core | brainscore_core.extraction_cache | extraction_fingerprint
+brainscore_core | brainscore_core.extraction_cache | file_inputs
+brainscore_core | brainscore_core.extraction_cache | fingerprint
+brainscore_core | brainscore_core.extraction_cache | implementation_config
+brainscore_core | brainscore_core.extraction_cache | model_config
+brainscore_core | brainscore_core.extraction_cache | store_enabled
+brainscore_core | brainscore_core.extraction_cache | store_xarray
+brainscore_core | brainscore_core.extraction_cache | weight_fingerprint_scope
+brainscore_core | brainscore_core.extraction_cache | wrapper_config
+brainscore_core | brainscore_core.hf_compat (no __all__: the names unified imports) | pin_image_processor
+brainscore_core | brainscore_core.io_catalog | BOTH
+brainscore_core | brainscore_core.io_catalog | CHANNEL_FORMS
+brainscore_core | brainscore_core.io_catalog | CatalogEntry
+brainscore_core | brainscore_core.io_catalog | INPUT
+brainscore_core | brainscore_core.io_catalog | MODALITY_ALIASES
+brainscore_core | brainscore_core.io_catalog | MODALITY_TO_INPUT_CHANNEL
+brainscore_core | brainscore_core.io_catalog | MOTOR_ACTS
+brainscore_core | brainscore_core.io_catalog | OUTPUT
+brainscore_core | brainscore_core.io_catalog | RESPONSE_META_KEYS
+brainscore_core | brainscore_core.io_catalog | ShapeValidator
+brainscore_core | brainscore_core.io_catalog | TABLE_ROW_META_KEYS
+brainscore_core | brainscore_core.io_catalog | all_entries
+brainscore_core | brainscore_core.io_catalog | canonical_modality
+brainscore_core | brainscore_core.io_catalog | check_payload
+brainscore_core | brainscore_core.io_catalog | column_channel
+brainscore_core | brainscore_core.io_catalog | form_problem
+brainscore_core | brainscore_core.io_catalog | get
+brainscore_core | brainscore_core.io_catalog | has
+brainscore_core | brainscore_core.io_catalog | modalities_to_input_channels
+brainscore_core | brainscore_core.io_catalog | payload_type_notes
+brainscore_core | brainscore_core.io_catalog | register_channel
+brainscore_core | brainscore_core.io_catalog | stimulus_columns
+brainscore_core | brainscore_core.io_catalog | validate
+brainscore_core | brainscore_core.legacy_facade | LEGACY_API
+brainscore_core | brainscore_core.legacy_facade | LegacyBenchmarkFacade
+brainscore_core | brainscore_core.legacy_facade | MAX_INVALID_ANSWER_FRACTION
+brainscore_core | brainscore_core.legacy_facade | OLD_LABEL_POLICY
+brainscore_core | brainscore_core.legacy_facade | PASSIVE
+brainscore_core | brainscore_core.legacy_facade | READING_TIME_POLICY
+brainscore_core | brainscore_core.legacy_facade | REPLACED_ANSWER_POLICY
+brainscore_core | brainscore_core.legacy_facade | SESSION_API
+brainscore_core | brainscore_core.legacy_facade | declared_visual_degrees
+brainscore_core | brainscore_core.legacy_facade | fitted_labels
+brainscore_core | brainscore_core.legacy_facade | mark_legacy_benchmark
+brainscore_core | brainscore_core.legacy_facade | record_replaced_answers
+brainscore_core | brainscore_core.legacy_facade | repeat_over_time_bins
+brainscore_core | brainscore_core.legacy_facade | resolve_invalid_answers
+brainscore_core | brainscore_core.legacy_facade | subject_for_benchmark
+brainscore_core | brainscore_core.legacy_facade | text_stimulus_set
+brainscore_core | brainscore_core.memory | ACTIVATION_DTYPE_BYTES
+brainscore_core | brainscore_core.memory | EXTRACTION_TRANSIENT_FACTOR
+brainscore_core | brainscore_core.memory | MemoryError
+brainscore_core | brainscore_core.memory | PIPELINE_OVERHEAD
+brainscore_core | brainscore_core.memory | SAFETY_FACTORS
+brainscore_core | brainscore_core.memory | check_memory
+brainscore_core | brainscore_core.memory | estimate_metric_memory
+brainscore_core | brainscore_core.memory | get_available_memory
+brainscore_core | brainscore_core.memory | get_host_available_memory
+brainscore_core | brainscore_core.metrics (no __all__: the names unified imports) | Metric
+brainscore_core | brainscore_core.metrics (no __all__: the names unified imports) | Score
+brainscore_core | brainscore_core.metrics (no __all__: the names unified imports) | per_unit_pearson
+brainscore_core | brainscore_core.plugin_management.generic_plugin_tests_helper (no __all__: the names unified imports) | pytest_generate_tests
+brainscore_core | brainscore_core.plugin_management.import_plugin (no __all__: the names unified imports) | PluginDependencyError
+brainscore_core | brainscore_core.plugin_management.import_plugin (no __all__: the names unified imports) | PluginNotFoundError
+brainscore_core | brainscore_core.plugin_management.import_plugin (no __all__: the names unified imports) | installation_preference
+brainscore_core | brainscore_core.plugin_management.parse_plugin_changes (no __all__: the names unified imports) | get_plugin_ids
+brainscore_core | brainscore_core.preflight | check_cache_directory
+brainscore_core | brainscore_core.response_formats | argmax
+brainscore_core | brainscore_core.response_formats | response_record
+brainscore_core | brainscore_core.response_formats | softmax
+brainscore_core | brainscore_core.response_formats | softmax_argmax
+brainscore_core | brainscore_core.responses | Choice
+brainscore_core | brainscore_core.responses | PART_CHANNELS
+brainscore_core | brainscore_core.responses | Prompt
+brainscore_core | brainscore_core.responses | Scale
+brainscore_core | brainscore_core.responses | Segments
+brainscore_core | brainscore_core.responses | Text
+brainscore_core | brainscore_core.responses | labels_of
+brainscore_core | brainscore_core.responses | part_columns
+brainscore_core | brainscore_core.responses | response_channels
+brainscore_core | brainscore_core.responses | trial_prompt
+brainscore_core | brainscore_core.score_metadata | MeasureRecord
+brainscore_core | brainscore_core.score_metadata | note_session
+brainscore_core | brainscore_core.score_metadata | record_measures
+brainscore_core | brainscore_core.score_metadata | requested_output_channels_for_score
+brainscore_core | brainscore_core.score_metadata | stamp_score_metadata
+brainscore_core | brainscore_core.score_status | STATUS_NA
+brainscore_core | brainscore_core.score_status | na_score
+brainscore_core | brainscore_core.session_drivers | behavior_stimuli_from_session
+brainscore_core | brainscore_core.session_drivers | declared_only
+brainscore_core | brainscore_core.session_drivers | demultiplex_neural_output
+brainscore_core | brainscore_core.session_drivers | drive_behavior_session
+brainscore_core | brainscore_core.session_drivers | drive_behavior_session_streaming
+brainscore_core | brainscore_core.session_drivers | drive_environment_session
+brainscore_core | brainscore_core.session_drivers | drive_neural_session
+brainscore_core | brainscore_core.session_drivers | drive_neural_session_streaming
+brainscore_core | brainscore_core.session_drivers | drive_state_change_session
+brainscore_core | brainscore_core.session_drivers | drive_typed_session
+brainscore_core | brainscore_core.session_drivers | measurement_settings
+brainscore_core | brainscore_core.session_drivers | refuse_variance
+brainscore_core | brainscore_core.session_drivers | send_outputs
+brainscore_core | brainscore_core.session_drivers | session_outputs
+brainscore_core | brainscore_core.session_drivers | stream_trials
+brainscore_core | brainscore_core.session_drivers | task_input_channels
+brainscore_core | brainscore_core.streaming | BEGIN
+brainscore_core | brainscore_core.streaming | CONTROL_CHANNEL
+brainscore_core | brainscore_core.streaming | END
+brainscore_core | brainscore_core.streaming | END_REASONS
+brainscore_core | brainscore_core.streaming | FixedSource
+brainscore_core | brainscore_core.streaming | NamedStreams
+brainscore_core | brainscore_core.streaming | PART_KEY
+brainscore_core | brainscore_core.streaming | RESPOND
+brainscore_core | brainscore_core.streaming | STREAM_NAME_KEY
+brainscore_core | brainscore_core.streaming | Session
+brainscore_core | brainscore_core.streaming | Source
+brainscore_core | brainscore_core.streaming | StreamEvent
+brainscore_core | brainscore_core.streaming | begin_event
+brainscore_core | brainscore_core.streaming | channel_declared
+brainscore_core | brainscore_core.streaming | check_event
+brainscore_core | brainscore_core.streaming | check_response_formats
+brainscore_core | brainscore_core.streaming | end_event
+brainscore_core | brainscore_core.streaming | events_row
+brainscore_core | brainscore_core.streaming | join_events
+brainscore_core | brainscore_core.streaming | parse_channel
+brainscore_core | brainscore_core.streaming | respond_event
+brainscore_core | brainscore_core.streaming | row_events
+brainscore_core | brainscore_core.streaming_helpers | EnvironmentSource
+brainscore_core | brainscore_core.streaming_helpers | apply_state_change
+brainscore_core | brainscore_core.streaming_helpers | behavioral_response
+brainscore_core | brainscore_core.streaming_helpers | drain_session_inputs
+brainscore_core | brainscore_core.streaming_helpers | environment_session
+brainscore_core | brainscore_core.streaming_helpers | neural_response
+brainscore_core | brainscore_core.streaming_helpers | run_environment
+brainscore_core | brainscore_core.streaming_helpers | session_stimuli
+brainscore_core | brainscore_core.streaming_helpers | stimulus_session
+brainscore_core | brainscore_core.supported_data_standards.brainio (no __all__: the names unified imports) | assemblies
+brainscore_core | brainscore_core.supported_data_standards.brainio.assemblies (no __all__: the names unified imports) | BehavioralAssembly
+brainscore_core | brainscore_core.supported_data_standards.brainio.assemblies (no __all__: the names unified imports) | NeuroidAssembly
+brainscore_core | brainscore_core.supported_data_standards.brainio.assemblies (no __all__: the names unified imports) | NeuronRecordingAssembly
+brainscore_core | brainscore_core.supported_data_standards.brainio.assemblies (no __all__: the names unified imports) | array_is_element
+brainscore_core | brainscore_core.supported_data_standards.brainio.assemblies (no __all__: the names unified imports) | walk_coords
+brainscore_core | brainscore_core.supported_data_standards.brainio.fetch (no __all__: the names unified imports) | BotoFetcher
+brainscore_core | brainscore_core.supported_data_standards.brainio.fetch (no __all__: the names unified imports) | verify_sha1
+brainscore_core | brainscore_core.supported_data_standards.brainio.s3 (no __all__: the names unified imports) | get_path
+brainscore_core | brainscore_core.supported_data_standards.brainio.s3 (no __all__: the names unified imports) | load_assembly_from_s3
+brainscore_core | brainscore_core.supported_data_standards.brainio.s3 (no __all__: the names unified imports) | load_file
+brainscore_core | brainscore_core.supported_data_standards.brainio.s3 (no __all__: the names unified imports) | load_stimulus_set_from_s3
+brainscore_core | brainscore_core.supported_data_standards.brainio.s3 (no __all__: the names unified imports) | load_weight_file
+brainscore_core | brainscore_core.supported_data_standards.brainio.stimuli (no __all__: the names unified imports) | StimulusSet
+brainscore_core | brainscore_core.text (no __all__: the names unified imports) | contextualized_texts
+brainscore_core | brainscore_core.text (no __all__: the names unified imports) | prepare_context
+brainscore_core | brainscore_core.time_axis | require_one_time_axis
+BrainScoreModel | POSITIONAL_OR_KEYWORD | identifier
+BrainScoreModel | POSITIONAL_OR_KEYWORD | model = None
+BrainScoreModel | POSITIONAL_OR_KEYWORD | region_layer_map = None
+BrainScoreModel | KEYWORD_ONLY | extractor = None
+BrainScoreModel | KEYWORD_ONLY | behavioral_readout_layer = None
+BrainScoreModel | KEYWORD_ONLY | answer = None
+BrainScoreModel | KEYWORD_ONLY | reply = None
+BrainScoreModel | KEYWORD_ONLY | likelihood = None
+BrainScoreModel | KEYWORD_ONLY | policy = None
+BrainScoreModel | KEYWORD_ONLY | policy_in_channels = ('observation',)
+BrainScoreModel | KEYWORD_ONLY | policy_out_channels = ('motor',)
+BrainScoreModel | KEYWORD_ONLY | intervention = None
+BrainScoreModel | KEYWORD_ONLY | capabilities = ()
+BrainScoreModel | KEYWORD_ONLY | memory = None
+BrainScoreModel | KEYWORD_ONLY | in_channels = None
+BrainScoreModel | KEYWORD_ONLY | required_channels = None
+BrainScoreModel | KEYWORD_ONLY | visual_degrees = 8
+BrainScoreModel | KEYWORD_ONLY | behavior_map = None
+BrainScoreModel | KEYWORD_ONLY | output_inputs = None
+Session | POSITIONAL_OR_KEYWORD | source
+Session | POSITIONAL_OR_KEYWORD | outputs = None
+Session | POSITIONAL_OR_KEYWORD | task = None
+Session | KEYWORD_ONLY | stimuli = None
+Session | KEYWORD_ONLY | time_bins = None
+Session | KEYWORD_ONLY | layers_per_pass = None
+Subject | abstract property | identifier
+Subject | abstract property | in_channels
+Subject | abstract property | out_channels
+Subject | property | output_inputs
+Subject | abstract method | participate
+Subject | property | required_channels
+Subject | method | reset
+Subject | property | traits

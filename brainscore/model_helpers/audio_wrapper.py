@@ -38,6 +38,7 @@ to mono before the processor.
 
 import logging
 from collections import OrderedDict
+from functools import partial
 from typing import Callable, List, Optional
 
 import numpy as np
@@ -50,10 +51,12 @@ from brainscore_core.assembly_builder import (
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.extraction_cache import store_xarray
 from brainscore.model_helpers.extractors import (
-    CachingExtractor, LiveRecording, as_numpy, attention_mask, catalog_columns, catalog_paths,
+    CachingExtractor, LiveRecording, as_array, attention_mask, catalog_columns, catalog_paths,
     checked_aggregation, one_dtype, run_batches,
 )
 
+
+__all__ = ['AudioWrapper']
 
 logger = logging.getLogger(__name__)
 
@@ -370,8 +373,8 @@ class AudioWrapper(CachingExtractor):
                      for k, v in processed.items()}
 
         self._model.eval()
-        with LiveRecording(self._model, self._model, layers, as_numpy, inputs=attention_mask) as recording, \
-                torch.no_grad():
+        with LiveRecording(self._model, self._model, layers, partial(as_array, cast='none'),
+                           inputs=attention_mask) as recording, torch.no_grad():
             self._model(**processed)
             layer_results, mask = recording.take()
 
@@ -474,7 +477,8 @@ class AudioWrapper(CachingExtractor):
                 self._measure_step(activity, lengths.get(path, read[1]))
             return self._layers(self._aggregate(activity, read[0]), [path])
 
-        return LiveRecording(self._model, self._model, layers, as_numpy, package, inputs, one_input=True)
+        return LiveRecording(self._model, self._model, layers, partial(as_array, cast='none'), package, inputs,
+                             one_input=True)
 
     def layer_names(self):
         """Layer paths this extractor can record, relative to the module it wraps."""

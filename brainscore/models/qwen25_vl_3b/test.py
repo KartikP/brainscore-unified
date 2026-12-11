@@ -52,7 +52,8 @@ def stand_ins(monkeypatch):
     monkeypatch.setattr(family, 'load_qwen', lambda identifier, size: (network, SimpleNamespace(tokenizer=None), {}))
     monkeypatch.setattr(family, '_bf16_provenance', lambda model, processor, download: {})
     monkeypatch.setattr(family, 'picture_extractor', lambda model, processor, identifier:
-                        _StandInExtractor(f'{identifier}-vision', [f'blocks.{i}' for i in range(32)]))
+                        _StandInExtractor(f'{identifier}-vision', [f'blocks.{i}{part}' for i in range(32)
+                                                                   for part in ('', '.mlp.hidden')]))
     monkeypatch.setattr(text_wrapper, 'TextWrapper', lambda identifier, **kwargs:
                         _StandInExtractor(identifier, [f'layers.{i}' for i in range(36)]))
     return family
@@ -79,7 +80,7 @@ def _pictures(tmp_path, n=3):
 def test_cortex_names_every_third_vision_block_and_a_session_answers_it(stand_ins, tmp_path, identifier):
     import numpy as np
     from brainscore_core.streaming_helpers import neural_response
-    expected = tuple(f'blocks.{i}' for i in (2, 5, 8, 11, 14, 17, 20, 23, 26, 29))
+    expected = tuple(f'blocks.{i}.mlp.hidden' for i in (2, 5, 8, 11, 14, 17, 20, 23, 26, 29))
     assert stand_ins.CORTEX_LAYERS == expected
     subject = stand_ins.get_model(identifier)
     layers = subject.region_layer_map         # also declared by the provenance wrapper of the bf16 registration
@@ -106,3 +107,26 @@ def _assert_nsd_takes_the_image_only(subject):
         match = check_compatibility(subject, Allen2022Cortex(identifier=identifier, root='/nothing-packaged-here',
                                                              n_images=n_images))
         assert match.consumed_inputs == {'vision:image'} and match.kind == 'full'
+
+
+def test_the_hidden_module_of_the_gated_mlp_keeps_every_value_and_runs_once():
+    torch = pytest.importorskip('torch')
+    import copy
+    from types import SimpleNamespace
+    modeling = pytest.importorskip('transformers.models.qwen2_5_vl.modeling_qwen2_5_vl')
+    from .model import add_mlp_hidden_modules
+    torch.manual_seed(0)
+    mlp = modeling.Qwen2_5_VLMLP(SimpleNamespace(hidden_size=8, intermediate_size=16, hidden_act='silu'), bias=True)
+    x = torch.randn(5, 8)
+    with torch.no_grad():
+        before = mlp(x)
+        add_mlp_hidden_modules(SimpleNamespace(blocks=[SimpleNamespace(mlp=mlp)]))
+        seen = []
+        mlp.hidden.register_forward_hook(lambda module, inputs, output: seen.append(output.clone()))
+        after = mlp(x)
+        assert len(seen) == 1                             # the hidden layer runs once per input
+        copied = copy.deepcopy(mlp)
+        mlp.up_proj.weight.add_(1.0)
+        assert torch.equal(copied(x), before)             # a deep copy computes with its own modules
+    assert torch.equal(before, after)
+    assert torch.equal(seen[0], torch.nn.functional.silu(copied.gate_proj(x)) * copied.up_proj(x))   # the product

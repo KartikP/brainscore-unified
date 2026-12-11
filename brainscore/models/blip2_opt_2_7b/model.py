@@ -64,8 +64,9 @@ REGION_LAYER_MAP = {
 }
 
 # The region cortex: every k-th block of the vision part, at most 12 (the rule of the study models);
-# of 39 ViT-G blocks, every 4th. No layer of the Q-Former or of the OPT decoder.
-CORTEX_LAYERS = tuple(f'encoder.layers.{i}' for i in range(3, 39, 4))
+# of 39 ViT-G blocks, every 4th. No layer of the Q-Former or of the OPT decoder. Each band is the MLP hidden layer of
+# its block (``mlp.activation_fn``: the output of the activation of the block's feed-forward part; owner, 2026-12-08).
+CORTEX_LAYERS = tuple(f'encoder.layers.{i}.mlp.activation_fn' for i in range(3, 39, 4))
 CORTEX = CompositeSelector(tuple((layer, None) for layer in CORTEX_LAYERS), modality='vision')
 
 
@@ -76,7 +77,7 @@ def _make_answer(blip_model, blip_processor, max_new_tokens: int = 8):
     question-and-answer form, "Question: {instruction} Choose from: {labels}. Answer:",
     and the model's completion is returned for ``BrainScoreModel`` to parse.
     """
-    from brainscore.model_helpers.api_behavioral import row_parts
+    from brainscore.model_helpers.replies import row_parts
 
     def generate(stimulus_row, instruction: str, label_set: List[str]) -> str:
         image_column, text_column = row_parts(stimulus_row, 'BLIP-2 answer')

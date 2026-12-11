@@ -11,7 +11,7 @@ import pytest
 
 from brainscore import BrainScoreModel
 from brainscore.harnesses.grid_game import (
-    GridGameEnv, ACTIONS, greedy_oracle_policy, random_action_policy,
+    GridGame, ACTIONS, greedy_oracle_policy, random_action_policy,
     play_game, evaluate_policy,
 )
 
@@ -26,14 +26,14 @@ def _embodied_model(policy):
 
 class TestEnvMechanics:
     def test_reset_places_agent_and_goal_distinct(self):
-        env = GridGameEnv(size=5, seed=1)
+        env = GridGame(size=5, seed=1)
         obs = env.reset()
         assert env.agent_pos != env.goal_pos
         assert obs['frame'].shape == (5 * 32, 5 * 32, 3)
         assert obs['frame'].dtype == np.uint8
 
     def test_step_moves_and_clamps_to_bounds(self):
-        env = GridGameEnv(size=4, seed=0)
+        env = GridGame(size=4, seed=0)
         env.agent_pos = (0, 0)
         # moving up from the top row is a no-op (clamped)
         _, _, _, info = env.step(0)
@@ -41,28 +41,28 @@ class TestEnvMechanics:
         assert info['moved'] is False
 
     def test_a_refused_action_spends_no_step(self):
-        env = GridGameEnv(size=4, seed=0, max_steps=2)
+        env = GridGame(size=4, seed=0, max_steps=2)
         with pytest.raises(ValueError):
             env.step(4)                              # not a legal action
         _, _, done, info = env.step(None)            # an invalid move: the agent stays
         assert info['steps'] == 1 and not done
 
     def test_reaching_goal_gives_reward_and_done(self):
-        env = GridGameEnv(size=4, seed=0)
+        env = GridGame(size=4, seed=0)
         env.agent_pos = (1, 0)
         env.goal_pos = (0, 0)
         obs, reward, done, info = env.step(0)  # up -> onto goal
         assert reward == 1.0 and done and info['reached_goal']
 
     def test_walls_block_movement(self):
-        env = GridGameEnv(size=4, seed=0, n_walls=0)
+        env = GridGame(size=4, seed=0, n_walls=0)
         env.agent_pos = (1, 1)
         env.walls = {(0, 1)}
         env.step(0)  # try to move up into a wall
         assert env.agent_pos == (1, 1)
 
     def test_ascii_board_has_player_and_goal(self):
-        env = GridGameEnv(size=4, seed=0)
+        env = GridGame(size=4, seed=0)
         observation = env.reset(seed=0)
         board = env.ascii_board()
         assert 'P' in board and 'G' in board
@@ -74,7 +74,7 @@ class TestEnvMechanics:
 
 class TestClosedLoop:
     def test_oracle_solves_wall_free_optimally(self):
-        env = GridGameEnv(size=6, seed=7, n_walls=0)
+        env = GridGame(size=6, seed=7, n_walls=0)
         model = _embodied_model(greedy_oracle_policy)
         res = play_game(model, env)
         assert res['solved']
@@ -84,7 +84,7 @@ class TestClosedLoop:
 
     def test_process_dispatches_to_policy(self):
         # The loop must go through model.process(row), not a side door.
-        env = GridGameEnv(size=5, seed=3)
+        env = GridGame(size=5, seed=3)
         calls = {'n': 0}
 
         def counting_policy(row):
@@ -97,7 +97,7 @@ class TestClosedLoop:
         assert res['solved']
 
     def test_actions_are_legal_indices(self):
-        env = GridGameEnv(size=6, seed=2)
+        env = GridGame(size=6, seed=2)
         model = _embodied_model(greedy_oracle_policy)
         res = play_game(model, env)
         assert all(a in ACTIONS for a in res['actions'])
@@ -129,13 +129,13 @@ class TestNullSeparation:
 
 class TestRunEnvironmentContract:
     """The GridGameEnvironment adapter lets the generic run_environment helper
-    drive the game — the raw GridGameEnv cannot, by design."""
+    drive the game — the raw GridGame cannot, by design."""
 
     def test_adapter_drives_via_run_environment(self):
         from brainscore_core.streaming_helpers import run_environment
         from brainscore.harnesses.grid_game import GridGameEnvironment
 
-        env = GridGameEnv(size=6, seed=7, n_walls=0)
+        env = GridGame(size=6, seed=7, n_walls=0)
         model = _embodied_model(greedy_oracle_policy)
         motor = run_environment(model, GridGameEnvironment(env))
 
@@ -150,7 +150,7 @@ class TestRunEnvironmentContract:
         # The underlying env returns a bare observation dict, not a row of channels,
         # so the generic helper rejects it: the adapter is required (guards the contract).
         from brainscore_core.streaming_helpers import run_environment
-        env = GridGameEnv(size=4, seed=0)
+        env = GridGame(size=4, seed=0)
         model = _embodied_model(greedy_oracle_policy)
         with pytest.raises(ValueError, match="channel"):
             run_environment(model, env)

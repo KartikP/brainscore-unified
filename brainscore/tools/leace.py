@@ -12,6 +12,9 @@ from ._activity_data import _fitting_data, _fitting_provenance
 from ._fitted_transform import FittedActivityTransform
 
 
+__all__ = ['LEACE']
+
+
 class LEACE(FittedActivityTransform):
     """Fit categorical linear concept erasure on explicitly supplied discovery data."""
     identifier = 'leace'

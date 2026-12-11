@@ -6,6 +6,8 @@ from pathlib import Path
 import platform
 from unittest.mock import patch
 
+__all__ = ['CPU_GPT2_SHA256', 'require_cpu_reference', 'checkpoint_manifest', 'execution']
+
 # Serialized reference inputs used for the first CPU calibration. Re-saving or
 # changing them requires a separately recorded qualification, not silent reuse.
 CPU_GPT2_SHA256 = {

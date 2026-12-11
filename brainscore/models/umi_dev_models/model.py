@@ -7,7 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
 from pathlib import Path
 
-from brainscore.model_helpers.screen import SCREEN_FORMS, SCREEN_INPUTS, screen_and_grid_parts
+from brainscore.model_helpers.screen import screen_and_grid_parts
 from brainscore.model_helpers.provenance import ProvenanceSubject
 from brainscore.models._shared import one_layer_pca
 
@@ -27,8 +27,10 @@ REQUIREMENTS = [re.split(r'[<>=!~;\[ ]', line.strip())[0] for line in
 
 # The depth hypothesis: a region's layer is the block at f * (N - 1) of a part's N blocks,
 # rounded half up. No data chose these values; a change of a value takes a new version word.
-# v2 adds V3 and the fLoc category regions (as IT and VWFA) and the cortex rule; the v1 depths hold.
-DEPTH_HYPOTHESIS = 'depth hypothesis v2'
+# v2 adds V3 and the fLoc category regions (as IT and VWFA) and the cortex rule; the v1 depths hold. v3 (2026-12-08):
+# each cortex band is the MLP hidden layer of its block (``cortex_module`` of the configuration; a gated MLP: the product
+# of its two branches); the depths hold.
+DEPTH_HYPOTHESIS = 'depth hypothesis v3'
 DEPTH_TABLE = {
     'vision': {'V1': 0.10, 'V2': 0.25, 'V3': 0.35, 'V4': 0.50, 'IT': 0.90, 'VWFA': 0.90,
                **dict.fromkeys(('FFA', 'OFA', 'pSTS', 'PPA', 'OPA', 'MPA', 'EBA'), 0.90)},
@@ -47,6 +49,23 @@ def depth_layers(block_paths, depths):
                               for region, f in depths.items()}
 
 
+def add_mlp_hidden_modules(blocks) -> None:
+    """Give the gated MLP of each block its hidden layer as a module ``hidden``: the forward becomes
+    ``down_proj(hidden(act_fn(gate_proj(x)) * up_proj(x)))``, with ``hidden`` an identity, so every value of the model
+    stays the same (a test compares the outputs). The forward is a method bound to its module, so a deep copy computes
+    with its own modules."""
+    import types
+    import torch
+    for block in blocks:
+        block.mlp.hidden = torch.nn.Identity()
+        block.mlp.forward = types.MethodType(_gated_mlp, block.mlp)
+
+
+def _gated_mlp(self, x):
+    """The forward of a gated MLP with its hidden layer as a module."""
+    return self.down_proj(self.hidden(self.act_fn(self.gate_proj(x)) * self.up_proj(x)))
+
+
 def cortex_layers(block_paths, n_max=CORTEX_BANDS):
     """Every k-th block of ``block_paths`` (the k-th, 2k-th, ...), k the smallest step that gives at most ``n_max``."""
     k = -(-len(block_paths) // n_max)
@@ -57,7 +76,9 @@ class _StudySubject(ProvenanceSubject):
     """The study's provenance on every response, and the inputs the policy acts on: on the grid game it
     reads the board in the form the benchmark sends (the frame or the text board) and the legal acts of the
     observation; on a task on a
-    screen (``motor:key``, ``motor:pointer``) it reads the screen, its frames, the briefing and the turn. The study records the
+    screen (``motor:key``, ``motor:pointer``) it reads the screen, its frames, the task rules and the turn (keys
+    are answered from a picture or text, the pointer only from a picture: ``screen_and_grid_parts``). The study
+    records the
     language layer in a passive session only: a session that asks for it under a task (the planner runs
     the task even when only neural outputs are requested) or together with an answer is refused before
     any compute."""
@@ -70,8 +91,6 @@ class _StudySubject(ProvenanceSubject):
         inputs = dict(self._subject.output_inputs)
         if 'motor' in self._subject.out_channels:
             inputs['motor'] = frozenset({'observation', 'vision:image', 'text'}) & self.in_channels
-        inputs.update({form: frozenset(SCREEN_INPUTS) & self.in_channels
-                       for form in SCREEN_FORMS if form in self._subject.out_channels})
         inputs.update({output: frozenset({'vision:image'}) for output in self.READOUT if output in self._subject.out_channels})
         return inputs
 
@@ -258,54 +277,40 @@ def _pixel_extractor(token_pool=None):
     the extractors' own hook helper; the network computes in bfloat16, other dtypes export unchanged.
     With ``token_pool``, each layer's patch tokens are pooled (``_pool_tokens``) before any PCA."""
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
-    from brainscore.model_helpers.extractors import hook, as_numpy
+    from brainscore.model_helpers.extractors import as_array, hook
 
     class Float32Export(PytorchWrapper):
         independent_layers = True      # a layer's pooled tokens and its PCA depend on that layer alone
 
         def register_hook(self, layer, layer_name, target_dict):
             def keep(output, name=layer_name):
-                activity = as_numpy(output)
+                activity = as_array(output, cast='none')
                 target_dict[name] = activity if token_pool is None else _pool_tokens(activity, token_pool)
             return hook(layer, layer_name, keep)
     return Float32Export
 
 
-# How a model writes positions in its answers, when not in pixels (its own convention; the act policy scales them
-# to the pixels of the picture, Contract Rules 5.15, and states the grid on the score). Qwen3-VL: a 0-1000 grid of
-# the picture, measured on 2026-11-25 (NodeKit faces, the Next button at about (754, 528) of 1024 x 768 pixels):
-# qwen3-vl-8b clicked (738, 692) and qwen3-vl-30b-a3b (733, 703) at every turn, that is (755, 531) and (750, 540)
-# on a 0-1000 grid.
-POSITION_GRID = {'qwen3-vl': 1000}
-
-
-def _position_settings(identifier: str) -> dict:
-    grid = next((size for family, size in POSITION_GRID.items() if identifier.startswith(family)), None)
-    return {'position_grid': grid} if grid else {}
-
-
 def _policy(reply, identifier, turn_settings, clips):
-    """The policy parts for the study's two closed loops (``screen_and_grid_parts``): a screen goes to NodeKit's act
-    policy with ``turn_settings`` (or, with ``action_format: 'computer_use'``, to Qwen3-VL's own trained interface,
-    ``computer_use.py``); the grid game's board (frame or text) goes to ``build_api_policy`` through the model's reply.
-
-    Limit: the act policy is imported from NodeKit's harness (``brainscore.harnesses.nodekit.policy``),
-    against Contract Rules 3.8; the redesign of the act outputs removes this import."""
-    from brainscore.harnesses.nodekit.policy import act_policy
+    """The policy parts for the study's two closed loops (``screen_and_grid_parts``): a task with keys or a pointer
+    goes to the general act part with ``turn_settings`` (or, with ``action_format: 'computer_use'``, to Qwen3-VL's
+    own trained interface, ``computer_use.py``: the native path); the grid game's board (frame or text) goes to
+    ``build_api_policy`` through the model's reply."""
     from brainscore.model_helpers.api_behavioral import build_api_policy, reply_client
     turn_settings = dict(turn_settings)
+    native = None
     if turn_settings.pop('action_format', None) == 'computer_use':    # the model's own trained interface
         from .computer_use import computer_use_policy
         turn_settings.pop('position_grid', None)                       # the format states its own grid
-        screen = computer_use_policy(reply, **turn_settings)
-    else:
-        screen = act_policy(reply, **turn_settings)
-    return screen_and_grid_parts(screen, build_api_policy(reply_client(reply), identifier), clips=clips)
+        native, turn_settings = computer_use_policy(reply, **turn_settings), {}
+    return screen_and_grid_parts(reply, build_api_policy(reply_client(reply), identifier), native=native,
+                                 pictures=('vision:image', 'vision:video') if clips else ('vision:image',),
+                                 **turn_settings)
 
 
 def get_model(identifier: str, turn_settings: Optional[dict] = None):
-    """The study model ``identifier``. ``turn_settings`` are the act policy's settings for a task on a screen
-    (``brainscore.harnesses.nodekit.policy.act_policy``: ``temperature``, ``seed``, ``max_tokens``, ...)."""
+    """The study model ``identifier``. ``turn_settings`` are the act part's settings for a task with keys or a
+    pointer (``brainscore.model_helpers.screen.build_act_policy``: ``temperature``, ``seed``, ``max_tokens``, ...;
+    with ``action_format: 'computer_use'``, Qwen3-VL's own format instead)."""
     from brainscore import BrainScoreModel
     from brainscore.model_helpers.intervention import build_pytorch_intervention
     from brainscore.model_helpers.replies import chat_parts
@@ -318,7 +323,13 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
     vision_module, vision_blocks = _blocks(model, config['vision'])
     language_module, language_blocks = _blocks(model, config['language'])
     region_layer_map = depth_layers(vision_blocks, DEPTH_TABLE['vision'])
-    region_layer_map['cortex'] = CompositeSelector(tuple((block, None) for block in cortex_layers(vision_blocks)))
+    # Each cortex band is the MLP hidden layer of its block (the stated ``cortex_module``: the output of the activation
+    # of the block's feed-forward part; owner, 2026-12-08). A gated MLP (``gated_mlp``: Qwen2.5-VL) has its hidden
+    # layer, the product of its two branches, as the added module ``mlp.hidden`` (owner, 2026-12-08).
+    if config.get('gated_mlp'):
+        add_mlp_hidden_modules(vision_module.get_submodule(config['vision'][1]))
+    region_layer_map['cortex'] = CompositeSelector(tuple((f"{block}.{config['cortex_module']}", None)
+                                                         for block in cortex_layers(vision_blocks)))
     language_layer = depth_layers(language_blocks, DEPTH_TABLE['language'])['language_system']
     # Recorded from text, in a session without an answer (README: one session for regions, one for an answer).
     # Limit: pictures and clips also reach the language layer in a Qwen3-VL pass, but a region's input tuple cannot
@@ -361,11 +372,11 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
         identifier, model, region_layer_map, extractor=extractor, reply=reply, likelihood=likelihood,
         behavioral_readout_layer=region_layer_map['IT'],
         # A model without video takes the screen task's last screen only (no vision:video).
-        **_policy(reply, identifier, {**_position_settings(identifier), **(turn_settings or {})}, config['video']),
+        **_policy(reply, identifier, turn_settings or {}, config['video']),
         behavior_map={'behavior:rating': 'generation', 'behavior:probabilities': 'readout'},
         **parts)
     depths = ', '.join(f'{region} {f:.2f}' for table in DEPTH_TABLE.values() for region, f in table.items())
-    depths += f"; cortex {', '.join(cortex_layers(vision_blocks))}"
+    depths += f"; cortex {', '.join(region_layer_map['cortex'].layer_paths)}"
     return _StudySubject(subject, {
         'study': 'umi_dev_models', 'checkpoint': config['hf_id'], 'revision': config['revision'],
         'dtype': config['dtype'],

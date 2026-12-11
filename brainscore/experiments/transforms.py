@@ -3,12 +3,15 @@ from contextlib import contextmanager, ExitStack
 from typing import Any, Callable, Iterator
 
 
+__all__ = ['transform']
+
+
 @contextmanager
 def transform(instrumentation: Any, targets: Any, apply: Callable[[Any], Any]) -> Iterator[None]:
     import torch
     from .tools import _forward_hook, _selection
     from .attribution import _tensor, _replace
-    from brainscore.model_helpers.selection import selection_view
+    from brainscore.model_helpers.sites import selection_view
 
     targets = tuple(targets)
     instrumentation.validate('transform', targets)

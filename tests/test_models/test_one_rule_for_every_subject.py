@@ -393,8 +393,8 @@ def _gymnasium():
 
 
 def _grid_game():
-    from brainscore.harnesses.grid_game import GridGameEnv, GridGameEnvironment
-    return GridGameEnvironment(GridGameEnv(size=5, seed=0), max_steps=2)
+    from brainscore.harnesses.grid_game import GridGame, GridGameEnvironment
+    return GridGameEnvironment(GridGame(size=5, seed=0), max_steps=2)
 
 
 def _replay():

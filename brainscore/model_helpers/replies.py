@@ -24,13 +24,19 @@ runs the prompt on its own before any candidate, so a recording made during
 scoring is the prompt pass, as it is for a reply. The likelihood that ``chat_parts``
 returns is also a mapping by layout: ``likelihood['segment']`` answers a ``Segments``
 task (the log probability of each part of a text given the parts before it).
+``row_parts(row, part)`` names the picture column and the text column of a stimulus row, for an
+``answer`` part that reads a row.
 """
 from collections.abc import Mapping as _AbcMapping
-from typing import Mapping, Optional, Sequence
+from typing import Mapping, Optional, Sequence, Tuple
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.responses import Choice, Text
 from brainscore.model_helpers.device import input_device
+
+
+__all__ = ['chat_parts', 'plain_text_scores', 'segment_log_probabilities', 'generation_settings', 'chat_inputs',
+           'row_parts']
 
 
 def chat_parts(model, processor, *, max_new_tokens: int = 64,
@@ -348,3 +354,37 @@ def chat_inputs(model, processor, prompt, template=None):
     if videos:
         call.update(videos=videos, video_metadata=metadata)
     return processor(**call).to(input_device(model))
+
+
+def _find_column(row, kind: str) -> Optional[str]:
+    """The first column of ``row`` that the core catalog binds to the part ``kind``
+    (``'image'``, ``'text'``, ...), in the catalog's order, with a usable value.
+
+    It is the rule a trial's prompt uses (``brainscore_core.responses.part_columns``),
+    so an ``answer`` part reads the same column as a ``reply`` part.
+    """
+    from brainscore_core.responses import part_columns
+    for column in part_columns(kind):
+        try:
+            value = row[column]
+        except (KeyError, TypeError, IndexError):
+            continue
+        # pandas Series rows: a missing/NaN cell is not a usable path/string
+        if value is not None and not (isinstance(value, float) and value != value):
+            return column
+    return None
+
+
+def row_parts(row, part: str) -> Tuple[Optional[str], Optional[str]]:
+    """The picture column and the text column of ``row`` (``_find_column``), either may be
+    ``None``; a row with neither raises a ValueError that names the accepted columns.
+
+    An answer part shows what the row has: its picture, its text, or both.
+    """
+    from brainscore_core.responses import part_columns
+    image, text = _find_column(row, 'image'), _find_column(row, 'text')
+    if image is None and text is None:
+        raise ValueError(f"{part}: the stimulus row has no image column and no text column; "
+                         f"accepted columns, in order: image {list(part_columns('image'))}, "
+                         f"text {list(part_columns('text'))}.")
+    return image, text

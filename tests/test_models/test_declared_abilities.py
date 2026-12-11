@@ -65,7 +65,7 @@ def _clip_pair(identifier, monkeypatch, log):
 
     monkeypatch.setattr(family, 'load_clip', lambda random_init=False: (MagicMock(name='clip'), MagicMock()))
     monkeypatch.setattr(family, 'picture_extractor',
-                        lambda *a, **k: Tower('vision', [f'encoder.layers.{i}' for i in range(12)], log))
+                        lambda *a, **k: Tower('vision', [f'encoder.layers.{i}{part}' for i in range(12) for part in ('', '.mlp.activation_fn')], log))
     monkeypatch.setattr(family, 'text_extractor', text_extractor)
     monkeypatch.setattr(registration, 'build_audio_wrapper',
                         lambda *a, **k: (Tower('audio', [f'encoder.layers.{i}' for i in range(12)], log), None))
@@ -99,9 +99,9 @@ def test_a_clip_pair_refuses_a_picture_region_on_sentences_before_any_tower(monk
 def play_grid(subject, channels=('vision:image',)):
     """One grid episode through ``participate`` on the board form ``channels``; returns the first move the
     environment got."""
-    from brainscore.harnesses.grid_game import GridGameEnv, GridGameEnvironment
+    from brainscore.harnesses.grid_game import GridGame, GridGameEnvironment
     from brainscore_core.streaming_helpers import environment_session
-    session = environment_session(GridGameEnvironment(GridGameEnv(size=3, seed=0), channels=channels),
+    session = environment_session(GridGameEnvironment(GridGame(size=3, seed=0), channels=channels),
                                   require_specs=True)
     subject.participate(session)
     assert session.complete
@@ -130,7 +130,8 @@ def _qwen25_vl(identifier, monkeypatch, reply):
     monkeypatch.setattr(registration, 'load_qwen', lambda identifier, size: (MagicMock(), MagicMock(), {}))
     monkeypatch.setattr(registration, '_bf16_provenance', lambda *a: {})
     monkeypatch.setattr(vlm_vision_wrapper, 'VLMVisionWrapper',
-                        lambda **k: Tower('vision', [f'blocks.{i}' for i in range(32)], log))
+                        lambda **k: Tower('vision', [f'blocks.{i}{part}' for i in range(32)
+                                                     for part in ('', '.mlp.hidden')], log))
     monkeypatch.setattr(text_wrapper, 'TextWrapper', lambda **k: Tower('text', [f'layers.{i}' for i in range(36)], log))
     monkeypatch.setattr(replies, 'chat_parts', lambda *a, **k: (reply, lambda *a, **k: None))
     monkeypatch.setattr(intervention, 'build_pytorch_intervention', lambda module: (lambda change: None))
@@ -253,8 +254,8 @@ def _language_pair(identifier, monkeypatch, answered):
         answered.append(stimulus_row['stimulus_id'])
         return label_set[0]
     parts = {'answer': answer, 'reply': lambda prompt: 'x', 'likelihood': lambda prompt, candidates: {}}
-    vision_layers = ([f'blocks.{i}' for i in range(32)] if 'qwen' in identifier
-                     else [f'encoder.layers.{i}' for i in range(40)])
+    vision_layers = ([f'blocks.{i}{part}' for i in range(32) for part in ('', '.mlp.hidden')] if 'qwen' in identifier
+                     else [f'encoder.layers.{i}{part}' for i in range(40) for part in ('', '.mlp.activation_fn')])
     if 'qwen' in identifier:
         from brainscore.models.qwen25_vl_3b import model as family
         monkeypatch.setattr(family, 'load_qwen', lambda identifier, size: (MagicMock(), MagicMock(), {}))
@@ -372,7 +373,8 @@ def test_gpt_4o_answers_the_buttons_shape_from_the_picture_offline(monkeypatch, 
     from brainscore_core.compatibility import check_compatibility
     calls = []
     subject = _gpt_4o(monkeypatch, tmp_path, calls)
-    assert check_compatibility(subject, Buttons()).consumed_inputs == {'vision:image', 'vision:video'}
+    # The model takes pictures, not clips (it states no adaptation of a clip to pictures).
+    assert check_compatibility(subject, Buttons()).consumed_inputs == {'vision:image'}
     session = _buttons_session(tmp_path)
     subject.participate(session)
     assert len(calls) == 2
@@ -397,15 +399,32 @@ def test_gpt_4o_answers_a_picture_and_clip_table_from_the_picture(monkeypatch, t
     assert len(calls) == 2
 
 
-def test_gpt_4o_refuses_trials_with_only_a_clip_before_any_request(monkeypatch, tmp_path):
+def test_gpt_4o_takes_no_clips_so_a_clip_task_is_na_before_any_request(monkeypatch, tmp_path):
+    from brainscore_core.compatibility import CompatibilityError, check_compatibility
+    calls = []
+    subject = _gpt_4o(monkeypatch, tmp_path, calls)
+
+    class Clips:
+        identifier, trial_memory = 'made-up-clips', 'none'
+        required_input_channels = frozenset({'vision:video'})
+        requested_output_channels = frozenset({'behavior:text'})
+    with pytest.raises(CompatibilityError):
+        check_compatibility(subject, Clips())
+    assert calls == []
+
+
+def test_an_answer_part_that_reads_pictures_refuses_trials_with_only_a_clip_before_any_request(tmp_path):
     """A table whose trials show only what the answer part does not read is refused, never answered from the
     instruction alone (pre-flight makes such a pair N/A when the benchmark states its inputs)."""
+    from brainscore import BrainScoreModel
     from brainscore_core.compatibility import ExecutionNotFeasibleError
     from brainscore_core.contract import TaskContext
     from brainscore_core.responses import Text
     from brainscore_core.streaming_helpers import stimulus_session
     calls = []
-    subject = _gpt_4o(monkeypatch, tmp_path, calls)
+    subject = BrainScoreModel('pictures-answer', in_channels={'vision:image', 'vision:video', 'text'},
+                              reply=lambda prompt: calls.append(prompt) or 'left',
+                              output_inputs={'behavior:text': {'vision:image', 'text'}})
     stimuli = StimulusSet(buttons_shape(tmp_path)[['stimulus_id', 'video_path']])
     stimuli.identifier = 'made-up-clips'
     session = stimulus_session(stimuli, ['behavior:text'], TaskContext(

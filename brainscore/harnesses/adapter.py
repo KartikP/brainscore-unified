@@ -33,6 +33,9 @@ from brainscore.experiments import Experiment, RecordInputsOutputs
 from brainscore.experiments.runner import participate_observed
 
 
+__all__ = ['run_request', 'adapter_score', 'run_recorded']
+
+
 def run_request(subject, context, repetition, stimuli, outputs, task) -> Session:
     """Run one library request as one session in record repetition ``repetition``.
 

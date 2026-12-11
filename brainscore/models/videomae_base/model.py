@@ -43,8 +43,10 @@ REGION_LAYER_MAP = {
     'V4': 'encoder.layer.7',
     'IT': 'encoder.layer.11',
 }
-# ``cortex`` (the whole-cortex benchmarks): every encoder block, one band each, as the CLIP registrations.
-CORTEX_LAYERS = tuple(f'encoder.layer.{i}' for i in range(12))
+# ``cortex`` (the whole-cortex benchmarks): the MLP hidden layer of every encoder block, one band each, as the CLIP
+# registrations (``intermediate.intermediate_act_fn``: the output of the activation of the block's feed-forward part;
+# owner, 2026-12-08).
+CORTEX_LAYERS = tuple(f'encoder.layer.{i}.intermediate.intermediate_act_fn' for i in range(12))
 
 
 def region_layers() -> dict:

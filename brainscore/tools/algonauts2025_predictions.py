@@ -13,6 +13,9 @@ from brainscore.benchmarks.algonauts2025.scoring import (
     PENALTY_PROTOCOL, PROJECTION_PROTOCOL, fit_predict_banded)
 
 
+__all__ = ['generate_predictions']
+
+
 def generate_predictions(subject, held_out: Algonauts2025, out_dir, train_benchmark=None):
     """Predict every scan of ``held_out`` and write ``sub-<NN>_<split>.npy`` into ``out_dir``.
 

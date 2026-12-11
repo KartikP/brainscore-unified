@@ -34,8 +34,10 @@ REGION_LAYER_MAP = {
     # Language region -- relative to text_model (TextWrapper root)
     'language_system': 'encoder.layers.10',
 }
-# The region cortex: every k-th vision block, at most 12 (the rule of the study models); of 12 blocks, all.
-CORTEX_LAYERS = tuple(f'encoder.layers.{i}' for i in range(12))
+# The region cortex: every k-th vision block, at most 12 (the rule of the study models); of 12 blocks, all. Each band is
+# the MLP hidden layer of its block (``mlp.activation_fn``: the output of the activation of the block's feed-forward
+# part; owner, 2026-12-08).
+CORTEX_LAYERS = tuple(f'encoder.layers.{i}.mlp.activation_fn' for i in range(12))
 
 
 def region_layers() -> dict:
@@ -108,7 +110,7 @@ def zero_shot_answer(clip_model, clip_processor):
     The registration states the method ``similarity``: the part declares no instruction
     input, so a session never gives it one (``instruction`` is always None here).
     """
-    from brainscore.model_helpers.api_behavioral import row_parts
+    from brainscore.model_helpers.replies import row_parts
     from brainscore.model_helpers.device import select_device
 
     # The complete network (projection heads included) and its inputs go to the

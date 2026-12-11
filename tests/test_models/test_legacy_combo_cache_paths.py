@@ -16,11 +16,23 @@ pytestmark = pytest.mark.unit
 STORED = 'brainscore_vision.model_helpers.activations.core.ActivationsExtractorHelper._from_paths_stored'
 
 
+class _Block(torch.nn.Linear):
+    """A block with the MLP activation module that the cortex region of CLIP and BLIP-2 names."""
+
+    def __init__(self):
+        super().__init__(2, 2)
+        self.mlp = torch.nn.Module()
+        self.mlp.activation_fn = torch.nn.Identity()
+
+    def forward(self, x):
+        return self.mlp.activation_fn(super().forward(x))
+
+
 class _Tower(torch.nn.Module):
     def __init__(self):
         super().__init__()
         self.encoder = torch.nn.Module()
-        self.encoder.layers = torch.nn.ModuleList(torch.nn.Linear(2, 2) for _ in range(40))
+        self.encoder.layers = torch.nn.ModuleList(_Block() for _ in range(40))
 
     def forward(self, x):
         for layer in self.encoder.layers:

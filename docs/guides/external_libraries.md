@@ -80,7 +80,7 @@ class MadeUpLibraryChoice(BenchmarkBase):
         # The library's protocol fixes the text: verbatim adds no sentence.
         self.task = TaskContext(response=Choice(labels='options', verbatim=True))
         super().__init__(identifier='MadeUpLibrary-choice', version=1, parent='behavior',
-                         ceiling=not_estimated())
+                         ceiling=not_estimated('the continuation most people chose for each item'))
 
     def __call__(self, subject):
         # Run the items, then score agreement with people
