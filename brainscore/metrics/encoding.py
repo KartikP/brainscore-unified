@@ -820,6 +820,15 @@ def cross_validated_r(features, Y, folds, fit, *, groups=None,
 
 
 def summarize(r) -> Tuple[np.ndarray, float, float]:
-    """The finite values of ``r``, their median and their mean."""
+    """The finite values of ``r``, their median and their mean.
+
+    With no finite value there is no score: a constant prediction (for example a subject that gives
+    the same response for every row) has no correlation, and a value that is not a number is an
+    error of the run, never a score.
+    """
     finite = r[np.isfinite(r)]
+    if not finite.size:
+        raise ValueError(
+            f'no target of {len(r)} has a finite held-out correlation: the predictions are constant '
+            '(a response that is the same for every row has no correlation), so there is no score')
     return finite, float(np.median(finite)), float(np.mean(finite))
