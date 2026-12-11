@@ -44,8 +44,8 @@ _COMMAND_TIMEOUT_S = 3600
 # the temporary folder, certificates, proxies and the package index. Nothing that can move
 # pip's destination (PIP_TARGET, PIP_PREFIX, PIP_ROOT, PIP_USER, a pip configuration file) or
 # git's repository (GIT_DIR, GIT_WORK_TREE) passes.
-_RUNTIME_VARIABLES = ('PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR')
-_PASSED_VARIABLES = _RUNTIME_VARIABLES + (
+RUNTIME_VARIABLES = ('PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR')
+_PASSED_VARIABLES = RUNTIME_VARIABLES + (
     'SSL_CERT_FILE', 'SSL_CERT_DIR', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE',
     'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy',
     'PIP_INDEX_URL', 'PIP_EXTRA_INDEX_URL', 'PIP_TRUSTED_HOST', 'PIP_CERT', 'PIP_CLIENT_CERT',
@@ -254,7 +254,7 @@ def _make(library, identifier, folder, version):
         (folder / _CREATION_RECORD).unlink()
 
 
-def _command_environment() -> dict:
+def command_environment() -> dict:
     """The environment of a git or pip command: the passed variables only; no pip
     configuration file is read, no user site is used, and git asks nothing."""
     environment = {name: os.environ[name] for name in _PASSED_VARIABLES if name in os.environ}
@@ -289,7 +289,7 @@ def _run(command) -> str:
     from brainscore.harnesses._child_process import ChildProcess
     with tempfile.TemporaryDirectory(prefix='brainscore-command-') as logs:
         with ChildProcess([sys.executable, '-I', str(_SUPERVISOR), *command],
-                          env=_command_environment(), log_directory=Path(logs)) as child:
+                          env=command_environment(), log_directory=Path(logs)) as child:
             try:
                 child.wait(_COMMAND_TIMEOUT_S)
             except subprocess.CalledProcessError as error:

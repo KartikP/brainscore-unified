@@ -26,7 +26,7 @@ from typing import Optional
 import numpy as np
 
 from brainscore.harnesses._child_process import ChildProcess
-from brainscore.harnesses._environment_folder import Library, _RUNTIME_VARIABLES, environment_python, ready_folder
+from brainscore.harnesses._environment_folder import Library, RUNTIME_VARIABLES, environment_python, ready_folder
 from brainscore_core.environment import DiscreteSpec
 
 MARIO = Library(
@@ -112,7 +112,7 @@ class RetroEnvironment:
 
     def reset(self, **_):
         self.close()
-        environment = {name: os.environ[name] for name in _RUNTIME_VARIABLES if name in os.environ}
+        environment = {name: os.environ[name] for name in RUNTIME_VARIABLES if name in os.environ}
         extra = [str(part) for part in self.integration] if self.integration else []
         self._child = ChildProcess([environment_python(self.folder), _WORKER, self.game, self.state, *extra],
                                    env={**environment, 'PYTHONNOUSERSITE': '1'}, log_directory=self.log_directory,

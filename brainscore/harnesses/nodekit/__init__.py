@@ -99,7 +99,7 @@ import numpy as np
 from brainscore_core.streaming import NamedStreams
 from brainscore.harnesses._child_process import ChildProcess
 from brainscore.model_helpers.screen import SCREEN_FORMS
-from brainscore.harnesses._environment_folder import Library, _RUNTIME_VARIABLES, environment_python, ready_folder
+from brainscore.harnesses._environment_folder import Library, RUNTIME_VARIABLES, environment_python, ready_folder
 
 # NodeKit's task repository: the nkl wheel (vendor/), the bundles (bundles/) and the participants' trials
 # (prolific/processed/). Private: the user needs read access. Nothing of it is copied into Brain-Score.
@@ -411,7 +411,7 @@ class NodeKitEnvironment:
         this run alone, so each run starts and owns its nkl server: nkl attaches to a server another process
         started in the same data folder, and that server ends with that process."""
         home = self.folder.parent / 'nkl-home'
-        environment = {name: os.environ[name] for name in _RUNTIME_VARIABLES if name in os.environ}
+        environment = {name: os.environ[name] for name in RUNTIME_VARIABLES if name in os.environ}
         environment.update(PYTHONNOUSERSITE='1', HOME=str(home),
                            NKL_HOME=str(home / 'runs' / self._run_folder))
         return environment

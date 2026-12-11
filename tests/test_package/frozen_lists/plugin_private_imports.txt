@@ -1,5 +1,1 @@
 # file | module | name: a private name, a private library module or a private module of another plugin folder, imported in a plugin folder (frozen 2026-12-07)
-harnesses/coggym/__init__.py | brainscore.harnesses._environment_folder | _RUNTIME_VARIABLES
-harnesses/coggym/__init__.py | brainscore.harnesses._environment_folder | _command_environment
-harnesses/mario/__init__.py | brainscore.harnesses._environment_folder | _RUNTIME_VARIABLES
-harnesses/nodekit/__init__.py | brainscore.harnesses._environment_folder | _RUNTIME_VARIABLES

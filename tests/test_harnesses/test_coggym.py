@@ -562,7 +562,7 @@ def test_the_evaluator_gets_only_the_listed_environment_variables(reference, tmp
     """A secret of the scoring process (an API key, a package index or proxy address that can
     hold a password) and its Python path never reach CogGym's evaluator; only the stated
     run-time variables do (the home folder among them)."""
-    from brainscore.harnesses._environment_folder import _RUNTIME_VARIABLES
+    from brainscore.harnesses._environment_folder import RUNTIME_VARIABLES
     root, stand_in = reference
     stand_in.cli('''
 import os
@@ -586,7 +586,7 @@ def build_messages(trial, experiment):
     Experiment(subject=make_subject(capture), protocol=runner.protocol(reset=lambda repetition: None),
                output_dir=tmp_path / 'run').run()
     # The stand-in's environment Python is a shell script; the shell sets PWD, SHLVL and _.
-    stated = set(_RUNTIME_VARIABLES) | {'BRAINSCORE_CHILD_FDS', 'PYTHONNOUSERSITE', 'PWD', 'SHLVL', '_'}
+    stated = set(RUNTIME_VARIABLES) | {'BRAINSCORE_CHILD_FDS', 'PYTHONNOUSERSITE', 'PWD', 'SHLVL', '_'}
     if sys.platform == 'darwin':
         stated.add('__CF_USER_TEXT_ENCODING')     # macOS itself sets it in each process: no value of ours
     assert seen and all('HOME' in names and names <= stated for names in seen), [n - stated for n in seen]
