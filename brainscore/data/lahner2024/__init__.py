@@ -79,7 +79,8 @@ data_builder_registry['lahner2024'] = lambda: DataBuilder(
     source=f'{_OPENNEURO} The hosted files ({STIMULUS_ID} stimuli and {ASSEMBLY_ID} GLM responses) '
            'came from vision pull request #1249 (YingtianDt), whose packaging code is not in any '
            'repository read so far.',
-    access='public, no account (the OpenNeuro data); the hosted files download with no account.',
+    access='public, no account (the OpenNeuro data); the hosted files need AWS credentials with read '
+           'access to the bucket brainscore-storage (ask the Brain-Score maintainers).',
     layout='not known: the GLM betas and clips of ds005165 that the hosted files were made from.',
     needs='not known.',
     writes=f'`stimulus_{STIMULUS_ID}.csv`, `stimulus_{STIMULUS_ID}.zip`, `assy_{ASSEMBLY_ID}.nc`. '
@@ -95,7 +96,8 @@ data_builder_registry['lahner2024'] = lambda: DataBuilder(
 
 data_builder_registry['lahner2024-frames'] = lambda: DataBuilder(
     source=f'{_CLIPS_SOURCE}; licence as OpenNeuro states it for ds005165 (not recorded in this plugin).',
-    access='public, no account: the hosted clips download with no account.',
+    access='the hosted clips need AWS credentials with read access to the bucket '
+           'brainscore-storage (ask the Brain-Score maintainers).',
     layout='none: the script reads the hosted clips through brainscore.load_stimulus_set.',
     needs='opencv-python and Pillow; the hosted clips (fetched once into the brainio cache; size not '
           'measured); disk for the frames and time not measured.',
@@ -108,7 +110,8 @@ data_builder_registry['lahner2024-frames'] = lambda: DataBuilder(
 
 data_builder_registry['lahner2024-sound'] = lambda: DataBuilder(
     source=f'{_CLIPS_SOURCE}; licence as OpenNeuro states it for ds005165 (not recorded in this plugin).',
-    access='public, no account: the hosted clips download with no account.',
+    access='the hosted clips need AWS credentials with read access to the bucket '
+           'brainscore-storage (ask the Brain-Score maintainers).',
     layout='none: the script reads the hosted clips through brainscore.load_stimulus_set.',
     needs='ffmpeg and ffprobe on the PATH; the hosted clips (fetched once into the brainio cache; size '
           'not measured); about 100 MB of sound (3 s at 16 kHz, 16 bit, for each of 1,026 clips, '

@@ -55,7 +55,7 @@ not interchangeable.
 ### lahner2024
 
 - Source: BOLD Moments (Lahner et al. 2024), OpenNeuro ds005165 v1.0.4, https://openneuro.org/datasets/ds005165; licence as OpenNeuro states it for ds005165 (not recorded in this plugin). The hosted files (BOLDMoments stimuli and Lahner2024-fMRI GLM responses) came from vision pull request #1249 (YingtianDt), whose packaging code is not in any repository read so far.
-- Access: public, no account (the OpenNeuro data); the hosted files download with no account.
+- Access: public, no account (the OpenNeuro data); the hosted files need AWS credentials with read access to the bucket brainscore-storage (ask the Brain-Score maintainers).
 - Needs: not known.
 - Command: none yet. No script builds the GLM responses and the BOLDMoments stimuli from OpenNeuro. A maintainer needs: the packaging code of vision pull request #1249, or a new script from the ds005165 GLM betas and clips; the rule that keeps 1,026 of the 1,102 videos (933 training-set, 93 test-set), which is not written anywhere found; then a cloud run that compares the rebuilt files with the registered sha1 or, for the netCDF file, with the hosted values.
 - Writes: `stimulus_BOLDMoments.csv`, `stimulus_BOLDMoments.zip`, `assy_Lahner2024-fMRI.nc`. Use the hosted files: `brainscore.load_dataset` fetches them.
@@ -64,7 +64,7 @@ not interchangeable.
 ### lahner2024-frames
 
 - Source: https://openneuro.org/datasets/ds005165 (BOLD Moments; the clips are the hosted stimulus set BOLDMoments, which brainscore.load_stimulus_set fetches); licence as OpenNeuro states it for ds005165 (not recorded in this plugin).
-- Access: public, no account: the hosted clips download with no account.
+- Access: the hosted clips need AWS credentials with read access to the bucket brainscore-storage (ask the Brain-Score maintainers).
 - Needs: opencv-python and Pillow; the hosted clips (fetched once into the brainio cache; size not measured); disk for the frames and time not measured.
 - Command: `python -m brainscore.data package lahner2024-frames`. Source folder: none: the script reads the hosted clips through brainscore.load_stimulus_set. Output (or `--output <new folder>`): the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/lahner2024-frames` (`~/brainscore-data/lahner2024-frames` by default).
 - Writes: one PNG per clip and time (500, 1500, 2500 ms): `<clip>_t<ms>.png`.
@@ -82,7 +82,7 @@ not interchangeable.
 ### lahner2024-sound
 
 - Source: https://openneuro.org/datasets/ds005165 (BOLD Moments; the clips are the hosted stimulus set BOLDMoments, which brainscore.load_stimulus_set fetches); licence as OpenNeuro states it for ds005165 (not recorded in this plugin).
-- Access: public, no account: the hosted clips download with no account.
+- Access: the hosted clips need AWS credentials with read access to the bucket brainscore-storage (ask the Brain-Score maintainers).
 - Needs: ffmpeg and ffprobe on the PATH; the hosted clips (fetched once into the brainio cache; size not measured); about 100 MB of sound (3 s at 16 kHz, 16 bit, for each of 1,026 clips, computed); time not measured.
 - Command: `python -m brainscore.data package lahner2024-sound`. Source folder: none: the script reads the hosted clips through brainscore.load_stimulus_set. Output (or `--output <new folder>`): the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/lahner2024-sound` (`~/brainscore-data/lahner2024-sound` by default).
 - Writes: one 16 kHz mono WAV per clip (`<clip>.wav`; a silent file for a clip with no sound) and `manifest.json`.
