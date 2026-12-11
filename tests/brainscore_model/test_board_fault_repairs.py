@@ -57,3 +57,11 @@ def test_a_value_that_is_not_a_number_stays_when_the_score_states_an_invalid_res
     result = score(load_model('chance-baseline'), benchmark, check_mem=False)
     assert np.isnan(float(result)) and result.attrs['result_validity'] == 'invalid'
 
+
+def test_chance_baseline_on_an_old_neural_language_benchmark_is_na_before_any_input():
+    def neural(candidate):
+        candidate.start_neural_recording('language_system', 'fMRI')
+        candidate.digest_text(['the cat sat'])
+        raise AssertionError('the subject answered')
+    result = score(load_model('chance-baseline'), _old(neural, 'neural_language'), check_mem=False)
+    assert result.attrs['status'] == 'N/A' and 'neural:language_system' in result.attrs['reason']
