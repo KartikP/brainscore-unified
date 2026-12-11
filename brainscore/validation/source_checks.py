@@ -1,6 +1,7 @@
 """The source finders of the library and plugin checks: each reads code with ``ast`` and imports none of it.
 
-Internal: the tests of the repository call these functions, so each rule has one finder. A finder gives the line of what it finds: a signal returns the line of its first match
+Internal: the tests of the repository and ``python -m brainscore.lint`` call these same functions, so each
+rule has one finder. A finder gives the line of what it finds: a signal returns the line of its first match
 (true) or ``None``; a finder of several findings returns ``{finding: line}``. Standard library only.
 """
 import ast
@@ -12,7 +13,7 @@ from pathlib import Path
 __all__ = [
     'package_root', 'plugin_test', 'python_files', 'imports', 'module_name', 'is_private',
     'RESPONSIBILITIES', 'REMEDIES', 'responsibility_findings', 'reads_cache_switch',
-    'subject_use_findings', 'part_classes', 'discovery_findings',
+    'subject_use_findings', 'part_classes', 'discovery_findings', 'named_method_findings',
     'KINDS', 'is_test_module', 'private_reach', 'private_imports', 'harness_imports',
     'behavior_classes', 'subject_reset_calls', 'region_layer_map_reads', 'ceiling_square_roots',
     'HEAVY',
@@ -566,6 +567,22 @@ def discovery_findings(source, classes, module='brainscore.example', tables=None
         if node.func.id in ('isinstance', 'issubclass'):
             found = {**checked(what), **found}
     return found
+
+
+# Named evaluation methods that no subject class defines (Contract Rule 1.3).
+NAMED_METHODS = ('process', 'look_at', 'digest_text', 'generate', 'step')
+
+
+def named_method_findings(tree, subjects, module, tables=None):
+    """``{'<class>.<method>': line}`` for each named evaluation method (``NAMED_METHODS``) defined on a class
+    whose base is one of ``subjects`` (qualified names, resolved through the file's imports). A class whose
+    base is another class of the same plugin folder is not seen."""
+    names, own = _file_names(tree, module)
+    return {f'{node.name}.{method.name}': method.lineno for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
+            and any(_qualified(base, names, own, tables or {}) in subjects
+                    for base in node.bases if isinstance(base, (ast.Name, ast.Attribute)))
+            for method in node.body
+            if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)) and method.name in NAMED_METHODS}
 
 
 # ---- G5: what a plugin folder imports ----
