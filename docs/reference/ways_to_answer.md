@@ -1,5 +1,7 @@
 # Ways to answer
 
+State of 2026-11-17: the table was generated on that date from the registrations with stand-in parts (no weights, no network) and is not regenerated. It does not list the registrations added or changed since then; the registration of a model (its `__init__.py` and `model.py`) states what it declares.
+
 Each registered model answers with the parts its registration wires: writing (a reply it generates), likelihood (the log probability of each option) or a readout (a classifier fitted on one of its layers). The table lists what each registration declares, and for each kind of answer the one part that gives it.
 
 | Models | Inputs | Regions | Ways | Kinds of answers (the way that gives each) |
@@ -22,9 +24,3 @@ Each registered model answers with the parts its registration wires: writing (a 
 "own code": the subject is not a `BrainScoreModel`; its own `participate` gives the answer (`chance-baseline` gives uniform probabilities).
 
 A model that answers through a provider's API builds without a key and without a network; it needs the provider's key only to answer.
-
-The table is generated from the registrations with stand-in parts (no weights, no network). Regenerate it from the folder `unified`:
-
-```bash
-python -m tests.ways_to_answer docs/reference/ways_to_answer.md
-```
