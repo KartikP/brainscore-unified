@@ -38,6 +38,10 @@ listed, or through a public helper that forwards to private code; imports throug
 the same method on the same receiver inside a file that is already
 allow-listed is not reported (findings are per file).
 
+The use signals and the rule 2.2 finder are in ``brainscore.validation.source_checks``
+(``subject_use_findings``, ``discovery_findings``, ``part_classes``), which
+``python -m brainscore.lint`` also runs on a plugin folder.
+
 The allow-list may only shrink: an entry that no longer violates fails.
 """
 import ast
@@ -45,14 +49,14 @@ from pathlib import Path
 
 import pytest
 
+from brainscore.validation.source_checks import (discovery_findings, part_classes,
+                                                 subject_use_findings)
 from tests.architecture_support import (compare, imports, is_private, module_name,
                                         package_root, python_files)
 
 FOLDERS = ('benchmarks', 'tools', 'metrics', 'data', 'experiments', 'harnesses')
 MODEL_PRIVATE = ('brainscore.capabilities', 'brainscore.brainscore_model',
                  'brainscore_core.legacy_facade')
-SUBJECT_NAMES = {'subject', 'model', 'candidate'}
-TYPED_METHODS = {'process', 'start_recording', 'start_task'}
 
 # (path inside brainscore, finding): reason. The target is empty.
 ALLOWED = {}
@@ -62,9 +66,6 @@ IMPORT_ONLY_FOLDERS = ('models', 'validation')
 # Rule 2.2 places: all of core; all of unified but the model plugin folders.
 DISCOVERY_PACKAGES = ('brainscore_core', 'brainscore')
 PLUGIN_FOLDERS = ('models',)
-PART_BASES = {'brainscore_core.contract.Subject',
-              'brainscore.model_helpers.extractors.CachingExtractor',
-              'brainscore.capabilities.base.Capability'}
 
 # (package/path, finding): reason. Each is a stated place; a new place fails.
 _HINT = ('N/A reason text only: the hint reads the wiring of the model class; a hint from '
@@ -121,14 +122,7 @@ def findings(source, module, imports_only=False):
                 found.update(f'private {imported}.{name}' for name in private_names)
     if imports_only:
         return found
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) \
-                and node.value.id in SUBJECT_NAMES and is_private(node.attr):
-            found.add(f'read {node.value.id}.{node.attr}')
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
-                and node.func.attr in TYPED_METHODS:
-            found.add(f'call {ast.unparse(node.func.value)}.{node.func.attr}')
-    return found
+    return found | set(subject_use_findings(tree))
 
 
 def violations(root):
@@ -138,115 +132,6 @@ def violations(root):
     found |= {(path, finding)
               for path, source in python_files(root, IMPORT_ONLY_FOLDERS)
               for finding in findings(source, module_name('brainscore', path), imports_only=True)}
-    return found
-
-
-def file_names(tree, module):
-    """Name in one file -> the qualified name it stands for: an import (relative ones resolved,
-    ``as`` names followed) or a class defined in the file. ``module`` is the dotted file name."""
-    parts = module.split('.')
-    own = '.'.join(parts[:-1] if parts[-1] == '__init__' else parts)
-    names, classes = {}, {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                first = alias.name.split('.')[0]
-                names[alias.asname or first] = alias.name if alias.asname else first
-        elif isinstance(node, ast.ImportFrom):
-            source = node.module or ''
-            if node.level:
-                base = parts[:len(parts) - node.level]
-                source = '.'.join(base + ([node.module] if node.module else []))
-            for alias in node.names:
-                names[alias.asname or alias.name] = f'{source}.{alias.name}'
-        elif isinstance(node, ast.ClassDef):
-            classes[node.name] = f'{own}.{node.name}'
-    return {**names, **classes}, own
-
-
-def qualified(node, names, own, tables):
-    """Qualified name of a name or dotted name, followed through re-exports in ``tables``."""
-    text = ast.unparse(node)
-    first, _, rest = text.partition('.')
-    name = names.get(first, f'{own}.{first}') + (f'.{rest}' if rest else '')
-    for _ in range(20):
-        module, _, last = name.rpartition('.')
-        target = tables.get(module, {}).get(last, name)
-        if target == name:
-            break
-        name = target
-    return name
-
-
-def part_classes(roots):
-    """Qualified names (module and class) of the classes in ``roots`` (package -> folder) that
-    derive from a part base, the bases' own subclasses included; ``Subject`` itself is left
-    out (the contract type). Also returns the name tables of the files read."""
-    tables, bases = {}, {}
-    files = [(module_name(package, path), ast.parse(source))
-             for package, root in roots.items() for path, source in python_files(root)]
-    for module, tree in files:
-        names, own = file_names(tree, module)
-        tables[own] = names
-    for module, tree in files:
-        own = file_names(tree, module)[1]
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ClassDef):
-                bases.setdefault(f'{own}.{node.name}', set()).update(
-                    qualified(base, tables[own], own, tables) for base in node.bases
-                    if isinstance(base, (ast.Name, ast.Attribute)))
-    found = set(PART_BASES)
-    while new := {name for name, parents in bases.items() if parents & found} - found:
-        found |= new
-    return found - {'brainscore_core.contract.Subject'}, tables
-
-
-def class_nodes(node):
-    """Class expressions in a class argument: a name, a dotted name, a tuple or a ``|``."""
-    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
-        return [kind for element in node.elts for kind in class_nodes(element)]
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        return class_nodes(node.left) + class_nodes(node.right)
-    if isinstance(node, ast.Starred):
-        return class_nodes(node.value)
-    return [node] if isinstance(node, (ast.Name, ast.Attribute)) else []
-
-
-def is_type_of(node):
-    """``type(x)`` or ``x.__class__``."""
-    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-            and node.func.id == 'type' and len(node.args) == 1) or (
-        isinstance(node, ast.Attribute) and node.attr == '__class__')
-
-
-def discovery_findings(source, classes, module='brainscore.example', tables=None):
-    """Rule 2.2 findings of one file: a private read by text, a class check of a part
-    (``isinstance``, ``issubclass``, ``type(x)`` or ``x.__class__`` compared with a class).
-    ``classes`` are qualified names; a class argument is resolved through the file's imports."""
-    tree = ast.parse(source)
-    names, own = file_names(tree, module)
-
-    def checked(node):
-        return {f"class check {name.rpartition('.')[2]}" for kind in class_nodes(node)
-                if (name := qualified(kind, names, own, tables or {})) in classes}
-
-    found = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Compare):
-            operands = [node.left, *node.comparators]
-            if any(is_type_of(operand) for operand in operands):
-                found.update(*(checked(operand) for operand in operands))
-            continue
-        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                and len(node.args) >= 2):
-            continue
-        target, what = node.args[:2]
-        if node.func.id in ('getattr', 'hasattr') and isinstance(what, ast.Constant) \
-                and isinstance(what.value, str) and is_private(what.value) \
-                and not (isinstance(target, ast.Name) and target.id in ('self', 'cls')):
-            found.add(f'{node.func.id} {ast.unparse(target)}.{what.value}')
-        if node.func.id in ('isinstance', 'issubclass'):
-            found |= checked(what)
     return found
 
 

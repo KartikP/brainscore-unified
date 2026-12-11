@@ -7,7 +7,7 @@ imported torch.
 import subprocess
 import sys
 
-HEAVY = ('torch', 'torchvision', 'timm', 'transformers', 'cv2', 'sklearn')
+from brainscore.validation.source_checks import HEAVY
 
 
 def test_import_brainscore_does_not_load_heavy_deps():

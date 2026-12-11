@@ -15,6 +15,9 @@ entry that is gone fails too, until its line is deleted, so the list only gets s
 Entries that a merge added after the freeze are on ``MERGED`` as expected failures: each is a fault to repair,
 not a new line of the list; a repaired one must leave ``MERGED``.
 
+The finder of list 1 is ``private_imports`` of ``brainscore.validation.source_checks``, which
+``python -m brainscore.lint`` also runs on a plugin folder.
+
 Static: files are parsed, never imported. Cannot see: a private name read as an attribute of a module, an
 import through ``importlib``, an allow-list under another name.
 """
@@ -23,33 +26,14 @@ from pathlib import Path
 
 import pytest
 
+from brainscore.validation.source_checks import KINDS, is_test_module, private_imports, private_reach
 from tests.architecture_support import imports, is_private, module_name, package_root
 
 pytestmark = pytest.mark.unit
 
 LISTS = Path(__file__).parent / 'frozen_lists'
 ROOT = package_root('brainscore')
-KINDS = ('benchmarks', 'models', 'data', 'metrics', 'experiments', 'harnesses', 'tools')
-LIBRARIES = ('brainscore', 'brainscore_core', 'brainscore_vision', 'brainscore_language')
 ALLOW_LISTS = {'ALLOWED', 'DISCOVERY_ALLOWED', 'STATED_EXCEPTIONS'}
-
-
-def _test_module(parts):
-    return any(part in ('tests', 'test', 'conftest') or part.startswith('test_') for part in parts)
-
-
-def _private_reach(imported, names, own=None):
-    """``module | name`` for each private name, private library module, or private module of another plugin
-    folder reached outside the plugin folder ``own``. The public names of a shared module of the plugins
-    (``brainscore.benchmarks._score``) are its offer to them and do not count."""
-    parts = imported.split('.')
-    if parts[0] not in LIBRARIES or _test_module(parts) or (own and tuple(parts[:3]) == own):
-        return []
-    private = [part for part in parts if is_private(part)]
-    shared = parts[0] == 'brainscore' and len(parts) > 2 and parts[1] in KINDS and private == [parts[2]]
-    if private and not shared:
-        return [f'{imported} | {name}' for name in names or ['*']]
-    return [f'{imported} | {name}' for name in names if is_private(name)]
 
 
 def _plugin_private_imports():
@@ -57,10 +41,10 @@ def _plugin_private_imports():
         for path in sorted((ROOT / kind).glob('*/**/*.py')):
             relative = path.relative_to(ROOT).as_posix()
             own = ('brainscore', kind, path.relative_to(ROOT / kind).parts[0])
-            if is_private(own[2]) or _test_module([*path.parent.relative_to(ROOT).parts, path.stem]):
+            if is_private(own[2]) or is_test_module([*path.parent.relative_to(ROOT).parts, path.stem]):
                 continue
-            for imported, names in imports(path.read_text(encoding='utf-8'), module_name('brainscore', relative)):
-                yield from (f'{relative} | {reach}' for reach in _private_reach(imported, names, own))
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+            yield from (f'{relative} | {reach}' for reach in private_imports(tree, module_name('brainscore', relative), own))
 
 
 def _test_files():
@@ -84,7 +68,7 @@ def _allow_list_sizes():
 def _tests_importing_private_names():
     for path, relative in _test_files():
         found = imports(path.read_text(encoding='utf-8'), relative[:-3].replace('/', '.'))
-        if any(_private_reach(imported, names) for imported, names in found):
+        if any(private_reach(imported, names) for imported, names in found):
             yield relative
 
 
