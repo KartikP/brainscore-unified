@@ -50,9 +50,7 @@ Results from saved runs, synthetic data or untrained networks demonstrate a proc
 
 ## Folders
 
-- `assets/` and `data/`: figures and saved results the experiments read.
-- `figure_sources/`: scripts that produced the saved figures.
-- `archive/`: earlier notebooks, kept unchanged for reference. They are not maintained and some of their paths no longer resolve.
+- `assets/lessons/`: bundled SqueezeNet weights and CIFAR-10 images the lessons read.
 
 ## Automated check
 

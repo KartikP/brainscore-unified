@@ -2,74 +2,52 @@
 active, so a lesioned run never returns cached UNperturbed activations."""
 import os
 
-import pytest
+import numpy as np
 
-from brainscore._model.dispatch import extract_for_modality
-
-
-@pytest.fixture(autouse=True)
-def preserve_cache_environment():
-    """Keep cache-control tests from changing later suites' environment."""
-    previous = os.environ.get('RESULTCACHING_DISABLE')
-    try:
-        yield
-    finally:
-        if previous is None:
-            os.environ.pop('RESULTCACHING_DISABLE', None)
-        else:
-            os.environ['RESULTCACHING_DISABLE'] = previous
+from brainscore import BrainScoreModel
+from brainscore_core.events import Perturbation, PerturbationApplied, Selection, StateChange
+from brainscore_core.streaming_helpers import apply_state_change, stimulus_session
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 
-class _FakeActivationsModel:
-    """Records whether the result cache was disabled during the call."""
-    def __init__(self):
-        self.seen_disable = 'unset'
+def _run_recording(perturbed: bool):
+    seen = []
 
-    def __call__(self, stimuli, layers):
-        self.seen_disable = os.environ.get('RESULTCACHING_DISABLE')
-        return 'features'
+    def extractor(stimuli, layers):
+        seen.append(os.environ.get('RESULTCACHING_DISABLE'))
+        return NeuroidAssembly(np.ones((len(stimuli), 1)), dims=['presentation', 'neuroid'], coords={
+            'stimulus_id': ('presentation', list(stimuli['stimulus_id'])),
+            'neuroid_id': ('neuroid', ['u0']), 'layer': ('neuroid', [layers[0]])})
+
+    subject = BrainScoreModel(
+        'cache-check', extractor={'vision': extractor}, region_layer_map={'IT': 'layer'},
+        intervention={'lesion': lambda change: (
+            PerturbationApplied(handle_id='h1', target=change.target, perturbation=change.perturbation), lambda: None)})
+    if perturbed:
+        apply_state_change(subject, StateChange(
+            kind='ablation', target=Selection('layer'), perturbation=Perturbation('zero')))
+    stimuli = StimulusSet([{'stimulus_id': 's0', 'image_file_name': 's0.png'}])
+    stimuli.identifier = 'cache-check-stim'
+    session = stimulus_session(stimuli, ['neural:IT'])
+    subject.participate(session)
+    assert session.collect('neural:IT').shape == (1, 1)
+    return seen[-1]
 
 
-class _FakeOwner:
-    def __init__(self, perturbed):
-        self.vision_extractor = _FakeActivationsModel()
-        self._extractors = {'vision': self.vision_extractor}
-        self._shared_calls = None
-        from types import SimpleNamespace
-        self._interventions = SimpleNamespace(
-            active_interventions={'h1': (lambda: None)} if perturbed else {})
-
-
-def _clean_env():
-    os.environ.pop('RESULTCACHING_DISABLE', None)
-
-
-def test_cache_bypassed_while_perturbed():
-    _clean_env()
-    owner = _FakeOwner(perturbed=True)
-    out = extract_for_modality(owner, 'stim', 'vision', ['layer'])
-    assert out == 'features'
-    # cache was disabled DURING the perturbed extraction
-    assert owner.vision_extractor.seen_disable == '1'
-    # and restored (removed) afterwards
+def test_cache_bypassed_while_perturbed(monkeypatch):
+    monkeypatch.delenv('RESULTCACHING_DISABLE', raising=False)
+    assert _run_recording(perturbed=True) == '1'
     assert os.environ.get('RESULTCACHING_DISABLE') is None
 
 
-def test_cache_untouched_when_not_perturbed():
-    _clean_env()
-    owner = _FakeOwner(perturbed=False)
-    extract_for_modality(owner, 'stim', 'vision', ['layer'])
-    # normal path: cache flag never set
-    assert owner.vision_extractor.seen_disable is None
+def test_cache_untouched_when_not_perturbed(monkeypatch):
+    monkeypatch.delenv('RESULTCACHING_DISABLE', raising=False)
+    assert _run_recording(perturbed=False) is None
     assert os.environ.get('RESULTCACHING_DISABLE') is None
 
 
-def test_prior_disable_flag_is_restored():
-    os.environ['RESULTCACHING_DISABLE'] = 'some.module'
-    try:
-        owner = _FakeOwner(perturbed=True)
-        extract_for_modality(owner, 'stim', 'vision', ['layer'])
-        assert owner.vision_extractor.seen_disable == '1'
-        assert os.environ.get('RESULTCACHING_DISABLE') == 'some.module'  # restored
-    finally:
-        _clean_env()
+def test_prior_disable_flag_is_restored(monkeypatch):
+    monkeypatch.setenv('RESULTCACHING_DISABLE', 'some.module')
+    assert _run_recording(perturbed=True) == '1'
+    assert os.environ.get('RESULTCACHING_DISABLE') == 'some.module'
