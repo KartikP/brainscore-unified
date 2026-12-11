@@ -160,6 +160,7 @@ from brainscore.benchmarks import benchmark_score, not_estimated, voxel_score
 from .benchmark import (
     BIBTEX,
     Lahner2024BOLDMoments,
+    _VERTICES,
     _VISUAL,
     _mask_attrs,
     _select_voxels,
@@ -464,7 +465,7 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
             n_extraction_presentations=len(self.stimulus_set) * len(self._sample_times_ms),
             metric_observations=int(self.scored_assembly['n_valid_TR'].values.sum()),
             metric_feature_width=FEATURE_DIM_CAP * n_streams,
-            metric_category='ridge', runs_ceiling_metric=False,
+            metric_category='ridge', runs_ceiling_metric=False, n_targets=_VERTICES,
             probe_stimuli=self._probe)
 
     # The probe of the GLM variant: the same stimuli, inputs and frames.
@@ -482,7 +483,7 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
         assert 'run' in presentation_levels, presentation_levels
         assert 'task' in presentation_levels, presentation_levels   # part of RUN_KEY
         assert 'n_valid_TR' in presentation_levels, presentation_levels
-        assert assembly.sizes['neuroid'] == 20484
+        assert assembly.sizes['neuroid'] == _VERTICES
         assert assembly.sizes['time_bin'] > 1, \
             "TR-resolved assembly must have time_bin > 1; got the GLM-beta variant by mistake?"
 
