@@ -716,6 +716,17 @@ def score(model_identifier, benchmark_identifier,
     # The run must leave the subject as it found it: every intervention a session
     # of the benchmark applied is undone. Interventions the caller applied stay.
     measures.check_released(benchmark_id, model_id)
+    # The same uniform answer for every stimulus (every response record states the method
+    # 'uniform') gives a correlation metric terms with no variance: the value is not defined.
+    # An old benchmark cannot state that, so score() states the invalid result for it.
+    if (not np.isfinite(np.asarray(result, dtype=float)).all() and measures.responses
+            and all(record.get('method') == 'uniform' for record in measures.responses)
+            and result.attrs.get('result_validity') != 'invalid'):
+        result.attrs.update(
+            result_validity='invalid',
+            result_validity_reason=(
+                'the subject gave the same uniform answer for every stimulus; the metric '
+                'compares terms that then have no variance, and that value is not defined'))
     # A value that is not a number is never a score (every benchmark, the old ones too): it is an
     # error of the run, unless the score states an invalid result with its reason.
     if (not np.isfinite(np.asarray(result, dtype=float)).all()
