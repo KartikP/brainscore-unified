@@ -496,8 +496,9 @@ class Algonauts2025(BenchmarkBase):
     def execution_plan(self) -> ExecutionPlan:
         """The memory plan: one extracted row per TR; the metric rows are the TRs
         after the exclusions of each run; the metric width is one reduced band per
-        region, stacked over ``stimulus_window``. The pre-flight probes the raw
-        width with one blank frame or clip. No ceiling metric runs.
+        region, stacked over ``stimulus_window``; the targets are the parcels of the
+        assembly that the plan reads for its rows (one fit predicts all of them). The
+        pre-flight probes the raw width with one blank frame or clip. No ceiling metric runs.
 
         Limit: the ridge term of the memory check counts the Gram matrix in the dual form (rows
         squared) when there are fewer rows than features, but the banded fit solves in the primal
@@ -523,6 +524,7 @@ class Algonauts2025(BenchmarkBase):
                                   * self._stimulus_window * self.LAYER_DIM_CAP),
             metric_category='ridge',
             runs_ceiling_metric=False,
+            n_targets=int(self.assembly.sizes['neuroid']),
             probe_stimuli=probe_stimuli(self._CHANNEL_MEDIA[self._channels][0],
                                         self._assembly_root, self.identifier),
         )
