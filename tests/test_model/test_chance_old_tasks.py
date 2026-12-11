@@ -43,12 +43,13 @@ def test_the_label_order_is_the_order_of_the_readout_classifier():
     assert list(facade.look_at(_stimuli(['t'], identifier='chance-order-t'))['choice'].values) == classifier.label_set
 
 
-def test_a_choice_task_is_answered_as_before():
+def test_a_choice_task_on_bare_behavior_is_answered_as_before():
     from brainscore_core.responses import Choice
-    model = ChanceBaseline()
-    model.start_task(TaskContext(response=Choice(['b', 'a'])))
-    answer = model.process(_stimuli(['t1', 't2']))
-    assert list(answer['choice'].values) == ['b', 'a']
+    from brainscore_core.streaming_helpers import stimulus_session
+    session = stimulus_session(_stimuli(['t1', 't2']), ['behavior'], TaskContext(response=Choice(['b', 'a'])))
+    ChanceBaseline().participate(session)
+    answer = session.collect('behavior')
+    assert list(answer['choice'].values) == ['b', 'a'] and list(answer['stimulus_id'].values) == ['t1', 't2']
     np.testing.assert_allclose(answer.values, 0.5)
 
 
@@ -66,10 +67,14 @@ def test_a_probabilities_task_with_no_labels_anywhere_is_refused():
         facade.start_task('probabilities', fitting_stimuli=_stimuli(['f1', 'f2'], identifier='chance-nolabels'))
 
 
-def test_a_state_change_is_refused_with_what_to_ask_for():
-    from brainscore_core.events import StateChange
-    with pytest.raises(ExecutionNotFeasibleError, match='behavior'):
-        ChanceBaseline().process(StateChange(kind='lesion', target='IT'))
+def test_a_closed_loop_session_is_refused_before_any_step():
+    from brainscore_core.responses import Choice
+    from brainscore_core.streaming_helpers import environment_session
+    from tests.act_stand_ins import Rows
+    session = environment_session(Rows([{'text': 'a step'}]), ['behavior', 'behavior:choice'],
+                                  TaskContext(response=Choice(['b', 'a'])), action_channel='behavior:choice')
+    with pytest.raises(ValueError, match="'control'"):       # it declares no control input: no step is sent
+        ChanceBaseline().participate(session)
 
 
 def test_a_request_for_trial_to_trial_variance_is_refused():
