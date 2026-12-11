@@ -38,13 +38,14 @@ def test_every_registered_neural_benchmark_is_a_class_with_a_made_up_case(tmp_pa
     # the benchmark classes of the library that a made-up case is, or derives from (not the made-up classes)
     covered = tuple({cls for name in BUILDERS for cls in type(BUILDERS[name](tmp_path / name, monkeypatch)).__mro__
                      if cls.__module__.startswith('brainscore.benchmarks.') and '.test' not in cls.__module__})
+    monkeypatch.setenv('BS_INSTALL_DEPENDENCIES', 'no')      # a build installs nothing (CogGym, NodeKit)
     checked = []
     for identifier in sorted(brainscore.benchmark_registry):
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter('ignore', DeprecationWarning)
                 benchmark = brainscore.benchmark_registry[identifier]()
-        except (FileNotFoundError, ImportError):       # local data, or a library this machine does not hold
+        except (FileNotFoundError, ImportError, brainscore.LoadError):   # local data or a library not here
             continue
         if not _neural(benchmark):
             continue

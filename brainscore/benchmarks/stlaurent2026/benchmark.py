@@ -193,18 +193,14 @@ def _cortex_sizes(participants, root) -> tuple:
 
 
 def _region_voxels(participants, region, root) -> int:
-    """The most voxels of ``region`` in one participant, for the memory plan: read from the region coordinate of each
-    participant's first session file (every session holds the same mask), not from its responses."""
-    import xarray as xr
-    from brainscore.data.cneuromod.data import packaged
-    name, most = PACKAGED_REGION.get(region, region), 0
+    """The most voxels of ``region`` in one participant, for the memory plan: each participant's region trials are
+    read once, one at a time, and only their voxel count is kept (the run reads them again). The region part of the
+    files only; no other part has a reader of its sizes alone."""
+    most = 0
     for participant in participants:
-        paths = sorted((packaged(root) / participant).glob('ses-*/trials.nc'))
-        if not paths:
-            raise FileNotFoundError(f'no ses-*/trials.nc under {packaged(root) / participant}: package {participant} '
-                                    f"(`package_data('{DATA}', part='{participant}')`).")
-        with xr.open_dataarray(paths[0]) as session:
-            most = max(most, int((session['region'].values == name).sum()))
+        trials = load_dataset(DATA, participant, PACKAGED_REGION.get(region, region), root=root)
+        most = max(most, trials.sizes['neuroid'])
+        del trials
     return most
 
 
