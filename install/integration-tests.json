@@ -379,7 +379,7 @@
       "id": "coggym-smolvlm",
       "owner_role": "Behavioral benchmark maintainer",
       "reason": "examples/coggym_toolbox.py needs a CogGym checkout at a1cd9df and its evaluation requirements. The profile runner stages only Hugging Face, BrainIO, Torch and model_tools caches, so a checkout cannot be pinned or copied as a profile asset without changing the runner.",
-      "acceptance": "Run the direct command in docs/coggym.md in a fresh environment with the constrained CogGym install and a clean pip check; keep qualification.json, which must report status passed, the model snapshot SHA-256 and the CogGym commit."
+      "acceptance": "Run examples/coggym_toolbox.py, with CogGym set up as docs/guides/external_libraries.md describes, in a fresh environment with the constrained CogGym install and a clean pip check; keep qualification.json, which must report status passed, the model snapshot SHA-256 and the CogGym commit."
     }
   ]
 }

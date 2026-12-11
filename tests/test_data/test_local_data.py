@@ -199,7 +199,7 @@ def test_a_second_asset_with_the_same_name_is_refused(asset):
 
 
 def test_no_distributed_text_names_a_deleted_location_variable():
-    """The pages under docs/archive are history and say so; every other text gives the data home."""
+    """Every distributed text gives the data home rather than a deleted location variable."""
     deleted = ('BRAINSCORE_HOME', 'BRAINSCORE_ALGONAUTS_PREPARED', 'BRAINSCORE_ALGONAUTS_ROOT',
                'BRAINSCORE_EWOK_ROOT', 'BRAINSCORE_COGGYM_CHECKOUT', 'BRAINSCORE_LAHNER_FRAMES_DIR',
                'BRAINSCORE_LAHNER_SOUND_DIR', 'BRAINSCORE_LANA_ATLAS', 'BRAINSCORE_LEBEL_CACHE',
@@ -209,16 +209,14 @@ def test_no_distributed_text_names_a_deleted_location_variable():
     for path in root.rglob('*'):
         relative = path.relative_to(root).as_posix()
         if (not path.is_file() or path.suffix not in ('.py', '.md', '.ipynb', '.yml', '.yaml', '.toml', '.txt')
-                or relative.startswith(('docs/archive/', '.git/')) or path == pathlib.Path(__file__).resolve()):
+                or relative.startswith('.git/') or path == pathlib.Path(__file__).resolve()):
             continue
         text = path.read_text(errors='ignore')
         found += [f'{relative}: {name}' for name in deleted if name in text]
     assert not found, found
 
 
-@pytest.mark.parametrize('document', ['brainscore/data/lebel2023/README.md', 'notebooks/figure_sources/README.md',
-                                      'notebooks/assets/whole_brain/README.md',
-                                      'notebooks/archive/16_whole_brain_encoding.ipynb'])
+@pytest.mark.parametrize('document', ['brainscore/data/lebel2023/README.md'])
 def test_the_lebel_source_command_places_the_pickle_where_the_loader_reads_it(document, tmp_path):
     """A data home that starts with ~ is expanded as everywhere else."""
     import json

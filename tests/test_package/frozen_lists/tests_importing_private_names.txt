@@ -14,7 +14,6 @@ tests/brainscore_model/test_answer_part_columns.py
 tests/brainscore_model/test_answer_raw_text.py
 tests/brainscore_model/test_api_exact_text.py
 tests/brainscore_model/test_build_imagenet_answer.py
-tests/brainscore_model/test_dispatch_cache.py
 tests/brainscore_model/test_owner_answers.py
 tests/brainscore_model/test_picture_paths.py
 tests/brainscore_model/test_raw_event_parts.py
