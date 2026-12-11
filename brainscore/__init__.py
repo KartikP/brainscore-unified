@@ -300,26 +300,27 @@ def _gone(error) -> bool:
 
 
 def _private(error) -> bool:
-    """Whether a download failed because the data is private: a 403, with or without credentials."""
+    """Whether a request for a file was refused: a 403, with or without credentials. A file that the
+    request reaches is public; a refused one is private."""
     return any(name == 'NoCredentialsError' or status == 403 or code in ('403', 'AccessDenied')
                for name, status, code in _chain(error))
 
 
-def _private_data(identifier: str, domain: str = 'unified') -> str:
-    """The one text of a load that fails because Brain-Score hosts the data as private: the
-    public or private state of each part, as the data plugin declares it (``DataBuilder.hosted``),
-    and how a user builds a private part locally from the source."""
+def _local_build(identifier: str) -> str:
+    """How a user builds a private part locally: the packaging command of the data folder that
+    writes the file of ``identifier`` (its registered sha1 names the file), when one exists."""
     for name, factory in dict.items(data_builder_registry):    # the folders imported so far
         builder = factory()
-        if any(identifier == part for _, part, _ in builder.hosted):
-            build = (f'Build a private part locally from the source with the packaging script of the '
-                     f'data folder: python -m brainscore.data package {name} (it runs '
-                     f'{builder.build.split()[2]}; its README.md, section Rebuild, names the source).'
-                     if builder.build else f'No packaging script builds it yet: {builder.cannot}')
-            return f"Data plugin '{name}', hosted by Brain-Score: {builder._hosted_text()} {build}"
-    return (f'The {domain} plugin declares no public or private state of its parts. Build a private '
-            f'part locally from the source with the packaging script of its data folder '
-            f'(data_packaging/), if it has one.')
+        files = {Path(file).stem.removeprefix('stimulus_').removeprefix('assy_') for file in builder.sha1}
+        if name == identifier or identifier in files:
+            if builder.build:
+                return (f'Build it locally from the source with the packaging command of the data folder: '
+                        f'python -m brainscore.data package {name} (its README.md, section Rebuild, names '
+                        f'the source).')
+            return (f'Build it locally from the source; the data folder has no packaging script for it '
+                    f'yet: {builder.cannot}')
+    return ('Build it locally from the source with the packaging script of its data folder '
+            '(data_packaging/), if it has one.')
 
 
 class _explained:
@@ -337,16 +338,17 @@ class _explained:
         from brainscore_core.plugin_management.import_plugin import PluginDependencyError
         if isinstance(error, PluginDependencyError):
             raise LoadError(str(error)) from error
-        if self.files == 'data' and _private(error):
+        if self.files != 'weights' and _private(error):
             raise LoadError(
-                f"'{self.identifier}' can't load: Brain-Score hosts its data as private data, which this "
-                f"machine cannot read ({type(error).__name__}: {str(error).splitlines()[0][:200]}). "
-                f"{_private_data(self.identifier, self.domain)}") from error
+                f"'{self.identifier}' can't load: the request for its {self.files} was refused "
+                f"({type(error).__name__}: {str(error).splitlines()[0][:200]}), so the file is private. "
+                f"{_local_build(self.identifier)}") from error
         if self.domain == 'unified':        # a unified data load: only the private-data text
             return False
         if _gone(error) and 'NoCredentialsError' not in repr(error):   # no credentials: not gone
+            verb = 'is' if self.files == 'stimulus set' else 'are'
             raise LoadError(
-                f"'{self.identifier}' can't load: its {self.files} are no longer at the address "
+                f"'{self.identifier}' can't load: its {self.files} {verb} no longer at the address "
                 f"recorded for it ({type(error).__name__}: {str(error).splitlines()[0][:200]}). "
                 f"This is a problem with the {self.domain} plugin, not your setup. "
                 f"Please tell a maintainer, quoting this message: {_ISSUES[self.domain]}") from error
@@ -515,7 +517,7 @@ def load_dataset(identifier: str, *args, **kwargs):
     load_model/load_benchmark/load_metric.
     """
     if identifier in data_registry:
-        with _explained(identifier, 'unified', 'data'):
+        with _explained(identifier, 'unified', 'neural or behavioral data'):
             return data_registry[identifier](*args, **kwargs)
 
     if args or kwargs:
@@ -525,13 +527,13 @@ def load_dataset(identifier: str, *args, **kwargs):
 
     try:
         from brainscore_vision import load_dataset as _vision
-        with _explained(identifier, 'vision', 'data'):
+        with _explained(identifier, 'vision', 'neural or behavioral data'):
             return _vision(identifier)
     except PluginNotFoundError:
         pass
     try:
         from brainscore_language import load_dataset as _language
-        with _explained(identifier, 'language', 'data'):
+        with _explained(identifier, 'language', 'neural or behavioral data'):
             return _language(identifier)
     except PluginNotFoundError:
         pass
@@ -541,7 +543,7 @@ def load_dataset(identifier: str, *args, **kwargs):
 def load_stimulus_set(identifier: str, *args, **kwargs):
     """Load a StimulusSet by identifier (unified first, then domain repos)."""
     if identifier in stimulus_set_registry:
-        with _explained(identifier, 'unified', 'data'):
+        with _explained(identifier, 'unified', 'stimulus set'):
             return stimulus_set_registry[identifier](*args, **kwargs)
 
     if args or kwargs:
@@ -551,7 +553,7 @@ def load_stimulus_set(identifier: str, *args, **kwargs):
 
     try:
         from brainscore_vision import load_stimulus_set as _vision
-        with _explained(identifier, 'vision', 'data'):
+        with _explained(identifier, 'vision', 'stimulus set'):
             return _vision(identifier)
     except PluginNotFoundError:
         pass

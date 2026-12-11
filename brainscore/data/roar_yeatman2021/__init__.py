@@ -19,8 +19,7 @@ data_builder_registry['yeatman2021'] = lambda: DataBuilder(
            'and the protocol of Honarmand et al. 2026; the files were put on the Brain-Score bucket '
            'in unified commit e1085ba0 (2026-07-02) with no packaging script. No address and no licence '
            'are recorded.',
-    access='not known for the source; the hosted files are private to Brain-Score.',
-    hosted=(('stimulus set', STIMULUS_SET_ID, 'private'), ('behavioral data', ASSEMBLY_ID, 'private')),
+    access='not known for the source; a hosted file that the request reaches is public; a refused request (403) means it is private.',
     layout='not known.',
     needs='not known.',
     writes=f'`stimulus_{STIMULUS_SET_ID}.csv`, `stimulus_{STIMULUS_SET_ID}.zip` (word and pseudoword '

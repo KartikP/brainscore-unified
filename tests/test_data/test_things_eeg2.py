@@ -95,5 +95,5 @@ def test_a_missing_packaged_file_is_fetched_from_the_hosted_copy_and_checked(tmp
     monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': '0' * 64})
     with pytest.raises(LoadError, match='python -m brainscore.data package things-eeg2') as caught:
         brainscore.load_dataset('things-eeg2', 'sub-01', 'test', root=tmp_path)
-    assert 'stimulus set `things-eeg2`: private; neural data `things-eeg2`: private.' in str(caught.value)
+    assert 'the request for its neural or behavioral data was refused' in str(caught.value)
     assert not (tmp_path / 'sub-01_test.nc.part').exists()

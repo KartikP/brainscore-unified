@@ -36,7 +36,6 @@ from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
 
 __all__ = ['DataBuilder', 'source_folder', 'TOLERANCE', 'NO_PARSER', 'brainio_home', 'package_data', 'listing']
 
-_KINDS = ('stimulus set', 'neural data', 'behavioral data')
 _LISTED_FILES = 20      # files printed one by one; the rest are only in build.json
 
 
@@ -68,10 +67,6 @@ class DataBuilder:
         error. A source that is one file is matched by its name.
     :param fetches: the script fetches its public source itself; no source folder is needed,
         and one that exists is only read
-    :param hosted: each part Brain-Score hosts, as ``(kind, identifier, state)``: the kind
-        ``'stimulus set'``, ``'neural data'`` or ``'behavioral data'``, the registered identifier
-        and ``'public'`` or ``'private'``. A load of a private part that fails states these
-        parts and the command that builds them locally (``brainscore._private_data``).
     """
 
     source: str
@@ -86,13 +81,6 @@ class DataBuilder:
     cannot: str = ''
     requires: tuple = ()
     fetches: bool = False
-    hosted: tuple = ()
-
-    def __post_init__(self):
-        for kind, _, state in self.hosted:
-            if kind not in _KINDS or state not in ('public', 'private'):
-                raise ValueError(f'a hosted part is (kind, identifier, state) with a kind of {_KINDS} '
-                                 f"and the state 'public' or 'private', not {(kind, state)}")
 
     def readme(self, name: str) -> str:
         """The ``### <name>`` block of the plugin README's ``## Rebuild`` section."""
@@ -121,16 +109,11 @@ class DataBuilder:
             f'### {name}', '',
             f'- Source: {self.source}',
             f'- Access: {self.access}',
-            *([f'- Hosted by Brain-Score: {self._hosted_text()}'] if self.hosted else []),
             f'- Needs: {self.needs}',
             f'- Command: {command}',
             f'- Writes: {self.writes}' + (f' Then: {self.then}' if self.then else ''),
             f'- Check: {check}',
         ])
-
-    def _hosted_text(self) -> str:
-        """The state of each hosted part, as the README and the load error state it."""
-        return '; '.join(f'{kind} `{identifier}`: {state}' for kind, identifier, state in self.hosted) + '.'
 
     def _place_text(self, name: str) -> str:
         if self.reads == 'brainio':

@@ -4,7 +4,7 @@ A **data plugin** holds the source files of a study: the stimuli that were shown
 
 ## Load a dataset
 
-This block downloads the hosted LeBel2023 files on first use and caches them. The hosted files of the table below are private: where they cannot be read, the load error states the public or private state of each part and the command that builds a private part locally from the source ([Downloads and runtime](score_a_model.md#downloads-and-runtime)).
+This block downloads the hosted LeBel2023 files on first use and caches them. A hosted file that the request reaches is public; a refused request (403) means the file is private, and the load error names the part and how to build it locally from the source ([Downloads and runtime](score_a_model.md#downloads-and-runtime)).
 
 ```python
 import brainscore
@@ -23,11 +23,11 @@ A wrapper reads a stimulus file path only from the column names that the core ca
 
 | Dataset | Stimulus set | What it is | Files | Used by |
 | --- | --- | --- | --- | --- |
-| `Lahner2024-fMRI`, `-timeresolved`, `-timeresolved-events`, `-timeresolved-motion` | `BOLDMoments` | fMRI to 1,102 three-second videos (1,000 training-set, 102 test-set), as GLM betas and as TR time series with events and motion confounds; the hosted GLM betas and stimulus set hold 1,026 of the videos (933 and 93) | hosted, private | `Lahner2024-fMRI-naturalistic*` (GLM betas); the time series back the class `Lahner2024BOLDMoments_timeresolved`, which is not registered |
-| `LeBel2023-UTS03` | `LeBel2023-UTS03` (one row per TR), `LeBel2023-UTS03-words` (one row per word) | whole-cortex fMRI while listening to 25 stories, one participant | hosted, private (default settings); other settings build from the source pickle | `LeBel2023-UTS03-encoding*` |
+| `Lahner2024-fMRI`, `-timeresolved`, `-timeresolved-events`, `-timeresolved-motion` | `BOLDMoments` | fMRI to 1,102 three-second videos (1,000 training-set, 102 test-set), as GLM betas and as TR time series with events and motion confounds; the hosted GLM betas and stimulus set hold 1,026 of the videos (933 and 93) | hosted | `Lahner2024-fMRI-naturalistic*` (GLM betas); the time series back the class `Lahner2024BOLDMoments_timeresolved`, which is not registered |
+| `LeBel2023-UTS03` | `LeBel2023-UTS03` (one row per TR), `LeBel2023-UTS03-words` (one row per word) | whole-cortex fMRI while listening to 25 stories, one participant | hosted (default settings); other settings build from the source pickle | `LeBel2023-UTS03-encoding*` |
 | `Algonauts2025-{friends,friends-s7,ood}-sub{01,02,03,05}` | `Algonauts2025-{friends,friends-s7,ood}` | Courtois NeuroMod fMRI while watching Friends and films, Schaefer 1,000 parcels | local: CC0, not hosted by Brain-Score | `Algonauts2025-friends-sub*`; the held-out `friends-s7` and `ood` splits have no fMRI and serve prediction export only (`brainscore.tools.algonauts2025_predictions`, see the [benchmark README](../../brainscore/benchmarks/algonauts2025/README.md)) |
 | `EWoK-core-1.0` | `EWoK-core-1.0` | world-knowledge contrasts and their answer keys | local: gated text | `EWoK-core-1.0-logprobs`, `-choice` |
-| `Yeatman2021` | `Yeatman2021` | word and pseudoword images with human lexical decisions (ROAR) | hosted, private | `Yeatman2021-lexical_decision_answer-*`, `Yeatman2021-lexical_decision_readout-*` |
+| `Yeatman2021` | `Yeatman2021` | word and pseudoword images with human lexical decisions (ROAR) | hosted | `Yeatman2021-lexical_decision_answer-*`, `Yeatman2021-lexical_decision_readout-*` |
 
 CogGym's experiments, human results and scoring code come from the authors' repository at a pinned commit, in a folder Brain-Score makes at the first load, with CogGym's own environment ([the CogGym page](../../brainscore/data/coggym/README.md)). `python -m brainscore.data` lists each data plugin with the place of its source, then the files you supply yourself that a plugin declares as a local asset (the Algonauts 2025 files, the EWoK data, the Lahner2024 frames and sound tracks, the language atlas), and whether each is found; `python -m brainscore.data <asset name>` prints how to obtain one.
 

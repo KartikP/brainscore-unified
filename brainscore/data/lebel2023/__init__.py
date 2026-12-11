@@ -41,9 +41,7 @@ data_builder_registry['lebel2023'] = lambda: DataBuilder(
            'does not offer this file: it offers a script (`fmri_processing/to_mni_lebel.py`) that makes '
            'per-participant pickles from fMRIPrep output.',
     access='the source file is not downloadable from a public page; the recordings themselves are public '
-           '(CC0). The hosted files are private to Brain-Score.',
-    hosted=(('stimulus set', hosted.TR_STIMULI_ID, 'private'), ('stimulus set', hosted.WORD_STIMULI_ID, 'private'),
-            ('neural data', hosted.ASSEMBLY_ID, 'private')),
+           '(CC0); a hosted file that the request reaches is public; a refused request (403) means it is private.',
     layout='`assembly_lebel_uts03.pkl` (sha1 d672e6fa0413259cb761042bd0a64990b12ab6dc).',
     needs='the unified install (numpy, pandas, xarray); about 3 GB of disk for the pickle and more '
           'than 3 GB of memory; time not measured.',
