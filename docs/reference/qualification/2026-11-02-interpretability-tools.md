@@ -122,7 +122,7 @@ RESULTCACHING_DISABLE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
 UMI_TEST_CPU_ONLY=1 \
 UMI_INTERPRETABILITY_GPT2_SNAPSHOT="$GPT2_SNAPSHOT" \
 UMI_INTERPRETABILITY_CLIP_SNAPSHOT="$CLIP_SNAPSHOT" \
-  python -m pytest tests/test_interpretability_qualification.py -m slow -q
+  python -m pytest tests/test_tools/test_interpretability_qualification.py -m slow -q
 ```
 
 Fast tests in that file exercise the same gates on a small fixture and reject
