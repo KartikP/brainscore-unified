@@ -22,8 +22,6 @@ HOSTED = 'brainscore-datasets/things_eeg2/v1'
 CHECKSUMS = Path(__file__).parent / 'packaged.sha256'       # sha256, bytes, file: the 23 hosted packaged files
 PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))
 SPLITS = ('training', 'test')
-PACKAGE = ('python -m brainscore.data package things-eeg2 --source <the folder that holds the THINGS '
-           'object_images folder>')
 
 
 def folder(root=None) -> Path:
@@ -51,20 +49,16 @@ def _client():
 
 
 def _fetch(key: str, path: Path, expected: str, client=None) -> Path:
-    """``key`` of the hosted folder into ``path``, checked against its sha256; an error that names the local
-    packaging when the user has no access."""
-    from botocore.exceptions import BotoCoreError, ClientError
-    from brainscore.data.local import LocalDataMissing
+    """``key`` of the hosted folder into ``path``, checked against its sha256. A read that fails keeps its
+    error: ``brainscore.load_dataset`` and ``load_stimulus_set`` turn a private file into the load error that
+    names the local packaging."""
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + '.part')
     try:
         (client or _client()).download_file(BUCKET, f'{HOSTED}/{key}', str(part))
-    except (BotoCoreError, ClientError) as error:
+    except Exception:
         part.unlink(missing_ok=True)
-        raise LocalDataMissing(
-            f'{path} is not there, and the hosted copy s3://{BUCKET}/{HOSTED}/{key} could not be read ({error}). '
-            f'The hosted THINGS EEG2 files are for the Brain-Score organization only. Package the data on this '
-            f'machine: {PACKAGE} (see brainscore/data/things_eeg2/README.md); it writes {path.parent}.') from None
+        raise
     have = sha256(part)
     if have != expected:
         part.unlink()

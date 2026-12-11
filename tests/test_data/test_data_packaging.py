@@ -79,6 +79,15 @@ def test_every_declaration_is_in_a_readme_and_answers_package_data():
         if builder.build:
             module = builder.build.split('python -m ', 1)[1].split()[0]
             assert importlib.util.find_spec(module) is not None, f'{name}: {module} does not exist'
+        for kind, identifier, _ in builder.hosted:      # the load error finds the declaration by this name
+            registry = brainscore.stimulus_set_registry if kind == 'stimulus set' else brainscore.data_registry
+            assert identifier in registry, f'{name} declares a hosted {kind} {identifier!r} that is not registered'
+
+
+def test_a_hosted_part_states_a_known_kind_and_public_or_private():
+    with pytest.raises(ValueError, match="'public' or 'private'"):
+        DataBuilder(source='s', access='a', layout='l', needs='n', writes='w',
+                    hosted=(('neural data', 'MadeUp', 'on request'),))
 
 
 class _S3:

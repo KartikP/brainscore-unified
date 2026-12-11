@@ -79,8 +79,8 @@ data_builder_registry['lahner2024'] = lambda: DataBuilder(
     source=f'{_OPENNEURO} The hosted files ({STIMULUS_ID} stimuli and {ASSEMBLY_ID} GLM responses) '
            'came from vision pull request #1249 (YingtianDt), whose packaging code is not in any '
            'repository read so far.',
-    access='public, no account (the OpenNeuro data); the hosted files need AWS credentials with read '
-           'access to the bucket brainscore-storage (ask the Brain-Score maintainers).',
+    access='public, no account (the OpenNeuro data); the hosted files are private to Brain-Score.',
+    hosted=(('stimulus set', STIMULUS_ID, 'private'), ('neural data', ASSEMBLY_ID, 'private')),
     layout='not known: the GLM betas and clips of ds005165 that the hosted files were made from.',
     needs='not known.',
     writes=f'`stimulus_{STIMULUS_ID}.csv`, `stimulus_{STIMULUS_ID}.zip`, `assy_{ASSEMBLY_ID}.nc`. '
@@ -96,8 +96,7 @@ data_builder_registry['lahner2024'] = lambda: DataBuilder(
 
 data_builder_registry['lahner2024-frames'] = lambda: DataBuilder(
     source=f'{_CLIPS_SOURCE}; licence as OpenNeuro states it for ds005165 (not recorded in this plugin).',
-    access='the hosted clips need AWS credentials with read access to the bucket '
-           'brainscore-storage (ask the Brain-Score maintainers).',
+    access=f'the hosted clips (stimulus set `{STIMULUS_ID}`) are private to Brain-Score.',
     layout='none: the script reads the hosted clips through brainscore.load_stimulus_set.',
     needs='opencv-python and Pillow; the hosted clips (fetched once into the brainio cache; size not '
           'measured); disk for the frames and time not measured.',
@@ -110,8 +109,7 @@ data_builder_registry['lahner2024-frames'] = lambda: DataBuilder(
 
 data_builder_registry['lahner2024-sound'] = lambda: DataBuilder(
     source=f'{_CLIPS_SOURCE}; licence as OpenNeuro states it for ds005165 (not recorded in this plugin).',
-    access='the hosted clips need AWS credentials with read access to the bucket '
-           'brainscore-storage (ask the Brain-Score maintainers).',
+    access=f'the hosted clips (stimulus set `{STIMULUS_ID}`) are private to Brain-Score.',
     layout='none: the script reads the hosted clips through brainscore.load_stimulus_set.',
     needs='ffmpeg and ffprobe on the PATH; the hosted clips (fetched once into the brainio cache; size '
           'not measured); about 100 MB of sound (3 s at 16 kHz, 16 bit, for each of 1,026 clips, '
@@ -125,7 +123,9 @@ data_builder_registry['lahner2024-sound'] = lambda: DataBuilder(
 
 data_builder_registry['lahner2024-timeresolved'] = lambda: DataBuilder(
     source=_TIMESERIES_SOURCE,
-    access='public, no account.',
+    access='public, no account (the OpenNeuro source); the hosted files are private to Brain-Score.',
+    hosted=(('stimulus set', STIMULUS_ID, 'private'), ('neural data', TIMERESOLVED_ASSEMBLY_ID, 'private'),
+            ('neural data', TIMERESOLVED_EVENTS_ID, 'private')),
     layout='none needed: the script lists and downloads the files itself into a private work folder '
            '(deleted after the build). A local copy of ds005165 in the source folder, laid out as '
            'the bucket (`derivatives/versionB/fmriprep/sub-XX/...`, `sub-XX/ses-XX/func/*_events.tsv`), '
@@ -145,7 +145,8 @@ data_builder_registry['lahner2024-timeresolved'] = lambda: DataBuilder(
 
 data_builder_registry['lahner2024-motion'] = lambda: DataBuilder(
     source=_TIMESERIES_SOURCE,
-    access='public, no account.',
+    access='public, no account (the OpenNeuro source); the hosted file is private to Brain-Score.',
+    hosted=(('neural data', TIMERESOLVED_MOTION_ID, 'private'),),
     layout='none needed: the script lists and downloads the fMRIPrep confounds files itself into a '
            'private work folder (deleted after the build).',
     needs='boto3; the confounds files of the 520 runs (size and time not measured).',

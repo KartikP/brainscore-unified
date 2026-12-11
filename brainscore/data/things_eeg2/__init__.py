@@ -31,6 +31,7 @@ data_builder_registry['things-eeg2'] = lambda: DataBuilder(
     build='python -m brainscore.data.things_eeg2.data_packaging.package --source {source} --out {output} '
           '--work {work} --part {part}',
     requires=('object_images',),
+    hosted=(('stimulus set', 'things-eeg2', 'private'), ('neural data', 'things-eeg2', 'private')),
 )
 
 

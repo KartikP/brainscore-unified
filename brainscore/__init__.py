@@ -284,17 +284,42 @@ _GONE_CLASSES = {'RepositoryNotFoundError', 'EntryNotFoundError', 'RevisionNotFo
                  'GatedRepoError', 'FileURLRetrievalError'}
 
 
+def _chain(error):
+    """``(class name, HTTP status, AWS error code)`` of an error and of each error it was raised from."""
+    while error is not None:
+        aws = getattr(error, 'response', None)
+        yield (type(error).__name__, getattr(error, 'code', None) or getattr(aws, 'status_code', None),
+               aws.get('Error', {}).get('Code') if isinstance(aws, dict) else None)
+        error = error.__cause__ or error.__context__
+
+
 def _gone(error) -> bool:
     """Whether an error (or one it was raised from) says a download no longer exists."""
-    while error is not None:
-        status = getattr(error, 'code', None) or getattr(getattr(error, 'response', None), 'status_code', None)
-        aws = getattr(error, 'response', None)
-        aws_code = aws.get('Error', {}).get('Code') if isinstance(aws, dict) else None
-        if (type(error).__name__ in _GONE_CLASSES or status in _GONE_STATUS
-                or aws_code in _GONE_CODES):
-            return True
-        error = error.__cause__ or error.__context__
-    return False
+    return any(name in _GONE_CLASSES or status in _GONE_STATUS or code in _GONE_CODES
+               for name, status, code in _chain(error))
+
+
+def _private(error) -> bool:
+    """Whether a download failed because the data is private: a 403, with or without credentials."""
+    return any(name == 'NoCredentialsError' or status == 403 or code in ('403', 'AccessDenied')
+               for name, status, code in _chain(error))
+
+
+def _private_data(identifier: str, domain: str = 'unified') -> str:
+    """The one text of a load that fails because Brain-Score hosts the data as private: the
+    public or private state of each part, as the data plugin declares it (``DataBuilder.hosted``),
+    and how a user builds a private part locally from the source."""
+    for name, factory in dict.items(data_builder_registry):    # the folders imported so far
+        builder = factory()
+        if any(identifier == part for _, part, _ in builder.hosted):
+            build = (f'Build a private part locally from the source with the packaging script of the '
+                     f'data folder: python -m brainscore.data package {name} (it runs '
+                     f'{builder.build.split()[2]}; its README.md, section Rebuild, names the source).'
+                     if builder.build else f'No packaging script builds it yet: {builder.cannot}')
+            return f"Data plugin '{name}', hosted by Brain-Score: {builder._hosted_text()} {build}"
+    return (f'The {domain} plugin declares no public or private state of its parts. Build a private '
+            f'part locally from the source with the packaging script of its data folder '
+            f'(data_packaging/), if it has one.')
 
 
 class _explained:
@@ -312,6 +337,13 @@ class _explained:
         from brainscore_core.plugin_management.import_plugin import PluginDependencyError
         if isinstance(error, PluginDependencyError):
             raise LoadError(str(error)) from error
+        if self.files == 'data' and _private(error):
+            raise LoadError(
+                f"'{self.identifier}' can't load: Brain-Score hosts its data as private data, which this "
+                f"machine cannot read ({type(error).__name__}: {str(error).splitlines()[0][:200]}). "
+                f"{_private_data(self.identifier, self.domain)}") from error
+        if self.domain == 'unified':        # a unified data load: only the private-data text
+            return False
         if _gone(error) and 'NoCredentialsError' not in repr(error):   # no credentials: not gone
             raise LoadError(
                 f"'{self.identifier}' can't load: its {self.files} are no longer at the address "
@@ -483,7 +515,8 @@ def load_dataset(identifier: str, *args, **kwargs):
     load_model/load_benchmark/load_metric.
     """
     if identifier in data_registry:
-        return data_registry[identifier](*args, **kwargs)
+        with _explained(identifier, 'unified', 'data'):
+            return data_registry[identifier](*args, **kwargs)
 
     if args or kwargs:
         raise KeyError(
@@ -492,12 +525,14 @@ def load_dataset(identifier: str, *args, **kwargs):
 
     try:
         from brainscore_vision import load_dataset as _vision
-        return _vision(identifier)
+        with _explained(identifier, 'vision', 'data'):
+            return _vision(identifier)
     except PluginNotFoundError:
         pass
     try:
         from brainscore_language import load_dataset as _language
-        return _language(identifier)
+        with _explained(identifier, 'language', 'data'):
+            return _language(identifier)
     except PluginNotFoundError:
         pass
     raise _not_found('Dataset', identifier, 'unified, vision, or language', 'data')
@@ -506,7 +541,8 @@ def load_dataset(identifier: str, *args, **kwargs):
 def load_stimulus_set(identifier: str, *args, **kwargs):
     """Load a StimulusSet by identifier (unified first, then domain repos)."""
     if identifier in stimulus_set_registry:
-        return stimulus_set_registry[identifier](*args, **kwargs)
+        with _explained(identifier, 'unified', 'data'):
+            return stimulus_set_registry[identifier](*args, **kwargs)
 
     if args or kwargs:
         raise KeyError(
@@ -515,7 +551,8 @@ def load_stimulus_set(identifier: str, *args, **kwargs):
 
     try:
         from brainscore_vision import load_stimulus_set as _vision
-        return _vision(identifier)
+        with _explained(identifier, 'vision', 'data'):
+            return _vision(identifier)
     except PluginNotFoundError:
         pass
     raise _not_found('StimulusSet', identifier, 'unified or vision', 'data')

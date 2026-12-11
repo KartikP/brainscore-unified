@@ -25,6 +25,7 @@ A listed model may still fail to load in your environment. `load_model` then rai
 | Reason | What to do |
 | --- | --- |
 | Its weights (or a benchmark's data) are no longer at their recorded address | Nothing on your side; report it to a maintainer with the message. |
+| A benchmark's data is private (the hosted file gives 403) | The message states which parts are private and how to build a private part locally from the source, if a packaging script exists. |
 | Its requirements conflict with the packages this environment is pinned to (numpy, torch, transformers, ...) | Nothing is installed. Clone the environment and install the plugin's `requirements.txt` there, as the message shows. |
 | A package it needs has no release for your platform | Try it on Linux. |
 | A package it needs is not installed | Load it with `BS_INSTALL_DEPENDENCIES` unset, so its requirements are installed, or install the package yourself. |

@@ -46,20 +46,58 @@ def test_s3_missing_key_counts_as_gone():
     assert 'data are no longer' in _raise_inside(ClientError('missing'), files='data')
 
 
-def test_private_data_without_credentials_is_not_called_gone():
-    """The brainio fetch tries with credentials, then with none, and raises both errors: a 403
-    after no credentials is private data, not data that is gone."""
+def _forbidden(*args, credentials=False, **kwargs):
+    """A stand-in for core's brainio fetch of a private file: a signed try (no credentials, or
+    credentials with no read access: 403), then an unsigned try (403); it raises both."""
     from botocore.exceptions import ClientError, NoCredentialsError
-    with pytest.raises(Exception, match='Unable to locate credentials') as caught, \
-            _explained('some-benchmark', 'vision', 'data'):
+    forbidden = ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
+    try:
+        raise forbidden if credentials else NoCredentialsError()
+    except Exception as signed:
         try:
-            raise NoCredentialsError()
-        except Exception as signed:
-            try:
-                raise ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
-            except Exception as unsigned:
-                raise Exception([signed, unsigned])
-    assert not isinstance(caught.value, LoadError)
+            raise ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
+        except Exception as unsigned:
+            raise Exception([signed, unsigned])
+
+
+@pytest.mark.parametrize('credentials', [False, True])
+def test_private_data_of_an_old_plugin_is_called_private_not_gone(credentials):
+    message = _raise_inside(_raise_from(lambda: _forbidden(credentials=credentials)), files='data')
+    assert "Brain-Score hosts its data as private data" in message and 'no longer' not in message
+    assert 'The vision plugin declares no public or private state of its parts' in message
+    assert 'packaging script of its data folder' in message and 'ask' not in message.lower()
+
+
+def _raise_from(call):
+    try:
+        call()
+    except Exception as error:
+        return error
+
+
+@pytest.mark.parametrize('credentials', [False, True])
+def test_a_private_unified_data_set_states_each_part_and_the_local_build(monkeypatch, credentials):
+    from functools import partial
+    from brainscore.data.lebel2023 import hosted
+    monkeypatch.setattr(hosted, '_fetch', partial(_forbidden, credentials=credentials))
+    with pytest.raises(LoadError) as caught:
+        brainscore.load_dataset('LeBel2023-UTS03')
+    message = str(caught.value)
+    assert message.startswith("'LeBel2023-UTS03' can't load: Brain-Score hosts its data as private data")
+    assert ("stimulus set `LeBel2023-UTS03`: private; stimulus set `LeBel2023-UTS03-words`: private; "
+            "neural data `LeBel2023-UTS03`: private.") in message
+    assert ('python -m brainscore.data package lebel2023 (it runs '
+            'brainscore.data.lebel2023.data_packaging.package_hosted') in message
+
+
+def test_a_private_data_set_with_no_packaging_script_says_so(monkeypatch):
+    from brainscore_core.supported_data_standards.brainio import s3
+    monkeypatch.setattr(s3, 'load_stimulus_set_from_s3', _forbidden)
+    with pytest.raises(LoadError) as caught:
+        brainscore.load_stimulus_set('Yeatman2021')
+    message = str(caught.value)
+    assert 'stimulus set `Yeatman2021`: private; behavioral data `Yeatman2021`: private.' in message
+    assert 'No packaging script builds it yet: No public source is known' in message
 
 
 def test_missing_package_names_it_and_the_next_step():
