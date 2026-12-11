@@ -92,7 +92,7 @@ class TestPreflightInScore:
         assert score.attrs['requested_outputs'] == ('neural:IT',)
         assert score.attrs['response'] == ()
         assert 'protocol' not in score.attrs
-        assert score.attrs['subject_identifier'] == 'test-model'
+        assert score.attrs['model_identifier'] == 'test-model'
         assert score.attrs['compatibility']['match'] == 'full'
         assert score.attrs['entry_point'] == 'brainscore'
         assert score.attrs['benchmark_identifier'] == 'test-bench'
