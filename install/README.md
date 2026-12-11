@@ -32,14 +32,15 @@ conda activate umi-a
 ~~~
 
 The caches belong to the user account, not to an install: results (`~/.result_caching`),
-hosted data (`~/.brainio`, `~/.brain-score`), local data (`~/brainscore-data`) and model
-weights (`~/.cache/huggingface`, `~/.cache/torch`). Two installs of different code then read
+hosted data (`~/.brainio`), local data (`~/brainscore-data`) and model weights
+(`~/.cache/huggingface`, `~/.cache/torch`, and `~/.brain-score` for the weights some
+Brain-Score 2.0 models fetch). Two installs of different code then read
 each other's cached results. To keep an install apart, point each cache at a folder of that
 install before you start Python:
 
 ~~~bash
 export RESULTCACHING_HOME=~/umi-a/cache/results BRAINIO_HOME=~/umi-a/cache/brainio \
-       BRAINSCORE_HOME=~/umi-a/cache/brain-score BRAINSCORE_DATA_HOME=~/umi-a/data \
+       BRAINSCORE_DATA_HOME=~/umi-a/data \
        HF_HOME=~/umi-a/cache/huggingface TORCH_HOME=~/umi-a/cache/torch
 ~~~
 
