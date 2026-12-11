@@ -17,7 +17,7 @@ conda activate brainscore-unified
 ~~~
 
 Override the env name with `UMI_ENV_NAME=my-env bash setup.sh` if `brainscore-unified`
-already exists.
+already exists. To keep several installs on one machine, run each in its own empty folder and give each its own environment name: `UMI_ENV_NAME=<name> bash setup.sh`, then `conda activate <name>`.
 
 ## With the four repositories already present
 
@@ -84,7 +84,11 @@ folder (`git rev-parse HEAD > COMMIT` when the archive is made); a score then re
   bash "Miniforge3-$(uname)-$(uname -m).sh" -b -p "$HOME/miniforge3"   # -b: no questions
   eval "$("$HOME/miniforge3/bin/conda" shell.bash hook)"            # conda in this shell
   ~~~
-- `git`, outbound HTTPS to GitHub, ~10 GB free disk.
+  To have conda in each new terminal, run `"$HOME/miniforge3/bin/conda" init "$(basename "$SHELL")"` once.
+- `git`, outbound HTTPS to GitHub, ~10 GB free disk. On macOS, git comes with the Xcode Command
+  Line Tools: `xcode-select --install`.
+- `python3` on the PATH: `setup.sh` reads `peer-revisions.json` with it before the environment
+  exists. The active conda base environment gives one.
 
 ## After installing
 

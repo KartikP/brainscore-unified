@@ -18,7 +18,8 @@ UMI is a source candidate on the `unified-model-interface-v2` branches; its pack
 
 ## Install
 
-Requires Python 3.11, `conda` (miniforge or miniconda; [how to get it](install/README.md#requirements)) and `git`.
+Requires `conda` (miniforge or miniconda; [how to get it](install/README.md#requirements)), which installs
+Python 3.11, and `git` (on macOS, from the Xcode Command Line Tools: `xcode-select --install`).
 
 **On a new machine** (recommended): the bootstrap clones all four repositories, with core,
 vision and language at the commits named in `install/peer-revisions.json` (the last pinned
@@ -32,6 +33,9 @@ curl -fsSLO "$base/setup.sh" && curl -fsSLO "$base/environment-unified.yml"
 bash setup.sh
 conda activate brainscore-unified
 ```
+
+To keep several installs on one machine, run each in its own empty folder and give each its own
+environment name: `UMI_ENV_NAME=<name> bash setup.sh`, then `conda activate <name>`.
 
 **The exact scoring platform** (Linux x86_64, Python 3.11, CUDA 12.4), for scores to be
 compared bit for bit: the same bootstrap with `--lock` installs every package at the version

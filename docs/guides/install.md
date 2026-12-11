@@ -1,6 +1,6 @@
 # Install
 
-UMI is four Python packages that are installed together: `core` (the interface), `vision` and `language` (classic Brain-Score models and benchmarks), and `unified` (wrappers, new models and benchmarks, experiment tools). It needs Python 3.11 and conda.
+UMI is four Python packages that are installed together: `core` (the interface), `vision` and `language` (classic Brain-Score models and benchmarks), and `unified` (wrappers, new models and benchmarks, experiment tools). It needs conda, which installs Python 3.11, and git (on macOS, from the Xcode Command Line Tools: `xcode-select --install`).
 
 ## On a new machine
 
@@ -12,6 +12,9 @@ curl -fsSLO "$base/environment-unified.yml"
 bash setup.sh                       # clones the four repositories and builds the environment
 conda activate brainscore-unified
 ```
+
+To keep several installs on one machine, run each in its own empty folder and give each its own
+environment name: `UMI_ENV_NAME=<name> bash setup.sh`, then `conda activate <name>`.
 
 ## With the four repositories already side by side
 
