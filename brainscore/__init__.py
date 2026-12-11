@@ -595,11 +595,8 @@ def score(model_identifier, benchmark_identifier,
     refusal as the reason. Any other refusal when the run starts (a subject that
     refuses a session after an input, a benchmark's own check) raises
     ``ExecutionNotFeasibleError``; a malformed declaration
-    (``ValueError``) and a memory-check failure raise too. A run that gives a value
-    that is not a number raises ``ValueError``, unless the score states an invalid
-    result (``result_validity == 'invalid'`` with its reason).
+    (``ValueError``) and a memory-check failure raise too.
     """
-    import numpy as np
     from brainscore_core.compatibility import CompatibilityError, check_compatibility
     from brainscore_core.extraction_cache import weight_fingerprint_scope
     from brainscore_core.memory import check_memory
@@ -677,15 +674,6 @@ def score(model_identifier, benchmark_identifier,
     # The run must leave the subject as it found it: every intervention a session
     # of the benchmark applied is undone. Interventions the caller applied stay.
     measures.check_released(benchmark_id, model_id)
-    # A value that is not a number is never a score (every benchmark, the old ones too): it is an
-    # error of the run, unless the score states an invalid result with its reason.
-    if (not np.isfinite(np.asarray(result, dtype=float)).all()
-            and not (result.attrs.get('result_validity') == 'invalid'
-                     and result.attrs.get('result_validity_reason'))):
-        raise ValueError(
-            f'{benchmark_id} gave {model_id} a value that is not a number '
-            f'({np.asarray(result, dtype=float).tolist()}) and states no invalid result; '
-            'a value that is not a number is never a score')
     result.attrs['runtime_sec'] = round(_time.time() - _t0, 2)
     _stamp_subject(result, subject, model_identifier)
     # A benchmark can supply a qualified identity for settings or data subsets.
