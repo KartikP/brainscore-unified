@@ -576,7 +576,7 @@
    "published_reference_qualified": false,
    "current_master_compatible": true,
    "current_master_compatibility_profile": "hmax-master-macos-cpu-2026-09-16",
-   "current_master_evidence": "docs/qualification/2026-09-16-hmax-master.json",
+   "current_master_evidence": "docs/reference/qualification/2026-09-16-hmax-master.json",
    "tolerance": 0.001,
    "evidence": "largest measured difference between runs 5.7e-5 (owner, 2026-12-08); in the proof of 2026-12-08 the three rows were equal to the first proof on the same environment; 0.001 is the fallback for a machine that is not comparable",
    "exact": {
@@ -600,7 +600,7 @@
    "published_reference_qualified": false,
    "current_master_compatible": true,
    "current_master_compatibility_profile": "hmax-master-macos-cpu-2026-09-16",
-   "current_master_evidence": "docs/qualification/2026-09-16-hmax-master.json",
+   "current_master_evidence": "docs/reference/qualification/2026-09-16-hmax-master.json",
    "tolerance": 0.001,
    "evidence": "largest measured difference between runs 5.7e-5 (owner, 2026-12-08); in the proof of 2026-12-08 the three rows were equal to the first proof on the same environment; 0.001 is the fallback for a machine that is not comparable",
    "exact": {
