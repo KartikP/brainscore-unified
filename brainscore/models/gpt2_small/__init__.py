@@ -1,9 +1,4 @@
 from brainscore import model_registry
+from .model import get_model
 
-
-def _load():  # defer heavy imports to load time (keep `import brainscore` light)
-    from .model import get_model
-    return get_model('gpt2-small')
-
-
-model_registry['gpt2-small'] = _load
+model_registry['gpt2-small'] = lambda: get_model('gpt2-small')
