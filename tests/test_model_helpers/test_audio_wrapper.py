@@ -2,7 +2,7 @@
 
 Covers the pieces that don't require downloading a real audio checkpoint:
 - construction contract (identifier, sampling_rate resolution)
-- ``_extract_paths`` stimulus-column detection
+- ``_table_inputs`` stimulus-column detection
 - ``_aggregate`` reduces (B, T, H) correctly under each mode
 - ``_load_waveform`` truncates clips longer than max_duration_sec
 - column-to-modality map knows ``audio_path`` / ``audio_file_name``
@@ -127,28 +127,28 @@ class TestConstruction:
 # ── Stimulus column detection ───────────────────────────────────────
 
 class TestExtractPaths:
-    """_extract_paths finds audio paths under the columns the core catalog binds to ``audio``."""
+    """_table_inputs finds audio paths under the columns the core catalog binds to ``audio``."""
 
     def test_audio_path_column(self, wrapper):
         df = pd.DataFrame({
             'stimulus_id': ['a', 'b'],
             'audio_path': ['x.wav', 'y.wav'],
         })
-        assert wrapper._extract_paths(df) == ['x.wav', 'y.wav']
+        assert wrapper._table_inputs(df) == ['x.wav', 'y.wav']
 
     def test_audio_file_name_column(self, wrapper):
         df = pd.DataFrame({
             'stimulus_id': ['a'],
             'audio_file_name': ['x.wav'],
         })
-        assert wrapper._extract_paths(df) == ['x.wav']
+        assert wrapper._table_inputs(df) == ['x.wav']
 
     def test_audio_file_column(self, wrapper):
         df = pd.DataFrame({
             'stimulus_id': ['a'],
             'audio_file': ['x.wav'],
         })
-        assert wrapper._extract_paths(df) == ['x.wav']
+        assert wrapper._table_inputs(df) == ['x.wav']
 
     def test_no_audio_column_raises(self, wrapper):
         df = pd.DataFrame({
@@ -156,7 +156,7 @@ class TestExtractPaths:
             'sentence': ['nope'],
         })
         with pytest.raises(ValueError, match="No audio column"):
-            wrapper._extract_paths(df)
+            wrapper._table_inputs(df)
 
 
 # ── Aggregation semantics ───────────────────────────────────────────

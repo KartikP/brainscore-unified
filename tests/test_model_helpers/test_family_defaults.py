@@ -231,9 +231,9 @@ def test_each_wrapper_reads_the_columns_the_catalog_binds_to_its_channel():
     from brainscore.model_helpers.video_wrapper import VideoWrapper
     from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
     catalog = stimulus_columns()
-    readers = {'audio': AudioWrapper._extract_paths,
+    readers = {'audio': AudioWrapper._table_inputs,
                'vision:video': lambda table: VideoWrapper._extract_video_paths(None, table),
-               'vision:image': lambda table: VLMVisionWrapper._extract_paths(None, table)}
+               'vision:image': lambda table: VLMVisionWrapper._table_inputs(None, table)}
     for channel, read in readers.items():
         for column in [column for column, fed in catalog.items() if fed == channel]:
             assert read(pd.DataFrame({'stimulus_id': ['a'], column: ['x']})) == ['x'], (channel, column)
@@ -249,7 +249,7 @@ def test_stored_paths_keep_their_place_in_each_wrapper():
     from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
     table = _stimuli('family-paths', filename=['a.png'], video_path=['clip.mp4'])
     table.stimulus_paths = {'s0': '/stored/a.png'}
-    assert VLMVisionWrapper._extract_paths(None, table) == ['/stored/a.png']
+    assert VLMVisionWrapper._table_inputs(None, table) == ['/stored/a.png']
     assert VideoWrapper._extract_video_paths(None, table) == ['clip.mp4']
     del table['video_path']
     table.stimulus_paths = {'s0': '/stored/clip.mp4'}
@@ -265,9 +265,9 @@ def test_of_two_candidate_columns_the_catalog_order_decides(channel, columns):
     from brainscore.model_helpers.audio_wrapper import AudioWrapper
     from brainscore.model_helpers.video_wrapper import VideoWrapper
     from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
-    read = {'audio': AudioWrapper._extract_paths,
+    read = {'audio': AudioWrapper._table_inputs,
             'vision:video': lambda table: VideoWrapper._extract_video_paths(None, table),
-            'vision:image': lambda table: VLMVisionWrapper._extract_paths(None, table)}[channel]
+            'vision:image': lambda table: VLMVisionWrapper._table_inputs(None, table)}[channel]
     table = pd.DataFrame({'stimulus_id': ['a'], columns[0]: ['less preferred'], columns[1]: ['preferred']})
     assert read(table) == ['preferred']
 
@@ -282,9 +282,9 @@ def test_a_table_without_an_accepted_column_is_refused_with_the_accepted_columns
     from brainscore.model_helpers.audio_wrapper import AudioWrapper
     from brainscore.model_helpers.video_wrapper import VideoWrapper
     from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
-    read = {'audio': AudioWrapper._extract_paths,
+    read = {'audio': AudioWrapper._table_inputs,
             'vision:video': lambda table: VideoWrapper._extract_video_paths(None, table),
-            'vision:image': lambda table: VLMVisionWrapper._extract_paths(None, table)}[channel]
+            'vision:image': lambda table: VLMVisionWrapper._table_inputs(None, table)}[channel]
     with pytest.raises(ValueError, match=re.escape(f'expected one of {accepted}')):
         read(pd.DataFrame({'stimulus_id': ['a'], 'sentence': ['x']}))
 

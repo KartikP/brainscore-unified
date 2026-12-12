@@ -85,12 +85,6 @@ class VLMVisionWrapper(CachingExtractor):
         self._identifier = identifier or model.__class__.__name__
 
     def _table_inputs(self, stimulus_set) -> List[str]:
-        return self._extract_paths(stimulus_set)
-
-    def _columns(self, assembly, stimulus_set):
-        return self._attach_stimulus_set_meta(assembly, stimulus_set)
-
-    def _extract_paths(self, stimulus_set) -> List[str]:
         if hasattr(stimulus_set, 'stimulus_paths'):
             stimulus_ids = list(stimulus_set['stimulus_id'].values)
             return [str(stimulus_set.get_stimulus(sid)) for sid in stimulus_ids]
@@ -100,6 +94,18 @@ class VLMVisionWrapper(CachingExtractor):
                              f"{catalog_columns('vision:image')} (or stimulus_paths); "
                              f"got {list(stimulus_set.columns)}.")
         return paths
+
+    def _columns(self, assembly, stimulus_set) -> NeuroidAssembly:
+        """Attach stimulus set metadata as coordinates on the presentation dim."""
+        stimulus_ids = list(stimulus_set['stimulus_id'].values)
+        assembly = assembly.assign_coords(
+            stimulus_id=('presentation', stimulus_ids))
+        for column in stimulus_set.columns:
+            if column == 'stimulus_id':
+                continue
+            assembly = assembly.assign_coords(
+                {column: ('presentation', list(stimulus_set[column].values))})
+        return assembly
 
     CACHE_FIELDS = (
         '_processor',
@@ -300,16 +306,3 @@ class VLMVisionWrapper(CachingExtractor):
         """One ``(presentation, neuroid)`` assembly per layer, in order."""
         return OrderedDict((layer, layer_assembly(self._identifier, layer, activations.reshape(len(paths), -1)))
                            for layer, activations in layer_activations.items())
-
-    def _attach_stimulus_set_meta(self, assembly, stimulus_set) -> NeuroidAssembly:
-        """Attach stimulus set metadata as coordinates on the presentation dim."""
-        stimulus_ids = list(stimulus_set['stimulus_id'].values)
-        assembly = assembly.assign_coords(
-            stimulus_id=('presentation', stimulus_ids))
-        for column in stimulus_set.columns:
-            if column == 'stimulus_id':
-                continue
-            assembly = assembly.assign_coords(
-                {column: ('presentation', list(stimulus_set[column].values))})
-        return assembly
-

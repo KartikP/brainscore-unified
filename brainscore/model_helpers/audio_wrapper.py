@@ -188,11 +188,8 @@ class AudioWrapper(CachingExtractor):
 
     # ── Call site ───────────────────────────────────────────────────
 
-    def _table_inputs(self, stimulus_set) -> List[str]:
-        return self._extract_paths(stimulus_set)
-
     @staticmethod
-    def _extract_paths(stimulus_set) -> List[str]:
+    def _table_inputs(stimulus_set) -> List[str]:
         paths = catalog_paths(stimulus_set, 'audio')
         if paths is None:
             raise ValueError(f"No audio column found in stimulus set: expected one of "
@@ -451,7 +448,7 @@ class AudioWrapper(CachingExtractor):
         input, are refused before they run.
         """
         lengths = {}
-        for path in (self._extract_paths(stimuli) if stimuli is not None else []):
+        for path in (self._table_inputs(stimuli) if stimuli is not None else []):
             chunks = self._chunk_waveform(self._load_waveform(path))
             if len(chunks) > 1:
                 raise ValueError(f'{path} is longer than max_duration_sec={self._max_duration_sec} s; '
@@ -472,7 +469,7 @@ class AudioWrapper(CachingExtractor):
             return attention_mask(args, kwargs), None if wave is None else wave.shape[-1]
 
         def package(activity, read, row):
-            path = self._extract_paths(row.to_frame().T)[0] if row is not None else '?'
+            path = self._table_inputs(row.to_frame().T)[0] if row is not None else '?'
             if lengths.get(path, read[1]) is not None:
                 self._measure_step(activity, lengths.get(path, read[1]))
             return self._layers(self._aggregate(activity, read[0]), [path])
