@@ -6,8 +6,7 @@ files; one small module per data set (``things.py``, ``movie10.py``) gives what 
 Brain-Score hosts none of these files: a user packages them locally. See ``README.md``.
 """
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
-from brainscore.data import local
-from brainscore.data.packaging import DataBuilder
+from brainscore.data import DataBuilder, local
 from .data import load_mario_media, load_stimulus_set, load_trials
 
 THINGS_IMAGES = local.register(local.LocalAsset(

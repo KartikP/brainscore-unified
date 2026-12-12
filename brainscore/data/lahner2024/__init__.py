@@ -10,8 +10,7 @@ from pathlib import Path
 from typing import Optional
 
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
-from brainscore.data import local
-from brainscore.data.packaging import DataBuilder
+from brainscore.data import DataBuilder, local
 
 
 STIMULUS_ID = 'BOLDMoments'

@@ -9,7 +9,7 @@ See ``README.md``.
 from functools import partial
 
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
-from brainscore.data.packaging import DataBuilder
+from brainscore.data import DataBuilder
 from .data import load_image_means, load_own_stimulus_set, load_stimulus_set, load_trials, noise_ceilings
 
 data_builder_registry['allen2022-nsd'] = lambda: DataBuilder(

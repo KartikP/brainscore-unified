@@ -56,12 +56,10 @@ brainscore | brainscore.data.local | format_status
 brainscore | brainscore.data.local | path
 brainscore | brainscore.data.local | register
 brainscore | brainscore.data.local | status
-brainscore | brainscore.data.packaging | DataBuilder
 brainscore | brainscore.data.packaging | NO_PARSER
 brainscore | brainscore.data.packaging | TOLERANCE
 brainscore | brainscore.data.packaging | brainio_home
 brainscore | brainscore.data.packaging | listing
-brainscore | brainscore.data.packaging | package_data
 brainscore | brainscore.data.packaging | source_folder
 brainscore | brainscore.doctor | IMPORT_CHECKS
 brainscore | brainscore.doctor | LOCKS

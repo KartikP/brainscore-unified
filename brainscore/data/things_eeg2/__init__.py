@@ -9,7 +9,7 @@ Registered, with no I/O until called: dataset ``things-eeg2`` (``load_dataset('t
 and stimulus set ``things-eeg2``.
 """
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
-from brainscore.data.packaging import DataBuilder
+from brainscore.data import DataBuilder
 from .data import load_stimulus_set, load_trials
 
 data_builder_registry['things-eeg2'] = lambda: DataBuilder(

@@ -14,8 +14,7 @@ build before the files are hosted, convert the source pickle in the source folde
 """
 
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
-from brainscore.data import local
-from brainscore.data.packaging import DataBuilder
+from brainscore.data import DataBuilder, local
 
 LANA_ATLAS = local.register(local.LocalAsset(
     name='lana-atlas',

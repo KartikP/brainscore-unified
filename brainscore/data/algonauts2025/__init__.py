@@ -13,8 +13,7 @@ from pathlib import Path
 from typing import Dict, Optional, Sequence
 
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
-from brainscore.data import local
-from brainscore.data.packaging import DataBuilder
+from brainscore.data import DataBuilder, local
 
 # Friends benchmarks: every registered identifier that reads the prepared files.
 _ALGONAUTS_IDENTIFIERS = (

@@ -6,7 +6,7 @@ The human responses come from the hosted ``Rajalingham2018.public`` dataset. Thi
 from pathlib import Path
 
 from brainscore import data_builder_registry
-from brainscore.data.packaging import DataBuilder
+from brainscore.data import DataBuilder
 
 FOLDER = Path(__file__).resolve().parent
 TRIALS_CSV = FOLDER / 'trials.csv'
