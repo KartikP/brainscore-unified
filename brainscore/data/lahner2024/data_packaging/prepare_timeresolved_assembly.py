@@ -77,13 +77,13 @@ on-disk footprint stays under ~5 GB. The final .nc artifact is ~5-10 GB.
 """
 
 import argparse
-import hashlib
 from pathlib import Path
 from typing import List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 import xarray as xr
+from brainscore_core.supported_data_standards import sha1_hash
 
 
 # ── Confirmed constants (from EC2 recon) ──────────────────────────────
@@ -194,8 +194,8 @@ def main():
     # 4. Save locally.
     assembly.to_netcdf(args.output_path)
     events_df.to_csv(args.events_path, index=False)
-    sha1_assembly = compute_sha1(args.output_path)
-    sha1_events = compute_sha1(args.events_path)
+    sha1_assembly = sha1_hash(args.output_path)
+    sha1_events = sha1_hash(args.events_path)
     print(f"\nWrote assembly:  {args.output_path}  ({args.output_path.stat().st_size/1e9:.2f} GB)")
     print(f"  sha1: {sha1_assembly}")
     print(f"Wrote events:    {args.events_path}  ({args.events_path.stat().st_size/1e6:.1f} MB)")
@@ -445,13 +445,6 @@ def build_events_table(run_records: List[dict]) -> pd.DataFrame:
 
 
 # ── S3 + hashing ──────────────────────────────────────────────────────
-
-def compute_sha1(path: Path) -> str:
-    h = hashlib.sha1()
-    with open(path, 'rb') as f:
-        for chunk in iter(lambda: f.read(1 << 20), b''):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def upload_to_s3(local_path: Path, bucket: str, key: str) -> str:

@@ -33,6 +33,7 @@ import warnings
 from brainscore import data_builder_registry
 from brainscore.data import local
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
+from brainscore_core.supported_data_standards import sha1_hash
 
 __all__ = ['DataBuilder', 'source_folder', 'TOLERANCE', 'NO_PARSER', 'brainio_home', 'package_data', 'listing']
 
@@ -185,14 +186,6 @@ def _run(command: str, source: Path, output: Path, work: Path, part: str = '') -
             raise RuntimeError(f'{words[2]} stopped: {stop.code}') from None
     finally:
         sys.argv = argv
-
-
-def _sha1(path: Path) -> str:
-    digest = hashlib.sha1()
-    with path.open('rb') as handle:
-        for block in iter(lambda: handle.read(1 << 20), b''):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 TOLERANCE = 1e-6       # a finite float agrees when |built - expected| <= TOLERANCE * max(1, |expected|)
@@ -352,7 +345,7 @@ def _registered_copy(builder: DataBuilder, file: str, sha1: str) -> Path | None:
     """The registered file on this machine, found by its sha1: the brainio cache or the plugin folder."""
     folder = _packaging_folder(builder)
     for candidate in [brainio_home() / sha1 / file] + ([folder.parent / file] if folder is not None else []):
-        if candidate.is_file() and _sha1(candidate) == sha1:
+        if candidate.is_file() and sha1_hash(candidate) == sha1:
             return candidate
     return None
 
@@ -457,7 +450,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
     if builder.reads == 'brainio' and destination == read_place:
         for file, sha1 in builder.sha1.items():     # the loader would refuse an entry that is not the file
             place = brainio_home() / sha1 / file
-            if os.path.lexists(place) and not (place.is_file() and _sha1(place) == sha1):
+            if os.path.lexists(place) and not (place.is_file() and sha1_hash(place) == sha1):
                 raise FileExistsError(f'{place} is not the registered file (sha1 {sha1}), and the loader refuses '
                                       'it. It is kept: move it away, then run again.')
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -493,7 +486,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
                     raise ValueError('a data script must not create symlinks')
                 relative = path.relative_to(staging).as_posix()
                 content = _read(path)
-                entry = files[relative] = {'bytes': path.stat().st_size, 'sha1': _sha1(path),
+                entry = files[relative] = {'bytes': path.stat().st_size, 'sha1': sha1_hash(path),
                                            'counts': '' if content is NO_PARSER else _counts(content),
                                            'digest': None if content is NO_PARSER else _content_digest(content)}
                 entry['check'], problem = _check(builder, recorded.get(relative, {}), relative, entry, content)
@@ -617,7 +610,7 @@ def _listed(part: str, record: dict) -> bool:
 
 def _same_file(built: Path, existing: Path) -> bool:
     """The same bytes, or the same content (a ``.npz`` file holds the time it was written)."""
-    if _sha1(built) == _sha1(existing):
+    if sha1_hash(built) == sha1_hash(existing):
         return True
     if built.suffix == '.npz':
         import numpy as np
@@ -700,7 +693,7 @@ def _place_hosted(builder: DataBuilder, staging: Path, files: dict, placed: dict
         try:
             os.link(staging / relative, place)
         except FileExistsError:
-            if place.is_file() and _sha1(place) == entry['sha1']:
+            if place.is_file() and sha1_hash(place) == entry['sha1']:
                 continue
             raise FileExistsError(f'{place} appeared during the build and is not the registered file; '
                                   'it is kept: move it away, then run again.') from None

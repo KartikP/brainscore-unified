@@ -720,6 +720,7 @@ brainscore_core | brainscore_core.streaming_helpers | neural_response
 brainscore_core | brainscore_core.streaming_helpers | run_environment
 brainscore_core | brainscore_core.streaming_helpers | session_stimuli
 brainscore_core | brainscore_core.streaming_helpers | stimulus_session
+brainscore_core | brainscore_core.supported_data_standards (no __all__: the names unified imports) | sha1_hash
 brainscore_core | brainscore_core.supported_data_standards.brainio (no __all__: the names unified imports) | assemblies
 brainscore_core | brainscore_core.supported_data_standards.brainio.assemblies (no __all__: the names unified imports) | BehavioralAssembly
 brainscore_core | brainscore_core.supported_data_standards.brainio.assemblies (no __all__: the names unified imports) | NeuroidAssembly

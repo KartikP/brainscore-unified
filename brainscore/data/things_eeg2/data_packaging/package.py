@@ -36,7 +36,6 @@ Output (``--out``):
 """
 import argparse
 import csv
-import hashlib
 import shutil
 import sys
 import urllib.request
@@ -44,6 +43,8 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
+
+from ..data import sha256
 
 RECORD = Path(__file__).parents[1] / 'osf_source.csv'
 PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))
@@ -59,14 +60,6 @@ SOURCE_STEPS = (
 def _record() -> dict:
     with RECORD.open() as handle:
         return {row['file']: row for row in csv.DictReader(handle)}
-
-
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open('rb') as handle:
-        for block in iter(lambda: handle.read(1 << 20), b''):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def fetch(name: str, source: Path, work: Path, read: list) -> Path:
