@@ -23,30 +23,7 @@ import numpy as np
 
 from brainscore import BrainScoreModel, LayerSelector
 from brainscore.model_helpers.video_wrapper import fit_frames
-from brainscore.models._shared import build_audio_wrapper
-
-
-REGION_LAYER_MAP = {
-    # Vision tower (CLIP ViT-B/32 vision_model — paths relative to
-    # the wrapped sub-module). Per the standalone clip-vit-b-32 entry.
-    'V1': 'encoder.layers.1',
-    'V2': 'encoder.layers.3',
-    'V4': 'encoder.layers.6',
-    'IT': 'encoder.layers.10',
-    # Text tower (CLIP text_model), as in the standalone entry.
-    'language_system': 'encoder.layers.10',
-    # Audio tower
-    'A1': 'encoder.layers.6',
-}
-
-REGION_MODALITY_MAP = {
-    'V1': 'vision',
-    'V2': 'vision',
-    'V4': 'vision',
-    'IT': 'vision',
-    'language_system': 'text',
-    'A1': 'audio',
-}
+from brainscore.models._shared import AUDIO_LAYER, build_audio_wrapper
 
 
 # ``clip-wav2vec2-fused``: one region ``cortex`` with 12 bands from the two towers (at most 12): every 2nd of the
@@ -199,16 +176,14 @@ def get_model(identifier: str) -> BrainScoreModel:
     audio_wrapper, _ = build_audio_wrapper(
         identifier, random_init=random_audio)
 
-    # cortex: every vision block, as ``clip-vit-b-32`` (or ``random-vit-b-32``) names them; no audio layer.
-    from brainscore.models.clip_vit_b_32.model import CORTEX_LAYERS as VISION_CORTEX_LAYERS
-    from brainscore.selection import CompositeSelector
+    # The regions of ``clip-vit-b-32`` (picture and text towers, and cortex: every vision block; no audio layer),
+    # and A1 from the audio tower.
+    from brainscore.models.clip_vit_b_32.model import region_layers
+    regions = region_layers()
+    cortex = regions.pop('cortex')
     return BrainScoreModel(
         identifier=identifier,
-        region_layer_map={
-            **{region: LayerSelector(name=layer, modality=REGION_MODALITY_MAP.get(region))
-               for region, layer in REGION_LAYER_MAP.items()},
-            'cortex': CompositeSelector(tuple((layer, None) for layer in VISION_CORTEX_LAYERS), modality='vision'),
-        },
+        region_layer_map={**regions, 'A1': LayerSelector(name=AUDIO_LAYER, modality='audio'), 'cortex': cortex},
         extractor={
             'vision': vision_wrapper,
             'text': text_wrapper,

@@ -112,11 +112,30 @@ def test_a_combination_builds_the_picture_tower_of_its_picture_only_registration
     assert [_settings(call) for call in combined] == [_settings(call) for call in alone]
 
 
+class _Tower:
+    identifier = 'stand-in'
+
+    def __call__(self, stimuli, layers=None):
+        raise RuntimeError('no compute')
+
+
+def _region_layers(identifier, monkeypatch):
+    """The region map of a combination as layer names: its module's map, or, for the CLIP pair (it builds its map
+    from the regions of clip-vit-b-32), the map that its get_model builds with stand-in towers."""
+    module = _module(identifier)
+    if hasattr(module, 'REGION_LAYER_MAP'):
+        return module.REGION_LAYER_MAP
+    monkeypatch.setattr(module, '_build_clip_towers', lambda identifier, random_init=False: (_Tower(), _Tower()))
+    monkeypatch.setattr(module, 'build_audio_wrapper', lambda identifier, random_init=False: (_Tower(), None))
+    return {region: getattr(selector, 'layer_path', selector)
+            for region, selector in module.get_model(identifier).region_layer_map.items()}
+
+
 @pytest.mark.parametrize('picture_only, combination', [
     ('blip2-opt-2.7b', 'blip2-wav2vec2'), ('clip-vit-b-32', 'clip-wav2vec2'),
     ('qwen2.5-vl-3b', 'qwen2.5-vl-wav2vec2'), ('vjepa1-vitl', 'vjepa1-wav2vec2')])
-def test_a_combination_records_its_picture_regions_from_the_same_layers(picture_only, combination):
-    alone, combined = _module(picture_only).REGION_LAYER_MAP, _module(combination).REGION_LAYER_MAP
+def test_a_combination_records_its_picture_regions_from_the_same_layers(picture_only, combination, monkeypatch):
+    alone, combined = _module(picture_only).REGION_LAYER_MAP, _region_layers(combination, monkeypatch)
     shared = set(alone) & set(combined) - {'A1', 'language_system'}
     assert shared and {region: combined[region] for region in shared} == {region: alone[region] for region in shared}
 
