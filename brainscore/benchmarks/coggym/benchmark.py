@@ -87,8 +87,6 @@ class CogGymBenchmark(BenchmarkBase):
     # An instance replaces the inputs with the parts its experiment shows.
     required_input_channels = frozenset({'instruction', 'text'})
     requested_output_channels = frozenset({'behavior:text'})
-    # Each call is one trial; the subject keeps no history between trials.
-    trial_memory = 'none'
     leaderboard_eligible = False
 
     def __init__(

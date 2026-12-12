@@ -125,9 +125,8 @@ class HumanAgreementBenchmark(BenchmarkBase):
     :param n_actions: size of the discrete action space.
     """
 
-    # Asks for one action per state. Each episode is one trial that starts empty.
+    # Asks for one action per state.
     requested_output_channels = frozenset({'motor'})
-    trial_memory = 'none'
 
     def __init__(self, identifier: str, episodes: Sequence[HumanEpisode],
                  n_actions: int, bibtex: str = None):

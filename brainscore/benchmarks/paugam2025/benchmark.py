@@ -282,7 +282,6 @@ def button_labels(series) -> np.ndarray:
 class Paugam2025MarioButtons(BenchmarkBase):
     """Name the buttons the participant held in each TR of the play (module docstring)."""
 
-    trial_memory = 'none'
     required_input_channels = frozenset({'vision:video', 'vision:image', 'audio'})
     requested_output_channels = frozenset({'behavior:choice'})
 

@@ -447,8 +447,6 @@ class Lahner2024BOLDMoments(BenchmarkBase):
         identifier: the benchmark identifier (required; the registry key of the variant).
     """
 
-    trial_memory = 'none'   # each clip is an independent trial
-
     def __init__(
         self,
         channels: Sequence[str] = _VISUAL,

@@ -286,7 +286,7 @@ class _SubjectAdapter:
         self.answers.pop(trial_id, None)
         row, present = _trial_row(messages, self.media_directory)
         stimuli = StimulusSet(pd.DataFrame([{'stimulus_id': trial_id, **row}]))
-        task = TaskContext(instruction=system, present=present, trial_memory='none',
+        task = TaskContext(instruction=system, present=present,
                            response=Text(max_tokens=max_tokens, temperature=float(temperature)))
         record_repetition = f'{self.repetition}.{self.call_index}'
         self.call_index += 1

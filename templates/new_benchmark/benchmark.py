@@ -35,8 +35,6 @@ class YourBenchmark(BenchmarkBase):
     # one more input.
     # Outputs: the exact channel you request, e.g. 'neural:<region>' or 'behavior'.
     requested_output_channels = frozenset({'neural:IT'})   # TODO: your region
-    # 'none': every trial starts empty. 'history' needs memory:trial_history.
-    trial_memory = 'none'
 
     def __init__(self):
         # TODO: estimate the data ceiling (e.g. split-half reliability) and pass it as

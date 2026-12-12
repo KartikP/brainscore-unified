@@ -195,10 +195,8 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
     and no reduction over time is chosen. One bin holds the same values and is removed.
     """
 
-    # Every word is an independent trial.
     # Pre-flight reads the inputs from stimulus_set and task: the word, and the question of the
     # _answer variant.
-    trial_memory = 'none'
 
     def __init__(self, channels: Sequence[str] = ('vision:image',), region: Optional[str] = None, *,
                  identifier: str):

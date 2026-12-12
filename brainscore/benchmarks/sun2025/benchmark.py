@@ -108,7 +108,6 @@ class Sun2025MotionBenchmark(BenchmarkBase):
     identifier ends in a hash of its stimulus ids and reference values, and the score
     says ``full_study=False``.
     """
-    trial_memory = 'none'
     required_input_channels = frozenset({'vision:video', 'instruction'})
     requested_output_channels = frozenset({'behavior:text'})
     leaderboard_eligible = False
@@ -121,8 +120,7 @@ class Sun2025MotionBenchmark(BenchmarkBase):
         self.stimulus_set = stimuli.sample(frac=1, random_state=0).reset_index(drop=True)
         self.stimulus_set.identifier = f'{getattr(stimuli, "identifier", "sun2025")}-order-0'
         self.stimulus_set.stimulus_paths = dict(zip(stimuli.stimulus_id, stimuli.video_path))
-        self.task = TaskContext(instruction=INSTRUCTION, response=Text(max_tokens=64, temperature=0),
-                                trial_memory='none')
+        self.task = TaskContext(instruction=INSTRUCTION, response=Text(max_tokens=64, temperature=0))
         self.reference = reference
         super().__init__(identifier=identifier, version=1, parent='behavior',
                          ceiling=not_estimated('The mean reports of three study participants. Measure: the '

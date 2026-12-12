@@ -162,7 +162,6 @@ class LeBel2023Encoding(BenchmarkBase):
     required_input_channels = frozenset({'text'})
     # What the reported value is; a variant that reports another summary names it.
     metric = 'median_per_vertex_pearson_r'
-    trial_memory = 'none'
     # The vertices of the responses (fsaverage5, both hemispheres; module docstring): the targets of the fit.
     _vertices = 20484
 
