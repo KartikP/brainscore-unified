@@ -8,6 +8,7 @@ Brain-Score hosts none of these files: a user packages them locally. See ``READM
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
 from brainscore.data import local
 from brainscore.data.packaging import DataBuilder
+from .data import load_mario_media, load_stimulus_set, load_trials
 
 THINGS_IMAGES = local.register(local.LocalAsset(
     name='things-images',
@@ -84,18 +85,8 @@ data_builder_registry['cneuromod-movie10-timeseries'] = lambda: _timeseries_buil
 data_builder_registry['cneuromod-mario-timeseries'] = lambda: _timeseries_builder('mario', 'sub-01, 02, 03, 05 and 06')
 
 
-def _trials(participant, region, root=None):
-    from .data import load_trials
-    return load_trials(participant, region, root)
-
-
-def _stimuli(root=None):
-    from .data import load_stimulus_set
-    return load_stimulus_set(root)
-
-
-data_registry['cneuromod-things'] = _trials
-stimulus_set_registry['cneuromod-things'] = _stimuli
+data_registry['cneuromod-things'] = load_trials
+stimulus_set_registry['cneuromod-things'] = load_stimulus_set
 
 
 def _mario_timeseries(participant, root=None):
@@ -103,10 +94,5 @@ def _mario_timeseries(participant, root=None):
     return load_timeseries(participant, root)
 
 
-def _mario_media(participant, root=None):
-    from .data import load_mario_media
-    return load_mario_media(participant, root)
-
-
 data_registry['cneuromod-mario'] = _mario_timeseries
-stimulus_set_registry['cneuromod-mario'] = _mario_media
+stimulus_set_registry['cneuromod-mario'] = load_mario_media

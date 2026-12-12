@@ -10,6 +10,7 @@ and stimulus set ``things-eeg2``.
 """
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
 from brainscore.data.packaging import DataBuilder
+from .data import load_stimulus_set, load_trials
 
 data_builder_registry['things-eeg2'] = lambda: DataBuilder(
     source='THINGS EEG2, the preprocessed EEG data of OSF project 3jk45 (node anp5v, https://osf.io/anp5v) and '
@@ -34,15 +35,5 @@ data_builder_registry['things-eeg2'] = lambda: DataBuilder(
 )
 
 
-def _trials(participant: str, split: str, root=None):
-    from .data import load_trials
-    return load_trials(participant, split, root=root)
-
-
-def _stimuli(root=None):
-    from .data import load_stimulus_set
-    return load_stimulus_set(root=root)
-
-
-data_registry['things-eeg2'] = _trials
-stimulus_set_registry['things-eeg2'] = _stimuli
+data_registry['things-eeg2'] = load_trials
+stimulus_set_registry['things-eeg2'] = load_stimulus_set

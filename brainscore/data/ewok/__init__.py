@@ -2,6 +2,7 @@
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
 from brainscore.data import local
 from brainscore.data.packaging import DataBuilder
+from .data import load_dataset, load_stimulus_set
 
 IDENTIFIER = 'EWoK-core-1.0'
 
@@ -37,15 +38,5 @@ data_builder_registry['ewok'] = lambda: DataBuilder(
 )
 
 
-def _dataset(root=None):
-    from .data import load_dataset
-    return load_dataset(root)
-
-
-def _stimuli(root=None):
-    from .data import load_stimulus_set
-    return load_stimulus_set(root)
-
-
-data_registry['EWoK-core-1.0'] = _dataset
-stimulus_set_registry['EWoK-core-1.0'] = _stimuli
+data_registry['EWoK-core-1.0'] = load_dataset
+stimulus_set_registry['EWoK-core-1.0'] = load_stimulus_set
