@@ -2,13 +2,13 @@
 
 A benchmark presents stimuli, requests outputs, and compares them with measured data. It is a `Benchmark` subclass with declarations and a `__call__(subject)` that returns a `Score`.
 
-Already have a `TaskProtocol`? Follow the [experiment-to-benchmark walkthrough](../../notebooks/lessons/10_run_an_experiment.ipynb) (its last section, "Make it a benchmark"): keep the protocol and recorders, run them inside `Benchmark.__call__`, and compare the saved assembly with reference data. `Experiment` continues to own session creation and resets. The manual-session example below is for authors who need that lower-level control.
+Already have a `TaskProtocol`? Follow the [experiment-to-benchmark walkthrough](../../notebooks/lessons/10_run_an_experiment.ipynb) (its last section, "Make it a benchmark"): keep the protocol and recorders, run them inside `Benchmark.__call__`, and compare the saved assembly with reference data. `Experiment` continues to own session creation and resets. The examples below drive the subject directly: the first with `neural_response`, the second with a session and a task.
 
 Mapping the experiments of an existing library (as CogGym and EWoK are mapped)? See [External libraries](external_libraries.md).
 
 ```python
 from brainscore_core.benchmarks import BenchmarkBase
-from brainscore_core.streaming_helpers import stimulus_session
+from brainscore_core.streaming_helpers import neural_response
 from brainscore.benchmarks import benchmark_score
 
 
@@ -23,10 +23,10 @@ class MyITBenchmark(BenchmarkBase):
 
     def __call__(self, subject):
         # Record IT, 70 to 170 ms after image onset
-        session = stimulus_session(self.stimulus_set, ['neural:IT'], time_bins=[(70, 170)])
-        subject.participate(session)
+        responses = neural_response(subject, self.stimulus_set, sorted(self.requested_output_channels),
+                                    time_bins=[(70, 170)])
         # Compare with the measured data
-        raw = self._metric(session.collect('neural:IT'), self._measured)
+        raw = self._metric(responses, self._measured)
         return benchmark_score(self, raw=raw, metric='pls')
 ```
 
@@ -125,9 +125,9 @@ class MyWordBenchmark(BenchmarkBase):
                          ceiling=Score(float(np.mean(first == second))))   # the one Score(...) a benchmark builds
 
     def __call__(self, subject):
-        session = stimulus_session(self.stimulus_set, ['behavior:choice'], self.task)
+        session = stimulus_session(self.stimulus_set, sorted(self.requested_output_channels), self.task)
         subject.participate(session)
-        answers = session.collect('behavior:choice')       # presentation x choice
+        answers = session.collect()       # presentation x choice
         valid = answers['response_state'].values == 'valid'   # an invalid or missing row is all NaN
         chosen = np.array(LABELS)[np.nan_to_num(answers.values).argmax(axis=1)]
         raw = float(np.mean(valid & (chosen == self._human)))   # agreement with participant p1; a trial that is not valid is wrong

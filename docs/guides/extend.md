@@ -4,25 +4,15 @@ You can add channels, tools and capabilities from your own package, without edit
 
 ## A new channel
 
-```python
-from brainscore_core.io_catalog import CatalogEntry, register_channel
-
-register_channel(CatalogEntry(
-    name='eye_position',
-    direction='output',
-    carried_by='StreamEvent',
-    payload_contract='Gaze position in degrees of visual angle, shape (2,)',
-    handled_by='my_package',
-    owner='my-lab',
-    shape_validator=lambda x: getattr(x, 'shape', None) == (2,),  # checked on each payload
-))
-```
+Register a channel with `register_channel(CatalogEntry(...))` from `brainscore_core.io_catalog`. [Your own package](your_own_package.md#the-package) registers the output channel `eye_position` in a complete example (`mylab_ext`).
 
 Experiments and benchmark scoring both refuse a channel that is not registered.
 
 An input channel can also claim stimulus-table columns. Each column then feeds the channel: a table session sends it on that channel, pre-flight accepts the channel, and a subject that does not declare the channel does not get the column.
 
 ```python
+from brainscore_core.io_catalog import CatalogEntry, register_channel
+
 register_channel(CatalogEntry(name='odor', direction='input', carried_by='StimulusSet column',
                               payload_contract='an odorant name', handled_by='my_package'),
                  columns=('odor_name',))

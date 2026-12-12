@@ -8,4 +8,4 @@ from brainscore import metric_registry
 from .metric import YourMetric
 
 # The value is a factory; any args you pass to load_metric('your-metric', ...) are forwarded.
-metric_registry['your-metric'] = lambda **params: YourMetric(**params)
+metric_registry['your-metric'] = YourMetric

@@ -279,8 +279,6 @@ class NodeKitBenchmark(BenchmarkBase):
     The steps whose reply the provider stopped (a content filter) are among them and are stated apart
     (``provider_stopped_steps``)."""
 
-    trial_memory = 'none'       # one run of the task is one episode that starts empty
-
     def __init__(self, identifier: str, task: str, max_steps: Optional[int] = None, pacing: str = 'realtime',
                  dense_step_ms: Optional[float] = None, view: str = 'agent', acts_per_step: Optional[int] = None,
                  looks_kept: Optional[int] = 4, picture=AUTHOR_PICTURE, motor: Optional[dict] = AUTHOR_MOTOR,

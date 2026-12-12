@@ -28,7 +28,7 @@ Calling a held-out benchmark raises `ValueError`, because the data has no ground
 
 ## What the benchmark sends
 
-Each benchmark declares its input channels and uses `trial_memory = 'none'`. The `channels` parameter selects what the benchmark sends for each TR. The choices differ only in this.
+Each benchmark declares its input channels. The `channels` parameter selects what the benchmark sends for each TR. The choices differ only in this.
 
 - `channels=('vision:image',)` (default) sends the frame at the middle of each TR on `vision:image`. All identifiers except the two variants of participant 1 use these channels.
 - `channels=('vision:video',)` sends the clip of each TR on `vision:video`: the movie from `t x 1.49 s` to `(t+1) x 1.49 s`, cut at 224 x 224 with 30 frames. It sends no sound and no speech. Its registry line names the identifier `...-video`.

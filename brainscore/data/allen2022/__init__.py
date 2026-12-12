@@ -9,7 +9,8 @@ See ``README.md``.
 from functools import partial
 
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
-from brainscore.data.packaging import DataBuilder
+from brainscore.data import DataBuilder
+from .data import load_image_means, load_own_stimulus_set, load_stimulus_set, load_trials, noise_ceilings
 
 data_builder_registry['allen2022-nsd'] = lambda: DataBuilder(
     source='the Natural Scenes Dataset, https://naturalscenesdataset.org (Allen et al. 2022, Nature Neuroscience '
@@ -59,34 +60,9 @@ data_builder_registry['allen2022-nsd-images'] = lambda: DataBuilder(
 )
 
 
-def _trials(participant, noise_ceiling=0.0, root=None):
-    from .data import load_trials
-    return load_trials(participant, noise_ceiling, root)
-
-
-def _stimuli(n_images=515):
-    from .data import load_stimulus_set
-    return load_stimulus_set(n_images)
-
-
-def _noise_ceilings(participant, root=None):
-    from .data import noise_ceilings
-    return noise_ceilings(participant, root)
-
-
-def _means(participant, noise_ceiling=0.0, root=None):
-    from .data import load_image_means
-    return load_image_means(participant, noise_ceiling, root)
-
-
-def _own_stimuli(participant, root=None):
-    from .data import load_own_stimulus_set
-    return load_own_stimulus_set(participant, root)
-
-
-data_registry['allen2022-nsd'] = _trials
-data_registry['allen2022-nsd-means'] = _means               # every image of a participant, mean over repetitions
-stimulus_set_registry['allen2022-nsd-images'] = _own_stimuli    # one participant: its own images and the shared
-data_registry['allen2022-nsd-noise-ceiling'] = _noise_ceilings     # per vertex, from ncsnr.npy alone
-stimulus_set_registry['allen2022-nsd'] = _stimuli
-stimulus_set_registry['allen2022-nsd-1000'] = partial(_stimuli, 1000)      # every shared image (4 participants)
+data_registry['allen2022-nsd'] = load_trials
+data_registry['allen2022-nsd-means'] = load_image_means      # every image of a participant, mean over repetitions
+stimulus_set_registry['allen2022-nsd-images'] = load_own_stimulus_set  # one participant: its own images and the shared
+data_registry['allen2022-nsd-noise-ceiling'] = noise_ceilings     # per vertex, from ncsnr.npy alone
+stimulus_set_registry['allen2022-nsd'] = load_stimulus_set
+stimulus_set_registry['allen2022-nsd-1000'] = partial(load_stimulus_set, 1000)  # every shared image (4 participants)

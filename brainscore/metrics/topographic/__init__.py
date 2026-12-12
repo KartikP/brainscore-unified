@@ -17,7 +17,6 @@ __all__ = [
     'topographic_alignment', 'selectivity_topographic_alignment',
 ]
 
-metric_registry['topographic-alignment'] = lambda n_bins=15: TopographicMetric(n_bins)
+metric_registry['topographic-alignment'] = TopographicMetric
 # Second axis (selectivity layout), for models the response-correlation axis cannot see.
-metric_registry['selectivity-topographic-alignment'] = \
-    lambda label_coord='category', top_k_frac=0.1: SelectivityTopographicMetric(label_coord, top_k_frac)
+metric_registry['selectivity-topographic-alignment'] = SelectivityTopographicMetric

@@ -130,7 +130,6 @@ class Algonauts2025(BenchmarkBase):
     _SPLITS = ('friends', 'friends_s7', 'ood')
     required_input_channels = _IMAGE
     requested_output_channels = frozenset(f'neural:{r}' for r in CHANNEL_REGIONS[_IMAGE])
-    trial_memory = 'none'
     _N_FOLDS = 5   # 5-fold scoring over stimuli
 
     def __init__(

@@ -28,7 +28,6 @@ And ``vertices.npz``: hemisphere, vertex index, the atlas labels and a mask for 
 """
 import argparse
 import functools
-import hashlib
 import shutil
 import json
 import urllib.error
@@ -36,6 +35,7 @@ import urllib.request
 from pathlib import Path
 
 import numpy as np
+from brainscore_core.supported_data_standards import sha1_hash
 
 STORE = 'https://natural-scenes-dataset.s3.amazonaws.com/'
 SESSIONS = {1: 40, 2: 40, 3: 32, 4: 30, 5: 40, 6: 32, 7: 40, 8: 30}     # the sessions of the NSD store
@@ -66,21 +66,13 @@ def fetch(root: Path, key: str) -> Path:
     except urllib.error.HTTPError as error:
         if error.code != 416:       # 416: the part file already holds every byte; the sha1 decides
             raise
-    if _sha1(part) != _recorded()[key]:
+    if sha1_hash(part) != _recorded()[key]:
         part.unlink()
         raise OSError(f'{STORE + key}: the downloaded file does not have the sha1 recorded in {RECORD.name} '
                       f'({_recorded()[key]}). The download is removed; run the command again. If it fails again, '
                       f'the file of the NSD store changed.')
     part.rename(path)
     return path
-
-
-def _sha1(path: Path) -> str:
-    digest = hashlib.sha1()
-    with open(path, 'rb') as file:
-        while block := file.read(1 << 22):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 @functools.cache

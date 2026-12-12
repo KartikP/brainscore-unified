@@ -79,8 +79,6 @@ class GridGameBenchmark(BenchmarkBase):
     :param channels: the one form of the board, ``('vision:image',)`` or ``('text',)``.
     """
 
-    # Each episode is one trial that starts with an empty history.
-    trial_memory = 'none'
 
     def __init__(self, size: int = 5, n_episodes: int = 15,
                  max_steps: int = 20, base_seed: int = 500, channels=('vision:image',)):

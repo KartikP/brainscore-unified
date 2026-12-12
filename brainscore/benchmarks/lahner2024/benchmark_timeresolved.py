@@ -365,8 +365,6 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
         identifier: the benchmark identifier (required; the class is not registered).
     """
 
-    trial_memory = 'none'   # each clip is an independent trial
-
     def __init__(
         self,
         channels: Sequence[str] = _VISUAL,
