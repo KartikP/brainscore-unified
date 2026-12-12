@@ -303,3 +303,54 @@ def test_unsupported_provider_bypasses_storage(monkeypatch):
     monkeypatch.setattr(wrapper, '_from_texts_stored', lambda **kwargs: pytest.fail('unsafe cache lookup'))
     monkeypatch.setattr(wrapper, '_from_texts', lambda texts, layers, identifier: _assembly(texts, layers, 5))
     np.testing.assert_array_equal(wrapper._cached(['a'], ['L'], 'stimuli'), 5)
+
+
+# The loader of the nine timm plugins as it was when the activation keys were written. It is compiled alone: the
+# bytecode of a function depends on the imports at the top of its module (Python 3.11 uses LOAD_ATTR, not
+# LOAD_METHOD, for a name that the module imports), and this file imports numpy.
+_FROZEN_TIMM_LOADER = """
+def _load_preprocess_images(image_filepaths, transforms):
+    import numpy as np
+    from PIL import Image
+
+    images = [transforms(Image.open(path).convert('RGB')) for path in image_filepaths]
+    return np.stack([np.array(image) for image in images])
+"""
+
+
+class _FixedTransform:
+    def cache_config(self):
+        return {}
+
+
+TIMM_PLUGINS = ['convnext_base_clip_laiona_augreg_ft_in1k_384', 'convnext_xlarge_fb_in22k_ft_in1k',
+                'convnext_xxlarge_clip_laion2b_soup_ft_in1k', 'swin_small_patch4_window7_224_ms_in22k_ft_in1k',
+                'vit_base_patch16_clip_224_openai_ft_in1k', 'vit_huge_patch14_clip_224_laion2b_ft_in12k_in1k',
+                'vit_large_patch14_clip_224_openai_ft_in1k', 'vit_relpos_base_patch32_plus_rpn_256_sw_in1k',
+                'vit_tiny_r_s16_p8_384_augreg_in21k_ft_in1k']
+
+
+@pytest.mark.parametrize('folder', TIMM_PLUGINS)
+def test_timm_preprocessing_keeps_the_key_of_the_frozen_loader(folder, monkeypatch):
+    """The preprocessing of a timm plugin is part of its activation key: the loader keeps the name and code of the
+    frozen copy (no weights: timm is a stand-in that records the model name)."""
+    import functools
+    import importlib
+    import sys
+    import types
+    created = []
+    timm = types.ModuleType('timm')
+    timm.create_model = lambda name, **kwargs: created.append((name, kwargs)) or torch.nn.Linear(2, 2)
+    timm.data = types.ModuleType('timm.data')
+    timm.data.resolve_model_data_config = lambda model: {'input_size': (3, 224, 224)}
+    timm.data.create_transform = lambda **kwargs: _FixedTransform()
+    monkeypatch.setitem(sys.modules, 'timm', timm)
+    monkeypatch.setitem(sys.modules, 'timm.data', timm.data)
+    wrapper = importlib.import_module(f'brainscore.models.{folder}.model').get_model()
+    preprocessing = wrapper._extractor.preprocess
+    frozen = {}
+    exec(compile(_FROZEN_TIMM_LOADER, 'frozen', 'exec'), frozen)
+    assert fingerprint(preprocessing) == fingerprint(functools.partial(frozen['_load_preprocess_images'],
+                                                                       transforms=_FixedTransform()))
+    assert created == [(wrapper.identifier.replace(':', '.'), {'pretrained': True})]
+    assert wrapper.independent_layers is True
