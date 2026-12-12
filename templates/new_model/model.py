@@ -15,16 +15,16 @@ the folder. Swap in your real backbone a piece at a time and keep the tests gree
 The random weights are scaffolding, not a scientific claim: a real registration loads
 pretrained weights here.
 """
-import torch.nn as nn
-
 from brainscore import BrainScoreModel
-from brainscore_vision.model_helpers.activations.pytorch import (
-    PytorchWrapper, load_preprocess_images)
 
 IDENTIFIER = 'your-model'
 
 
 def get_model() -> BrainScoreModel:
+    # Heavy imports stay inside get_model: __init__.py imports this file, and a registration loads none.
+    import torch.nn as nn
+    from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper, load_preprocess_images
+
     # TODO: load your backbone (nn.Module). Use None for an output-only / API model.
     # Layer names matter: whatever you put in region_layer_map below has to resolve
     # against this module tree, so give the layers you intend to record real names.

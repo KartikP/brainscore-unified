@@ -74,9 +74,10 @@ def _unstated(path: Path) -> list:
 
 
 def _plugin_files() -> dict:
-    """``{plugin folder: [files that name PytorchWrapper]}``, test files left out."""
+    """``{plugin folder or shared module: [files that name PytorchWrapper]}``, test files left out. A shared module
+    of the plugins (``models/_timm.py``) builds the wrapper of its plugins, so it is read too."""
     found = {}
-    for path in sorted(MODELS.glob('*/**/*.py')):
+    for path in sorted(MODELS.glob('*.py')) + sorted(MODELS.glob('*/**/*.py')):
         tree = ast.parse(path.read_text(encoding='utf-8'))
         if not path.name.startswith('test') and (_wrapper_names(tree) or any(
                 _is_wrapper(node, ()) for node in ast.walk(tree))):

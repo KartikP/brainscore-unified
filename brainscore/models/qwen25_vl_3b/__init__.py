@@ -1,28 +1,15 @@
 from brainscore import model_registry
 
 
-def _load():  # defer heavy imports to load time (keep `import brainscore` light)
-    from .model import get_model
-    return get_model('qwen2.5-vl-3b', probabilities='readout')
-
-
-model_registry['qwen2.5-vl-3b'] = _load
-
-
-def _load_vwfa():
-    from .model import get_model, ABLATION_VARIANT
-    return get_model(ABLATION_VARIANT, probabilities='likelihood')
-
-
-model_registry['qwen2.5-vl-3b-vwfa'] = _load_vwfa
-
-
 def _loader(identifier, probabilities):
-    def load():
+    def load():  # heavy imports at load time, not at `import brainscore`
         from .model import get_model
         return get_model(identifier, probabilities=probabilities)
     return load
 
+
+model_registry['qwen2.5-vl-3b'] = _loader('qwen2.5-vl-3b', 'readout')
+model_registry['qwen2.5-vl-3b-vwfa'] = _loader('qwen2.5-vl-3b-vwfa', 'likelihood')
 
 # The 7B: the same vision tower and parts, a larger decoder.
 model_registry['qwen2.5-vl-7b'] = _loader('qwen2.5-vl-7b', 'readout')

@@ -14,17 +14,9 @@ audio contribution.
 """
 
 from brainscore import BrainScoreModel
-from brainscore.models._shared import AUDIO_LAYER, build_audio_wrapper
-
-REGION_LAYER_MAP = {'A1': AUDIO_LAYER}
-# ``cortex`` (the whole-cortex benchmarks): the MLP hidden layer of each of the 12 encoder layers, one band each, as
-# wav2vec2-base.
-CORTEX_LAYERS = tuple(f'encoder.layers.{i}.feed_forward.intermediate_act_fn' for i in range(12))
-
-
-def region_layers() -> dict:
-    from brainscore.selection import CompositeSelector
-    return {**REGION_LAYER_MAP, 'cortex': CompositeSelector(tuple((layer, None) for layer in CORTEX_LAYERS))}
+from brainscore.models._shared import build_audio_wrapper
+# The regions of the trained wav2vec2-base: A1 and cortex (one band for each of the 12 encoder layers).
+from brainscore.models.wav2vec2_base.model import CORTEX_LAYERS, region_layers  # noqa: F401  (CORTEX_LAYERS: test.py)
 
 
 def get_model(identifier: str) -> BrainScoreModel:

@@ -163,7 +163,7 @@ def test_cortex_names_every_clip_vision_block_and_a_session_answers_it(monkeypat
     monkeypatch.setattr(family, '_build_clip_towers', lambda identifier, random_init=False: (
         _StandInExtractor(f'{identifier}-vision', [f'encoder.layers.{i}{part}' for i in range(12)
                                                    for part in ('', '.mlp.activation_fn')]),
-        _UncalledExtractor(f'{identifier}-text', [family.REGION_LAYER_MAP['language_system']])))
+        _UncalledExtractor(f'{identifier}-text', ['encoder.layers.10'])))
     monkeypatch.setattr(family, 'build_audio_wrapper', lambda identifier, random_init=False: (
         _UncalledExtractor(f'{identifier}-audio', [f'encoder.layers.{i}' for i in range(12)]), None))
     subject = family.get_model(identifier)
@@ -171,7 +171,11 @@ def test_cortex_names_every_clip_vision_block_and_a_session_answers_it(monkeypat
     assert VISION_CORTEX_LAYERS == expected
     assert subject.region_layer_map['cortex'].layer_paths == expected
     assert subject.region_layer_map['cortex'].modality == 'vision'
-    assert {r: _layer(subject.region_layer_map[r]) for r in family.REGION_LAYER_MAP} == family.REGION_LAYER_MAP
+    # The built map: the regions of clip-vit-b-32, A1 of the audio tower, then cortex.
+    assert list(subject.region_layer_map) == ['V1', 'V2', 'V4', 'IT', 'language_system', 'A1', 'cortex']
+    assert {r: _layer(subject.region_layer_map[r]) for r in list(subject.region_layer_map)[:-1]} == {
+        'V1': 'encoder.layers.1', 'V2': 'encoder.layers.3', 'V4': 'encoder.layers.6', 'IT': 'encoder.layers.10',
+        'language_system': 'encoder.layers.10', 'A1': 'encoder.layers.6'}
     response = neural_response(subject, _pictures(tmp_path), ['neural:cortex'])
     assert list(dict.fromkeys(np.asarray(response['layer'].values).astype(str))) == list(expected)
     assert response.sizes['presentation'] == 3

@@ -1,9 +1,4 @@
 from brainscore import model_registry
+from .model import get_model
 
-
-def _load():  # defer heavy imports to load time (keep `import brainscore` light)
-    from .model import get_model
-    return get_model('paugam2025-untrained-cnn')
-
-
-model_registry['paugam2025-untrained-cnn'] = _load
+model_registry['paugam2025-untrained-cnn'] = lambda: get_model('paugam2025-untrained-cnn')
