@@ -44,7 +44,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..data import sha256
+from brainscore.data.things_eeg2.data import sha256
 
 RECORD = Path(__file__).parents[1] / 'osf_source.csv'
 PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))
