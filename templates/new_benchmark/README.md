@@ -30,7 +30,7 @@ print(score.attrs['metric'], score.attrs['normalized'])   # linear_predictivity 
 
 ## The interface contract
 
-This template records responses with `neural_response(subject, stimuli, ['neural:IT'], time_bins=...)`, which runs a session through `subject.participate(session)`. Any `Subject` can be scored: a `BrainScoreModel`, a legacy adapter, or a subject that implements only `participate`. For behavioral tasks use `behavioral_response(subject, stimuli, task)`. Do not call `start_recording`, `start_task` or `process` directly; a session-native `Subject` does not promise them.
+This template records responses with `neural_response(subject, stimuli, sorted(self.requested_output_channels), time_bins=...)`, which runs a session through `subject.participate(session)`. Any `Subject` can be scored: a `BrainScoreModel`, a legacy adapter, or a subject that implements only `participate`. For behavioral tasks use `behavioral_response(subject, stimuli, task)`. Do not call `start_recording`, `start_task` or `process` directly; a session-native `Subject` does not promise them.
 
 The benchmark keeps the table it presents as `stimulus_set` (and a behavioral task as `task`); pre-flight reads its input channels from them. It declares its requested output channels (`requested_output_channels`); set `trial_memory = 'history'` only when the subject must keep earlier trials. A benchmark whose inputs do not come from one kept table declares them in `required_input_channels`. `score()` refuses a benchmark with neither.
 

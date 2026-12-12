@@ -73,7 +73,7 @@ class YourBenchmark(BenchmarkBase):
         predictions = neural_response(
             subject=subject,
             stimuli=self.stimulus_set,
-            outputs=['neural:IT'],    # TODO: your region
+            outputs=sorted(self.requested_output_channels),
             time_bins=[(70, 170)],    # TODO: your time window, in ms
         )
         # 2) label each response with its stimulus category, matched by stimulus_id;
