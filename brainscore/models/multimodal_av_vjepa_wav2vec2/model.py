@@ -21,7 +21,7 @@ import re
 import numpy as np
 
 from brainscore import BrainScoreModel
-from brainscore.models._shared import build_audio_wrapper
+from brainscore.models._shared import AUDIO_LAYER, build_audio_wrapper
 
 
 # ── Audio extractor config ─────────────────────────────────────────
@@ -31,7 +31,7 @@ from brainscore.models._shared import build_audio_wrapper
 # At 16 kHz that's a 50 Hz step → 20 ms per token. Lahner clips are 3s,
 # so each clip yields ~150 audio tokens before chunking; AudioWrapper's
 # auto-chunking is harmless here (max_duration_sec defaults to 60s).
-AUDIO_LAYER = 'encoder.layers.6'  # mid-encoder block; speech features
+# The A1 layer is the shared AUDIO_LAYER (encoder.layers.6): a mid-encoder block; speech features.
 
 
 # Region → layer mapping spans both towers. Each layer name is in one tower,
