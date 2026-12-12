@@ -189,11 +189,11 @@ class AudioWrapper(CachingExtractor):
     # ── Call site ───────────────────────────────────────────────────
 
     @staticmethod
-    def _table_inputs(stimulus_set) -> List[str]:
-        paths = catalog_paths(stimulus_set, 'audio')
+    def _table_inputs(stimuli) -> List[str]:
+        paths = catalog_paths(stimuli, 'audio')
         if paths is None:
             raise ValueError(f"No audio column found in stimulus set: expected one of "
-                             f"{catalog_columns('audio')}; got {list(stimulus_set.columns)}.")
+                             f"{catalog_columns('audio')}; got {list(stimuli.columns)}.")
         return paths
 
     CACHE_FIELDS = (
@@ -476,10 +476,6 @@ class AudioWrapper(CachingExtractor):
 
         return LiveRecording(self._model, self._model, layers, partial(as_array, cast='none'), package, inputs,
                              one_input=True)
-
-    def layer_names(self):
-        """Layer paths this extractor can record, relative to the module it wraps."""
-        return [name for name, _ in self._model.named_modules(remove_duplicate=False) if name]
 
     # ── Packaging ───────────────────────────────────────────────────
 

@@ -399,6 +399,10 @@ class CachingExtractor:
     def identifier(self) -> str:
         return self._identifier
 
+    def layer_names(self):
+        """Layer paths this extractor can record, relative to the module it wraps."""
+        return [name for name, _ in self._model.named_modules(remove_duplicate=False) if name]
+
     def __call__(self, stimuli, layers, stimuli_identifier=None, **kwargs):
         if (not isinstance(layers, (list, tuple)) or not layers
                 or not all(isinstance(layer, str) for layer in layers)):

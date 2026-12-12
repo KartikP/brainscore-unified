@@ -284,25 +284,44 @@ class VideoWrapper(CachingExtractor):
 
         self._identifier = identifier or model.__class__.__name__
 
-    def _table_inputs(self, stimulus_set) -> List[str]:
-        if 'stimulus_id' not in stimulus_set.columns:     # it labels the clips; refuse before any pass
-            raise ValueError(f'A clip table needs a stimulus_id column; got {list(stimulus_set.columns)}.')
-        return self._extract_video_paths(stimulus_set)
+    def _table_inputs(self, stimuli) -> List[str]:
+        if 'stimulus_id' not in stimuli.columns:     # it labels the clips; refuse before any pass
+            raise ValueError(f'A clip table needs a stimulus_id column; got {list(stimuli.columns)}.')
+        return self._extract_video_paths(stimuli)
 
-    def _columns(self, assembly, stimulus_set):
-        assembly = self._relabel_stimulus_ids(assembly, list(stimulus_set['stimulus_id'].values))
-        return self._attach_stimulus_set_meta(assembly, stimulus_set)
+    def _columns(self, assembly, stimuli):
+        """Replace the stimulus_ids that ``_package`` made from the file names with those of the stimulus set,
+        then attach its remaining columns as presentation coords.
 
-    def _extract_video_paths(self, stimulus_set) -> List[str]:
-        paths = catalog_paths(stimulus_set, 'vision:video')
+        A column that cannot be attached raises, as in the other extractors.
+        """
+        # Because gather_indexes MultiIndexes the presentation dim, we
+        # need to reset and rebuild. Simpler: construct a fresh assembly
+        # with the right stimulus_ids.
+        assembly = replace_presentation_coord(assembly, 'stimulus_id', list(stimuli['stimulus_id'].values))
+        for column in stimuli.columns:
+            if column == 'stimulus_id':
+                continue
+            # Don't overwrite columns we already set (video_path)
+            try:
+                _ = assembly[column]
+                continue
+            except (KeyError, AttributeError):
+                pass
+            assembly = assembly.assign_coords(
+                {column: ('presentation', list(stimuli[column].values))})
+        return assembly
+
+    def _extract_video_paths(self, stimuli) -> List[str]:
+        paths = catalog_paths(stimuli, 'vision:video')
         if paths is not None:
             return [str(p) for p in paths]
-        if hasattr(stimulus_set, 'stimulus_paths'):
-            return [str(stimulus_set.stimulus_paths[sid])
-                    for sid in stimulus_set['stimulus_id']]
+        if hasattr(stimuli, 'stimulus_paths'):
+            return [str(stimuli.stimulus_paths[sid])
+                    for sid in stimuli['stimulus_id']]
         raise ValueError(f"Could not find video paths in stimulus set: expected one of "
                          f"{catalog_columns('vision:video')} (or stimulus_paths); "
-                         f"got {list(stimulus_set.columns)}.")
+                         f"got {list(stimuli.columns)}.")
 
     CACHE_FIELDS = (
         '_preprocessing',
@@ -515,10 +534,6 @@ class VideoWrapper(CachingExtractor):
         B, T = arr.shape[0], arr.shape[1]
         return arr.reshape(B, T, -1)
 
-    def layer_names(self):
-        """Layer paths this extractor can record, relative to the module it wraps."""
-        return [name for name, _ in self._model.named_modules(remove_duplicate=False) if name]
-
     def record(self, layers, stimuli=None):
         """Record ``layers`` while another caller runs the model (an answer).
 
@@ -581,8 +596,8 @@ class VideoWrapper(CachingExtractor):
                     self._identifier, layer_name, values.shape[2]).items():
                 neuroid.setdefault(name, []).extend(labels)
 
-        # Build stimulus_ids (placeholder — caller may relabel via
-        # _relabel_stimulus_ids)
+        # Build stimulus_ids (placeholder — _columns relabels them with
+        # those of the stimulus set)
         stimulus_ids = [Path(p).stem for p in paths]
         n_time = len(time_ms)
 
@@ -607,38 +622,6 @@ class VideoWrapper(CachingExtractor):
             coords=coords,
             dims=['presentation', 'time_bin', 'neuroid'],
         )
-
-    def _relabel_stimulus_ids(
-        self,
-        assembly: NeuroidAssembly,
-        stimulus_ids: List[str],
-    ) -> NeuroidAssembly:
-        """Replace auto-generated stimulus_ids with canonical ones from the
-        caller's StimulusSet. Returns a new assembly (old assembly is
-        MultiIndexed and immutable)."""
-        # Because gather_indexes MultiIndexes the presentation dim, we
-        # need to reset and rebuild. Simpler: construct a fresh assembly
-        # with the right stimulus_ids.
-        return replace_presentation_coord(
-            assembly, 'stimulus_id', stimulus_ids)
-
-    def _attach_stimulus_set_meta(self, assembly, stimulus_set):
-        """Attach remaining stimulus set columns as presentation coords.
-
-        A column that cannot be attached raises, as in the other extractors.
-        """
-        for column in stimulus_set.columns:
-            if column == 'stimulus_id':
-                continue
-            # Don't overwrite columns we already set (video_path)
-            try:
-                _ = assembly[column]
-                continue
-            except (KeyError, AttributeError):
-                pass
-            assembly = assembly.assign_coords(
-                {column: ('presentation', list(stimulus_set[column].values))})
-        return assembly
 
 
 def _window_features(activity: np.ndarray, win) -> np.ndarray:

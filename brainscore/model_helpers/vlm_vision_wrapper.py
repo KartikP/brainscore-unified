@@ -84,27 +84,27 @@ class VLMVisionWrapper(CachingExtractor):
 
         self._identifier = identifier or model.__class__.__name__
 
-    def _table_inputs(self, stimulus_set) -> List[str]:
-        if hasattr(stimulus_set, 'stimulus_paths'):
-            stimulus_ids = list(stimulus_set['stimulus_id'].values)
-            return [str(stimulus_set.get_stimulus(sid)) for sid in stimulus_ids]
-        paths = catalog_paths(stimulus_set, 'vision:image')
+    def _table_inputs(self, stimuli) -> List[str]:
+        if hasattr(stimuli, 'stimulus_paths'):
+            stimulus_ids = list(stimuli['stimulus_id'].values)
+            return [str(stimuli.get_stimulus(sid)) for sid in stimulus_ids]
+        paths = catalog_paths(stimuli, 'vision:image')
         if paths is None:
             raise ValueError(f"No image column found in stimulus set: expected one of "
                              f"{catalog_columns('vision:image')} (or stimulus_paths); "
-                             f"got {list(stimulus_set.columns)}.")
+                             f"got {list(stimuli.columns)}.")
         return paths
 
-    def _columns(self, assembly, stimulus_set) -> NeuroidAssembly:
+    def _columns(self, assembly, stimuli) -> NeuroidAssembly:
         """Attach stimulus set metadata as coordinates on the presentation dim."""
-        stimulus_ids = list(stimulus_set['stimulus_id'].values)
+        stimulus_ids = list(stimuli['stimulus_id'].values)
         assembly = assembly.assign_coords(
             stimulus_id=('presentation', stimulus_ids))
-        for column in stimulus_set.columns:
+        for column in stimuli.columns:
             if column == 'stimulus_id':
                 continue
             assembly = assembly.assign_coords(
-                {column: ('presentation', list(stimulus_set[column].values))})
+                {column: ('presentation', list(stimuli[column].values))})
         return assembly
 
     CACHE_FIELDS = (
@@ -290,10 +290,6 @@ class VLMVisionWrapper(CachingExtractor):
         return NeuroidAssembly(values[None], dims=['presentation', 'part', 'neuroid'], coords={
             'stimulus_id': ('presentation', ['?']), 'part_index': ('part', list(range(values.shape[0]))),
             **make_layer_neuroid_coords(self._identifier, layer, values.shape[1])})
-
-    def layer_names(self):
-        """Layer paths this extractor can record, relative to the module it wraps."""
-        return [name for name, _ in self._model.named_modules(remove_duplicate=False) if name]
 
     def _package(self, layer_activations: OrderedDict, paths: List[str]) -> NeuroidAssembly:
         """Package layer activations into NeuroidAssembly; extra feature axes are flattened."""
