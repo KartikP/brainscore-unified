@@ -135,7 +135,7 @@ class Sun2025MotionBenchmark(BenchmarkBase):
     def __call__(self, subject: Subject) -> Score:
         session = stimulus_session(self.stimulus_set, sorted(self.requested_output_channels), self.task)
         subject.participate(session)
-        answers = session.collect('behavior:text')
+        answers = session.collect()
         reports = self._reports(answers)
         valid = reports['response_state'].values == 'valid'
         human = self.reference.transpose('presentation', 'participant', 'axis').values

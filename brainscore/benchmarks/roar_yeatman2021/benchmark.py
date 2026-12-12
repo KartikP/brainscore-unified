@@ -262,9 +262,9 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
             return self._readout_score(subject)
         # The subject's parts decide how it answers: an answer part or a reply.
         # The 100-item test set is what gets answered.
-        session = stimulus_session(self.stimulus_set, ['behavior:choice'], self.task)
+        session = stimulus_session(self.stimulus_set, sorted(self.requested_output_channels), self.task)
         subject.participate(session)
-        predictions = session.collect('behavior:choice')
+        predictions = session.collect()
         choice_values = list(predictions['choice'].values)
 
         # The chosen label of a valid trial is the column holding the 1. An invalid or
@@ -287,7 +287,7 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
         no choice to a row that is not a valid probability row.
         """
         from brainscore.metrics.readout import ProbabilitiesClassifier
-        channel = f'neural:{self.region}'
+        channel, = self.requested_output_channels
         fitting = _one_vector_per_word(neural_response(subject, self._train_stimuli, [channel]), channel)
         test = _one_vector_per_word(neural_response(subject, self.stimulus_set, [channel]), channel)
         label_of = dict(zip(self._train_stimuli['stimulus_id'], self._train_stimuli['image_label']))

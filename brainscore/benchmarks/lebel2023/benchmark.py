@@ -53,19 +53,6 @@ DEFAULT_DELAYS = (1, 2, 3, 4)
 DEFAULT_ALPHA_GRID = (1e4, 1e5, 1e6, 3e6, 1e7, 3e7, 1e8)
 
 
-def _record(subject, stimuli, region):
-    """The subject's ``neural:<region>`` response to ``stimuli``.
-
-    Runs through ``participate`` only, so any subject that declares the
-    region can be scored. The old path also passed ``recording_type='fMRI'``.
-    No session field is needed for it: ``BrainScoreModel`` ignores the value,
-    and the language legacy adapter records with ``'fMRI'`` when none is given.
-    A value that is not a number is refused by the session (the channel catalog of core), before the delays and the
-    fit.
-    """
-    return neural_response(subject, stimuli, [f'neural:{region}'])
-
-
 def _delay_within_stories(features, story_ids, delays):
     """Concatenate copies of ``features`` shifted back by each delay.
 
@@ -176,7 +163,6 @@ class LeBel2023Encoding(BenchmarkBase):
             'The fMRI responses of the participant to the stories. Measure: the raw median Pearson r over '
             'vertices. No ceiling: each story has one presentation.'),
                          version=1, parent='neural_language', bibtex=BIBTEX)
-        self._region = region
         self.requested_output_channels = frozenset({f'neural:{region}'})
         self._delays = tuple(delays)
         self._alpha_grid = tuple(alpha_grid)
@@ -231,7 +217,8 @@ class LeBel2023Encoding(BenchmarkBase):
         too large for the scoring environment, or a deliberately uninformative
         null — can be scored through exactly this path.
         """
-        predictions = _record(subject, stimuli, self._region)
+        # No recording_type='fMRI': the language legacy adapter records with 'fMRI' when none is given.
+        predictions = neural_response(subject, stimuli, sorted(self.requested_output_channels))
         return self._align_features(predictions, assembly)
 
     def __call__(self, subject) -> Score:
@@ -363,7 +350,7 @@ class LeBel2023EncodingWordLevel(LeBel2023Encoding):
         """Read one feature per word, then resample onto the TR grid."""
         word_stimuli, _, _ = self._word_data()
         return self._pool_predictions(
-            _record(subject, word_stimuli, self._region), assembly)
+            neural_response(subject, word_stimuli, sorted(self.requested_output_channels)), assembly)
 
     def _pool_predictions(self, predictions, assembly):
         """Resample per-word model output onto the fMRI sampling grid.

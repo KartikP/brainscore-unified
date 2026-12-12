@@ -332,10 +332,10 @@ class Paugam2025MarioButtons(BenchmarkBase):
             stimuli.identifier = f'{table.identifier}-test'
             stimuli.stimulus_paths = dict(zip(stimuli['stimulus_id'], stimuli['image_path']))
             from brainscore_core.streaming_helpers import stimulus_session
-            session = stimulus_session(stimuli, ['behavior:choice'], TaskContext(
+            session = stimulus_session(stimuli, sorted(self.requested_output_channels), TaskContext(
                 fitting_stimuli=fitting, instruction=INSTRUCTION, response=Choice(choices)))
             subject.participate(session)
-            predictions = answers[participant] = session.collect('behavior:choice')
+            predictions = answers[participant] = session.collect()
             options = list(predictions['choice'].values)
             valid = predictions['response_state'].values == 'valid'
             picked = np.nan_to_num(predictions.values, nan=-1).argmax(axis=1)
