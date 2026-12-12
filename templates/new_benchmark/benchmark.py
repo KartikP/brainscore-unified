@@ -8,11 +8,7 @@ only `participate` (no `start_recording` / `process`).
 
 **This file runs as-is, against a real model.** `standin_data.py` builds a small synthetic
 target *with real image files on disk*, so `templates/new_model/` can be scored against it
-out of the box:
-
-    import new_model, new_benchmark          # register both
-    bench = brainscore.load_benchmark('your-benchmark')
-    score = bench(brainscore.load_model('your-model'))
+out of the box: see README.md.
 
 Copy the folder, run `pytest`, watch it pass, then swap in your real data and metric a
 piece at a time.
