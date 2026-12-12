@@ -2,6 +2,7 @@
 
 - Wav2Vec2-base: ``build_audio_wrapper`` and its wav loader, for the audio
   extractors and the random-init null.
+- ``TowersExtractor``: the body of the ``ClipAndSoundExtractor`` of the CLIP and V-JEPA sound pairs.
 - ``one_layer_pca``: ``LayerPCA`` that fits one layer at a time (BLIP-2, the study models), also a layer past the
   index limit of LAPACK.
 
@@ -193,3 +194,53 @@ class _GramPCA(PCA):
         self.singular_values_ = np.sqrt(self.explained_variance_ * (n_samples - 1))
         self.noise_variance_ = variance[self.n_components:].mean() if self.n_components < len(variance) else 0.
         return self
+
+
+class TowersExtractor:
+    """The body of the fused extractor of a picture-and-sound pair: one extractor for several towers, a layer path
+    ``<tower>/<layer of that tower>``. Each pair states its own ``ClipAndSoundExtractor(TowersExtractor)``, so the
+    ``kind`` in its score record names the pair's module."""
+
+    def __init__(self, identifier: str, towers: dict) -> None:
+        self.identifier = identifier
+        self._towers = dict(towers)
+
+    def layer_names(self) -> list:
+        return [f'{tower}/{layer}' for tower, extractor in self._towers.items() for layer in extractor.layer_names()]
+
+    def __call__(self, stimuli, layers):
+        from brainscore_core.assembly_builder import make_assembly, make_layer_neuroid_coords
+        layers = list(layers)
+        unknown = [layer for layer in layers if layer.partition('/')[0] not in self._towers]
+        if unknown:
+            raise ValueError(f'{unknown} name no tower; a layer path is <tower>/<layer>, with a tower of '
+                             f'{sorted(self._towers)}.')
+        rows = [str(i) for i in stimuli['stimulus_id']]
+        per_layer = {}
+        for tower, extractor in self._towers.items():
+            asked = [layer.partition('/')[2] for layer in layers if layer.partition('/')[0] == tower]
+            if not asked:
+                continue
+            response = extractor(stimuli, layers=asked)
+            steps = [dim for dim in response.dims if dim not in ('presentation', 'neuroid')]
+            if steps not in ([], ['time_bin']):
+                raise ValueError(f'the {tower} tower answered dims {response.dims}; a tower answers presentation, '
+                                 f'neuroid and at most time_bin.')
+            if [str(i) for i in response['stimulus_id'].values] != rows:
+                raise ValueError(f'the {tower} tower did not answer the rows of the table in their order.')
+            values = np.asarray(response.transpose('presentation', *steps, 'neuroid').values)
+            if steps:
+                values = values.mean(axis=1)
+            labels = np.asarray(response['layer'].values).astype(str)
+            for layer in asked:
+                per_layer[f'{tower}/{layer}'] = values[:, labels == layer]
+        neuroid = {}
+        for layer in layers:
+            for name, (_, values) in make_layer_neuroid_coords(self.identifier, layer,
+                                                                per_layer[layer].shape[1]).items():
+                neuroid.setdefault(name, []).extend(values)
+        values = np.concatenate([per_layer[layer] for layer in layers], axis=1)
+        presentation = {column: ('presentation', list(stimuli[column])) for column in stimuli.columns}
+        return make_assembly(values, coords={**presentation,
+                                             **{name: ('neuroid', v) for name, v in neuroid.items()}},
+                             dims=['presentation', 'neuroid'])
