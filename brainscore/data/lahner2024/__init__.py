@@ -79,7 +79,9 @@ data_builder_registry['lahner2024'] = lambda: DataBuilder(
            'came from vision pull request #1249 (YingtianDt), whose packaging code is not in any '
            'repository read so far.',
     access='public, no account (the OpenNeuro data). The hosted GLM responses and BOLDMoments stimuli are for the '
-           'Brain-Score organization only: a request without access is refused (403), and no local build exists.',
+           'Brain-Score organization only: a request without access is refused (403), and no local build exists. '
+           f'{ASSEMBLY_ID} and {TIMERESOLVED_ASSEMBLY_ID} load with the {STIMULUS_ID} stimuli: without that '
+           'access, a user can build and load the events and the motion data, but cannot load these assemblies yet.',
     layout='not known: the GLM betas and clips of ds005165 that the hosted files were made from.',
     needs='not known.',
     writes=f'`stimulus_{STIMULUS_ID}.csv`, `stimulus_{STIMULUS_ID}.zip`, `assy_{ASSEMBLY_ID}.nc`. '
@@ -122,7 +124,10 @@ data_builder_registry['lahner2024-sound'] = lambda: DataBuilder(
 
 data_builder_registry['lahner2024-timeresolved'] = lambda: DataBuilder(
     source=_TIMESERIES_SOURCE,
-    access='public, no account (the OpenNeuro source); a hosted file that the request reaches is public; a refused request (403) means it is private.',
+    access='public, no account (the OpenNeuro source); a hosted file that the request reaches is public; a refused request (403) means it is private. '
+           f'The assembly loads with the {STIMULUS_ID} stimuli, whose hosted file is for the Brain-Score organization '
+           'only: without that access, a user can build the assembly and the events and load the events, but cannot '
+           'load the assembly yet.',
     layout='none needed: the script lists and downloads the files itself into a private work folder '
            '(deleted after the build). A local copy of ds005165 in the source folder, laid out as '
            'the bucket (`derivatives/versionB/fmriprep/sub-XX/...`, `sub-XX/ses-XX/func/*_events.tsv`), '
