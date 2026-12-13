@@ -332,30 +332,56 @@ def _value_bytes(values) -> bytes:
 
 
 _SAMPLE = 20_000        # float values that a record keeps of each float array, at positions seeded by 0
+_PIECE = 1 << 22        # values read at a time: the record of a large array adds about 100 MB to the array
+
+
+def _pieces(values):
+    """The values of an array in C order, ``_PIECE`` at a time: a view of a contiguous array, else small copies."""
+    import numpy as np
+    flat = values.reshape(-1) if values.flags.c_contiguous else values.flat
+    for start in range(0, values.size, _PIECE):
+        yield np.asarray(flat[start:start + _PIECE])
 
 
 def _sampled(values):
     """The float64 values of an array at its sample positions, which the seed 0 and its size give."""
     import numpy as np
     positions = np.random.default_rng(0).choice(values.size, min(values.size, _SAMPLE), replace=False)
-    return values.ravel()[positions].astype(np.float64)
+    found = values[np.unravel_index(positions, values.shape)] if values.ndim else values.reshape(1)[positions]
+    return found.astype(np.float64)       # by index: no copy of the whole array
 
 
-def _places(values) -> bytes:
-    """Each value as 0 (finite), 1 (missing), 2 (+infinity) or 3 (-infinity), for an exact digest."""
+def _places(values) -> tuple:
+    """``(sha1, count of missing values)`` of each value coded as one byte: 0 (finite), 1 (missing),
+    2 (+infinity) or 3 (-infinity)."""
     import numpy as np
-    return (np.isnan(values) + 2 * np.isposinf(values) + 3 * np.isneginf(values)).astype(np.uint8).tobytes()
+    digest, missing = hashlib.sha1(), 0
+    for piece in _pieces(values):
+        code = np.isnan(piece).view(np.uint8)
+        missing += int(np.count_nonzero(code))
+        code[np.isposinf(piece)], code[np.isneginf(piece)] = 2, 3
+        digest.update(code)
+    return digest.hexdigest(), missing
 
 
 _STATISTICS = ('minimum', 'maximum', 'mean', 'deviation')
 
 
 def _statistics(values) -> dict:
-    """Minimum, maximum, mean and standard deviation of the finite values (float64), or ``None`` each."""
+    """Minimum, maximum, mean and standard deviation of the finite values (float64), or ``None`` each; read
+    in pieces in two passes (the sum, then the squares about the mean)."""
     import numpy as np
-    data = values if np.isfinite(values).all() else values[np.isfinite(values)]
-    return dict(zip(_STATISTICS, (None,) * 4 if data.size == 0 else (
-        float(data.min()), float(data.max()), float(data.mean(dtype=np.float64)), float(data.std(dtype=np.float64)))))
+    finite = lambda piece: piece if np.isfinite(piece).all() else piece[np.isfinite(piece)]   # noqa: E731
+    count, total, low, high = 0, 0.0, np.inf, -np.inf
+    for piece in map(finite, _pieces(values)):
+        if piece.size:
+            count, total = count + piece.size, total + float(piece.sum(dtype=np.float64))
+            low, high = min(low, float(piece.min())), max(high, float(piece.max()))
+    if count == 0:
+        return dict.fromkeys(_STATISTICS)
+    mean = total / count
+    squares = sum(float(np.square(piece.astype(np.float64) - mean).sum()) for piece in map(finite, _pieces(values)))
+    return dict(zip(_STATISTICS, (low, high, mean, float(np.sqrt(squares / count)))))
 
 
 def _content_record(content) -> dict:
@@ -365,13 +391,13 @@ def _content_record(content) -> dict:
     values (base64 of float64 bytes)."""
     if not hasattr(content, 'columns') and not hasattr(content, 'data_vars'):
         raise ValueError('a record is made of a table or a netCDF file')
-    import numpy as np
     parts = []
     for name, dims, values in _parts(content):
         part = {'name': name, 'dims': dims, 'type': values.dtype.str, 'shape': list(values.shape)}
         if values.dtype.kind == 'f' and not name.startswith('coordinate '):
-            part.update(places=hashlib.sha1(_places(values)).hexdigest(), missing=int(np.isnan(values).sum()),
-                        **_statistics(values), sample=base64.b64encode(_sampled(values).astype('<f8')).decode())
+            places, missing = _places(values)
+            part.update(places=places, missing=missing, **_statistics(values),
+                        sample=base64.b64encode(_sampled(values).astype('<f8')).decode())
         else:
             part['digest'] = hashlib.sha1(_value_bytes(values)).hexdigest()
         parts.append(part)
@@ -399,7 +425,7 @@ def _record_differences(content, record: dict, gaps: list | None = None) -> list
         elif 'digest' in part:
             if hashlib.sha1(_value_bytes(values)).hexdigest() != part['digest']:
                 found.append(f'{name}: its values differ from the exact digest of the record')
-        elif hashlib.sha1(_places(values)).hexdigest() != part['places']:
+        elif _places(values)[0] != part['places']:
             found.append(f'{name}: missing values or infinities at other places')
         else:
             sample, sampled = np.frombuffer(base64.b64decode(part['sample']), dtype='<f8'), _sampled(values)
@@ -410,8 +436,8 @@ def _record_differences(content, record: dict, gaps: list | None = None) -> list
             built = _statistics(values)
             bound = TOLERANCE * max(1, abs(part['minimum'] or 0), abs(part['maximum'] or 0))
             for statistic in _STATISTICS:
-                if (built[statistic] is None) != (part[statistic] is None) or (
-                        part[statistic] is not None and abs(built[statistic] - part[statistic]) > bound):
+                if (built[statistic] is None) != (part[statistic] is None) or (part[statistic] is not None and not (
+                        built[statistic] == part[statistic] or abs(built[statistic] - part[statistic]) <= bound)):
                     found.append(f'{name}: {statistic} {built[statistic]} != {part[statistic]} (bound {bound:.3g})')
     return found
 

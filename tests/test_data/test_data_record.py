@@ -107,6 +107,32 @@ def test_a_value_outside_the_sample_that_moves_no_statistic_is_not_seen():
     assert _agrees(_assembly(built), _assembly(values)) == []
 
 
+def test_the_record_of_an_array_is_equal_when_made_in_pieces(monkeypatch):
+    values = np.random.default_rng(1).normal(size=(300, 170)).astype(np.float32)
+    values[[3, 40, 299], [5, 0, 169]] = np.nan, np.inf, -np.inf
+    content = _assembly(values)
+    whole = packaging._content_record(content)
+    monkeypatch.setattr(packaging, '_PIECE', 1000)        # 51 pieces, the last one short
+    pieces = packaging._content_record(content)
+    statistics = ('mean', 'deviation')                    # another order of float64 sums: equal to rounding
+    for part, made in zip(whole['parts'], pieces['parts']):
+        assert {k: v for k, v in made.items() if k not in statistics} == {
+            k: v for k, v in part.items() if k not in statistics}
+        if 'mean' in part:
+            assert [made[k] for k in statistics] == pytest.approx([part[k] for k in statistics], rel=1e-12)
+    assert 'mean' in whole['parts'][1]
+    assert _agrees(_assembly(values.T.copy().T), content) == []        # an array that is not contiguous
+
+
+def test_a_statistic_that_is_not_a_number_is_refused(monkeypatch):
+    content = _assembly(np.random.default_rng(1).normal(size=100))
+    record = json.loads(json.dumps(packaging._content_record(content)))
+    statistics = packaging._statistics
+    monkeypatch.setattr(packaging, '_statistics', lambda values: {**statistics(values), 'mean': float('nan')})
+    assert packaging._record_differences(content, record) == [
+        f"variable data: mean nan != {record['parts'][1]['mean']} (bound 2.71e-06)"]
+
+
 def test_the_size_of_the_record_of_one_float_array_of_a_million_values():
     record = json.dumps(packaging._content_record(_assembly(np.random.default_rng(1).normal(size=1_000_000))))
     print(f'record of 1,000,000 float values: {len(record)} bytes')
