@@ -413,3 +413,23 @@ def test_a_repair_leaves_the_file_that_the_loader_reads_equal_to_its_new_entry(l
     assert _read_words(monkeypatch) == ['cat']      # the real loader, no hosted file asked
     assert (f'build.json did not list them): {WORDS}' in out) == (local == 'not listed')
     assert (tmp_path / 'brainio' / sha1[WORDS] / WORDS).read_bytes() == cat
+
+
+def test_after_a_repair_the_local_file_and_the_cache_entry_are_two_files(tmp_path, monkeypatch, capsys, offline):
+    import os
+    from brainscore import data_builder_registry
+    cat = b'stimulus_id,word\ns_w00000,cat\n'
+    source, sha1 = base._hosted(tmp_path, monkeypatch, {WORDS: cat})
+    monkeypatch.setattr(packaging, '_builder', lambda name: data_builder_registry['made-up']())   # as lebel2023
+    monkeypatch.setitem(hosted.SHA1, 'word stimuli', sha1[WORDS])
+    local = tmp_path / 'brainio' / 'packaged' / 'lebel2023' / WORDS
+    local.parent.mkdir(parents=True)
+    local.write_bytes(b'stimulus_id,word\ns_w00000,dog\n')     # not listed; the cache is empty
+    package_data('lebel2023', source=source)
+    cache = tmp_path / 'brainio' / sha1[WORDS] / WORDS
+    assert _read_words(monkeypatch) == ['cat'] and local.stat().st_ino != cache.stat().st_ino
+    with local.open('r+b') as handle:               # a local edit in place
+        handle.write(b'stimulus_id,word\ns_w00000,rat\n')
+    assert cache.read_bytes() == cat
+    with pytest.raises(ValueError, match='it is not the file that its build wrote'):
+        _read_words(monkeypatch)

@@ -705,7 +705,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
         if record is not None:
             for entry in [staging, *staging.rglob('*')]:    # private, as the whole output below
                 entry.chmod(0o700 if entry.is_dir() else 0o600)
-            _merge(name, builder, staging, destination, read_place, part, files, record, work, placed, command)
+            _merge(name, builder, staging, destination, read_place, part, files, record, placed, command)
         else:
             write_new(staging / 'build.json', lambda path: path.write_text(json.dumps(
                 {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files,
@@ -844,7 +844,7 @@ def _same_file(built: Path, existing: Path) -> bool:
 
 
 def _merge(name: str, builder: DataBuilder, staging: Path, destination: Path, read_place: Path, part: str | None,
-           files: dict, record: dict, work: Path, placed: dict, command: str) -> None:
+           files: dict, record: dict, placed: dict, command: str) -> None:
     """Put a build into the output that exists, whose ``build.json`` is ``record``.
 
     A file of the run (each file of a whole run; each file of the part of a part run) that the record lists and that
@@ -891,9 +891,8 @@ def _merge(name: str, builder: DataBuilder, staging: Path, destination: Path, re
         if relative not in placed:
             (destination / relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             os.replace(staging / relative, destination / relative)
-        elif os.path.lexists(destination / relative):  # the loader reads it before the cache: the placed file too
-            os.link(placed[relative], work / Path(relative).name)
-            os.replace(work / Path(relative).name, destination / relative)
+        elif os.path.lexists(destination / relative):  # the loader reads it before the cache: an independent copy
+            write_new(destination / relative, lambda path, placed_file=placed[relative]: shutil.copyfile(placed_file, path))
     merged = {**listed, **kept, **{relative: files[relative] for relative in place}} if part else {
         relative: kept.get(relative) or files[relative] for relative in files}
     wrong = [str(_place_of(builder, destination, relative, merged[relative])) for relative in files
