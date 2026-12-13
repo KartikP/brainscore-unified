@@ -318,17 +318,28 @@ def _without_media(monkeypatch):
     monkeypatch.setattr(mario, 'write_media', lambda packaged, participant, replays: packaged / participant)
 
 
-def _replays(clones):
-    """The two made-up play videos of sub-01 in a mario.replays folder of the clones: 60 frames per second, with
-    sound."""
-    for name, seconds in (('w1l1_rep-000', 6), ('w1l2_rep-001', 4)):
-        video = (clones / 'mario.replays' / 'sub-01' / 'ses-001' / 'beh' / 'videos'
-                 / f'sub-01_ses-001_task-mario_level-{name}.mp4')
-        video.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'testsrc=size=240x224:rate=60:duration={seconds}',
-                        '-f', 'lavfi', '-i', f'sine=frequency=440:sample_rate=32000:duration={seconds}',
-                        '-shortest', str(video)], check=True)
+def _replays(clones, participants=('sub-01',)):
+    """The two made-up play videos of each participant in a mario.replays folder of the clones: 60 frames per
+    second, with sound."""
+    for participant in participants:
+        for name, seconds in (('w1l1_rep-000', 6), ('w1l2_rep-001', 4)):
+            video = (clones / 'mario.replays' / participant / 'ses-001' / 'beh' / 'videos'
+                     / f'{participant}_ses-001_task-mario_level-{name}.mp4')
+            video.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+                            f'testsrc=size=240x224:rate=60:duration={seconds}', '-f', 'lavfi', '-i',
+                            f'sine=frequency=440:sample_rate=32000:duration={seconds}', '-shortest', str(video)],
+                           check=True)
     return clones / 'mario.replays'
+
+
+def test_a_missing_play_video_in_no_datalad_clone_is_an_error_that_names_it_and_the_remedy(tmp_path):
+    video = tmp_path / 'mario.replays' / 'sub-02' / 'ses-001' / 'beh' / 'videos' / 'absent.mp4'
+    video.parent.mkdir(parents=True)
+    with pytest.raises(FileNotFoundError, match=f"{video} is missing.*run without --source"):
+        shared.get([video])
+    with pytest.raises(FileNotFoundError, match='no DataLad clone holds it'):
+        shared.not_public([video])
 
 
 def test_a_mario_tr_has_its_repetition_its_video_frames_and_the_seconds_each_button_was_held(source, tmp_path,
