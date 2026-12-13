@@ -237,7 +237,7 @@ class _SubjectAdapter:
     session: one stimulus row (the
     message parts in order), a ``TaskContext`` (the system text as the
     instruction, a ``Text`` response with the call's temperature and length,
-    the order of the parts, ``trial_memory='none'``) and the output
+    the order of the parts) and the output
     ``behavior:text``. The subject answers through ``participate`` only
     (Contract Rule 1.1). Each session is one repetition of the run record
     (``<CogGym repetition>.<call>``), so tools record the request and the
