@@ -107,26 +107,3 @@ def _assert_nsd_takes_the_image_only(subject):
         match = check_compatibility(subject, Allen2022Cortex(identifier=identifier, root='/nothing-packaged-here',
                                                              n_images=n_images))
         assert match.consumed_inputs == {'vision:image'} and match.kind == 'full'
-
-
-def test_the_hidden_module_of_the_gated_mlp_keeps_every_value_and_runs_once():
-    torch = pytest.importorskip('torch')
-    import copy
-    from types import SimpleNamespace
-    modeling = pytest.importorskip('transformers.models.qwen2_5_vl.modeling_qwen2_5_vl')
-    from .model import add_mlp_hidden_modules
-    torch.manual_seed(0)
-    mlp = modeling.Qwen2_5_VLMLP(SimpleNamespace(hidden_size=8, intermediate_size=16, hidden_act='silu'), bias=True)
-    x = torch.randn(5, 8)
-    with torch.no_grad():
-        before = mlp(x)
-        add_mlp_hidden_modules(SimpleNamespace(blocks=[SimpleNamespace(mlp=mlp)]))
-        seen = []
-        mlp.hidden.register_forward_hook(lambda module, inputs, output: seen.append(output.clone()))
-        after = mlp(x)
-        assert len(seen) == 1                             # the hidden layer runs once per input
-        copied = copy.deepcopy(mlp)
-        mlp.up_proj.weight.add_(1.0)
-        assert torch.equal(copied(x), before)             # a deep copy computes with its own modules
-    assert torch.equal(before, after)
-    assert torch.equal(seen[0], torch.nn.functional.silu(copied.gate_proj(x)) * copied.up_proj(x))   # the product

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from brainscore.model_helpers.screen import screen_and_grid_parts
 from brainscore.model_helpers.provenance import ProvenanceSubject
-from brainscore.models._shared import one_layer_pca
+from brainscore.models._shared import add_mlp_hidden_modules, one_layer_pca
 
 MODEL_CONFIGS = json.loads((Path(__file__).parent / 'model_configs.json').read_text())
 # Comparison registrations: the same weights with every frame of a 16-frame Sun2025 clip (min_frames 16);
@@ -47,23 +47,6 @@ def depth_layers(block_paths, depths):
     n = len(block_paths)
     return {} if n == 0 else {region: block_paths[int((Decimal(str(f)) * (n - 1)).quantize(Decimal(1), ROUND_HALF_UP))]
                               for region, f in depths.items()}
-
-
-def add_mlp_hidden_modules(blocks) -> None:
-    """Give the gated MLP of each block its hidden layer as a module ``hidden``: the forward becomes
-    ``down_proj(hidden(act_fn(gate_proj(x)) * up_proj(x)))``, with ``hidden`` an identity, so every value of the model
-    stays the same (a test compares the outputs). The forward is a method bound to its module, so a deep copy computes
-    with its own modules."""
-    import types
-    import torch
-    for block in blocks:
-        block.mlp.hidden = torch.nn.Identity()
-        block.mlp.forward = types.MethodType(_gated_mlp, block.mlp)
-
-
-def _gated_mlp(self, x):
-    """The forward of a gated MLP with its hidden layer as a module."""
-    return self.down_proj(self.hidden(self.act_fn(self.gate_proj(x)) * self.up_proj(x)))
 
 
 def cortex_layers(block_paths, n_max=CORTEX_BANDS):

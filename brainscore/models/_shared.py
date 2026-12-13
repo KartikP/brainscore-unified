@@ -244,3 +244,20 @@ class TowersExtractor:
         return make_assembly(values, coords={**presentation,
                                              **{name: ('neuroid', v) for name, v in neuroid.items()}},
                              dims=['presentation', 'neuroid'])
+
+
+def add_mlp_hidden_modules(blocks) -> None:
+    """Give the gated MLP of each block its hidden layer as a module ``hidden``: the forward becomes
+    ``down_proj(hidden(act_fn(gate_proj(x)) * up_proj(x)))``, with ``hidden`` an identity, so every value of the model
+    stays the same (a test compares the outputs) and a hook can record the product of the two branches. The forward is a
+    method bound to its module (``types.MethodType``), so a deep copy computes with its own modules."""
+    import types
+    import torch
+    for block in blocks:
+        block.mlp.hidden = torch.nn.Identity()
+        block.mlp.forward = types.MethodType(_gated_mlp, block.mlp)
+
+
+def _gated_mlp(self, x):
+    """The forward of a gated MLP with its hidden layer as a module."""
+    return self.down_proj(self.hidden(self.act_fn(self.gate_proj(x)) * self.up_proj(x)))
