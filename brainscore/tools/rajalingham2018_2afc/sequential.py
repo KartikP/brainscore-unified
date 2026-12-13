@@ -38,6 +38,7 @@ from . import benchmark as B
 from .montage import render_sample, compose_choice_array
 from .score_2afc import _answering_subject, _parse_lr, run_trials
 from brainscore_core.hf_compat import pin_image_processor
+from brainscore.model_helpers.device import select_device
 
 SEQUENTIAL_INSTRUCTION = 'Which option is the same object as the sample you saw? LEFT or RIGHT.'
 
@@ -105,7 +106,7 @@ def build_sequential_generation_chooser(model_id, seq_mode='describe', prompt_mo
         # AutoModelForVision2Seq was removed in transformers 5; the
         # ImageTextToText auto-class is its replacement and exists in 4.57 too.
         from transformers import AutoModelForImageTextToText as VLM
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    device = select_device().type          # CUDA, else MPS, else CPU
     proc = AutoProcessor.from_pretrained(model_id)
     proc = pin_image_processor(proc, model_id)
     model = VLM.from_pretrained(model_id, torch_dtype=torch.float16 if device == 'cuda' else torch.float32,
