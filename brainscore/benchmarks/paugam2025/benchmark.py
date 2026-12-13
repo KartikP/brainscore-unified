@@ -331,9 +331,11 @@ class Paugam2025MarioButtons(BenchmarkBase):
             stimuli = type(table)(test.drop(columns=['label']))
             stimuli.identifier = f'{table.identifier}-test'
             stimuli.stimulus_paths = dict(zip(stimuli['stimulus_id'], stimuli['image_path']))
-            from brainscore_core.streaming_helpers import behavioral_response
-            predictions = answers[participant] = behavioral_response(subject, stimuli, TaskContext(
+            from brainscore_core.streaming_helpers import stimulus_session
+            session = stimulus_session(stimuli, sorted(self.requested_output_channels), TaskContext(
                 fitting_stimuli=fitting, instruction=INSTRUCTION, response=Choice(choices)))
+            subject.participate(session)
+            predictions = answers[participant] = session.collect()
             truth = dict(zip(test['stimulus_id'], test['label']))
             answered = chosen_labels(predictions)
             correct = np.array([a == truth[s] for a, s in zip(answered, predictions['stimulus_id'].values)])

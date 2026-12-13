@@ -53,7 +53,7 @@ from brainscore_core.contract import TaskContext
 from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.responses import Choice
 from brainscore_core.response_formats import argmax
-from brainscore_core.streaming_helpers import behavioral_response, neural_response
+from brainscore_core.streaming_helpers import neural_response, stimulus_session
 from brainscore.benchmarks import benchmark_score
 from brainscore.benchmarks._score import chosen_labels
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
@@ -263,7 +263,9 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
             return self._readout_score(subject)
         # The subject's parts decide how it answers: an answer part or a reply.
         # The 100-item test set is what gets answered.
-        predictions = behavioral_response(subject, self.stimulus_set, self.task)
+        session = stimulus_session(self.stimulus_set, sorted(self.requested_output_channels), self.task)
+        subject.participate(session)
+        predictions = session.collect()
         # An invalid or a missing trial (its state, set by core) has no label and counts as wrong.
         predicted_labels = chosen_labels(predictions)
 

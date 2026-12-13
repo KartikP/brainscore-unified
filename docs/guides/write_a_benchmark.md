@@ -100,7 +100,7 @@ from brainscore import BrainScoreModel
 from brainscore_core import Score, TaskContext
 from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.responses import Choice
-from brainscore_core.streaming_helpers import behavioral_response
+from brainscore_core.streaming_helpers import stimulus_session
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 from brainscore.benchmarks import benchmark_score
 
@@ -125,7 +125,9 @@ class MyWordBenchmark(BenchmarkBase):
                          ceiling=Score(float(np.mean(first == second))))   # the one Score(...) a benchmark builds
 
     def __call__(self, subject):
-        answers = behavioral_response(subject, self.stimulus_set, self.task)   # presentation x choice
+        session = stimulus_session(self.stimulus_set, sorted(self.requested_output_channels), self.task)
+        subject.participate(session)
+        answers = session.collect()       # presentation x choice
         valid = answers['response_state'].values == 'valid'   # an invalid or missing row is all NaN
         chosen = np.array(LABELS)[np.nan_to_num(answers.values).argmax(axis=1)]
         raw = float(np.mean(valid & (chosen == self._human)))   # agreement with participant p1; a trial that is not valid is wrong
