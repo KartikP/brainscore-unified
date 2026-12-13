@@ -5,6 +5,7 @@ import zlib
 import numpy as np
 import pandas as pd
 import pytest
+import xarray as xr
 
 import brainscore
 from brainscore import BrainScoreModel
@@ -271,3 +272,27 @@ def test_the_memory_plan_of_a_small_form_counts_its_images(packaged):
     counts = eeg_benchmark._sizes('sub-01', packaged, SMALL)
     assert counts['training'] == len(SMALL_TRAINING) and counts['images'] == len(SMALL_TRAINING + TEST)
     assert counts['trial_values'] == (len(SMALL_TRAINING) * 4 + len(TEST) * 8) * SENSORS * len(TIMES)
+
+
+def _drop_image(root, split: str, index: int):
+    """Remove one image of a split from the stimulus table and all its trials from the EEG of each participant; the
+    other images keep their indices, so the images of the data are still those of the stimulus set."""
+    table = pd.read_csv(root / 'stimuli.csv')
+    table[~((table['split'] == split) & (table['image_index'] == index))].to_csv(root / 'stimuli.csv', index=False)
+    for participant in ('sub-01', 'sub-02'):
+        path = root / f'{participant}_{split}.nc'
+        with xr.open_dataarray(path) as opened:
+            trials = opened.load()
+        trials.isel(presentation=trials['image_index'].values != index).to_netcdf(path)
+
+
+@pytest.mark.parametrize('split, index, concepts', [
+    ('training', 5, None), ('test', 3, None), ('test', 3, SMALL), ('training', 5, SMALL)])
+def test_a_missing_interior_image_is_refused_when_the_stimulus_table_lacks_it_too(packaged, split, index, concepts):
+    """Training image 5 is of the second concept, one of the concepts of the small form."""
+    _drop_image(packaged, split, index)
+    stimuli = eeg_benchmark._stimuli(packaged, concepts)
+    assert index not in stimuli['image_index'][stimuli['split'] == split].values
+    with pytest.raises(ValueError, match=f'^sub-01 {split}: an image without {REPETITIONS[split]} repetitions'):
+        eeg_benchmark._data('sub-01', stimuli, root=packaged, concepts=concepts)
+

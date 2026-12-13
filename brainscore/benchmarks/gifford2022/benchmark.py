@@ -224,14 +224,15 @@ def _data(participant: str, stimuli, *, root, concepts: Optional[int] = None) ->
     the training trials of its concepts, selected before they are read."""
     split = {}
     for name in ('training', 'test'):
-        trials = _select(load_dataset(DATA, participant, name, root=root), name, concepts).load()
+        opened = load_dataset(DATA, participant, name, root=root)
+        n = int(opened['repetition'].values.max()) + 1          # every image of the split, before any selection
+        if not (np.bincount(opened['image_index'].values) == n).all():
+            raise ValueError(f'{participant} {name}: an image without {n} repetitions.')
+        trials = _select(opened, name, concepts).load()
         in_window = (trials['time_ms'].values >= WINDOW_MS[0]) & (trials['time_ms'].values < WINDOW_MS[1])
         values = trials.values[:, :, in_window].reshape(len(trials), -1)       # one column per sensor and time
         repetition = trials['repetition'].values
-        n = int(repetition.max()) + 1
         image = trials['stimulus_id'].values.astype(str)
-        if not (np.unique(trials['image_index'].values, return_counts=True)[1] == n).all():
-            raise ValueError(f'{participant} {name}: an image without {n} repetitions.')
         split[name] = (image[::n], values.reshape(-1, n, values.shape[1]).mean(axis=1),
                        noise_ceiling(values, image, repetition + 1, n)[0])
         sensors = np.repeat(trials['sensor'].values.astype(str), in_window.sum())
