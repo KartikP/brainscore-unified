@@ -260,6 +260,7 @@ def test_a_file_overwritten_in_place_with_its_time_kept_is_refused_on_the_next_l
     with pytest.raises(ValueError, match='it is not the file that the build wrote'):
         data.load_trials('sub-01', 'test')
 
+
 def test_a_hosted_file_at_the_flat_place_of_a_build_is_read_on_each_load(tmp_path, monkeypatch):
     import shutil
     import brainscore
@@ -285,6 +286,7 @@ def test_a_hosted_file_at_the_flat_place_of_a_build_is_read_on_each_load(tmp_pat
     shutil.copy(output / 'sub-02_test.nc', path)   # neither record
     with pytest.raises(ValueError, match='it is not the file that the build wrote'):
         data.load_trials('sub-01', 'test')
+
 
 def test_after_a_part_the_refusal_of_another_part_names_its_command_and_that_command_runs(tmp_path, monkeypatch):
     import re
@@ -329,3 +331,17 @@ def test_a_listed_part_whose_file_is_moved_away_is_built_again_by_the_named_comm
     assert command.main(shlex.split(named)[3:]) == 0
     assert 'nothing to do' in capsys.readouterr().out
 
+
+def test_a_failed_command_leaves_an_empty_folder_as_it_found_it(tmp_path, monkeypatch):
+    import shutil
+    from brainscore.data import package_data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source', monkeypatch)
+    shutil.rmtree(source / 'object_images')                 # the command fails
+    given, default = tmp_path / 'given', tmp_path / 'home' / 'packaged' / 'things-eeg2'
+    given.mkdir()
+    default.mkdir(parents=True)
+    for output in (given, None):
+        with pytest.raises((FileExistsError, FileNotFoundError)):
+            package_data('things-eeg2', source=source, output=output)
+    assert given.is_dir() and default.is_dir()
