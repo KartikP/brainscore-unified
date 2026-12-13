@@ -28,7 +28,6 @@ import xarray as xr
 import brainscore
 import brainscore.data
 from brainscore import data_builder_registry
-from tests.test_data.test_things_eeg2 import make_source as make_things_eeg2_source
 from brainscore.data import DataBuilder, package_data
 from brainscore.data import local
 from brainscore.data.local import LocalDataMissing
@@ -972,13 +971,28 @@ def _nsd_images_source(tmp_path, monkeypatch, offline):
     return tmp_path / 'nsd'
 
 
+def _things_eeg2_source(tmp_path, monkeypatch, offline):
+    from brainscore.data.things_eeg2 import data
+    from tests.test_data.test_things_eeg2 import PINNED, make_source
+    PINNED.clear()
+    source = make_source(tmp_path / 'things-eeg2')
+    monkeypatch.setattr(data, 'osf_record', lambda: dict(PINNED))
+    return source
+
+
+def _things_images_source(tmp_path, monkeypatch, offline):
+    from tests.test_data.test_things_images import make_source
+    make_source(tmp_path / 'served', monkeypatch)
+    return tmp_path / 'served'
+
+
 SOURCES = {'allen2022-nsd': _nsd_source, 'allen2022-nsd-images': _nsd_images_source, 'ewok': _ewok_source, 'lebel2023': _lebel_source, 'algonauts2025': _algonauts_film_source,
            'lahner2024-frames': _lahner_clips_source,
            'lahner2024-sound': _lahner_clips_source, 'lahner2024-timeresolved': _lahner_series_source,
            'lahner2024-motion': _lahner_motion_source, 'rajalingham2018-2afc': _rajalingham_source,
            'sun2025': _sun2025_source, 'cneuromod-things': _cneuromod_source,
            'cneuromod-things-timeseries': _cneuromod_source, 'cneuromod-movie10-timeseries': _cneuromod_source,
-           'things-eeg2': lambda tmp_path, monkeypatch, offline: make_things_eeg2_source(tmp_path / 'things-eeg2'),
+           'things-eeg2': _things_eeg2_source, 'things-images': _things_images_source,
            'cneuromod-mario-timeseries': _cneuromod_source}
 UPLOAD_FLAGS = {'lebel2023': '--upload', 'lahner2024-timeresolved': '--upload-to-s3',
                 'lahner2024-motion': '--upload-to-s3'}
@@ -994,7 +1008,8 @@ def _package(name, tmp_path, monkeypatch, offline):
     from brainscore.data.__main__ import main
     source = SOURCES[name](tmp_path, monkeypatch, offline)
     _without_record(name, monkeypatch)
-    arguments = ['package', name, '--output', str(tmp_path / 'out')]
+    arguments = ['package', name, '--output', str(tmp_path / 'out')] + (
+        ['--accept-licence'] if '{accept}' in data_builder_registry[name]().build else [])
     return main(arguments + (['--source', str(source)] if source else []))
 
 

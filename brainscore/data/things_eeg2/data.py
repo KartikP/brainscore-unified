@@ -12,9 +12,9 @@ build folder (not listed, with its pinned sha256) is moved to the hosted folder 
 are for the Brain-Score organization only. Without access, package the data on this machine with the one command of
 ``README.md``. A folder given as ``root`` is read as it is.
 
-The images: the THINGS images at the ``things-images`` place (``$BRAINSCORE_DATA_HOME/things-images``, the THINGS
-``object_images`` folder) when it is there, else ``images/`` of the hosted folder, where a missing image is
-fetched from the hosted copy. Each image must have the sha256 that ``stimuli.csv`` records.
+The images: the THINGS images at the one ``things-images`` place (``$BRAINSCORE_DATA_HOME/things-images``, the
+THINGS ``object_images`` folder), which ``python -m brainscore.data package things-images --accept-licence`` fills.
+Each image must have the sha256 that ``stimuli.csv`` records.
 """
 import hashlib
 import json
@@ -56,6 +56,13 @@ def _hosted_sha256() -> dict:
     return {name: digest for digest, _, name in rows}
 
 
+def osf_record() -> dict:
+    """``{file: row}`` of ``osf_source.csv``: the address, bytes and sha256 that OSF states for each source file."""
+    import csv
+    with (Path(__file__).parent / 'osf_source.csv').open() as handle:
+        return {row['file']: row for row in csv.DictReader(handle)}
+
+
 def _client(unsigned: bool = False):
     import boto3
     if not unsigned:
@@ -63,17 +70,6 @@ def _client(unsigned: bool = False):
     from botocore import UNSIGNED
     from botocore.config import Config
     return boto3.client('s3', config=Config(signature_version=UNSIGNED))
-
-
-def _refused(error) -> bool:
-    """Whether S3 refused a request (403, as for a private file); a missing credential or network is no refusal."""
-    while error is not None:
-        response = getattr(error, 'response', None)
-        if isinstance(response, dict) and (response.get('Error', {}).get('Code') in ('403', 'AccessDenied') or
-                                           response.get('ResponseMetadata', {}).get('HTTPStatusCode') == 403):
-            return True
-        error = error.__cause__ or error.__context__
-    return False
 
 
 def _fetch(key: str, path: Path, expected: str, client=None, unsigned=None) -> Path:
@@ -153,42 +149,23 @@ def load_stimulus_set(root=None):
     """The 16,740 images, training then test, each in ``image_index`` order (the row order of the EEG arrays):
     ``stimulus_id``, ``split``, ``image_index``, ``concept``, ``image_path``."""
     from brainscore.data import local
+    from brainscore.data._local_build import has
     from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
     table = pd.read_csv(packaged_file('stimuli.csv', root))
     table = pd.concat([table[table['split'] == split].sort_values('image_index') for split in SPLITS],
                       ignore_index=True)
-    things = local.data_home() / 'things-images'
-    images = things if things.exists() else hosted_folder() / 'images'
+    images = local.data_home() / 'things-images'
     paths = [images / file for file in table['file']]
-    missing = [(f'images/{file}', path, digest) for path, file, digest in zip(paths, table['file'], table['sha256'])
-               if not path.is_file()]
-    if missing and images == things:
-        raise local.LocalDataMissing(f'{len(missing)} images are not in the THINGS images at {things} (for example '
-                                     f'{missing[0][1]}): put the whole THINGS object_images folder there '
-                                     '(images_THINGS.zip, https://osf.io/jum2f).')
+    missing = [path for path in paths if not path.is_file()]
+    command = 'python -m brainscore.data package things-images --accept-licence'
     if missing:
-        from concurrent.futures import ThreadPoolExecutor
-        client, unsigned = _client(), _client(unsigned=True)
-
-        def fetch(item):
-            try:
-                _fetch(*item, client=client, unsigned=unsigned)
-            except Exception as error:
-                return error
-        with ThreadPoolExecutor(16) as pool:
-            errors = [error for error in pool.map(fetch, missing) if error is not None]
-        refused = [error for error in errors if _refused(error)]
-        if refused:         # no package command writes the images: the asset instructions say where to get them
-            raise local.LocalDataMissing(
-                f'{len(refused)} of {len(missing)} images were refused by the hosted copy ({type(refused[0]).__name__}: '
-                f'{str(refused[0]).splitlines()[0][:200]}), so they are private. Put the THINGS images at {things}: '
-                '`python -m brainscore.data things-images` says where to get them.')
-        if errors:
-            raise errors[0]
-    wrong = [str(path) for path, digest in zip(paths, table['sha256']) if sha256(path) != digest]
+        raise local.LocalDataMissing(f'{len(missing)} of {len(paths)} images are not in the THINGS images at {images} '
+                                     f'(for example {missing[0]}): run `{command}` (it shows the licence of the '
+                                     'images and puts them there).')
+    wrong = [str(path) for path, digest in zip(paths, table['sha256']) if not has(path, digest, sha256)]
     if wrong:
         raise ValueError(f'{len(wrong)} of {len(paths)} images differ from the bytes stimuli.csv records (for '
-                         f'example {wrong[0]}): use the THINGS files (https://osf.io/jum2f) unchanged.')
+                         f'example {wrong[0]}): run `{command}`; it builds a changed image again.')
     stimuli = StimulusSet(pd.DataFrame({
         'stimulus_id': table['stimulus_id'].astype(str), 'split': table['split'],
         'image_index': table['image_index'], 'concept': table['concept'].astype(str),

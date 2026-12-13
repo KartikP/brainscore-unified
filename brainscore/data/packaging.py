@@ -17,6 +17,7 @@ The source folder is the ``source`` argument, else ``$BRAINSCORE_DATA_HOME/sourc
 else ``~/brainscore-data/sources/<name>``. The output is ``output``, else the place where the
 plugin's benchmarks read the data (``reads``). Nothing is ever uploaded.
 """
+import dataclasses
 from dataclasses import dataclass, field
 import fnmatch
 import hashlib
@@ -59,8 +60,10 @@ class DataBuilder:
     :param build: the plugin's ``data_packaging`` script as a command line
         (``python -m <module> <arguments>``);
         ``{source}``, ``{output}`` and ``{work}`` (a private folder for downloads and
-        intermediate files, deleted after the build) are filled in, and ``{part}`` (empty, or the
-        part ``package_data`` was given) in a command that can package a part. A script reads the
+        intermediate files, deleted after the build) are filled in, ``{part}`` (empty, or the
+        part ``package_data`` was given) in a command that can package a part, and ``{accept}``
+        (``yes`` when the user accepts the licence of the data with ``--accept-licence``, else ``no``)
+        in a command that downloads licensed data only then. A script reads the
         source and never changes or deletes a file in it. Empty when there is no builder.
     :param sha1: file name to the sha1 the plugin registers for it
     :param cannot: when no builder exists yet: what is known and what a maintainer needs
@@ -87,7 +90,8 @@ class DataBuilder:
     def readme(self, name: str) -> str:
         """The ``### <name>`` block of the plugin README's ``## Rebuild`` section."""
         if self.build:
-            command = f'`python -m brainscore.data package {name}`'
+            command = f'`python -m brainscore.data package {name}' + (
+                ' --accept-licence`' if '{accept}' in self.build else '`')
             if self.fetches:
                 command += f'. Source folder: {self.layout}'
             else:
@@ -379,8 +383,12 @@ def _check(builder: DataBuilder, recorded: dict, relative: str, entry: dict, con
 
 
 def package_data(name: str, source: str | Path | None = None,
-                 output: str | Path | None = None, part: str | None = None) -> Path | None:
+                 output: str | Path | None = None, part: str | None = None, *,
+                 accept_licence: bool = False) -> Path | None:
     """Package the files of data plugin ``name`` from its original source.
+
+    ``accept_licence``: the user accepts the licence of the data (``--accept-licence``), for a plugin that
+    downloads licensed data only then (its ``build`` has ``{accept}``).
 
     ``part`` packages a part of a large dataset (for example one participant or one session),
     when the plugin's command can (its ``build`` has ``{part}``); its writes say what a part is.
@@ -429,6 +437,9 @@ def package_data(name: str, source: str | Path | None = None,
             locks.append(_lock(destination.with_name(f'.brainscore-build-{destination.name}.lock'), destination))
         if builder.fetches:
             locks.append(_lock(data_home() / 'sources' / '.brainscore-fetch.lock', data_home() / 'sources'))
+        if '{accept}' in builder.build:
+            builder = dataclasses.replace(builder, build=builder.build.replace(
+                '{accept}', 'yes' if accept_licence else 'no'))
         return _package(name, builder, native, destination, read_place, part)
     finally:
         for lock in locks:
