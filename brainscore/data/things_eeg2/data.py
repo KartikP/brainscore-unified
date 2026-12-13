@@ -3,7 +3,8 @@
 
 The files are read from ``$BRAINSCORE_DATA_HOME/packaged/things-eeg2`` (where ``package_data('things-eeg2')``
 writes them). A file that is not there is fetched from the Brain-Score storage
-(``s3://brainscore-storage/brainscore-datasets/things_eeg2/v1/``) with the AWS credentials of the user and checked
+(``s3://brainscore-storage/brainscore-datasets/things_eeg2/v1/``) with the AWS credentials of the user (an unsigned
+request when there are none) and checked
 against its sha256 (``packaged.sha256``, the list of the hosted files). These hosted files are for the Brain-Score
 organization only. Without access, package the data on this machine with the one command of ``README.md``.
 
@@ -43,9 +44,13 @@ def _hosted_sha256() -> dict:
     return {name: digest for digest, _, name in rows}
 
 
-def _client():
+def _client(unsigned: bool = False):
     import boto3
-    return boto3.client('s3')
+    if not unsigned:
+        return boto3.client('s3')
+    from botocore import UNSIGNED
+    from botocore.config import Config
+    return boto3.client('s3', config=Config(signature_version=UNSIGNED))
 
 
 def _fetch(key: str, path: Path, expected: str, client=None) -> Path:
@@ -55,7 +60,13 @@ def _fetch(key: str, path: Path, expected: str, client=None) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + '.part')
     try:
-        (client or _client()).download_file(BUCKET, f'{HOSTED}/{key}', str(part))
+        try:
+            (client or _client()).download_file(BUCKET, f'{HOSTED}/{key}', str(part))
+        except Exception as signed:
+            if client is not None or type(signed).__name__ != 'NoCredentialsError':
+                raise
+            # No credentials: an unsigned request, as core makes; a private file refuses it (403).
+            _client(unsigned=True).download_file(BUCKET, f'{HOSTED}/{key}', str(part))
     except Exception:
         part.unlink(missing_ok=True)
         raise
