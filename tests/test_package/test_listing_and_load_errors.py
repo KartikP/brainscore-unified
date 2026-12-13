@@ -95,7 +95,37 @@ def test_a_refused_file_with_no_packaging_script_says_so(monkeypatch):
     with pytest.raises(LoadError) as caught:
         brainscore.load_stimulus_set('Yeatman2021')
     assert 'the request for its stimulus set was refused' in str(caught.value)
-    assert 'the data folder has no packaging script for it yet: No public source is known' in str(caught.value)
+    assert 'It has no local build: docs/guides/data.md names' in str(caught.value)
+    assert 'python -m brainscore.data package' not in str(caught.value)
+
+
+@pytest.mark.parametrize('kind', ['neural or behavioral data', 'stimulus set'])
+def test_a_refused_request_of_each_unified_data_name_names_the_command_that_writes_it_or_none(kind):
+    from brainscore import _BUILT_BY, data_builder_registry, data_registry, stimulus_set_registry
+    from botocore.exceptions import ClientError
+    names = sorted((data_registry if kind != 'stimulus set' else stimulus_set_registry).keys())
+    assert set(names) == set(_BUILT_BY[kind]), 'each registered unified data name states its builder in _BUILT_BY'
+    for name in names:
+        with pytest.raises(LoadError) as caught, _explained(name, 'unified', kind):
+            raise ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
+        builder = _BUILT_BY[kind][name]
+        if builder is None or not data_builder_registry[builder]().build:
+            assert 'It has no local build' in str(caught.value) and 'package ' not in str(caught.value), name
+        else:
+            assert f'python -m brainscore.data package {builder}' in str(caught.value), name
+
+
+def test_the_builders_that_a_refusal_names_are_those_that_write_the_refused_name():
+    from brainscore import _local_build
+    stimuli = 'stimulus set'
+    assert 'It has no local build' in _local_build('allen2022-nsd', stimuli)       # hosted vision image sets
+    assert 'It has no local build' in _local_build('allen2022-nsd-1000', stimuli)
+    assert 'package allen2022-nsd-images' in _local_build('allen2022-nsd-images', stimuli)
+    assert 'package allen2022-nsd ' in _local_build('allen2022-nsd')
+    assert 'package things-images --accept-licence' in _local_build('cneuromod-things', stimuli)
+    assert 'package things-eeg2 ' in _local_build('things-eeg2', stimuli)
+    assert 'It has no local build' in _local_build('BOLDMoments', stimuli)
+    assert 'It has no local build' in _local_build('Lahner2024-fMRI')
 
 
 def test_missing_package_names_it_and_the_next_step():
