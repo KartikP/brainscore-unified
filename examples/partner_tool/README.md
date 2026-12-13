@@ -8,8 +8,10 @@ Then, from the Unified repository:
 python -m pip install ./examples/partner_tool
 ```
 
-Once installed, run these commands from any directory. Use a new output folder
-for each run. Neither example downloads a model or calls a paid service.
+Once installed, run the two `python -I -m umi_partner_tool...` commands below from
+any directory. Run the reasoning script and the tests from the root of the Unified
+checkout: the installed package does not include them. Use a new output folder
+for each run. No example downloads a model or calls a paid service.
 
 ## Add an input and output
 
@@ -64,6 +66,8 @@ To add a tool with public interfaces only, copy
 [partner_tool.py](../experiment_toolbox/partner_tool.py) to your own package.
 
 ## Record reasoning
+
+Run this from the root of the Unified checkout:
 
 ```sh
 python examples/experiment_toolbox/reasoning.py --out ./my-reasoning-demo
