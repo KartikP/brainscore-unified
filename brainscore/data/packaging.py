@@ -26,6 +26,7 @@ from pathlib import Path
 import runpy
 import shlex
 import shutil
+import stat
 import sys
 import tempfile
 import warnings
@@ -428,18 +429,7 @@ def package_data(name: str, source: str | Path | None = None,
             locks.append(_lock(destination.with_name(f'.brainscore-build-{destination.name}.lock'), destination))
         if builder.fetches:
             locks.append(_lock(data_home() / 'sources' / '.brainscore-fetch.lock', data_home() / 'sources'))
-        # An empty default output (an older refused load left it) is no output; a folder given as output is kept,
-        # and a failed call puts the removed one back.
-        emptied = destination == read_place and destination.is_dir() and not destination.is_symlink() and not any(
-            destination.iterdir())
-        if emptied:
-            destination.rmdir()
-        try:
-            return _package(name, builder, native, destination, read_place, part)
-        except BaseException:
-            if emptied and not os.path.lexists(destination):
-                destination.mkdir()
-            raise
+        return _package(name, builder, native, destination, read_place, part)
     finally:
         for lock in locks:
             lock.unlink(missing_ok=True)
@@ -447,15 +437,18 @@ def package_data(name: str, source: str | Path | None = None,
 
 def _package(name: str, builder: DataBuilder, native: Path, destination: Path, read_place: Path,
              part: str | None) -> Path:
+    # An empty default output (an older refused load left it) is no output. It stays in place until the build is
+    # published over it, so a failed call leaves it as it was.
+    empty = destination == read_place and _empty_folder(destination)
     record = None               # the build.json of the output a part is added to
-    if part and destination.is_dir() and not destination.is_symlink():
+    if part and not empty and destination.is_dir() and not destination.is_symlink():
         record = _packaged_record(name, destination)
         if _listed(part, record):
             print(f'{name}: the part {part} is packaged already in {destination}; nothing to do.')
             return destination
         if builder.reads == 'brainio':
             raise ValueError(f'{name}: a part cannot be added to hosted files; give a new output folder')
-    elif destination.exists() or destination.is_symlink():
+    elif not empty and (destination.exists() or destination.is_symlink()):
         hint = ' or add a part with --part' if '{part}' in builder.build else ''
         raise FileExistsError(f'{destination} already exists; give a new output folder{hint}')
     if builder.reads == 'brainio' and destination == read_place:
@@ -527,13 +520,19 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
             # Keep packaged data private by default: some sources forbid redistribution.
             for entry in [staging, *staging.rglob('*')]:
                 entry.chmod(0o700 if entry.is_dir() else 0o600)
-            if destination.exists() or destination.is_symlink():
+            if os.path.lexists(destination) and not (empty and _empty_folder(destination)):
                 raise FileExistsError('the output appeared during the build; nothing replaced')
             # Publish last, after the record and the permissions, so that little can fail after it. A hosted
             # file is published only when it is the registered file, so it stays when a later step fails.
             if builder.reads == 'brainio' and destination == read_place:
                 _place_hosted(builder, staging, files, placed)
-            os.rename(staging, destination)
+            if os.path.lexists(destination):    # the empty folder: the output takes its mode
+                staging.chmod(stat.S_IMODE(destination.lstat().st_mode))
+            try:
+                os.rename(staging, destination)     # replaces an empty folder only, never one that holds a file
+            except BaseException:
+                staging.chmod(0o700)
+                raise
     except BaseException as failure:
         if continues and staging.exists() and str(staging) not in str(failure):
             failure.add_note(f'The files built so far are kept in {staging}; a new run of the command continues '
@@ -552,6 +551,11 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
             shutil.rmtree(staging)
     _report(name, builder, destination, read_place, files, placed)
     return destination
+
+
+def _empty_folder(path: Path) -> bool:
+    """Whether ``path`` is a folder (not a link to one) that holds nothing."""
+    return path.is_dir() and not path.is_symlink() and not any(path.iterdir())
 
 
 def _lock(lock: Path, place: Path) -> Path:
