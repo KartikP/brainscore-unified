@@ -9,7 +9,7 @@ profile copies ``tests``, ``docs``, ``examples``, ``notebooks``, ``templates`` a
 ``brainscore/`` source), the documents are the files that the copy holds, and a link whose first path part is a
 top-level folder that the copy does not hold is not checked; every other link is checked. The copy holds one
 installed file under ``brainscore/`` (for the LIBERO evaluator), so ``brainscore/`` counts as held only with
-its ``__init__.py``.
+its ``__init__.py``. Text in code blocks, in code spans and in HTML comments holds no links.
 """
 import json
 import os
@@ -39,6 +39,9 @@ REFERENCE = re.compile(r'^\s{0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)', re.MULTILINE)
 HTML_LINK = re.compile(r'<(?:a|img)\s[^>]*?(?:href|src)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')', re.IGNORECASE)
 HTML_ANCHOR = re.compile(r'<a\s[^>]*?(?:name|id)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')', re.IGNORECASE)
 HEADING = re.compile(r'^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$')
+COMMENT = re.compile(r'<!--.*?-->', re.DOTALL)
+INDENTED = re.compile(r'^(?: {4}|\t)')
+LIST_ITEM = re.compile(r'^\s{0,3}(?:[-*+]|\d+[.)])(?:\s|$)')
 
 
 def documents() -> list:
@@ -63,18 +66,19 @@ def tracked(root: Path):
 
 
 def markdown_text(path: Path) -> str:
-    """The Markdown of a page; for a notebook, its Markdown cells, one after another."""
+    """The Markdown of a page; for a notebook, its Markdown cells, one after another. An HTML comment becomes
+    the line breaks it held."""
     text = path.read_text(encoding='utf-8')
-    if path.suffix != '.ipynb':
-        return text
-    cells = json.loads(text).get('cells', [])
-    return '\n\n'.join(''.join(cell.get('source', [])) for cell in cells if cell.get('cell_type') == 'markdown')
+    if path.suffix == '.ipynb':
+        cells = json.loads(text).get('cells', [])
+        text = '\n\n'.join(''.join(cell.get('source', [])) for cell in cells if cell.get('cell_type') == 'markdown')
+    return COMMENT.sub(lambda match: '\n' * match.group().count('\n'), text)
 
 
 def paragraphs(text: str):
-    """``(first line number, text)`` of each run of non-blank lines outside fenced code blocks, with inline
-    code removed."""
-    fence, start, block = None, None, []
+    """``(first line number, text)`` of each run of non-blank lines outside fenced and indented code blocks, with
+    inline code removed. A line indented by four spaces is code when it does not continue a paragraph or a list."""
+    fence, start, block, in_list, code = None, None, [], False, False
     for number, line in enumerate(text.splitlines(), 1):
         match = FENCE.match(line)
         if match:
@@ -82,7 +86,14 @@ def paragraphs(text: str):
                 fence = match.group(1)
             elif match.group(1) == fence:
                 fence = None
-        if match or fence is not None or not line.strip():
+        elif fence is None and line.strip():
+            indented = bool(INDENTED.match(line))
+            code = indented and (code or not (block or in_list))
+            if LIST_ITEM.match(line) and not indented:
+                in_list = True
+            elif not line[0].isspace() and not block:
+                in_list = False
+        if match or fence is not None or not line.strip() or code:
             if block:
                 yield start, '\n'.join(block)
             start, block = None, []
@@ -96,14 +107,11 @@ def paragraphs(text: str):
 def slug(heading: str) -> str:
     """The anchor that GitHub gives a heading: lower case, punctuation removed, spaces made hyphens. The text
     of a code span counts as it is written, also when it looks like HTML."""
-    parts = re.split(r'((`+)(?:(?!\2).)+?\2)', heading)
-    text = ''
-    for index in range(0, len(parts), 3):
-        outside = re.sub(r'!?\[([^\]]*)\]\([^)]*\)', r'\1', parts[index])   # a link in a heading keeps its text
-        text += re.sub(r'<[^>]+>', '', outside)
-        if index + 1 < len(parts):
-            text += parts[index + 1].strip('`')
-    text = text.lower()
+    spans = []
+    text = INLINE_CODE.sub(lambda match: f'\0{spans.append(match.group().strip("`")) or len(spans) - 1}\0', heading)
+    text = re.sub(r'!?\[([^\]]*)\]\([^)]*\)', r'\1', text)          # a link in a heading keeps its visible text
+    text = re.sub(r'<[^>]+>', '', text)
+    text = re.sub(r'\0(\d+)\0', lambda match: spans[int(match.group(1))], text).lower()
     kept = ''.join(char for char in text
                    if char in ' -_' or unicodedata.category(char)[0] in 'LN')
     return kept.replace(' ', '-')
@@ -134,15 +142,18 @@ def anchors(path: Path) -> frozenset:
 
 
 def links(path: Path):
-    """``(line number, target)`` of every link of a page. A ``](`` that is not part of a link that the check
-    reads gives the target None."""
+    """``(line number, target)`` of every link of a page, an image inside the text of a link included. A ``](``
+    that is not part of a link that the check reads gives the target None."""
     for start, text in paragraphs(markdown_text(path)):
         read = []
         for pattern in (INLINE_LINK, REFERENCE, HTML_LINK):
-            for match in pattern.finditer(text):
-                read.append(match.span())
-                target = next((group for group in match.groups() if group is not None), '')
-                yield start + text.count('\n', 0, match.start()), target.strip('<>')
+            for outer in pattern.finditer(text):
+                inner = (INLINE_LINK.finditer(text, outer.start() + 1, text.rfind('](', 0, outer.start(1)))
+                         if pattern is INLINE_LINK else ())
+                for match in (outer, *inner):
+                    read.append(match.span())
+                    target = next((group for group in match.groups() if group is not None), '')
+                    yield start + text.count('\n', 0, match.start()), target.strip('<>')
         for match in UNREAD_LINK.finditer(text):
             if not any(begin <= match.start() < end for begin, end in read):
                 yield start + text.count('\n', 0, match.start()), None
@@ -202,6 +213,7 @@ def test_relative_links_resolve(page):
     ('### `extractor`: one per input type', 'extractor-one-per-input-type'),
     ('## 6. Compatibility', '6-compatibility'),
     ('## Checksums (sub-01, session 1; `--part sub-01/ses-01`)', 'checksums-sub-01-session-1---part-sub-01ses-01'),
+    ('## [`Model`](a.md)', 'model'),
 ])
 def test_anchor_of_a_heading(heading, anchor, tmp_path):
     page = tmp_path / 'page.md'
@@ -274,6 +286,20 @@ def test_a_link_that_the_check_cannot_read_fails(tmp_path, monkeypatch):
     (tmp_path / 'b.md').write_text('[a [b [c]]](gone.md)\n', encoding='utf-8')
     found = [problem(Path('b.md'), target) for _, target in links(tmp_path / 'b.md')]
     assert len(found) == 1 and 'does not read' in found[0]
+
+
+def test_text_in_code_blocks_and_comments_is_not_a_link(tmp_path):
+    (tmp_path / 'b.md').write_text('Text\n\n    [sample](gone.md)\n\n<!-- [Draft](gone.md)\n[Two](gone.md) -->\n\n'
+                                   '- item\n\n    [kept](a.md)\n', encoding='utf-8')
+    assert list(links(tmp_path / 'b.md')) == [(10, 'a.md')]
+
+
+def test_an_image_inside_a_link_gives_both_targets(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], 'ROOT', tmp_path)
+    (tmp_path / 'a.md').write_text('# Title\n', encoding='utf-8')
+    (tmp_path / 'b.md').write_text('[![Diagram](gone.png)](a.md)\n', encoding='utf-8')
+    found = {target: problem(Path('b.md'), target) for _, target in links(tmp_path / 'b.md')}
+    assert found.keys() == {'a.md', 'gone.png'} and found['a.md'] is None and 'no such' in found['gone.png']
 
 
 def test_without_an_index_a_folder_that_the_copy_does_not_hold_is_not_checked(tmp_path, monkeypatch):
