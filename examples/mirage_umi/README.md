@@ -80,11 +80,8 @@ These cases test different inputs and heads; they do not isolate a head effect.
 Full arrays and recordings are archived outside Git. Replay reruns the model
 from recorded inputs; it does not return saved responses.
 
-`setup_ec2.sh`, `download_assets.py`, `prepare_clip.sh` and
-`prepare_synthetic_clip.py` prepare a new dedicated worker and the two inputs.
-Run setup on a suitably provisioned Ubuntu 24.04 GPU instance with the pinned
-core and this unified source exported under `/opt/mirage-run/{core,unified}`.
-The setup script does not launch or stop an instance. Use `--help` on the Python
+`download_assets.py`, `prepare_clip.sh` and `prepare_synthetic_clip.py`
+prepare the model assets and the two inputs. Use `--help` on the Python
 scripts for asset and input destinations. Keep `HF_HOME` and the cache paths
 consistent with `run.py`.
 
@@ -100,6 +97,5 @@ call takes about 3 ms, or 13 ms with the experiment and recording tools.
 
 Use `measure_overhead.py --help` for the reproducible timing driver.
 `timing_worker.py` adds benchmark-only phase timers around the unchanged native
-CLI or qualified worker. [performance.json](performance.json) contains compact
-results; the full samples and recordings remain outside Git. The measurements
+CLI or qualified worker. The full samples and recordings remain outside Git. The measurements
 use an initialized host and fresh native workers with warm filesystem caches.
