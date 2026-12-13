@@ -668,3 +668,52 @@ def test_a_whole_run_compares_a_shared_table_and_keeps_the_origin_of_a_kept_file
         (default / f'sub-01_{split}.nc').unlink()
     package_data('things-eeg2')                     # built again from verified inputs
     assert 'not verified' not in json.loads((default / 'build.json').read_text())
+
+
+def test_a_link_at_the_old_part_name_is_not_written_through(tmp_path, monkeypatch):
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    hosted, mine = tmp_path / 'home' / 'hosted' / 'things-eeg2', tmp_path / 'mine.csv'
+    hosted.mkdir(parents=True)
+    mine.write_bytes(b'mine')
+    (hosted / 'stimuli.csv.part').symlink_to(mine)
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
+    assert data.packaged_file('stimuli.csv').read_bytes() == b'hosted table'
+    assert mine.read_bytes() == b'mine' and (hosted / 'stimuli.csv.part').is_symlink()
+    assert sorted(path.name for path in hosted.iterdir()) == ['stimuli.csv', 'stimuli.csv.part']
+    assert storage.asked == [f'{data.HOSTED}/packaged/stimuli.csv']
+
+
+@pytest.mark.parametrize('second', ['succeeds', 'fails'])
+def test_two_parallel_fetches_of_one_file_each_use_their_own_temporary_file(second, tmp_path, monkeypatch):
+    import threading
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    hosted = tmp_path / 'home' / 'hosted' / 'things-eeg2'
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
+    both = threading.Barrier(2, timeout=10)         # both calls are in their download at once, in any order
+    download, temporary = storage.download_file, []
+
+    def downloading(bucket, key, path):
+        temporary.append(path)
+        both.wait()
+        download(bucket, key, path)
+        if second == 'fails' and threading.current_thread().name == 'second':
+            raise OSError('the connection of the second call broke')
+    storage.download_file = downloading
+    results = {}
+
+    def read(name):
+        try:
+            results[name] = data.packaged_file('stimuli.csv').read_bytes()
+        except OSError as error:
+            results[name] = error
+    threads = [threading.Thread(target=read, args=(name,), name=name) for name in ('first', 'second')]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert len(set(temporary)) == 2 and results['first'] == b'hosted table'
+    assert results['second'] == b'hosted table' if second == 'succeeds' else isinstance(results['second'], OSError)
+    assert sorted(path.name for path in hosted.iterdir()) == ['stimuli.csv']
+    assert (hosted / 'stimuli.csv').read_bytes() == b'hosted table'
