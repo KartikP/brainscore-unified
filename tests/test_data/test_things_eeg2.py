@@ -38,7 +38,7 @@ def test_the_packaged_trials_are_the_source_values_in_image_order(tmp_path):
     source = make_source(tmp_path / 'source')
     package(source, tmp_path / 'out', tmp_path / 'work', part='sub-02')
     import xarray as xr
-    data = xr.open_dataarray(tmp_path / 'out' / 'sub-02_test.nc')
+    data = xr.open_dataarray(tmp_path / 'out' / 'sub-02' / 'sub-02_test.nc')
     with zipfile.ZipFile(source / 'osf' / 'sub-02.zip') as archive:
         archive.extract('sub-02/preprocessed_eeg_test.npy', tmp_path)
     expected = np.load(tmp_path / 'sub-02' / 'preprocessed_eeg_test.npy', allow_pickle=True).item()
@@ -121,3 +121,19 @@ def test_the_command_names_the_images_command_when_the_images_are_missing(tmp_pa
     shutil.rmtree(source / 'object_images')
     with pytest.raises(FileNotFoundError, match='package things-images --accept-licence'):
         package_data('things-eeg2', source=source)
+
+
+def test_a_part_is_packaged_by_package_data_and_read_by_the_loader(tmp_path, monkeypatch):
+    import brainscore
+    from brainscore.data import package_data
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    monkeypatch.setattr(data, '_client', lambda: pytest.fail('a packaged part is read, not fetched'))
+    source = make_source(tmp_path / 'source')
+    output = package_data('things-eeg2', source=source, part='sub-01')
+    package_data('things-eeg2', source=source, part='sub-03')         # a second part is added
+    assert (output / 'sub-01' / 'sub-01_training.nc').is_file() and (output / 'sub-03' / 'files.csv').is_file()
+    assert not (output / 'sub-02').exists()
+    trials = brainscore.load_dataset('things-eeg2', 'sub-03', 'test')
+    assert trials.sizes['presentation'] == len(TEST) * 80 and trials.attrs['participant'] == 'sub-03'
+    assert data.load_trials('sub-01', 'training').sizes['presentation'] == len(TRAIN) * 4

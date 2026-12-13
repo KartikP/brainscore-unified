@@ -34,7 +34,8 @@ Output (``--out``):
   relative to the image onset, and ``time_s``, the source value. Attributes: participant, the source file and
   its sha256, the steps above.
 - ``files.csv``: each source file read, with its bytes and sha256.
-- A part ``sub-XX`` adds one participant (and ``stimuli.csv`` when it is missing).
+- A part ``sub-XX`` adds one participant (and ``stimuli.csv`` when it is missing): its two files and its own
+  ``files.csv`` are written under ``sub-XX/``, the folder of the part, where the loader also reads them.
 """
 import argparse
 import csv
@@ -184,14 +185,15 @@ def package(source: Path, output: Path, work: Path, part: str = '') -> None:
             eeg = _eeg(archive, file_name, work)
             data = assembly(eeg, of_split[split], participant, f'{archive.name}/{file_name}', read[-1][3])
             del eeg
-            target = output / f'{participant}_{split}.nc'
+            target = output / part / f'{participant}_{split}.nc'     # a part: under the folder of its name
+            target.parent.mkdir(parents=True, exist_ok=True)
             data.to_netcdf(target.with_suffix('.part'))
             target.with_suffix('.part').rename(target)
             print(f'{participant} {split}: {dict(data.sizes)} {data.dtype} -> {target.name}', flush=True)
             del data
         if archive.parent == work:
             archive.unlink()        # one participant's download on the disk at a time
-    with (output / 'files.csv').open('a', newline='') as handle:
+    with (output / part / 'files.csv').open('a', newline='') as handle:
         writer = csv.writer(handle)
         if handle.tell() == 0:
             writer.writerow(['file', 'read_from', 'bytes', 'sha256'])

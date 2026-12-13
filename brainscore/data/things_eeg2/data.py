@@ -68,7 +68,11 @@ def _fetch(key: str, path: Path, expected: str, client=None) -> Path:
 
 
 def packaged_file(name: str, root=None) -> Path:
-    """One packaged file; fetched from the hosted copy when it is not in the packaged folder."""
+    """One packaged file: in the folder of its part (``sub-XX/``, a build of one participant), else in the packaged
+    folder, where it is fetched from the hosted copy when it is not there."""
+    in_part = folder(root) / name.split('_', 1)[0] / name
+    if name.startswith('sub-') and in_part.is_file():
+        return in_part
     path = folder(root) / name
     return path if path.is_file() else _fetch(f'packaged/{name}', path, _hosted_sha256()[name])
 
