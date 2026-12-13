@@ -1,6 +1,7 @@
 # THINGS EEG2 benchmark (Gifford et al. 2022)
 
-Registered identifier, version 1: `Gifford2022-EEG-things`.
+Registered identifiers, version 1: `Gifford2022-EEG-things` and its small form `Gifford2022-EEG-things-3000`
+(section "The small form").
 
 Ten participants saw THINGS images in a rapid serial visual presentation while their EEG was recorded (Gifford et
 al. 2022, NeuroImage 264:119754): 16,540 training images, 4 repetitions each, and 200 test images, 80 repetitions
@@ -52,6 +53,17 @@ benchmark on a cloud GPU (NVIDIA L40S, himalaya torch_cuda backend, 2026-12-10):
 | `alexnet` (for comparison) | 0.3510 | |
 
 A model value at or below these floors is noise.
+
+## The small form
+
+`Gifford2022-EEG-things-3000` is the same benchmark with the fit on 3,000 training images: the first 300 training
+concepts in the order of `stimuli.csv`, 10 images each (`Gifford2022Things(training_concepts=300)`). The 200 test
+images, the 10 participants, the window and steps 1 to 4 do not change; the noise ceiling of step 2 is measured on
+these 3,000 training images, so the points that count can differ. Its values are not comparable with the values of
+the full form, and its floors are not the floors above. It is for a machine with less memory: from the formula of
+the memory plan (not measured), about 11 GB of host memory at the fit without a GPU and about 3 GB with one,
+against about 207 GB and 81 GB for the full form. The data that it reads are those of the full form: every packaged
+file, and every image of `stimuli.csv` is checked.
 
 ## Limits
 

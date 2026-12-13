@@ -180,3 +180,16 @@ def test_a_run_on_a_64_mb_response_allocates_less_than_10_mb_beside_it():
     peak = _peak(_Answer(response), benchmark)
     print(f'G4 64 MB response: {peak / 1e6:.2f} MB allocated beside it')
     assert peak < 10e6
+
+
+def test_the_small_eeg_form_is_within_the_bound_and_estimated_below_the_full_form(tmp_path, monkeypatch):
+    """Gifford2022-EEG-things-3000 is the class of the Gifford2022-EEG case with fewer training concepts
+    (``training_concepts``); here 5 of the 10 made-up concepts. Its estimate counts its own images."""
+    from brainscore.benchmarks.gifford2022 import test as made_up
+    root = made_up.packaged.__wrapped__(tmp_path, monkeypatch)
+    small, full = made_up._benchmark(root, training_concepts=made_up.SMALL), made_up._benchmark(root)
+    _peak(_subject(small), small)
+    estimate, peak = _estimate(_subject(small), small, monkeypatch), _peak(_subject(small), small)
+    print(f'G4 Gifford2022-EEG-things-3000 (made up): peak {peak / 1e6:.2f} MB, estimate {estimate / 1e6:.2f} MB')
+    assert peak <= 2.5 * estimate and estimate <= 10 * peak
+    assert estimate < _estimate(_subject(full), full, monkeypatch)

@@ -24,6 +24,10 @@ FIXED = [
     ('GridGame-reach-5x5', 'grid_game', 'GridGameBenchmark', {'size': 7}, {'size': 5}),
     ('Gifford2022-EEG-things', 'gifford2022', 'Gifford2022Things', {'identifier': 'other'},
      {'identifier': 'Gifford2022-EEG-things'}),
+    ('Gifford2022-EEG-things', 'gifford2022', 'Gifford2022Things', {'training_concepts': 300},
+     {'identifier': 'Gifford2022-EEG-things'}),
+    ('Gifford2022-EEG-things-3000', 'gifford2022', 'Gifford2022Things', {'training_concepts': 1000},
+     {'identifier': 'Gifford2022-EEG-things-3000', 'training_concepts': 300}),
     ('EWoK-core-1.0-choice', 'ewok', 'EWoKBenchmark', {'mode': 'logprobs'}, {'mode': 'choice'}),
 ]
 
