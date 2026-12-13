@@ -615,7 +615,7 @@ def test_an_interrupt_during_the_check_names_the_kept_build(tmp_path, monkeypatc
 
 
 def _empty_default(tmp_path, mode=0o700, name='made-up'):
-    """The empty default output that an older refused load left, with ``mode``; its inode and mode."""
+    """An empty default output folder with ``mode``; its inode and mode."""
     default = tmp_path / 'home' / 'packaged' / name
     default.mkdir(parents=True)
     default.chmod(mode)
@@ -643,17 +643,17 @@ def _fail_at(failure, monkeypatch):
 def test_a_failure_inside_the_builder_leaves_the_output_as_it_found_it(output, failure, tmp_path, monkeypatch,
                                                                        offline):
     source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
-    folder, before = _empty_default(tmp_path)
+    folder = tmp_path / 'home' / 'packaged' / 'made-up'
     given = {'none': None, 'default': folder, 'other': tmp_path / 'other', 'absent': tmp_path / 'absent'}[output]
-    if output == 'other':                          # another empty folder given as output: refused, as before
+    if output == 'other':                          # another empty folder given as output: refused
         given.mkdir()
         given.chmod(0o700)
         folder, before = given, (given.stat().st_ino, 0o700)
     _fail_at(failure, monkeypatch)
     with pytest.raises((RuntimeError, ValueError, OSError)):
         package_data('made-up', source=source, output=given)
-    if output == 'absent':                         # the call made no folder that stays
-        assert not os.path.lexists(given)
+    if output != 'other':                          # the call made no folder that stays
+        assert not os.path.lexists(given or folder)
     else:
         assert (folder.stat().st_ino, stat.S_IMODE(folder.stat().st_mode)) == before and not any(folder.iterdir())
     if failure != 'check':                         # only a build that a failed check stopped is kept
@@ -667,24 +667,6 @@ def test_a_build_into_the_empty_default_output_keeps_its_mode(mode, tmp_path, mo
     assert package_data('made-up', source=source) == default
     assert stat.S_IMODE(default.stat().st_mode) == mode and (default / 'table.csv').read_bytes() == b'x\n1\n'
     assert stat.S_IMODE((default / 'table.csv').stat().st_mode) == 0o600
-
-
-def test_a_part_is_built_into_the_empty_default_output(tmp_path, monkeypatch, offline):
-    scripts = tmp_path / 'scripts'
-    scripts.mkdir()
-    (scripts / 'made_up_part.py').write_text(
-        'import pathlib, shutil, sys\nshutil.copytree(sys.argv[1], pathlib.Path(sys.argv[2]) / sys.argv[3])\n')
-    monkeypatch.syspath_prepend(str(scripts))
-    monkeypatch.setitem(data_builder_registry, 'made-up-parts', lambda: DataBuilder(
-        source='made up', access='public', layout='any files', needs='nothing', writes='a part',
-        build='python -m made_up_part {source} {output} {part}'))
-    source = tmp_path / 'source'
-    source.mkdir()
-    (source / 'table.csv').write_bytes(b'x\n1\n')
-    default, _ = _empty_default(tmp_path, name='made-up-parts')
-    package_data('made-up-parts', source=source, part='sub-01')
-    assert (default / 'sub-01' / 'table.csv').exists()
-    assert json.loads((default / 'build.json').read_text())['parts'] == ['sub-01']
 
 
 def test_a_link_to_an_empty_folder_is_no_empty_output(tmp_path, monkeypatch, offline):
@@ -706,23 +688,6 @@ def test_a_file_of_the_user_in_the_default_output_is_left_and_named(tmp_path, mo
     assert sorted(path.name for path in default.iterdir()) == ['build.json', 'notes.txt', 'table.csv']
     assert (default / 'notes.txt').read_text() == 'mine\n' and (default / 'table.csv').read_bytes() == b'x\n1\n'
     assert 'left where they are: notes.txt' in capsys.readouterr().out
-    assert (default.stat().st_ino, stat.S_IMODE(default.stat().st_mode)) == before
-
-
-def test_a_file_that_appears_in_the_empty_default_output_during_the_build_is_refused_and_untouched(
-        tmp_path, monkeypatch, offline):
-    from brainscore.data import packaging
-    source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
-    default, before = _empty_default(tmp_path)
-    run = packaging._run
-
-    def run_and_write(*args, **kwargs):
-        run(*args, **kwargs)
-        (default / 'notes.txt').write_text('mine\n')
-    monkeypatch.setattr(packaging, '_run', run_and_write)
-    with pytest.raises(FileExistsError):
-        package_data('made-up', source=source)
-    assert [path.name for path in default.iterdir()] == ['notes.txt'] and (default / 'notes.txt').read_text() == 'mine\n'
     assert (default.stat().st_ino, stat.S_IMODE(default.stat().st_mode)) == before
 
 

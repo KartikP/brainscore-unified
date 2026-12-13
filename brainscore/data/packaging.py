@@ -28,7 +28,6 @@ from pathlib import Path
 import runpy
 import shlex
 import shutil
-import stat
 import sys
 import tempfile
 import warnings
@@ -607,17 +606,15 @@ def package_data(name: str, source: str | Path | None = None,
 
 def _package(name: str, builder: DataBuilder, native: Path, destination: Path, read_place: Path,
              part: str | None, command: str) -> Path:
-    # No output, or an empty folder (an older refused load left it): a new build, published over the empty folder, so
-    # that a failed call leaves it as it was. The default output that exists is repaired; a folder given as output
-    # that exists takes only a part of the same data.
-    empty = destination == read_place and _empty_folder(destination)
+    # No output: a new build, published as a whole, so that a failed call leaves no output. The default output that
+    # exists (an empty folder too) is repaired; a folder given as output that exists takes only a part of the same data.
     record = None               # the build.json of the output that exists
     hint = ' or add a part with --part' if '{part}' in builder.build else ''
     if os.path.lexists(destination) and (destination.is_symlink() or not destination.is_dir()):
         raise FileExistsError(f'{destination} already exists and is not a folder; give a new output folder{hint}')
     if os.path.lexists(destination) and destination != read_place and not part:
         raise FileExistsError(f'{destination} already exists; give a new output folder{hint}')
-    if os.path.lexists(destination) and not empty:
+    if os.path.lexists(destination):
         record = _packaged_record(name, destination, destination == read_place)
         if part and builder.reads == 'brainio':
             raise ValueError(f'{name}: a part cannot be added to hosted files; give a new output folder')
@@ -714,19 +711,13 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
             # Keep packaged data private by default: some sources forbid redistribution.
             for entry in [staging, *staging.rglob('*')]:
                 entry.chmod(0o700 if entry.is_dir() else 0o600)
-            if os.path.lexists(destination) and not (empty and _empty_folder(destination)):
+            if os.path.lexists(destination):
                 raise FileExistsError('the output appeared during the build; nothing replaced')
             # Publish last, after the record and the permissions, so that little can fail after it. A hosted
             # file is published only when it is the registered file, so it stays when a later step fails.
             if builder.reads == 'brainio' and destination == read_place:
                 _place_hosted(builder, staging, files, placed)
-            if os.path.lexists(destination):    # the empty folder: the output takes its mode
-                staging.chmod(stat.S_IMODE(destination.lstat().st_mode))
-            try:
-                os.rename(staging, destination)     # replaces an empty folder only, never one that holds a file
-            except BaseException:
-                staging.chmod(0o700)
-                raise
+            os.rename(staging, destination)     # never replaces a folder that holds a file
     except BaseException as failure:
         if continues and staging.exists() and str(staging) not in str(failure):
             failure.add_note(f'The files built so far are kept in {staging}; a new run of the command continues '
@@ -745,11 +736,6 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
             shutil.rmtree(staging)
     _report(name, builder, destination, read_place, files, placed)
     return destination
-
-
-def _empty_folder(path: Path) -> bool:
-    """Whether ``path`` is a folder (not a link to one) that holds nothing."""
-    return path.is_dir() and not path.is_symlink() and not any(path.iterdir())
 
 
 def _staging(destination: Path, part: str | None) -> Path:
@@ -807,7 +793,7 @@ def _of_part(relative: str, part: str) -> bool:
 
 def _packaged_record(name: str, destination: Path, default: bool = False) -> dict:
     """The ``build.json`` of an existing output; it must be of ``name``. The ``default`` output with no
-    ``build.json`` (files of an older version, or of the user) is an output that lists no file."""
+    ``build.json`` (an empty folder, or files of the user) is an output that lists no file."""
     path = destination / 'build.json'
     if default and not os.path.lexists(path):
         return {'schema_version': 4, 'name': name, 'files': {}, 'parts': []}
@@ -857,10 +843,6 @@ def _merge(name: str, builder: DataBuilder, staging: Path, destination: Path, re
     ``build.json`` is written last: a stop before it leaves moved files that the next run checks again.
     """
     listed, kept, place, differ = record['files'], {}, [], []
-    if record.get('not verified') and not any('not verified' in entry for entry in listed.values()
-                                              if isinstance(entry, dict)):     # an older record: of each file
-        listed = {relative: {**entry, 'not verified': record['not verified']} if isinstance(entry, dict) else entry
-                  for relative, entry in listed.items()}
     # A file of a part by its name: the run's part, or a part that the record names; every file of a builder that
     # takes no part. Each other file is shared, and a regenerated copy must agree with the intact one.
     parts = [part] if part else [*record.get('parts', []), *(entry.get('part') for entry in listed.values()
