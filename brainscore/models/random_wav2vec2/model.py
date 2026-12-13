@@ -16,7 +16,7 @@ audio contribution.
 from brainscore import BrainScoreModel
 from brainscore.models._shared import build_audio_wrapper
 # The regions of the trained wav2vec2-base: A1 and cortex (one band for each of the 12 encoder layers).
-from brainscore.models.wav2vec2_base.model import CORTEX_LAYERS, region_layers  # noqa: F401  (CORTEX_LAYERS: test.py)
+from brainscore.models.wav2vec2_base.model import region_layers
 
 
 def get_model(identifier: str) -> BrainScoreModel:
