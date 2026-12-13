@@ -57,6 +57,7 @@ def _fetch(key: str, path: Path, expected: str, client=None) -> Path:
     """``key`` of the hosted folder into ``path``, checked against its sha256. A read that fails keeps its
     error: ``brainscore.load_dataset`` and ``load_stimulus_set`` turn a private file into the load error that
     names the local packaging."""
+    made = [place for place in (path.parent, *path.parent.parents) if not place.exists()]   # deepest first
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + '.part')
     try:
@@ -67,13 +68,17 @@ def _fetch(key: str, path: Path, expected: str, client=None) -> Path:
                 raise
             # No credentials: an unsigned request, as core makes; a private file refuses it (403).
             _client(unsigned=True).download_file(BUCKET, f'{HOSTED}/{key}', str(part))
+        have = sha256(part)
+        if have != expected:
+            raise ValueError(f's3://{BUCKET}/{HOSTED}/{key}: sha256 {have}, not the recorded {expected}.')
     except Exception:
         part.unlink(missing_ok=True)
+        for place in made:          # a failed read leaves no folder: the package command then writes there
+            try:
+                place.rmdir()
+            except OSError:
+                break
         raise
-    have = sha256(part)
-    if have != expected:
-        part.unlink()
-        raise ValueError(f's3://{BUCKET}/{HOSTED}/{key}: sha256 {have}, not the recorded {expected}.')
     part.rename(path)
     return path
 

@@ -97,3 +97,60 @@ def test_a_missing_packaged_file_is_fetched_from_the_hosted_copy_and_checked(tmp
         brainscore.load_dataset('things-eeg2', 'sub-01', 'test', root=tmp_path)
     assert 'the request for its neural or behavioral data was refused' in str(caught.value)
     assert not (tmp_path / 'sub-01_test.nc.part').exists()
+
+
+@pytest.mark.parametrize('refused, leftover', [('sub-01_test.nc', False), ('stimuli.csv', False),
+                                               ('sub-01_test.nc', True)])
+def test_the_command_that_a_refusal_names_runs_after_the_refusal(refused, leftover, tmp_path, monkeypatch):
+    import re
+    import shlex
+    import brainscore
+    from brainscore import LoadError
+    from brainscore.data import __main__ as command
+    from brainscore.data.things_eeg2 import data
+    home = tmp_path / 'home'
+    home.mkdir()                                            # an empty data home
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: _Storage({}))
+    monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': '0' * 64, 'stimuli.csv': '0' * 64})
+    load = {'sub-01_test.nc': lambda: brainscore.load_dataset('things-eeg2', 'sub-01', 'test'),
+            'stimuli.csv': lambda: brainscore.load_stimulus_set('things-eeg2')}[refused]
+    with pytest.raises(LoadError, match='was refused') as caught:
+        load()
+    assert list(home.iterdir()) == []                       # no folder and no .part file is left
+    if leftover:
+        (home / 'packaged' / 'things-eeg2').mkdir(parents=True)     # the empty folder an older refusal left
+    words = shlex.split(re.search(r'Build it locally with: (.+?) \(its README', str(caught.value)).group(1))
+    assert words[:4] == ['python', '-m', 'brainscore.data', 'package']
+    source = make_source(home / 'sources' / 'things-eeg2')
+    (home / 'things-images').symlink_to(source / 'object_images')
+    assert command.main(words[3:]) == 0
+    assert brainscore.load_dataset('things-eeg2', 'sub-01', 'test').attrs['participant'] == 'sub-01'
+    assert len(brainscore.load_stimulus_set('things-eeg2')) == len(TRAIN) + len(TEST)
+
+
+def test_a_failed_command_leaves_an_empty_folder_as_it_found_it(tmp_path, monkeypatch):
+    import shutil
+    from brainscore.data import package_data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source')
+    shutil.rmtree(source / 'object_images')                 # the command fails
+    given, default = tmp_path / 'given', tmp_path / 'home' / 'packaged' / 'things-eeg2'
+    given.mkdir()
+    default.mkdir(parents=True)
+    for output in (given, None):
+        with pytest.raises((FileExistsError, FileNotFoundError)):
+            package_data('things-eeg2', source=source, output=output)
+    assert given.is_dir() and default.is_dir()
+
+
+def test_a_command_leaves_a_folder_that_holds_a_file(tmp_path, monkeypatch):
+    from brainscore.data import package_data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source')
+    default = tmp_path / 'home' / 'packaged' / 'things-eeg2'
+    default.mkdir(parents=True)
+    (default / 'notes.txt').write_text('mine\n')
+    with pytest.raises(FileExistsError):
+        package_data('things-eeg2', source=source)
+    assert (default / 'notes.txt').read_text() == 'mine\n'

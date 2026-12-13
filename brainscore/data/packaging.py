@@ -428,7 +428,18 @@ def package_data(name: str, source: str | Path | None = None,
             locks.append(_lock(destination.with_name(f'.brainscore-build-{destination.name}.lock'), destination))
         if builder.fetches:
             locks.append(_lock(data_home() / 'sources' / '.brainscore-fetch.lock', data_home() / 'sources'))
-        return _package(name, builder, native, destination, read_place, part)
+        # An empty default output (an older refused load left it) is no output; a folder given as output is kept,
+        # and a failed call puts the removed one back.
+        emptied = destination == read_place and destination.is_dir() and not destination.is_symlink() and not any(
+            destination.iterdir())
+        if emptied:
+            destination.rmdir()
+        try:
+            return _package(name, builder, native, destination, read_place, part)
+        except BaseException:
+            if emptied and not os.path.lexists(destination):
+                destination.mkdir()
+            raise
     finally:
         for lock in locks:
             lock.unlink(missing_ok=True)
