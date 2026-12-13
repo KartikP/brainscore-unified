@@ -11,7 +11,7 @@ gives with ``--source`` (the default source folder is not read for images). Ever
 images. The EEG files come from the source folder when it has them (``osf/image_metadata.npy``, ``osf/sub-XX.zip``,
 read where they are), else from OSF into ``--work`` (deleted after the build). A download and a file of the source
 folder are checked against the bytes and the sha256 in ``osf_source.csv`` (as OSF states them) before they are
-read; the sha256 is written in ``files.csv``. The EEG files are NumPy pickles (``allow_pickle``): read only files
+read. The EEG files are NumPy pickles (``allow_pickle``): read only files
 you trust.
 
 The source (OSF 3jk45, "Preprocessed EEG data", node anp5v) already applied these steps (Gifford et al. 2022,
@@ -34,8 +34,11 @@ Output (``--out``):
   ``repetition`` from 0); ``sensor``: the channel name; ``time_bin``: ``time_ms``, the time of each sample
   relative to the image onset, and ``time_s``, the source value. Attributes: participant, the source file and
   its sha256, the steps above.
-- ``files.csv``: each source file read, with its bytes and sha256.
-- A part ``sub-XX`` adds one participant (and ``stimuli.csv`` when it is missing).
+- ``files.csv``: the source files of the data (``image_metadata.npy`` and the ten ``sub-XX.zip``) with the bytes
+  and the sha256 that OSF states, against which each file read is checked.
+- A part ``sub-XX`` writes the two files of one participant at the same flat places. ``stimuli.csv`` and
+  ``files.csv`` are shared by the parts: each run writes them again from the metadata and the record, so that they
+  agree with the copies that an earlier run wrote.
 """
 import argparse
 import csv
@@ -180,12 +183,16 @@ def package(source: Path, output: Path, work: Path, part: str = '') -> None:
     metadata = np.load(fetch('image_metadata.npy', source, work, read), allow_pickle=True).item()
     rows = stimuli(metadata, images)          # refuses before any EEG file is read
     output.mkdir(parents=True, exist_ok=True)
-    table = output / 'stimuli.csv'
-    if not table.exists():
-        with table.open('w', newline='') as handle:
-            writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
-            writer.writeheader()
-            writer.writerows(rows)
+    with (output / 'stimuli.csv').open('w', newline='') as handle:     # written again by each run
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    record = _record()
+    with (output / 'files.csv').open('w', newline='') as handle:
+        writer = csv.writer(handle)
+        writer.writerow(['file', 'bytes', 'sha256'])
+        writer.writerows([file, record[file]['bytes'], record[file]['sha256']]
+                         for file in ('image_metadata.npy', *(f'{p}.zip' for p in PARTICIPANTS)))
     of_split = {split: [r for r in rows if r['split'] == split] for split in SPLITS}
     for participant in participants:
         archive = fetch(f'{participant}.zip', source, work, read)
@@ -200,11 +207,6 @@ def package(source: Path, output: Path, work: Path, part: str = '') -> None:
             del data
         if archive.parent == work:
             archive.unlink()        # one participant's download on the disk at a time
-    with (output / 'files.csv').open('a', newline='') as handle:
-        writer = csv.writer(handle)
-        if handle.tell() == 0:
-            writer.writerow(['file', 'read_from', 'bytes', 'sha256'])
-        writer.writerows(read)
 
 
 def main(argv=None) -> None:

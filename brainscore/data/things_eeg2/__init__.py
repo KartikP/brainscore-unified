@@ -31,8 +31,9 @@ data_builder_registry['things-eeg2'] = lambda: DataBuilder(
           '11.2 GB of output (11,241,579,719 bytes: the 23 files of packaged.sha256).',
     writes='`stimuli.csv` (one row per image: split, image_index, stimulus_id, concept, file, bytes, sha256), '
            '`sub-XX_training.nc` and `sub-XX_test.nc` per participant (presentation x sensor x time_bin, every '
-           'trial, the source values and type), `files.csv` (each source file read and its sha256). A part: '
-           '`sub-XX` (one participant, sub-01 to sub-10).',
+           'trial, the source values and type), `files.csv` (the source files with the bytes and sha256 that OSF '
+           'states). A part: `sub-XX` (one participant, sub-01 to sub-10): its two files at the same places, which '
+           '`build.json` lists for the part; each run writes `stimuli.csv` and `files.csv` again.',
     build='python -m brainscore.data.things_eeg2.data_packaging.package --source {source} --out {output} '
           '--work {work} --part {part}',
     fetches=True,

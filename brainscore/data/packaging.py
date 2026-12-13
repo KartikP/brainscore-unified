@@ -34,6 +34,7 @@ import warnings
 
 from brainscore import data_builder_registry
 from brainscore.data import local
+from brainscore.data._local_build import intact as _intact
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
 from brainscore_core.supported_data_standards import sha1_hash
 
@@ -392,10 +393,11 @@ def package_data(name: str, source: str | Path | None = None,
 
     ``part`` packages a part of a large dataset (for example one participant or one session),
     when the plugin's command can (its ``build`` has ``{part}``); its writes say what a part is.
-    The script writes a part under the folder of its name (``subj01``, ``sub-01/ses-01``). A part
-    is added to an output of the same data that exists: it is built beside it, then moved in as
-    one folder, and ``build.json`` lists it last. A part that is listed already is not built again;
-    a part folder that is not listed (a stopped move) is replaced.
+    The script writes a part under the folder of its name (``subj01``, ``sub-01/ses-01``) or as
+    flat files whose names start with the part and ``_`` (``sub-01_test.nc``). A part is added to
+    an output of the same data that exists: it is built beside it, then its files are moved in,
+    and ``build.json``, which lists the files of each part, is written last (``_merge``). A part
+    that is listed already is not built again.
 
     A build that takes parts continues where a stopped run of the same command ended: its files
     are kept in the private folder beside the output until the build passes its check. One run
@@ -512,9 +514,12 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
                 failure.add_note(kept)
                 raise
             raise RuntimeError(f'The check of the built {name} files stopped: {failure}\n{kept}') from failure
-        if part and not _has_folder(staging, part):
-            problems.append(f'  the script wrote no folder {part}: a part is written under the folder of its name, '
-                            'and --part names that folder')
+        if part and not any(_of_part(relative, part) for relative in files):
+            problems.append(f'  the script wrote no file of the part {part}: a part is written under the folder of its '
+                            'name or as flat files whose names start with it and "_", and --part names it')
+        for relative in files if part else ():
+            if _of_part(relative, part):
+                files[relative]['part'] = part      # build.json lists the files of each part
         problems += [f'  {relative}: a file of an unfinished step (".part"): the script stopped before it was '
                      'complete' for relative in files if '.part' in Path(relative).suffixes]
         if problems:
@@ -523,7 +528,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
         if record is not None:
             for entry in [staging, *staging.rglob('*')]:    # private, as the whole output below
                 entry.chmod(0o700 if entry.is_dir() else 0o600)
-            _add_part(name, builder, staging, destination, part, files, record, work)
+            _merge(name, builder, staging, destination, part, files, record, work)
         else:
             (staging / 'build.json').write_text(json.dumps(
                 {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files,
@@ -601,15 +606,10 @@ def _continued_staging(destination: Path, part: str | None) -> Path:
     return staging
 
 
-def _has_folder(root: Path, part: str) -> bool:
-    """Whether ``root`` holds the folder ``part`` with exactly that name (a disk that ignores the
-    case of letters finds ``B`` for ``b``)."""
-    folder = root
-    for step in part.split('/'):
-        if not folder.is_dir() or step not in os.listdir(folder):
-            return False
-        folder = folder / step
-    return folder.is_dir()
+def _of_part(relative: str, part: str) -> bool:
+    """Whether the file ``relative`` of an output is of ``part``: in the folder of the part (``subj01/betas.npy``),
+    or a flat file of the part (``sub-01_test.nc`` of the part ``sub-01``)."""
+    return relative.startswith(part + '/') or (relative.startswith(part + '_') and '/' not in relative[len(part):])
 
 
 def _packaged_record(name: str, destination: Path) -> dict:
@@ -647,52 +647,55 @@ def _same_file(built: Path, existing: Path) -> bool:
     return content is not NO_PARSER and not _differences(content, _read(existing))
 
 
-def _add_part(name: str, builder: DataBuilder, staging: Path, destination: Path, part: str,
-              files: dict, record: dict, work: Path) -> None:
-    """Move the built part into the existing output and list it in its ``build.json``.
+def _merge(name: str, builder: DataBuilder, staging: Path, destination: Path, part: str | None,
+           files: dict, record: dict, work: Path) -> None:
+    """Put a build into the output that exists, whose ``build.json`` is ``record``.
 
-    A file outside the part folder (shared by the parts, such as an atlas) must equal the one in the
-    output, which is kept; a file the output lacks is added. The part folder is moved in as one folder,
-    and the record is replaced last: a stop before it leaves a part folder that is not listed, which
-    the next run replaces.
+    A file of the run (each file of a whole run; each file of the part of a part run) that the record lists and that
+    has the bytes and sha1 recorded there is kept; one that is absent, changed or not listed is moved in. A file of a
+    part run outside its part (shared by the parts, such as ``stimuli.csv``) must agree with an intact copy that
+    exists, which is kept. A file of the output that the record does not list and that the run does not write is
+    left where it is and named. ``build.json`` is written last: a stop before it leaves moved files that the next run
+    checks again.
     """
-    inside = lambda relative: relative == part or relative.startswith(part + '/')
-    if not _has_folder(staging, part):
-        raise ValueError(f'the script of {name} wrote no folder {part}: a part is written under the folder of its name')
-    shared = [relative for relative in files if not inside(relative)]
-    differ = [relative for relative in shared if (destination / relative).exists()
-              and not _same_file(staging / relative, destination / relative)]
+    ours = (lambda relative: _of_part(relative, part)) if part else (lambda relative: True)
+    listed, kept, place, differ = record['files'], {}, [], []
+    for relative in files:
+        entry = listed.get(relative)
+        if entry is None or not _intact(destination / relative, entry):
+            place.append(relative)
+        elif ours(relative) or _same_file(staging / relative, destination / relative):
+            kept[relative] = entry
+        else:
+            differ.append(relative)
     if differ:
         raise ValueError(f'the part {part} of {name} has files that differ from those in {destination}: '
                          f'{", ".join(differ)}. The source changed? Give a new output folder.')
-    for relative in shared:
-        if not (destination / relative).exists():
-            (destination / relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            os.rename(staging / relative, destination / relative)
-    merged = {relative: entry for relative, entry in record['files'].items() if not inside(relative)}
-    merged.update({relative: entry for relative, entry in files.items() if inside(relative) or relative not in merged})
-    parts = [done for done in record['parts'] if not done.startswith(part + '/')] + [part]
+    unknown = sorted(relative for relative in (path.relative_to(destination).as_posix()
+                                               for path in destination.rglob('*') if not path.is_dir())
+                     if relative not in listed and relative not in files and relative != 'build.json')
+    replaced = [relative for relative in place if relative not in listed and os.path.lexists(destination / relative)]
+    for relative in place:
+        (destination / relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.replace(staging / relative, destination / relative)
+    merged = {**listed, **kept, **{relative: files[relative] for relative in place}} if part else {
+        relative: kept.get(relative) or files[relative] for relative in files}
+    new = {**record, 'source': builder.source, 'files': merged}
+    if not part:
+        new.pop('parts', None)
+    elif 'parts' in record:     # an output built whole stays whole
+        new['parts'] = [done for done in record['parts'] if done != part and not done.startswith(part + '/')] + [part]
     written = work / 'build.json'
-    written.write_text(json.dumps({**record, 'source': builder.source, 'files': merged, 'parts': parts},
-                                  indent=2, allow_nan=False) + '\n')
+    written.write_text(json.dumps(new, indent=2, allow_nan=False) + '\n')
     written.chmod(0o600)
-    # An existing part folder (not listed, or a parent's finished child parts) is moved aside into the
-    # work folder (deleted after the call), not deleted, until the record names the new part: a stop
-    # before that restores it, and the kept staging folder holds only the built files.
-    aside = work / 'replaced'
-    if (destination / part).exists():
-        os.rename(destination / part, aside)
-    try:
-        (destination / part).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.rename(staging / part, destination / part)
-        os.replace(written, destination / 'build.json')
-    except BaseException:
-        if aside.exists():
-            if (destination / part).exists():       # the new part moved in: back to the kept build
-                os.rename(destination / part, staging / part)
-            os.rename(aside, destination / part)
-        raise
+    os.replace(written, destination / 'build.json')
     shutil.rmtree(staging)
+    print(f'{name}: kept {len(kept)} files that agree with build.json; moved in {len(place)} built files.')
+    for label, items in (('Replaced, as the build writes them (build.json did not list them)', replaced),
+                         ('Not listed in build.json, left where they are', unknown)):
+        if items:
+            print(f'{label}: {", ".join(items[:_LISTED_FILES])}' + (f' and {len(items) - _LISTED_FILES} more'
+                                                                     if len(items) > _LISTED_FILES else ''))
 
 
 def _read_place(name: str, builder: DataBuilder) -> Path:

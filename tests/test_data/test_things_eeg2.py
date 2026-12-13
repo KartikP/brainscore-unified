@@ -326,6 +326,32 @@ def test_a_listed_file_that_changed_in_place_is_refused_with_its_command_and_not
     assert storage.asked == [] and target.read_bytes() == bytes(changed)
 
 
+def test_a_part_writes_the_flat_files_and_build_json_lists_the_files_of_each_part(tmp_path, monkeypatch):
+    import json
+    from brainscore.data import package_data
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source')
+    default = tmp_path / 'home' / 'packaged' / 'things-eeg2'
+    staging = default.with_name('.brainscore-build-things-eeg2-sub-02-' + hashlib.sha1(b'sub-02').hexdigest()[:8])
+    staging.mkdir(parents=True)
+    (staging / 'stimuli.csv').write_text('split,image_index\ntraining,0\n')   # a table of an earlier stopped run
+    for part in ('sub-01', 'sub-02'):
+        assert package_data('things-eeg2', source=source, part=part) == default
+    record = json.loads((default / 'build.json').read_text())
+    assert record['parts'] == ['sub-01', 'sub-02']
+    assert sorted(path.name for path in default.iterdir()) == ['build.json', 'files.csv', 'stimuli.csv',
+                                                               'sub-01_test.nc', 'sub-01_training.nc',
+                                                               'sub-02_test.nc', 'sub-02_training.nc']
+    assert {file: entry.get('part') for file, entry in record['files'].items()} == {
+        'files.csv': None, 'stimuli.csv': None, 'sub-01_test.nc': 'sub-01', 'sub-01_training.nc': 'sub-01',
+        'sub-02_test.nc': 'sub-02', 'sub-02_training.nc': 'sub-02'}
+    _hosted(monkeypatch, {})                        # nothing is asked of the hosted copy
+    assert data.load_trials('sub-02', 'test').attrs['participant'] == 'sub-02'
+    assert data.packaged_file('stimuli.csv') == default / 'stimuli.csv'
+    assert len((default / 'stimuli.csv').read_text().splitlines()) == 1 + len(TRAIN) + len(TEST)
+
+
 @pytest.mark.parametrize('state', ['moved by another call', 'hosted copy there', 'hosted copy changed'])
 def test_the_move_from_the_old_place_in_each_state_of_the_hosted_folder(state, tmp_path, monkeypatch):
     import os
