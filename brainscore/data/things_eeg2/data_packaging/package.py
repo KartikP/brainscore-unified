@@ -3,9 +3,11 @@
     python -m brainscore.data.things_eeg2.data_packaging.package --source <folder> --out <new folder>
         --work <folder> [--part sub-01]
 
-The source folder holds ``object_images/`` of the THINGS database (one folder per concept:
-``aardvark/aardvark_01b.jpg``; licensed, obtained by the user). Every image that ``image_metadata.npy`` names
-must be there: the script refuses before it reads any EEG file and lists the missing images. The EEG files come
+The images are those of the THINGS database (one folder per concept: ``aardvark/aardvark_01b.jpg``; licensed),
+read at the one ``things-images`` place, ``$BRAINSCORE_DATA_HOME/things-images`` (``python -m brainscore.data
+package things-images --accept-licence`` puts them there), or from ``object_images/`` of the source folder when it
+has one. Every image that ``image_metadata.npy`` names must be there: the script refuses before it reads any EEG
+file and lists the missing images. The EEG files come
 from the source folder when it has them (``osf/image_metadata.npy``, ``osf/sub-XX.zip``, read where they are),
 else from OSF into ``--work`` (deleted after the build). A download is checked against its sha256 in
 ``osf_source.csv`` (the sha256 OSF states) before it is read; a file of the source folder is read as it is and its
@@ -147,11 +149,21 @@ def assembly(eeg: dict, rows: list, participant: str, source_file: str, digest: 
                'source_steps': SOURCE_STEPS, 'dataset': 'THINGS EEG2 (Gifford et al. 2022, NeuroImage 264:119754)'})
 
 
-def package(source: Path, output: Path, work: Path, part: str = '') -> None:
-    images = source / 'object_images'
+def images_folder(source: Path) -> Path:
+    """The THINGS images: ``object_images/`` of the source folder when it has one, else the ``things-images``
+    place, where the loader reads them."""
+    from brainscore.data.local import data_home
+    given = source / 'object_images'
+    images = given if given.is_dir() else data_home() / 'things-images'
     if not images.is_dir():
-        raise FileNotFoundError(f'no object_images folder in {source}: give the folder that holds the THINGS '
-                                'object_images folder.')
+        raise FileNotFoundError(f'the THINGS images are not at {images}: run `python -m brainscore.data package '
+                                'things-images --accept-licence` (it shows the licence of the images), then run '
+                                'this command again.')
+    return images
+
+
+def package(source: Path, output: Path, work: Path, part: str = '') -> None:
+    images = images_folder(source)
     participants = PARTICIPANTS if not part else (part,)
     if part and part not in PARTICIPANTS:
         raise ValueError(f'unknown part {part!r}; one of {", ".join(PARTICIPANTS)}')

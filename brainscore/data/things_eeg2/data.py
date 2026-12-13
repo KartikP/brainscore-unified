@@ -7,9 +7,9 @@ writes them). A file that is not there is fetched from the Brain-Score storage
 against its sha256 (``packaged.sha256``, the list of the hosted files). These hosted files are for the Brain-Score
 organization only. Without access, package the data on this machine with the one command of ``README.md``.
 
-The images: the THINGS images at the ``things-images`` place (``$BRAINSCORE_DATA_HOME/things-images``, the THINGS
-``object_images`` folder) when it is there, else ``images/`` of the packaged folder, where a missing image is
-fetched from the hosted copy. Each image must have the sha256 that ``stimuli.csv`` records.
+The images: the THINGS images at the one ``things-images`` place (``$BRAINSCORE_DATA_HOME/things-images``, the
+THINGS ``object_images`` folder), which ``python -m brainscore.data package things-images --accept-licence`` fills.
+Each image must have the sha256 that ``stimuli.csv`` records.
 """
 import hashlib
 from pathlib import Path
@@ -91,20 +91,13 @@ def load_stimulus_set(root=None):
     table = pd.read_csv(packaged_file('stimuli.csv', root))
     table = pd.concat([table[table['split'] == split].sort_values('image_index') for split in SPLITS],
                       ignore_index=True)
-    things = local.data_home() / 'things-images'
-    images = things if things.exists() else folder(root) / 'images'
+    images = local.data_home() / 'things-images'
     paths = [images / file for file in table['file']]
-    missing = [(f'images/{file}', path, digest) for path, file, digest in zip(paths, table['file'], table['sha256'])
-               if not path.is_file()]
-    if missing and images == things:
-        raise local.LocalDataMissing(f'{len(missing)} images are not in the THINGS images at {things} (for example '
-                                     f'{missing[0][1]}): put the whole THINGS object_images folder there '
-                                     '(images_THINGS.zip, https://osf.io/jum2f).')
+    missing = [path for path in paths if not path.is_file()]
     if missing:
-        from concurrent.futures import ThreadPoolExecutor
-        client = _client()
-        with ThreadPoolExecutor(16) as pool:
-            list(pool.map(lambda item: _fetch(*item, client=client), missing))
+        raise local.LocalDataMissing(f'{len(missing)} of {len(paths)} images are not in the THINGS images at {images} '
+                                     f'(for example {missing[0]}): run `python -m brainscore.data package things-images '
+                                     '--accept-licence` (it shows the licence of the images and puts them there).')
     wrong = [str(path) for path, digest in zip(paths, table['sha256']) if sha256(path) != digest]
     if wrong:
         raise ValueError(f'{len(wrong)} of {len(paths)} images differ from the bytes stimuli.csv records (for '

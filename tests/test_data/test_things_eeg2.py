@@ -97,3 +97,27 @@ def test_a_missing_packaged_file_is_fetched_from_the_hosted_copy_and_checked(tmp
         brainscore.load_dataset('things-eeg2', 'sub-01', 'test', root=tmp_path)
     assert 'the request for its neural or behavioral data was refused' in str(caught.value)
     assert not (tmp_path / 'sub-01_test.nc.part').exists()
+
+
+def test_one_package_call_then_the_loader_reads_the_images_at_the_one_place(tmp_path, monkeypatch):
+    import shutil
+    from brainscore.data import package_data
+    from brainscore.data.things_eeg2.data import load_stimulus_set
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source')
+    (tmp_path / 'home').mkdir()
+    shutil.move(source / 'object_images', tmp_path / 'home' / 'things-images')   # the one place of the images
+    package_data('things-eeg2', source=source)
+    stimuli = load_stimulus_set()
+    assert list(stimuli['stimulus_id']) == [name[:-4] for name in TRAIN + TEST]
+    assert all(path.startswith(str(tmp_path / 'home' / 'things-images')) for path in stimuli['image_path'])
+
+
+def test_the_command_names_the_images_command_when_the_images_are_missing(tmp_path, monkeypatch):
+    import shutil
+    from brainscore.data import package_data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source')
+    shutil.rmtree(source / 'object_images')
+    with pytest.raises(FileNotFoundError, match='package things-images --accept-licence'):
+        package_data('things-eeg2', source=source)
