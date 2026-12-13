@@ -9,9 +9,9 @@ package things-images --accept-licence`` puts them there), or from ``object_imag
 has one. Every image that ``image_metadata.npy`` names must be there: the script refuses before it reads any EEG
 file and lists the missing images. The EEG files come
 from the source folder when it has them (``osf/image_metadata.npy``, ``osf/sub-XX.zip``, read where they are),
-else from OSF into ``--work`` (deleted after the build). A download is checked against its sha256 in
-``osf_source.csv`` (the sha256 OSF states) before it is read; a file of the source folder is read as it is and its
-sha256 is written in ``files.csv``. The EEG files are NumPy pickles (``allow_pickle``): read only files you trust.
+else from OSF into ``--work`` (deleted after the build). A download and a file of the source folder are checked
+against the sha256 and the bytes in ``osf_source.csv`` (as OSF states them) before they are read; the sha256 is
+written in ``files.csv``. The EEG files are NumPy pickles (``allow_pickle``): read only files you trust.
 
 The source (OSF 3jk45, "Preprocessed EEG data", node anp5v) already applied these steps (Gifford et al. 2022,
 section 2.4, and the authors' ``02_eeg_preprocessing`` code, github.com/gifale95/eeg_encoding): epochs from
@@ -49,7 +49,6 @@ import numpy as np
 
 from brainscore.data.things_eeg2.data import sha256
 
-RECORD = Path(__file__).parents[1] / 'osf_source.csv'
 PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))
 SPLITS = {'training': 'preprocessed_eeg_training.npy', 'test': 'preprocessed_eeg_test.npy'}
 SOURCE_STEPS = (
@@ -61,18 +60,27 @@ SOURCE_STEPS = (
 
 
 def _record() -> dict:
-    with RECORD.open() as handle:
-        return {row['file']: row for row in csv.DictReader(handle)}
+    from brainscore.data.things_eeg2 import data       # read there: a test gives its made-up record in its place
+    return data.osf_record()
+
+
+def _checked(path: Path, row: dict) -> str:
+    """The sha256 of ``path``, when it and the byte count are those that ``osf_source.csv`` records for its file."""
+    have, size = sha256(path), path.stat().st_size
+    if have != row['sha256'] or size != int(row['bytes']):
+        raise RuntimeError(f'{path}: sha256 {have} and {size} bytes, not the recorded {row["sha256"]} and '
+                           f'{row["bytes"]} bytes of osf_source.csv: use the file of OSF ({row["url"]}) unchanged.')
+    return have
 
 
 def fetch(name: str, source: Path, work: Path, read: list) -> Path:
-    """The source file ``name``: from ``source/osf/`` when there, else downloaded from OSF into ``work`` and
-    checked against its recorded sha256. Each file read is added to ``read`` (name, place, bytes, sha256)."""
+    """The source file ``name``: from ``source/osf/`` when there, else downloaded from OSF into ``work``; either is
+    checked against its recorded sha256 and bytes. Each file read is added to ``read`` (name, place, bytes, sha256)."""
+    row = _record()[name]
     given = source / 'osf' / name
     if given.is_file():
-        read.append((name, 'source folder', given.stat().st_size, sha256(given)))
+        read.append((name, 'source folder', given.stat().st_size, _checked(given, row)))
         return given
-    row = _record()[name]
     path = work / name
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(name + '.part')
@@ -84,10 +92,7 @@ def fetch(name: str, source: Path, work: Path, read: list) -> Path:
         except OSError as error:
             if attempt == 2:
                 raise RuntimeError(f'download of {name} from {row["url"]} failed: {error}') from None
-    have = sha256(part)
-    if have != row['sha256'] or part.stat().st_size != int(row['bytes']):
-        raise RuntimeError(f'{name}: sha256 {have} and {part.stat().st_size} bytes, not the recorded '
-                           f'{row["sha256"]} and {row["bytes"]} bytes of {RECORD.name}')
+    have = _checked(part, row)
     part.rename(path)
     read.append((name, row['url'], path.stat().st_size, have))
     return path

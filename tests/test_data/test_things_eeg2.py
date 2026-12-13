@@ -5,14 +5,17 @@ import zipfile
 import numpy as np
 import pytest
 
+from brainscore.data.things_eeg2 import data
+from brainscore.data.things_eeg2.data import sha256
 from brainscore.data.things_eeg2.data_packaging.package import PARTICIPANTS, package
 
 TRAIN = ['aardvark_01b.jpg', 'aardvark_02s.jpg', 'abacus_01b.jpg']
 TEST = ['aircraft_carrier_06s.jpg', 'antelope_01b.jpg']
 
 
-def make_source(folder):
-    """object_images/ and osf/ (image_metadata.npy and one zip per participant) with tiny made-up values."""
+def make_source(folder, monkeypatch):
+    """object_images/ and osf/ (image_metadata.npy and one zip per participant) with tiny made-up values, and their
+    record in place of the OSF record."""
     for name in TRAIN + TEST:
         path = folder / 'object_images' / name.rsplit('_', 1)[0] / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -31,11 +34,14 @@ def make_source(folder):
                                'times': np.linspace(-0.2, 0.79, 100)})
                 archive.write(path, f'{participant}/preprocessed_eeg_{split}.npy')
                 path.unlink()
+    record = {path.name: {'url': path.as_uri(), 'bytes': str(path.stat().st_size), 'sha256': sha256(path)}
+              for path in (folder / 'osf').iterdir()}
+    monkeypatch.setattr(data, 'osf_record', lambda: record)
     return folder
 
 
-def test_the_packaged_trials_are_the_source_values_in_image_order(tmp_path):
-    source = make_source(tmp_path / 'source')
+def test_the_packaged_trials_are_the_source_values_in_image_order(tmp_path, monkeypatch):
+    source = make_source(tmp_path / 'source', monkeypatch)
     package(source, tmp_path / 'out', tmp_path / 'work', part='sub-02')
     import xarray as xr
     data = xr.open_dataarray(tmp_path / 'out' / 'sub-02' / 'sub-02_test.nc')
@@ -51,8 +57,8 @@ def test_the_packaged_trials_are_the_source_values_in_image_order(tmp_path):
     assert len(table) == 1 + len(TRAIN) + len(TEST) and table[1].startswith('training,0,aardvark_01b,')
 
 
-def test_a_missing_image_is_refused_before_any_eeg_file_is_read(tmp_path):
-    source = make_source(tmp_path / 'source')
+def test_a_missing_image_is_refused_before_any_eeg_file_is_read(tmp_path, monkeypatch):
+    source = make_source(tmp_path / 'source', monkeypatch)
     (source / 'object_images' / 'abacus' / 'abacus_01b.jpg').unlink()
     (source / 'osf' / 'sub-01.zip').unlink()            # never reached
     with pytest.raises(FileNotFoundError, match='abacus/abacus_01b.jpg'):
@@ -104,7 +110,7 @@ def test_one_package_call_then_the_loader_reads_the_images_at_the_one_place(tmp_
     from brainscore.data import package_data
     from brainscore.data.things_eeg2.data import load_stimulus_set
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
-    source = make_source(tmp_path / 'source')
+    source = make_source(tmp_path / 'source', monkeypatch)
     (tmp_path / 'home').mkdir()
     shutil.move(source / 'object_images', tmp_path / 'home' / 'things-images')   # the one place of the images
     package_data('things-eeg2', source=source)
@@ -117,7 +123,7 @@ def test_the_command_names_the_images_command_when_the_images_are_missing(tmp_pa
     import shutil
     from brainscore.data import package_data
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
-    source = make_source(tmp_path / 'source')
+    source = make_source(tmp_path / 'source', monkeypatch)
     shutil.rmtree(source / 'object_images')
     with pytest.raises(FileNotFoundError, match='package things-images --accept-licence'):
         package_data('things-eeg2', source=source)
@@ -129,7 +135,7 @@ def test_a_part_is_packaged_by_package_data_and_read_by_the_loader(tmp_path, mon
     from brainscore.data.things_eeg2 import data
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     monkeypatch.setattr(data, '_client', lambda: pytest.fail('a packaged part is read, not fetched'))
-    source = make_source(tmp_path / 'source')
+    source = make_source(tmp_path / 'source', monkeypatch)
     output = package_data('things-eeg2', source=source, part='sub-01')
     package_data('things-eeg2', source=source, part='sub-03')         # a second part is added
     assert (output / 'sub-01' / 'sub-01_training.nc').is_file() and (output / 'sub-03' / 'files.csv').is_file()
@@ -146,7 +152,7 @@ def test_a_part_file_of_another_participant_is_refused(tmp_path, monkeypatch):
     from brainscore.data.things_eeg2 import data
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     monkeypatch.setattr(data, '_client', lambda: pytest.fail('a packaged part is read, not fetched'))
-    source = make_source(tmp_path / 'source')
+    source = make_source(tmp_path / 'source', monkeypatch)
     output = package_data('things-eeg2', source=source, part='sub-01')
     package_data('things-eeg2', source=source, part='sub-02')
     shutil.copy(output / 'sub-02' / 'sub-02_test.nc', output / 'sub-01' / 'sub-01_test.nc')
@@ -164,7 +170,7 @@ def test_a_flat_file_of_another_participant_is_refused(tmp_path, monkeypatch):
     from brainscore.data.things_eeg2 import data
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     monkeypatch.setattr(data, '_client', lambda: pytest.fail('a packaged file is read, not fetched'))
-    source = make_source(tmp_path / 'source')
+    source = make_source(tmp_path / 'source', monkeypatch)
     (tmp_path / 'home').mkdir()
     shutil.move(source / 'object_images', tmp_path / 'home' / 'things-images')
     output = package_data('things-eeg2', source=source)
@@ -199,7 +205,16 @@ def test_the_command_that_a_refusal_names_runs_after_the_refusal(part, leftover,
         (home / 'packaged' / 'things-eeg2').mkdir(parents=True)     # the empty folder an older refusal left
     words = shlex.split(re.search(r'Build it locally with: (.+?) \(its README', str(caught.value)).group(1))
     assert words[:4] == ['python', '-m', 'brainscore.data', 'package']
-    source = make_source(home / 'sources' / 'things-eeg2')
+    source = make_source(home / 'sources' / 'things-eeg2', monkeypatch)
     shutil.move(source / 'object_images', home / 'things-images')
     assert command.main(words[3:] + (['--part', part] if part else [])) == 0
     assert brainscore.load_dataset('things-eeg2', 'sub-01', 'test').attrs['participant'] == 'sub-01'
+
+
+def test_a_given_source_file_that_is_not_the_recorded_one_is_refused(tmp_path, monkeypatch):
+    source = make_source(tmp_path / 'source', monkeypatch)
+    with zipfile.ZipFile(source / 'osf' / 'sub-01.zip', 'a') as archive:
+        archive.writestr('sub-01/extra.npy', b'one more file')
+    with pytest.raises(RuntimeError, match='sub-01.zip: sha256 .* not the recorded'):
+        package(source, tmp_path / 'out', tmp_path / 'work', part='sub-01')
+    assert not (tmp_path / 'out' / 'sub-01').exists()

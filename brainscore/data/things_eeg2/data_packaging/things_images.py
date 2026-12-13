@@ -6,8 +6,8 @@ runs this, and only with the user's acceptance of their licence.
 The images are ``images_THINGS.zip`` of the public OSF project jum2f (https://osf.io/jum2f). The archive has a
 password, which the public file ``password_images.txt`` of the same project gives with the licence sentence; the
 script reads that file at run time and prints the sentence before it downloads the archive. Both downloads are
-checked against the bytes and the sha256 that OSF states (``osf_source.csv``); a file of the source folder
-(``osf/images_THINGS.zip``, ``osf/password_images.txt``) is read where it is. Each image is then checked against the
+checked against the bytes and the sha256 that OSF states (``osf_source.csv``), and so is a file of the source folder
+(``osf/images_THINGS.zip``, ``osf/password_images.txt``), which is read where it is. Each image is then checked against the
 sha1 that ``brainscore/data/cneuromod/things_images_sha1.csv`` records.
 
 Output (``--out``): the ``object_images`` folder of the archive, one folder per concept

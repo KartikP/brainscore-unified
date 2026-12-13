@@ -8,7 +8,7 @@ import zlib
 
 import pytest
 
-from brainscore.data.things_eeg2.data_packaging import package
+from brainscore.data.things_eeg2 import data as things_eeg2_data
 
 IMAGES = {'aardvark/aardvark_01b.jpg': b'one', 'abacus/abacus_01b.jpg': b'two'}
 PASSWORD_TEXT = ('By using this password for unzipping the images, I confirm that I have read and agree\n'
@@ -57,7 +57,7 @@ def make_source(folder, monkeypatch) -> dict:
         archive.read('object_images/aardvark/aardvark_01b.jpg')      # the made-up archive needs its password
     record = {path.name: {'url': path.as_uri(), 'bytes': str(path.stat().st_size),
                           'sha256': hashlib.sha256(path.read_bytes()).hexdigest()} for path in served.iterdir()}
-    monkeypatch.setattr(package, '_record', lambda: record)
+    monkeypatch.setattr(things_eeg2_data, 'osf_record', lambda: record)
     checksums = folder / 'sha1.csv'
     checksums.write_text('stimulus_id,sha1\n' + ''.join(f'{name.rsplit("/", 1)[1][:-4]},{hashlib.sha1(data).hexdigest()}\n'
                                                         for name, data in IMAGES.items()))
@@ -119,3 +119,14 @@ def test_the_remedy_of_a_partial_images_folder_runs(made_up, tmp_path):
     shutil.move(images, tmp_path / 'moved')
     assert command.main(['package', 'things-images', '--accept-licence']) == 0
     assert len(load_stimulus_set()) == len(IMAGES)
+
+
+def test_a_given_archive_with_one_more_image_is_refused_and_nothing_is_placed(made_up, tmp_path, capsys):
+    from brainscore.data import __main__ as command
+    given = tmp_path / 'served' / 'osf' / 'images_THINGS.zip'
+    given.write_bytes(_encrypted_zip({**IMAGES, 'abacus/abacus_02s.jpg': b'three'}, b'made-up'))
+    with pytest.raises(SystemExit) as stop:
+        command.main(['package', 'things-images', '--accept-licence', '--source', str(tmp_path / 'served')])
+    assert stop.value.code == 2 and not (tmp_path / 'home' / 'things-images').exists()
+    printed = capsys.readouterr()
+    assert 'images_THINGS.zip: sha256' in printed.err + printed.out and 'as OSF states' not in printed.out

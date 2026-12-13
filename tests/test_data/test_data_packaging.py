@@ -875,7 +875,7 @@ SOURCES = {'allen2022-nsd': _nsd_source, 'allen2022-nsd-images': _nsd_images_sou
            'lahner2024-motion': _lahner_motion_source, 'rajalingham2018-2afc': _rajalingham_source,
            'sun2025': _sun2025_source, 'cneuromod-things': _cneuromod_source,
            'cneuromod-things-timeseries': _cneuromod_source, 'cneuromod-movie10-timeseries': _cneuromod_source,
-           'things-eeg2': lambda tmp_path, monkeypatch, offline: make_things_eeg2_source(tmp_path / 'things-eeg2'),
+           'things-eeg2': lambda tmp_path, monkeypatch, offline: make_things_eeg2_source(tmp_path / 'things-eeg2', monkeypatch),
            'things-images': lambda tmp_path, monkeypatch, offline: (
                make_things_images_source(tmp_path / 'things-images', monkeypatch), tmp_path / 'things-images')[1],
            'cneuromod-mario-timeseries': _cneuromod_source}

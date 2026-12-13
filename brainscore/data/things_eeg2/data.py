@@ -44,6 +44,13 @@ def _hosted_sha256() -> dict:
     return {name: digest for digest, _, name in rows}
 
 
+def osf_record() -> dict:
+    """``{file: row}`` of ``osf_source.csv``: the address, bytes and sha256 that OSF states for each source file."""
+    import csv
+    with (Path(__file__).parent / 'osf_source.csv').open() as handle:
+        return {row['file']: row for row in csv.DictReader(handle)}
+
+
 def _client(unsigned: bool = False):
     import boto3
     if not unsigned:
