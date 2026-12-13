@@ -46,6 +46,7 @@ def get_model() -> BrainScoreModel:
         model=backbone,
         preprocessing=lambda paths: load_preprocess_images(paths, image_size=64),
     )
+    vision_extractor.independent_layers = True
 
     return BrainScoreModel(
         identifier=IDENTIFIER,
