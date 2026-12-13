@@ -4,10 +4,12 @@ anchor (``page.md#heading``, ``#heading``) to a heading of that page. No network
 two lines. In a checkout with ``.git``, the target must also be tracked: a file that exists only on this computer
 is not a target that a reader has.
 
-The documents are the tracked files of the checkout (``git ls-files``; without ``.git``, every file under the
-root). A copy of the tests that holds only some top-level folders (the installed profile stages ``docs``,
-``examples``, ``notebooks``, ``templates`` and a few files, not ``brainscore/``) checks the links into the
-folders it holds; a link into a folder that the copy does not hold is checked only in a full checkout.
+The documents are the tracked files of the checkout (``git ls-files``). Without a git index (the installed
+profile copies ``tests``, ``docs``, ``examples``, ``notebooks``, ``templates`` and some top-level files, not the
+``brainscore/`` source), the documents are the files that the copy holds, and a link whose first path part is a
+top-level folder that the copy does not hold is not checked; every other link is checked. The copy holds one
+installed file under ``brainscore/`` (for the LIBERO evaluator), so ``brainscore/`` counts as held only with
+its ``__init__.py``.
 """
 import json
 import os
@@ -22,7 +24,6 @@ from urllib.parse import unquote
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-FULL_CHECKOUT = (ROOT / 'brainscore' / '__init__.py').is_file()
 SKIPPED_FOLDERS = {'.git', '.venv', 'venv', 'node_modules', 'build', 'dist', '__pycache__', '.pytest_cache'}
 
 FENCE = re.compile(r'^\s*(```|~~~)')
@@ -147,6 +148,11 @@ def links(path: Path):
                 yield start + text.count('\n', 0, match.start()), None
 
 
+def held(folder: str) -> bool:
+    """Whether this copy holds the top-level ``folder``; ``brainscore/`` only with its ``__init__.py``."""
+    return (ROOT / folder / '__init__.py').is_file() if folder == 'brainscore' else (ROOT / folder).is_dir()
+
+
 def problem(page: Path, target: str):
     """What is wrong with one relative link of ``page``, or None."""
     if target is None:
@@ -165,11 +171,11 @@ def problem(page: Path, target: str):
         return f'{target}: leads outside the repository'
     if written.parts[:1] == ('..',):
         return f'{target}: leads outside the repository'
-    if not FULL_CHECKOUT and inside.parts and not (ROOT / inside.parts[0]).exists():
+    paths = tracked(ROOT)
+    if paths is None and len(inside.parts) > 1 and not held(inside.parts[0]):
         return None                                           # a folder that this copy of the tests does not hold
     if not destination.exists():
         return f'{target}: no such file or folder'
-    paths = tracked(ROOT)
     if paths is not None and inside.parts and inside not in paths:
         return f'{target}: not a tracked file or folder; it exists only in this copy'
     if paths is not None and written.parts and written not in paths:
@@ -268,3 +274,14 @@ def test_a_link_that_the_check_cannot_read_fails(tmp_path, monkeypatch):
     (tmp_path / 'b.md').write_text('[a [b [c]]](gone.md)\n', encoding='utf-8')
     found = [problem(Path('b.md'), target) for _, target in links(tmp_path / 'b.md')]
     assert len(found) == 1 and 'does not read' in found[0]
+
+
+def test_without_an_index_a_folder_that_the_copy_does_not_hold_is_not_checked(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], 'ROOT', tmp_path)
+    (tmp_path / 'docs').mkdir()
+    (tmp_path / 'brainscore' / 'helper').mkdir(parents=True)          # one staged file, not the source
+    (tmp_path / 'brainscore' / 'helper' / 'x.py').write_text('', encoding='utf-8')
+    (tmp_path / 'b.md').write_text('[a](brainscore/x.py) [b](absent/x.md) [c](gone.md) [d](docs/gone.md)\n',
+                                   encoding='utf-8')
+    found = [problem(Path('b.md'), target) for _, target in links(tmp_path / 'b.md')]
+    assert found[:2] == [None, None] and all('no such' in message for message in found[2:])
