@@ -9,7 +9,9 @@ softmax is shifted by the largest logit (``LabelBehavior`` is not: a logit above
 above 11 in float16, gives it NaN and the first label); a logit that is not a number is refused.
 
 A registration that wires this part states ``behavior_map={'behavior:choice': 'classifier'}``: the
-record's method is then ``classifier`` (rule 4.11), and the part reads no instruction.
+record's method is then ``classifier`` (rule 4.11), and the part reads no instruction. It also states
+``output_inputs={'behavior:choice': {'vision:image'}}``: the part answers only a trial with an image, so a
+choice task with no image is N/A before any compute.
 
 Its subject declares the trait ``choice:imagenet_labels`` and not ``choice:any_labels`` (rule 5.10): a
 benchmark whose labels are its own choice lists ``choice:any_labels``, so the pair is N/A from the
