@@ -118,8 +118,6 @@ class VLMVisionWrapper(CachingExtractor):
         return self._from_paths(paths, layers, stimuli_identifier)
 
     def _from_paths(self, paths, layers, stimuli_identifier=None):
-        if not layers:
-            raise ValueError("No layers passed to retrieve activations from")
 
         logger.info(f'Running {len(paths)} image stimuli through VLM vision encoder')
         layer_activations = self._get_activations_batched(paths, layers)

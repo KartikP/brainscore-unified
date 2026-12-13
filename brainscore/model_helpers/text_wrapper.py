@@ -209,8 +209,6 @@ class TextWrapper(CachingExtractor):
         return self._from_texts(texts, layers, stimuli_identifier)
 
     def _from_texts(self, texts, layers, stimuli_identifier=None):
-        if not layers:
-            raise ValueError("No layers passed to retrieve activations from")
 
         logger.info('Running text stimuli')
         layer_activations = self._get_activations_batched(texts, layers)

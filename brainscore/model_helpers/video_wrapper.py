@@ -344,8 +344,6 @@ class VideoWrapper(CachingExtractor):
 
     def _from_paths(self, paths: List[str], layers: List[str],
                     stimuli_identifier=None) -> NeuroidAssembly:
-        if not layers:
-            raise ValueError("VideoWrapper requires a layers argument")
 
         logger.info(f"Running {len(paths)} videos through video model")
         per_video_activations: OrderedDict = OrderedDict((ln, []) for ln in layers)
