@@ -28,8 +28,14 @@ The benchmark asks ``neural:cortex`` on ``vision:image``: a scalp measurement na
 
 Reference: the ceiling of the repeated test presentations (step 4); the null models ``pixels`` and
 ``random-vit-b-32`` are the floors (their values are in ``README.md``).
+
+A small form (``training_concepts``) uses the training images of the first concepts only, in the order of the
+stimulus set (``stimuli.csv``, 10 images each), for the fit and for the training ceiling of step 2; the test images
+and steps 1 to 4 are those of the full form. Its values are not comparable with those of the full form, and its
+floors are not measured yet.
 """
 from functools import lru_cache, partial
+from typing import Optional
 
 import numpy as np
 
@@ -37,6 +43,7 @@ from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, noise_ceiling, voxel_score
 from brainscore.metrics.encoding import (
     banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r, layer_products)
+from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 BIBTEX = """@article{gifford2022things,
   title={A large and rich EEG dataset for modeling human visual object recognition},
@@ -74,6 +81,8 @@ PLAN_BANDS = 12
 # the same search, the refit rounds otherwise in float32; the largest difference was 1.9e-8 in the participant value
 # and 7.6e-7 in the r of a point. The tolerance this benchmark states for the two strategies (Contract Rule 4.10 b).
 ONE_FIT_TOLERANCE = 1e-6
+# The fewest training concepts of a small form: the inner folds of the fit are 5, by concept.
+MIN_CONCEPTS = 5
 STATED = {
     'data': 'THINGS EEG2 (Gifford et al. 2022), the 17 occipital and parietal channels of the authors\' '
             'preprocessing (OSF 3jk45; data plugin things-eeg2)',
@@ -102,7 +111,8 @@ STATED = {
 }
 
 
-def Gifford2022Things(participants=PARTICIPANTS, *, identifier: str, root=None) -> VoxelBenchmark:
+def Gifford2022Things(participants=PARTICIPANTS, *, identifier: str, root=None,
+                       training_concepts: Optional[int] = None) -> VoxelBenchmark:
     """Predict the EEG of each sensor and time point of the window from a model's ``cortex`` layers (module
     docstring).
 
@@ -110,7 +120,13 @@ def Gifford2022Things(participants=PARTICIPANTS, *, identifier: str, root=None) 
         participants: the participants scored.
         identifier: the registry key.
         root: the packaged folder (default: the place ``package_data('things-eeg2')`` writes, or the hosted copy).
+        training_concepts: the count of training concepts of the fit, the first ones in the order of the stimulus
+            set (10 images each); None (the default): every concept. At least ``MIN_CONCEPTS``.
     """
+    if training_concepts is not None and (isinstance(training_concepts, bool) or not isinstance(
+            training_concepts, int) or training_concepts < MIN_CONCEPTS):
+        raise ValueError(f'training_concepts: a whole number of at least {MIN_CONCEPTS}, because the fit chooses its '
+                         f'penalties on {MIN_CONCEPTS} inner folds by concept; got {training_concepts!r}.')
     banded_ridge_stated(ALPHAS)         # the fit needs himalaya: refused before any model pass
     participants = tuple(dict.fromkeys(participants))
     run = {}                            # the parts of this run and the one fit of all participants (_fit)
@@ -119,15 +135,16 @@ def Gifford2022Things(participants=PARTICIPANTS, *, identifier: str, root=None) 
         run.clear()
         run['parts'] = parts
         return layer_products(len(stimuli), dtype=np.float32)
-    sizes = lru_cache(maxsize=1)(partial(_sizes, participants[0], root))      # read once, without the values
+    sizes = lru_cache(maxsize=1)(partial(_sizes, participants[0], root, training_concepts))   # read once, no values
     targets = lambda: sizes()['points'] * len(participants)                   # at most: every point counts
     kept = lambda: targets() * (sizes()['images'] + 2) * 8                   # the targets and ceilings, float64
     products = lambda: PLAN_BANDS * sizes()['images'] ** 2 * 4
     return VoxelBenchmark(
         identifier, region='cortex', participants=participants, bibtex=BIBTEX, measures_ceiling=True,
-        stimuli=partial(load_stimulus_set, DATA, root=root), data=partial(_data, root=root),
-        consume=consume, layers_per_pass='memory', fit=partial(_fit, run=run), value=_value,
-        stated=partial(_stated, run=run),
+        stimuli=partial(_stimuli, root, training_concepts),
+        data=partial(_data, root=root, concepts=training_concepts),
+        consume=consume, layers_per_pass='memory', fit=partial(_fit, run=run, identifier=identifier), value=_value,
+        stated=partial(_stated, run=run, text=_stated_text(training_concepts)),
         execution_plan={
             'n_targets': targets, 'metric_feature_width': lambda: sizes()['images'], 'part_copy_bytes': 16,
             # While the model answers: the targets and the products kept as the layers come.
@@ -142,12 +159,60 @@ def Gifford2022Things(participants=PARTICIPANTS, *, identifier: str, root=None) 
                 sizes()['training'], sizes()['images'] - sizes()['training'], PLAN_BANDS, len(ALPHAS), targets()))})
 
 
-def _sizes(participant: str, root) -> dict:
+def _stated_text(concepts: Optional[int]) -> dict:
+    """``STATED``; for a small form, the split and the point selection name its training concepts."""
+    if concepts is None:
+        return STATED
+    images = f'the training images of the first {concepts} training concepts in the order of stimuli.csv'
+    return {**STATED, 'training_concepts': concepts,
+            'floors': 'not measured yet for this small form: the floors in README.md are those of the full form; the '
+                      'ceiling is that of the 80 repeated test presentations',
+            'point_selection': 'a sensor-time point counts when its noise ceiling (noise_ceiling) on the 4 training '
+                               f'repetitions of {images} is above 0',
+            'split': f'the authors\' split, the fit on {images} (10 images each) and the score on the 200 test '
+                     'images; band weights and penalties on 5 inner folds of these training images by concept'}
+
+
+def _first_concepts(stimulus_ids, concepts: int) -> np.ndarray:
+    """Which rows of the training images (in their order) are of the first ``concepts`` concepts; the concept of
+    an image is its name without the last ``_`` part, as the folds of the fit read it."""
+    names = np.asarray([i.rsplit('_', 1)[0] for i in np.asarray(stimulus_ids).astype(str)])
+    order = list(dict.fromkeys(names))
+    if concepts > len(order):
+        raise ValueError(f'training_concepts: {concepts}, but the training images have {len(order)} concepts.')
+    return np.isin(names, order[:concepts])
+
+
+def _stimuli(root, concepts: Optional[int]):
+    """The stimulus set: every image, or for a small form its training images and every test image (with an
+    identifier of its own)."""
+    stimuli = load_stimulus_set(DATA, root=root)
+    if concepts is None:
+        return stimuli
+    training = (stimuli['split'] == 'training').values
+    keep = ~training
+    keep[training] = _first_concepts(stimuli['stimulus_id'].values[training], concepts)
+    small = StimulusSet(stimuli[keep].reset_index(drop=True))
+    small.identifier = f'{stimuli.identifier}-{concepts}-concepts'
+    small.stimulus_paths = dict(zip(small['stimulus_id'], small['image_path']))
+    return small
+
+
+def _select(trials, split: str, concepts: Optional[int]):
+    """The trials of a split as they are, or for a small form the training trials of its concepts; nothing is
+    read but the image names."""
+    if concepts is None or split != 'training':
+        return trials
+    return trials.isel(presentation=np.flatnonzero(_first_concepts(trials['stimulus_id'].values, concepts)))
+
+
+def _sizes(participant: str, root, concepts: Optional[int] = None) -> dict:
     """The counts of the memory plan, from one participant's packaged files read without their values: the images,
     the training images, the sensor-time points of the window, and the trial values of both splits."""
     counts = {'images': 0, 'trial_values': 0}
     for split in ('training', 'test'):
-        with load_dataset(DATA, participant, split, root=root) as trials:        # opened, not read
+        with load_dataset(DATA, participant, split, root=root) as opened:        # opened, not read
+            trials = _select(opened, split, concepts)
             images = len(np.unique(trials['image_index'].values))
             counts['images'] += images
             counts['training'] = counts.get('training', images)
@@ -157,18 +222,20 @@ def _sizes(participant: str, root) -> dict:
     return counts
 
 
-def _data(participant: str, stimuli, *, root) -> dict:
-    """The target, the points that count and the ceilings of one participant (steps 1, 2 and 4)."""
+def _data(participant: str, stimuli, *, root, concepts: Optional[int] = None) -> dict:
+    """The target, the points that count and the ceilings of one participant (steps 1, 2 and 4); for a small form,
+    the training trials of its concepts, selected before they are read."""
     split = {}
     for name in ('training', 'test'):
-        trials = load_dataset(DATA, participant, name, root=root).load()
+        opened = load_dataset(DATA, participant, name, root=root)
+        n = int(opened['repetition'].values.max()) + 1          # every image of the split, before any selection
+        if not (np.bincount(opened['image_index'].values) == n).all():
+            raise ValueError(f'{participant} {name}: an image without {n} repetitions.')
+        trials = _select(opened, name, concepts).load()
         in_window = (trials['time_ms'].values >= WINDOW_MS[0]) & (trials['time_ms'].values < WINDOW_MS[1])
         values = trials.values[:, :, in_window].reshape(len(trials), -1)       # one column per sensor and time
         repetition = trials['repetition'].values
-        n = int(repetition.max()) + 1
         image = trials['stimulus_id'].values.astype(str)
-        if not (np.bincount(trials['image_index'].values) == n).all():
-            raise ValueError(f'{participant} {name}: an image without {n} repetitions.')
         split[name] = (image[::n], values.reshape(-1, n, values.shape[1]).mean(axis=1),
                        noise_ceiling(values, image, repetition + 1, n)[0])
         sensors = np.repeat(trials['sensor'].values.astype(str), in_window.sum())
@@ -191,7 +258,7 @@ def _data(participant: str, stimuli, *, root) -> dict:
             'sensor': sensors, 'time_ms': times}
 
 
-def _fit(products, layers, part, *, run) -> tuple:
+def _fit(products, layers, part, *, run, identifier: str) -> tuple:
     """The held-out r of each point of the participant. The first call fits the points of every participant of the
     run at once (``run['parts']``: the same images in the same order, and the same count of points) and keeps the
     predictions; the later calls read them. The search draws the same band weights for every point, chooses the
@@ -204,7 +271,7 @@ def _fit(products, layers, part, *, run) -> tuple:
         if len(points) != 1:
             raise ValueError(f'the participants have different counts of sensor-time points: {sorted(points)}')
         train, test = ~part['test'], part['test']
-        _check_fit_memory(products.shape[1], int(train.sum()))
+        _check_fit_memory(products.shape[1], int(train.sum()), identifier)
         target = np.concatenate([run['parts'][name]['target'][train] for name in names], axis=1)
         held, chosen = banded_ridge(products, target, train, test, alphas=ALPHAS, groups=part['concept'][train],
                                     memory={**MEMORY, 'n_targets_batch': points.pop()})
@@ -215,7 +282,7 @@ def _fit(products, layers, part, *, run) -> tuple:
     return held_out_r(part['target'][part['test']], run['held'].pop(part['participant'])), {}
 
 
-def _check_fit_memory(bands: int, rows: int) -> None:
+def _check_fit_memory(bands: int, rows: int, identifier: str) -> None:
     """Refuse a fit that the host or the GPU cannot hold, before it starts: the memory check of core judges the host
     for the plan's 12 bands and never the GPU; here the bands are known. The host: the scaled training kernels and
     the three copies himalaya makes of them (MEMORY), beside what the process holds now."""
@@ -224,7 +291,7 @@ def _check_fit_memory(bands: int, rows: int) -> None:
     host = 4 * bands * rows ** 2 * 4
     if host > memory.get_host_available_memory():
         raise CheckRefused(
-            f'Gifford2022-EEG-things: the fit of {bands} bands needs about {host / 1e9:.1f} GB more host memory (the '
+            f'{identifier}: the fit of {bands} bands needs about {host / 1e9:.1f} GB more host memory (the '
             f'kernels of {rows} x {rows} float32, four copies of each band); {memory.get_host_available_memory() / 1e9:.1f} '
             'GB are available. Run it on a machine with more memory.')
     if banded_ridge_stated(ALPHAS)['fit_backend'] != 'torch_cuda':
@@ -235,7 +302,7 @@ def _check_fit_memory(bands: int, rows: int) -> None:
     needed = (GPU_COPIES_PER_BAND * bands + GPU_FIXED_COPIES) * rows ** 2 * 4
     if needed > available:
         raise CheckRefused(
-            f'Gifford2022-EEG-things: the fit of {bands} bands needs about {needed / 2 ** 30:.1f} GiB of GPU memory '
+            f'{identifier}: the fit of {bands} bands needs about {needed / 2 ** 30:.1f} GiB of GPU memory '
             f'({GPU_COPIES_PER_BAND} copy of each band\'s kernel of {rows} x {rows} float32 and '
             f'{GPU_FIXED_COPIES} more); this GPU has {available / 2 ** 30:.1f} GiB of {total / 2 ** 30:.1f} GiB '
             f'free. A model with at most {int((available / (rows ** 2 * 4) - GPU_FIXED_COPIES) // GPU_COPIES_PER_BAND)} '
@@ -268,7 +335,7 @@ def _course_facts(course: dict) -> dict:
                              for a, b in WINDOWS_MS}}
 
 
-def _stated(layers, fitted, *, run) -> dict:
+def _stated(layers, fitted, *, run, text=STATED) -> dict:
     """The attributes beside the common ones: the method (``STATED``), the fit, the count of time points
     (Contract Rule 6.1) and the time course over the participants (the mean at each time point that every
     participant scored)."""
@@ -279,7 +346,7 @@ def _stated(layers, fitted, *, run) -> dict:
     stated = banded_ridge_stated(ALPHAS)
     stated['fit_search'] = {**stated['fit_search'], 'one_fit_tolerance': ONE_FIT_TOLERANCE,
                             'memory': {**MEMORY, 'n_targets_batch': 'the points of one participant'}}
-    return dict(STATED, n_time_bins=parts[0]['n_time_bins'], bands=list(layers), **stated,
+    return dict(text, n_time_bins=parts[0]['n_time_bins'], bands=list(layers), **stated,
                 n_points_counted=int(sum(part['facts']['n_points_counted'] for part in parts)),
                 n_points=int(sum(part['facts']['n_points'] for part in parts)),
                 fit_chosen=run['chosen'], **_course_facts(mean))
