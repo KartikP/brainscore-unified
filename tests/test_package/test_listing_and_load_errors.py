@@ -148,20 +148,44 @@ def test_a_refused_file_with_no_packaging_script_says_so(monkeypatch):
     assert 'python -m brainscore.data package' not in str(caught.value)
 
 
+# The command that a refusal of each registered unified data name prints (None: it says that no local build
+# exists), written out here and not read from the mapping that the code uses.
+_COMMANDS = {
+    'neural or behavioral data': {
+        **{f'Algonauts2025-{part}-sub0{n}': 'algonauts2025' for part in ('friends', 'friends-s7', 'ood')
+           for n in (1, 2, 3, 5)},
+        'EWoK-core-1.0': 'ewok', 'Lahner2024-fMRI': None, 'Lahner2024-fMRI-timeresolved': 'lahner2024-timeresolved',
+        'Lahner2024-fMRI-timeresolved-events': 'lahner2024-timeresolved',
+        'Lahner2024-fMRI-timeresolved-motion': 'lahner2024-motion', 'LeBel2023-UTS03': 'lebel2023',
+        'Sun2025-second-order-motion': 'sun2025', 'Yeatman2021': None, 'allen2022-nsd': 'allen2022-nsd',
+        'allen2022-nsd-means': 'allen2022-nsd', 'allen2022-nsd-noise-ceiling': 'allen2022-nsd',
+        'cneuromod-mario': 'cneuromod-mario-timeseries', 'cneuromod-things': 'cneuromod-things',
+        'things-eeg2': 'things-eeg2'},
+    'stimulus set': {
+        'Algonauts2025-friends': 'algonauts2025', 'Algonauts2025-friends-s7': 'algonauts2025',
+        'Algonauts2025-ood': 'algonauts2025', 'BOLDMoments': None, 'EWoK-core-1.0': 'ewok',
+        'LeBel2023-UTS03': 'lebel2023', 'LeBel2023-UTS03-words': 'lebel2023',
+        'Sun2025-second-order-motion': 'sun2025', 'Yeatman2021': None, 'allen2022-nsd': None,
+        'allen2022-nsd-1000': None, 'allen2022-nsd-images': 'allen2022-nsd-images',
+        'cneuromod-mario': 'cneuromod-mario-timeseries', 'cneuromod-things': 'things-images --accept-licence',
+        'things-eeg2': 'things-eeg2'},
+}
+
+
 @pytest.mark.parametrize('kind', ['neural or behavioral data', 'stimulus set'])
 def test_a_refused_request_of_each_unified_data_name_names_the_command_that_writes_it_or_none(kind):
-    from brainscore import _BUILT_BY, data_builder_registry, data_registry, stimulus_set_registry
+    from brainscore import data_registry, stimulus_set_registry
     from botocore.exceptions import ClientError
     names = sorted((data_registry if kind != 'stimulus set' else stimulus_set_registry).keys())
-    assert set(names) == set(_BUILT_BY[kind]), 'each registered unified data name states its builder in _BUILT_BY'
+    assert set(names) == set(_COMMANDS[kind]), 'each registered unified data name states its command here'
     for name in names:
         with pytest.raises(LoadError) as caught, _explained(name, 'unified', kind):
             raise ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
-        builder = _BUILT_BY[kind][name]
-        if builder is None or not data_builder_registry[builder]().build:
+        command = _COMMANDS[kind][name]
+        if command is None:
             assert 'It has no local build' in str(caught.value) and 'package ' not in str(caught.value), name
         else:
-            assert f'python -m brainscore.data package {builder}' in str(caught.value), name
+            assert f'Build it locally with: python -m brainscore.data package {command} (' in str(caught.value), name
 
 
 def test_the_builders_that_a_refusal_names_are_those_that_write_the_refused_name():

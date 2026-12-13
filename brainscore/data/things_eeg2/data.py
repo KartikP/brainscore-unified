@@ -2,9 +2,8 @@
 (``load_dataset('things-eeg2', participant, split)``) and the images (``load_stimulus_set('things-eeg2')``).
 
 The files are read from ``$BRAINSCORE_DATA_HOME/packaged/things-eeg2`` (where ``package_data('things-eeg2')``
-writes them). A file that is not there is fetched from the Brain-Score storage
-(``s3://brainscore-storage/brainscore-datasets/things_eeg2/v1/``) with the AWS credentials of the user (an unsigned
-request when there are none) and checked
+writes them). A file that is not there is fetched from the hosted copy of Brain-Score with the AWS credentials of
+the user (an unsigned request when there are none) and checked
 against its sha256 (``packaged.sha256``, the list of the hosted files). These hosted files are for the Brain-Score
 organization only. Without access, package the data on this machine with the one command of ``README.md``.
 

@@ -989,8 +989,11 @@ def test_every_expected_record_holds_what_the_check_reads(record):
         assert files, f'{record}: {name} records no file'
         for file, entry in files.items():
             assert re.fullmatch(r'[0-9a-f]{40}', entry['sha1']), f'{record}: {file} has no sha1'
-            assert entry['digest'] is None or re.fullmatch(r'[0-9a-f]{40}', entry['digest']), \
+            # An entry holds an exact digest, a reference record, or both; a record entry may have no digest.
+            assert entry.get('digest') is None or re.fullmatch(r'[0-9a-f]{40}', entry['digest']), \
                 f'{record}: {file} has no exact digest'
+            assert entry.get('record') is None or isinstance(entry['record'], dict), \
+                f'{record}: {file} has a reference record that is not a mapping'
 
 
 def test_the_package_ships_each_data_file_of_the_data_plugins(tmp_path):
