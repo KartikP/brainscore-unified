@@ -476,6 +476,9 @@ def _check(builder: DataBuilder, recorded: dict, relative: str, entry: dict, con
         return 'failed', f'its bytes differ from the registered copy {copy}, and only bytes are compared for this kind'
     if recorded.get('digest') and entry['digest'] == recorded['digest']:
         return 'same content, bytes differ', ''
+    if recorded.get('digest') and entry['digest']:       # an exact digest decides alone: a record never overrides it
+        return 'failed', ('its content differs from the record, and no registered copy is on this machine to '
+                          f'measure the difference: put the registered file at {brainio_home() / sha1 / file}')
     if recorded.get('record') and content is not NO_PARSER:
         gaps = []
         differences = _record_differences(content, recorded['record'], gaps)
@@ -485,9 +488,6 @@ def _check(builder: DataBuilder, recorded: dict, relative: str, entry: dict, con
                               + (f'; and {len(differences) - 5} more' if len(differences) > 5 else ''))
         entry['largest sampled difference'] = max(gaps, default=0.0)
         return _AGREES, ''
-    if recorded.get('digest') and entry['digest']:
-        return 'failed', ('its content differs from the record, and no registered copy is on this machine to '
-                          f'measure the difference: put the registered file at {brainio_home() / sha1 / file}')
     return 'failed', (f'its sha1 differs from the expected {sha1}, and no registered copy is on this machine '
                       f'to compare the content: put the registered file at {brainio_home() / sha1 / file} '
                       '(`brainscore.load_dataset` fetches a hosted file there), then run again with --output')

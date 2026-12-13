@@ -113,8 +113,8 @@ def test_the_size_of_the_record_of_one_float_array_of_a_million_values():
     assert len(record) < 230_000                # 20,000 float64 values in base64, and the header
 
 
-def _record_in_expected(tmp_path, content, sha1='0' * 40):
-    record = {'sha1': sha1, 'digest': None, 'record': packaging._content_record(content)}
+def _record_in_expected(tmp_path, content, sha1='0' * 40, digest=None):
+    record = {'sha1': sha1, 'digest': digest, 'record': packaging._content_record(content)}
     (tmp_path / 'scripts' / 'expected.json').write_text(json.dumps({'made-up': {'a.nc': record}}))
 
 
@@ -146,6 +146,15 @@ def test_a_record_never_passes_a_build_that_the_registered_copy_refuses(tmp_path
     _record_in_expected(tmp_path, _assembly([1.0, 2.0]), sha1)     # a wrong record that the build agrees with
     with pytest.raises(ValueError, match='its content differs from the registered copy'):
         package_data('made-up', source=source, output=tmp_path / 'out')
+
+
+def test_a_record_never_passes_a_build_that_an_exact_digest_refuses(tmp_path, monkeypatch, offline):
+    source = base._made_up_plugin(tmp_path, monkeypatch, {'a.nc': _assembly([1.0, 2.0])})
+    digest = packaging._content_digest(_assembly([1.0, 2.0 + TOLERANCE / 10]))    # other content, within the record
+    _record_in_expected(tmp_path, _assembly([1.0, 2.0]), digest=digest)
+    with pytest.raises(ValueError, match='its content differs from the record, and no registered copy'):
+        package_data('made-up', source=source, output=tmp_path / 'out')
+    assert not (tmp_path / 'out').exists()
 
 
 def _placed(tmp_path, name, file, check, content=b'built\n'):
