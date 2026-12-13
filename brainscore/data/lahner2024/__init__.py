@@ -177,16 +177,6 @@ MOTION_COLUMNS = [
 ]
 
 
-def _require_hosted(name: str, version_id: Optional[str], sha1: Optional[str],
-                    prep_script: str) -> None:
-    if version_id is None or sha1 is None:
-        raise RuntimeError(
-            f"{name} is not yet hosted on S3. Run {prep_script} on EC2 and "
-            "update unified/brainscore/data/lahner2024/__init__.py with the "
-            "resulting version and sha1."
-        )
-
-
 def load_lahner2024_stimulus_set():
     from brainscore_core.supported_data_standards.brainio.s3 import (
         load_stimulus_set_from_s3,
@@ -202,7 +192,7 @@ def load_lahner2024_stimulus_set():
     )
 
 
-def load_lahner2024_assembly(merge_stimulus_set_meta: bool = True):
+def _load_assembly(identifier: str, version_id: str, sha1: str, merge_stimulus_set_meta: bool):
     from brainscore import load_stimulus_set
     from brainscore_core.supported_data_standards.brainio.assemblies import (
         NeuronRecordingAssembly,
@@ -212,50 +202,31 @@ def load_lahner2024_assembly(merge_stimulus_set_meta: bool = True):
     )
 
     return load_assembly_from_s3(
-        identifier=ASSEMBLY_ID,
-        version_id=ASSEMBLY_VERSION_ID,
-        sha1=ASSEMBLY_SHA1,
+        identifier=identifier,
+        version_id=version_id,
+        sha1=sha1,
         bucket=STIMULUS_BUCKET,
         cls=NeuronRecordingAssembly,
         stimulus_set_loader=lambda: load_stimulus_set(STIMULUS_ID),
         merge_stimulus_set_meta=merge_stimulus_set_meta,
     )
+
+
+def load_lahner2024_assembly(merge_stimulus_set_meta: bool = True):
+    return _load_assembly(ASSEMBLY_ID, ASSEMBLY_VERSION_ID, ASSEMBLY_SHA1, merge_stimulus_set_meta)
 
 
 def load_lahner2024_timeresolved_assembly(
         merge_stimulus_set_meta: bool = False):
-    from brainscore import load_stimulus_set
-    from brainscore_core.supported_data_standards.brainio.assemblies import (
-        NeuronRecordingAssembly,
-    )
-    from brainscore_core.supported_data_standards.brainio.s3 import (
-        load_assembly_from_s3,
-    )
-
-    _require_hosted(
-        TIMERESOLVED_ASSEMBLY_ID,
-        TIMERESOLVED_ASSEMBLY_VERSION_ID,
-        TIMERESOLVED_ASSEMBLY_SHA1,
-        "python -m brainscore.data.lahner2024.data_packaging.prepare_timeresolved_assembly",
-    )
-    return load_assembly_from_s3(
-        identifier=TIMERESOLVED_ASSEMBLY_ID,
-        version_id=TIMERESOLVED_ASSEMBLY_VERSION_ID,
-        sha1=TIMERESOLVED_ASSEMBLY_SHA1,
-        bucket=STIMULUS_BUCKET,
-        cls=NeuronRecordingAssembly,
-        stimulus_set_loader=lambda: load_stimulus_set(STIMULUS_ID),
-        merge_stimulus_set_meta=merge_stimulus_set_meta,
-    )
+    return _load_assembly(TIMERESOLVED_ASSEMBLY_ID, TIMERESOLVED_ASSEMBLY_VERSION_ID,
+                          TIMERESOLVED_ASSEMBLY_SHA1, merge_stimulus_set_meta)
 
 
-def _load_csv_sidecar(identifier: str, version_id: Optional[str],
-                      sha1: Optional[str], prep_script: str):
+def _load_csv_sidecar(identifier: str, version_id: str, sha1: str):
     """A hosted CSV sidecar, fetched once, checked against its sha1 and cached."""
     import pandas as pd
     from brainscore_core.supported_data_standards.brainio.s3 import get_path
 
-    _require_hosted(identifier, version_id, sha1, prep_script)
     bucket, folder = STIMULUS_BUCKET.split('/', 1)
     return pd.read_csv(get_path(identifier, 'csv', bucket, version_id, sha1,
                                 filename_prefix='', folder_name=folder))
@@ -266,7 +237,6 @@ def load_lahner2024_timeresolved_events():
         TIMERESOLVED_EVENTS_ID,
         TIMERESOLVED_EVENTS_VERSION_ID,
         TIMERESOLVED_EVENTS_SHA1,
-        "python -m brainscore.data.lahner2024.data_packaging.prepare_timeresolved_assembly",
     )
 
 
@@ -275,7 +245,6 @@ def load_lahner2024_timeresolved_motion():
         TIMERESOLVED_MOTION_ID,
         TIMERESOLVED_MOTION_VERSION_ID,
         TIMERESOLVED_MOTION_SHA1,
-        "python -m brainscore.data.lahner2024.data_packaging.prepare_motion_sidecar",
     )
 
 
