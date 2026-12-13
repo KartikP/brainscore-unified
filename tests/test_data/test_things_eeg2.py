@@ -177,8 +177,11 @@ def test_a_flat_file_of_another_participant_is_refused(tmp_path, monkeypatch):
     shutil.copy(output / 'sub-02_test.nc', output / 'sub-01_test.nc')
     with pytest.raises(ValueError, match='it is not the file that the build wrote'):
         data.load_trials('sub-01', 'test')
-    (output / 'build.json').unlink()        # a file with no build record (as fetched): its participant is checked
-    with pytest.raises(ValueError, match="holds the trials of 'sub-02', not of sub-01"):
+    (output / 'build.json').unlink()        # a file with no build record must be the hosted file
+    with pytest.raises(ValueError, match='does not list it, and it is not the hosted file'):
+        data.load_trials('sub-01', 'test')
+    monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': sha256(output / 'sub-01_test.nc')})
+    with pytest.raises(ValueError, match="holds the trials of 'sub-02', not of sub-01"):   # its participant too
         data.load_trials('sub-01', 'test')
 
 
@@ -254,6 +257,32 @@ def test_a_file_overwritten_in_place_with_its_time_kept_is_refused_on_the_next_l
     after = path.stat()
     assert (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns) == (
         before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
+    with pytest.raises(ValueError, match='it is not the file that the build wrote'):
+        data.load_trials('sub-01', 'test')
+
+def test_a_hosted_file_at_the_flat_place_of_a_build_is_read_on_each_load(tmp_path, monkeypatch):
+    import shutil
+    import brainscore
+    import xarray as xr
+    from brainscore.data import package_data
+    _home(tmp_path, monkeypatch)
+    output = package_data('things-eeg2')
+    path = output / 'sub-01_test.nc'
+    with xr.open_dataarray(path) as built:
+        expected = built.load()
+    copy = expected.copy()
+    copy.attrs['copy'] = 'hosted'                           # the same values in other container bytes
+    copy.to_netcdf(tmp_path / 'hosted.nc')
+    assert sha256(tmp_path / 'hosted.nc') != sha256(path)
+    path.unlink()
+    storage = _Storage({f'{data.HOSTED}/packaged/sub-01_test.nc': (tmp_path / 'hosted.nc').read_bytes()})
+    monkeypatch.setattr(data, '_client', lambda: storage)
+    monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': sha256(tmp_path / 'hosted.nc')})
+    for _ in range(2):                                      # fetched, then read where it is
+        with brainscore.load_dataset('things-eeg2', 'sub-01', 'test') as trials:
+            assert np.array_equal(trials.values, expected.values)
+    assert storage.asked == [f'{data.HOSTED}/packaged/sub-01_test.nc']
+    shutil.copy(output / 'sub-02_test.nc', path)   # neither record
     with pytest.raises(ValueError, match='it is not the file that the build wrote'):
         data.load_trials('sub-01', 'test')
 

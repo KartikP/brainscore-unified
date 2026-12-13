@@ -107,35 +107,41 @@ def _has(path: Path, digest: str, hash_file) -> bool:
     return same
 
 
-def _as_built(path: Path, root, listed: bool) -> Path:
-    """``path`` when it is the file that the build of the packaged folder checked (its sha1 in ``build.json``), or
-    when ``listed`` is False and ``build.json`` lists no such file (a file fetched from the hosted copy)."""
+def _as_built(path: Path, root, name: str) -> Path:
+    """``path`` when it is the file that the build wrote (the bytes and sha1 that ``build.json`` records for it) or,
+    in the packaged folder itself, the hosted file (the sha256 of ``packaged.sha256``). Else it is refused."""
     import json
     from brainscore_core.supported_data_standards import sha1_hash
     record = folder(root) / 'build.json'
     try:
         entry = json.loads(record.read_text())['files'][path.relative_to(folder(root)).as_posix()]
+        built = path.stat().st_size == entry['bytes'] and _has(path, entry['sha1'], sha1_hash)
     except (OSError, ValueError, KeyError, TypeError):
-        if not listed:
-            return path
-        raise ValueError(f'{path} is not read: {record} does not list it, so it is not a file of the build. Move it '
-                         'away, then package it again.') from None
-    if not (path.stat().st_size == entry['bytes'] and _has(path, entry['sha1'], sha1_hash)):
-        raise ValueError(f'{path} is not read: it is not the file that the build wrote (its sha1 is not the one '
-                         f'{record} records). Move it away, then package it again.')
-    return path
+        entry, built = None, False
+    hosted = _hosted_sha256().get(name) if path.parent == folder(root) else None
+    if built or (hosted is not None and _has(path, hosted, sha256)):
+        return path
+    if entry is not None:
+        why = f'it is not the file that the build wrote (its sha1 is not the one {record} records)'
+    elif hosted is not None:
+        why = (f'{record} does not list it, and it is not the hosted file (its sha256 is not the one '
+               f'{CHECKSUMS.name} records)')
+    else:
+        why = f'{record} does not list it, so it is not a file of the build'
+    raise ValueError(f'{path} is not read: {why}. Move it away, then package it again.')
 
 
 def packaged_file(name: str, root=None) -> Path:
     """One packaged file: in the folder of its part (``sub-XX/``, a build of one participant), else in the packaged
-    folder, where it is fetched from the hosted copy when it is not there. A file that ``build.json`` lists is read
-    only when it is the file that the build wrote."""
+    folder, where it is fetched from the hosted copy when it is not there. A file in the folder of its part is read
+    when it is the file that the build wrote; a file in the packaged folder, when it is that file or the hosted one."""
     in_part = folder(root) / name.split('_', 1)[0] / name
     if name.startswith('sub-') and in_part.is_file():
-        return _as_built(in_part, root, listed=True)
+        return _as_built(in_part, root, name)
     path = folder(root) / name
-    return _as_built(path, root, listed=False) if path.is_file() else _fetch(
-        f'packaged/{name}', path, _hosted_sha256()[name])
+    if path.is_file():
+        return _as_built(path, root, name)
+    return _fetch(f'packaged/{name}', path, _hosted_sha256()[name])
 
 
 def load_trials(participant: str, split: str, root=None):
