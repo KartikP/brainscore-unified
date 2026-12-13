@@ -53,3 +53,27 @@ def test_the_lahner_time_form_asks_for_the_aws_command_before_any_work(tmp_path,
     printed = capsys.readouterr().err
     assert 'the `aws` command is not installed' in printed and 'Nothing was read or written' in printed
     assert not (tmp_path / 'out').exists() and not list((tmp_path / 'home').glob('**/*.nii*'))
+
+
+_LAHNER = ['aws', 's3', 'ls', '--no-sign-request', '--recursive', 's3://openneuro.org/ds005165/derivatives/sub-01/']
+
+
+def test_a_refused_aws_call_keeps_its_cause_and_says_it_was_refused(monkeypatch, capsys):
+    import subprocess
+    error = subprocess.CalledProcessError(1, _LAHNER, output='', stderr='\nAccessDenied: explicit deny\n')
+    printed = _line(monkeypatch, capsys, error, name='lahner2024-timeresolved')
+    assert printed.startswith(f'lahner2024-timeresolved: the download of {_LAHNER[-1]} failed: ')
+    assert 'AccessDenied: explicit deny' in printed and 'refused' in printed
+    assert 'Access line of the plugin README' in printed and 'Check the network' not in printed
+
+
+def test_an_aws_call_with_no_network_keeps_its_cause_with_no_secret(monkeypatch, capsys):
+    import subprocess
+    key = 'AK' + 'IA' + ''.join(['ABCD', 'EFGH', 'IJKL', 'MNOP'])  # made up; built at run time
+    stderr = (f'\ncredentials {key}\nCould not connect to the endpoint URL: '
+              f'"https://openneuro.org.s3.amazonaws.com/?list-type=2&X-Amz-Signature=0a1b2c&X-Amz-Credential={key}"\n')
+    error = subprocess.CalledProcessError(255, _LAHNER, output='', stderr=stderr.encode())
+    printed = _line(monkeypatch, capsys, error, name='lahner2024-timeresolved')
+    assert 'Could not connect to the endpoint URL' in printed and 'Check the network' in printed
+    assert 'refused' not in printed and 'Signature' not in printed and 'AKIA' not in printed
+    assert len(printed) < 600

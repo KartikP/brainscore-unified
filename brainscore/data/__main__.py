@@ -25,6 +25,35 @@ def _causes(error):
         queue += [error.__cause__, error.__context__, *(e for e in listed if isinstance(e, BaseException))]
 
 
+def _safe(text: str) -> str:
+    """``text`` cut to 200 characters, with no query of an address (a signed address holds its signature there),
+    no AWS access key and no value of a word that names a secret."""
+    import re
+    text = re.sub(r'(://[^\s"\'?]*)\?[^\s"\']*', r'\1', text)
+    text = re.sub(r'\b(?:AKIA|ASIA)[A-Z0-9]{16}\b', '<key>', text)
+    return re.sub(r'(?i)([\w-]*(?:secret|token|signature|credential|password)[\w-]*)\s*=\s*\S+', r'\1=<hidden>',
+                  text)[:200]
+
+
+def _command_failure(error) -> str:
+    """The cause of a failed command: the last line of its error output, made safe, and whether it is an access
+    refusal or a network failure."""
+    import re
+    stderr = error.stderr.decode(errors='replace') if isinstance(error.stderr, bytes) else error.stderr or ''
+    cause = _safe(next((line.strip() for line in reversed(stderr.splitlines()) if line.strip()), ''))
+    stopped = f'the command `{error.cmd[0]}` stopped with exit status {error.returncode}'
+    stopped += f' ({cause})' if cause else ''
+    if re.search(r'AccessDenied|Access Denied|Forbidden|Unauthorized|\b40[13]\b|InvalidAccessKeyId|'
+                 r'SignatureDoesNotMatch|ExpiredToken|AllAccessDisabled', cause, re.I):
+        return (f'{stopped}: the source refused the request, so the files are private or need access. The Access '
+                'line of the plugin README (section Rebuild) says how to get access.')
+    if re.search(r'Could not connect|EndpointConnection|timed? ?out|Connection (?:refused|reset|aborted)|'
+                 r'name resolution|not known|nodename|unreachable|getaddrinfo', cause, re.I):
+        return f'{stopped}: no connection to the source. Check the network, then run the command again.'
+    return (f'{stopped}. Check the network and the Access line of the plugin README (section Rebuild), then run '
+            'the command again.')
+
+
 def _download_failure(name: str, error) -> str | None:
     """One line for a refused or failed download of a build: the address, when the error states one, the cause
     and the remedy; ``None`` for an error that is not a failed download."""
@@ -52,9 +81,8 @@ def _download_failure(name: str, error) -> str | None:
             text = (f'no connection to the source ({getattr(cause, "reason", None) or cause}). Check the network, then '
                     'run the command again.')
         elif isinstance(cause, subprocess.CalledProcessError) and any('://' in str(word) for word in cause.cmd):
-            address = next(str(word) for word in cause.cmd if '://' in str(word))
-            text = (f'the command `{cause.cmd[0]}` stopped with exit status {cause.returncode}. Check the network, '
-                    'then run the command again.')
+            address = _safe(next(str(word) for word in cause.cmd if '://' in str(word)))
+            text = _command_failure(cause)
         else:
             continue
         return f'{name}: the download' + (f' of {address}' if address else '') + f' failed: {text}'
