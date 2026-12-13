@@ -61,8 +61,13 @@ def _trials(images, repetitions, rng, weights):
 @pytest.fixture
 def packaged(tmp_path, monkeypatch):
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    return _package(tmp_path, TRAINING)
+
+
+def _package(tmp_path, training):
+    """The made-up packaged folder, with the training images in the order ``training``."""
     rows = []
-    for split, images in (('training', TRAINING), ('test', TEST)):
+    for split, images in (('training', training), ('test', TEST)):
         for index, image in enumerate(images):
             concept = image.rsplit('_', 1)[0]
             path = tmp_path / 'home' / 'things-images' / concept / f'{image}.jpg'
@@ -77,7 +82,7 @@ def packaged(tmp_path, monkeypatch):
     for seed, participant in enumerate(('sub-01', 'sub-02')):
         rng = np.random.default_rng(seed + 1)
         weights = rng.standard_normal((N_LATENT, SENSORS))
-        for split, images in (('training', TRAINING), ('test', TEST)):
+        for split, images in (('training', training), ('test', TEST)):
             eeg = {'preprocessed_eeg_data': _trials(images, REPETITIONS[split], rng, weights),
                    'ch_names': [f'O{i}' for i in range(SENSORS)], 'times': TIMES / 1000}
             assembly(eeg, [row for row in rows if row['split'] == split], participant, 'made-up', '0'
@@ -295,4 +300,22 @@ def test_a_missing_interior_image_is_refused_when_the_stimulus_table_lacks_it_to
     assert index not in stimuli['image_index'][stimuli['split'] == split].values
     with pytest.raises(ValueError, match=f'^sub-01 {split}: an image without {REPETITIONS[split]} repetitions'):
         eeg_benchmark._data('sub-01', stimuli, root=packaged, concepts=concepts)
+
+
+ORDER = [CONCEPTS[i] for i in (7, 2, 9, 0, 5, 1, 8, 3, 6, 4)]     # not sorted
+INTERLEAVED = [f'{concept}_{k:02d}b' for k in range(4) for concept in ORDER]   # one image of each concept in turn
+
+
+def test_a_small_form_selects_the_first_concepts_in_the_order_of_the_stimulus_set(tmp_path, monkeypatch):
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    root = _package(tmp_path, INTERLEAVED)
+    selected = [image for image in INTERLEAVED if image.rsplit('_', 1)[0] in ORDER[:SMALL]]
+    full, small = eeg_benchmark._stimuli(root, None), eeg_benchmark._stimuli(root, SMALL)
+    assert list(small['stimulus_id']) == selected + TEST
+    whole = eeg_benchmark._data('sub-01', full, root=root)
+    part = eeg_benchmark._data('sub-01', small, root=root, concepts=SMALL)
+    fitted, rows = ~part['test'], np.isin(whole['stimulus_id'], selected)
+    assert np.array_equal(part['stimulus_id'][fitted], selected)
+    assert np.array_equal(part['target'][fitted], whole['target'][rows])
+    assert np.array_equal(part['target'][part['test']], whole['target'][whole['test']])
 
