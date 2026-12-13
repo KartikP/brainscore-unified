@@ -23,30 +23,7 @@ import numpy as np
 
 from brainscore import BrainScoreModel, LayerSelector
 from brainscore.model_helpers.video_wrapper import fit_frames
-from brainscore.models._shared import build_audio_wrapper
-
-
-REGION_LAYER_MAP = {
-    # Vision tower (CLIP ViT-B/32 vision_model — paths relative to
-    # the wrapped sub-module). Per the standalone clip-vit-b-32 entry.
-    'V1': 'encoder.layers.1',
-    'V2': 'encoder.layers.3',
-    'V4': 'encoder.layers.6',
-    'IT': 'encoder.layers.10',
-    # Text tower (CLIP text_model), as in the standalone entry.
-    'language_system': 'encoder.layers.10',
-    # Audio tower
-    'A1': 'encoder.layers.6',
-}
-
-REGION_MODALITY_MAP = {
-    'V1': 'vision',
-    'V2': 'vision',
-    'V4': 'vision',
-    'IT': 'vision',
-    'language_system': 'text',
-    'A1': 'audio',
-}
+from brainscore.models._shared import AUDIO_LAYER, TowersExtractor, build_audio_wrapper
 
 
 # ``clip-wav2vec2-fused``: one region ``cortex`` with 12 bands from the two towers (at most 12): every 2nd of the
@@ -58,7 +35,7 @@ CORTEX_LAYERS = (tuple(f'video/model.encoder.layers.{i}.mlp.activation_fn' for i
                  + tuple(f'audio/encoder.layers.{i}.feed_forward.intermediate_act_fn' for i in (1, 3, 5, 7, 9, 11)))
 
 
-class ClipAndSoundExtractor:
+class ClipAndSoundExtractor(TowersExtractor):
     """One extractor for the clip (``vision:video``) and the sound (``audio``) of each row: both towers.
 
     A ``BrainScoreModel`` region takes its layers from one extractor, so a region made of video blocks and audio
@@ -69,54 +46,10 @@ class ClipAndSoundExtractor:
     Limit: the time steps inside a row are averaged, so a benchmark that reads the time course inside a row gets
     one step. The audio tower pads the sounds of one call to the longest; a shorter sound's mean includes the
     padding.
-    The same class is in ``multimodal_av_vjepa_wav2vec2``: one small copy in each model folder.
+    The body is ``TowersExtractor`` of ``brainscore/models/_shared.py``, once for the two pairs.
     Limit: this extractor exists because a region cannot yet take its layers from several extractors; it goes when
     that is possible.
     """
-
-    def __init__(self, identifier: str, towers: dict) -> None:
-        self.identifier = identifier
-        self._towers = dict(towers)
-
-    def layer_names(self) -> list:
-        return [f'{tower}/{layer}' for tower, extractor in self._towers.items() for layer in extractor.layer_names()]
-
-    def __call__(self, stimuli, layers):
-        from brainscore_core.assembly_builder import make_assembly, make_layer_neuroid_coords
-        layers = list(layers)
-        unknown = [layer for layer in layers if layer.partition('/')[0] not in self._towers]
-        if unknown:
-            raise ValueError(f'{unknown} name no tower; a layer path is <tower>/<layer>, with a tower of '
-                             f'{sorted(self._towers)}.')
-        rows = [str(i) for i in stimuli['stimulus_id']]
-        per_layer = {}
-        for tower, extractor in self._towers.items():
-            asked = [layer.partition('/')[2] for layer in layers if layer.partition('/')[0] == tower]
-            if not asked:
-                continue
-            response = extractor(stimuli, layers=asked)
-            steps = [dim for dim in response.dims if dim not in ('presentation', 'neuroid')]
-            if steps not in ([], ['time_bin']):
-                raise ValueError(f'the {tower} tower answered dims {response.dims}; a tower answers presentation, '
-                                 f'neuroid and at most time_bin.')
-            if [str(i) for i in response['stimulus_id'].values] != rows:
-                raise ValueError(f'the {tower} tower did not answer the rows of the table in their order.')
-            values = np.asarray(response.transpose('presentation', *steps, 'neuroid').values)
-            if steps:
-                values = values.mean(axis=1)
-            labels = np.asarray(response['layer'].values).astype(str)
-            for layer in asked:
-                per_layer[f'{tower}/{layer}'] = values[:, labels == layer]
-        neuroid = {}
-        for layer in layers:
-            for name, (_, values) in make_layer_neuroid_coords(self.identifier, layer,
-                                                                per_layer[layer].shape[1]).items():
-                neuroid.setdefault(name, []).extend(values)
-        values = np.concatenate([per_layer[layer] for layer in layers], axis=1)
-        presentation = {column: ('presentation', list(stimuli[column])) for column in stimuli.columns}
-        return make_assembly(values, coords={**presentation,
-                                             **{name: ('neuroid', v) for name, v in neuroid.items()}},
-                             dims=['presentation', 'neuroid'])
 
 
 def frame_mean(output: np.ndarray) -> np.ndarray:
@@ -199,16 +132,14 @@ def get_model(identifier: str) -> BrainScoreModel:
     audio_wrapper, _ = build_audio_wrapper(
         identifier, random_init=random_audio)
 
-    # cortex: every vision block, as ``clip-vit-b-32`` (or ``random-vit-b-32``) names them; no audio layer.
-    from brainscore.models.clip_vit_b_32.model import CORTEX_LAYERS as VISION_CORTEX_LAYERS
-    from brainscore.selection import CompositeSelector
+    # The regions of ``clip-vit-b-32`` (picture and text towers, and cortex: every vision block; no audio layer),
+    # and A1 from the audio tower.
+    from brainscore.models.clip_vit_b_32.model import region_layers
+    regions = region_layers()
+    cortex = regions.pop('cortex')
     return BrainScoreModel(
         identifier=identifier,
-        region_layer_map={
-            **{region: LayerSelector(name=layer, modality=REGION_MODALITY_MAP.get(region))
-               for region, layer in REGION_LAYER_MAP.items()},
-            'cortex': CompositeSelector(tuple((layer, None) for layer in VISION_CORTEX_LAYERS), modality='vision'),
-        },
+        region_layer_map={**regions, 'A1': LayerSelector(name=AUDIO_LAYER, modality='audio'), 'cortex': cortex},
         extractor={
             'vision': vision_wrapper,
             'text': text_wrapper,

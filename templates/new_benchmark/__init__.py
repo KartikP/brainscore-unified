@@ -5,16 +5,12 @@ To install: copy this folder to ``brainscore/benchmarks/your_name/``; it registe
 its presence (no other file changes).
 
 Write one literal line for each identifier, here and nowhere else: core's plugin
-runner reads these lines. ``benchmark.py`` loads data and metrics; ``_load`` imports
-it when the benchmark is built, not at the top of this file, so ``import brainscore``
-stays light.
+runner reads these lines. The folder is imported only when one of its identifiers is
+asked for, so ``import brainscore`` stays light; ``benchmark.py`` loads data and metrics
+when the benchmark is built, and imports a heavy package (torch and the like) inside the
+function that needs it.
 """
 from brainscore import benchmark_registry
+from .benchmark import YourBenchmark
 
-
-def _load(**configuration):
-    from .benchmark import YourBenchmark
-    return YourBenchmark(**configuration)
-
-
-benchmark_registry['your-benchmark'] = _load
+benchmark_registry['your-benchmark'] = YourBenchmark

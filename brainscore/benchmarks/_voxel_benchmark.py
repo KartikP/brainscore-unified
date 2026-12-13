@@ -108,8 +108,6 @@ class VoxelBenchmark(BenchmarkBase):
             ``benchmark.ceiling``. Only the text depends on it: a score with a measured ceiling carries that ceiling.
     """
 
-    trial_memory = 'none'
-
     def __init__(self, identifier: str, *, region: str, participants: Iterable[str], data: Callable,
                  fit: Callable, value: Callable, stated: Callable, bibtex: str, stimuli: Optional[Callable] = None,
                  participant_stimuli: Optional[Callable] = None, consume: Optional[Callable] = None,

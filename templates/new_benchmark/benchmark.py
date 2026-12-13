@@ -8,11 +8,7 @@ only `participate` (no `start_recording` / `process`).
 
 **This file runs as-is, against a real model.** `standin_data.py` builds a small synthetic
 target *with real image files on disk*, so `templates/new_model/` can be scored against it
-out of the box:
-
-    import new_model, new_benchmark          # register both
-    bench = brainscore.load_benchmark('your-benchmark')
-    score = bench(brainscore.load_model('your-model'))
+out of the box: see README.md.
 
 Copy the folder, run `pytest`, watch it pass, then swap in your real data and metric a
 piece at a time.
@@ -33,10 +29,8 @@ class YourBenchmark(BenchmarkBase):
     # stimulus column feeds one channel ('image_path' feeds 'vision:image', 'sentence'
     # feeds 'text'). A benchmark with a task keeps it as `self.task`; its instruction is
     # one more input.
-    # Outputs: the exact channel you request, e.g. 'neural:<region>' or 'behavior'.
+    # Outputs: the exact channel you request, e.g. 'neural:<region>' or 'behavior:choice'.
     requested_output_channels = frozenset({'neural:IT'})   # TODO: your region
-    # 'none': every trial starts empty. 'history' needs memory:trial_history.
-    trial_memory = 'none'
 
     def __init__(self):
         # TODO: estimate the data ceiling (e.g. split-half reliability) and pass it as
@@ -46,7 +40,7 @@ class YourBenchmark(BenchmarkBase):
                          ceiling=not_estimated('TODO: what the raw value is read against: '
                                                'human data, a criterion or reference models'),
                          version=1,
-                         parent='neural',            # 'neural' | 'behavioral' | 'engineering'
+                         parent='neural',            # 'neural' | 'behavior' | 'engineering'
                          bibtex=BIBTEX)
         self._assembly = load_assembly()
         self.stimulus_set = self._assembly.attrs['stimulus_set']
@@ -75,7 +69,7 @@ class YourBenchmark(BenchmarkBase):
         predictions = neural_response(
             subject=subject,
             stimuli=self.stimulus_set,
-            outputs=['neural:IT'],    # TODO: your region
+            outputs=sorted(self.requested_output_channels),
             time_bins=[(70, 170)],    # TODO: your time window, in ms
         )
         # 2) label each response with its stimulus category, matched by stimulus_id;

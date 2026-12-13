@@ -88,30 +88,10 @@ Reference registered data from a benchmark with `load_dataset` /
 
 ### Seam 1 — a new model
 
-A model is one `BrainScoreModel` construction. The optional slots decide which dispatch branches it
-can take (see the architecture map at https://brain-score.github.io/public/UMI/architecture.html for the full router):
-
-```python
-from brainscore import BrainScoreModel
-from brainscore import model_registry
-
-def get_model():
-    return BrainScoreModel(
-        identifier='my-model',
-        model=backbone,                       # nn.Module, or None for output-only
-        region_layer_map={'IT': 'blocks.16'}, # brain region -> layer path
-        extractor={'vision': wrapper},        # wrapper owns input preparation and recording
-        # optional capability slots:
-        # answer=..., policy=..., intervention=...,
-        # behavioral_readout_layer=..., memory=...,
-    )
-
-model_registry['my-model'] = get_model
-```
-
-The folder registers by its presence. Run `auto_register` to
-infer the wrapper, layers, and a provisional `region_layer_map`, then refine with the
-layer-mapping explorer.
+A model is one `BrainScoreModel` construction. Start from `templates/new_model/` (its README lists the
+steps); [Wrap your model](docs/guides/wrap_your_model.md) explains the wrappers, the layer map and the
+optional capability slots. Run `auto_register` to infer the wrapper, layers, and a provisional
+`region_layer_map`, then refine with the layer-mapping explorer.
 
 Factories that fetch multi-gigabyte checkpoints should use the local pre-download
 guard of `brainscore.model_helpers.downloads` before any loader call; see [model downloads](docs/reference/model_downloads.md) and
@@ -191,52 +171,15 @@ the policy reads (default `('observation',)`); the session sends only those. Dec
 
 ### Seam 2 — a new benchmark
 
-A benchmark drives the subject model and scores it. Subclass `BenchmarkBase`, implement
-`__call__(subject)`:
-
-```python
-from brainscore_core.benchmarks import BenchmarkBase
-from brainscore_core.metrics import Score
-from brainscore_core.streaming_helpers import neural_response
-from brainscore import benchmark_registry, load_dataset, load_metric, load_stimulus_set
-from brainscore.benchmarks import benchmark_score, not_estimated
-
-BIBTEX = ''   # the citation of the data
-
-
-class YourBenchmark(BenchmarkBase):
-    # Checked before any compute, so a mismatched model is N/A instead of failing mid-run.
-    # The inputs are read from stimulus_set: each stimulus column feeds one channel.
-    requested_output_channels = {'neural:IT'}
-
-    def __init__(self):
-        super().__init__(identifier='my-benchmark', ceiling=not_estimated('the recorded responses'),  # or Score(your estimate)
-                         version=1, parent='neural', bibtex=BIBTEX)
-        self._assembly = load_dataset('your-measurements')      # target measurements
-        self.stimulus_set = load_stimulus_set('your-stimuli')
-        self._metric = load_metric('your-metric')
-
-    def __call__(self, subject):
-        # Runs a session through subject.participate; works for any Subject.
-        predictions = neural_response(
-            subject=subject,
-            stimuli=self.stimulus_set,
-            outputs=['neural:IT'],
-            time_bins=[(70, 170)],
-        )                                                    # -> NeuroidAssembly
-        raw = self._metric(predictions, self._assembly)
-        return benchmark_score(self, raw=raw, metric='your-metric')
-
-
-benchmark_registry['my-benchmark'] = lambda: YourBenchmark()
-```
+A benchmark drives the subject model and scores it: a `BenchmarkBase` subclass with
+`__call__(subject)`. Start from `templates/new_benchmark/` (its README lists the steps); it scores
+the template model as shipped.
 
 `benchmark_score` writes the attributes every unified score carries (`raw`, `ceiling`,
 `normalized`, `metric`, `benchmark_version`). The score is `raw` divided by a measured
-ceiling; with `not_estimated(reference)` it is `raw`, and the score states `reference`, and `normalized` says which. `templates/new_benchmark/benchmark.py` is a
-complete version of this class that scores the template model as shipped.
+ceiling; with `not_estimated(reference)` it is `raw`, and the score states `reference`, and `normalized` says which.
 
-The folder registers by its presence. For naturalistic /
+For naturalistic /
 temporal data, reuse `brainscore/temporal.py` (`temporal_bin`, `hrf_convolve`,
 `contiguous_block_cv`, `window_plan`) — see `benchmarks/lahner2024` and `benchmarks/algonauts2025`
 as worked examples. For a clip longer than a video model's native temporal window, set
@@ -287,24 +230,10 @@ finally:
 
 ### Seam 3 — a new metric
 
-A metric compares two assemblies and returns a `Score`. Subclass `Metric`:
-
-```python
-from brainscore_core.metrics import Metric, Score
-from brainscore import metric_registry
-
-class YourMetric(Metric):
-    def __call__(self, assembly1, assembly2) -> Score:
-        value = compare(assembly1, assembly2)   # the alignment computation
-        score = Score(value)
-        score.attrs['raw'] = ...                 # optional: per-unit / per-fold detail
-        return score
-
-metric_registry['my-metric'] = lambda: YourMetric()
-```
+A metric compares two assemblies and returns a `Score`: a `Metric` subclass.
 
 Put it in its own folder, `brainscore/metrics/<name>/`, with the registry line in the folder's
-`__init__.py` and its test in `tests/`; the folder registers by its presence. A reference lives at
+`__init__.py` and its test in `tests/`. A reference lives at
 `brainscore/metrics/topographic/` — `load_metric('topographic-alignment')` — which scores a model's
 spatial unit layout against cortical topography (the correlation-vs-distance profile). Copy
 `templates/new_metric/` to start. Keep predictivity, RSA, topographic, and SCA-style metrics

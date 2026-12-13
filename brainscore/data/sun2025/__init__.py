@@ -1,7 +1,7 @@
 """Register the Sun 2025 stimuli, human responses and builder; no I/O at import."""
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
-from brainscore.data import local
-from brainscore.data.packaging import DataBuilder
+from brainscore.data import DataBuilder, local
+from .data import load_dataset, load_stimulus_set
 
 IDENTIFIER = 'Sun2025-second-order-motion'
 _SOURCE = ('https://github.com/anoymized/multi-order-motion-model (revision c5886559, Apache-2.0) and '
@@ -36,15 +36,5 @@ data_builder_registry['sun2025'] = lambda: DataBuilder(
 )
 
 
-def _dataset(root=None):
-    from .data import load_dataset
-    return load_dataset(root)
-
-
-def _stimuli(root=None):
-    from .data import load_stimulus_set
-    return load_stimulus_set(root)
-
-
-data_registry['Sun2025-second-order-motion'] = _dataset
-stimulus_set_registry['Sun2025-second-order-motion'] = _stimuli
+data_registry['Sun2025-second-order-motion'] = load_dataset
+stimulus_set_registry['Sun2025-second-order-motion'] = load_stimulus_set

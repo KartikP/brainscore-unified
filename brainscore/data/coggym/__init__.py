@@ -6,7 +6,7 @@ repository at a pinned commit, in a folder Brain-Score makes at the first use
 ``package_data('coggym')`` says so.
 """
 from brainscore import data_builder_registry
-from brainscore.data.packaging import DataBuilder
+from brainscore.data import DataBuilder
 
 data_builder_registry['coggym'] = lambda: DataBuilder(
     source='CogGym (Ying et al.), https://github.com/lance-ying/coggym at a pinned commit. The repository '

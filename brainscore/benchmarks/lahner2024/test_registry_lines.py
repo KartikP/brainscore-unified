@@ -37,9 +37,11 @@ def test_a_lahner_class_needs_an_identifier(benchmark_class):
         benchmark_class()
 
 
-def test_a_registered_factory_passes_positional_arguments_to_the_class(monkeypatch):
-    from brainscore.benchmarks.lahner2024 import benchmark as module
+def test_a_registered_factory_passes_positional_arguments_to_the_class():
+    # The line binds keywords only, so a positional argument of the call goes to the class.
+    factory = brainscore.benchmark_registry['Lahner2024-fMRI-naturalistic-multimodal']
+    assert factory.func is Lahner2024BOLDMoments and factory.args == ()
     received = []
-    monkeypatch.setattr(module, 'Lahner2024BOLDMoments', lambda *a, **k: received.append((a, k)))
-    brainscore.benchmark_registry['Lahner2024-fMRI-naturalistic-multimodal'](('vision:video', 'audio'))
+    functools.partial(lambda *a, **k: received.append((a, k)), *factory.args, **factory.keywords)(
+        ('vision:video', 'audio'))
     assert received[0][0] == (('vision:video', 'audio'),)

@@ -134,7 +134,7 @@ def _answers(subject: Subject, context, stimuli, mode: str, repetition: int) -> 
     """
     response, channel = _TASKS[mode]
     session = run_request(subject, context, repetition, stimuli, [channel],
-                          TaskContext(response=response, trial_memory='none'))
+                          TaskContext(response=response))
     if mode == 'logprobs' and not any(event.channel == channel for event in session.emitted):
         raise TypeError(f'EWoK {mode} requires an answer on {channel}')
     # The completed choice session gives a missing row for each question with no answer,
@@ -175,8 +175,6 @@ class EWoKBenchmark(BenchmarkBase):
     what each needs and why the numbers can differ from EWoK's own evaluator.
     """
 
-    # Each question is its own trial; the subject keeps no history.
-    trial_memory = 'none'
     leaderboard_eligible = False
 
     def __init__(

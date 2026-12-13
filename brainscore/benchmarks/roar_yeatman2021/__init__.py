@@ -15,18 +15,16 @@ All share the same train/test split, ceiling, and metric.
 from functools import partial
 
 from brainscore import benchmark_registry
-
-
-def _load(*arguments, **configuration):
-    from .benchmark import Yeatman2021LexicalDecision
-    return Yeatman2021LexicalDecision(*arguments, **configuration)
+from .benchmark import Yeatman2021LexicalDecision
 
 
 benchmark_registry['Yeatman2021-lexical_decision_answer-image'] = partial(
-    _load, channels=('vision:image',), identifier='Yeatman2021-lexical_decision_answer-image')
+    Yeatman2021LexicalDecision, channels=('vision:image',), identifier='Yeatman2021-lexical_decision_answer-image')
 benchmark_registry['Yeatman2021-lexical_decision_answer-text'] = partial(
-    _load, channels=('text',), identifier='Yeatman2021-lexical_decision_answer-text')
+    Yeatman2021LexicalDecision, channels=('text',), identifier='Yeatman2021-lexical_decision_answer-text')
 benchmark_registry['Yeatman2021-lexical_decision_readout-image'] = partial(
-    _load, channels=('vision:image',), region='IT', identifier='Yeatman2021-lexical_decision_readout-image')
+    Yeatman2021LexicalDecision, channels=('vision:image',), region='IT',
+    identifier='Yeatman2021-lexical_decision_readout-image')
 benchmark_registry['Yeatman2021-lexical_decision_readout-text'] = partial(
-    _load, channels=('text',), region='language_system', identifier='Yeatman2021-lexical_decision_readout-text')
+    Yeatman2021LexicalDecision, channels=('text',), region='language_system',
+    identifier='Yeatman2021-lexical_decision_readout-text')

@@ -37,6 +37,4 @@ documents the contract for each seam.
 Naming: a function that builds a part is called `build_<part>` and returns it, for
 example `build_policy()` returns the function passed as `policy=`. Constructor slots
 are `extractor`, `answer`, `policy` and `intervention` (and `reply` and `likelihood`
-for answers). Three ready-made builders still carry the names of removed parts:
-`build_api_answer(...)` returns an `answer`, `build_api_policy(...)` a
-`policy`, and `build_pytorch_intervention(model)` an `intervention`.
+for answers).

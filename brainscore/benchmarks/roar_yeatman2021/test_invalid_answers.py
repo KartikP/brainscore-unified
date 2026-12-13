@@ -12,7 +12,8 @@ def _benchmark():
     # Skip __init__: it downloads the ROAR data. __call__ needs only these fields.
     return without_init(
         Yeatman2021LexicalDecision, identifier='Yeatman2021-lexical_decision_answer-text', ceiling=Score(1.0),
-        version=1, region=None, _train_stimuli=None, stimulus_set=StimulusSet({
+        version=1, region=None, requested_output_channels=frozenset({'behavior:choice'}), _train_stimuli=None,
+        stimulus_set=StimulusSet({
             'stimulus_id': ['w1', 'w2', 'p1', 'p2'], 'sentence': ['cat', 'dog', 'florp', 'blick'],
             'image_label': ['real', 'real', 'pseudo', 'pseudo']}))
 
@@ -68,6 +69,7 @@ def test_session_reading_matches_the_benchmark_score():
 
     benchmark = _benchmark()
     benchmark.region = 'language_system'
+    benchmark.requested_output_channels = frozenset({'neural:language_system'})
     benchmark._train_stimuli = stimuli(['w1', 'w2', 'p1', 'p2'])
     benchmark.stimulus_set = stimuli(['w3', 'p3', 'w1', 'p1'])
 

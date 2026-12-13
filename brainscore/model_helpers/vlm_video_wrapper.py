@@ -20,7 +20,7 @@ import numpy as np
 from brainscore_core.responses import part_columns
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore.model_helpers.device import input_device
-from brainscore.model_helpers.extractors import LiveRecording, as_array, value
+from brainscore.model_helpers.extractors import CachingExtractor, LiveRecording, as_array, value
 
 
 __all__ = ['read_clip', 'clip_metadata', 'VLMVideoWrapper']
@@ -73,10 +73,6 @@ class VLMVideoWrapper:
         self._identifier = identifier
         video = processor.video_processor
         self._step_ms = 1000.0 * video.temporal_patch_size / video.fps
-
-    @property
-    def identifier(self) -> str:
-        return self._identifier
 
     def __call__(self, stimuli, layers: List[str], stimuli_identifier=None, **kwargs):
         import torch
@@ -144,9 +140,8 @@ class VLMVideoWrapper:
             'neuroid_id': ('neuroid', [f'{self._identifier}.{layer}.{unit}' for layer, unit in neuroids]),
             'layer': ('neuroid', [layer for layer, _ in neuroids])})
 
-    def layer_names(self):
-        """Layer paths this extractor can record, relative to the module it wraps."""
-        return [name for name, _ in self._model.named_modules(remove_duplicate=False) if name]
+    identifier = CachingExtractor.identifier
+    layer_names = CachingExtractor.layer_names
 
     @staticmethod
     def _paths(stimuli):

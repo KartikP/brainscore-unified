@@ -1,10 +1,5 @@
 from brainscore import model_registry
-
-
-def get_model(identifier):  # defer the model.py import to load time
-    from .model import get_model
-    return get_model(identifier)
-
+from .model import get_model
 
 model_registry['claude-opus-behavioral'] = lambda: get_model('claude-opus-behavioral')
 model_registry['claude-sonnet-5-5-bedrock'] = lambda: get_model('claude-sonnet-5-5-bedrock')

@@ -112,7 +112,7 @@ with attach_tools(
     instrumentation=instrumentation,
     output_dir="runs/direct-probe",
 ):
-    responses = behavioral_response(subject, task)
+    responses = behavioral_response(subject, stimuli, task)
 ```
 
 This scope uses the experiment runner's validation, records and cleanup. It

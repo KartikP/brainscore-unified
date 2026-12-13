@@ -31,8 +31,6 @@ them, as in one process. A failure of the subject arrives in the evaluator as an
 the same type name and message, not of the same class. The evaluator's module state lives for
 one run (all its repetitions and its analysis); the pre-flight and each run start a new process.
 """
-from __future__ import annotations
-
 import base64
 from collections import Counter
 import hashlib
@@ -42,7 +40,6 @@ import mimetypes
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -237,7 +234,7 @@ class _SubjectAdapter:
     session: one stimulus row (the
     message parts in order), a ``TaskContext`` (the system text as the
     instruction, a ``Text`` response with the call's temperature and length,
-    the order of the parts, ``trial_memory='none'``) and the output
+    the order of the parts) and the output
     ``behavior:text``. The subject answers through ``participate`` only
     (Contract Rule 1.1). Each session is one repetition of the run record
     (``<CogGym repetition>.<call>``), so tools record the request and the
@@ -286,7 +283,7 @@ class _SubjectAdapter:
         self.answers.pop(trial_id, None)
         row, present = _trial_row(messages, self.media_directory)
         stimuli = StimulusSet(pd.DataFrame([{'stimulus_id': trial_id, **row}]))
-        task = TaskContext(instruction=system, present=present, trial_memory='none',
+        task = TaskContext(instruction=system, present=present,
                            response=Text(max_tokens=max_tokens, temperature=float(temperature)))
         record_repetition = f'{self.repetition}.{self.call_index}'
         self.call_index += 1

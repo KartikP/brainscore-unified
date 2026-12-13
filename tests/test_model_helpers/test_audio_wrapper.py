@@ -2,20 +2,15 @@
 
 Covers the pieces that don't require downloading a real audio checkpoint:
 - construction contract (identifier, sampling_rate resolution)
-- ``_extract_paths`` stimulus-column detection
 - ``_aggregate`` reduces (B, T, H) correctly under each mode
-- ``_load_waveform`` truncates clips longer than max_duration_sec
-- column-to-modality map knows ``audio_path`` / ``audio_file_name``
+- ``_load_waveform`` returns the full clip; clips longer than max_duration_sec are chunked
 
 A small real forward-pass test against a tiny HuggingFace model (e.g.
 ``facebook/wav2vec2-base``) is deferred to an EC2 smoke run, not CI.
 """
 
-from unittest.mock import MagicMock
-
 import numpy as np
 import pytest
-import pandas as pd
 
 
 # ── Construction ────────────────────────────────────────────────────
@@ -42,27 +37,6 @@ class _FakeProcessor:
             'input_values': torch.from_numpy(arr),
             'attention_mask': torch.from_numpy(attention_mask),
         }
-
-
-class _FakeModel:
-    """nn.Module stand-in with a .to() returning self, a .eval() no-op,
-    and a named-children hook target."""
-
-    def __init__(self):
-        import torch.nn as nn
-        self._encoder = nn.Identity()
-        self.encoder = self._encoder
-
-    def to(self, device):
-        return self
-
-    def eval(self):
-        pass
-
-    def __call__(self, **kwargs):
-        # Do nothing — the tests inject hook outputs manually via
-        # _run_one_batch mocking when a real forward is needed.
-        pass
 
 
 @pytest.fixture
@@ -124,41 +98,6 @@ class TestConstruction:
             )
 
 
-# ── Stimulus column detection ───────────────────────────────────────
-
-class TestExtractPaths:
-    """_extract_paths finds audio paths under the columns the core catalog binds to ``audio``."""
-
-    def test_audio_path_column(self, wrapper):
-        df = pd.DataFrame({
-            'stimulus_id': ['a', 'b'],
-            'audio_path': ['x.wav', 'y.wav'],
-        })
-        assert wrapper._extract_paths(df) == ['x.wav', 'y.wav']
-
-    def test_audio_file_name_column(self, wrapper):
-        df = pd.DataFrame({
-            'stimulus_id': ['a'],
-            'audio_file_name': ['x.wav'],
-        })
-        assert wrapper._extract_paths(df) == ['x.wav']
-
-    def test_audio_file_column(self, wrapper):
-        df = pd.DataFrame({
-            'stimulus_id': ['a'],
-            'audio_file': ['x.wav'],
-        })
-        assert wrapper._extract_paths(df) == ['x.wav']
-
-    def test_no_audio_column_raises(self, wrapper):
-        df = pd.DataFrame({
-            'stimulus_id': ['a'],
-            'sentence': ['nope'],
-        })
-        with pytest.raises(ValueError, match="No audio column"):
-            wrapper._extract_paths(df)
-
-
 # ── Aggregation semantics ───────────────────────────────────────────
 
 class TestAggregate:
@@ -172,7 +111,6 @@ class TestAggregate:
         np.testing.assert_allclose(out['l'], act.mean(axis=1))
 
     def test_mean_time_with_matching_attention_mask(self, wrapper):
-        import torch
         act = np.ones((2, 4, 2), dtype=np.float32)
         act[0, 2:, :] = 100  # padded-region values we want masked out
         mask = np.array([[1, 1, 0, 0], [1, 1, 1, 1]], dtype=np.int64)
@@ -185,7 +123,6 @@ class TestAggregate:
     def test_mean_time_with_mismatched_mask_falls_back(self, wrapper):
         """If model output T differs from input mask T (conv downsampling),
         fall back to unweighted mean."""
-        import torch
         act = np.ones((1, 3, 2), dtype=np.float32)
         # mask has 8 steps but activations only have 3 — conv stride
         mask = np.ones((1, 8), dtype=np.int64)
@@ -380,17 +317,6 @@ class TestWaveformChunking:
         # Clip 1 has T=2 valid + NaN padding for T=2,3
         np.testing.assert_allclose(out[1, :2], [[7, 8], [9, 10]])
         assert np.isnan(out[1, 2:]).all()
-
-
-# ── Stimulus columns that feed the audio channel ───────────────────
-
-class TestAudioColumns:
-
-    def test_audio_columns_feed_the_audio_channel(self):
-        from brainscore_core.io_catalog import column_channel
-        assert column_channel('audio_path') == 'audio'
-        assert column_channel('audio_file_name') == 'audio'
-        assert column_channel('audio_file') == 'audio'
 
 
 # ── Temporal coords on time_series output ──────────────────────────

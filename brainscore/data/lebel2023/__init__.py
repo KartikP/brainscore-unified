@@ -14,8 +14,7 @@ build before the files are hosted, convert the source pickle in the source folde
 """
 
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
-from brainscore.data import local
-from brainscore.data.packaging import DataBuilder
+from brainscore.data import DataBuilder, local
 
 LANA_ATLAS = local.register(local.LocalAsset(
     name='lana-atlas',
@@ -30,8 +29,6 @@ LANA_ATLAS = local.register(local.LocalAsset(
 
 from . import hosted  # noqa: E402
 from .data import DEFAULT_CONTEXT_TR, DEFAULT_CONTEXT_WORDS, IDENTIFIER, build_word_level, load  # noqa: E402
-
-WORDS_IDENTIFIER = f'{IDENTIFIER}-words'
 
 data_builder_registry['lebel2023'] = lambda: DataBuilder(
     source='LeBel et al. 2023, OpenNeuro ds003020 (https://openneuro.org/datasets/ds003020), CC0, as one '

@@ -268,9 +268,6 @@ def _language_pair(identifier, monkeypatch, answered):
     monkeypatch.setattr(family, 'answering_parts', lambda *a, **k: dict(parts))
     audio = lambda *a, **k: (Tower('audio', [f'encoder.layers.{i}' for i in range(12)], log), None)
     monkeypatch.setattr(_shared, 'build_audio_wrapper', audio)
-    if 'blip2' in identifier:
-        from brainscore.models.multimodal_av_blip2_wav2vec2 import model as registration
-        monkeypatch.setattr(registration, 'build_audio_wrapper', audio)
     return brainscore.model_registry[identifier](), log
 
 

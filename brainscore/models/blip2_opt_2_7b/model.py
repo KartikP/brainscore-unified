@@ -35,7 +35,6 @@ the likelihood then scores ``f"{text} {option}"`` with no start token (after the
 picture's query tokens when the trial has a picture), as EWoK's ``score`` does.
 """
 
-import functools
 import re
 from typing import List, Optional, Tuple
 
@@ -51,18 +50,7 @@ from brainscore_core.responses import Choice, Prompt, Text
 from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 from brainscore_core.hf_compat import pin_image_processor
 from brainscore.models._shared import one_layer_pca
-
-
-def _load_preprocess_images(image_filepaths, processor):
-    """The images at ``image_filepaths`` as RGB, prepared by a HuggingFace image ``processor``."""
-    images = []
-    for path in image_filepaths:
-        with Image.open(path) as img:
-            if img.mode != 'RGB':
-                img = img.convert('RGB')
-            images.append(img.copy())
-    processed = processor(images=images, return_tensors='pt')
-    return processed['pixel_values'].numpy()
+from brainscore.models._hf_image import hf_image_preprocessing
 
 
 REGION_LAYER_MAP = {
@@ -245,7 +233,7 @@ def picture_extractor(blip_model, blip_processor, identifier: str, backbone_id=N
         identifier=identifier,
         backbone_id=backbone_id,
         model=blip_model.vision_model,
-        preprocessing=functools.partial(_load_preprocess_images, processor=blip_processor),
+        preprocessing=hf_image_preprocessing(blip_processor),
     )
     # The PCA below fits each layer's components on that layer alone (random_state=0), one layer at a time, and
     # applies them layer by layer, so a layer has the same values recorded alone or with others. One layer at a

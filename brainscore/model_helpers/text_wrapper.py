@@ -180,13 +180,13 @@ class TextWrapper(CachingExtractor):
 
     _INPUTS = 'texts'
 
-    def _table_inputs(self, stimulus_set):
+    def _table_inputs(self, stimuli):
         """The texts of a table: each row's sentence, with its passage context (``context_id``)."""
         from brainscore_core.text import contextualized_texts
-        if 'context_id' in stimulus_set.columns and self._layer_aggregation == 'sequence':
+        if 'context_id' in stimuli.columns and self._layer_aggregation == 'sequence':
             raise ValueError('context_id passage grouping requires last or mean; '
                              'sequence inputs must supply their complete text explicitly.')
-        return contextualized_texts(stimulus_set)
+        return contextualized_texts(stimuli)
 
     def _key_inputs(self, texts):
         return texts
@@ -209,8 +209,6 @@ class TextWrapper(CachingExtractor):
         return self._from_texts(texts, layers, stimuli_identifier)
 
     def _from_texts(self, texts, layers, stimuli_identifier=None):
-        if not layers:
-            raise ValueError("No layers passed to retrieve activations from")
 
         logger.info('Running text stimuli')
         layer_activations = self._get_activations_batched(texts, layers)
@@ -455,10 +453,6 @@ class TextWrapper(CachingExtractor):
 
         return LiveRecording(self._model, self._model, layers, as_array, lambda activity, mask, _row:
                              self._layers(self._reduce(activity, mask), [None]), inputs)
-
-    def layer_names(self):
-        """Layer paths this extractor can record, relative to the module it wraps."""
-        return [name for name, _ in self._model.named_modules(remove_duplicate=False) if name]
 
     def _package(self, layer_activations, texts):
         """Package layer activations into NeuroidAssembly.

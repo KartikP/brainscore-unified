@@ -24,13 +24,9 @@ REGION_LAYER_MAP = {
 LANGUAGE_LAYER = 'layers.28'
 
 
-# The behavior outputs that the answering parts give.
-ANSWERED = ('behavior', 'behavior:choice', 'behavior:rating', 'behavior:text', 'behavior:probabilities',
-            'behavior:log_probabilities', 'behavior:rt')
-
 def get_model(identifier: str) -> BrainScoreModel:
     assert identifier == 'qwen2.5-vl-wav2vec2'
-    from brainscore.models._shared import build_audio_wrapper
+    from brainscore.models._shared import ANSWERED, build_audio_wrapper
     from brainscore.models.qwen25_vl_3b.model import (CORTEX, answering_parts, load_qwen, picture_extractor,
                                                      text_extractor)
     from brainscore.selection import LayerSelector

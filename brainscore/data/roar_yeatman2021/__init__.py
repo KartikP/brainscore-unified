@@ -1,7 +1,7 @@
 """Data plugin for ROAR / Yeatman2021 lexical-decision assets."""
 
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
-from brainscore.data.packaging import DataBuilder
+from brainscore.data import DataBuilder
 
 
 STIMULUS_SET_ID = 'Yeatman2021'

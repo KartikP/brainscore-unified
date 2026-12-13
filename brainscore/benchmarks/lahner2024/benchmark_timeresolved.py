@@ -155,7 +155,7 @@ from brainscore.temporal import (
 )
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.metrics.encoding import SklearnRidge, cross_validated_r, ridge
-from brainscore.benchmarks import benchmark_score, not_estimated, voxel_score
+from brainscore.benchmarks import not_estimated, voxel_score
 
 from .benchmark import (
     BIBTEX,
@@ -364,8 +364,6 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
             ``build_auditory_mask``). Give at most one of the two.
         identifier: the benchmark identifier (required; the class is not registered).
     """
-
-    trial_memory = 'none'   # each clip is an independent trial
 
     def __init__(
         self,

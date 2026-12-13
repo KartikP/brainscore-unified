@@ -12,6 +12,8 @@ from pathlib import Path
 import brainscore
 
 MODELS = Path(brainscore.__file__).parent / 'models'
+# A copy of the model template lands in MODELS, so the template states it too.
+TEMPLATE = Path(__file__).parents[2] / 'templates' / 'new_model' / 'model.py'
 # Plugins whose layers the code does not show to be independent; they answer a region in one event.
 NOT_SHOWN = {'voneresnet_50_non_stochastic': 'VOneNet takes noise_mode from the checkpoint; the code does not show it'}
 
@@ -74,9 +76,10 @@ def _unstated(path: Path) -> list:
 
 
 def _plugin_files() -> dict:
-    """``{plugin folder: [files that name PytorchWrapper]}``, test files left out."""
+    """``{plugin folder or shared module: [files that name PytorchWrapper]}``, test files left out. A shared module
+    of the plugins (``models/_timm.py``) builds the wrapper of its plugins, so it is read too."""
     found = {}
-    for path in sorted(MODELS.glob('*/**/*.py')):
+    for path in sorted(MODELS.glob('*.py')) + sorted(MODELS.glob('*/**/*.py')):
         tree = ast.parse(path.read_text(encoding='utf-8'))
         if not path.name.startswith('test') and (_wrapper_names(tree) or any(
                 _is_wrapper(node, ()) for node in ast.walk(tree))):
@@ -88,7 +91,7 @@ def test_every_plugin_that_builds_a_pytorchwrapper_states_independent_layers():
     plugins = _plugin_files()
     assert plugins, 'no plugin imports PytorchWrapper: the scan found nothing'
     missing = [entry for folder, paths in plugins.items() if folder not in NOT_SHOWN
-               for path in paths for entry in _unstated(path)]
+               for path in paths for entry in _unstated(path)] + _unstated(TEMPLATE)
     assert not missing, (f'{missing} build or extend a PytorchWrapper with no statement. State '
                          '`<wrapper>.independent_layers = True` in the same function (or the class) when a layer '
                          'has the same values recorded alone or with others (module docstring), or list the '

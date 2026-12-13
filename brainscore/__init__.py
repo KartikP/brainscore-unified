@@ -208,7 +208,7 @@ benchmark_registry: Dict[str, Callable[[], Benchmark]] = _Registry('benchmark_re
 metric_registry: Dict[str, Callable[[], Metric]] = _Registry('metric_registry', 'metrics')
 data_registry: Dict[str, Callable[..., Any]] = _Registry('data_registry', 'data')
 stimulus_set_registry: Dict[str, Callable[..., Any]] = _Registry('stimulus_set_registry', 'data')
-# Factories of how each data plugin is packaged from its source (``brainscore.data.packaging.DataBuilder``).
+# Factories of how each data plugin is packaged from its source (``brainscore.data.DataBuilder``).
 data_builder_registry: Dict[str, Callable[[], Any]] = _Registry('data_builder_registry', 'data')
 _REGISTRIES = (model_registry, benchmark_registry, metric_registry, data_registry,
                stimulus_set_registry, data_builder_registry)

@@ -8,9 +8,11 @@ copy of the code it replaced.
 import numpy as np
 import pytest
 import torch
-import xarray
 from PIL import Image
 
+from brainscore.model_helpers.audio_wrapper import AudioWrapper
+from brainscore.model_helpers.video_wrapper import VideoWrapper
+from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
 from tests.test_model_helpers.test_wrapper_cache_guard import _PatchProcessor, _image_files, _stimuli, vlm_vision_wrapper
 
 pytestmark = pytest.mark.unit
@@ -186,13 +188,14 @@ class _PixelProcessor:
 @pytest.mark.parametrize('folder', ['clip_vit_b_32', 'blip2_opt_2_7b'])
 def test_the_image_loader_of_each_folder_prepares_images_as_the_old_copies(folder, tmp_path):
     import importlib
-    load = importlib.import_module(f'brainscore.models.{folder}.model')._load_preprocess_images
+    from brainscore.models._hf_image import hf_image_preprocessing
+    assert importlib.import_module(f'brainscore.models.{folder}.model').hf_image_preprocessing is hf_image_preprocessing
     rng = np.random.default_rng(2)
     paths = []
     for mode, shape in (('RGB', (4, 4, 3)), ('L', (4, 4)), ('RGBA', (4, 4, 4))):
         paths.append(str(tmp_path / f'{mode}.png'))
         Image.fromarray(rng.integers(0, 256, shape, dtype=np.uint8), mode).save(paths[-1])
-    result = load(paths, processor=_PixelProcessor())
+    result = hf_image_preprocessing(_PixelProcessor())(paths)
     expected = _old_load_preprocess_images(paths, processor=_PixelProcessor())
     assert result.dtype == expected.dtype and np.array_equal(result, expected)
 
@@ -224,17 +227,15 @@ def test_a_recorded_pass_of_flattened_patches_without_a_grid_is_refused():
 
 # -- input columns from the core catalog ----------------------------------------------
 
+# The table reader of each family wrapper, by the channel it reads.
+_READERS = {'audio': AudioWrapper._table_inputs, 'vision:video': VideoWrapper._extract_video_paths,
+            'vision:image': VLMVisionWrapper._table_inputs}
+
 def test_each_wrapper_reads_the_columns_the_catalog_binds_to_its_channel():
     import pandas as pd
     from brainscore_core.io_catalog import stimulus_columns
-    from brainscore.model_helpers.audio_wrapper import AudioWrapper
-    from brainscore.model_helpers.video_wrapper import VideoWrapper
-    from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
     catalog = stimulus_columns()
-    readers = {'audio': AudioWrapper._extract_paths,
-               'vision:video': lambda table: VideoWrapper._extract_video_paths(None, table),
-               'vision:image': lambda table: VLMVisionWrapper._extract_paths(None, table)}
-    for channel, read in readers.items():
+    for channel, read in _READERS.items():
         for column in [column for column, fed in catalog.items() if fed == channel]:
             assert read(pd.DataFrame({'stimulus_id': ['a'], column: ['x']})) == ['x'], (channel, column)
         others = [column for column, fed in catalog.items() if fed != channel]
@@ -245,15 +246,13 @@ def test_each_wrapper_reads_the_columns_the_catalog_binds_to_its_channel():
 def test_stored_paths_keep_their_place_in_each_wrapper():
     """Images: ``stimulus_paths`` first (a brainio ``filename`` column holds names, not paths).
     Clips: a clip column first, then ``stimulus_paths``. Sound: a sound column only."""
-    from brainscore.model_helpers.video_wrapper import VideoWrapper
-    from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
     table = _stimuli('family-paths', filename=['a.png'], video_path=['clip.mp4'])
     table.stimulus_paths = {'s0': '/stored/a.png'}
-    assert VLMVisionWrapper._extract_paths(None, table) == ['/stored/a.png']
-    assert VideoWrapper._extract_video_paths(None, table) == ['clip.mp4']
+    assert VLMVisionWrapper._table_inputs(table) == ['/stored/a.png']
+    assert VideoWrapper._extract_video_paths(table) == ['clip.mp4']
     del table['video_path']
     table.stimulus_paths = {'s0': '/stored/clip.mp4'}
-    assert VideoWrapper._extract_video_paths(None, table) == ['/stored/clip.mp4']
+    assert VideoWrapper._extract_video_paths(table) == ['/stored/clip.mp4']
 
 
 @pytest.mark.parametrize('channel, columns', [
@@ -262,12 +261,7 @@ def test_stored_paths_keep_their_place_in_each_wrapper():
 def test_of_two_candidate_columns_the_catalog_order_decides(channel, columns):
     """The table lists the less preferred column first; the catalog's order still decides."""
     import pandas as pd
-    from brainscore.model_helpers.audio_wrapper import AudioWrapper
-    from brainscore.model_helpers.video_wrapper import VideoWrapper
-    from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
-    read = {'audio': AudioWrapper._extract_paths,
-            'vision:video': lambda table: VideoWrapper._extract_video_paths(None, table),
-            'vision:image': lambda table: VLMVisionWrapper._extract_paths(None, table)}[channel]
+    read = _READERS[channel]
     table = pd.DataFrame({'stimulus_id': ['a'], columns[0]: ['less preferred'], columns[1]: ['preferred']})
     assert read(table) == ['preferred']
 
@@ -279,12 +273,7 @@ def test_of_two_candidate_columns_the_catalog_order_decides(channel, columns):
 def test_a_table_without_an_accepted_column_is_refused_with_the_accepted_columns(channel, accepted):
     import re
     import pandas as pd
-    from brainscore.model_helpers.audio_wrapper import AudioWrapper
-    from brainscore.model_helpers.video_wrapper import VideoWrapper
-    from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
-    read = {'audio': AudioWrapper._extract_paths,
-            'vision:video': lambda table: VideoWrapper._extract_video_paths(None, table),
-            'vision:image': lambda table: VLMVisionWrapper._extract_paths(None, table)}[channel]
+    read = _READERS[channel]
     with pytest.raises(ValueError, match=re.escape(f'expected one of {accepted}')):
         read(pd.DataFrame({'stimulus_id': ['a'], 'sentence': ['x']}))
 

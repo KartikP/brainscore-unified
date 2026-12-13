@@ -49,12 +49,9 @@ kept under ``record`` (``attrs['trace']``) and replays in the task repository's 
 No NodeKit benchmark is on the leaderboard (``NOT_ON_LEADERBOARD``, stated on each score): the data is a pilot of 5
 participants.
 """
-from __future__ import annotations
-
-import functools
 from typing import Optional
 import json
-from functools import cached_property
+from functools import cached_property, lru_cache
 
 import numpy as np
 import pandas as pd
@@ -171,7 +168,7 @@ def faces_ceiling(participants: pd.DataFrame) -> float:
                                     .reindex(each[p].index))[0] for p in each]))
 
 
-@functools.lru_cache(maxsize=4)
+@lru_cache(maxsize=4)
 def _faces_floor(mean: tuple) -> list:
     """The Spearman correlations of 1000 random permutations (seed 0) of the participants' mean distances
     with themselves; computed once for each set of means."""
@@ -278,8 +275,6 @@ class NodeKitBenchmark(BenchmarkBase):
     time), so the share of invalid steps (``invalid_step_share``) is stated and does not change an answer state.
     The steps whose reply the provider stopped (a content filter) are among them and are stated apart
     (``provider_stopped_steps``)."""
-
-    trial_memory = 'none'       # one run of the task is one episode that starts empty
 
     def __init__(self, identifier: str, task: str, max_steps: Optional[int] = None, pacing: str = 'realtime',
                  dense_step_ms: Optional[float] = None, view: str = 'agent', acts_per_step: Optional[int] = None,

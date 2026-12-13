@@ -1,9 +1,4 @@
 from brainscore import model_registry
+from .model import WordRate
 
-
-def _load():  # defer imports to load time (keep `import brainscore` light)
-    from .model import WordRate
-    return WordRate()
-
-
-model_registry['word-rate'] = _load
+model_registry['word-rate'] = lambda: WordRate()

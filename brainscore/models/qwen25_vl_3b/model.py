@@ -51,7 +51,6 @@ CORTEX = CompositeSelector(tuple((layer, None) for layer in CORTEX_LAYERS), moda
 # A declared search population, not an independently validated brain mapping.
 # Unit selectivity is determined by the benchmark's real/pseudo localizer.
 VWFA_LAYER = 'blocks.28'
-ABLATION_VARIANT = 'qwen2.5-vl-3b-vwfa'
 
 # Sizes share the vision tower (32 blocks, so the vision regions are the same)
 # and differ in the decoder. The 7B language layer is provisional: ~2/3 of its
@@ -166,27 +165,12 @@ def load_qwen(identifier: str, size: str):
     # The whole model on one device: the 7B's output head is not tied to its
     # input embeddings, so moving the towers alone would leave it behind.
     from brainscore.model_helpers.device import select_device
+    from brainscore.models._shared import add_mlp_hidden_modules
     qwen_model = qwen_model.to(select_device())
-    add_mlp_hidden_modules(qwen_model.model.visual)
+    add_mlp_hidden_modules(qwen_model.model.visual.blocks)
     qwen_processor = AutoProcessor.from_pretrained(hf_id, **download)
     qwen_processor = pin_image_processor(qwen_processor, hf_id, **download)
     return qwen_model, qwen_processor, download
-
-
-def add_mlp_hidden_modules(visual) -> None:
-    """Give the gated MLP of each vision block its hidden layer as a module ``hidden``: the forward becomes
-    ``down_proj(hidden(act_fn(gate_proj(x)) * up_proj(x)))``, with ``hidden`` an identity, so every value of the model
-    stays the same (a test compares the outputs) and a hook can record the product of the two branches. The forward is
-    a method bound to its module (``types.MethodType``), so a deep copy computes with its own modules."""
-    import types
-    for block in visual.blocks:
-        block.mlp.hidden = torch.nn.Identity()
-        block.mlp.forward = types.MethodType(_gated_mlp, block.mlp)
-
-
-def _gated_mlp(self, x):
-    """The forward of a gated MLP with its hidden layer as a module."""
-    return self.down_proj(self.hidden(self.act_fn(self.gate_proj(x)) * self.up_proj(x)))
 
 
 def picture_extractor(qwen_model, qwen_processor, identifier: str):

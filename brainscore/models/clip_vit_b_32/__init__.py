@@ -1,17 +1,12 @@
 from brainscore import model_registry
 
 
-def _load():  # defer heavy imports to load time (keep `import brainscore` light)
-    from .model import get_model
-    return get_model('clip-vit-b-32')
+def _loader(identifier):
+    def load():  # heavy imports at load time, not at `import brainscore`
+        from .model import get_model
+        return get_model(identifier)
+    return load
 
 
-model_registry['clip-vit-b-32'] = _load
-
-
-def _load_zero_shot():
-    from .model import get_model
-    return get_model('clip-vit-b-32-zero-shot')
-
-
-model_registry['clip-vit-b-32-zero-shot'] = _load_zero_shot
+model_registry['clip-vit-b-32'] = _loader('clip-vit-b-32')
+model_registry['clip-vit-b-32-zero-shot'] = _loader('clip-vit-b-32-zero-shot')

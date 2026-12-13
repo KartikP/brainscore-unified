@@ -2,16 +2,7 @@ from functools import partial
 
 from brainscore import benchmark_registry
 from .auditory_roi import build_auditory_mask
-
-
-def _load(*arguments, **configuration):
-    from .benchmark import Lahner2024BOLDMoments
-    return Lahner2024BOLDMoments(*arguments, **configuration)
-
-
-def _load_visual(**configuration):
-    from .benchmark import _visual_benchmark
-    return _visual_benchmark(**configuration)
+from .benchmark import Lahner2024BOLDMoments, _visual_benchmark
 
 
 # Noise ceiling for the visual-ROI voxel set: a reliability, a share of variance (the unit of
@@ -50,20 +41,21 @@ VISUAL_ROI_CEILING = 0.7251658433647332
 _AUDIOVISUAL = ('vision:image', 'vision:video', 'audio')
 
 benchmark_registry['Lahner2024-fMRI-naturalistic'] = partial(
-    _load_visual, form='clips', identifier='Lahner2024-fMRI-naturalistic')
+    _visual_benchmark, form='clips', identifier='Lahner2024-fMRI-naturalistic')
 benchmark_registry['Lahner2024-fMRI-naturalistic-visualROI'] = partial(
-    _load_visual, form='clips', reliability_threshold=0.3, identifier='Lahner2024-fMRI-naturalistic-visualROI')
+    _visual_benchmark, form='clips', reliability_threshold=0.3, identifier='Lahner2024-fMRI-naturalistic-visualROI')
 benchmark_registry['Lahner2024-fMRI-naturalistic-frames'] = partial(
-    _load_visual, form='frames', identifier='Lahner2024-fMRI-naturalistic-frames')
+    _visual_benchmark, form='frames', identifier='Lahner2024-fMRI-naturalistic-frames')
 benchmark_registry['Lahner2024-fMRI-naturalistic-frames-visualROI'] = partial(
-    _load_visual, form='frames', reliability_threshold=0.3, identifier='Lahner2024-fMRI-naturalistic-frames-visualROI')
+    _visual_benchmark, form='frames', reliability_threshold=0.3,
+    identifier='Lahner2024-fMRI-naturalistic-frames-visualROI')
 benchmark_registry['Lahner2024-fMRI-naturalistic-multimodal'] = partial(
-    _load, channels=_AUDIOVISUAL, identifier='Lahner2024-fMRI-naturalistic-multimodal')
+    Lahner2024BOLDMoments, channels=_AUDIOVISUAL, identifier='Lahner2024-fMRI-naturalistic-multimodal')
 benchmark_registry['Lahner2024-fMRI-naturalistic-multimodal-visualROI'] = partial(
-    _load, channels=_AUDIOVISUAL, reliability_threshold=0.3,
+    Lahner2024BOLDMoments, channels=_AUDIOVISUAL, reliability_threshold=0.3,
     identifier='Lahner2024-fMRI-naturalistic-multimodal-visualROI', ceiling=VISUAL_ROI_CEILING)
 benchmark_registry['Lahner2024-fMRI-naturalistic-multimodal-auditoryROI'] = partial(
-    _load, channels=_AUDIOVISUAL, voxel_mask_fn=build_auditory_mask,
+    Lahner2024BOLDMoments, channels=_AUDIOVISUAL, voxel_mask_fn=build_auditory_mask,
     identifier='Lahner2024-fMRI-naturalistic-multimodal-auditoryROI')
 
 # The TR time-series class (`benchmark_timeresolved.Lahner2024BOLDMoments_timeresolved`) is not registered.

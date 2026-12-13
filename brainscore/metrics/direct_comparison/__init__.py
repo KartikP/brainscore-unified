@@ -4,4 +4,4 @@ from .metric import DirectComparisonMetric
 
 __all__ = ['DirectComparisonMetric']
 
-metric_registry['direct-comparison'] = lambda shuffle_seed=0: DirectComparisonMetric(shuffle_seed)
+metric_registry['direct-comparison'] = DirectComparisonMetric

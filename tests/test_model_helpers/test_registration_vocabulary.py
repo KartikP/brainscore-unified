@@ -163,6 +163,8 @@ def build(monkeypatch):
     The stubs are in sys.modules only while the module loads and get_model()
     runs, so later evaluation (sklearn, scipy) never sees a fake torch.
     """
+    # Qwen imports the shared helpers in get_model(); import them (sklearn, scipy) before the fake torch is in place.
+    import brainscore.models._shared  # noqa: F401
     loads = []
 
     def loader(kind, factory):
@@ -385,7 +387,8 @@ def test_clip_keeps_its_wrappers_and_preprocessing(build, tmp_path):
     assert vision.kwargs == {'identifier': 'clip-vit-b-32', 'backbone_id': None, 'model': clip.vision_model,
                              'preprocessing': preprocessing}
     assert 'image_size' not in vars(vision)
-    assert preprocessing.func is module._load_preprocess_images
+    from brainscore.models._hf_image import hf_image_preprocessing
+    assert preprocessing.func is hf_image_preprocessing(processor).func
     assert preprocessing.keywords == {'processor': processor}
     assert text.kwargs == {'model': clip.text_model, 'tokenizer': processor.tokenizer,
                            'identifier': 'clip-vit-b-32-text',
