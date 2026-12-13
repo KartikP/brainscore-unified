@@ -109,6 +109,7 @@ def test_a_things_eeg2_file_without_credentials_is_asked_unsigned_and_a_refusal_
             if not self.unsigned:
                 raise NoCredentialsError()
             raise ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     monkeypatch.setattr(data, '_client', lambda unsigned=False: Client(unsigned))
     monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': '0' * 64})
     with pytest.raises(LoadError, match='was refused .* package things-eeg2'):
@@ -133,6 +134,7 @@ def test_a_public_things_eeg2_file_loads_without_credentials(tmp_path, monkeypat
             if not self.unsigned:
                 raise NoCredentialsError()
             Path(path).write_bytes(content)
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     monkeypatch.setattr(data, '_client', lambda unsigned=False: Client(unsigned))
     monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': hashlib.sha256(content).hexdigest()})
     path = data.packaged_file('sub-01_test.nc', root=tmp_path)

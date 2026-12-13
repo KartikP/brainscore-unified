@@ -80,23 +80,26 @@ def test_a_missing_packaged_file_is_fetched_from_the_hosted_copy_and_checked(tmp
     import brainscore
     from brainscore import LoadError
     from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    hosted = tmp_path / 'home' / 'hosted' / 'things-eeg2'
     good = b'stimuli'
     monkeypatch.setattr(data, '_hosted_sha256', lambda: {'stimuli.csv': hashlib.sha256(good).hexdigest(),
                                                           'files.csv': hashlib.sha256(b'other').hexdigest()})
     storage = _Storage({f'{data.HOSTED}/packaged/stimuli.csv': good,
                         f'{data.HOSTED}/packaged/files.csv': b'changed'})
     monkeypatch.setattr(data, '_client', lambda: storage)
-    assert data.packaged_file('stimuli.csv', tmp_path).read_bytes() == good
+    assert data.packaged_file('stimuli.csv', tmp_path) == hosted / 'stimuli.csv'
+    assert (hosted / 'stimuli.csv').read_bytes() == good
     data.packaged_file('stimuli.csv', tmp_path)                     # read where it is: no second fetch
     assert storage.asked == [f'{data.HOSTED}/packaged/stimuli.csv']
     with pytest.raises(ValueError, match='sha256'):
         data.packaged_file('files.csv', tmp_path)
-    assert not (tmp_path / 'files.csv').exists()
+    assert not (hosted / 'files.csv').exists()
     monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': '0' * 64})
     with pytest.raises(LoadError, match='python -m brainscore.data package things-eeg2') as caught:
         brainscore.load_dataset('things-eeg2', 'sub-01', 'test', root=tmp_path)
     assert 'the request for its neural or behavioral data was refused' in str(caught.value)
-    assert not (tmp_path / 'sub-01_test.nc.part').exists()
+    assert not (hosted / 'sub-01_test.nc.part').exists() and sorted(p.name for p in tmp_path.iterdir()) == ['home']
 
 
 @pytest.mark.parametrize('refused', ['sub-01_test.nc', 'stimuli.csv'])
@@ -116,8 +119,7 @@ def test_the_command_that_a_refusal_names_runs_after_the_refusal(refused, tmp_pa
             'stimuli.csv': lambda: brainscore.load_stimulus_set('things-eeg2')}[refused]
     with pytest.raises(LoadError, match='was refused') as caught:
         load()
-    default = home / 'packaged' / 'things-eeg2'
-    assert list(home.iterdir()) == [home / 'packaged'] and list(default.iterdir()) == []   # an empty folder stays
+    assert not (home / 'packaged').exists()         # a refused read writes nothing where the local build goes
     words = shlex.split(re.search(r'Build it locally with: (.+?) \(its README', str(caught.value)).group(1))
     assert words[:4] == ['python', '-m', 'brainscore.data', 'package']
     source = make_source(home / 'sources' / 'things-eeg2')
@@ -196,7 +198,9 @@ def test_a_public_image_loads_with_no_credentials(tmp_path, monkeypatch):
     packaged = _images_only(tmp_path, monkeypatch, _NoCredentials(), storage)
     stimuli = brainscore.load_stimulus_set('things-eeg2')
     assert len(stimuli) == len(TRAIN) and len(storage.asked) == len(TRAIN)
-    assert (packaged / 'images' / 'abacus' / 'abacus_01b.jpg').read_bytes() == b'abacus_01b.jpg'
+    hosted = tmp_path / 'home' / 'hosted' / 'things-eeg2'
+    assert (hosted / 'images' / 'abacus' / 'abacus_01b.jpg').read_bytes() == b'abacus_01b.jpg'
+    assert [path.name for path in packaged.rglob('*')] == ['stimuli.csv']
 
 
 @pytest.mark.parametrize('credentials', [False, True])
@@ -218,3 +222,116 @@ def test_an_image_with_no_network_keeps_its_error(tmp_path, monkeypatch):
     _images_only(tmp_path, monkeypatch, _NoCredentials(), _NoNetwork())
     with pytest.raises(EndpointConnectionError):
         brainscore.load_stimulus_set('things-eeg2')
+
+
+def _hosted(monkeypatch, files):
+    """A hosted copy that holds ``files`` (name: bytes), which the pinned sha256 list names; its request log."""
+    import hashlib
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setattr(data, '_hosted_sha256', lambda: {name: hashlib.sha256(value).hexdigest()
+                                                          for name, value in files.items()})
+    storage = _Storage({f'{data.HOSTED}/packaged/{name}': value for name, value in files.items()})
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: storage)
+    return storage
+
+
+def _state(folder):
+    """Each file under ``folder``: its modification time and bytes."""
+    return {path.relative_to(folder).as_posix(): (path.stat().st_mtime_ns, path.read_bytes())
+            for path in sorted(folder.rglob('*')) if path.is_file()}
+
+
+@pytest.fixture
+def built(tmp_path, monkeypatch):
+    """A data home with a whole local build of the made-up source; its local build folder."""
+    from brainscore.data import package_data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    package_data('things-eeg2', source=make_source(tmp_path / 'source'))
+    return tmp_path / 'home' / 'packaged' / 'things-eeg2'
+
+
+@pytest.mark.parametrize('answer', ['file', 'refusal'])
+def test_a_fetch_with_a_local_build_present_writes_only_to_the_hosted_folder(answer, built, monkeypatch):
+    from botocore.exceptions import ClientError
+    from brainscore.data.things_eeg2 import data
+    (built / 'sub-02_test.nc').unlink()             # listed in build.json, absent
+    before = _state(built)
+    storage = _hosted(monkeypatch, {'sub-02_test.nc': b'hosted trials'})
+    if answer == 'refusal':
+        storage.files.clear()
+        with pytest.raises(ClientError):
+            data.packaged_file('sub-02_test.nc')
+        assert list((built.parent.parent / 'hosted' / 'things-eeg2').iterdir()) == []
+    else:
+        for _ in range(2):                          # two reads: the second reads the same file, with no request
+            assert data.packaged_file('sub-02_test.nc') == built.parent.parent / 'hosted' / 'things-eeg2' / \
+                'sub-02_test.nc'
+        assert storage.asked == [f'{data.HOSTED}/packaged/sub-02_test.nc']
+    assert _state(built) == before
+
+
+def test_a_hosted_file_in_the_old_place_is_moved_at_first_use_and_another_file_there_is_not_read(tmp_path,
+                                                                                                monkeypatch):
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    old, hosted = tmp_path / 'home' / 'packaged' / 'things-eeg2', tmp_path / 'home' / 'hosted' / 'things-eeg2'
+    old.mkdir(parents=True)
+    (old / 'stimuli.csv').write_bytes(b'hosted table')
+    (old / 'files.csv').write_bytes(b'mine')
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table', 'files.csv': b'hosted files'})
+    assert data.packaged_file('stimuli.csv') == hosted / 'stimuli.csv'
+    assert (hosted / 'stimuli.csv').read_bytes() == b'hosted table' and not (old / 'stimuli.csv').exists()
+    assert data.packaged_file('files.csv').read_bytes() == b'hosted files'
+    assert storage.asked == [f'{data.HOSTED}/packaged/files.csv'] and (old / 'files.csv').read_bytes() == b'mine'
+
+
+@pytest.mark.parametrize('kept', ['mtime', 'nothing'])
+def test_a_listed_file_that_changed_in_place_is_refused_with_its_command_and_not_replaced(kept, built,
+                                                                                         monkeypatch):
+    import os
+    import re
+    import time
+    from brainscore.data.things_eeg2 import data
+    storage = _hosted(monkeypatch, {'sub-01_test.nc': b'hosted trials'})
+    target = built / 'sub-01_test.nc'
+    now = time.time_ns()
+    monkeypatch.setattr(time, 'time_ns', lambda: now + 10 ** 10)                  # the build is older than 2 s
+    assert data.packaged_file('sub-01_test.nc') == target                       # read, and its answer kept
+    stat = target.stat()
+    changed = bytearray(target.read_bytes())
+    changed[-1] ^= 1                                # the same length
+    with target.open('r+b') as handle:              # in place: the same inode
+        handle.write(changed)
+    if kept == 'mtime':
+        os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    with pytest.raises(ValueError, match=re.escape('`python -m brainscore.data package things-eeg2 --part sub-01`')):
+        data.packaged_file('sub-01_test.nc')
+    with pytest.raises(ValueError, match=re.escape('`python -m brainscore.data package things-eeg2`')):
+        (built / 'stimuli.csv').write_text('changed\n')
+        data.packaged_file('stimuli.csv')
+    assert storage.asked == [] and target.read_bytes() == bytes(changed)
+
+
+@pytest.mark.parametrize('state', ['moved by another call', 'hosted copy there', 'hosted copy changed'])
+def test_the_move_from_the_old_place_in_each_state_of_the_hosted_folder(state, tmp_path, monkeypatch):
+    import os
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    old, hosted = tmp_path / 'home' / 'packaged' / 'things-eeg2', tmp_path / 'home' / 'hosted' / 'things-eeg2'
+    old.mkdir(parents=True)
+    (old / 'stimuli.csv').write_bytes(b'hosted table')
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
+    if state == 'moved by another call':             # the other call moves it between the check and this move
+        real = os.replace
+
+        def replace(source, target):
+            real(source, target)
+            raise FileNotFoundError(source)
+        monkeypatch.setattr(data.os, 'replace', replace)
+    else:
+        hosted.mkdir(parents=True)
+        (hosted / 'stimuli.csv').write_bytes(b'hosted table' if state == 'hosted copy there' else b'changed table')
+    assert data.packaged_file('stimuli.csv') == hosted / 'stimuli.csv'
+    assert (hosted / 'stimuli.csv').read_bytes() == b'hosted table'
+    assert storage.asked == ([f'{data.HOSTED}/packaged/stimuli.csv'] if state == 'hosted copy changed' else [])
+    assert (old / 'stimuli.csv').exists() == (state != 'moved by another call')   # never removed: only moved

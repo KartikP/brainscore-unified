@@ -1,18 +1,24 @@
 """Read the packaged THINGS EEG2 files: the trials of one participant and split
 (``load_dataset('things-eeg2', participant, split)``) and the images (``load_stimulus_set('things-eeg2')``).
 
-The files are read from ``$BRAINSCORE_DATA_HOME/packaged/things-eeg2`` (where ``package_data('things-eeg2')``
-writes them). A file that is not there is fetched from the Brain-Score storage
-(``s3://brainscore-storage/brainscore-datasets/things_eeg2/v1/``) with the AWS credentials of the user (an unsigned
-request when there are none) and checked
-against its sha256 (``packaged.sha256``, the list of the hosted files). These hosted files are for the Brain-Score
-organization only. Without access, package the data on this machine with the one command of ``README.md``.
+One folder has one origin. ``$BRAINSCORE_DATA_HOME/packaged/things-eeg2`` holds only a local build
+(``package_data('things-eeg2')``): a file there is read when its ``build.json`` lists it and the file has the bytes
+and sha1 recorded there; a listed file that differs is refused with the command that builds it again. Any other file
+is read from ``$BRAINSCORE_DATA_HOME/hosted/things-eeg2``, where a file that is not there is fetched from the
+Brain-Score storage (``s3://brainscore-storage/brainscore-datasets/things_eeg2/v1/``) with the AWS credentials of
+the user (an unsigned request when there are none) and checked against its sha256 (``packaged.sha256``, the list of
+the hosted files). A fetch never writes into the local build folder. A hosted file of an older version in the local
+build folder (not listed, with its pinned sha256) is moved to the hosted folder at its first use. These hosted files
+are for the Brain-Score organization only. Without access, package the data on this machine with the one command of
+``README.md``. A folder given as ``root`` is read as it is.
 
 The images: the THINGS images at the ``things-images`` place (``$BRAINSCORE_DATA_HOME/things-images``, the THINGS
-``object_images`` folder) when it is there, else ``images/`` of the packaged folder, where a missing image is
+``object_images`` folder) when it is there, else ``images/`` of the hosted folder, where a missing image is
 fetched from the hosted copy. Each image must have the sha256 that ``stimuli.csv`` records.
 """
 import hashlib
+import json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -29,6 +35,12 @@ def folder(root=None) -> Path:
     """The packaged folder: ``root``, or the place ``package_data('things-eeg2')`` writes."""
     from brainscore.data.local import data_home
     return Path(root) if root is not None else data_home() / 'packaged' / NAME
+
+
+def hosted_folder() -> Path:
+    """Where the hosted files that a load fetches are kept, apart from any local build."""
+    from brainscore.data.local import data_home
+    return data_home() / 'hosted' / NAME
 
 
 def sha256(path: Path) -> str:
@@ -88,10 +100,43 @@ def _fetch(key: str, path: Path, expected: str, client=None, unsigned=None) -> P
     return path
 
 
+def _command(name: str) -> str:
+    """The packaging command that builds ``name`` again: its part for the file of a participant."""
+    part = next((participant for participant in PARTICIPANTS if name.startswith(participant + '_')), None)
+    return 'python -m brainscore.data package things-eeg2' + (f' --part {part}' if part else '')
+
+
+def _listed(name: str, root) -> dict | None:
+    """The entry of ``name`` in the ``build.json`` of the local build folder, or None."""
+    try:
+        entry = json.loads((folder(root) / 'build.json').read_text())['files'][name]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return entry if isinstance(entry, dict) else None
+
+
 def packaged_file(name: str, root=None) -> Path:
-    """One packaged file; fetched from the hosted copy when it is not in the packaged folder."""
-    path = folder(root) / name
-    return path if path.is_file() else _fetch(f'packaged/{name}', path, _hosted_sha256()[name])
+    """One packaged file: the local build when its ``build.json`` lists the file and the file agrees, else the hosted
+    file (moved from an older place, or fetched)."""
+    from brainscore.data._local_build import has, intact
+    local, entry = folder(root) / name, _listed(name, root)
+    if entry is not None and local.is_file():
+        if intact(local, entry):
+            return local
+        raise ValueError(f'{local} is not read: it is not the file that its build wrote (its bytes or sha1 differ '
+                         f'from {folder(root) / "build.json"}). Run `{_command(name)}`: it builds it again.')
+    if entry is None and root is not None and local.is_file():
+        return local
+    hosted, pinned = hosted_folder() / name, _hosted_sha256()[name]
+    if entry is None and local.is_file() and not hosted.exists() and has(local, pinned, sha256):
+        hosted.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.replace(local, hosted)       # the hosted file in the place of an older version: moved, not fetched
+        except FileNotFoundError:
+            pass                            # another process moved it
+    if hosted.is_file() and has(hosted, pinned, sha256):
+        return hosted
+    return _fetch(f'packaged/{name}', hosted, pinned)
 
 
 def load_trials(participant: str, split: str, root=None):
@@ -113,7 +158,7 @@ def load_stimulus_set(root=None):
     table = pd.concat([table[table['split'] == split].sort_values('image_index') for split in SPLITS],
                       ignore_index=True)
     things = local.data_home() / 'things-images'
-    images = things if things.exists() else folder(root) / 'images'
+    images = things if things.exists() else hosted_folder() / 'images'
     paths = [images / file for file in table['file']]
     missing = [(f'images/{file}', path, digest) for path, file, digest in zip(paths, table['file'], table['sha256'])
                if not path.is_file()]
