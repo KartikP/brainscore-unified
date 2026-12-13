@@ -19,20 +19,18 @@ registered like the others but raises instructions rather than scoring until
 that atlas is present: ``python -m brainscore.data lana-atlas``.
 """
 
-from functools import partial
-
 from brainscore import benchmark_registry
 from .benchmark import LeBel2023Encoding, LeBel2023EncodingLanguageMask, LeBel2023EncodingWordLevel
 
-benchmark_registry['LeBel2023-UTS03-encoding'] = partial(LeBel2023EncodingWordLevel, pooling='lanczos')
-benchmark_registry['LeBel2023-UTS03-encoding-smoke'] = partial(
-    LeBel2023EncodingWordLevel, identifier='LeBel2023-UTS03-encoding-smoke', pooling='lanczos', max_targets=2000)
+benchmark_registry['LeBel2023-UTS03-encoding'] = lambda: LeBel2023EncodingWordLevel(pooling='lanczos')
+benchmark_registry['LeBel2023-UTS03-encoding-smoke'] = lambda: LeBel2023EncodingWordLevel(
+    identifier='LeBel2023-UTS03-encoding-smoke', pooling='lanczos', max_targets=2000)
 
 # Retained for comparison: one context window per TR, read at its last token.
-benchmark_registry['LeBel2023-UTS03-encoding-contextwindow'] = partial(
-    LeBel2023Encoding, identifier='LeBel2023-UTS03-encoding-contextwindow')
+benchmark_registry['LeBel2023-UTS03-encoding-contextwindow'] = lambda: LeBel2023Encoding(
+    identifier='LeBel2023-UTS03-encoding-contextwindow')
 
 # Reports the reference pipeline's statistic. Same fit as the default variant;
 # only the summary differs. Requires the LanA atlas (a local, user-supplied
 # asset) and says so if it is absent.
-benchmark_registry['LeBel2023-UTS03-encoding-languagemask'] = LeBel2023EncodingLanguageMask
+benchmark_registry['LeBel2023-UTS03-encoding-languagemask'] = lambda: LeBel2023EncodingLanguageMask()
