@@ -887,8 +887,16 @@ def _merge(name: str, builder: DataBuilder, staging: Path, destination: Path, re
         if relative not in placed:
             (destination / relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             os.replace(staging / relative, destination / relative)
+        elif os.path.lexists(destination / relative):  # the loader reads it before the cache: the placed file too
+            os.link(placed[relative], work / Path(relative).name)
+            os.replace(work / Path(relative).name, destination / relative)
     merged = {**listed, **kept, **{relative: files[relative] for relative in place}} if part else {
         relative: kept.get(relative) or files[relative] for relative in files}
+    wrong = [str(_place_of(builder, destination, relative, merged[relative])) for relative in files
+             if not _intact(_place_of(builder, destination, relative, merged[relative]), merged[relative])]
+    if wrong:                       # the file that the loader reads must be the one that build.json lists
+        raise ValueError(f'{", ".join(wrong)} changed during the run: it is not the file that build.json would '
+                         f'list, so build.json is not written. Run `{command}` again.')
     new = {**record, 'source': builder.source, 'files': merged, 'not verified': list(dict.fromkeys(
         line for entry in merged.values() if isinstance(entry, dict) for line in entry.get('not verified', [])))}
     if not new['not verified']:

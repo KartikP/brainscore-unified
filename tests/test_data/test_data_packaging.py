@@ -430,6 +430,24 @@ def test_a_cache_folder_that_is_a_link_is_refused_and_nothing_is_written_through
     assert list(elsewhere.iterdir()) == []
 
 
+def test_a_repair_whose_read_file_changes_during_the_run_writes_no_record(tmp_path, monkeypatch, offline):
+    from brainscore.data import packaging
+    source, sha1 = _hosted(tmp_path, monkeypatch, {'a.bin': b'registered a', 'b.bin': b'registered b'})
+    places = {file: tmp_path / 'brainio' / value / file for file, value in sha1.items()}
+    output = package_data('made-up', source=source)
+    record = (output / 'build.json').read_text()
+    places['b.bin'].unlink()                                # b is built again, a is kept
+    place_hosted = packaging._place_hosted
+
+    def changing(*args):
+        place_hosted(*args)
+        places['a.bin'].write_bytes(b'changed a')           # the kept file that the loader reads changes
+    monkeypatch.setattr(packaging, '_place_hosted', changing)
+    with pytest.raises((ValueError, RuntimeError), match=re.escape(f'{places["a.bin"]} changed during the run')):
+        package_data('made-up', source=source)
+    assert (output / 'build.json').read_text() == record
+
+
 def _occupy_during_the_build(monkeypatch, places):
     """Put a file of the user at each place after the check, before the publication."""
     from brainscore.data import packaging

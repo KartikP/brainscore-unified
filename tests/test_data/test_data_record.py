@@ -258,7 +258,7 @@ def test_a_placed_table_with_a_changed_word_of_the_same_length_is_refused_and_no
         _read_words(monkeypatch)
 
 
-@pytest.mark.parametrize('occupant', ['a folder'])
+@pytest.mark.parametrize('occupant', ['a link', 'a folder'])
 def test_a_link_where_the_loader_reads_is_replaced_and_a_folder_there_is_refused(occupant, tmp_path, monkeypatch,
                                                                                offline):
     from brainscore import data_builder_registry
@@ -389,3 +389,27 @@ def test_the_lahner_time_form_loaders_read_the_placed_build(tmp_path, monkeypatc
     assembly = lahner.load_lahner2024_timeresolved_assembly()
     assert assembly.shape == (2, 3) and assembly.attrs['identifier'] == lahner.TIMERESOLVED_ASSEMBLY_ID
     assert assembly.attrs['stimulus_set'] is stimuli
+
+@pytest.mark.parametrize('cache', ['empty', 'the registered file'])
+@pytest.mark.parametrize('local', ['not listed', 'listed and changed'])
+def test_a_repair_leaves_the_file_that_the_loader_reads_equal_to_its_new_entry(local, cache, tmp_path, monkeypatch,
+                                                                            capsys, offline):
+    from brainscore import data_builder_registry
+    cat = b'stimulus_id,word\ns_w00000,cat\n'
+    source, sha1 = base._hosted(tmp_path, monkeypatch, {WORDS: cat})
+    monkeypatch.setattr(packaging, '_builder', lambda name: data_builder_registry['made-up']())   # as lebel2023
+    monkeypatch.setitem(hosted.SHA1, 'word stimuli', sha1[WORDS])
+    if local == 'not listed':                       # a file of the default output with no record
+        folder = tmp_path / 'brainio' / 'packaged' / 'lebel2023'
+        folder.mkdir(parents=True)
+        (folder / WORDS).write_bytes(b'stimulus_id,word\ns_w00000,dog\n')
+    else:
+        _words(tmp_path, 'identical', cat).write_bytes(b'stimulus_id,word\ns_w00000,dog\n')
+    if cache == 'the registered file':
+        (tmp_path / 'brainio' / sha1[WORDS]).mkdir(parents=True)
+        (tmp_path / 'brainio' / sha1[WORDS] / WORDS).write_bytes(cat)
+    package_data('lebel2023', source=source)
+    out = capsys.readouterr().out
+    assert _read_words(monkeypatch) == ['cat']      # the real loader, no hosted file asked
+    assert (f'build.json did not list them): {WORDS}' in out) == (local == 'not listed')
+    assert (tmp_path / 'brainio' / sha1[WORDS] / WORDS).read_bytes() == cat
