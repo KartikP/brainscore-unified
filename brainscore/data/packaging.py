@@ -102,7 +102,9 @@ class DataBuilder:
             else:
                 command += (f' with the source in `~/brainscore-data/sources/{name}` '
                             f'(or `--source <folder>`): {self.layout}')
-            command = command.rstrip('.') + f'. Output (or `--output <new folder>`): {self._place_text(name)}.'
+            command = command.rstrip('.') + (f'. Output (or `--output <new folder>`): {self._place_text(name)}. A new '
+                                             'run on this output keeps each file that its build.json lists and that '
+                                             'agrees, and builds the others.')
             if '{part}' in self.build:
                 command += (' One part only: add `--part <part>` (a part as Writes states); a part is added to an '
                             'existing output. A stopped run keeps its built files for the next run of the command.')

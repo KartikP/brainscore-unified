@@ -33,8 +33,9 @@ The benchmarks read two folders that you prepare once from the hosted clips.
 | `lahner2024-sound` | `lahner2024-sound` | `python -m brainscore.data.lahner2024.data_packaging.prepare_audio_tracks` (needs ffmpeg) |
 
 These scripts fill the folder in place and keep the files that exist;
-`python -m brainscore.data package lahner2024-frames` (or `-sound`) builds a new
-folder instead and prints the counts (see Rebuild below).
+`python -m brainscore.data package lahner2024-frames` (or `-sound`) builds in a
+private folder, then keeps each file of the folder that its build.json lists and
+that agrees, puts in the others and prints the counts (see Rebuild below).
 
 A subject that takes only still images reads the frames; a subject that takes
 sound reads the sound tracks. A missing file stops the run with the command
@@ -46,6 +47,8 @@ frames at `$BRAINSCORE_DATA_HOME/lahner2024-frames` and the sound at
 
 The GLM-beta assembly and the time-resolved assembly are different targets,
 not interchangeable.
+
+A local build can also agree with a reference record in `data_packaging/expected.json`: names, dimensions, types, shapes, coordinates and other exact values, the places of missing values and infinities, four statistics of each float array and its values at 20,000 seeded positions. Limit: the record does not hold every float value, so the check does not see a difference at a position that is not in the sample and that changes no statistic above the tolerance. No record is in the file yet: a build with other bytes than the hosted file passes only with the registered copy on the machine until it is added. The time-resolved loaders read a file of the local build in `$BRAINIO_HOME/packaged/<name>` (`lahner2024-timeresolved`, `lahner2024-motion`) first when its `build.json` states a passed check for it and the file has the bytes and sha1 recorded there; a listed file that changed is refused with `python -m brainscore.data package <name>`.
 
 ## Rebuild
 
@@ -72,7 +75,7 @@ not interchangeable.
 - Source: https://openneuro.org/datasets/ds005165 (BOLD Moments; the clips are the hosted stimulus set BOLDMoments, which brainscore.load_stimulus_set fetches); licence as OpenNeuro states it for ds005165 (not recorded in this plugin).
 - Access: the hosted clips (stimulus set `BOLDMoments`): a hosted file that the request reaches is public; a refused request (403) means it is private.
 - Needs: opencv-python and Pillow; the hosted clips (fetched once into the brainio cache; size not measured); disk for the frames and time not measured.
-- Command: `python -m brainscore.data package lahner2024-frames`. Source folder: none: the script reads the hosted clips through brainscore.load_stimulus_set. Output (or `--output <new folder>`): the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/lahner2024-frames` (`~/brainscore-data/lahner2024-frames` by default).
+- Command: `python -m brainscore.data package lahner2024-frames`. Source folder: none: the script reads the hosted clips through brainscore.load_stimulus_set. Output (or `--output <new folder>`): the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/lahner2024-frames` (`~/brainscore-data/lahner2024-frames` by default). A new run on this output keeps each file that its build.json lists and that agrees, and builds the others.
 - Writes: one PNG per clip and time (500, 1500, 2500 ms): `<clip>_t<ms>.png`.
 - Check: the printed counts; no sha1 is recorded for these files
 
@@ -81,7 +84,7 @@ not interchangeable.
 - Source: BOLD Moments (Lahner et al. 2024), OpenNeuro ds005165 v1.0.4, https://openneuro.org/datasets/ds005165; licence as OpenNeuro states it for ds005165 (not recorded in this plugin). The fMRIPrep derivatives `derivatives/versionB/fmriprep` and the raw `events.tsv` files, read from s3://openneuro.org/ds005165 with no account.
 - Access: public, no account (the OpenNeuro source); a hosted file that the request reaches is public; a refused request (403) means it is private.
 - Needs: boto3; the confounds files of the 520 runs (size and time not measured).
-- Command: `python -m brainscore.data package lahner2024-motion`. Source folder: none needed: the script lists and downloads the fMRIPrep confounds files itself into a private work folder (deleted after the build). Output (or `--output <new folder>`): each identical file at `$BRAINIO_HOME/<sha1>/<file name>` (`~/.brainio` by default), where the loader reads it; the build record in `$BRAINIO_HOME/packaged/lahner2024-motion`, with each other file, which the loader reads first when the build record states `same content, bytes differ` or `agrees with the record`.
+- Command: `python -m brainscore.data package lahner2024-motion`. Source folder: none needed: the script lists and downloads the fMRIPrep confounds files itself into a private work folder (deleted after the build). Output (or `--output <new folder>`): each identical file at `$BRAINIO_HOME/<sha1>/<file name>` (`~/.brainio` by default), where the loader reads it; the build record in `$BRAINIO_HOME/packaged/lahner2024-motion`, with each other file, which the loader reads first when the build record states `same content, bytes differ` or `agrees with the record`. A new run on this output keeps each file that its build.json lists and that agrees, and builds the others.
 - Writes: `Lahner2024-fMRI-timeresolved-motion.csv`.
 - Check: sha1 of `Lahner2024-fMRI-timeresolved-motion.csv` is `827130c78f6b706b52f6d0d28962eb2301bee00b`
 
@@ -90,7 +93,7 @@ not interchangeable.
 - Source: https://openneuro.org/datasets/ds005165 (BOLD Moments; the clips are the hosted stimulus set BOLDMoments, which brainscore.load_stimulus_set fetches); licence as OpenNeuro states it for ds005165 (not recorded in this plugin).
 - Access: the hosted clips (stimulus set `BOLDMoments`): a hosted file that the request reaches is public; a refused request (403) means it is private.
 - Needs: ffmpeg and ffprobe on the PATH; the hosted clips (fetched once into the brainio cache; size not measured); about 100 MB of sound (3 s at 16 kHz, 16 bit, for each of 1,026 clips, computed); time not measured.
-- Command: `python -m brainscore.data package lahner2024-sound`. Source folder: none: the script reads the hosted clips through brainscore.load_stimulus_set. Output (or `--output <new folder>`): the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/lahner2024-sound` (`~/brainscore-data/lahner2024-sound` by default).
+- Command: `python -m brainscore.data package lahner2024-sound`. Source folder: none: the script reads the hosted clips through brainscore.load_stimulus_set. Output (or `--output <new folder>`): the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/lahner2024-sound` (`~/brainscore-data/lahner2024-sound` by default). A new run on this output keeps each file that its build.json lists and that agrees, and builds the others.
 - Writes: one 16 kHz mono WAV per clip (`<clip>.wav`; a silent file for a clip with no sound) and `manifest.json`.
 - Check: the printed counts; no sha1 is recorded for these files
 
@@ -99,6 +102,6 @@ not interchangeable.
 - Source: BOLD Moments (Lahner et al. 2024), OpenNeuro ds005165 v1.0.4, https://openneuro.org/datasets/ds005165; licence as OpenNeuro states it for ds005165 (not recorded in this plugin). The fMRIPrep derivatives `derivatives/versionB/fmriprep` and the raw `events.tsv` files, read from s3://openneuro.org/ds005165 with no account.
 - Access: public, no account (the OpenNeuro source); a hosted file that the request reaches is public; a refused request (403) means it is private. The assembly loads with the BOLDMoments stimuli, whose hosted file is for the Brain-Score organization only: without that access, a user cannot load the assembly yet, also after a build.
 - Needs: the `aws` command, nibabel and nilearn; about 20 GB of disk at a time (about 200 GB pass through); hours.
-- Command: `python -m brainscore.data package lahner2024-timeresolved`. Source folder: none needed: the script lists and downloads the files itself into a private work folder (deleted after the build). A local copy of ds005165 in the source folder, laid out as the bucket (`derivatives/versionB/fmriprep/sub-XX/...`, `sub-XX/ses-XX/func/*_events.tsv`), is read where it is and never changed. Output (or `--output <new folder>`): each identical file at `$BRAINIO_HOME/<sha1>/<file name>` (`~/.brainio` by default), where the loader reads it; the build record in `$BRAINIO_HOME/packaged/lahner2024-timeresolved`, with each other file, which the loader reads first when the build record states `same content, bytes differ` or `agrees with the record`.
+- Command: `python -m brainscore.data package lahner2024-timeresolved`. Source folder: none needed: the script lists and downloads the files itself into a private work folder (deleted after the build). A local copy of ds005165 in the source folder, laid out as the bucket (`derivatives/versionB/fmriprep/sub-XX/...`, `sub-XX/ses-XX/func/*_events.tsv`), is read where it is and never changed. Output (or `--output <new folder>`): each identical file at `$BRAINIO_HOME/<sha1>/<file name>` (`~/.brainio` by default), where the loader reads it; the build record in `$BRAINIO_HOME/packaged/lahner2024-timeresolved`, with each other file, which the loader reads first when the build record states `same content, bytes differ` or `agrees with the record`. A new run on this output keeps each file that its build.json lists and that agrees, and builds the others.
 - Writes: `assy_Lahner2024-fMRI-timeresolved.nc` and `Lahner2024-fMRI-timeresolved-events.csv`.
 - Check: sha1 of `assy_Lahner2024-fMRI-timeresolved.nc` is `4d06589dde6dddf273a489a64da1337940d5fafd`; sha1 of `Lahner2024-fMRI-timeresolved-events.csv` is `783c5b33a75f121812a49b8b0a7639b9ed07c6a3`

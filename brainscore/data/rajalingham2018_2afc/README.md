@@ -13,6 +13,6 @@ images come from the vision datasets `Rajalingham2018.public` and
 - Source: the Brain-Score vision datasets Rajalingham2018.public (human 2-AFC trials of Rajalingham et al. 2018) and objectome.public (the images); licence as the vision plugins state it.
 - Access: public, no account: the hosted vision files download with no account.
 - Needs: brainscore_vision; a small download; under a minute.
-- Command: `python -m brainscore.data package rajalingham2018-2afc`. Source folder: none: the script loads the two vision datasets through brainscore_vision. Output (or `--output <new folder>`): `~/brainscore-data/packaged/rajalingham2018-2afc`.
+- Command: `python -m brainscore.data package rajalingham2018-2afc`. Source folder: none: the script loads the two vision datasets through brainscore_vision. Output (or `--output <new folder>`): `~/brainscore-data/packaged/rajalingham2018-2afc`. A new run on this output keeps each file that its build.json lists and that agrees, and builds the others.
 - Writes: `trials.csv` (one row per test image and distractor) and `tokens.csv` (one token image per object). The scoring tool reads the two files that ship in the plugin folder `brainscore/data/rajalingham2018_2afc/`, not this output; the check compares the rebuild with them, and there is nothing to put elsewhere.
 - Check: sha1 of `trials.csv` is `71d7317315c7eb310bf25489d81cdebfdd2cdafd`; sha1 of `tokens.csv` is `18f219fd4aa96567377b196b8f165b5c6996bc59`

@@ -329,16 +329,16 @@ _BUILT_BY = {
         'allen2022-nsd-images': 'allen2022-nsd-images', 'cneuromod-mario': 'cneuromod-mario-timeseries',
         'cneuromod-things': 'cneuromod-things', 'things-eeg2': 'things-eeg2'},
 }
-# The stimulus sets that also read the THINGS images, a local asset that no command builds: the asset command
-# prints where to get them.
+# The stimulus sets that also read the THINGS images, which the things-images builder puts in place.
 _THINGS_IMAGES = {'cneuromod-things', 'things-eeg2'}
 _NO_BUILD = ("It has no local build: docs/guides/data.md names the data sets that are for the Brain-Score "
              "organization only.")
 
 
-def _local_build(identifier: str, files: str = 'neural or behavioral data') -> str:
+def _local_build(identifier: str, files: str = 'neural or behavioral data', command: str | None = None) -> str:
     """How a user builds a refused file locally: the packaging command that writes ``identifier`` (a registered
-    unified data name of ``_BUILT_BY``, or the file of a registered sha1), or that no such command exists."""
+    unified data name of ``_BUILT_BY``, or the file of a registered sha1), or that no such command exists.
+    ``command``: the command that the loader names for the refused file (``--part`` for a file of one part)."""
     named = _BUILT_BY.get(files, {})
     if identifier in named:
         name = named[identifier]
@@ -352,10 +352,14 @@ def _local_build(identifier: str, files: str = 'neural or behavioral data') -> s
                     '(data_packaging/), if it has one.')
     if builder is None or not builder.build:
         return _NO_BUILD
-    images = (' It also needs the THINGS images: python -m brainscore.data things-images says where to get them.'
-              if files == 'stimulus set' and identifier in _THINGS_IMAGES else '')
-    return (f'Build it locally with: python -m brainscore.data package {name} (its README.md, section '
-            f'Rebuild, names the source and its terms).{images}')
+    images = (' It also needs the THINGS images: python -m brainscore.data package things-images --accept-licence '
+              'shows their licence and puts them in place.' if files == 'stimulus set' and identifier in _THINGS_IMAGES
+              else '')
+    accept = ' --accept-licence' if '{accept}' in builder.build else ''
+    if not (command or '').startswith(f'python -m brainscore.data package {name}'):
+        command = f'python -m brainscore.data package {name}{accept}'
+    return (f'Build it locally with: {command} (its README.md, section Rebuild, names the source and its terms; '
+            f'the command builds the files that are absent or changed and keeps the others).{images}')
 
 
 class _explained:
@@ -377,7 +381,7 @@ class _explained:
             raise LoadError(
                 f"'{self.identifier}' can't load: the request for its {self.files} was refused "
                 f"({type(error).__name__}: {str(error).splitlines()[0][:200]}), so the file is private. "
-                f"{_local_build(self.identifier, self.files)}") from error
+                f"{_local_build(self.identifier, self.files, getattr(error, 'command', None))}") from error
         if self.domain == 'unified':        # a unified data load: only the private-data text
             return False
         if _gone(error) and 'NoCredentialsError' not in repr(error):   # no credentials: not gone

@@ -132,7 +132,11 @@ def packaged_file(name: str, root=None) -> Path:
             pass                            # another process moved it
     if hosted.is_file() and has(hosted, pinned, sha256):
         return hosted
-    return _fetch(f'packaged/{name}', hosted, pinned)
+    try:
+        return _fetch(f'packaged/{name}', hosted, pinned)
+    except Exception as error:
+        error.command = _command(name)      # a refused read names the command that builds this file
+        raise
 
 
 def load_trials(participant: str, split: str, root=None):

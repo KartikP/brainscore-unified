@@ -448,6 +448,42 @@ def test_after_a_hosted_fetch_the_part_command_of_a_refused_file_runs(tmp_path, 
     assert data.load_trials('sub-01', 'test').attrs['participant'] == 'sub-01'
 
 
+@pytest.mark.parametrize('state', ['absent', 'another part', 'listed and absent', 'listed and changed',
+                                   'whole and absent', 'an unknown file'])
+def test_the_command_that_a_refusal_of_a_part_file_names_runs_in_each_state_of_the_output(state, tmp_path,
+                                                                                         monkeypatch):
+    import re
+    import shutil
+    import brainscore
+    from brainscore import LoadError
+    from brainscore.data import __main__ as command
+    from brainscore.data import package_data
+    home = tmp_path / 'home'
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    source = make_source(home / 'sources' / 'things-eeg2')
+    things_images(home, source)
+    default = home / 'packaged' / 'things-eeg2'
+    if state in ('another part', 'listed and absent', 'listed and changed', 'an unknown file'):
+        package_data('things-eeg2', part='sub-02' if state == 'another part' else 'sub-01')
+    if state == 'whole and absent':
+        package_data('things-eeg2')
+    if state in ('listed and absent', 'whole and absent', 'an unknown file'):
+        (default / 'sub-01_test.nc').unlink()
+    if state == 'an unknown file':
+        (default / 'sub-01_test.nc.part').write_text('half')
+    if state == 'listed and changed':
+        shutil.copy2(default / 'sub-01_training.nc', default / 'sub-01_test.nc')
+    _hosted(monkeypatch, {'sub-01_test.nc': b'private'}).files.clear()       # every hosted request is refused
+    with pytest.raises((LoadError, ValueError)) as caught:
+        brainscore.load_dataset('things-eeg2', 'sub-01', 'test')
+    found = re.search(r'(python -m brainscore\.data package [^`(]+?)(?: \(|`)', str(caught.value)).group(1)
+    assert found == 'python -m brainscore.data package things-eeg2 --part sub-01'
+    assert command.main(found.split()[3:]) == 0
+    assert brainscore.load_dataset('things-eeg2', 'sub-01', 'test').attrs['participant'] == 'sub-01'
+    if state == 'an unknown file':
+        assert (default / 'sub-01_test.nc.part').read_text() == 'half'
+
+
 @pytest.mark.parametrize('state', ['moved by another call', 'hosted copy there', 'hosted copy changed'])
 def test_the_move_from_the_old_place_in_each_state_of_the_hosted_folder(state, tmp_path, monkeypatch):
     import os
