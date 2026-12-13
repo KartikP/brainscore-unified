@@ -29,7 +29,7 @@ class YourBenchmark(BenchmarkBase):
     # stimulus column feeds one channel ('image_path' feeds 'vision:image', 'sentence'
     # feeds 'text'). A benchmark with a task keeps it as `self.task`; its instruction is
     # one more input.
-    # Outputs: the exact channel you request, e.g. 'neural:<region>' or 'behavior'.
+    # Outputs: the exact channel you request, e.g. 'neural:<region>' or 'behavior:choice'.
     requested_output_channels = frozenset({'neural:IT'})   # TODO: your region
 
     def __init__(self):
@@ -40,7 +40,7 @@ class YourBenchmark(BenchmarkBase):
                          ceiling=not_estimated('TODO: what the raw value is read against: '
                                                'human data, a criterion or reference models'),
                          version=1,
-                         parent='neural',            # 'neural' | 'behavioral' | 'engineering'
+                         parent='neural',            # 'neural' | 'behavior' | 'engineering'
                          bibtex=BIBTEX)
         self._assembly = load_assembly()
         self.stimulus_set = self._assembly.attrs['stimulus_set']
