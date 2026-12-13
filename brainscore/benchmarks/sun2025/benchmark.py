@@ -20,7 +20,7 @@ from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.contract import Subject, TaskContext
 from brainscore_core.metrics import Score
 from brainscore_core.responses import Text
-from brainscore_core.streaming_helpers import stimulus_session
+from brainscore_core.streaming_helpers import behavioral_response
 from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly
 from brainscore.benchmarks import benchmark_score, not_estimated
 
@@ -133,9 +133,7 @@ class Sun2025MotionBenchmark(BenchmarkBase):
                          f'doi={{{STUDY_DOI}}}}}')
 
     def __call__(self, subject: Subject) -> Score:
-        session = stimulus_session(self.stimulus_set, sorted(self.requested_output_channels), self.task)
-        subject.participate(session)
-        answers = session.collect()
+        answers = behavioral_response(subject, self.stimulus_set, self.task)
         reports = self._reports(answers)
         valid = reports['response_state'].values == 'valid'
         human = self.reference.transpose('presentation', 'participant', 'axis').values
