@@ -650,7 +650,7 @@ class ExperimentResult:
         raise LookupError(f'No saved behavior for condition={condition!r}, repetition={repetition!r}.')
 
     def trials(self):
-        """Every saved answer as a table: one row per presented trial.
+        """Every saved answer as a table, one row per trial answer.
 
         Columns: ``condition``, ``repetition``, ``stimulus_id``, the stimulus set's own
         columns (e.g. a noise level), then one column per kind of answer the run saved:
@@ -662,12 +662,14 @@ class ExperimentResult:
         whether the model side could read it, and why not, when the answer has them. A
         trial with no usable answer has an empty value (``None`` or NaN).
 
-        For a completed session the rows come from the finalized answers the runner
-        saves: one row for each presented trial and occurrence, in presentation order,
-        each format matched by stimulus identifier and occurrence. A session with no
-        finalized answer (one that ended with an error, or at a history limit that
-        dropped responses) falls back to the observed answer events, one table per event. The column ``rows_from``
-        says which: ``'finalized answers'`` or ``'observed events'``.
+        A session that has finalized answers gets its rows from them: one row for each
+        presented trial and occurrence, in presentation order, each format matched by
+        stimulus identifier and occurrence. A session with no finalized answer gets its
+        rows from the observed answer events, one row for each observed trial and
+        occurrence, so a trial that was never observed has no row. A session has no finalized answer when it ended
+        with an error, when a history limit dropped responses, or when the session (or the
+        replay of its record) made no output request. The column ``rows_from`` says which:
+        ``'finalized answers'`` or ``'observed events'``.
         """
         import pandas as pd
         path = self.directory / 'behavior'
