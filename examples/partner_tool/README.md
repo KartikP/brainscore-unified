@@ -31,8 +31,11 @@ under your own distribution/module name and replace the calculation and validato
 python -I -m umi_partner_tool.toolbox --out ./toolbox-examples
 ```
 
-Every case records responses and activity, silences a layer, checks recovery,
-and reruns saved inputs. `summary.json` reports the comparisons.
+Every case runs baseline, silenced and restored conditions with the same recording
+and intervention tools, then reruns saved inputs. `summary.json` checks intervention,
+recovery and replay. `examples/experiment_toolbox/run.py` runs the same command from the
+checkout. [Set up an experiment](../../docs/guides/experiments.md) explains configuration,
+outputs, replay and external evaluators.
 
 | Case | What it demonstrates |
 | --- | --- |
@@ -56,6 +59,22 @@ Static cases compare complete saved responses exactly. Robotics compares action
 arrays on saved observations; inference timing and execution receipts are kept
 in the records but excluded from that comparison. Replay does not restart the
 environment.
+
+To add a tool with public interfaces only, copy
+[partner_tool.py](../experiment_toolbox/partner_tool.py) to your own package.
+
+## Record reasoning
+
+```sh
+python examples/experiment_toolbox/reasoning.py --out ./my-reasoning-demo
+```
+
+The [reasoning example](../experiment_toolbox/reasoning.py) records two synthetic reasoning
+fragments and a final answer. The subject answers on `behavior:text` and puts its reasoning in
+the extra data of each answer event (`meta['reasoning']`), where `RecordReasoning` reads it. It
+uses `SessionProtocol` and the same record format; no model download or paid API call is
+needed. `RecordReasoning` records only the reasoning text that a subject exposes there, not
+hidden model computation ([Behavior](../../docs/guides/behavior.md)).
 
 ## Test your integration
 
