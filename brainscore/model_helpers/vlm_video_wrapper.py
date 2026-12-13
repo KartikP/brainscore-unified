@@ -74,10 +74,6 @@ class VLMVideoWrapper:
         video = processor.video_processor
         self._step_ms = 1000.0 * video.temporal_patch_size / video.fps
 
-    @property
-    def identifier(self) -> str:
-        return self._identifier
-
     def __call__(self, stimuli, layers: List[str], stimuli_identifier=None, **kwargs):
         import torch
         paths = self._paths(stimuli)
@@ -144,6 +140,7 @@ class VLMVideoWrapper:
             'neuroid_id': ('neuroid', [f'{self._identifier}.{layer}.{unit}' for layer, unit in neuroids]),
             'layer': ('neuroid', [layer for layer, _ in neuroids])})
 
+    identifier = CachingExtractor.identifier
     layer_names = CachingExtractor.layer_names
 
     @staticmethod
