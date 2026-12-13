@@ -218,3 +218,42 @@ def test_a_given_source_file_that_is_not_the_recorded_one_is_refused(tmp_path, m
     with pytest.raises(RuntimeError, match='sub-01.zip: sha256 .* not the recorded'):
         package(source, tmp_path / 'out', tmp_path / 'work', part='sub-01')
     assert not (tmp_path / 'out' / 'sub-01').exists()
+
+
+def _home(tmp_path, monkeypatch):
+    """An empty data home with the made-up source at its default place and the images at the one place."""
+    import shutil
+    home = tmp_path / 'home'
+    home.mkdir()
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    source = make_source(home / 'sources' / 'things-eeg2', monkeypatch)
+    shutil.move(source / 'object_images', home / 'things-images')
+    return home
+
+
+def test_a_file_overwritten_in_place_with_its_time_kept_is_refused_on_the_next_load(tmp_path, monkeypatch):
+    import os
+    import shutil
+    import time
+    import types
+    from brainscore.data import package_data
+    _home(tmp_path, monkeypatch)
+    monkeypatch.setattr(data, '_client', lambda: pytest.fail('a packaged file is read, not fetched'))
+    output = package_data('things-eeg2')
+    monkeypatch.setattr(data, 'time', types.SimpleNamespace(time_ns=lambda: time.time_ns() + 10 ** 10),
+                        raising=False)          # the change time of the built files is settled
+    path = output / 'sub-01_test.nc'
+    with data.load_trials('sub-01', 'test') as trials:      # its sha1 result is kept
+        changed = trials.load()
+    changed[0, 0, 0] = 500.0                                # the same participant and size, one other value
+    changed.to_netcdf(tmp_path / 'changed.nc')
+    assert (tmp_path / 'changed.nc').stat().st_size == path.stat().st_size
+    before = path.stat()
+    shutil.copy2(tmp_path / 'changed.nc', path)             # in place: the same inode
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    after = path.stat()
+    assert (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns) == (
+        before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
+    with pytest.raises(ValueError, match='it is not the file that the build wrote'):
+        data.load_trials('sub-01', 'test')
+

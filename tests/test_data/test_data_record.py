@@ -246,14 +246,48 @@ def test_a_placed_assembly_with_a_changed_value_is_not_read(tmp_path, monkeypatc
         assert lahner._built('lahner2024-timeresolved', file) is None
 
 
+def _settled(monkeypatch, module):
+    """The clock of ``module`` 10 s ahead: the change time of a file just written counts as settled."""
+    import time
+    import types
+    monkeypatch.setattr(module, 'time', types.SimpleNamespace(time_ns=lambda: time.time_ns() + 10 ** 10),
+                        raising=False)
+
+
 def test_the_sha1_of_a_placed_build_is_read_once_for_each_process_and_file(tmp_path, monkeypatch, offline):
+    import types
     from brainscore_core import supported_data_standards
     path = _placed(tmp_path, 'lebel2023', 'assy_LeBel2023-UTS03.nc', 'identical')
     reads = []
     monkeypatch.setattr(supported_data_standards, 'sha1_hash', lambda file: reads.append(file) or hashlib.sha1(
         file.read_bytes()).hexdigest())
+    assert hosted._built('lebel2023', path.name) == path        # changed now: its change time is not settled
+    _settled(monkeypatch, hosted)
     assert hosted._built('lebel2023', path.name) == hosted._built('lebel2023', path.name) == path
-    assert reads == [path]
+    assert reads == [path, path]
+    monkeypatch.setattr(hosted, 'os', types.SimpleNamespace(name='nt'))   # no change time that a write changes
+    hosted._UNCHANGED.clear()
+    assert hosted._built('lebel2023', path.name) == hosted._built('lebel2023', path.name) == path
+    assert reads == [path] * 4
+
+
+def test_a_placed_table_overwritten_in_place_with_its_time_kept_is_not_read_again(tmp_path, monkeypatch, offline):
+    import os
+    path = _placed(tmp_path, 'lebel2023', 'stimulus_LeBel2023-UTS03-words.csv', 'agrees with the record',
+                   b'stimulus_id,word\ns_w00000,cat\n')
+    _settled(monkeypatch, hosted)
+    assert list(hosted.word_stimulus_set()['word']) == ['cat']     # its sha1 result is kept
+    before = path.stat()
+    with path.open('r+b') as handle:                                # in place: the same inode and size
+        handle.write(b'stimulus_id,word\ns_w00000,dog\n')
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    after = path.stat()
+    assert (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns) == (
+        before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
+    _no_download(monkeypatch)
+    with pytest.warns(UserWarning, match='changed after the check of its build'), \
+            pytest.raises(AssertionError, match='asked for the hosted file'):
+        hosted.word_stimulus_set()
 
 
 def test_the_loaders_read_the_outcomes_that_the_command_names():

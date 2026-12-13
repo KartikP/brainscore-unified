@@ -6,6 +6,8 @@ a stills-only subject sees (``prepare_frames``) and the sound tracks
 (``prepare_audio_tracks``).
 """
 
+import os
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -199,7 +201,9 @@ def load_lahner2024_stimulus_set():
 
 
 _READ = ('identical', 'same content, bytes differ', 'agrees with the record')   # checks that passed
-_UNCHANGED: dict = {}   # (file, size, mtime, inode, sha1): whether the file has the sha1 of its build; read once
+_UNCHANGED: dict = {}   # (device, inode, size, mtime, change time, sha1): whether the file has the sha1 of its
+# build; read once while these stay. An overwrite in place changes the change time (POSIX): elsewhere, and
+# within 2 s of the last change (a coarse clock), the sha1 is read at each load.
 
 
 def _built(name: str, file: str):
@@ -215,12 +219,15 @@ def _built(name: str, file: str):
         stat = (folder / file).stat()
         if entry['check'] not in _READ:
             return None
-        key = (str(folder / file), stat.st_size, stat.st_mtime_ns, stat.st_ino, entry['sha1'])
-        if key not in _UNCHANGED:
-            _UNCHANGED[key] = stat.st_size == entry['bytes'] and sha1_hash(folder / file) == entry['sha1']
+        key = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, entry['sha1'])
+        same = _UNCHANGED.get(key)
+        if same is None:
+            same = stat.st_size == entry['bytes'] and sha1_hash(folder / file) == entry['sha1']
+            if os.name == 'posix' and time.time_ns() - stat.st_ctime_ns > 2 * 10 ** 9:
+                _UNCHANGED[key] = same
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    if _UNCHANGED[key]:
+    if same:
         return folder / file
     warnings.warn(f'{folder / file} is not read: it changed after the check of its build (its sha1 is not the one '
                   f'{folder / "build.json"} records), so the hosted file is asked for.')

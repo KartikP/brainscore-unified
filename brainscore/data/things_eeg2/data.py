@@ -12,6 +12,8 @@ THINGS ``object_images`` folder), which ``python -m brainscore.data package thin
 Each image must have the sha256 that ``stimuli.csv`` records.
 """
 import hashlib
+import os
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -89,7 +91,20 @@ def _fetch(key: str, path: Path, expected: str, client=None) -> Path:
     return path
 
 
-_UNCHANGED: dict = {}   # (file, size, mtime, inode, sha1): whether the file has the sha1 that its build recorded
+_UNCHANGED: dict = {}   # (device, inode, size, mtime, change time, digest): whether the file has that digest
+
+
+def _has(path: Path, digest: str, hash_file) -> bool:
+    """Whether ``path`` has ``digest``. It is read once while the file stays: an overwrite in place changes the
+    change time (POSIX); elsewhere, and within 2 s of the last change (a coarse clock), it is read at each load."""
+    stat = path.stat()
+    key = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, digest)
+    if key in _UNCHANGED:
+        return _UNCHANGED[key]
+    same = hash_file(path) == digest
+    if os.name == 'posix' and time.time_ns() - stat.st_ctime_ns > 2 * 10 ** 9:
+        _UNCHANGED[key] = same
+    return same
 
 
 def _as_built(path: Path, root, listed: bool) -> Path:
@@ -105,11 +120,7 @@ def _as_built(path: Path, root, listed: bool) -> Path:
             return path
         raise ValueError(f'{path} is not read: {record} does not list it, so it is not a file of the build. Move it '
                          'away, then package it again.') from None
-    stat = path.stat()
-    key = (str(path.absolute()), stat.st_size, stat.st_mtime_ns, stat.st_ino, entry['sha1'])
-    if key not in _UNCHANGED:           # the sha1 is read once for each process and file
-        _UNCHANGED[key] = stat.st_size == entry['bytes'] and sha1_hash(path) == entry['sha1']
-    if not _UNCHANGED[key]:
+    if not (path.stat().st_size == entry['bytes'] and _has(path, entry['sha1'], sha1_hash)):
         raise ValueError(f'{path} is not read: it is not the file that the build wrote (its sha1 is not the one '
                          f'{record} records). Move it away, then package it again.')
     return path
