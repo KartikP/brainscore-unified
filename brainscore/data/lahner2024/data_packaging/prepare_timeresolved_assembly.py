@@ -147,6 +147,12 @@ def main():
     parser.add_argument('--s3-key-events', type=str,
                         default='Lahner2024-fMRI-timeresolved-events.csv')
     args = parser.parse_args()
+    import shutil
+    if not (args.from_checkpoint and args.checkpoint_path.exists()) and shutil.which('aws') is None:
+        # Before any work: the listing and every download use it.
+        raise SystemExit('the `aws` command is not installed: install the AWS command line tool '
+                         '(https://aws.amazon.com/cli/), then run the command again. It needs no account: the '
+                         'source is read with --no-sign-request. Nothing was read or written.')
 
     # 1. For each participant: extract all runs for all requested tasks, then DELETE
     #    the per-participant gii cache before moving to the next participant. Per-participant

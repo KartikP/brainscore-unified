@@ -132,6 +132,9 @@ def offline(monkeypatch, tmp_path):
             raise AssertionError(f'package_data ran {argv}')
         return real_run(argv, *args, **kwargs)
     monkeypatch.setattr(subprocess, 'run', run)
+    real_which = shutil.which         # a stand-in program counts as installed
+    monkeypatch.setattr(shutil, 'which', lambda name, *args, **kwargs: (
+        f'/stand-in/{name}' if name in stand_ins.programs else real_which(name, *args, **kwargs)))
     client = lambda *args, **kwargs: _S3(stand_ins.objects)
     boto3 = types.ModuleType('boto3')
     boto3.client = client
