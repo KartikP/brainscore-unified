@@ -26,18 +26,22 @@ def _causes(error):
 
 
 def _address(value) -> str | None:
-    """Scheme, host, port and path of ``value``, one complete address from a structured place, with no user
-    information, query or fragment; ``None`` when it does not parse as an address with a scheme and a host."""
+    """Scheme, host name and port of ``value``, an address from a structured place, with no path, parameters, user
+    information, query or fragment (a path can hold a session value); ``None`` when the original value holds a
+    white-space or control character, or does not parse as an address with a scheme and a host."""
     from urllib.parse import urlsplit
+    value = str(value)
+    if any(c.isspace() or not c.isprintable() for c in value):     # urlsplit removes tab and newline characters
+        return None
     try:
-        parts = urlsplit(str(value))
+        parts = urlsplit(value)
         host, port = parts.hostname, parts.port
     except ValueError:
         return None
-    if not parts.scheme or not host or any(c.isspace() or not c.isprintable() for c in host + parts.path):
+    if not parts.scheme or not host:
         return None
     host = f'[{host}]' if ':' in host else host
-    return f'{parts.scheme}://{host}' + (f':{port}' if port is not None else '') + parts.path
+    return f'{parts.scheme}://{host}' + (f':{port}' if port is not None else '')
 
 
 def _command_failure(error) -> str:
@@ -61,8 +65,8 @@ def _command_failure(error) -> str:
 
 
 def _download_failure(name: str, error) -> str | None:
-    """One line for a refused or failed download of a build: the address, when the error states one, the cause
-    and the remedy; ``None`` for an error that is not a failed download."""
+    """One line for a refused or failed download of a build: the scheme and host of the address, when the error
+    states one, the cause and the remedy; ``None`` for an error that is not a failed download."""
     import subprocess
     import urllib.error
     for cause in _causes(error):
