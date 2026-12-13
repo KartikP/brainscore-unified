@@ -85,7 +85,7 @@ def _timeseries_builder(dataset: str, who: str) -> DataBuilder:
         writes=_FILES + '`timeseries_cneuromod2026.nc` (one row per TR: participant, session, task, run, tr, '
                'time, the event and stimulus identifier of the TR), `events.csv`, `stimuli.csv` (identifiers '
                'only), and `sub-XX/atlas/parcels.csv` (the parcels of the participant\'s own atlas). ' + _PART
-               + (_MEDIA_WRITES if media else ''),
+               + (_MEDIA_WRITES if media else ' No benchmark reads this output yet.'),
         build=_COMMAND.format(dataset=dataset, form='cneuromod2026'),
         fetches=True,
     )
