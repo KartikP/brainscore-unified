@@ -125,11 +125,9 @@ def packaged_file(name: str, root=None) -> Path:
         return local
     hosted, pinned = writable_place(hosted_folder(), name, apart=folder(root)), _hosted_sha256()[name]
     if entry is None and local.is_file() and not hosted.exists() and has(local, pinned, sha256):
-        hosted.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            os.replace(local, hosted)       # the hosted file in the place of an older version: moved, not fetched
-        except FileNotFoundError:
-            pass                            # another process moved it
+        _move_from_old_place(name, local, hosted, pinned)
+        if _listed(name, root) is not None:     # a build published the file meanwhile: it is read, not moved
+            return packaged_file(name, root)
     if hosted.is_file() and has(hosted, pinned, sha256):
         return hosted
     try:
@@ -137,6 +135,27 @@ def packaged_file(name: str, root=None) -> Path:
     except Exception as error:
         error.command = _command(name)      # a refused read names the command that builds this file
         raise
+
+
+def _move_from_old_place(name: str, local: Path, hosted: Path, pinned: str) -> None:
+    """Move the hosted file of an older version from the local build folder to the hosted folder, under the lock of
+    a build into that folder and after the same checks again: a file that a build published is never moved. While a
+    build or another move holds the lock, nothing is moved."""
+    from brainscore.data._local_build import build_lock, has, take_lock
+    try:
+        lock = take_lock(build_lock(local.parent), local.parent)
+    except FileExistsError:
+        return
+    try:
+        if (_listed(name, None) is None and local.is_file() and not local.is_symlink()
+                and not os.path.lexists(hosted) and has(local, pinned, sha256)):
+            hosted.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                os.replace(local, hosted)   # the hosted file in the place of an older version: moved, not fetched
+            except FileNotFoundError:
+                pass                        # removed meanwhile: it is fetched
+    finally:
+        lock.unlink(missing_ok=True)
 
 
 def load_trials(participant: str, split: str, root=None):

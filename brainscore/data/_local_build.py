@@ -10,7 +10,7 @@ from pathlib import Path
 
 from brainscore_core.supported_data_standards import sha1_hash
 
-__all__ = ['READABLE', 'built_file', 'has', 'intact', 'writable_place']
+__all__ = ['READABLE', 'build_lock', 'built_file', 'has', 'intact', 'take_lock', 'writable_place']
 
 READABLE = ('identical', 'same content, bytes differ', 'agrees with the record')    # checks that passed
 
@@ -76,3 +76,19 @@ def writable_place(root: Path, relative, apart: Path | None = None) -> Path:
     if os.path.isdir(root / relative) and not os.path.islink(root / relative):
         raise FileExistsError(f'{root / relative} is a folder, not a file: it is kept. Move it away, then run again.')
     return root / relative
+
+
+def build_lock(destination: Path) -> Path:
+    """The lock file of one output: a build into it and a loader that moves a file of it take it."""
+    return Path(destination).with_name(f'.brainscore-build-{Path(destination).name}.lock')
+
+
+def take_lock(lock: Path, place: Path) -> Path:
+    """Take the lock file ``lock`` of ``place``: a second run that needs it is refused while one runs."""
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    except FileExistsError:
+        raise FileExistsError(f'another run packages into {place} now, or a run was killed: when no other '
+                              f'run is active, delete {lock} and run again') from None
+    return lock

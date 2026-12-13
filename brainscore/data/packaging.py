@@ -35,7 +35,8 @@ import warnings
 
 from brainscore import data_builder_registry
 from brainscore.data import local
-from brainscore.data._local_build import READABLE, intact as _intact, writable_place
+from brainscore.data._local_build import (READABLE, build_lock as _build_lock, intact as _intact, take_lock as _lock,
+                                          writable_place)
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
 from brainscore_core.supported_data_standards import sha1_hash
 
@@ -585,7 +586,7 @@ def package_data(name: str, source: str | Path | None = None,
     # share download folders under the data home, such as sources/cneuromod).
     locks = []
     try:
-        locks.append(_lock(destination.with_name(f'.brainscore-build-{destination.name}.lock'), destination))
+        locks.append(_lock(_build_lock(destination), destination))
         if builder.fetches:
             locks.append(_lock(data_home() / 'sources' / '.brainscore-fetch.lock', data_home() / 'sources'))
         if '{accept}' in builder.build:
@@ -740,17 +741,6 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
 def _empty_folder(path: Path) -> bool:
     """Whether ``path`` is a folder (not a link to one) that holds nothing."""
     return path.is_dir() and not path.is_symlink() and not any(path.iterdir())
-
-
-def _lock(lock: Path, place: Path) -> Path:
-    """Take the lock file ``lock`` of ``place``: a second run that needs it is refused while one runs."""
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-    except FileExistsError:
-        raise FileExistsError(f'another run packages into {place} now, or a run was killed: when no other '
-                              f'run is active, delete {lock} and run again') from None
-    return lock
 
 
 def _staging(destination: Path, part: str | None) -> Path:

@@ -509,7 +509,7 @@ def test_the_move_from_the_old_place_in_each_state_of_the_hosted_folder(state, t
     assert (old / 'stimuli.csv').exists() == (state != 'moved by another call')   # never removed: only moved
 
 
-@pytest.mark.parametrize('occupant', ['a folder'])
+@pytest.mark.parametrize('occupant', ['a link', 'a folder'])
 def test_an_old_place_that_is_a_link_is_not_moved_and_a_hosted_place_that_is_a_folder_is_refused(occupant, tmp_path,
                                                                                                  monkeypatch):
     from brainscore.data.things_eeg2 import data
@@ -565,3 +565,73 @@ def test_a_hosted_folder_that_is_the_local_build_folder_is_refused_and_nothing_i
     with pytest.raises(FileExistsError, match='the same folder'):
         data.packaged_file('sub-02_test.nc')
     assert _state(built) == before and storage.asked == []
+
+
+def _build_meanwhile(home, done):
+    """Run the part build of sub-01 once, in the middle of a call of the loader; keep its refusal, if any."""
+    from brainscore.data import package_data
+    done.append('build')
+    try:
+        package_data('things-eeg2', part='sub-01')
+    except FileExistsError as refused:
+        done.append(refused)
+
+
+@pytest.mark.parametrize('when', ['after the first check', 'before the move'])
+def test_a_move_from_the_old_place_never_moves_a_file_that_a_build_publishes_meanwhile(when, tmp_path, monkeypatch):
+    import json
+    import os
+    from brainscore.data.things_eeg2 import data
+    home = tmp_path / 'home'
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    things_images(home, make_source(home / 'sources' / 'things-eeg2'))
+    old, hosted = home / 'packaged' / 'things-eeg2', home / 'hosted' / 'things-eeg2'
+    old.mkdir(parents=True)
+    (old / 'stimuli.csv').write_bytes(b'hosted table')     # a hosted file of an older version, not listed
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
+    done = []
+    if when == 'after the first check':
+        sha256 = data.sha256
+
+        def checking(path):
+            answer = sha256(path)
+            if path == old / 'stimuli.csv' and not done:    # the build runs after the check of the old file
+                _build_meanwhile(home, done)
+            return answer
+        monkeypatch.setattr(data, 'sha256', checking)
+    else:
+        replace = os.replace
+
+        def moving(source, target, *args, **kwargs):
+            if source == old / 'stimuli.csv' and not done:
+                _build_meanwhile(home, done)
+            return replace(source, target, *args, **kwargs)
+        monkeypatch.setattr(os, 'replace', moving)
+    read = data.packaged_file('stimuli.csv')
+    assert done[0] == 'build'
+    if when == 'after the first check':             # the build published the table first: it is read, not moved
+        assert len(done) == 1 and read == old / 'stimuli.csv' and not hosted.exists()
+        assert 'stimuli.csv' in json.loads((old / 'build.json').read_text())['files']
+        assert data.load_trials('sub-01', 'test').attrs['participant'] == 'sub-01'
+    else:                                           # the move holds the lock: the build is refused, then runs
+        assert 'another run packages' in str(done[1]) and not (old / 'build.json').exists()
+        assert read == hosted / 'stimuli.csv' and read.read_bytes() == b'hosted table'
+        monkeypatch.setattr(os, 'replace', replace)
+        _build_meanwhile(home, done)
+        assert data.packaged_file('stimuli.csv') == old / 'stimuli.csv'
+    assert storage.asked == []
+
+
+
+def test_while_a_build_holds_the_lock_the_old_file_is_not_moved_and_the_hosted_file_is_read(tmp_path, monkeypatch):
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    old, hosted = tmp_path / 'home' / 'packaged' / 'things-eeg2', tmp_path / 'home' / 'hosted' / 'things-eeg2'
+    old.mkdir(parents=True)
+    (old / 'stimuli.csv').write_bytes(b'hosted table')
+    lock = old.with_name('.brainscore-build-things-eeg2.lock')
+    lock.write_text('')                             # a build into the local build folder runs
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
+    assert data.packaged_file('stimuli.csv').read_bytes() == b'hosted table'
+    assert (old / 'stimuli.csv').read_bytes() == b'hosted table' and lock.exists()
+    assert storage.asked == [f'{data.HOSTED}/packaged/stimuli.csv']
