@@ -389,3 +389,117 @@ def test_hf_picture_preprocessing_keeps_the_key_of_the_frozen_loader(folder):
     assert fingerprint(preprocessing.func) == fingerprint(frozen['_load_preprocess_images'])
     assert fingerprint(preprocessing) == \
         fingerprint(functools.partial(frozen['_load_preprocess_images'], processor=_FixedTransform()))
+
+
+# The loader of the four scaling plugins as it was when their activation keys were written (at e3329e24), compiled
+# alone: its module imports nothing at the top.
+_FROZEN_SCALING_LOADER = '''
+def _load_preprocess_images(image_filepaths, resize_size, crop_size):
+    import albumentations as A
+    import numpy as np
+    from albumentations.pytorch import ToTensorV2
+    from PIL import Image
+
+    transforms = A.Compose([
+        A.Resize(resize_size, resize_size, p=1.0, interpolation=1),
+        A.CenterCrop(crop_size, crop_size, p=1.0),
+        A.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        ToTensorV2(),
+    ])
+    images = [np.array(Image.open(path).convert('RGB')) for path in image_filepaths]
+    return np.stack([transforms(image=image)['image'] for image in images])
+'''
+
+# Plugin: (resize_size, crop_size, state_key) at e3329e24.
+SCALING_PLUGINS = {'convnext_base_imagenet_full_seed_0': (256, 224, 'model_ema_state_dict'),
+                   'efficientnet_b2_imagenet_full': (288, 288, 'model'),
+                   'resnet152_imagenet_full': (256, 224, 'model'),
+                   'deit_large_imagenet_full_seed_0': (256, 224, 'model_ema_state_dict')}
+
+
+@pytest.mark.parametrize('folder', SCALING_PLUGINS)
+def test_scaling_preprocessing_keeps_the_key_of_the_frozen_loader(folder, monkeypatch):
+    """The settings and the loader of a scaling plugin are part of its activation key (no weights and no network
+    build: a stand-in network and its stand-in checkpoint, which has the plugin's state key only)."""
+    import functools
+    import importlib
+    import sys
+    import types
+    import torchvision.models
+    resize_size, crop_size, state_key = SCALING_PLUGINS[folder]
+    timm = types.ModuleType('timm')
+    timm.create_model = lambda *args, **kwargs: torch.nn.Linear(2, 2)
+    monkeypatch.setitem(sys.modules, 'timm', timm)
+    for name in ('convnext_base', 'efficientnet_b2', 'resnet152'):
+        monkeypatch.setattr(torchvision.models, name, lambda **kwargs: torch.nn.Linear(2, 2))
+    weights = {f'module.{key}': value for key, value in torch.nn.Linear(2, 2).state_dict().items()}
+    monkeypatch.setattr(torch.hub, 'load_state_dict_from_url', lambda url, **kwargs: {'state': {state_key: weights}})
+    wrapper = importlib.import_module(f'brainscore.models.{folder}.model').get_model()
+    assert wrapper.independent_layers is True
+    frozen = {}
+    exec(compile(_FROZEN_SCALING_LOADER, 'frozen', 'exec'), frozen)
+    assert fingerprint(wrapper._extractor.preprocess.func) == fingerprint(frozen['_load_preprocess_images'])
+    assert fingerprint(wrapper._extractor.preprocess) == fingerprint(functools.partial(
+        frozen['_load_preprocess_images'], resize_size=resize_size, crop_size=crop_size))
+
+
+# The picture loader of the two CvT plugins, and the functions that it reads, as they were when their activation
+# keys were written (at e3329e24), compiled with the module import at the top of their module.
+_FROZEN_CVT_LOADER = '''
+import functools
+
+
+def load_preprocess_images(image_filepaths, image_size, processor=None, **kwargs):
+    import torch
+    from brainscore_vision.model_helpers.activations.pytorch import load_images
+    images = load_images(image_filepaths)
+    images = [image.resize((image_size, image_size)) for image in images]
+    if processor is not None:
+        images = [processor(images=image, return_tensors="pt", **kwargs) for image in images]
+        if len(images[0].keys()) != 1:
+            raise NotImplementedError(f'unknown processor for getting model {processor}')
+        assert list(images[0].keys())[0] == 'pixel_values'
+        images = [image['pixel_values'] for image in images]
+        images = torch.cat(images)
+        images = images.cpu().numpy()
+    else:
+        images = preprocess_images(images, image_size=image_size, **kwargs)
+    return images
+
+
+def preprocess_images(images, image_size, **kwargs):
+    import numpy as np
+    preprocess = torchvision_preprocess_input(image_size, **kwargs)
+    images = [preprocess(image) for image in images]
+    images = np.concatenate(images)
+    return images
+
+
+def torchvision_preprocess_input(image_size, **kwargs):
+    from torchvision import transforms
+    return transforms.Compose([
+        transforms.Resize((image_size, image_size)),
+        torchvision_preprocess(**kwargs),
+    ])
+
+
+def torchvision_preprocess(normalize_mean=(0.485, 0.456, 0.406), normalize_std=(0.229, 0.224, 0.225)):
+    from torchvision import transforms
+    return transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize(mean=normalize_mean, std=normalize_std),
+        lambda img: img.unsqueeze(0)
+    ])
+'''
+
+
+def test_cvt_preprocessing_keeps_the_key_of_the_frozen_loader():
+    """The picture loader of the CvT plugins is part of their activation key: it keeps the name, code and read
+    functions of the frozen copy, and CvT-w24 uses the function of CvT-13."""
+    import importlib
+    cvt_13 = importlib.import_module('brainscore.models.cvt_cvt_13_224_in1k_4_lucyv4.model')
+    cvt_w24 = importlib.import_module('brainscore.models.cvt_cvt_w24_384_in22k_finetuned_in1k_4.model')
+    frozen = {}
+    exec(compile(_FROZEN_CVT_LOADER, 'frozen', 'exec'), frozen)
+    assert cvt_w24.load_preprocess_images is cvt_13.load_preprocess_images
+    assert fingerprint(cvt_13.load_preprocess_images) == fingerprint(frozen['load_preprocess_images'])
