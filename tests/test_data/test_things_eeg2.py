@@ -174,3 +174,32 @@ def test_a_flat_file_of_another_participant_is_refused(tmp_path, monkeypatch):
     (output / 'build.json').unlink()        # a file with no build record (as fetched): its participant is checked
     with pytest.raises(ValueError, match="holds the trials of 'sub-02', not of sub-01"):
         data.load_trials('sub-01', 'test')
+
+
+@pytest.mark.parametrize('part, leftover', [(None, False), ('sub-01', False), ('sub-01', True)])
+def test_the_command_that_a_refusal_names_runs_after_the_refusal(part, leftover, tmp_path, monkeypatch):
+    import re
+    import shlex
+    import shutil
+    import brainscore
+    from brainscore import LoadError
+    from brainscore.data import __main__ as command
+    from brainscore.data.things_eeg2 import data
+    home = tmp_path / 'home'
+    home.mkdir()                                            # an empty data home
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: _Storage({}))
+    monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': '0' * 64, 'stimuli.csv': '0' * 64})
+    for load in (lambda: brainscore.load_dataset('things-eeg2', 'sub-01', 'test'),
+                 lambda: brainscore.load_stimulus_set('things-eeg2')):
+        with pytest.raises(LoadError, match='was refused') as caught:
+            load()
+    assert list(home.iterdir()) == []                       # no folder and no .part file is left
+    if leftover:
+        (home / 'packaged' / 'things-eeg2').mkdir(parents=True)     # the empty folder an older refusal left
+    words = shlex.split(re.search(r'Build it locally with: (.+?) \(its README', str(caught.value)).group(1))
+    assert words[:4] == ['python', '-m', 'brainscore.data', 'package']
+    source = make_source(home / 'sources' / 'things-eeg2')
+    shutil.move(source / 'object_images', home / 'things-images')
+    assert command.main(words[3:] + (['--part', part] if part else [])) == 0
+    assert brainscore.load_dataset('things-eeg2', 'sub-01', 'test').attrs['participant'] == 'sub-01'

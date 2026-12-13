@@ -97,3 +97,25 @@ def test_an_archive_that_is_not_the_recorded_one_is_refused_and_nothing_is_place
     with pytest.raises(SystemExit) as stop:
         command.main(['package', 'things-images', '--accept-licence'])
     assert stop.value.code == 2 and not (tmp_path / 'home' / 'things-images').exists()
+
+
+def test_the_remedy_of_a_partial_images_folder_runs(made_up, tmp_path):
+    import re
+    import shutil
+    from brainscore.data import __main__ as command
+    from brainscore.data import local
+    from brainscore.data.things_eeg2.data import load_stimulus_set
+    packaged = tmp_path / 'home' / 'packaged' / 'things-eeg2'
+    packaged.mkdir(parents=True)
+    (packaged / 'stimuli.csv').write_text('split,image_index,stimulus_id,concept,file,sha256\n' + ''.join(
+        f'training,{index},{name[:-4].rsplit("/", 1)[1]},c,{name},{hashlib.sha256(data).hexdigest()}\n'
+        for index, (name, data) in enumerate(IMAGES.items())))
+    images = tmp_path / 'home' / 'things-images'
+    (images / 'aardvark').mkdir(parents=True)
+    (images / 'aardvark' / 'aardvark_01b.jpg').write_bytes(IMAGES['aardvark/aardvark_01b.jpg'])   # one image
+    with pytest.raises(local.LocalDataMissing, match=f'move the folder {re.escape(str(images))} away') as caught:
+        load_stimulus_set()
+    assert 'package things-images --accept-licence' in str(caught.value)
+    shutil.move(images, tmp_path / 'moved')
+    assert command.main(['package', 'things-images', '--accept-licence']) == 0
+    assert len(load_stimulus_set()) == len(IMAGES)

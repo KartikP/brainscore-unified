@@ -108,6 +108,7 @@ def test_a_shared_file_that_differs_stops_the_part_and_changes_nothing(source, t
 
 def test_an_output_of_other_data_and_a_second_run_at_the_same_time_are_refused(source, tmp_path):
     (tmp_path / 'other').mkdir()
+    (tmp_path / 'other' / 'notes.txt').write_text('other data\n')     # an empty folder is no output: it is used
     with pytest.raises(FileExistsError, match='not a packaged output of made-up-parts'):
         package_data('made-up-parts', source=source, output=tmp_path / 'other', part='a')
     (tmp_path / '.brainscore-build-out.lock').write_text('')
