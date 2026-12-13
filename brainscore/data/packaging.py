@@ -33,8 +33,7 @@ import warnings
 
 from brainscore import data_builder_registry
 from brainscore.data import local
-from brainscore.data._local_build import (build_lock as _build_lock, intact as _intact, take_lock as _lock,
-                                          writable_place, write_new)
+from brainscore.data._local_build import build_lock as _build_lock, take_lock as _lock, writable_place, write_new
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
 from brainscore_core.supported_data_standards import sha1_hash
 
@@ -546,21 +545,16 @@ def package_data(name: str, source: str | Path | None = None,
     flat files whose names start with the part and ``_`` (``sub-01_test.nc``); ``build.json`` lists
     the files of each part. The files that all parts share (shared tables) are made again by each run.
 
-    A unit is the whole output of a builder with no parts, or one part; all files of a unit come from one
-    run. On an output that exists, the command for a builder with no parts says "nothing to do" when
-    each file that ``build.json`` lists agrees with it, and else builds the output again in full and
-    replaces it. ``part`` builds the part again in full when it is absent or does not agree, and refuses
-    before any change, with the whole command as the remedy, when a shared table that it makes differs
-    from the copy in the output. The whole command of a builder with parts says "nothing to do" only
-    when every part is listed and agrees and each shared table that it makes again is equal, and else
-    builds every part again and replaces them all: it works in every state. A replacement removes the
-    files that ``build.json`` lists for the unit, places the new files and writes ``build.json`` last.
-    A file that ``build.json`` does not list is never changed or removed: it is named, and a run that
-    makes a file of its name is refused. A folder given as ``output`` that exists is refused, except
-    an output of the same data that a part is added to.
+    The build is made and checked in a private folder beside the output, then moved into place: an output that
+    exists is complete and checked, and a failed check publishes nothing. A run into an output that exists is
+    refused with one text: to build again, delete the folder, then run the command again. A build in parts adds to
+    an output of the same data: ``part`` adds a part that its ``build.json`` does not list, and the command without
+    ``part`` adds each part that it does not list. A file that the parts share and that the run makes must have the
+    same content as the copy in the output, which must be there when ``build.json`` lists it; else the run is
+    refused before any change. ``build.json`` is written last: a part is complete when it lists it, and a part that
+    it does not list is built again over the files that a stopped run left.
 
-    The build is made in a private folder beside the output, which each run empties first. One run
-    builds into an output at a time, and one run that fetches its source at a time (the scripts
+    One run builds into an output at a time, and one run that fetches its source at a time (the scripts
     share download folders under ``$BRAINSCORE_DATA_HOME/sources``); a second run is refused.
 
     Returns the output folder, or ``None`` when there is nothing to package.
@@ -603,30 +597,15 @@ def package_data(name: str, source: str | Path | None = None,
         if '{accept}' in builder.build:
             builder = dataclasses.replace(builder, build=builder.build.replace(
                 '{accept}', 'yes' if accept_licence else 'no'))
-        words = lambda one, out: ' '.join([       # noqa: E731
-            'python -m brainscore.data package', name, *(['--part', one] if one else []),
-            *(['--source', str(native)] if source is not None else []),
-            *(['--output', out] if output is not None else []),
-            *(['--accept-licence'] if accept_licence else [])])
-        # This run again, and the whole command, which works in each state (a given output: into a new folder).
-        command, whole = words(part, str(destination)), words(None, '<a new folder>')
-        return _package(name, builder, native, destination, read_place, part, command, whole, source is not None)
+        return _package(name, builder, native, destination, read_place, part, source is not None)
     finally:
         for lock in locks:
             lock.unlink(missing_ok=True)
 
 
 def _package(name: str, builder: DataBuilder, native: Path, destination: Path, read_place: Path,
-             part: str | None, command: str, whole: str, given: bool) -> Path:
-    # A unit is the whole output of a builder with no parts, or one part. All files of a unit come from one run:
-    # a unit that is not intact is built again in full and replaces the files that build.json lists for it.
-    record = None               # the build.json of the output that exists
-    hint = ' or add a part with --part' if '{part}' in builder.build else ''
-    if os.path.lexists(destination) and (destination.is_symlink() or not destination.is_dir()):
-        raise FileExistsError(f'{destination} already exists and is not a folder; give a new output folder{hint}')
-    if os.path.lexists(destination) and destination != read_place and not part:
-        raise FileExistsError(f'{destination} already exists; give a new output folder{hint}')
-    compare = '{part}' in builder.build and not part    # a whole run of a builder with parts compares what it makes
+             part: str | None, given: bool) -> Path:
+    record = _added_to(name, builder, destination, part) if os.path.lexists(destination) else None
     # The run empties its staging and work folders: a folder of the user is never one of them, in them or holds them.
     staging, work = (destination.with_name(f'.brainscore-{kind}-{destination.name}') for kind in ('build', 'work'))
     own = [folder.parent.resolve() / folder.name for folder in (staging, work)]
@@ -634,19 +613,6 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
         if any(folder.is_relative_to(one) or one.is_relative_to(folder) for one in own):
             raise ValueError(f'{folder} is, is in or holds a folder that this run empties ({staging} or {work}). '
                              'Nothing is removed. Give a source and an output folder apart from them.')
-    if os.path.lexists(destination):
-        record = _packaged_record(name, destination, destination == read_place)
-        if part and builder.reads == 'brainio':
-            raise ValueError(f'{name}: a part cannot be added to hosted files; give a new output folder')
-        unit = _unit(record, part)
-        if not compare and unit and (not part or _listed(part, record)) and all(
-                _intact(_place_of(builder, destination, relative, record['files'][relative]),
-                        record['files'][relative]) for relative in unit):
-            print(f'{name}: {f"the part {part}" if part else "it"} is packaged already in {destination}, and each '
-                  'file that build.json lists for it agrees; nothing to do.')
-            _name_unknown(destination, record['files'])
-            shutil.rmtree(staging, ignore_errors=True)      # what an earlier run left
-            return destination
     if builder.reads == 'brainio' and destination == read_place:
         for file, sha1 in builder.sha1.items():     # the loader would refuse an entry that is not the file
             place = brainio_home() / sha1 / file
@@ -710,12 +676,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
         for entry in [staging, *staging.rglob('*')]:    # keep packaged data private: some sources forbid redistribution
             entry.chmod(0o700 if entry.is_dir() else 0o600)
         if record is not None:
-            if compare and _same_build(destination, staging, record, files):
-                print(f'{name}: every part is packaged already in {destination} and agrees with build.json, and each '
-                      'shared table that this run makes again is equal; nothing to do.')
-                _name_unknown(destination, record['files'])
-                return destination
-            _replace(name, builder, staging, destination, read_place, part, files, record, placed, command, whole)
+            _add_parts(name, builder, staging, destination, part, files, record)
         else:
             write_new(staging / 'build.json', lambda path: path.write_text(json.dumps(
                 {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files,
@@ -756,64 +717,32 @@ def _emptied(folder: Path) -> Path:
     return folder
 
 
-def _unit(record: dict, part: str | None) -> list:
-    """The files that ``record`` lists for a unit: each file for a whole run; the files of the part for a part."""
-    return [relative for relative in record['files'] if not part or _of_part(relative, part)]
-
-
-def _same_build(destination: Path, staging: Path, record: dict, files: dict) -> bool:
-    """Whether a whole run of a builder with parts finds the output as it is: the record lists each file of the run
-    and no other, each agrees with its entry, and each shared table (of no part that the record names) is equal."""
-    listed, parts = record['files'], record.get('parts', [])
-    return set(files) == set(listed) and all(
-        _intact(destination / relative, listed[relative]) and (
-            any(_of_part(relative, done) for done in parts) or _same_file(staging / relative, destination / relative))
-        for relative in files)
-
-
-def _place_of(builder: DataBuilder, destination: Path, relative: str, entry) -> Path:
-    """Where the file ``relative`` of an output is: in the output, or for a hosted file that a build placed, at
-    ``$BRAINIO_HOME/<sha1>/<file name>``."""
-    place = destination / relative
-    if (builder.reads == 'brainio' and not os.path.lexists(place) and isinstance(entry, dict)
-            and entry.get('check') == 'identical' and Path(relative).name in builder.sha1):
-        return brainio_home() / str(entry.get('sha1')) / Path(relative).name
-    return place
-
-
-def _name_unknown(destination: Path, listed: dict) -> None:
-    """Print, in one line, the files of the output that ``build.json`` does not list."""
-    unknown = sorted(relative for relative in (path.relative_to(destination).as_posix()
-                                               for path in destination.rglob('*') if not path.is_dir())
-                     if relative not in listed and relative != 'build.json')
-    if unknown:
-        print(f'Not listed in build.json, left where they are: {", ".join(unknown[:_LISTED_FILES])}'
-              + (f' and {len(unknown) - _LISTED_FILES} more' if len(unknown) > _LISTED_FILES else ''))
-
-
 def _of_part(relative: str, part: str) -> bool:
     """Whether the file ``relative`` of an output is of ``part``: in the folder of the part (``subj01/betas.npy``),
     or a flat file of the part (``sub-01_test.nc`` of the part ``sub-01``)."""
     return relative.startswith(part + '/') or (relative.startswith(part + '_') and '/' not in relative[len(part):])
 
 
-def _packaged_record(name: str, destination: Path, default: bool = False) -> dict:
-    """The ``build.json`` of an existing output; it must be of ``name``. The ``default`` output with no
-    ``build.json`` (an empty folder, or files of the user) is an output that lists no file."""
-    path = destination / 'build.json'
-    if default and not os.path.lexists(path):
-        return {'schema_version': 4, 'name': name, 'files': {}, 'parts': []}
+def _exists(destination: Path, why: str = '') -> FileExistsError:
+    """The refusal of a run into an output that exists, with its one remedy."""
+    return FileExistsError(f'The output {destination} exists{why}. To build again, delete the folder {destination}, '
+                           'then run the command again.')
+
+
+def _added_to(name: str, builder: DataBuilder, destination: Path, part: str | None) -> dict:
+    """The ``build.json`` of the output that exists, when this run adds parts to it; else the refusal of the run."""
+    if '{part}' not in builder.build or not destination.is_dir():
+        raise _exists(destination)
     try:
-        record = json.loads(path.read_text()) if path.is_file() else {}
-    except (OSError, ValueError) as error:
-        raise FileExistsError(f'{destination} exists and its build.json cannot be read ({error}); give a new '
-                              'output folder') from None
-    if not isinstance(record, dict) or not isinstance(record.get('files'), dict) or (
-            'parts' in record and not isinstance(record['parts'], list)):
-        record = {}
-    if record.get('name') != name:
-        raise FileExistsError(f'{destination} exists and is not a packaged output of {name} (its build.json); '
-                              'give a new output folder')
+        record = json.loads((destination / 'build.json').read_text())
+    except (OSError, ValueError):
+        record = None
+    if not isinstance(record, dict) or record.get('name') != name or not isinstance(record.get('files'), dict):
+        raise _exists(destination, f', and it has no build.json of {name}')
+    if 'parts' not in record:
+        raise _exists(destination, ', and its build.json lists every part')
+    if part and _listed(part, record):
+        raise _exists(destination, f', and its build.json lists the part {part}')
     return record
 
 
@@ -835,66 +764,38 @@ def _same_file(built: Path, existing: Path) -> bool:
     return content is not NO_PARSER and not _differences(content, _read(existing))
 
 
-def _replace(name: str, builder: DataBuilder, staging: Path, destination: Path, read_place: Path, part: str | None,
-             files: dict, record: dict, placed: dict, command: str, whole: str) -> None:
-    """Replace a unit of the output that exists, whose ``build.json`` is ``record``, by the run in ``staging``.
+def _add_parts(name: str, builder: DataBuilder, staging: Path, destination: Path, part: str | None,
+               files: dict, record: dict) -> None:
+    """Add the parts of the run in ``staging`` that ``record`` (the ``build.json`` of the output) does not list.
 
-    Before any change: a shared table that a part run makes and that the record lists must be equal to its intact
-    copy, or, when the copy is absent, have the bytes and sha1 that the record states; and no file of the run may
-    have the name of a file that the record does not list. Then ``build.json`` lists the old and the new files, the
-    files that the record lists for the unit are removed, the files of the run are placed (a hosted file of the
-    default output as a new build places it), and ``build.json`` is written last with the new files: a stop before it
-    leaves no file that no record lists, and the next run finds the unit not intact. A file that the record does not list is never changed or removed.
+    A file of a part that ``record`` lists stays as it is. A shared file that ``record`` lists must be in the output
+    and have the same content as the new one; else nothing is changed. The other files of the run are moved in (over
+    the files that a stopped run left), and ``build.json`` is written last: it lists them and the new parts.
     """
-    listed, unit = record['files'], _unit(record, part)
-    shared = [relative for relative in files if part and not _of_part(relative, part) and relative in listed]
-    present = {relative for relative in shared if os.path.lexists(destination / relative)}
-    differ = [relative for relative in shared if not (    # an absent copy: the new bytes must be the recorded ones
-        _intact(destination / relative, listed[relative]) and _same_file(staging / relative, destination / relative)
-        if relative in present else _intact(staging / relative, listed[relative]))]
+    listed, done = record['files'], record['parts']
+    old = [relative for relative in files if any(_of_part(relative, one) for one in done)]
+    shared = [relative for relative in files if relative in listed and relative not in old]
+    differ = [relative for relative in shared if not (destination / relative).is_file()
+              or not _same_file(staging / relative, destination / relative)]
     if differ:
-        raise ValueError(f'the part {part} of {name} makes shared tables that differ from those in {destination}, '
-                         f'which another run built: {", ".join(differ)}. Nothing is changed. Run `{whole}`: it builds '
-                         'every part again from one run and replaces them.')
-    place = [relative for relative in files if relative not in present]
-    for relative in [*unit, *place]:        # each place is checked before any file is removed or written
-        writable_place(destination, relative)
-    unknown = [relative for relative in place if relative not in listed and os.path.lexists(destination / relative)]
-    if unknown:
-        raise FileExistsError(f'build.json of {destination} lists no entry for files that this run makes '
-                              f'({len(unknown)}): '
-                              f'{", ".join(unknown[:_LISTED_FILES])}{" ..." if len(unknown) > _LISTED_FILES else ""}. '
-                              f'Nothing is changed. Move them (or the folder) away, then run `{command}`.')
-    kept = {relative: entry for relative, entry in listed.items() if relative not in unit}
-    _write_record(destination, record, builder, part, {**listed, **{relative: files[relative] for relative in place}})
-    for relative in unit:
-        if os.path.lexists(destination / relative):
-            os.unlink(destination / relative)
-    if builder.reads == 'brainio' and destination == read_place:
-        _place_hosted(builder, staging, files, placed)
-    for relative in place:
-        if relative not in placed:
-            (destination / relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            os.replace(staging / relative, destination / relative)
-    new = _write_record(destination, record, builder, part,
-                        {**kept, **{relative: files[relative] for relative in place}})
-    print(f'{name}: {f"the part {part}" if part else "the output"} is built again from this run: {len(unit)} files '
-          f'that build.json listed for it are replaced by {len(place)} files.')
-    _name_unknown(destination, new['files'])
-
-
-def _write_record(destination: Path, record: dict, builder: DataBuilder, part: str | None, files: dict) -> dict:
-    """Write the ``build.json`` of an output that lists ``files``; ``not verified`` lists the lines of their entries."""
-    new = {**record, 'source': builder.source, 'files': files, 'not verified': list(dict.fromkeys(
-        line for entry in files.values() if isinstance(entry, dict) for line in entry.get('not verified', [])))}
+        raise _exists(destination, f', and its shared files {", ".join(differ)} are absent or differ from the files '
+                                   'that this run makes. Nothing is changed')
+    added = [relative for relative in files if relative not in old and relative not in shared]
+    for relative in added:
+        (destination / relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.replace(staging / relative, destination / relative)
+    entries = {**listed, **{relative: files[relative] for relative in added}}
+    new = {**record, 'source': builder.source, 'files': entries, 'not verified': list(dict.fromkeys(
+        line for entry in entries.values() if isinstance(entry, dict) for line in entry.get('not verified', [])))}
     if not new['not verified']:
         del new['not verified']
-    if not part:
-        new.pop('parts', None)
-    elif 'parts' in record:     # an output built whole stays whole
-        new['parts'] = [done for done in record['parts'] if done != part and not done.startswith(part + '/')] + [part]
+    if part:
+        new['parts'] = [one for one in done if not one.startswith(part + '/')] + [part]
+    else:
+        del new['parts']        # each part is there: an output built whole lists no parts
     write_new(destination / 'build.json', lambda path: path.write_text(json.dumps(new, indent=2, allow_nan=False) + '\n'))
-    return new
+    print(f'{name}: {len(added)} files of {f"the part {part}" if part else "the parts that build.json did not list"} '
+          f'are added to {destination}.')
 
 
 def _read_place(name: str, builder: DataBuilder) -> Path:
