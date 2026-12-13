@@ -989,12 +989,17 @@ def test_every_expected_record_holds_what_the_check_reads(record):
                 f'{record}: {file} has no exact digest'
 
 
-def test_the_package_ships_each_data_plugin_readme_and_expected_record(tmp_path):
-    # The Rebuild gate above reads the READMEs from the imported package, so the wheel must hold them.
+def test_the_package_ships_each_data_file_of_the_data_plugins(tmp_path):
+    # The Rebuild gate above reads the READMEs from the imported package, and the plugins read their tables and
+    # records (such as things_eeg2/osf_source.csv and packaged.sha256) at run time, so the wheel must hold each
+    # file of brainscore/data that is not Python.
     from tests.test_harnesses.test_coggym_packaging import _packaged_files
     names = _packaged_files(tmp_path)
     wanted = [f'brainscore/data/{plugin.name}/README.md' for plugin in PLUGINS]
-    wanted += [path.relative_to(DATA.parents[1]).as_posix() for path in DATA.glob('*/data_packaging/expected.json')]
+    wanted += [path.relative_to(DATA.parents[1]).as_posix() for path in sorted(DATA.rglob('*'))
+               if path.is_file() and path.suffix not in ('.py', '.pyc') and not path.name.startswith('.')
+               and '__pycache__' not in path.parts]
+    assert 'brainscore/data/things_eeg2/packaged.sha256' in wanted
     assert [name for name in wanted if name not in names] == []
 
 
