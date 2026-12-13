@@ -603,3 +603,19 @@ def test_two_parallel_fetches_of_one_file_each_use_their_own_temporary_file(seco
     assert results['second'] == b'hosted table' if second == 'succeeds' else isinstance(results['second'], OSError)
     assert sorted(path.name for path in hosted.iterdir()) == ['stimuli.csv']
     assert (hosted / 'stimuli.csv').read_bytes() == b'hosted table'
+
+
+def test_a_resumed_build_replaces_the_links_in_its_staging_folder_and_never_writes_through_them(tmp_path,
+                                                                                                monkeypatch):
+    from brainscore.data import package_data
+    home, scratch = tmp_path / 'home', tmp_path / 'scratch.csv'
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    scratch.write_bytes(b'scratch')
+    staging = home / 'packaged' / '.brainscore-build-things-eeg2'
+    staging.mkdir(parents=True)
+    for name in ('stimuli.csv', 'files.csv', '.not-verified'):
+        (staging / name).symlink_to(scratch)
+    default = package_data('things-eeg2', source=make_source(tmp_path / 'source'))
+    assert scratch.read_bytes() == b'scratch'
+    assert not any(path.is_symlink() for path in default.iterdir())
+    assert len((default / 'stimuli.csv').read_text().splitlines()) == 1 + len(TRAIN) + len(TEST)

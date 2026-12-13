@@ -36,7 +36,7 @@ import warnings
 from brainscore import data_builder_registry
 from brainscore.data import local
 from brainscore.data._local_build import (READABLE, build_lock as _build_lock, intact as _intact, take_lock as _lock,
-                                          writable_place)
+                                          writable_place, write_new)
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
 from brainscore_core.supported_data_standards import sha1_hash
 
@@ -704,10 +704,10 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
                 entry.chmod(0o700 if entry.is_dir() else 0o600)
             _merge(name, builder, staging, destination, read_place, part, files, record, work, placed, command)
         else:
-            (staging / 'build.json').write_text(json.dumps(
+            write_new(staging / 'build.json', lambda path: path.write_text(json.dumps(
                 {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files,
                  **({'parts': [part]} if part else {}), **({'not verified': unverified} if unverified else {})},
-                indent=2, allow_nan=False) + '\n')
+                indent=2, allow_nan=False) + '\n'))
             # Keep packaged data private by default: some sources forbid redistribution.
             for entry in [staging, *staging.rglob('*')]:
                 entry.chmod(0o700 if entry.is_dir() else 0o600)
@@ -905,10 +905,7 @@ def _merge(name: str, builder: DataBuilder, staging: Path, destination: Path, re
         new.pop('parts', None)
     elif 'parts' in record:     # an output built whole stays whole
         new['parts'] = [done for done in record['parts'] if done != part and not done.startswith(part + '/')] + [part]
-    written = work / 'build.json'
-    written.write_text(json.dumps(new, indent=2, allow_nan=False) + '\n')
-    written.chmod(0o600)
-    os.replace(written, destination / 'build.json')
+    write_new(destination / 'build.json', lambda path: path.write_text(json.dumps(new, indent=2, allow_nan=False) + '\n'))
     shutil.rmtree(staging)
     print(f'{name}: kept {len(kept)} files that agree with build.json; built {len(place)}'
           + (f': {", ".join(place[:_LISTED_FILES])}' if place else '') + '.')

@@ -591,7 +591,7 @@ def test_a_failure_after_the_check_passed_keeps_no_build(tmp_path, monkeypatch, 
     write_text = pathlib.Path.write_text
 
     def refuse(self, *args, **kwargs):
-        if self.name == 'build.json':
+        if 'build.json' in self.name:       # the record, or the new file that takes its place
             raise OSError('the record cannot be written')
         return write_text(self, *args, **kwargs)
     monkeypatch.setattr(pathlib.Path, 'write_text', refuse)

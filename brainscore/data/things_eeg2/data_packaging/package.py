@@ -52,6 +52,7 @@ from pathlib import Path
 
 import numpy as np
 
+from brainscore.data._local_build import write_new
 from brainscore.data.things_eeg2.data import sha256
 
 PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))
@@ -90,18 +91,20 @@ def fetch(name: str, source: Path, work: Path, read: list) -> Path:
         return given
     path = work / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_name(name + '.part')
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(row['url'], timeout=120) as response, part.open('wb') as handle:
-                shutil.copyfileobj(response, handle, 1 << 22)
-            break
-        except OSError as error:
-            if attempt == 2:
-                raise RuntimeError(f'download of {name} from {row["url"]} failed: {error}') from None
-    have = _checked(part, row)
-    part.rename(path)
-    read.append((name, row['url'], path.stat().st_size, have))
+    digest = []
+
+    def download(part: Path) -> None:
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(row['url'], timeout=120) as response, part.open('wb') as handle:
+                    shutil.copyfileobj(response, handle, 1 << 22)
+                break
+            except OSError as error:
+                if attempt == 2:
+                    raise RuntimeError(f'download of {name} from {row["url"]} failed: {error}') from None
+        digest.append(_checked(part, row))
+    write_new(path, download)
+    read.append((name, row['url'], path.stat().st_size, digest[0]))
     return path
 
 
@@ -146,6 +149,11 @@ def _eeg(archive: Path, file_name: str, work: Path) -> dict:
         return np.load(path, allow_pickle=True).item()
     finally:
         path.unlink()
+
+
+def _csv(path: Path, header: list, lines: list) -> None:
+    with path.open('w', newline='') as handle:      # a new file of this run (write_new)
+        csv.writer(handle).writerows([header, *lines])
 
 
 def assembly(eeg: dict, rows: list, participant: str, source_file: str, digest: str):
@@ -205,18 +213,15 @@ def package(source: Path, output: Path, work: Path, part: str = '') -> None:
     output.mkdir(parents=True, exist_ok=True)
     (output / NOT_VERIFIED).unlink(missing_ok=True)
     if built is None:
-        (output / NOT_VERIFIED).write_text(f'the images of {images}: a source given by the user; no pinned record '
-                                           'checks them, so stimuli.csv records their sha256 as they are\n')
-    with (output / 'stimuli.csv').open('w', newline='') as handle:     # written again by each run
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
+        write_new(output / NOT_VERIFIED, lambda path: path.write_text(
+            f'the images of {images}: a source given by the user; no pinned record checks them, so stimuli.csv '
+            'records their sha256 as they are\n'))
     record = _record()
-    with (output / 'files.csv').open('w', newline='') as handle:
-        writer = csv.writer(handle)
-        writer.writerow(['file', 'bytes', 'sha256'])
-        writer.writerows([file, record[file]['bytes'], record[file]['sha256']]
-                         for file in ('image_metadata.npy', *(f'{p}.zip' for p in PARTICIPANTS)))
+    files = [[file, record[file]['bytes'], record[file]['sha256']]
+             for file in ('image_metadata.npy', *(f'{p}.zip' for p in PARTICIPANTS))]
+    # Written again by each run, each into a new file.
+    write_new(output / 'stimuli.csv', lambda path: _csv(path, list(rows[0]), [list(row.values()) for row in rows]))
+    write_new(output / 'files.csv', lambda path: _csv(path, ['file', 'bytes', 'sha256'], files))
     of_split = {split: [r for r in rows if r['split'] == split] for split in SPLITS}
     for participant in participants:
         archive = fetch(f'{participant}.zip', source, work, read)
@@ -225,8 +230,7 @@ def package(source: Path, output: Path, work: Path, part: str = '') -> None:
             data = assembly(eeg, of_split[split], participant, f'{archive.name}/{file_name}', read[-1][3])
             del eeg
             target = output / f'{participant}_{split}.nc'
-            data.to_netcdf(target.with_suffix('.part'))
-            target.with_suffix('.part').rename(target)
+            write_new(target, data.to_netcdf)
             print(f'{participant} {split}: {dict(data.sizes)} {data.dtype} -> {target.name}', flush=True)
             del data
         if archive.parent == work:

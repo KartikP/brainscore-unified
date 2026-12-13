@@ -75,13 +75,10 @@ def _fetch(key: str, path: Path, expected: str, client=None, unsigned=None) -> P
     """``key`` of the hosted folder into ``path``, checked against its sha256. A read that fails keeps its
     error: ``brainscore.load_dataset`` and ``load_stimulus_set`` turn a private file into the load error that
     names the local packaging."""
-    import tempfile
+    from brainscore.data._local_build import write_new
     path.parent.mkdir(parents=True, exist_ok=True)
-    # A new file of this call only (an exclusive create): never an existing path or a link, never another call's.
-    handle, name = tempfile.mkstemp(prefix=f'.{path.name}.', suffix='.part', dir=path.parent)
-    os.close(handle)
-    part = Path(name)
-    try:
+
+    def download(part: Path) -> None:
         try:
             (client or _client()).download_file(BUCKET, f'{HOSTED}/{key}', str(part))
         except Exception as signed:
@@ -92,11 +89,7 @@ def _fetch(key: str, path: Path, expected: str, client=None, unsigned=None) -> P
         have = sha256(part)
         if have != expected:
             raise ValueError(f's3://{BUCKET}/{HOSTED}/{key}: sha256 {have}, not the recorded {expected}.')
-    except BaseException:
-        part.unlink(missing_ok=True)
-        raise
-    os.replace(part, path)
-    return path
+    return write_new(path, download)
 
 
 def _command(name: str) -> str:

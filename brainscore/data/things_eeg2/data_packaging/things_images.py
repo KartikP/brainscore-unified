@@ -19,6 +19,7 @@ import shutil
 import sys
 from pathlib import Path, PurePosixPath
 
+from brainscore.data._local_build import write_new
 from brainscore.data.things_eeg2.data_packaging.package import fetch
 
 ARCHIVE, PASSWORD_FILE, TOP = 'images_THINGS.zip', 'password_images.txt', 'object_images'
@@ -46,6 +47,11 @@ def password(path: Path) -> tuple:
     return ' '.join(sentence), found.encode()
 
 
+def _copy(opened, member, secret: bytes, path: Path) -> None:
+    with opened.open(member, pwd=secret) as source, path.open('wb') as handle:     # a new file (write_new)
+        shutil.copyfileobj(source, handle, 1 << 22)
+
+
 def unpack(archive: Path, secret: bytes, output: Path) -> int:
     """Each file under ``object_images/`` of the archive into ``output``, without that top folder."""
     import zipfile
@@ -59,8 +65,7 @@ def unpack(archive: Path, secret: bytes, output: Path) -> int:
                 raise RuntimeError(f'{archive.name}: the member {member.filename!r} is not a plain relative path')
             target = output.joinpath(*parts[1:])
             target.parent.mkdir(parents=True, exist_ok=True)
-            with opened.open(member, pwd=secret) as source, target.open('wb') as handle:
-                shutil.copyfileobj(source, handle, 1 << 22)
+            write_new(target, lambda path: _copy(opened, member, secret, path))
             count += 1
     return count
 

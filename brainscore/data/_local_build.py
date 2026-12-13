@@ -5,12 +5,13 @@ A file of a local build is read only when it is the file that its build wrote: t
 """
 import json
 import os
+import tempfile
 import time
 from pathlib import Path
 
 from brainscore_core.supported_data_standards import sha1_hash
 
-__all__ = ['READABLE', 'build_lock', 'built_file', 'has', 'intact', 'take_lock', 'writable_place']
+__all__ = ['READABLE', 'build_lock', 'built_file', 'has', 'intact', 'take_lock', 'writable_place', 'write_new']
 
 READABLE = ('identical', 'same content, bytes differ', 'agrees with the record')    # checks that passed
 
@@ -76,6 +77,20 @@ def writable_place(root: Path, relative, apart: Path | None = None) -> Path:
     if os.path.isdir(root / relative) and not os.path.islink(root / relative):
         raise FileExistsError(f'{root / relative} is a folder, not a file: it is kept. Move it away, then run again.')
     return root / relative
+
+
+def write_new(destination: Path, write) -> Path:
+    """Write ``destination`` with ``write(path)`` into a new file that this call creates (an exclusive create) in its
+    folder, then put that file in its place with ``os.replace``: no existing file or link there is opened."""
+    handle, name = tempfile.mkstemp(prefix=f'.{Path(destination).name}.', suffix='.part', dir=Path(destination).parent)
+    os.close(handle)
+    try:
+        write(Path(name))
+        os.replace(name, destination)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
+    return Path(destination)
 
 
 def build_lock(destination: Path) -> Path:
