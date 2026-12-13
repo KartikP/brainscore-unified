@@ -832,23 +832,24 @@ def _replace(name: str, builder: DataBuilder, staging: Path, destination: Path, 
              files: dict, record: dict, placed: dict, command: str, whole: str) -> None:
     """Replace a unit of the output that exists, whose ``build.json`` is ``record``, by the run in ``staging``.
 
-    Before any change: a shared table that a part run makes must be equal to an intact copy that the record lists (or
-    absent), and no file of the run may have the name of a file that the record does not list. Then ``build.json``
-    lists the old and the new files, the files that the record lists for the unit are removed, the files of the run
-    are placed (a hosted file of the default output as a new build places it), and ``build.json`` is written last
-    with the new files: a stop before it leaves no file that no record lists, and the next run finds the unit not
-    intact. A file that the record does not list is never changed or removed.
+    Before any change: a shared table that a part run makes and that the record lists must be equal to its intact
+    copy, or, when the copy is absent, have the bytes and sha1 that the record states; and no file of the run may
+    have the name of a file that the record does not list. Then ``build.json`` lists the old and the new files, the
+    files that the record lists for the unit are removed, the files of the run are placed (a hosted file of the
+    default output as a new build places it), and ``build.json`` is written last with the new files: a stop before it
+    leaves no file that no record lists, and the next run finds the unit not intact. A file that the record does not list is never changed or removed.
     """
     listed, unit = record['files'], _unit(record, part)
-    shared = [relative for relative in files if part and not _of_part(relative, part)
-              and relative in listed and os.path.lexists(destination / relative)]
-    differ = [relative for relative in shared if not (_intact(destination / relative, listed[relative])
-                                                      and _same_file(staging / relative, destination / relative))]
+    shared = [relative for relative in files if part and not _of_part(relative, part) and relative in listed]
+    present = {relative for relative in shared if os.path.lexists(destination / relative)}
+    differ = [relative for relative in shared if not (    # an absent copy: the new bytes must be the recorded ones
+        _intact(destination / relative, listed[relative]) and _same_file(staging / relative, destination / relative)
+        if relative in present else _intact(staging / relative, listed[relative]))]
     if differ:
         raise ValueError(f'the part {part} of {name} makes shared tables that differ from those in {destination}, '
                          f'which another run built: {", ".join(differ)}. Nothing is changed. Run `{whole}`: it builds '
                          'every part again from one run and replaces them.')
-    place = [relative for relative in files if relative not in shared]
+    place = [relative for relative in files if relative not in present]
     for relative in [*unit, *place]:        # each place is checked before any file is removed or written
         writable_place(destination, relative)
     unknown = [relative for relative in place if relative not in listed and os.path.lexists(destination / relative)]
