@@ -3,18 +3,21 @@
 A file of a local build is read only when it is the file that its build wrote: the bytes and the sha1 that the
 ``build.json`` of its build records for it.
 """
+import json
 import os
 import time
 from pathlib import Path
 
 from brainscore_core.supported_data_standards import sha1_hash
 
-__all__ = ['has', 'intact']
+__all__ = ['READABLE', 'built_file', 'has', 'intact']
+
+READABLE = ('identical', 'same content, bytes differ', 'agrees with the record')    # checks that passed
 
 _UNCHANGED: dict = {}   # (device, inode, size, mtime, change time, digest) of a file: whether it has that digest
 
 
-def has(path: Path, digest: str, hash_file=sha1_hash) -> bool:
+def has(path: Path, digest: str, hash_file=None) -> bool:
     """Whether the file ``path`` has ``digest`` now. The answer is kept in the process while the file keeps its
     device, inode, size and both times (an overwrite in place changes the change time on POSIX); elsewhere, and
     within 2 s of the last change (a coarse clock), the file is read at each call."""
@@ -22,7 +25,7 @@ def has(path: Path, digest: str, hash_file=sha1_hash) -> bool:
     key = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, digest)
     if key in _UNCHANGED:
         return _UNCHANGED[key]
-    same = hash_file(path) == digest
+    same = (hash_file or sha1_hash)(path) == digest
     if os.name == 'posix' and time.time_ns() - info.st_ctime_ns > 2 * 10 ** 9:
         _UNCHANGED[key] = same
     return same
@@ -34,3 +37,22 @@ def intact(path: Path, entry) -> bool:
         return Path(path).is_file() and Path(path).stat().st_size == entry['bytes'] and has(path, entry['sha1'])
     except (OSError, KeyError, TypeError):
         return False
+
+
+def built_file(folder: Path, file: str, command: str) -> Path | None:
+    """``folder/file`` when the ``build.json`` of ``folder`` lists it with a check of ``READABLE`` and the file is the
+    one that it records; None when the folder has no such file (the hosted file is read then). A listed file that
+    changed after its check is refused with ``command``, which builds it again: it is never replaced in silence by
+    the hosted file."""
+    path = Path(folder) / file
+    try:
+        entry = json.loads((Path(folder) / 'build.json').read_text())['files'][file]
+        readable = entry['check'] in READABLE
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not readable or not os.path.lexists(path):
+        return None
+    if intact(path, entry):
+        return path
+    raise ValueError(f'{path} is not read: it is not the file that its build wrote (its bytes or sha1 differ from '
+                     f'{Path(folder) / "build.json"}). Run `{command}`: it builds it again.')

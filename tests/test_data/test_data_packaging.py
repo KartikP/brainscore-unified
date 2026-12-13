@@ -1125,8 +1125,13 @@ def test_every_expected_record_holds_what_the_check_reads(record):
         assert files, f'{record}: {name} records no file'
         for file, entry in files.items():
             assert re.fullmatch(r'[0-9a-f]{40}', entry['sha1']), f'{record}: {file} has no sha1'
-            assert entry['digest'] is None or re.fullmatch(r'[0-9a-f]{40}', entry['digest']), \
+            # An exact digest or a reference record, not both: the digest decides first, so a record beside it
+            # would never be read.
+            assert entry.get('digest') is None or re.fullmatch(r'[0-9a-f]{40}', entry['digest']), \
                 f'{record}: {file} has no exact digest'
+            assert entry.get('record') is None or (isinstance(entry['record'], dict) and entry.get('digest') is None
+                                                   and entry['record'].get('sample') == 20_000), \
+                f'{record}: {file} has a reference record beside a digest, or not of 20,000 sampled values'
 
 
 def test_the_package_ships_each_data_file_of_the_data_plugins(tmp_path):
