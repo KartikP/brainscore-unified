@@ -32,6 +32,22 @@ A listed model may still fail to load in your environment. `load_model` then rai
 
 Requirements files sometimes list Python's own modules (`imp`, `collections`); those lines are skipped.
 
+## Plugins that need access
+
+Most plugins load and score with no account. The plugins below need an access, a key, a file or a package that a new user does not have. The variables are in the [install page](install.md#environment-variables).
+
+| Plugin | What it needs | Where you get it |
+| --- | --- | --- |
+| NodeKit benchmarks (`NodeKit.DriftingGabor`, `NodeKit.TripletSimilarity`, `NodeKit.FaceArrangement`) | Read access to NodeKit's task repository on GitHub (`intelligence-observatory/umi-nkl`), which is private, and git credentials for github.com. The first load clones it into `$BRAINSCORE_DATA_HOME/sources/nodekit`. | Ask the owners of the repository for read access. |
+| EWoK benchmarks (`EWoK-core-1.0-logprobs`, `EWoK-core-1.0-choice`) | The EWoK text, built locally; Brain-Score does not host it. Its source is the Hugging Face data set `ewok-core/ewok-core-1.0`, which needs approved access and a Hugging Face login, or the authors' paper checkout with the password of its archive (`EWOK_ARCHIVE_PASSWORD`). | Ask for access on the data set page, or get the password under the authors' terms; then follow the [EWoK data page](../../brainscore/data/ewok/README.md). |
+| The Gemma 3 models of the study (`gemma-3-4b_UMI-dev`, `gemma-3-12b_UMI-dev`, `gemma-3-27b_UMI-dev`) | The weights of `google/gemma-3-4b-it`, `-12b-it` and `-27b-it` from Hugging Face. A gated model page needs a Hugging Face token. | On the model page, accept the terms of use if it asks you to; then log in with `hf auth login`, or set `HF_TOKEN`. |
+| API models (`brainscore/models/api_closed`: the names that end in `-behavioral` or `-bedrock`) | A `-behavioral` model needs the key of its provider: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` or `OPENROUTER_API_KEY`. A `-bedrock` model needs AWS credentials with access to that model on Amazon Bedrock, in the region of `AWS_REGION` or of the AWS configuration. A load needs no key; a score does, and the provider bills each request. | An account with the provider; for Bedrock, access to the model in the AWS account. |
+| VOneNet (`voneresnet-50-non_stochastic`) | The VOneNet package (GPL-3.0), which Brain-Score does not ship. Its weights are public. | Install it by hand with the line of its `requirements.txt`: `pip install "vonenet @ git+https://github.com/dicarlolab/vonenet@3c3a0b24a4996dc9339e384bad7b97545c570cbb"`. The load error gives the same command. |
+| The Mario environment (`brainscore.harnesses.mario`, `play_level`) | The Super Mario Bros. (NES) ROM, a file that you own. Brain-Score never downloads or stores it, and checks its SHA1. | Your own copy of the game; give its path as `rom`. |
+| CNeuroMod benchmarks (`StLaurent2026-fMRI-things-*`, `Paugam2025-*`) | DataLad and git-annex 10.20230126 or later, installed by hand; the data are public and built locally. | The build command checks both first and its message says how to install them; see the [CNeuroMod data page](../../brainscore/data/cneuromod/README.md). |
+| Allen2022 benchmarks (`Allen2022-fMRI-nsd-cortex-*`) | Agreement to the NSD Terms and Conditions and the NSD Data Access form. The download needs no account. | The [Allen2022 data page](../../brainscore/data/allen2022/README.md) links the form. |
+| Benchmarks on data that is hosted for the Brain-Score organization only | `Yeatman2021-lexical_decision_*` and `Lahner2024-fMRI-naturalistic*` have no local build, so a user outside the organization cannot run them. `LeBel2023-UTS03-encoding*` has a local build from a source that is on no public page. `Gifford2022-EEG-things` and `Gifford2022-EEG-things-3000` build locally from public sources. | The access of each data set is in the table of [Data](data.md#datasets-in-the-unified-package). |
+
 ## Translating a registration
 
 Translate only if you want features the classic interface lacks (several input types, interventions, closed-loop control). The parts map one to one:

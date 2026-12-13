@@ -120,7 +120,7 @@ Brain-Score works with none of these variables set. Set a variable before you st
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY` | not set | The key of each API model provider. |
 | `EWOK_ARCHIVE_PASSWORD` | not set | The password of the protected EWoK archive, from the terms of use of its authors. Only the EWoK local build reads it. |
 
-`BRAINSCORE_ENVIRONMENTS_HOME`, `AWS_REGION`, the four API key names and `EWOK_ARCHIVE_PASSWORD` are needed only for the plugins that the table names. The plugins that need an access that a new user does not have are listed in [Existing models](existing_models.md).
+`BRAINSCORE_ENVIRONMENTS_HOME`, `AWS_REGION`, the four API key names and `EWOK_ARCHIVE_PASSWORD` are needed only for the plugins that the table names. The plugins that need an access that a new user does not have are listed in [Existing models](existing_models.md#plugins-that-need-access).
 
 ## Hardware
 
