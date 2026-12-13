@@ -81,7 +81,7 @@ The model template builds a `BrainScoreModel`; the benchmark template scores any
 | **Metric** | `brainscore/metrics/<name>/` | a `Metric` subclass | `__call__(assembly1, assembly2) -> Score` | `load_metric('id')` | [`templates/new_metric/`](templates/new_metric/README.md) |
 | **Data / Stimulus set** | `brainscore/data/<name>/` | loaders registered in `data_registry` / `stimulus_set_registry` | return a `StimulusSet` and a `DataAssembly` | `load_stimulus_set('id')` / `load_dataset('id')` | [`templates/new_data/`](templates/new_data/README.md) |
 | **Tool** | in the repository: `brainscore/tools/<name>.py` and one line in `_TOOLS` (`brainscore/tools/_registry.py`); in your own package: `register_tool(identifier, factory)` | a `Tool` subclass | `on_event(event)`; see [Extend UMI](docs/guides/extend.md#a-new-tool) | `load_tool('id')` | [`templates/new_tool/`](templates/new_tool/README.md) |
-| **Capability** | constructor slots on `BrainScoreModel`, or your own package | a function (`answer` / `policy` / `intervention`) or a registered `Capability` | see below | `capabilities=[...]` on a model | [`templates/new_capability/`](templates/new_capability/README.md) |
+| **Capability** | constructor slots on `BrainScoreModel`, or your own package | a function (`answer` / `policy`), a mapping of channel to function (`intervention`), or a registered `Capability` | see below | `capabilities=[...]` on a model | [`templates/new_capability/`](templates/new_capability/README.md) |
 
 Each template folder is a runnable skeleton with `TODO` markers, a `README.md` that lists its
 steps, and tests that define the contract. To start:
@@ -202,6 +202,8 @@ There are two related extension levels:
 
 1. **Configure an existing capability for a model.** Pass a function into a
    `BrainScoreModel` constructor slot; the built-in capability reaches it.
+   The `intervention` slot takes a mapping of channel to function, for example
+   `intervention={'lesion': build_pytorch_intervention(net)}`.
 2. **Add a new capability.** In your own package, define typed payloads,
    register their channels with `register_channel`, subclass
    `brainscore.capabilities.Capability` and give an instance to each model
