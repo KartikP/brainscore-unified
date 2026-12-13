@@ -51,7 +51,6 @@ CORTEX = CompositeSelector(tuple((layer, None) for layer in CORTEX_LAYERS), moda
 # A declared search population, not an independently validated brain mapping.
 # Unit selectivity is determined by the benchmark's real/pseudo localizer.
 VWFA_LAYER = 'blocks.28'
-ABLATION_VARIANT = 'qwen2.5-vl-3b-vwfa'
 
 # Sizes share the vision tower (32 blocks, so the vision regions are the same)
 # and differ in the decoder. The 7B language layer is provisional: ~2/3 of its

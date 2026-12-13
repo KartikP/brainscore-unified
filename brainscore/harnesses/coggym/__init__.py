@@ -31,8 +31,6 @@ them, as in one process. A failure of the subject arrives in the evaluator as an
 the same type name and message, not of the same class. The evaluator's module state lives for
 one run (all its repetitions and its analysis); the pre-flight and each run start a new process.
 """
-from __future__ import annotations
-
 import base64
 from collections import Counter
 import hashlib
@@ -42,7 +40,6 @@ import mimetypes
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from typing import Any

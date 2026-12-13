@@ -8,7 +8,6 @@ copy of the code it replaced.
 import numpy as np
 import pytest
 import torch
-import xarray
 from PIL import Image
 
 from tests.test_model_helpers.test_wrapper_cache_guard import _PatchProcessor, _image_files, _stimuli, vlm_vision_wrapper

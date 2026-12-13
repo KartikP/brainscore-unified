@@ -30,8 +30,6 @@ LANA_ATLAS = local.register(local.LocalAsset(
 from . import hosted  # noqa: E402
 from .data import DEFAULT_CONTEXT_TR, DEFAULT_CONTEXT_WORDS, IDENTIFIER, build_word_level, load  # noqa: E402
 
-WORDS_IDENTIFIER = f'{IDENTIFIER}-words'
-
 data_builder_registry['lebel2023'] = lambda: DataBuilder(
     source='LeBel et al. 2023, OpenNeuro ds003020 (https://openneuro.org/datasets/ds003020), CC0, as one '
            'file: `assembly_lebel_uts03.pkl` (2,975,580,003 bytes, sha1 d672e6fa0413259cb761042bd0a64990b12ab6dc), '

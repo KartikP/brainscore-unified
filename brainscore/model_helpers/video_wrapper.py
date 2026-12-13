@@ -55,11 +55,10 @@ increased if memory permits.
 """
 
 import logging
-import os
 from collections import OrderedDict
 from functools import partial
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Callable, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 from tqdm.auto import tqdm

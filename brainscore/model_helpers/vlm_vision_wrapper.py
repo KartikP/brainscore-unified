@@ -74,7 +74,6 @@ class VLMVisionWrapper(CachingExtractor):
     def __init__(self, model, processor, identifier: Optional[str] = None,
                  layer_aggregation: str = 'mean',
                  batch_size: int = 4, device: Optional[str] = None):
-        import torch
         self._model = model
         self._processor = processor
         self._layer_aggregation = checked_aggregation(layer_aggregation, self.VALID_AGGREGATIONS)

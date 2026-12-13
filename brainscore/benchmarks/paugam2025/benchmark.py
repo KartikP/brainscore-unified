@@ -59,8 +59,7 @@ from brainscore_core.responses import Choice
 from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
 from brainscore import load_dataset, load_stimulus_set
-from brainscore.benchmarks import VoxelBenchmark
-from brainscore.benchmarks import benchmark_score, not_estimated
+from brainscore.benchmarks import VoxelBenchmark, benchmark_score, not_estimated
 from brainscore.metrics.encoding import (
     banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r, prepare_bands, summarize)
 from brainscore.temporal import hrf_convolve

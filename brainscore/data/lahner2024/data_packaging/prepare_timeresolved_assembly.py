@@ -78,7 +78,7 @@ on-disk footprint stays under ~5 GB. The final .nc artifact is ~5-10 GB.
 
 import argparse
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
 import numpy as np
 import pandas as pd
