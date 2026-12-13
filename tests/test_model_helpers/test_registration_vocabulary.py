@@ -163,6 +163,8 @@ def build(monkeypatch):
     The stubs are in sys.modules only while the module loads and get_model()
     runs, so later evaluation (sklearn, scipy) never sees a fake torch.
     """
+    # Qwen imports the shared helpers in get_model(); import them (sklearn, scipy) before the fake torch is in place.
+    import brainscore.models._shared  # noqa: F401
     loads = []
 
     def loader(kind, factory):
