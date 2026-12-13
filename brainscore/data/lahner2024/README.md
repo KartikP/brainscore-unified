@@ -13,6 +13,12 @@ responses = brainscore.load_dataset("Lahner2024-fMRI")
 print(len(stimuli), responses.sizes)
 ```
 
+The hosted `BOLDMoments` stimulus set is for the Brain-Score organization only. The
+`Lahner2024-fMRI` assembly and the `Lahner2024-fMRI-timeresolved` assembly load with it,
+so a user with no access to it cannot load these two assemblies yet. Such a user can build
+the events and the motion data from OpenNeuro (`lahner2024-timeresolved`, `lahner2024-motion`);
+the loader reads a built file only when its bytes are those of the registered file.
+
 These are separate assets: movie access does not imply permission to redistribute
 human responses, or vice versa. Confirm the applicable terms before sharing.
 
@@ -55,7 +61,7 @@ not interchangeable.
 ### lahner2024
 
 - Source: BOLD Moments (Lahner et al. 2024), OpenNeuro ds005165 v1.0.4, https://openneuro.org/datasets/ds005165; licence as OpenNeuro states it for ds005165 (not recorded in this plugin). The hosted files (BOLDMoments stimuli and Lahner2024-fMRI GLM responses) came from vision pull request #1249 (YingtianDt), whose packaging code is not in any repository read so far.
-- Access: public, no account (the OpenNeuro data). The hosted GLM responses and BOLDMoments stimuli are for the Brain-Score organization only: a request without access is refused (403), and no local build exists.
+- Access: public, no account (the OpenNeuro data). The hosted GLM responses and BOLDMoments stimuli are for the Brain-Score organization only: a request without access is refused (403), and no local build exists. Lahner2024-fMRI and Lahner2024-fMRI-timeresolved load with the BOLDMoments stimuli: without that access, a user cannot load these assemblies yet.
 - Needs: not known.
 - Command: none yet. No script builds the GLM responses and the BOLDMoments stimuli from OpenNeuro. A maintainer needs: the packaging code of vision pull request #1249, or a new script from the ds005165 GLM betas and clips; the rule that keeps 1,026 of the 1,102 videos (933 training-set, 93 test-set), which is not written anywhere found; then a cloud run that compares the rebuilt files with the registered sha1 or, for the netCDF file, with the hosted values.
 - Writes: `stimulus_BOLDMoments.csv`, `stimulus_BOLDMoments.zip`, `assy_Lahner2024-fMRI.nc`. Use the hosted files: `brainscore.load_dataset` fetches them.
@@ -91,7 +97,7 @@ not interchangeable.
 ### lahner2024-timeresolved
 
 - Source: BOLD Moments (Lahner et al. 2024), OpenNeuro ds005165 v1.0.4, https://openneuro.org/datasets/ds005165; licence as OpenNeuro states it for ds005165 (not recorded in this plugin). The fMRIPrep derivatives `derivatives/versionB/fmriprep` and the raw `events.tsv` files, read from s3://openneuro.org/ds005165 with no account.
-- Access: public, no account (the OpenNeuro source); a hosted file that the request reaches is public; a refused request (403) means it is private.
+- Access: public, no account (the OpenNeuro source); a hosted file that the request reaches is public; a refused request (403) means it is private. The assembly loads with the BOLDMoments stimuli, whose hosted file is for the Brain-Score organization only: without that access, a user cannot load the assembly yet, also after a build.
 - Needs: the `aws` command, nibabel and nilearn; about 20 GB of disk at a time (about 200 GB pass through); hours.
 - Command: `python -m brainscore.data package lahner2024-timeresolved`. Source folder: none needed: the script lists and downloads the files itself into a private work folder (deleted after the build). A local copy of ds005165 in the source folder, laid out as the bucket (`derivatives/versionB/fmriprep/sub-XX/...`, `sub-XX/ses-XX/func/*_events.tsv`), is read where it is and never changed. Output (or `--output <new folder>`): each identical file at `$BRAINIO_HOME/<sha1>/<file name>` (`~/.brainio` by default), where the loader reads it; the build record in `$BRAINIO_HOME/packaged/lahner2024-timeresolved`.
 - Writes: `assy_Lahner2024-fMRI-timeresolved.nc` and `Lahner2024-fMRI-timeresolved-events.csv`.
