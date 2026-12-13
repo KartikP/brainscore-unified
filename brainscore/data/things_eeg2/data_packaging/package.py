@@ -181,9 +181,9 @@ def images_folder(source: Path) -> tuple:
     """``(folder, files of its build.json)`` of the THINGS images: ``object_images/`` of a source folder that the
     user gives (no build.json: no pinned record checks it), else the ``things-images`` place, where the loader reads
     them, with the files of the ``build.json`` of its build."""
-    import json
     from brainscore.data.local import data_home
     from brainscore.data.packaging import source_folder
+    from brainscore.data.things_eeg2.data import _images_record
     given = source / 'object_images'
     if given.is_dir() and source.absolute() != source_folder('things-eeg2').absolute():
         return given, None
@@ -191,12 +191,8 @@ def images_folder(source: Path) -> tuple:
     if not images.is_dir():
         raise FileNotFoundError(f'the THINGS images are not at {images}: run `{IMAGES_COMMAND}` (it shows the '
                                 'licence of the images), then run this command again.')
-    try:
-        record = json.loads((images / 'build.json').read_text())
-        files = record['files'] if record.get('name') == 'things-images' and isinstance(record['files'], dict) else None
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        files = None
-    if files is None:
+    files = _images_record(images)
+    if not files:
         raise FileNotFoundError(f'the THINGS images at {images} have no build.json of the things-images build, so '
                                 f'no record checks them: run `{IMAGES_COMMAND}`, then run this command again.')
     return images, files

@@ -131,6 +131,15 @@ def packaged_file(name: str, root=None) -> Path:
         raise
 
 
+def _images_record(images: Path) -> dict:
+    """The files of the ``build.json`` of the ``things-images`` build at ``images``, or ``{}``."""
+    try:
+        record = json.loads((images / 'build.json').read_text())
+        return record['files'] if record.get('name') == 'things-images' and isinstance(record['files'], dict) else {}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
 def load_trials(participant: str, split: str, root=None):
     """Every trial of ``participant`` in ``split`` (``training``: 16,540 images x 4 repetitions; ``test``: 200
     images x 80): ``presentation`` x ``sensor`` x ``time_bin``, the source values (``package.assembly``). The file
@@ -151,7 +160,7 @@ def load_stimulus_set(root=None):
     """The 16,740 images, training then test, each in ``image_index`` order (the row order of the EEG arrays):
     ``stimulus_id``, ``split``, ``image_index``, ``concept``, ``image_path``."""
     from brainscore.data import local
-    from brainscore.data._local_build import has
+    from brainscore.data._local_build import has, intact
     from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
     table = pd.read_csv(packaged_file('stimuli.csv', root))
     table = pd.concat([table[table['split'] == split].sort_values('image_index') for split in SPLITS],
@@ -164,10 +173,15 @@ def load_stimulus_set(root=None):
         raise local.LocalDataMissing(f'{len(missing)} of {len(paths)} images are not in the THINGS images at {images} '
                                      f'(for example {missing[0]}): run `{command}` (it shows the licence of the '
                                      'images and puts them there).')
-    wrong = [str(path) for path, digest in zip(paths, table['sha256']) if not has(path, digest, sha256)]
+    wrong = [(path, file) for path, file, digest in zip(paths, table['file'], table['sha256'])
+             if not has(path, digest, sha256)]
     if wrong:
+        built = _images_record(images)      # an image that agrees with its build: the table is of other images
+        table_only = all(intact(path, built.get(file)) for path, file in wrong)
         raise ValueError(f'{len(wrong)} of {len(paths)} images differ from the bytes stimuli.csv records (for '
-                         f'example {wrong[0]}): run `{command}`; it builds a changed image again.')
+                         f'example {wrong[0][0]}): run `{_command("stimuli.csv") if table_only else command}`; '
+                         + ('the images agree with their build, so it builds the THINGS EEG2 files again from them.'
+                            if table_only else 'it builds a changed image again.'))
     stimuli = StimulusSet(pd.DataFrame({
         'stimulus_id': table['stimulus_id'].astype(str), 'split': table['split'],
         'image_index': table['image_index'], 'concept': table['concept'].astype(str),

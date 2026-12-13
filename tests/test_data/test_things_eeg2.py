@@ -655,6 +655,32 @@ def test_a_whole_run_after_a_deleted_file_replaces_every_file_and_its_origin(tmp
     assert data.load_trials('sub-01', 'test').attrs['participant'] == 'sub-01'
 
 
+def test_the_command_that_a_table_of_other_images_names_makes_the_images_readable(tmp_path, monkeypatch):
+    # Review 3, finding 3: the images agree with their build, the table records other images.
+    import re
+    from brainscore.data import __main__ as command
+    from brainscore.data import package_data
+    from brainscore.data.things_eeg2 import data
+    _two_image_sources(tmp_path, monkeypatch)
+    package_data('things-eeg2', source=tmp_path / 'given')
+    with pytest.raises(ValueError, match='images differ from the bytes stimuli.csv records') as refused:
+        data.load_stimulus_set()
+    found = re.search(r'`(python -m brainscore\.data package [^`]+)`', str(refused.value)).group(1)
+    assert found == 'python -m brainscore.data package things-eeg2'
+    assert command.main(found.split()[3:]) == 0
+    assert len(data.load_stimulus_set()) == len(TRAIN) + len(TEST)
+
+
+def test_a_changed_image_still_names_the_images_command(tmp_path, monkeypatch):
+    from brainscore.data import package_data
+    from brainscore.data.things_eeg2 import data
+    home, _ = _two_image_sources(tmp_path, monkeypatch)
+    package_data('things-eeg2', part='sub-01')
+    (home / 'things-images' / 'abacus' / 'abacus_01b.jpg').write_bytes(b'changed')
+    with pytest.raises(ValueError, match='package things-images --accept-licence`; it builds a changed image again'):
+        data.load_stimulus_set()
+
+
 def test_a_killed_writer_leaves_nothing_that_stops_the_next_build(tmp_path, monkeypatch):
     # Review 3, finding 4: the process ends in the netCDF writer; its locks are removed as their message says.
     import json
