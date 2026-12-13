@@ -33,7 +33,7 @@ import warnings
 
 from brainscore import data_builder_registry
 from brainscore.data import local
-from brainscore.data._local_build import (READABLE, build_lock as _build_lock, intact as _intact, take_lock as _lock,
+from brainscore.data._local_build import (build_lock as _build_lock, intact as _intact, take_lock as _lock,
                                           writable_place, write_new)
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
 from brainscore_core.supported_data_standards import sha1_hash
@@ -456,7 +456,7 @@ def _record_differences(content, record: dict, gaps: list | None = None) -> list
 
 
 _AGREES = 'agrees with the record'      # the outcome of a file that agrees with its reference record
-_READABLE = READABLE     # the outcomes that a loader reads: identical, same content, and _AGREES
+_READABLE = ('identical', 'same content, bytes differ', _AGREES)     # the outcomes of a check that passed
 # The plugins whose loaders read a file of the default output that passed its check before the hosted file.
 _READS_LOCAL_BUILD = ('lebel2023', 'lahner2024-timeresolved', 'lahner2024-motion')
 

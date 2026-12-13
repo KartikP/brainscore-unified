@@ -1,23 +1,20 @@
 """Read the packaged THINGS EEG2 files: the trials of one participant and split
 (``load_dataset('things-eeg2', participant, split)``) and the images (``load_stimulus_set('things-eeg2')``).
 
-One folder has one origin. ``$BRAINSCORE_DATA_HOME/packaged/things-eeg2`` holds only a local build
-(``package_data('things-eeg2')``): a file there is read when its ``build.json`` lists it and the file has the bytes
-and sha1 recorded there; a listed file that differs is refused with the command that builds it again. Any other file
-is read from ``$BRAINSCORE_DATA_HOME/hosted/things-eeg2``, where a file that is not there is fetched from the
-Brain-Score storage (``s3://brainscore-storage/brainscore-datasets/things_eeg2/v1/``) with the AWS credentials of
-the user (an unsigned request when there are none) and checked against its sha256 (``packaged.sha256``, the list of
-the hosted files). A fetch never writes into the local build folder, and a file there that ``build.json`` does
-not list is not read, moved or removed. These hosted files are for the Brain-Score organization only. Without access, package the data on this machine with the one command of
-``README.md``. A folder given as ``root`` is read as it is.
+A file is read from ``$BRAINSCORE_DATA_HOME/packaged/things-eeg2`` when it is there: the local build
+(``package_data('things-eeg2')``), which publishes only files that passed its check. Else it is read from
+``$BRAINSCORE_DATA_HOME/hosted/things-eeg2``, where a file that is not there is fetched from the Brain-Score storage
+(``s3://brainscore-storage/brainscore-datasets/things_eeg2/v1/``) with the AWS credentials of the user (an unsigned
+request when there are none) and checked against its sha256 (``packaged.sha256``, the list of the hosted files). A
+fetch writes only into the hosted folder. These hosted files are for the Brain-Score organization only. Without
+access, package the data on this machine with the one command of ``README.md``. A folder given as ``root`` is read
+in place of the local build folder.
 
 The images: the THINGS images at the one ``things-images`` place (``$BRAINSCORE_DATA_HOME/things-images``, the
 THINGS ``object_images`` folder), which ``python -m brainscore.data package things-images --accept-licence`` fills.
 Each image must have the sha256 that ``stimuli.csv`` records.
 """
 import hashlib
-import json
-import os
 from pathlib import Path
 
 import pandas as pd
@@ -98,46 +95,19 @@ def _command(name: str) -> str:
     return 'python -m brainscore.data package things-eeg2' + (f' --part {part}' if part else '')
 
 
-def _listed(name: str, root) -> dict | None:
-    """The entry of ``name`` in the ``build.json`` of the local build folder, or None."""
-    try:
-        entry = json.loads((folder(root) / 'build.json').read_text())['files'][name]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    return entry if isinstance(entry, dict) else None
-
-
 def packaged_file(name: str, root=None) -> Path:
-    """One packaged file: the local build when its ``build.json`` lists the file and the file agrees, else the hosted
-    file (fetched when it is not there)."""
-    from brainscore.data._local_build import has, intact, writable_place
-    from brainscore.data.local import data_home
-    local, entry = folder(root) / name, _listed(name, root)
-    if entry is not None and local.is_file():
-        if intact(local, entry):
-            return local
-        raise ValueError(f'{local} is not read: it is not the file that its build wrote (its bytes or sha1 differ '
-                         f'from {folder(root) / "build.json"}). Run `{_command(name)}`: it builds it again.')
-    if entry is None and root is not None and local.is_file():
+    """One packaged file: the file of the local build when it is there, else the hosted file (fetched when it is not
+    there)."""
+    local, hosted = folder(root) / name, hosted_folder() / name
+    if local.is_file():
         return local
-    hosted = writable_place(data_home(), Path('hosted', NAME, name))     # real folders from the data home down
-    pinned = _hosted_sha256()[name]
-    if hosted.is_file() and has(hosted, pinned, sha256):
+    if hosted.is_file():
         return hosted
     try:
-        return _fetch(f'packaged/{name}', hosted, pinned)
+        return _fetch(f'packaged/{name}', hosted, _hosted_sha256()[name])
     except Exception as error:
         error.command = _command(name)      # a refused read names the command that builds this file
         raise
-
-
-def _images_record(images: Path) -> dict:
-    """The files of the ``build.json`` of the ``things-images`` build at ``images``, or ``{}``."""
-    try:
-        record = json.loads((images / 'build.json').read_text())
-        return record['files'] if record.get('name') == 'things-images' and isinstance(record['files'], dict) else {}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return {}
 
 
 def load_trials(participant: str, split: str, root=None):
@@ -147,20 +117,13 @@ def load_trials(participant: str, split: str, root=None):
     import xarray as xr
     if participant not in PARTICIPANTS or split not in SPLITS:
         raise ValueError(f'a participant of {PARTICIPANTS} and a split of {SPLITS}; got {participant!r}, {split!r}')
-    path = packaged_file(f'{participant}_{split}.nc', root)
-    trials = xr.open_dataarray(path)
-    if trials.attrs.get('participant') != participant:
-        trials.close()
-        raise ValueError(f'{path} holds the trials of {trials.attrs.get("participant")!r}, not of {participant}: run '
-                         f'`{_command(path.name)}`; it builds the file again.')
-    return trials
+    return xr.open_dataarray(packaged_file(f'{participant}_{split}.nc', root))
 
 
 def load_stimulus_set(root=None):
     """The 16,740 images, training then test, each in ``image_index`` order (the row order of the EEG arrays):
     ``stimulus_id``, ``split``, ``image_index``, ``concept``, ``image_path``."""
     from brainscore.data import local
-    from brainscore.data._local_build import has, intact
     from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
     table = pd.read_csv(packaged_file('stimuli.csv', root))
     table = pd.concat([table[table['split'] == split].sort_values('image_index') for split in SPLITS],
@@ -173,15 +136,10 @@ def load_stimulus_set(root=None):
         raise local.LocalDataMissing(f'{len(missing)} of {len(paths)} images are not in the THINGS images at {images} '
                                      f'(for example {missing[0]}): run `{command}` (it shows the licence of the '
                                      'images and puts them there).')
-    wrong = [(path, file) for path, file, digest in zip(paths, table['file'], table['sha256'])
-             if not has(path, digest, sha256)]
+    wrong = [str(path) for path, digest in zip(paths, table['sha256']) if sha256(path) != digest]
     if wrong:
-        built = _images_record(images)      # an image that agrees with its build: the table is of other images
-        table_only = all(intact(path, built.get(file)) for path, file in wrong)
         raise ValueError(f'{len(wrong)} of {len(paths)} images differ from the bytes stimuli.csv records (for '
-                         f'example {wrong[0][0]}): run `{_command("stimuli.csv") if table_only else command}`; '
-                         + ('the images agree with their build, so it builds the THINGS EEG2 files again from them.'
-                            if table_only else 'it builds a changed image again.'))
+                         f'example {wrong[0]}): use the THINGS images of `{command}` unchanged.')
     stimuli = StimulusSet(pd.DataFrame({
         'stimulus_id': table['stimulus_id'].astype(str), 'split': table['split'],
         'image_index': table['image_index'], 'concept': table['concept'].astype(str),

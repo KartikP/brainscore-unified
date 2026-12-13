@@ -198,17 +198,16 @@ def load_lahner2024_stimulus_set():
 
 
 def _built(name: str, file: str):
-    """``file`` of the local build in ``$BRAINIO_HOME/packaged/<name>`` (``package_data(name)``) when its build.json
-    lists it with a check that passed and the file has the bytes and sha1 recorded there, else None. A listed file
-    that changed is refused with the command that builds it again."""
+    """``file`` of the local build in ``$BRAINIO_HOME/packaged/<name>`` (``package_data(name)``) when it is there,
+    else None."""
     from brainscore.data._local_build import built_file
     from brainscore.data.packaging import brainio_home
-    return built_file(brainio_home() / 'packaged' / name, file, f'python -m brainscore.data package {name}')
+    return built_file(brainio_home() / 'packaged' / name, file)
 
 
 def _load_assembly(identifier: str, version_id: str, sha1: str, merge_stimulus_set_meta: bool,
                    built: Optional[Path] = None):
-    """The hosted assembly, or ``built``: a local build that passed its check, read as the hosted file is."""
+    """The hosted assembly, or ``built``: the file of a local build, read as the hosted file is."""
     from brainscore import load_stimulus_set
     from brainscore_core.supported_data_standards.brainio import assemblies
     from brainscore_core.supported_data_standards.brainio.assemblies import (
@@ -249,7 +248,8 @@ def load_lahner2024_timeresolved_assembly(
 
 
 def _load_csv_sidecar(identifier: str, version_id: str, sha1: str, name: str):
-    """A local build of ``name`` that passed its check, else the hosted sidecar (fetched once, sha1 checked)."""
+    """The file of the local build of ``name`` when it is there, else the hosted sidecar (fetched once, sha1
+    checked)."""
     import pandas as pd
     from brainscore_core.supported_data_standards.brainio.s3 import get_path
 

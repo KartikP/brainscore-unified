@@ -7,10 +7,9 @@ The images are those of the THINGS database (one folder per concept: ``aardvark/
 read at the one ``things-images`` place, ``$BRAINSCORE_DATA_HOME/things-images`` (``python -m brainscore.data
 package things-images --accept-licence`` puts them there), or at ``object_images/`` of a source folder that the user
 gives with ``--source`` (also the default source folder; when the user gives no ``--source``, no source folder is
-read for images). An image of the ``things-images`` place is checked against the ``build.json`` of its build; the
-images of a given folder have no pinned record, and the build records them as not verified. Every image that
-``image_metadata.npy`` names must be there: the script refuses before it reads any EEG file and lists the missing
-images. The EEG files come from the source folder when it has them (``osf/image_metadata.npy``, ``osf/sub-XX.zip``,
+read for images). The images of a given folder have no pinned record, and the build records them as not verified.
+Every image that ``image_metadata.npy`` names must be there: the script refuses before it reads any EEG file and
+lists the missing images. The EEG files come from the source folder when it has them (``osf/image_metadata.npy``, ``osf/sub-XX.zip``,
 read where they are), else from OSF into ``--work`` (deleted after the build). A download and a file of the source
 folder are checked against the bytes and the sha256 in ``osf_source.csv`` (as OSF states them) before they are
 read. The EEG files are NumPy pickles (``allow_pickle``): read only files
@@ -108,11 +107,9 @@ def fetch(name: str, source: Path, work: Path, read: list) -> Path:
     return path
 
 
-def stimuli(metadata: dict, images: Path, built: dict | None = None) -> list:
-    """One row per image of the metadata; an error that lists every image missing under ``images``. ``built``: the
-    files of the ``build.json`` of the ``things-images`` build, against which each image read is checked."""
-    from brainscore.data._local_build import intact
-    rows, missing, changed = [], [], []
+def stimuli(metadata: dict, images: Path) -> list:
+    """One row per image of the metadata; an error that lists every image missing under ``images``."""
+    rows, missing = [], []
     for split, key in (('training', 'train'), ('test', 'test')):
         for index, (name, concept, things) in enumerate(zip(metadata[f'{key}_img_files'],
                                                              metadata[f'{key}_img_concepts'],
@@ -122,17 +119,12 @@ def stimuli(metadata: dict, images: Path, built: dict | None = None) -> list:
             if not path.is_file():
                 missing.append(relative)
                 continue
-            if built is not None and not intact(path, built.get(relative)):
-                changed.append(relative)
             rows.append({'split': split, 'image_index': index, 'stimulus_id': Path(str(name)).stem,
                          'concept': str(concept), 'things_concept': str(things), 'file': relative,
                          'bytes': path.stat().st_size, 'sha256': sha256(path)})
     if missing:
         raise FileNotFoundError(f'{len(missing)} images of image_metadata.npy are not under {images}: '
                                 + ', '.join(missing[:20]) + (' ...' if len(missing) > 20 else ''))
-    if changed:
-        raise ValueError(f'{len(changed)} images under {images} are not the files that its build.json records (for '
-                         f'example {changed[0]}): run `{IMAGES_COMMAND}`; it builds them again.')
     return rows
 
 
@@ -178,37 +170,31 @@ def assembly(eeg: dict, rows: list, participant: str, source_file: str, digest: 
 
 
 def images_folder(source: Path) -> tuple:
-    """``(folder, files of its build.json)`` of the THINGS images: ``object_images/`` of a source folder that the
-    user gives (no build.json: no pinned record checks it), else the ``things-images`` place, where the loader reads
-    them, with the files of the ``build.json`` of its build."""
+    """``(folder, given)`` of the THINGS images: ``object_images/`` of a source folder that the user gives
+    (``given``: no pinned record checks it), else the ``things-images`` place, where the loader reads them."""
     from brainscore.data import packaging
     from brainscore.data.local import data_home
-    from brainscore.data.things_eeg2.data import _images_record
     given = source / 'object_images'
     if given.is_dir() and packaging._source_given:     # the default source folder too, when the user gives it
-        return given, None
+        return given, True
     images = data_home() / 'things-images'
     if not images.is_dir():
         raise FileNotFoundError(f'the THINGS images are not at {images}: run `{IMAGES_COMMAND}` (it shows the '
                                 'licence of the images), then run this command again.')
-    files = _images_record(images)
-    if not files:
-        raise FileNotFoundError(f'the THINGS images at {images} have no build.json of the things-images build, so '
-                                f'no record checks them: run `{IMAGES_COMMAND}`, then run this command again.')
-    return images, files
+    return images, False
 
 
 def package(source: Path, output: Path, work: Path, part: str = '') -> None:
-    images, built = images_folder(source)
+    images, given = images_folder(source)
     participants = PARTICIPANTS if not part else (part,)
     if part and part not in PARTICIPANTS:
         raise ValueError(f'unknown part {part!r}; one of {", ".join(PARTICIPANTS)}')
     read = []
     metadata = np.load(fetch('image_metadata.npy', source, work, read), allow_pickle=True).item()
-    rows = stimuli(metadata, images, built)   # refuses before any EEG file is read
+    rows = stimuli(metadata, images)          # refuses before any EEG file is read
     output.mkdir(parents=True, exist_ok=True)
     (output / NOT_VERIFIED).unlink(missing_ok=True)
-    if built is None:
+    if given:
         write_new(output / NOT_VERIFIED, lambda path: path.write_text(
             f'the images of {images}: a source given by the user; no pinned record checks them, so stimuli.csv '
             'records their sha256 as they are\n'))
