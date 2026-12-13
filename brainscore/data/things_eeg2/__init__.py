@@ -27,7 +27,7 @@ data_builder_registry['things-eeg2'] = lambda: DataBuilder(
            'with `--source` is read where it is: its `object_images/` folder in place of the things-images place, and '
            'its `osf/` folder with `image_metadata.npy` and `sub-XX.zip`; files it lacks are downloaded',
     needs='numpy, xarray, netCDF4; 10.7 GB to download (1.07 GB per participant, one on the disk at a time) and '
-          'about 5 GB of output.',
+          '11.2 GB of output (11,241,579,719 bytes: the 23 files of packaged.sha256).',
     writes='`stimuli.csv` (one row per image: split, image_index, stimulus_id, concept, file, bytes, sha256), '
            '`sub-XX_training.nc` and `sub-XX_test.nc` per participant (presentation x sensor x time_bin, every '
            'trial, the source values and type), `files.csv` (each source file read and its sha256). A part: '
