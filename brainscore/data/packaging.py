@@ -527,8 +527,9 @@ def package_data(name: str, source: str | Path | None = None,
     when the plugin's command can (its ``build`` has ``{part}``); its writes say what a part is.
     The script writes a part under the folder of its name (``subj01``, ``sub-01/ses-01``). A part
     is added to an output of the same data that exists: it is built beside it, then moved in as
-    one folder, and ``build.json`` lists it last. A part that is listed already is not built again;
-    a part folder that is not listed (a stopped move) is replaced.
+    one folder, and ``build.json`` lists it last. A part that is listed already is not built again
+    unless a file that ``build.json`` records for it is absent or changed; a part folder that is not
+    listed (a stopped move) is replaced.
 
     A build that takes parts continues where a stopped run of the same command ended: its files
     are kept in the private folder beside the output until the build passes its check. One run
@@ -584,8 +585,13 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
     if part and destination.is_dir() and not destination.is_symlink():
         record = _packaged_record(name, destination)
         if _listed(part, record):
-            print(f'{name}: the part {part} is packaged already in {destination}; nothing to do.')
-            return destination
+            lost = [file for file in _part_files(part, record)
+                    if not _intact(destination / file, record['files'][file])]
+            if not lost:
+                print(f'{name}: the part {part} is packaged already in {destination}; nothing to do.')
+                return destination
+            print(f'{name}: the part {part} is listed in {destination / "build.json"}, but {lost[0]} is absent or '
+                  'not the file it records: the part is built again.', flush=True)
         if builder.reads == 'brainio':
             raise ValueError(f'{name}: a part cannot be added to hosted files; give a new output folder')
     elif destination.exists() or destination.is_symlink():
@@ -752,6 +758,21 @@ def _listed(part: str, record: dict) -> bool:
     return 'parts' not in record or any(part == done or part.startswith(done + '/') for done in record['parts'])
 
 
+def _part_files(part: str, record: dict) -> list:
+    """The files that ``record`` lists for ``part``: those in its folder and, in an output built whole, those at the
+    top whose name starts with the part and ``_`` (``sub-01_test.nc``)."""
+    return [file for file in record['files'] if file.startswith(part + '/') or (
+        'parts' not in record and '/' not in file and file.startswith(part + '_'))]
+
+
+def _intact(path: Path, entry) -> bool:
+    """Whether ``path`` is the file that its record ``entry`` states (its bytes and sha1)."""
+    try:
+        return path.is_file() and path.stat().st_size == entry['bytes'] and sha1_hash(path) == entry['sha1']
+    except (OSError, KeyError, TypeError):
+        return False
+
+
 def _same_file(built: Path, existing: Path) -> bool:
     """The same bytes, or the same content (a ``.npz`` file holds the time it was written)."""
     if sha1_hash(built) == sha1_hash(existing):
@@ -787,11 +808,14 @@ def _add_part(name: str, builder: DataBuilder, staging: Path, destination: Path,
         if not (destination / relative).exists():
             (destination / relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             os.rename(staging / relative, destination / relative)
-    merged = {relative: entry for relative, entry in record['files'].items() if not inside(relative)}
+    replaced = set(_part_files(part, record))     # the record of a part that is built again
+    merged = {relative: entry for relative, entry in record['files'].items() if relative not in replaced}
     merged.update({relative: entry for relative, entry in files.items() if inside(relative) or relative not in merged})
-    parts = [done for done in record['parts'] if not done.startswith(part + '/')] + [part]
     written = work / 'build.json'
-    written.write_text(json.dumps({**record, 'source': builder.source, 'files': merged, 'parts': parts},
+    if 'parts' in record:       # an output built whole stays whole: its part is read from the part folder
+        record = {**record, 'parts': [done for done in record['parts']
+                                      if done != part and not done.startswith(part + '/')] + [part]}
+    written.write_text(json.dumps({**record, 'source': builder.source, 'files': merged},
                                   indent=2, allow_nan=False) + '\n')
     written.chmod(0o600)
     # An existing part folder (not listed, or a parent's finished child parts) is moved aside into the

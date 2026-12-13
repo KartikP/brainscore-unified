@@ -107,6 +107,11 @@ def _has(path: Path, digest: str, hash_file) -> bool:
     return same
 
 
+def _part(name: str):
+    """The participant (a part of the build) whose file ``name`` is, else None."""
+    return next((participant for participant in PARTICIPANTS if name.startswith(participant + '_')), None)
+
+
 def _as_built(path: Path, root, name: str) -> Path:
     """``path`` when it is the file that the build wrote (the bytes and sha1 that ``build.json`` records for it) or,
     in the packaged folder itself, the hosted file (the sha256 of ``packaged.sha256``). Else it is refused."""
@@ -128,7 +133,9 @@ def _as_built(path: Path, root, name: str) -> Path:
                f'{CHECKSUMS.name} records)')
     else:
         why = f'{record} does not list it, so it is not a file of the build'
-    raise ValueError(f'{path} is not read: {why}. Move it away, then package it again.')
+    command = 'python -m brainscore.data package things-eeg2' + (f' --part {_part(name)}' if _part(name) else '')
+    move = 'it' if _part(name) else f'the folder {folder(root)}'
+    raise ValueError(f'{path} is not read: {why}. Move {move} away, then run `{command}`.')
 
 
 def packaged_file(name: str, root=None) -> Path:
@@ -141,7 +148,11 @@ def packaged_file(name: str, root=None) -> Path:
     path = folder(root) / name
     if path.is_file():
         return _as_built(path, root, name)
-    return _fetch(f'packaged/{name}', path, _hosted_sha256()[name])
+    try:
+        return _fetch(f'packaged/{name}', path, _hosted_sha256()[name])
+    except Exception as error:
+        error.part = _part(name)    # a refused read names the packaging command of this part
+        raise
 
 
 def load_trials(participant: str, split: str, root=None):

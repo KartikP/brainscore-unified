@@ -286,3 +286,46 @@ def test_a_hosted_file_at_the_flat_place_of_a_build_is_read_on_each_load(tmp_pat
     with pytest.raises(ValueError, match='it is not the file that the build wrote'):
         data.load_trials('sub-01', 'test')
 
+def test_after_a_part_the_refusal_of_another_part_names_its_command_and_that_command_runs(tmp_path, monkeypatch):
+    import re
+    import shlex
+    import brainscore
+    from brainscore import LoadError
+    from brainscore.data import __main__ as command
+    _home(tmp_path, monkeypatch)
+    assert command.main(['package', 'things-eeg2', '--part', 'sub-01']) == 0
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: _Storage({}))
+    with pytest.raises(LoadError, match='was refused') as caught:
+        brainscore.load_dataset('things-eeg2', 'sub-02', 'test')
+    named = re.search(r'Build it locally with: (.+?) \(its README', str(caught.value)).group(1)
+    assert named == 'python -m brainscore.data package things-eeg2 --part sub-02'
+    assert command.main(shlex.split(named)[3:]) == 0
+    assert brainscore.load_dataset('things-eeg2', 'sub-02', 'test').attrs['participant'] == 'sub-02'
+
+
+@pytest.mark.parametrize('whole', [False, True])
+def test_a_listed_part_whose_file_is_moved_away_is_built_again_by_the_named_command(whole, tmp_path, monkeypatch,
+                                                                                    capsys):
+    import json
+    import re
+    import shlex
+    from brainscore.data import __main__ as command
+    home = _home(tmp_path, monkeypatch)
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: _Storage({}))
+    assert command.main(['package', 'things-eeg2'] + ([] if whole else ['--part', 'sub-01'])) == 0
+    output = home / 'packaged' / 'things-eeg2'
+    path = output / ('sub-01_test.nc' if whole else 'sub-01/sub-01_test.nc')
+    path.write_bytes(path.read_bytes()[::-1])               # changed after the build
+    with pytest.raises(ValueError, match='it is not the file that the build wrote') as caught:
+        data.load_trials('sub-01', 'test')
+    named = re.search(r'then run `(.+?)`', str(caught.value)).group(1)
+    assert named == 'python -m brainscore.data package things-eeg2 --part sub-01'
+    path.rename(tmp_path / 'moved.nc')                      # as the refusal says
+    assert command.main(shlex.split(named)[3:]) == 0
+    assert 'is built again' in capsys.readouterr().out
+    with data.load_trials('sub-01', 'test') as trials:
+        assert trials.attrs['participant'] == 'sub-01'
+    assert json.loads((output / 'build.json').read_text()).get('parts') == (None if whole else ['sub-01'])
+    assert command.main(shlex.split(named)[3:]) == 0
+    assert 'nothing to do' in capsys.readouterr().out
+

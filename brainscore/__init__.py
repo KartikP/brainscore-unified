@@ -333,9 +333,10 @@ _NO_BUILD = ("It has no local build: docs/guides/data.md names the data sets tha
              "organization only.")
 
 
-def _local_build(identifier: str, files: str = 'neural or behavioral data') -> str:
+def _local_build(identifier: str, files: str = 'neural or behavioral data', part: Optional[str] = None) -> str:
     """How a user builds a refused file locally: the packaging command that writes ``identifier`` (a registered
-    unified data name of ``_BUILT_BY``, or the file of a registered sha1), or that no such command exists."""
+    unified data name of ``_BUILT_BY``, or the file of a registered sha1), with ``--part`` when the refused file is
+    of one part (the ``part`` of the loader's error), or that no such command exists."""
     named = _BUILT_BY.get(files, {})
     if identifier in named:
         name = named[identifier]
@@ -350,6 +351,7 @@ def _local_build(identifier: str, files: str = 'neural or behavioral data') -> s
     if builder is None or not builder.build:
         return _NO_BUILD
     accept = ' --accept-licence' if '{accept}' in builder.build else ''
+    accept += f' --part {part}' if part and '{part}' in builder.build else ''
     return (f'Build it locally with: python -m brainscore.data package {name}{accept} (its README.md, section '
             f'Rebuild, names the source and its terms).')
 
@@ -373,7 +375,7 @@ class _explained:
             raise LoadError(
                 f"'{self.identifier}' can't load: the request for its {self.files} was refused "
                 f"({type(error).__name__}: {str(error).splitlines()[0][:200]}), so the file is private. "
-                f"{_local_build(self.identifier, self.files)}") from error
+                f"{_local_build(self.identifier, self.files, getattr(error, 'part', None))}") from error
         if self.domain == 'unified':        # a unified data load: only the private-data text
             return False
         if _gone(error) and 'NoCredentialsError' not in repr(error):   # no credentials: not gone
