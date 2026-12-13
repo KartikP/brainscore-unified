@@ -67,6 +67,78 @@ def test_a_refused_request_of_an_old_plugin_is_private_not_gone(credentials):
     assert 'no longer' not in message and 'packaging script of its data folder' in message
 
 
+def _core_fetch(signed, unsigned):
+    """What core's brainio fetch raises when its signed and its unsigned try both fail."""
+    try:
+        raise signed
+    except Exception as first:
+        try:
+            raise unsigned
+        except Exception as second:
+            raise Exception([first, second])
+
+
+def test_a_refusal_alone_counts_as_private_not_a_missing_credential_or_network():
+    from botocore.exceptions import ClientError, EndpointConnectionError, NoCredentialsError
+    from brainscore import _private
+    refused = ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
+    offline = EndpointConnectionError(endpoint_url='https://s3.amazonaws.com/x')
+    assert _private(_raise_from(lambda: _core_fetch(NoCredentialsError(), refused)))
+    assert not _private(NoCredentialsError())
+    assert not _private(_raise_from(lambda: _core_fetch(NoCredentialsError(), offline)))
+    for error in (NoCredentialsError(), _raise_from(lambda: _core_fetch(NoCredentialsError(), offline))):
+        with pytest.raises(type(error)), _explained('things-eeg2', 'unified', 'neural or behavioral data'):
+            raise error                     # a unified load keeps the error: it is not a private file
+    with pytest.raises(Exception) as caught, _explained('some-data', 'vision', 'data'):
+        raise _raise_from(lambda: _core_fetch(NoCredentialsError(), offline))
+    assert not isinstance(caught.value, LoadError)          # neither "private" nor "gone"
+
+
+def test_a_things_eeg2_file_without_credentials_is_asked_unsigned_and_a_refusal_reads_as_private(tmp_path,
+                                                                                                    monkeypatch):
+    from botocore.exceptions import ClientError, NoCredentialsError
+    from brainscore.data.things_eeg2 import data
+    asked = []
+
+    class Client:
+        def __init__(self, unsigned):
+            self.unsigned = unsigned
+
+        def download_file(self, bucket, key, path):
+            asked.append(self.unsigned)
+            if not self.unsigned:
+                raise NoCredentialsError()
+            raise ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: Client(unsigned))
+    monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': '0' * 64})
+    with pytest.raises(LoadError, match='was refused .* package things-eeg2'):
+        brainscore.load_dataset('things-eeg2', 'sub-01', 'test', root=tmp_path)
+    assert asked == [False, True]
+
+
+def test_a_public_things_eeg2_file_loads_without_credentials(tmp_path, monkeypatch):
+    import hashlib
+    from pathlib import Path
+    from botocore.exceptions import NoCredentialsError
+    from brainscore.data.things_eeg2 import data
+    content = b'public bytes'
+    asked = []
+
+    class Client:
+        def __init__(self, unsigned):
+            self.unsigned = unsigned
+
+        def download_file(self, bucket, key, path):
+            asked.append(self.unsigned)
+            if not self.unsigned:
+                raise NoCredentialsError()
+            Path(path).write_bytes(content)
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: Client(unsigned))
+    monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': hashlib.sha256(content).hexdigest()})
+    path = data.packaged_file('sub-01_test.nc', root=tmp_path)
+    assert path.read_bytes() == content and asked == [False, True]
+
+
 def _raise_from(call):
     try:
         call()

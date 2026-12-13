@@ -301,9 +301,9 @@ def _gone(error) -> bool:
 
 def _private(error) -> bool:
     """Whether a request for a file was refused: a 403, with or without credentials. A file that the
-    request reaches is public; a refused one is private."""
-    return any(name == 'NoCredentialsError' or status == 403 or code in ('403', 'AccessDenied')
-               for name, status, code in _chain(error))
+    request reaches is public; a refused one is private. A missing credential or network with no
+    refusal is not a refusal: that error stays as it is."""
+    return any(status == 403 or code in ('403', 'AccessDenied') for name, status, code in _chain(error))
 
 
 def _local_build(identifier: str) -> str:
