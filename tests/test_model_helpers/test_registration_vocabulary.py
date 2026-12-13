@@ -385,7 +385,8 @@ def test_clip_keeps_its_wrappers_and_preprocessing(build, tmp_path):
     assert vision.kwargs == {'identifier': 'clip-vit-b-32', 'backbone_id': None, 'model': clip.vision_model,
                              'preprocessing': preprocessing}
     assert 'image_size' not in vars(vision)
-    assert preprocessing.func is module._load_preprocess_images
+    from brainscore.models import _hf_image
+    assert preprocessing.func is _hf_image._load_preprocess_images
     assert preprocessing.keywords == {'processor': processor}
     assert text.kwargs == {'model': clip.text_model, 'tokenizer': processor.tokenizer,
                            'identifier': 'clip-vit-b-32-text',
