@@ -60,7 +60,6 @@ from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, benchmark_score, not_estimated
-from brainscore.benchmarks._score import chosen_labels
 from brainscore.metrics.encoding import (
     banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r, prepare_bands, summarize)
 from brainscore.temporal import hrf_convolve
@@ -336,8 +335,11 @@ class Paugam2025MarioButtons(BenchmarkBase):
                 fitting_stimuli=fitting, instruction=INSTRUCTION, response=Choice(choices)))
             subject.participate(session)
             predictions = answers[participant] = session.collect()
+            options = list(predictions['choice'].values)
+            valid = predictions['response_state'].values == 'valid'
+            picked = np.nan_to_num(predictions.values, nan=-1).argmax(axis=1)
             truth = dict(zip(test['stimulus_id'], test['label']))
-            answered = chosen_labels(predictions)
+            answered = [options[i] if ok else None for i, ok in zip(picked, valid)]
             correct = np.array([a == truth[s] for a, s in zip(answered, predictions['stimulus_id'].values)])
             test_labels = test['label'].values
             accuracies.append(float(correct.mean()))
@@ -346,7 +348,7 @@ class Paugam2025MarioButtons(BenchmarkBase):
                 'chance_most_frequent': float(max(np.mean(test_labels == label) for label in choices)),
                 'chance_training_majority': float(np.mean(test_labels == choices[0])),
                 'chance_by_rates': float(sum(rates[label] * np.mean(test_labels == label) for label in choices)),
-                'n_invalid': int((predictions['response_state'].values != 'valid').sum())}
+                'n_invalid': int((~valid).sum())}
         return benchmark_score(
             self, raw=float(np.mean(accuracies)), metric='accuracy', answers=answers, answer_policy=ANSWER_POLICY,
             invalid_limit=0.1,

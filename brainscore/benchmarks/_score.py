@@ -138,16 +138,6 @@ def _answer_attrs(answers, answer_policy, invalid_limit) -> dict:
     return attrs
 
 
-def chosen_labels(answers) -> list:
-    """The chosen label of each trial of a choice answer (``presentation x choice``, one-hot rows): the label
-    of the column that holds the 1, or None for a trial whose ``response_state`` is not valid (invalid or
-    missing; its row is all NaN)."""
-    options = list(answers['choice'].values)
-    valid = answers['response_state'].values == 'valid'
-    picked = np.nan_to_num(answers.values, nan=-1).argmax(axis=1)
-    return [options[i] if ok else None for i, ok in zip(picked, valid)]
-
-
 def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Score] = None,
                     value: Optional[float] = None, answers=None, answer_policy: Optional[str] = None,
                     invalid_limit: Optional[float] = None, **attrs) -> Score:
