@@ -199,19 +199,31 @@ def load_lahner2024_stimulus_set():
 
 
 _READ = ('identical', 'same content, bytes differ', 'agrees with the record')   # checks that passed
+_UNCHANGED: dict = {}   # (file, size, mtime, inode, sha1): whether the file has the sha1 of its build; read once
 
 
 def _built(name: str, file: str):
-    """``file`` in ``$BRAINIO_HOME/packaged/<name>`` when build.json states its passed check and size, else None."""
+    """``file`` in ``$BRAINIO_HOME/packaged/<name>`` when build.json states its passed check and the file still has
+    the sha1 that build.json records, else None. A file that changed after its check is not read, with a warning."""
     import json
+    import warnings
     from brainscore.data.packaging import brainio_home
+    from brainscore_core.supported_data_standards import sha1_hash
     folder = brainio_home() / 'packaged' / name
     try:
         entry = json.loads((folder / 'build.json').read_text())['files'][file]
-        if entry['check'] in _READ and (folder / file).stat().st_size == entry['bytes']:
-            return folder / file
+        stat = (folder / file).stat()
+        if entry['check'] not in _READ:
+            return None
+        key = (str(folder / file), stat.st_size, stat.st_mtime_ns, stat.st_ino, entry['sha1'])
+        if key not in _UNCHANGED:
+            _UNCHANGED[key] = stat.st_size == entry['bytes'] and sha1_hash(folder / file) == entry['sha1']
     except (OSError, ValueError, KeyError, TypeError):
-        pass
+        return None
+    if _UNCHANGED[key]:
+        return folder / file
+    warnings.warn(f'{folder / file} is not read: it changed after the check of its build (its sha1 is not the one '
+                  f'{folder / "build.json"} records), so the hosted file is asked for.')
     return None
 
 

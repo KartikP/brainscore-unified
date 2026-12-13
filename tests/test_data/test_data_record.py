@@ -221,9 +221,43 @@ def test_a_placed_file_of_another_size_or_another_name_is_not_read(tmp_path, off
     assert hosted._built('lebel2023', 'stimulus_LeBel2023-UTS03.csv') is None
 
 
+def test_a_placed_table_with_a_changed_word_of_the_same_length_is_not_read(tmp_path, monkeypatch, offline):
+    path = _placed(tmp_path, 'lebel2023', 'stimulus_LeBel2023-UTS03-words.csv', 'agrees with the record',
+                   b'stimulus_id,word\ns_w00000,cat\n')
+    path.write_bytes(b'stimulus_id,word\ns_w00000,dog\n')        # the same size: only the sha1 shows it
+    _no_download(monkeypatch)
+    with pytest.warns(UserWarning, match='changed after the check of its build'), \
+            pytest.raises(AssertionError, match='asked for the hosted file'):
+        hosted.word_stimulus_set()
+
+
+def test_a_placed_assembly_with_a_changed_value_is_not_read(tmp_path, monkeypatch, offline):
+    import brainscore.data.lahner2024 as lahner
+    file = 'assy_Lahner2024-fMRI-timeresolved.nc'
+    built = xr.DataArray(np.zeros((2, 3)), dims=['presentation', 'neuroid'], name='data')
+    built.to_netcdf(tmp_path / 'built.nc')
+    path = _placed(tmp_path, 'lahner2024-timeresolved', file, 'agrees with the record',
+                   (tmp_path / 'built.nc').read_bytes())
+    built[0, 0] = 1.5
+    built.to_netcdf(tmp_path / 'changed.nc')
+    path.write_bytes((tmp_path / 'changed.nc').read_bytes())
+    assert path.stat().st_size == json.loads((path.parent / 'build.json').read_text())['files'][file]['bytes']
+    with pytest.warns(UserWarning, match=f'{file} is not read: it changed after the check'):
+        assert lahner._built('lahner2024-timeresolved', file) is None
+
+
+def test_the_sha1_of_a_placed_build_is_read_once_for_each_process_and_file(tmp_path, monkeypatch, offline):
+    from brainscore_core import supported_data_standards
+    path = _placed(tmp_path, 'lebel2023', 'assy_LeBel2023-UTS03.nc', 'identical')
+    reads = []
+    monkeypatch.setattr(supported_data_standards, 'sha1_hash', lambda file: reads.append(file) or hashlib.sha1(
+        file.read_bytes()).hexdigest())
+    assert hosted._built('lebel2023', path.name) == hosted._built('lebel2023', path.name) == path
+    assert reads == [path]
+
+
 def test_the_loaders_read_the_outcomes_that_the_command_names():
     import brainscore.data.lahner2024 as lahner
-    from brainscore.data.lebel2023 import hosted
     assert hosted._READ == lahner._READ == packaging._READABLE
 
 
