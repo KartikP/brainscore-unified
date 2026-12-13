@@ -395,7 +395,7 @@ def test_a_part_writes_the_flat_files_and_build_json_lists_the_files_of_each_par
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     source = make_source(tmp_path / 'source')
     default = tmp_path / 'home' / 'packaged' / 'things-eeg2'
-    staging = default.with_name('.brainscore-build-things-eeg2-sub-02-' + hashlib.sha1(b'sub-02').hexdigest()[:8])
+    staging = default.with_name('.brainscore-build-things-eeg2')
     staging.mkdir(parents=True)
     (staging / 'stimuli.csv').write_text('split,image_index\ntraining,0\n')   # a table of an earlier stopped run
     for part in ('sub-01', 'sub-02'):
@@ -414,18 +414,19 @@ def test_a_part_writes_the_flat_files_and_build_json_lists_the_files_of_each_par
     assert len((default / 'stimuli.csv').read_text().splitlines()) == 1 + len(TRAIN) + len(TEST)
 
 
-def test_a_part_command_builds_again_a_listed_file_and_a_shared_file_that_are_absent(tmp_path, monkeypatch, capsys):
+def test_a_part_command_builds_the_part_again_in_full_and_an_absent_shared_table(tmp_path, monkeypatch, capsys):
     from brainscore.data import package_data
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     source = make_source(tmp_path / 'source')
     default = package_data('things-eeg2', source=source, part='sub-01')
-    before = (default / 'sub-01_training.nc').stat().st_mtime_ns
+    before = (default / 'sub-01_training.nc').stat().st_ino
     (default / 'sub-01_test.nc').unlink()
     (default / 'stimuli.csv').unlink()
     package_data('things-eeg2', source=source, part='sub-01')
     assert (default / 'sub-01_test.nc').is_file() and (default / 'stimuli.csv').is_file()
-    assert (default / 'sub-01_training.nc').stat().st_mtime_ns == before
-    assert 'kept 2 files that agree with build.json; built 2: stimuli.csv, sub-01_test.nc.' in capsys.readouterr().out
+    assert (default / 'sub-01_training.nc').stat().st_ino != before           # each file of the part from this run
+    assert 'the part sub-01 is built again from this run: 2 files that build.json listed for it are replaced by 3 ' \
+        'files.' in capsys.readouterr().out
     package_data('things-eeg2', source=source, part='sub-01')
     assert 'nothing to do' in capsys.readouterr().out
 
@@ -522,40 +523,6 @@ def test_a_hosted_folder_that_is_the_local_build_folder_is_refused_and_nothing_i
     assert _state(built) == before and storage.asked == []
 
 
-def test_a_whole_run_compares_a_shared_table_and_keeps_the_origin_of_a_kept_file(tmp_path, monkeypatch, capsys):
-    import json
-    import re
-    import shutil
-    from brainscore.data import package_data
-    from brainscore.data.things_eeg2 import data
-    home = tmp_path / 'home'
-    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
-    source = make_source(home / 'sources' / 'things-eeg2')
-    things_images(home, source)                     # the verified images
-    given = tmp_path / 'given'
-    shutil.copytree(source, given)
-    (given / 'object_images' / 'aardvark' / 'aardvark_01b.jpg').write_bytes(b'another image')
-    default = package_data('things-eeg2', source=given, part='sub-01')
-    record = (default / 'build.json').read_text()
-    table = (default / 'stimuli.csv').read_bytes()
-    assert json.loads(record)['not verified']
-    with pytest.raises(ValueError, match='stimuli.csv') as refused:
-        package_data('things-eeg2')
-    assert (default / 'build.json').read_text() == record and (default / 'stimuli.csv').read_bytes() == table
-    command = re.search(r'`(python -m brainscore\.data package [^`]+)`', str(refused.value)).group(1)
-    assert command == 'python -m brainscore.data package things-eeg2' and str(default / 'stimuli.csv') in str(
-        refused.value)
-    (default / 'stimuli.csv').unlink()              # the step that the refusal names
-    package_data('things-eeg2')
-    assert len(data.load_stimulus_set()) == len(TRAIN) + len(TEST)
-    lines = json.loads(record)['not verified']
-    assert json.loads((default / 'build.json').read_text())['not verified'] == lines    # sub-01 is kept
-    for split in ('training', 'test'):
-        (default / f'sub-01_{split}.nc').unlink()
-    package_data('things-eeg2')                     # built again from verified inputs
-    assert 'not verified' not in json.loads((default / 'build.json').read_text())
-
-
 def test_a_link_at_the_old_part_name_is_not_written_through(tmp_path, monkeypatch):
     from brainscore.data.things_eeg2 import data
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
@@ -605,8 +572,8 @@ def test_two_parallel_fetches_of_one_file_each_use_their_own_temporary_file(seco
     assert (hosted / 'stimuli.csv').read_bytes() == b'hosted table'
 
 
-def test_a_resumed_build_replaces_the_links_in_its_staging_folder_and_never_writes_through_them(tmp_path,
-                                                                                                monkeypatch):
+def test_links_that_an_earlier_run_left_in_the_staging_folder_are_removed_and_never_written_through(tmp_path,
+                                                                                                    monkeypatch):
     from brainscore.data import package_data
     home, scratch = tmp_path / 'home', tmp_path / 'scratch.csv'
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
@@ -656,19 +623,74 @@ def test_a_build_through_a_packaged_folder_that_is_a_link_is_refused_before_any_
     assert list(other.iterdir()) == []
 
 
-def test_a_whole_run_over_a_whole_build_compares_each_shared_table(tmp_path, monkeypatch):
+def _two_image_sources(tmp_path, monkeypatch):
+    """The verified images at the things-images place, and a given source whose aardvark image differs."""
     import shutil
-    from brainscore.data import package_data
     home = tmp_path / 'home'
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    monkeypatch.setenv('BRAINIO_HOME', str(tmp_path / 'brainio'))
     source = make_source(home / 'sources' / 'things-eeg2')
-    things_images(home, source)                     # the verified images
+    things_images(home, source)
     given = tmp_path / 'given'
     shutil.copytree(source, given)
     (given / 'object_images' / 'aardvark' / 'aardvark_01b.jpg').write_bytes(b'another image')
+    return home, given
+
+
+def test_a_whole_run_after_a_deleted_file_replaces_every_file_and_its_origin(tmp_path, monkeypatch, capsys):
+    # Review 3, finding 2: no file of the earlier run, and no record of its origin, stays.
+    import json
+    from brainscore.data import package_data
+    from brainscore.data.things_eeg2 import data
+    home, given = _two_image_sources(tmp_path, monkeypatch)
     default = package_data('things-eeg2', source=given)                 # whole, from the other images
-    table = (default / 'stimuli.csv').read_bytes()
+    assert json.loads((default / 'build.json').read_text())['not verified']
+    inode = (default / 'sub-02_training.nc').stat().st_ino
     (default / 'sub-01_test.nc').unlink()
-    with pytest.raises(ValueError, match=r'differ from those in .*: stimuli\.csv\. Delete'):
-        package_data('things-eeg2')                 # whole, from the verified images
-    assert (default / 'stimuli.csv').read_bytes() == table
+    package_data('things-eeg2')                                         # whole, from the verified images
+    record = json.loads((default / 'build.json').read_text())
+    assert 'not verified' not in record and not any('not verified' in entry for entry in record['files'].values())
+    assert (default / 'sub-02_training.nc').stat().st_ino != inode and 'parts' not in record
+    assert len(data.load_stimulus_set()) == len(TRAIN) + len(TEST)
+    assert data.load_trials('sub-01', 'test').attrs['participant'] == 'sub-01'
+
+
+def test_a_killed_writer_leaves_nothing_that_stops_the_next_build(tmp_path, monkeypatch):
+    # Review 3, finding 4: the process ends in the netCDF writer; its locks are removed as their message says.
+    import json
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    from brainscore.data import package_data
+    from brainscore.data.things_eeg2 import data
+    home = tmp_path / 'home'
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    monkeypatch.setenv('BRAINIO_HOME', str(tmp_path / 'brainio'))
+    source = make_source(tmp_path / 'source')
+    killed = subprocess.run([sys.executable, '-c', KILLED_WRITER, str(source), json.dumps(PINNED)],
+                            cwd=Path(__file__).parents[2], env=os.environ, capture_output=True, text=True)
+    assert killed.returncode == 17, killed.stderr
+    assert list((home / 'packaged').glob('.brainscore-build-*/.sub-01_training.nc.*.part'))   # the writer's orphan
+    for lock in (home / 'packaged' / '.brainscore-build-things-eeg2.lock', home / 'sources' / '.brainscore-fetch.lock'):
+        lock.unlink()
+    package_data('things-eeg2', source=source, part='sub-01')
+    assert data.load_trials('sub-01', 'training').attrs['participant'] == 'sub-01'
+    assert not list((home / 'packaged').glob('.brainscore-*'))
+
+
+KILLED_WRITER = """
+import json, os, pathlib, sys
+import xarray
+from brainscore.data import package_data
+from brainscore.data.things_eeg2 import data
+
+
+def killed(self, path, *args, **kwargs):
+    pathlib.Path(path).write_bytes(b'half')
+    os._exit(17)
+record = json.loads(sys.argv[2])
+data.osf_record = lambda: record
+xarray.DataArray.to_netcdf = killed
+package_data('things-eeg2', source=sys.argv[1], part='sub-01')
+"""

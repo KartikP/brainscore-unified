@@ -39,8 +39,8 @@ Output (``--out``):
 - ``files.csv``: the source files of the data (``image_metadata.npy`` and the ten ``sub-XX.zip``) with the bytes
   and the sha256 that OSF states, against which each file read is checked.
 - A part ``sub-XX`` writes the two files of one participant at the same flat places. ``stimuli.csv`` and
-  ``files.csv`` are shared by the parts: each run writes them again from the metadata and the record, so that they
-  agree with the copies that an earlier run wrote.
+  ``files.csv`` are shared by the parts: each run writes them again from the metadata and the record, and they must
+  be equal to the copies that an earlier run wrote.
 """
 import argparse
 import csv

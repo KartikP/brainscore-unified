@@ -230,6 +230,25 @@ def test_ewok_packages_from_the_source_folder_of_the_one_rule(tmp_path, monkeypa
         'Check: 2 no expected record.']
 
 
+def test_a_whole_run_after_a_deleted_file_and_a_changed_source_builds_one_readable_ewok_output(
+        tmp_path, monkeypatch, offline):
+    # Review 3, finding 1: every file of the output comes from one run, so the loader reads it.
+    from brainscore.data.ewok.data import load_prepared
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
+    source = tmp_path / 'sources' / 'ewok'
+    source.mkdir(parents=True)
+    row = dict(Domain='synthetic', MetaTemplateID='1', TemplateID='0', Version='0', Context1='context A',
+               Context2='context B', Target1='target A', Target2='target B')
+    pd.DataFrame([row]).to_csv(source / 'native.csv', index=False)
+    output = package_data('ewok')
+    (output / 'items.json').unlink()
+    pd.DataFrame([{**row, 'Target1': 'target C'}]).to_csv(source / 'native.csv', index=False)
+    package_data('ewok')
+    assert len(load_prepared()[0]) == 1 and 'target C' in (output / 'items.json').read_text()
+    package_data('ewok')                        # intact: nothing to do, and still readable
+    assert len(load_prepared()[0]) == 1
+
+
 def _made_up_rajalingham():
     """A tiny 2-AFC data set: 6 objects, 11 images each, 5 distractors, 4 trials per condition."""
     objects = list('abcdef')
@@ -430,24 +449,6 @@ def test_a_cache_folder_that_is_a_link_is_refused_and_nothing_is_written_through
     assert list(elsewhere.iterdir()) == []
 
 
-def test_a_repair_whose_read_file_changes_during_the_run_writes_no_record(tmp_path, monkeypatch, offline):
-    from brainscore.data import packaging
-    source, sha1 = _hosted(tmp_path, monkeypatch, {'a.bin': b'registered a', 'b.bin': b'registered b'})
-    places = {file: tmp_path / 'brainio' / value / file for file, value in sha1.items()}
-    output = package_data('made-up', source=source)
-    record = (output / 'build.json').read_text()
-    places['b.bin'].unlink()                                # b is built again, a is kept
-    place_hosted = packaging._place_hosted
-
-    def changing(*args):
-        place_hosted(*args)
-        places['a.bin'].write_bytes(b'changed a')           # the kept file that the loader reads changes
-    monkeypatch.setattr(packaging, '_place_hosted', changing)
-    with pytest.raises((ValueError, RuntimeError), match=re.escape(f'{places["a.bin"]} changed during the run')):
-        package_data('made-up', source=source)
-    assert (output / 'build.json').read_text() == record
-
-
 def _occupy_during_the_build(monkeypatch, places):
     """Put a file of the user at each place after the check, before the publication."""
     from brainscore.data import packaging
@@ -532,7 +533,8 @@ def test_the_default_output_of_hosted_files_is_repaired_where_the_loader_reads_i
     assert 'nothing to do' in capsys.readouterr().out
     place.unlink()                                  # the placed hosted file is gone
     package_data('made-up', source=source)
-    assert place.read_bytes() == b'registered a' and 'built 1: a.bin' in capsys.readouterr().out
+    assert place.read_bytes() == b'registered a'
+    assert 'the output is built again from this run' in capsys.readouterr().out
 
 
 def test_a_relative_brainio_home_is_printed_as_an_absolute_place(tmp_path, monkeypatch, capsys, offline):
@@ -574,16 +576,16 @@ def test_a_failed_check_keeps_the_build_and_a_new_run_builds_again(tmp_path, mon
             package_data('made-up', source=source, output=tmp_path / 'out')
         lines = str(failed.value).splitlines()
         kept = pathlib.Path(lines[lines.index(next(line for line in lines if 'kept in this folder' in line)) + 1].strip())
-        assert 'A new run of the command builds again' in str(failed.value)
+        assert 'A new run of the command empties it and builds again' in str(failed.value)
         assert 'rm ' not in str(failed.value)                                  # no removal command
         return kept
     first = kept_folder()
     assert first.is_absolute() and stat.S_IMODE(first.stat().st_mode) == 0o700
     assert (first / 'table.csv').read_bytes() == b'x,y\n1.00,a\n'
     assert not (tmp_path / 'out').exists()                                    # the read place is untouched
-    before = {path.name: path.read_bytes() for path in first.iterdir()}
-    second = kept_folder()                                                    # a new run builds again
-    assert second != first and {path.name: path.read_bytes() for path in first.iterdir()} == before
+    (first / 'stale.csv').write_bytes(b'x\n1\n')                              # a file of an earlier run
+    second = kept_folder()                                                    # a new run empties it and builds again
+    assert second == first and sorted(path.name for path in second.iterdir()) == ['table.csv']
 
 
 def test_a_failure_after_the_check_passed_keeps_no_build(tmp_path, monkeypatch, offline):
@@ -626,7 +628,7 @@ def _fail_at(failure, monkeypatch):
     """Make the build fail inside the builder: in its script, at its check or at its publication."""
     from brainscore.data import packaging
     if failure == 'script':
-        def run(command, source, output, work, part=''):
+        def run(command, source, output, work, *args):
             (output / 'half.csv').write_text('x\n')
             raise RuntimeError('made_up_copy stopped: 1')
         monkeypatch.setattr(packaging, '_run', run)

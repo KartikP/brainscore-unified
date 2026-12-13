@@ -138,6 +138,12 @@ def test_the_command_that_a_partial_images_folder_names_runs_on_it(record, made_
         eeg.load_stimulus_set()
     words = re.search(r'run `(python -m brainscore.data [^`]+)`', str(caught.value)).group(1).split()
     assert words == ['python', '-m', 'brainscore.data', 'package', 'things-images', '--accept-licence']
+    if record == 'placed by hand':              # an image that no build.json lists is never replaced
+        from brainscore.data import package_data
+        with pytest.raises(FileExistsError, match='lists no entry for files that this run makes \\(1\\): '
+                                                  'aardvark/aardvark_01b.jpg. Nothing is changed. Move them'):
+            package_data('things-images', accept_licence=True)
+        images.rename(tmp_path / 'moved')       # the remedy that the refusal names, then the command
     assert command.main(words[3:]) == 0
     assert len(eeg.load_stimulus_set()) == len(IMAGES)
     assert json.loads((images / 'build.json').read_text())['name'] == 'things-images'

@@ -259,8 +259,8 @@ def test_a_placed_table_with_a_changed_word_of_the_same_length_is_refused_and_no
 
 
 @pytest.mark.parametrize('occupant', ['a link', 'a folder'])
-def test_a_link_where_the_loader_reads_is_replaced_and_a_folder_there_is_refused(occupant, tmp_path, monkeypatch,
-                                                                               offline):
+def test_a_link_or_a_folder_where_the_loader_reads_is_refused_and_kept(occupant, tmp_path, monkeypatch, offline):
+    import os
     from brainscore import data_builder_registry
     cat = b'stimulus_id,word\ns_w00000,cat\n'
     source, sha1 = base._hosted(tmp_path, monkeypatch, {WORDS: cat})
@@ -269,16 +269,15 @@ def test_a_link_where_the_loader_reads_is_replaced_and_a_folder_there_is_refused
     place, mine = tmp_path / 'brainio' / 'packaged' / 'lebel2023' / WORDS, tmp_path / 'mine.csv'
     place.parent.mkdir(parents=True)
     mine.write_bytes(b'stimulus_id,word\ns_w00000,dog\n')
-    if occupant == 'a folder':
-        place.mkdir()
-        with pytest.raises(FileExistsError, match='is a folder, not a file'):
-            package_data('lebel2023', source=source)
-        assert place.is_dir() and not (place.parent / 'build.json').exists()
-    else:
-        place.symlink_to(mine)
+    place.mkdir() if occupant == 'a folder' else place.symlink_to(mine)
+    with pytest.raises(FileExistsError, match='is a folder, not a file' if occupant == 'a folder' else
+                       'lists no entry for files.*Move them \\(or the folder\\) away, then run'):
         package_data('lebel2023', source=source)
-        assert not place.is_symlink() and _read_words(monkeypatch) == ['cat']
+    assert os.path.lexists(place) and not (place.parent / 'build.json').exists()
     assert mine.read_bytes() == b'stimulus_id,word\ns_w00000,dog\n'
+    os.rename(place, tmp_path / 'moved')            # the remedy, then the command it names
+    package_data('lebel2023', source=source)
+    assert (tmp_path / 'brainio' / sha1[WORDS] / WORDS).read_bytes() == cat and not os.path.lexists(place)
 
 
 def test_a_placed_assembly_with_a_changed_value_is_refused(tmp_path, monkeypatch, offline):
@@ -392,15 +391,16 @@ def test_the_lahner_time_form_loaders_read_the_placed_build(tmp_path, monkeypatc
 
 @pytest.mark.parametrize('cache', ['empty', 'the registered file'])
 @pytest.mark.parametrize('local', ['not listed', 'listed and changed'])
-def test_a_repair_leaves_the_file_that_the_loader_reads_equal_to_its_new_entry(local, cache, tmp_path, monkeypatch,
-                                                                            capsys, offline):
+def test_a_repair_of_hosted_files_ends_as_a_new_build_or_refuses_an_unlisted_file(local, cache, tmp_path, monkeypatch,
+                                                                                 capsys, offline):
+    import os
     from brainscore import data_builder_registry
     cat = b'stimulus_id,word\ns_w00000,cat\n'
     source, sha1 = base._hosted(tmp_path, monkeypatch, {WORDS: cat})
     monkeypatch.setattr(packaging, '_builder', lambda name: data_builder_registry['made-up']())   # as lebel2023
     monkeypatch.setitem(hosted.SHA1, 'word stimuli', sha1[WORDS])
+    folder = tmp_path / 'brainio' / 'packaged' / 'lebel2023'
     if local == 'not listed':                       # a file of the default output with no record
-        folder = tmp_path / 'brainio' / 'packaged' / 'lebel2023'
         folder.mkdir(parents=True)
         (folder / WORDS).write_bytes(b'stimulus_id,word\ns_w00000,dog\n')
     else:
@@ -408,28 +408,15 @@ def test_a_repair_leaves_the_file_that_the_loader_reads_equal_to_its_new_entry(l
     if cache == 'the registered file':
         (tmp_path / 'brainio' / sha1[WORDS]).mkdir(parents=True)
         (tmp_path / 'brainio' / sha1[WORDS] / WORDS).write_bytes(cat)
+    if local == 'not listed':
+        with pytest.raises(FileExistsError, match='lists no entry for files that this run makes \\(1\\)'):
+            package_data('lebel2023', source=source)
+        assert (folder / WORDS).read_bytes() == b'stimulus_id,word\ns_w00000,dog\n'
+        os.rename(folder / WORDS, tmp_path / 'moved')     # the remedy, then the command it names
     package_data('lebel2023', source=source)
-    out = capsys.readouterr().out
-    assert _read_words(monkeypatch) == ['cat']      # the real loader, no hosted file asked
-    assert (f'build.json did not list them): {WORDS}' in out) == (local == 'not listed')
-    assert (tmp_path / 'brainio' / sha1[WORDS] / WORDS).read_bytes() == cat
-
-
-def test_after_a_repair_the_local_file_and_the_cache_entry_are_two_files(tmp_path, monkeypatch, capsys, offline):
-    import os
-    from brainscore import data_builder_registry
-    cat = b'stimulus_id,word\ns_w00000,cat\n'
-    source, sha1 = base._hosted(tmp_path, monkeypatch, {WORDS: cat})
-    monkeypatch.setattr(packaging, '_builder', lambda name: data_builder_registry['made-up']())   # as lebel2023
-    monkeypatch.setitem(hosted.SHA1, 'word stimuli', sha1[WORDS])
-    local = tmp_path / 'brainio' / 'packaged' / 'lebel2023' / WORDS
-    local.parent.mkdir(parents=True)
-    local.write_bytes(b'stimulus_id,word\ns_w00000,dog\n')     # not listed; the cache is empty
-    package_data('lebel2023', source=source)
-    cache = tmp_path / 'brainio' / sha1[WORDS] / WORDS
-    assert _read_words(monkeypatch) == ['cat'] and local.stat().st_ino != cache.stat().st_ino
-    with local.open('r+b') as handle:               # a local edit in place
-        handle.write(b'stimulus_id,word\ns_w00000,rat\n')
-    assert cache.read_bytes() == cat
-    with pytest.raises(ValueError, match='it is not the file that its build wrote'):
-        _read_words(monkeypatch)
+    entry = json.loads((folder / 'build.json').read_text())['files'][WORDS]
+    assert entry['sha1'] == sha1[WORDS] and entry['check'] == 'identical'
+    assert (tmp_path / 'brainio' / sha1[WORDS] / WORDS).read_bytes() == cat      # as a new build places it
+    # A cache entry that is there already is kept, and the build keeps its own copy beside build.json.
+    assert ((folder / WORDS).read_bytes() if (folder / WORDS).exists() else None) == (
+        cat if cache == 'the registered file' else None)
