@@ -10,6 +10,7 @@ root). A copy of the tests that holds only some top-level folders (the installed
 folders it holds; a link into a folder that the copy does not hold is checked only in a full checkout.
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -26,9 +27,13 @@ SKIPPED_FOLDERS = {'.git', '.venv', 'venv', 'node_modules', 'build', 'dist', '__
 
 FENCE = re.compile(r'^\s*(```|~~~)')
 INLINE_CODE = re.compile(r'(`+)(?:(?!\1).)+?\1')
-# [text](target) and ![alt](target); the target may be in <...> and may have a "title".
-INLINE_LINK = re.compile(r'!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)'
-                         r'(?:\s+"[^"]*"|\s+\'[^\']*\')?\s*\)')
+# [text](target) and ![alt](target); the text may hold escaped or nested brackets, the target may be in <...>,
+# and a title may follow in "...", '...' or (...).
+INLINE_LINK = re.compile(r'!?\[(?:\\.|[^\[\]\\]|\[(?:\\.|[^\[\]\\])*\])*\]'
+                         r'\(\s*(<[^>]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)'
+                         r'(?:\s+"[^"]*"|\s+\'[^\']*\'|\s+\([^()]*\))?\s*\)')
+# A ``](`` that no form above reads: the check cannot see its target, so it fails in place of a silent pass.
+UNREAD_LINK = re.compile(r'(?<!\\)\]\(')
 REFERENCE = re.compile(r'^\s{0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)', re.MULTILINE)
 HTML_LINK = re.compile(r'<(?:a|img)\s[^>]*?(?:href|src)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')', re.IGNORECASE)
 HTML_ANCHOR = re.compile(r'<a\s[^>]*?(?:name|id)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')', re.IGNORECASE)
@@ -88,9 +93,16 @@ def paragraphs(text: str):
 
 
 def slug(heading: str) -> str:
-    """The anchor that GitHub gives a heading: lower case, punctuation removed, spaces made hyphens."""
-    text = re.sub(r'!?\[([^\]]*)\]\([^)]*\)', r'\1', heading)          # a link in a heading keeps its text
-    text = re.sub(r'<[^>]+>', '', text).lower()
+    """The anchor that GitHub gives a heading: lower case, punctuation removed, spaces made hyphens. The text
+    of a code span counts as it is written, also when it looks like HTML."""
+    parts = re.split(r'((`+)(?:(?!\2).)+?\2)', heading)
+    text = ''
+    for index in range(0, len(parts), 3):
+        outside = re.sub(r'!?\[([^\]]*)\]\([^)]*\)', r'\1', parts[index])   # a link in a heading keeps its text
+        text += re.sub(r'<[^>]+>', '', outside)
+        if index + 1 < len(parts):
+            text += parts[index + 1].strip('`')
+    text = text.lower()
     kept = ''.join(char for char in text
                    if char in ' -_' or unicodedata.category(char)[0] in 'LN')
     return kept.replace(' ', '-')
@@ -110,10 +122,10 @@ def anchors(path: Path) -> frozenset:
             continue
         if fence is not None:
             continue
-        found.update(double or single for double, single in HTML_ANCHOR.findall(line))
+        found.update(double or single for double, single in HTML_ANCHOR.findall(INLINE_CODE.sub('', line)))
         heading = HEADING.match(line)
         if heading:
-            base = slug(heading.group(2).replace('`', ''))
+            base = slug(heading.group(2))
             count = seen.get(base, 0)
             seen[base] = count + 1
             found.add(base if count == 0 else f'{base}-{count}')
@@ -121,16 +133,24 @@ def anchors(path: Path) -> frozenset:
 
 
 def links(path: Path):
-    """``(line number, target)`` of every link of a page."""
+    """``(line number, target)`` of every link of a page. A ``](`` that is not part of a link that the check
+    reads gives the target None."""
     for start, text in paragraphs(markdown_text(path)):
+        read = []
         for pattern in (INLINE_LINK, REFERENCE, HTML_LINK):
             for match in pattern.finditer(text):
+                read.append(match.span())
                 target = next((group for group in match.groups() if group is not None), '')
                 yield start + text.count('\n', 0, match.start()), target.strip('<>')
+        for match in UNREAD_LINK.finditer(text):
+            if not any(begin <= match.start() < end for begin, end in read):
+                yield start + text.count('\n', 0, match.start()), None
 
 
 def problem(page: Path, target: str):
     """What is wrong with one relative link of ``page``, or None."""
+    if target is None:
+        return 'a link in a form that this check does not read; write it as [text](target)'
     if not target or re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*:', target) or target.startswith('//'):
         return None                                           # a URL with a scheme: not followed
     location, _, anchor = target.partition('#')
@@ -138,9 +158,12 @@ def problem(page: Path, target: str):
     if location.startswith('/'):
         return f'{target}: a link from the root of the site; write it relative to the page'
     destination = (ROOT / page).parent / location if location else ROOT / page
+    written = Path(os.path.normpath(page.parent / location if location else page))   # the path as the page names it
     try:
-        inside = destination.resolve().relative_to(ROOT)
+        inside = destination.resolve().relative_to(ROOT.resolve())
     except ValueError:
+        return f'{target}: leads outside the repository'
+    if written.parts[:1] == ('..',):
         return f'{target}: leads outside the repository'
     if not FULL_CHECKOUT and inside.parts and not (ROOT / inside.parts[0]).exists():
         return None                                           # a folder that this copy of the tests does not hold
@@ -149,6 +172,8 @@ def problem(page: Path, target: str):
     paths = tracked(ROOT)
     if paths is not None and inside.parts and inside not in paths:
         return f'{target}: not a tracked file or folder; it exists only in this copy'
+    if paths is not None and written.parts and written not in paths:
+        return f'{target}: {written} is not a tracked file or folder, though it leads to one in this copy'
     if anchor and destination.suffix in ('.md', '.ipynb') and unquote(anchor) not in anchors(destination.resolve()):
         return f'{target}: no heading of {inside} has the anchor #{anchor}'
     return None
@@ -207,3 +232,39 @@ def test_an_untracked_target_is_found(tmp_path, monkeypatch):
     subprocess.run(['git', 'add', 'a.md', 'b.md'], cwd=tmp_path, check=True)
     found = [problem(Path('b.md'), target) for _, target in links(tmp_path / 'b.md')]
     assert found[0] is None and 'not a tracked' in found[1]
+
+
+def test_an_untracked_symbolic_link_to_a_tracked_file_is_found(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], 'ROOT', tmp_path)
+    subprocess.run(['git', 'init', '-q'], cwd=tmp_path, check=True)
+    (tmp_path / 'a.md').write_text('# Title\n', encoding='utf-8')
+    (tmp_path / 'local.md').symlink_to('a.md')
+    (tmp_path / 'b.md').write_text('[ok](a.md#title) [local](local.md) [anchor](local.md#title)\n', encoding='utf-8')
+    subprocess.run(['git', 'add', 'a.md', 'b.md'], cwd=tmp_path, check=True)
+    found = [problem(Path('b.md'), target) for _, target in links(tmp_path / 'b.md')]
+    assert found[0] is None and all('local.md is not a tracked' in message for message in found[1:])
+
+
+@pytest.mark.parametrize('title', ['(title)', '"title"', "'title'"])
+def test_a_link_with_a_title_gives_its_target(title, tmp_path, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], 'ROOT', tmp_path)
+    (tmp_path / 'b.md').write_text(f'[x](gone.md {title})\n', encoding='utf-8')
+    assert list(links(tmp_path / 'b.md')) == [(1, 'gone.md')]
+    assert 'no such file' in problem(Path('b.md'), 'gone.md')
+
+
+def test_an_html_anchor_in_code_is_not_an_anchor(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], 'ROOT', tmp_path)
+    page = Path('b.md')
+    (tmp_path / page).write_text("Example: `<a id='fake'></a>`\n\n```html\n<a id='fenced'></a>\n```\n\n"
+                                 "## The `<a id='x'>` tag\n\n[x](#fake) [y](#fenced) [z](#the-a-idx-tag)\n",
+                                 encoding='utf-8')
+    found = [problem(page, target) for _, target in links(tmp_path / page)]
+    assert [message is None for message in found] == [False, False, True]
+
+
+def test_a_link_that_the_check_cannot_read_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], 'ROOT', tmp_path)
+    (tmp_path / 'b.md').write_text('[a [b [c]]](gone.md)\n', encoding='utf-8')
+    found = [problem(Path('b.md'), target) for _, target in links(tmp_path / 'b.md')]
+    assert len(found) == 1 and 'does not read' in found[0]
