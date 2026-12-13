@@ -7,9 +7,8 @@ and sha1 recorded there; a listed file that differs is refused with the command 
 is read from ``$BRAINSCORE_DATA_HOME/hosted/things-eeg2``, where a file that is not there is fetched from the
 Brain-Score storage (``s3://brainscore-storage/brainscore-datasets/things_eeg2/v1/``) with the AWS credentials of
 the user (an unsigned request when there are none) and checked against its sha256 (``packaged.sha256``, the list of
-the hosted files). A fetch never writes into the local build folder. A hosted file of an older version in the local
-build folder (not listed, with its pinned sha256) is moved to the hosted folder at its first use. These hosted files
-are for the Brain-Score organization only. Without access, package the data on this machine with the one command of
+the hosted files). A fetch never writes into the local build folder, and a file there that ``build.json`` does
+not list is not read, moved or removed. These hosted files are for the Brain-Score organization only. Without access, package the data on this machine with the one command of
 ``README.md``. A folder given as ``root`` is read as it is.
 
 The images: the THINGS images at the one ``things-images`` place (``$BRAINSCORE_DATA_HOME/things-images``, the
@@ -117,7 +116,7 @@ def _listed(name: str, root) -> dict | None:
 
 def packaged_file(name: str, root=None) -> Path:
     """One packaged file: the local build when its ``build.json`` lists the file and the file agrees, else the hosted
-    file (moved from an older place, or fetched)."""
+    file (fetched when it is not there)."""
     from brainscore.data._local_build import has, intact, writable_place
     local, entry = folder(root) / name, _listed(name, root)
     if entry is not None and local.is_file():
@@ -128,10 +127,6 @@ def packaged_file(name: str, root=None) -> Path:
     if entry is None and root is not None and local.is_file():
         return local
     hosted, pinned = writable_place(hosted_folder(), name, apart=folder(root)), _hosted_sha256()[name]
-    if entry is None and local.is_file() and not hosted.exists() and has(local, pinned, sha256):
-        _move_from_old_place(name, local, hosted, pinned)
-        if _listed(name, root) is not None:     # a build published the file meanwhile: it is read, not moved
-            return packaged_file(name, root)
     if hosted.is_file() and has(hosted, pinned, sha256):
         return hosted
     try:
@@ -139,27 +134,6 @@ def packaged_file(name: str, root=None) -> Path:
     except Exception as error:
         error.command = _command(name)      # a refused read names the command that builds this file
         raise
-
-
-def _move_from_old_place(name: str, local: Path, hosted: Path, pinned: str) -> None:
-    """Move the hosted file of an older version from the local build folder to the hosted folder, under the lock of
-    a build into that folder and after the same checks again: a file that a build published is never moved. While a
-    build or another move holds the lock, nothing is moved."""
-    from brainscore.data._local_build import build_lock, has, take_lock
-    try:
-        lock = take_lock(build_lock(local.parent), local.parent)
-    except FileExistsError:
-        return
-    try:
-        if (_listed(name, None) is None and local.is_file() and not local.is_symlink()
-                and not os.path.lexists(hosted) and has(local, pinned, sha256)):
-            hosted.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                os.replace(local, hosted)   # the hosted file in the place of an older version: moved, not fetched
-            except FileNotFoundError:
-                pass                        # removed meanwhile: it is fetched
-    finally:
-        lock.unlink(missing_ok=True)
 
 
 def load_trials(participant: str, split: str, root=None):

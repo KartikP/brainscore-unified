@@ -349,19 +349,16 @@ def test_a_fetch_with_a_local_build_present_writes_only_to_the_hosted_folder(ans
     assert _state(built) == before
 
 
-def test_a_hosted_file_in_the_old_place_is_moved_at_first_use_and_another_file_there_is_not_read(tmp_path,
-                                                                                                monkeypatch):
+def test_an_unlisted_file_in_the_local_build_folder_is_not_read_moved_or_removed(tmp_path, monkeypatch):
     from brainscore.data.things_eeg2 import data
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
-    old, hosted = tmp_path / 'home' / 'packaged' / 'things-eeg2', tmp_path / 'home' / 'hosted' / 'things-eeg2'
-    old.mkdir(parents=True)
-    (old / 'stimuli.csv').write_bytes(b'hosted table')
-    (old / 'files.csv').write_bytes(b'mine')
-    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table', 'files.csv': b'hosted files'})
+    local, hosted = tmp_path / 'home' / 'packaged' / 'things-eeg2', tmp_path / 'home' / 'hosted' / 'things-eeg2'
+    local.mkdir(parents=True)
+    (local / 'stimuli.csv').write_bytes(b'hosted table')       # the pinned bytes, but no build.json lists it
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
     assert data.packaged_file('stimuli.csv') == hosted / 'stimuli.csv'
-    assert (hosted / 'stimuli.csv').read_bytes() == b'hosted table' and not (old / 'stimuli.csv').exists()
-    assert data.packaged_file('files.csv').read_bytes() == b'hosted files'
-    assert storage.asked == [f'{data.HOSTED}/packaged/files.csv'] and (old / 'files.csv').read_bytes() == b'mine'
+    assert (local / 'stimuli.csv').read_bytes() == b'hosted table'
+    assert storage.asked == [f'{data.HOSTED}/packaged/stimuli.csv']
 
 
 @pytest.mark.parametrize('kept', ['mtime', 'nothing'])
@@ -484,70 +481,28 @@ def test_the_command_that_a_refusal_of_a_part_file_names_runs_in_each_state_of_t
         assert (default / 'sub-01_test.nc.part').read_text() == 'half'
 
 
-@pytest.mark.parametrize('state', ['moved by another call', 'hosted copy there', 'hosted copy changed'])
-def test_the_move_from_the_old_place_in_each_state_of_the_hosted_folder(state, tmp_path, monkeypatch):
-    import os
+def test_a_hosted_place_that_is_a_folder_is_refused(tmp_path, monkeypatch):
     from brainscore.data.things_eeg2 import data
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
-    old, hosted = tmp_path / 'home' / 'packaged' / 'things-eeg2', tmp_path / 'home' / 'hosted' / 'things-eeg2'
-    old.mkdir(parents=True)
-    (old / 'stimuli.csv').write_bytes(b'hosted table')
+    hosted = tmp_path / 'home' / 'hosted' / 'things-eeg2'
+    (hosted / 'stimuli.csv').mkdir(parents=True)
     storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
-    if state == 'moved by another call':             # the other call moves it between the check and this move
-        real = os.replace
-
-        def replace(source, target):
-            real(source, target)
-            raise FileNotFoundError(source)
-        monkeypatch.setattr(data.os, 'replace', replace)
-    else:
-        hosted.mkdir(parents=True)
-        (hosted / 'stimuli.csv').write_bytes(b'hosted table' if state == 'hosted copy there' else b'changed table')
-    assert data.packaged_file('stimuli.csv') == hosted / 'stimuli.csv'
-    assert (hosted / 'stimuli.csv').read_bytes() == b'hosted table'
-    assert storage.asked == ([f'{data.HOSTED}/packaged/stimuli.csv'] if state == 'hosted copy changed' else [])
-    assert (old / 'stimuli.csv').exists() == (state != 'moved by another call')   # never removed: only moved
+    with pytest.raises(FileExistsError, match='is a folder, not a file'):
+        data.packaged_file('stimuli.csv')
+    assert storage.asked == [] and (hosted / 'stimuli.csv').is_dir()
 
 
-@pytest.mark.parametrize('occupant', ['a link', 'a folder'])
-def test_an_old_place_that_is_a_link_is_not_moved_and_a_hosted_place_that_is_a_folder_is_refused(occupant, tmp_path,
-                                                                                                 monkeypatch):
+def test_a_hosted_link_is_replaced_not_written_through(tmp_path, monkeypatch):
     from brainscore.data.things_eeg2 import data
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
-    old, hosted = tmp_path / 'home' / 'packaged' / 'things-eeg2', tmp_path / 'home' / 'hosted' / 'things-eeg2'
-    old.mkdir(parents=True)
-    mine = tmp_path / 'mine.csv'
-    mine.write_bytes(b'hosted table')
-    (old / 'stimuli.csv').symlink_to(mine)          # with the pinned bytes, through a link
-    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
-    if occupant == 'a folder':
-        (hosted / 'stimuli.csv').mkdir(parents=True)
-        with pytest.raises(FileExistsError, match='is a folder, not a file'):
-            data.packaged_file('stimuli.csv')
-        assert storage.asked == []
-    else:
-        assert data.packaged_file('stimuli.csv') == hosted / 'stimuli.csv'
-        assert not (hosted / 'stimuli.csv').is_symlink() and storage.asked == [f'{data.HOSTED}/packaged/stimuli.csv']
-    assert (old / 'stimuli.csv').is_symlink() and mine.read_bytes() == b'hosted table'
-
-
-@pytest.mark.parametrize('state', ['a hosted file that is a link', 'an old place that is a folder'])
-def test_a_hosted_link_is_replaced_not_written_through_and_an_old_folder_is_not_moved(state, tmp_path, monkeypatch):
-    from brainscore.data.things_eeg2 import data
-    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
-    old, hosted = tmp_path / 'home' / 'packaged' / 'things-eeg2', tmp_path / 'home' / 'hosted' / 'things-eeg2'
-    mine = tmp_path / 'mine.csv'
+    hosted, mine = tmp_path / 'home' / 'hosted' / 'things-eeg2', tmp_path / 'mine.csv'
     mine.write_bytes(b'mine')
-    if state == 'a hosted file that is a link':
-        hosted.mkdir(parents=True)
-        (hosted / 'stimuli.csv').symlink_to(mine)       # other bytes than the pinned ones
-    else:
-        (old / 'stimuli.csv').mkdir(parents=True)
+    hosted.mkdir(parents=True)
+    (hosted / 'stimuli.csv').symlink_to(mine)       # other bytes than the pinned ones
     storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
     assert data.packaged_file('stimuli.csv').read_bytes() == b'hosted table'
     assert not (hosted / 'stimuli.csv').is_symlink() and mine.read_bytes() == b'mine'
     assert storage.asked == [f'{data.HOSTED}/packaged/stimuli.csv']
-    assert state == 'a hosted file that is a link' or (old / 'stimuli.csv').is_dir()
 
 
 @pytest.mark.parametrize('link', ['hosted folder', 'hosted root'])
@@ -566,75 +521,6 @@ def test_a_hosted_folder_that_is_the_local_build_folder_is_refused_and_nothing_i
         data.packaged_file('sub-02_test.nc')
     assert _state(built) == before and storage.asked == []
 
-
-def _build_meanwhile(home, done):
-    """Run the part build of sub-01 once, in the middle of a call of the loader; keep its refusal, if any."""
-    from brainscore.data import package_data
-    done.append('build')
-    try:
-        package_data('things-eeg2', part='sub-01')
-    except FileExistsError as refused:
-        done.append(refused)
-
-
-@pytest.mark.parametrize('when', ['after the first check', 'before the move'])
-def test_a_move_from_the_old_place_never_moves_a_file_that_a_build_publishes_meanwhile(when, tmp_path, monkeypatch):
-    import json
-    import os
-    from brainscore.data.things_eeg2 import data
-    home = tmp_path / 'home'
-    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
-    things_images(home, make_source(home / 'sources' / 'things-eeg2'))
-    old, hosted = home / 'packaged' / 'things-eeg2', home / 'hosted' / 'things-eeg2'
-    old.mkdir(parents=True)
-    (old / 'stimuli.csv').write_bytes(b'hosted table')     # a hosted file of an older version, not listed
-    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
-    done = []
-    if when == 'after the first check':
-        sha256 = data.sha256
-
-        def checking(path):
-            answer = sha256(path)
-            if path == old / 'stimuli.csv' and not done:    # the build runs after the check of the old file
-                _build_meanwhile(home, done)
-            return answer
-        monkeypatch.setattr(data, 'sha256', checking)
-    else:
-        replace = os.replace
-
-        def moving(source, target, *args, **kwargs):
-            if source == old / 'stimuli.csv' and not done:
-                _build_meanwhile(home, done)
-            return replace(source, target, *args, **kwargs)
-        monkeypatch.setattr(os, 'replace', moving)
-    read = data.packaged_file('stimuli.csv')
-    assert done[0] == 'build'
-    if when == 'after the first check':             # the build published the table first: it is read, not moved
-        assert len(done) == 1 and read == old / 'stimuli.csv' and not hosted.exists()
-        assert 'stimuli.csv' in json.loads((old / 'build.json').read_text())['files']
-        assert data.load_trials('sub-01', 'test').attrs['participant'] == 'sub-01'
-    else:                                           # the move holds the lock: the build is refused, then runs
-        assert 'another run packages' in str(done[1]) and not (old / 'build.json').exists()
-        assert read == hosted / 'stimuli.csv' and read.read_bytes() == b'hosted table'
-        monkeypatch.setattr(os, 'replace', replace)
-        _build_meanwhile(home, done)
-        assert data.packaged_file('stimuli.csv') == old / 'stimuli.csv'
-    assert storage.asked == []
-
-
-
-def test_while_a_build_holds_the_lock_the_old_file_is_not_moved_and_the_hosted_file_is_read(tmp_path, monkeypatch):
-    from brainscore.data.things_eeg2 import data
-    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
-    old, hosted = tmp_path / 'home' / 'packaged' / 'things-eeg2', tmp_path / 'home' / 'hosted' / 'things-eeg2'
-    old.mkdir(parents=True)
-    (old / 'stimuli.csv').write_bytes(b'hosted table')
-    lock = old.with_name('.brainscore-build-things-eeg2.lock')
-    lock.write_text('')                             # a build into the local build folder runs
-    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
-    assert data.packaged_file('stimuli.csv').read_bytes() == b'hosted table'
-    assert (old / 'stimuli.csv').read_bytes() == b'hosted table' and lock.exists()
-    assert storage.asked == [f'{data.HOSTED}/packaged/stimuli.csv']
 
 def test_a_whole_run_compares_a_shared_table_and_keeps_the_origin_of_a_kept_file(tmp_path, monkeypatch, capsys):
     import json

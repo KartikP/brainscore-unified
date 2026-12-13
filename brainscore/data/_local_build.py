@@ -79,7 +79,7 @@ def writable_place(root: Path, relative, apart: Path | None = None) -> Path:
 
 
 def build_lock(destination: Path) -> Path:
-    """The lock file of one output: a build into it and a loader that moves a file of it take it."""
+    """The lock file of one output: a build into it takes it."""
     return Path(destination).with_name(f'.brainscore-build-{Path(destination).name}.lock')
 
 
