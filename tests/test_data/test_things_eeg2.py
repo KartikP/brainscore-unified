@@ -159,16 +159,16 @@ def test_a_failed_command_leaves_an_empty_folder_as_it_found_it(tmp_path, monkey
     assert given.is_dir() and default.is_dir()
 
 
-def test_a_command_leaves_a_folder_that_holds_a_file(tmp_path, monkeypatch):
+def test_the_command_leaves_a_file_of_the_user_in_the_default_output(tmp_path, monkeypatch, capsys):
     from brainscore.data import package_data
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     source = make_source(tmp_path / 'source')
     default = tmp_path / 'home' / 'packaged' / 'things-eeg2'
     default.mkdir(parents=True)
     (default / 'notes.txt').write_text('mine\n')
-    with pytest.raises(FileExistsError):
-        package_data('things-eeg2', source=source)
-    assert (default / 'notes.txt').read_text() == 'mine\n'
+    package_data('things-eeg2', source=source, part='sub-03')
+    assert (default / 'notes.txt').read_text() == 'mine\n' and (default / 'sub-03_test.nc').is_file()
+    assert 'left where they are: notes.txt' in capsys.readouterr().out
 
 
 class _NoCredentials:
@@ -350,6 +350,37 @@ def test_a_part_writes_the_flat_files_and_build_json_lists_the_files_of_each_par
     assert data.load_trials('sub-02', 'test').attrs['participant'] == 'sub-02'
     assert data.packaged_file('stimuli.csv') == default / 'stimuli.csv'
     assert len((default / 'stimuli.csv').read_text().splitlines()) == 1 + len(TRAIN) + len(TEST)
+
+
+def test_a_part_command_builds_again_a_listed_file_and_a_shared_file_that_are_absent(tmp_path, monkeypatch, capsys):
+    from brainscore.data import package_data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source')
+    default = package_data('things-eeg2', source=source, part='sub-01')
+    before = (default / 'sub-01_training.nc').stat().st_mtime_ns
+    (default / 'sub-01_test.nc').unlink()
+    (default / 'stimuli.csv').unlink()
+    package_data('things-eeg2', source=source, part='sub-01')
+    assert (default / 'sub-01_test.nc').is_file() and (default / 'stimuli.csv').is_file()
+    assert (default / 'sub-01_training.nc').stat().st_mtime_ns == before
+    assert 'kept 2 files that agree with build.json; built 2: stimuli.csv, sub-01_test.nc.' in capsys.readouterr().out
+    package_data('things-eeg2', source=source, part='sub-01')
+    assert 'nothing to do' in capsys.readouterr().out
+
+
+def test_after_a_hosted_fetch_the_part_command_of_a_refused_file_runs(tmp_path, monkeypatch):
+    from botocore.exceptions import ClientError
+    from brainscore.data import package_data
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source')
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table', 'sub-01_test.nc': b'x'})
+    del storage.files[f'{data.HOSTED}/packaged/sub-01_test.nc']
+    assert data.packaged_file('stimuli.csv').read_bytes() == b'hosted table'
+    with pytest.raises(ClientError):
+        data.packaged_file('sub-01_test.nc')
+    package_data('things-eeg2', source=source, part='sub-01')
+    assert data.load_trials('sub-01', 'test').attrs['participant'] == 'sub-01'
 
 
 @pytest.mark.parametrize('state', ['moved by another call', 'hosted copy there', 'hosted copy changed'])

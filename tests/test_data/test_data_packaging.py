@@ -465,7 +465,7 @@ def test_a_staging_unlink_error_after_a_link_names_the_published_file(tmp_path, 
     unlink = os.unlink
 
     def refuse(path, *args, **kwargs):
-        if '.brainscore-build-' in str(path):
+        if '.brainscore-build-' in str(path) and not str(path).endswith('.lock'):    # the lock file is removed
             raise OSError('staging unlink denied')
         return unlink(path, *args, **kwargs)
     monkeypatch.setattr(os, 'unlink', refuse)
@@ -485,6 +485,19 @@ def test_an_interrupt_after_a_publication_names_the_published_file(tmp_path, mon
         package_data('made-up', source=source)
     assert str(place) in '\n'.join(getattr(interrupted.value, '__notes__', []))
     assert place.read_bytes() == b'registered a'
+
+
+def test_the_default_output_of_hosted_files_is_repaired_where_the_loader_reads_it(tmp_path, monkeypatch, capsys,
+                                                                                 offline):
+    source, sha1 = _hosted(tmp_path, monkeypatch, {'a.bin': b'registered a'})
+    place = tmp_path / 'brainio' / sha1['a.bin'] / 'a.bin'
+    package_data('made-up', source=source)
+    capsys.readouterr()
+    package_data('made-up', source=source)
+    assert 'nothing to do' in capsys.readouterr().out
+    place.unlink()                                  # the placed hosted file is gone
+    package_data('made-up', source=source)
+    assert place.read_bytes() == b'registered a' and 'built 1: a.bin' in capsys.readouterr().out
 
 
 def test_a_relative_brainio_home_is_printed_as_an_absolute_place(tmp_path, monkeypatch, capsys, offline):
@@ -650,20 +663,28 @@ def test_a_link_to_an_empty_folder_is_no_empty_output(tmp_path, monkeypatch, off
     assert not any(target.iterdir())
 
 
-@pytest.mark.parametrize('when', ['before', 'during'])
-def test_an_output_that_holds_a_file_is_refused_and_untouched(when, tmp_path, monkeypatch, offline):
+def test_a_file_of_the_user_in_the_default_output_is_left_and_named(tmp_path, monkeypatch, capsys, offline):
+    source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
+    default, before = _empty_default(tmp_path)
+    (default / 'notes.txt').write_text('mine\n')
+    assert package_data('made-up', source=source) == default
+    assert sorted(path.name for path in default.iterdir()) == ['build.json', 'notes.txt', 'table.csv']
+    assert (default / 'notes.txt').read_text() == 'mine\n' and (default / 'table.csv').read_bytes() == b'x\n1\n'
+    assert 'left where they are: notes.txt' in capsys.readouterr().out
+    assert (default.stat().st_ino, stat.S_IMODE(default.stat().st_mode)) == before
+
+
+def test_a_file_that_appears_in_the_empty_default_output_during_the_build_is_refused_and_untouched(
+        tmp_path, monkeypatch, offline):
     from brainscore.data import packaging
     source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
     default, before = _empty_default(tmp_path)
-    if when == 'before':
-        (default / 'notes.txt').write_text('mine\n')
-    else:
-        run = packaging._run
+    run = packaging._run
 
-        def run_and_write(*args, **kwargs):
-            run(*args, **kwargs)
-            (default / 'notes.txt').write_text('mine\n')
-        monkeypatch.setattr(packaging, '_run', run_and_write)
+    def run_and_write(*args, **kwargs):
+        run(*args, **kwargs)
+        (default / 'notes.txt').write_text('mine\n')
+    monkeypatch.setattr(packaging, '_run', run_and_write)
     with pytest.raises(FileExistsError):
         package_data('made-up', source=source)
     assert [path.name for path in default.iterdir()] == ['notes.txt'] and (default / 'notes.txt').read_text() == 'mine\n'

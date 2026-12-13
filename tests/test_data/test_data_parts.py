@@ -240,3 +240,54 @@ def test_two_builds_that_fetch_their_source_take_turns(source, tmp_path, monkeyp
     lock.unlink()
     package_data('made-up-parts', source=source, output=tmp_path / 'one', part='a')
     assert not lock.exists()
+
+
+def _files(folder):
+    """Each file under ``folder`` with its text and modification time."""
+    return {path.relative_to(folder).as_posix(): (path.read_text(), path.stat().st_mtime_ns)
+            for path in sorted(folder.rglob('*')) if path.is_file() and path.name != 'build.json'}
+
+
+@pytest.mark.parametrize('state', ['absent', 'intact', 'one file absent', 'one file changed', 'one unknown file',
+                                   'a part listed', 'a part not listed'])
+def test_the_command_on_each_state_of_the_default_output(state, source, tmp_path, capsys):
+    default = tmp_path / 'home' / 'packaged' / 'made-up-parts'
+    if state != 'absent':
+        package_data('made-up-parts', source=source, part='a' if state.startswith('a part') else None)
+    before = _files(default) if default.exists() else {}
+    if state == 'one file absent':
+        (default / 'b' / 'values.csv').unlink()
+    elif state == 'one file changed':
+        (default / 'b' / 'values.csv').write_text('x\n9\n')
+    elif state == 'one unknown file':
+        (default / 'notes.txt').write_text('mine\n')
+    capsys.readouterr()
+    assert package_data('made-up-parts', source=source,
+                        part={'a part listed': 'a', 'a part not listed': 'b'}.get(state)) == default
+    printed, after = capsys.readouterr().out, _files(default)
+    record = json.loads((default / 'build.json').read_text())
+    built = {'absent': 'ab', 'intact': 'ab', 'one file absent': 'abab', 'one file changed': 'abab',
+             'one unknown file': 'ab', 'a part listed': 'a', 'a part not listed': 'ab'}[state]
+    assert _built(source) == built
+    assert record.get('parts') == {'a part listed': ['a'], 'a part not listed': ['a', 'b']}.get(state)
+    assert {file: text for file, (text, _) in after.items()} == {
+        'shared.csv': 'y\n1\n', 'a/values.csv': 'x\n1\n', 'a/done.json': '{}', 'b/values.csv': 'x\n2\n',
+        'b/done.json': '{}', **({'notes.txt': 'mine\n'} if state == 'one unknown file' else {})} if state not in (
+        'a part listed',) else {'shared.csv': 'y\n1\n', 'a/values.csv': 'x\n1\n', 'a/done.json': '{}'}
+    if state in ('intact', 'one unknown file', 'a part listed'):
+        assert 'nothing to do' in printed and {f: after[f] for f in before} == before
+    if state == 'one unknown file':
+        assert 'left where they are: notes.txt' in printed
+    if state in ('one file absent', 'one file changed'):
+        assert 'for example b/values.csv' in printed and 'kept 4 files that agree with build.json; built 1: ' \
+            'b/values.csv.' in printed
+        assert {f: after[f] for f in before if f != 'b/values.csv'} == {f: before[f] for f in before
+                                                                         if f != 'b/values.csv'}
+    assert not list(tmp_path.glob('home/packaged/.brainscore-*'))
+
+
+def test_a_given_output_that_exists_is_still_refused_for_a_whole_run(source, tmp_path):
+    package_data('made-up-parts', source=source, output=tmp_path / 'out')
+    with pytest.raises(FileExistsError, match='already exists'):
+        package_data('made-up-parts', source=source, output=tmp_path / 'out')
+    assert _built(source) == 'ab'
