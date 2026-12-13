@@ -311,7 +311,8 @@ class VideoWrapper(CachingExtractor):
                 {column: ('presentation', list(stimuli[column].values))})
         return assembly
 
-    def _extract_video_paths(self, stimuli) -> List[str]:
+    @staticmethod
+    def _extract_video_paths(stimuli) -> List[str]:
         paths = catalog_paths(stimuli, 'vision:video')
         if paths is not None:
             return [str(p) for p in paths]

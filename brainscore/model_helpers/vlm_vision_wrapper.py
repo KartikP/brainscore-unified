@@ -83,7 +83,8 @@ class VLMVisionWrapper(CachingExtractor):
 
         self._identifier = identifier or model.__class__.__name__
 
-    def _table_inputs(self, stimuli) -> List[str]:
+    @staticmethod
+    def _table_inputs(stimuli) -> List[str]:
         if hasattr(stimuli, 'stimulus_paths'):
             stimulus_ids = list(stimuli['stimulus_id'].values)
             return [str(stimuli.get_stimulus(sid)) for sid in stimulus_ids]
