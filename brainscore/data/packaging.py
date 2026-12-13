@@ -645,6 +645,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
             print(f'{name}: {f"the part {part}" if part else "it"} is packaged already in {destination}, and each '
                   'file that build.json lists for it agrees; nothing to do.')
             _name_unknown(destination, record['files'])
+            shutil.rmtree(staging, ignore_errors=True)      # what an earlier run left
             return destination
     if builder.reads == 'brainio' and destination == read_place:
         for file, sha1 in builder.sha1.items():     # the loader would refuse an entry that is not the file

@@ -149,3 +149,18 @@ def test_each_command_of_a_builder_with_parts_in_each_state(command, state, sour
     if command == 'whole' or refused:
         assert 'parts' not in record             # every part of one run
     assert not list(default.parent.glob('.brainscore-*'))
+
+
+def test_an_intact_part_empties_the_staging_folder_that_an_earlier_run_left(source, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv('BRAINIO_HOME', str(tmp_path / 'brainio'))
+    default = tmp_path / 'home' / 'packaged' / 'made-up-parts'
+    for part in ('a', 'b'):
+        package_data('made-up-parts', source=source, part=part)
+    staging = default.with_name(f'.brainscore-build-{default.name}')
+    (staging / 'b').mkdir(parents=True)
+    (staging / 'b' / 'values.csv').write_text('stale\n')
+    before = _inodes(default)
+    capsys.readouterr()
+    package_data('made-up-parts', source=source, part='b')
+    assert 'nothing to do' in capsys.readouterr().out and _inodes(default) == before
+    assert not staging.exists()

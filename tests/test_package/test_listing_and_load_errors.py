@@ -224,14 +224,14 @@ def test_the_builders_that_a_refusal_names_are_those_that_write_the_refused_name
     for name in ('cneuromod-things', 'things-eeg2'):        # the THINGS images: the things-images builder
         assert _local_build(name, stimuli) == (
             f'Build it locally with: python -m brainscore.data package {name} (its README.md, section Rebuild, '
-            f'names the source and its terms; the command builds the files that are absent or changed and keeps the '
-            f'others). It also needs the THINGS images: python -m brainscore.data package things-images '
+            f'names the source and its terms; the command says nothing to do when its files agree with build.json, and '
+            f'else builds them again in full). It also needs the THINGS images: python -m brainscore.data package things-images '
             f'--accept-licence shows their licence and puts them in place.')
     assert 'things-images' not in _local_build('things-eeg2') and '--part' not in _local_build('things-eeg2')
     assert _local_build('things-eeg2', command='python -m brainscore.data package things-eeg2 --part sub-03') == (
         'Build it locally with: python -m brainscore.data package things-eeg2 --part sub-03 (its README.md, section '
-        'Rebuild, names the source and its terms; the command builds the files that are absent or changed and keeps '
-        'the others).')
+        'Rebuild, names the source and its terms; the command says nothing to do when its files agree with '
+        'build.json, and else builds them again in full).')
     assert 'package lebel2023 (' in _local_build('LeBel2023-UTS03', command='rm -rf /')    # only a package command
     assert 'It has no local build' in _local_build('BOLDMoments', stimuli)
     assert 'It has no local build' in _local_build('Lahner2024-fMRI')
