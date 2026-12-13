@@ -58,25 +58,25 @@ def test_the_lahner_time_form_asks_for_the_aws_command_before_any_work(tmp_path,
 _LAHNER = ['aws', 's3', 'ls', '--no-sign-request', '--recursive', 's3://openneuro.org/ds005165/derivatives/sub-01/']
 
 
-def test_a_refused_aws_call_keeps_its_cause_and_says_it_was_refused(monkeypatch, capsys):
+def test_a_refused_aws_call_says_it_was_refused_and_shows_no_error_output(monkeypatch, capsys):
     import subprocess
     error = subprocess.CalledProcessError(1, _LAHNER, output='', stderr='\nAccessDenied: explicit deny\n')
     printed = _line(monkeypatch, capsys, error, name='lahner2024-timeresolved')
-    assert printed.startswith(f'lahner2024-timeresolved: the download of {_LAHNER[-1]} failed: ')
-    assert 'AccessDenied: explicit deny' in printed and 'refused' in printed
-    assert 'Access line of the plugin README' in printed and 'Check the network' not in printed
+    assert printed.startswith(f'lahner2024-timeresolved: the download of {_LAHNER[-1]} failed: the command `aws` '
+                              'stopped with exit status 1: the source refused the request')
+    assert 'explicit deny' not in printed and 'Check the network' not in printed
 
 
-def test_an_aws_call_with_no_network_keeps_its_cause_with_no_secret(monkeypatch, capsys):
+def test_an_aws_call_with_no_network_says_so_and_shows_no_error_output(monkeypatch, capsys):
     import subprocess
     key = 'AK' + 'IA' + ''.join(['ABCD', 'EFGH', 'IJKL', 'MNOP'])  # made up; built at run time
     stderr = (f'\ncredentials {key}\nCould not connect to the endpoint URL: '
               f'"https://openneuro.org.s3.amazonaws.com/?list-type=2&X-Amz-Signature=0a1b2c&X-Amz-Credential={key}"\n')
     error = subprocess.CalledProcessError(255, _LAHNER, output='', stderr=stderr.encode())
     printed = _line(monkeypatch, capsys, error, name='lahner2024-timeresolved')
-    assert 'Could not connect to the endpoint URL' in printed and 'Check the network' in printed
-    assert 'refused' not in printed and 'Signature' not in printed and 'AKIA' not in printed
-    assert len(printed) < 600
+    assert 'exit status 255: no connection to the source. Check the network' in printed
+    assert 'refused' not in printed and 'endpoint URL' not in printed
+    _hidden(printed, key, '0a1b2c', 'openneuro.org.s3')
 
 
 def _secrets():
@@ -99,14 +99,15 @@ def test_a_signed_address_after_a_redirect_is_shown_with_no_query(code, says, mo
     _hidden(printed, key, '0f' * 32)
 
 
-def test_a_network_failure_shows_no_secret_of_its_reason_or_address(monkeypatch, capsys):
+def test_a_network_failure_shows_only_the_type_of_its_reason(monkeypatch, capsys):
     key, password = _secrets()
+    signature = '9e' * 16
     reason = OSError(f'Tunnel connection failed through http://me:{password}@proxy.example:3128 for '
-                     f'https://bucket.s3.amazonaws.com/x?X-Amz-Credential={key}')
+                     f'https://bucket.s3.amazonaws.com/x?X-Amz-Credential={key}&X-Amz-Signature={signature}')
     printed = _line(monkeypatch, capsys, urllib.error.URLError(reason))
-    assert 'no connection to the source (Tunnel connection failed through http://proxy.example:3128 for ' \
-           'https://bucket.s3.amazonaws.com/x)' in printed
-    _hidden(printed, key, password, 'me:')
+    assert printed == ('allen2022-nsd: the download failed: no connection to the source (OSError). Check the '
+                       'network, then run the command again.')
+    _hidden(printed, key, password, signature, 'me:', 'proxy.example', 'bucket')
 
 
 def test_a_botocore_endpoint_with_a_query_is_shown_with_no_query(monkeypatch, capsys):
@@ -127,13 +128,56 @@ def test_an_aws_call_through_a_proxy_shows_no_proxy_password(monkeypatch, capsys
     printed = _line(monkeypatch, capsys, subprocess.CalledProcessError(255, words, stderr=stderr),
                     name='lahner2024-timeresolved')
     assert printed.startswith('lahner2024-timeresolved: the download of s3://openneuro.org/ds005165/ failed: ')
-    assert 'Failed to connect to proxy URL: "http://proxy.example:3128"' in printed
-    _hidden(printed, password, 'me:')
+    _hidden(printed, password, 'me:', 'proxy')
 
 
-def test_the_filter_keeps_a_text_with_no_address_and_cuts_a_long_one():
+_OTHER = 'stopped with exit status 255. Check the network and the Access line of the plugin README'
+
+
+def test_a_proxy_password_with_an_apostrophe_in_the_error_output_is_not_shown(monkeypatch, capsys):
+    import subprocess
+    password = "pa'" + 'ss9'
+    stderr = f'\nFailed to connect to proxy URL: "http://me:{password}@proxy.example:3128"\n'
+    printed = _line(monkeypatch, capsys, subprocess.CalledProcessError(255, _LAHNER, stderr=stderr),
+                    name='lahner2024-timeresolved')
+    assert printed.startswith(f'lahner2024-timeresolved: the download of {_LAHNER[-1]} failed: the command `aws` '
+                              + _OTHER)
+    _hidden(printed, password, 'ss9', 'me:', 'proxy')
+
+
+def test_an_address_with_an_apostrophe_and_a_signed_query_is_shown_with_no_query(monkeypatch, capsys):
+    signature = 'sample' + '123'
+    address = "https://example.org/O'Brien.zip?sig=" + signature + '&expires=987'
+    printed = _line(monkeypatch, capsys, urllib.error.HTTPError(address, 404, 'Missing', {}, None))
+    assert printed.startswith("allen2022-nsd: the download of https://example.org/O'Brien.zip failed: the file is "
+                              'not at that address (HTTP 404)')
+    _hidden(printed, signature, 'sig=', 'expires')
+
+
+@pytest.mark.parametrize('address, shown', [
+    ('https://me:p@ss' + 'w0rd@host.example/x.zip', 'https://host.example/x.zip'),
+    ('http://me:' + 'pw' + '9@[2001:db8::1]:8080/x?token=' + 'abc' + '42', 'http://[2001:db8::1]:8080/x'),
+    ('https://host.example/f.zip#' + 'tok' + 'en7', 'https://host.example/f.zip'),
+])
+def test_an_address_is_shown_with_its_host_port_and_path_only(address, shown, monkeypatch, capsys):
+    printed = _line(monkeypatch, capsys, urllib.error.HTTPError(address, 403, 'Forbidden', {}, None))
+    assert printed.startswith(f'allen2022-nsd: the download of {shown} failed: the source refused the request')
+    _hidden(printed, 'me:', 'w0rd', 'pw9', 'abc42', 'token7')
+
+
+@pytest.mark.parametrize('address', ['http://[2001:db8::1/x?sig=' + 'k1', 'http://h.example:port' + 'k1/x',
+                                     'host.example/x?sig=' + 'k1', 'https://h.example/a b' + 'k1', 'https:///k1'])
+def test_an_address_that_does_not_parse_is_not_shown(address, monkeypatch, capsys):
+    printed = _line(monkeypatch, capsys, urllib.error.HTTPError(address, 403, 'Forbidden', {}, None))
+    assert printed.startswith('allen2022-nsd: the download failed: the source refused the request (HTTP 403)')
+    _hidden(printed, 'k1', 'h.example', '2001')
+
+
+def test_a_key_in_the_error_output_with_no_address_is_not_shown(monkeypatch, capsys):
+    import subprocess
     key, password = _secrets()
-    assert command._safe('AccessDenied: explicit deny') == 'AccessDenied: explicit deny'
-    assert command._safe(f'key {key} and password={password}') == 'key <key> and password=<hidden>'
-    assert command._safe(OSError('see <https://h.example/a?b=1>.')) == 'see <https://h.example/a>.'
-    assert len(command._safe('x' * 500)) == 200
+    stderr = f'\nAccessDenied for {key} with password={password}\n'
+    printed = _line(monkeypatch, capsys, subprocess.CalledProcessError(1, _LAHNER, stderr=stderr),
+                    name='lahner2024-timeresolved')
+    assert 'stopped with exit status 1: the source refused the request' in printed
+    _hidden(printed, key, password, 'AccessDenied')

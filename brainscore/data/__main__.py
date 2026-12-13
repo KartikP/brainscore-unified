@@ -25,25 +25,30 @@ def _causes(error):
         queue += [error.__cause__, error.__context__, *(e for e in listed if isinstance(e, BaseException))]
 
 
-def _safe(text) -> str:
-    """``text`` cut to 200 characters: each address with no user information, query or fragment (a proxy address
-    holds its password in the first, a signed address its signature in the second), no AWS access key and no value
-    of a word that names a secret."""
-    import re
-    text = re.sub(r'([A-Za-z][\w+.-]*://)(?:[^\s/?#"\'<>]*@)?([^\s?#"\'<>]*)(?:[?#][^\s"\'<>]*)?', r'\1\2', str(text))
-    text = re.sub(r'\b(?:AKIA|ASIA)[A-Z0-9]{16}\b', '<key>', text)
-    return re.sub(r'(?i)([\w-]*(?:secret|token|signature|credential|password)[\w-]*)\s*=\s*\S+', r'\1=<hidden>',
-                  text)[:200]
+def _address(value) -> str | None:
+    """Scheme, host, port and path of ``value``, one complete address from a structured place, with no user
+    information, query or fragment; ``None`` when it does not parse as an address with a scheme and a host."""
+    from urllib.parse import urlsplit
+    try:
+        parts = urlsplit(str(value))
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return None
+    if not parts.scheme or not host or any(c.isspace() or not c.isprintable() for c in host + parts.path):
+        return None
+    host = f'[{host}]' if ':' in host else host
+    return f'{parts.scheme}://{host}' + (f':{port}' if port is not None else '') + parts.path
 
 
 def _command_failure(error) -> str:
-    """The cause of a failed command: the last line of its error output, made safe, and whether it is an access
-    refusal or a network failure."""
+    """The cause of a failed command, as fixed text: its name, its exit status, and whether the last line of its
+    error output (used to select the class only, never shown) is an access refusal or a network failure."""
+    import os
     import re
     stderr = error.stderr.decode(errors='replace') if isinstance(error.stderr, bytes) else error.stderr or ''
-    cause = _safe(next((line.strip() for line in reversed(stderr.splitlines()) if line.strip()), ''))
-    stopped = f'the command `{error.cmd[0]}` stopped with exit status {error.returncode}'
-    stopped += f' ({cause})' if cause else ''
+    cause = next((line.strip() for line in reversed(stderr.splitlines()) if line.strip()), '')
+    words = error.cmd if isinstance(error.cmd, (list, tuple)) and error.cmd else ['command']
+    stopped = f'the command `{os.path.basename(str(words[0]))}` stopped with exit status {int(error.returncode)}'
     if re.search(r'AccessDenied|Access Denied|Forbidden|Unauthorized|\b40[13]\b|InvalidAccessKeyId|'
                  r'SignatureDoesNotMatch|ExpiredToken|AllAccessDisabled', cause, re.I):
         return (f'{stopped}: the source refused the request, so the files are private or need access. The Access '
@@ -79,14 +84,16 @@ def _download_failure(name: str, error) -> str | None:
                 'EndpointConnectionError', 'ConnectTimeoutError', 'ReadTimeoutError') or isinstance(
                 cause, (ConnectionError, TimeoutError)):
             address = address or getattr(cause, 'kwargs', {}).get('endpoint_url')
-            text = (f'no connection to the source ({_safe(getattr(cause, "reason", None) or cause)}). Check the '
-                    'network, then run the command again.')
+            reason = getattr(cause, 'reason', None)
+            kind = type(reason if isinstance(reason, BaseException) else cause).__name__
+            text = f'no connection to the source ({kind}). Check the network, then run the command again.'
         elif isinstance(cause, subprocess.CalledProcessError) and any('://' in str(word) for word in cause.cmd):
-            address = next(str(word) for word in cause.cmd if '://' in str(word))
+            address = next((word for word in cause.cmd if _address(word)), None)
             text = _command_failure(cause)
         else:
             continue
-        return f'{name}: the download' + (f' of {_safe(address)}' if address else '') + f' failed: {text}'
+        shown = _address(address) if address else None
+        return f'{name}: the download' + (f' of {shown}' if shown else '') + f' failed: {text}'
     return None
 
 
