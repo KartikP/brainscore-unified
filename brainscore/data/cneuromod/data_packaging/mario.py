@@ -9,8 +9,10 @@ The stimulus of a TR is the repetition that holds its start; its identifier is t
 (``sub-01_ses-001_task-mario_level-w1l1_rep-006``). The stimulus is the participant's own play
 video of that repetition, shipped by ``mario.replays`` (``beh/videos/<identifier>.mp4``, 60 frames
 per second, with the game sound): each video starts at its repetition's onset in the run.
-Brain-Score stores no frame; the stimulus table names the video. After the packaging, the media of
-each TR are made on this machine from those videos (``write_media``; run this module):
+Brain-Score stores no frame; the stimulus table names the video. The packaging of a participant (or of
+every participant) makes the media of each TR on this machine from those videos (``write_media``); it checks
+for ffmpeg and OpenCV before any download (``check_media_tools``). An output packaged one session at a
+time gets its media from this module, after its last session:
 
     python -m brainscore.data.cneuromod.data_packaging.mario --packaged <packaged folder> [--part sub-01]
 """
@@ -102,6 +104,18 @@ def tr_columns(clone: Path, participant: str, run: dict) -> dict:
 
 def tr_identifier(participant: str, session: int, run: int, tr: int) -> str:
     return f'{participant}_ses-{session:03d}_run-{run}_tr-{tr:04d}'
+
+
+def check_media_tools() -> None:
+    """The media of each TR need the ffmpeg command and OpenCV (``cv2``): refused before any download when one
+    is missing."""
+    import importlib.util
+    import shutil
+    missing = ([] if shutil.which('ffmpeg') else ['the ffmpeg command (https://ffmpeg.org)']) + (
+        [] if importlib.util.find_spec('cv2') else ['the Python package cv2 (pip name opencv-python)'])
+    if missing:
+        raise RuntimeError(f'cneuromod mario makes the media of each TR with {" and ".join(missing)}, which is not '
+                           'installed: install it, then run the command again. Nothing was downloaded.')
 
 
 def write_media(packaged: Path, participant: str, replays: Path) -> Path:

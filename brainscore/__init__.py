@@ -301,26 +301,61 @@ def _gone(error) -> bool:
 
 def _private(error) -> bool:
     """Whether a request for a file was refused: a 403, with or without credentials. A file that the
-    request reaches is public; a refused one is private."""
-    return any(name == 'NoCredentialsError' or status == 403 or code in ('403', 'AccessDenied')
-               for name, status, code in _chain(error))
+    request reaches is public; a refused one is private. A missing credential or network with no
+    refusal is not a refusal: that error stays as it is."""
+    return any(status == 403 or code in ('403', 'AccessDenied') for name, status, code in _chain(error))
 
 
-def _local_build(identifier: str) -> str:
-    """How a user builds a private part locally: the packaging command of the data folder that
-    writes the file of ``identifier`` (its registered sha1 names the file), when one exists."""
-    for name, factory in dict.items(data_builder_registry):    # the folders imported so far
-        builder = factory()
-        files = {Path(file).stem.removeprefix('stimulus_').removeprefix('assy_') for file in builder.sha1}
-        if name == identifier or identifier in files:
-            if builder.build:
-                return (f'Build it locally from the source with the packaging command of the data folder: '
-                        f'python -m brainscore.data package {name} (its README.md, section Rebuild, names '
-                        f'the source).')
-            return (f'Build it locally from the source; the data folder has no packaging script for it '
-                    f'yet: {builder.cannot}')
-    return ('Build it locally from the source with the packaging script of its data folder '
-            '(data_packaging/), if it has one.')
+# The builder whose command writes each registered unified data name (``None``: no local build exists), for a
+# refused load of that name: a stimulus set and a dataset of the same name can come from different builders.
+_ALGONAUTS = {f'Algonauts2025-{part}-sub0{n}': 'algonauts2025' for part in ('friends', 'friends-s7', 'ood')
+              for n in (1, 2, 3, 5)}
+_BUILT_BY = {
+    'neural or behavioral data': {
+        **_ALGONAUTS, 'EWoK-core-1.0': 'ewok', 'Lahner2024-fMRI': None,
+        'Lahner2024-fMRI-timeresolved': 'lahner2024-timeresolved',
+        'Lahner2024-fMRI-timeresolved-events': 'lahner2024-timeresolved',
+        'Lahner2024-fMRI-timeresolved-motion': 'lahner2024-motion', 'LeBel2023-UTS03': 'lebel2023',
+        'Sun2025-second-order-motion': 'sun2025', 'Yeatman2021': None, 'allen2022-nsd': 'allen2022-nsd',
+        'allen2022-nsd-means': 'allen2022-nsd', 'allen2022-nsd-noise-ceiling': 'allen2022-nsd',
+        'cneuromod-mario': 'cneuromod-mario-timeseries', 'cneuromod-things': 'cneuromod-things',
+        'things-eeg2': 'things-eeg2'},
+    'stimulus set': {
+        'Algonauts2025-friends': 'algonauts2025', 'Algonauts2025-friends-s7': 'algonauts2025',
+        'Algonauts2025-ood': 'algonauts2025', 'BOLDMoments': None, 'EWoK-core-1.0': 'ewok',
+        'LeBel2023-UTS03': 'lebel2023', 'LeBel2023-UTS03-words': 'lebel2023',
+        'Sun2025-second-order-motion': 'sun2025', 'Yeatman2021': None,
+        'allen2022-nsd': None, 'allen2022-nsd-1000': None,      # the hosted image sets of the vision benchmarks
+        'allen2022-nsd-images': 'allen2022-nsd-images', 'cneuromod-mario': 'cneuromod-mario-timeseries',
+        'cneuromod-things': 'cneuromod-things', 'things-eeg2': 'things-eeg2'},
+}
+# The stimulus sets that also read the THINGS images, a local asset that no command builds: the asset command
+# prints where to get them.
+_THINGS_IMAGES = {'cneuromod-things', 'things-eeg2'}
+_NO_BUILD = ("It has no local build: docs/guides/data.md names the data sets that are for the Brain-Score "
+             "organization only.")
+
+
+def _local_build(identifier: str, files: str = 'neural or behavioral data') -> str:
+    """How a user builds a refused file locally: the packaging command that writes ``identifier`` (a registered
+    unified data name of ``_BUILT_BY``, or the file of a registered sha1), or that no such command exists."""
+    named = _BUILT_BY.get(files, {})
+    if identifier in named:
+        name = named[identifier]
+        builder = data_builder_registry[name]() if name else None
+    else:
+        name, builder = next(((name, factory()) for name, factory in dict.items(data_builder_registry)
+                              if identifier in {Path(file).stem.removeprefix('stimulus_').removeprefix('assy_')
+                                                for file in factory().sha1}), (None, None))
+        if builder is None:
+            return ('Build it locally from the source with the packaging script of its data folder '
+                    '(data_packaging/), if it has one.')
+    if builder is None or not builder.build:
+        return _NO_BUILD
+    images = (' It also needs the THINGS images: python -m brainscore.data things-images says where to get them.'
+              if files == 'stimulus set' and identifier in _THINGS_IMAGES else '')
+    return (f'Build it locally with: python -m brainscore.data package {name} (its README.md, section '
+            f'Rebuild, names the source and its terms).{images}')
 
 
 class _explained:
@@ -342,7 +377,7 @@ class _explained:
             raise LoadError(
                 f"'{self.identifier}' can't load: the request for its {self.files} was refused "
                 f"({type(error).__name__}: {str(error).splitlines()[0][:200]}), so the file is private. "
-                f"{_local_build(self.identifier)}") from error
+                f"{_local_build(self.identifier, self.files)}") from error
         if self.domain == 'unified':        # a unified data load: only the private-data text
             return False
         if _gone(error) and 'NoCredentialsError' not in repr(error):   # no credentials: not gone

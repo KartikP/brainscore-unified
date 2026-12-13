@@ -3,7 +3,8 @@
 
 The files are read from ``$BRAINSCORE_DATA_HOME/packaged/things-eeg2`` (where ``package_data('things-eeg2')``
 writes them). A file that is not there is fetched from the Brain-Score storage
-(``s3://brainscore-storage/brainscore-datasets/things_eeg2/v1/``) with the AWS credentials of the user and checked
+(``s3://brainscore-storage/brainscore-datasets/things_eeg2/v1/``) with the AWS credentials of the user (an unsigned
+request when there are none) and checked
 against its sha256 (``packaged.sha256``, the list of the hosted files). These hosted files are for the Brain-Score
 organization only. Without access, package the data on this machine with the one command of ``README.md``.
 
@@ -43,26 +44,46 @@ def _hosted_sha256() -> dict:
     return {name: digest for digest, _, name in rows}
 
 
-def _client():
+def _client(unsigned: bool = False):
     import boto3
-    return boto3.client('s3')
+    if not unsigned:
+        return boto3.client('s3')
+    from botocore import UNSIGNED
+    from botocore.config import Config
+    return boto3.client('s3', config=Config(signature_version=UNSIGNED))
 
 
-def _fetch(key: str, path: Path, expected: str, client=None) -> Path:
+def _refused(error) -> bool:
+    """Whether S3 refused a request (403, as for a private file); a missing credential or network is no refusal."""
+    while error is not None:
+        response = getattr(error, 'response', None)
+        if isinstance(response, dict) and (response.get('Error', {}).get('Code') in ('403', 'AccessDenied') or
+                                           response.get('ResponseMetadata', {}).get('HTTPStatusCode') == 403):
+            return True
+        error = error.__cause__ or error.__context__
+    return False
+
+
+def _fetch(key: str, path: Path, expected: str, client=None, unsigned=None) -> Path:
     """``key`` of the hosted folder into ``path``, checked against its sha256. A read that fails keeps its
     error: ``brainscore.load_dataset`` and ``load_stimulus_set`` turn a private file into the load error that
     names the local packaging."""
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + '.part')
     try:
-        (client or _client()).download_file(BUCKET, f'{HOSTED}/{key}', str(part))
+        try:
+            (client or _client()).download_file(BUCKET, f'{HOSTED}/{key}', str(part))
+        except Exception as signed:
+            if type(signed).__name__ != 'NoCredentialsError':
+                raise
+            # No credentials: an unsigned request, as core makes; a private file refuses it (403).
+            (unsigned or _client(unsigned=True)).download_file(BUCKET, f'{HOSTED}/{key}', str(part))
+        have = sha256(part)
+        if have != expected:
+            raise ValueError(f's3://{BUCKET}/{HOSTED}/{key}: sha256 {have}, not the recorded {expected}.')
     except Exception:
         part.unlink(missing_ok=True)
         raise
-    have = sha256(part)
-    if have != expected:
-        part.unlink()
-        raise ValueError(f's3://{BUCKET}/{HOSTED}/{key}: sha256 {have}, not the recorded {expected}.')
     part.rename(path)
     return path
 
@@ -102,9 +123,23 @@ def load_stimulus_set(root=None):
                                      '(images_THINGS.zip, https://osf.io/jum2f).')
     if missing:
         from concurrent.futures import ThreadPoolExecutor
-        client = _client()
+        client, unsigned = _client(), _client(unsigned=True)
+
+        def fetch(item):
+            try:
+                _fetch(*item, client=client, unsigned=unsigned)
+            except Exception as error:
+                return error
         with ThreadPoolExecutor(16) as pool:
-            list(pool.map(lambda item: _fetch(*item, client=client), missing))
+            errors = [error for error in pool.map(fetch, missing) if error is not None]
+        refused = [error for error in errors if _refused(error)]
+        if refused:         # no package command writes the images: the asset instructions say where to get them
+            raise local.LocalDataMissing(
+                f'{len(refused)} of {len(missing)} images were refused by the hosted copy ({type(refused[0]).__name__}: '
+                f'{str(refused[0]).splitlines()[0][:200]}), so they are private. Put the THINGS images at {things}: '
+                '`python -m brainscore.data things-images` says where to get them.')
+        if errors:
+            raise errors[0]
     wrong = [str(path) for path, digest in zip(paths, table['sha256']) if sha256(path) != digest]
     if wrong:
         raise ValueError(f'{len(wrong)} of {len(paths)} images differ from the bytes stimuli.csv records (for '

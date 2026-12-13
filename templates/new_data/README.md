@@ -84,9 +84,11 @@ shows the declaration.
 ## Publishing
 
 The loaders here read local files, which is right while developing. Registered datasets
-in this repository pull from S3 with pinned checksums and version ids so everyone scores
+in this repository pull from hosted storage with pinned checksums so everyone scores
 against byte-identical data. See the note at the bottom of `data.py`, and
-`brainscore/data/roar_yeatman2021/` for a complete worked example.
+`brainscore/data/lahner2024/` for a complete worked example: hosted files loaded with their
+pinned sha1, and the declaration of `lahner2024-motion`, whose one packaging command builds its
+file from the public OpenNeuro source with `reads='brainio'`.
 
 Pin the checksums. An unpinned dataset can change underneath a published score.
 

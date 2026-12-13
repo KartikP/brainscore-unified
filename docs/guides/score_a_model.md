@@ -40,7 +40,7 @@ score = brainscore.score('clip-vit-b-32', 'MajajHong2015public.IT-pls')  # macaq
 print(float(score), score.attrs.get('raw'))
 ```
 
-A score on behavior data that downloads no model weights: `brainscore.score('chance-baseline', 'Yeatman2021-lexical_decision_answer-image')` downloads the ROAR stimuli and the human lexical decisions, and gives the chance floor of that benchmark. If the request for these hosted files is refused, they are private ([Downloads and runtime](#downloads-and-runtime)).
+The `Yeatman2021` behavior benchmarks need hosted files that are for the Brain-Score organization only, and they have no local build; [Data](data.md#datasets-in-the-unified-package) states for each data set whether a user without access can load it or build it.
 
 `score` accepts registered names or objects you built yourself. The random policy
 keeps its random state between runs, so build a new subject for a new score:

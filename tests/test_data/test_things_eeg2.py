@@ -97,3 +97,124 @@ def test_a_missing_packaged_file_is_fetched_from_the_hosted_copy_and_checked(tmp
         brainscore.load_dataset('things-eeg2', 'sub-01', 'test', root=tmp_path)
     assert 'the request for its neural or behavioral data was refused' in str(caught.value)
     assert not (tmp_path / 'sub-01_test.nc.part').exists()
+
+
+@pytest.mark.parametrize('refused', ['sub-01_test.nc', 'stimuli.csv'])
+def test_the_command_that_a_refusal_names_runs_after_the_refusal(refused, tmp_path, monkeypatch):
+    import re
+    import shlex
+    import brainscore
+    from brainscore import LoadError
+    from brainscore.data import __main__ as command
+    from brainscore.data.things_eeg2 import data
+    home = tmp_path / 'home'
+    home.mkdir()                                            # an empty data home
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: _Storage({}))
+    monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': '0' * 64, 'stimuli.csv': '0' * 64})
+    load = {'sub-01_test.nc': lambda: brainscore.load_dataset('things-eeg2', 'sub-01', 'test'),
+            'stimuli.csv': lambda: brainscore.load_stimulus_set('things-eeg2')}[refused]
+    with pytest.raises(LoadError, match='was refused') as caught:
+        load()
+    default = home / 'packaged' / 'things-eeg2'
+    assert list(home.iterdir()) == [home / 'packaged'] and list(default.iterdir()) == []   # an empty folder stays
+    words = shlex.split(re.search(r'Build it locally with: (.+?) \(its README', str(caught.value)).group(1))
+    assert words[:4] == ['python', '-m', 'brainscore.data', 'package']
+    source = make_source(home / 'sources' / 'things-eeg2')
+    (home / 'things-images').symlink_to(source / 'object_images')
+    assert command.main(words[3:]) == 0
+    assert brainscore.load_dataset('things-eeg2', 'sub-01', 'test').attrs['participant'] == 'sub-01'
+    assert len(brainscore.load_stimulus_set('things-eeg2')) == len(TRAIN) + len(TEST)
+
+
+def test_a_failed_command_leaves_an_empty_folder_as_it_found_it(tmp_path, monkeypatch):
+    import shutil
+    from brainscore.data import package_data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source')
+    shutil.rmtree(source / 'object_images')                 # the command fails
+    given, default = tmp_path / 'given', tmp_path / 'home' / 'packaged' / 'things-eeg2'
+    given.mkdir()
+    default.mkdir(parents=True)
+    for output in (given, None):
+        with pytest.raises((FileExistsError, FileNotFoundError)):
+            package_data('things-eeg2', source=source, output=output)
+    assert given.is_dir() and default.is_dir()
+
+
+def test_a_command_leaves_a_folder_that_holds_a_file(tmp_path, monkeypatch):
+    from brainscore.data import package_data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source')
+    default = tmp_path / 'home' / 'packaged' / 'things-eeg2'
+    default.mkdir(parents=True)
+    (default / 'notes.txt').write_text('mine\n')
+    with pytest.raises(FileExistsError):
+        package_data('things-eeg2', source=source)
+    assert (default / 'notes.txt').read_text() == 'mine\n'
+
+
+class _NoCredentials:
+    """A stand-in of the signed S3 client of a user with no AWS credentials."""
+
+    def download_file(self, bucket, key, path):
+        from botocore.exceptions import NoCredentialsError
+        raise NoCredentialsError()
+
+
+class _NoNetwork:
+    def download_file(self, bucket, key, path):
+        from botocore.exceptions import EndpointConnectionError
+        raise EndpointConnectionError(endpoint_url='https://brainscore-storage.s3.amazonaws.com')
+
+
+def _images_only(tmp_path, monkeypatch, signed_client, unsigned_client):
+    """A data home whose stimuli.csv is local and whose images are not: only the image path fetches."""
+    import hashlib
+    from brainscore.data.things_eeg2 import data
+    home = tmp_path / 'home'
+    packaged = home / 'packaged' / 'things-eeg2'
+    packaged.mkdir(parents=True)
+    rows = [f'training,{index},{name[:-4]},c,{name.rsplit("_", 1)[0]}/{name},{hashlib.sha256(name.encode()).hexdigest()}'
+            for index, name in enumerate(TRAIN)]
+    (packaged / 'stimuli.csv').write_text('split,image_index,stimulus_id,concept,file,sha256\n' + '\n'.join(rows) + '\n')
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: unsigned_client if unsigned else signed_client)
+    monkeypatch.setattr(data, 'packaged_file', lambda name, root=None: (_ for _ in ()).throw(
+        AssertionError('only the images are fetched')) if name != 'stimuli.csv' else packaged / name)
+    return packaged
+
+
+def _hosted_images():
+    from brainscore.data.things_eeg2 import data
+    return {f'{data.HOSTED}/images/{name.rsplit("_", 1)[0]}/{name}': name.encode() for name in TRAIN}
+
+
+def test_a_public_image_loads_with_no_credentials(tmp_path, monkeypatch):
+    import brainscore
+    storage = _Storage(_hosted_images())
+    packaged = _images_only(tmp_path, monkeypatch, _NoCredentials(), storage)
+    stimuli = brainscore.load_stimulus_set('things-eeg2')
+    assert len(stimuli) == len(TRAIN) and len(storage.asked) == len(TRAIN)
+    assert (packaged / 'images' / 'abacus' / 'abacus_01b.jpg').read_bytes() == b'abacus_01b.jpg'
+
+
+@pytest.mark.parametrize('credentials', [False, True])
+def test_a_refused_image_names_the_asset_instructions(credentials, tmp_path, monkeypatch):
+    import brainscore
+    from brainscore.data import local
+    signed = _Storage({}) if credentials else _NoCredentials()
+    packaged = _images_only(tmp_path, monkeypatch, signed, _Storage({}))
+    with pytest.raises(local.LocalDataMissing, match='python -m brainscore.data things-images') as caught:
+        brainscore.load_stimulus_set('things-eeg2')
+    assert 'package things-eeg2' not in str(caught.value) and 'refused' in str(caught.value)
+    files = [path.relative_to(packaged).as_posix() for path in packaged.rglob('*') if not path.is_dir()]
+    assert files == ['stimuli.csv']                 # the image folders stay, with no image and no .part file
+
+
+def test_an_image_with_no_network_keeps_its_error(tmp_path, monkeypatch):
+    import brainscore
+    from botocore.exceptions import EndpointConnectionError
+    _images_only(tmp_path, monkeypatch, _NoCredentials(), _NoNetwork())
+    with pytest.raises(EndpointConnectionError):
+        brainscore.load_stimulus_set('things-eeg2')

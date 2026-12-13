@@ -132,6 +132,9 @@ def offline(monkeypatch, tmp_path):
             raise AssertionError(f'package_data ran {argv}')
         return real_run(argv, *args, **kwargs)
     monkeypatch.setattr(subprocess, 'run', run)
+    real_which = shutil.which         # a stand-in program counts as installed
+    monkeypatch.setattr(shutil, 'which', lambda name, *args, **kwargs: (
+        f'/stand-in/{name}' if name in stand_ins.programs else real_which(name, *args, **kwargs)))
     client = lambda *args, **kwargs: _S3(stand_ins.objects)
     boto3 = types.ModuleType('boto3')
     boto3.client = client
@@ -564,6 +567,110 @@ def test_an_interrupt_during_the_check_names_the_kept_build(tmp_path, monkeypatc
     assert (kept / 'table.csv').exists() and not (tmp_path / 'out').exists()
 
 
+def _empty_default(tmp_path, mode=0o700, name='made-up'):
+    """The empty default output that an older refused load left, with ``mode``; its inode and mode."""
+    default = tmp_path / 'home' / 'packaged' / name
+    default.mkdir(parents=True)
+    default.chmod(mode)
+    return default, (default.stat().st_ino, stat.S_IMODE(default.stat().st_mode))
+
+
+def _fail_at(failure, monkeypatch):
+    """Make the build fail inside the builder: in its script, at its check or at its publication."""
+    from brainscore.data import packaging
+    if failure == 'script':
+        def run(command, source, output, work, part=''):
+            (output / 'half.csv').write_text('x\n')
+            raise RuntimeError('made_up_copy stopped: 1')
+        monkeypatch.setattr(packaging, '_run', run)
+    elif failure == 'check':
+        monkeypatch.setattr(packaging, '_check', lambda *args: ('', 'differs'))
+    else:
+        def rename(*args):
+            raise OSError('the publication stopped')
+        monkeypatch.setattr(packaging.os, 'rename', rename)
+
+
+@pytest.mark.parametrize('failure', ['script', 'check', 'publish'])
+@pytest.mark.parametrize('output', ['none', 'default', 'other', 'absent'])
+def test_a_failure_inside_the_builder_leaves_the_output_as_it_found_it(output, failure, tmp_path, monkeypatch,
+                                                                       offline):
+    source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
+    folder, before = _empty_default(tmp_path)
+    given = {'none': None, 'default': folder, 'other': tmp_path / 'other', 'absent': tmp_path / 'absent'}[output]
+    if output == 'other':                          # another empty folder given as output: refused, as before
+        given.mkdir()
+        given.chmod(0o700)
+        folder, before = given, (given.stat().st_ino, 0o700)
+    _fail_at(failure, monkeypatch)
+    with pytest.raises((RuntimeError, ValueError, OSError)):
+        package_data('made-up', source=source, output=given)
+    if output == 'absent':                         # the call made no folder that stays
+        assert not os.path.lexists(given)
+    else:
+        assert (folder.stat().st_ino, stat.S_IMODE(folder.stat().st_mode)) == before and not any(folder.iterdir())
+    if failure != 'check':                         # only a build that a failed check stopped is kept
+        assert not list(tmp_path.glob('**/.brainscore-*'))
+
+
+@pytest.mark.parametrize('mode', [0o700, 0o750])
+def test_a_build_into_the_empty_default_output_keeps_its_mode(mode, tmp_path, monkeypatch, offline):
+    source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
+    default, _ = _empty_default(tmp_path, mode)
+    assert package_data('made-up', source=source) == default
+    assert stat.S_IMODE(default.stat().st_mode) == mode and (default / 'table.csv').read_bytes() == b'x\n1\n'
+    assert stat.S_IMODE((default / 'table.csv').stat().st_mode) == 0o600
+
+
+def test_a_part_is_built_into_the_empty_default_output(tmp_path, monkeypatch, offline):
+    scripts = tmp_path / 'scripts'
+    scripts.mkdir()
+    (scripts / 'made_up_part.py').write_text(
+        'import pathlib, shutil, sys\nshutil.copytree(sys.argv[1], pathlib.Path(sys.argv[2]) / sys.argv[3])\n')
+    monkeypatch.syspath_prepend(str(scripts))
+    monkeypatch.setitem(data_builder_registry, 'made-up-parts', lambda: DataBuilder(
+        source='made up', access='public', layout='any files', needs='nothing', writes='a part',
+        build='python -m made_up_part {source} {output} {part}'))
+    source = tmp_path / 'source'
+    source.mkdir()
+    (source / 'table.csv').write_bytes(b'x\n1\n')
+    default, _ = _empty_default(tmp_path, name='made-up-parts')
+    package_data('made-up-parts', source=source, part='sub-01')
+    assert (default / 'sub-01' / 'table.csv').exists()
+    assert json.loads((default / 'build.json').read_text())['parts'] == ['sub-01']
+
+
+def test_a_link_to_an_empty_folder_is_no_empty_output(tmp_path, monkeypatch, offline):
+    source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
+    target, before = _empty_default(tmp_path, name='target')
+    default = target.with_name('made-up')
+    default.symlink_to(target)
+    with pytest.raises(FileExistsError, match='already exists'):
+        package_data('made-up', source=source)
+    assert default.is_symlink() and (target.stat().st_ino, stat.S_IMODE(target.stat().st_mode)) == before
+    assert not any(target.iterdir())
+
+
+@pytest.mark.parametrize('when', ['before', 'during'])
+def test_an_output_that_holds_a_file_is_refused_and_untouched(when, tmp_path, monkeypatch, offline):
+    from brainscore.data import packaging
+    source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
+    default, before = _empty_default(tmp_path)
+    if when == 'before':
+        (default / 'notes.txt').write_text('mine\n')
+    else:
+        run = packaging._run
+
+        def run_and_write(*args, **kwargs):
+            run(*args, **kwargs)
+            (default / 'notes.txt').write_text('mine\n')
+        monkeypatch.setattr(packaging, '_run', run_and_write)
+    with pytest.raises(FileExistsError):
+        package_data('made-up', source=source)
+    assert [path.name for path in default.iterdir()] == ['notes.txt'] and (default / 'notes.txt').read_text() == 'mine\n'
+    assert (default.stat().st_ino, stat.S_IMODE(default.stat().st_mode)) == before
+
+
 def test_a_readme_of_a_script_not_written_yet_has_no_record_and_a_missing_dependency_is_raised(
         tmp_path, monkeypatch):
     absent = DataBuilder(source='s', access='a', layout='l', needs='n', writes='w',
@@ -844,8 +951,12 @@ def _sun2025_source(tmp_path, monkeypatch, offline):
 
 
 def _cneuromod_source(tmp_path, monkeypatch, offline):
+    from brainscore.data.cneuromod.data_packaging import mario
+    from tests.test_data.test_cneuromod_data import _replays
     monkeypatch.setitem(sys.modules, 'nibabel', REAL_NIBABEL)     # the stand-in nibabel reads GIfTI only
-    return make_cneuromod_source(tmp_path / 'cneuromod')
+    source = make_cneuromod_source(tmp_path / 'cneuromod')
+    _replays(source, mario.PARTICIPANTS)    # the play videos of each participant that the mario command reads (ffmpeg)
+    return source
 
 
 def _nsd_source(tmp_path, monkeypatch, offline):
@@ -982,12 +1093,17 @@ def test_every_expected_record_holds_what_the_check_reads(record):
                 f'{record}: {file} has no exact digest'
 
 
-def test_the_package_ships_each_data_plugin_readme_and_expected_record(tmp_path):
-    # The Rebuild gate above reads the READMEs from the imported package, so the wheel must hold them.
+def test_the_package_ships_each_data_file_of_the_data_plugins(tmp_path):
+    # The Rebuild gate above reads the READMEs from the imported package, and the plugins read their tables and
+    # records (such as things_eeg2/osf_source.csv and packaged.sha256) at run time, so the wheel must hold each
+    # file of brainscore/data that is not Python.
     from tests.test_harnesses.test_coggym_packaging import _packaged_files
     names = _packaged_files(tmp_path)
     wanted = [f'brainscore/data/{plugin.name}/README.md' for plugin in PLUGINS]
-    wanted += [path.relative_to(DATA.parents[1]).as_posix() for path in DATA.glob('*/data_packaging/expected.json')]
+    wanted += [path.relative_to(DATA.parents[1]).as_posix() for path in sorted(DATA.rglob('*'))
+               if path.is_file() and path.suffix not in ('.py', '.pyc') and not path.name.startswith('.')
+               and '__pycache__' not in path.parts]
+    assert 'brainscore/data/things_eeg2/packaged.sha256' in wanted
     assert [name for name in wanted if name not in names] == []
 
 

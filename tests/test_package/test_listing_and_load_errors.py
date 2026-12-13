@@ -67,6 +67,78 @@ def test_a_refused_request_of_an_old_plugin_is_private_not_gone(credentials):
     assert 'no longer' not in message and 'packaging script of its data folder' in message
 
 
+def _core_fetch(signed, unsigned):
+    """What core's brainio fetch raises when its signed and its unsigned try both fail."""
+    try:
+        raise signed
+    except Exception as first:
+        try:
+            raise unsigned
+        except Exception as second:
+            raise Exception([first, second])
+
+
+def test_a_refusal_alone_counts_as_private_not_a_missing_credential_or_network():
+    from botocore.exceptions import ClientError, EndpointConnectionError, NoCredentialsError
+    from brainscore import _private
+    refused = ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
+    offline = EndpointConnectionError(endpoint_url='https://s3.amazonaws.com/x')
+    assert _private(_raise_from(lambda: _core_fetch(NoCredentialsError(), refused)))
+    assert not _private(NoCredentialsError())
+    assert not _private(_raise_from(lambda: _core_fetch(NoCredentialsError(), offline)))
+    for error in (NoCredentialsError(), _raise_from(lambda: _core_fetch(NoCredentialsError(), offline))):
+        with pytest.raises(type(error)), _explained('things-eeg2', 'unified', 'neural or behavioral data'):
+            raise error                     # a unified load keeps the error: it is not a private file
+    with pytest.raises(Exception) as caught, _explained('some-data', 'vision', 'data'):
+        raise _raise_from(lambda: _core_fetch(NoCredentialsError(), offline))
+    assert not isinstance(caught.value, LoadError)          # neither "private" nor "gone"
+
+
+def test_a_things_eeg2_file_without_credentials_is_asked_unsigned_and_a_refusal_reads_as_private(tmp_path,
+                                                                                                    monkeypatch):
+    from botocore.exceptions import ClientError, NoCredentialsError
+    from brainscore.data.things_eeg2 import data
+    asked = []
+
+    class Client:
+        def __init__(self, unsigned):
+            self.unsigned = unsigned
+
+        def download_file(self, bucket, key, path):
+            asked.append(self.unsigned)
+            if not self.unsigned:
+                raise NoCredentialsError()
+            raise ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: Client(unsigned))
+    monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': '0' * 64})
+    with pytest.raises(LoadError, match='was refused .* package things-eeg2'):
+        brainscore.load_dataset('things-eeg2', 'sub-01', 'test', root=tmp_path)
+    assert asked == [False, True]
+
+
+def test_a_public_things_eeg2_file_loads_without_credentials(tmp_path, monkeypatch):
+    import hashlib
+    from pathlib import Path
+    from botocore.exceptions import NoCredentialsError
+    from brainscore.data.things_eeg2 import data
+    content = b'public bytes'
+    asked = []
+
+    class Client:
+        def __init__(self, unsigned):
+            self.unsigned = unsigned
+
+        def download_file(self, bucket, key, path):
+            asked.append(self.unsigned)
+            if not self.unsigned:
+                raise NoCredentialsError()
+            Path(path).write_bytes(content)
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: Client(unsigned))
+    monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': hashlib.sha256(content).hexdigest()})
+    path = data.packaged_file('sub-01_test.nc', root=tmp_path)
+    assert path.read_bytes() == content and asked == [False, True]
+
+
 def _raise_from(call):
     try:
         call()
@@ -95,7 +167,66 @@ def test_a_refused_file_with_no_packaging_script_says_so(monkeypatch):
     with pytest.raises(LoadError) as caught:
         brainscore.load_stimulus_set('Yeatman2021')
     assert 'the request for its stimulus set was refused' in str(caught.value)
-    assert 'the data folder has no packaging script for it yet: No public source is known' in str(caught.value)
+    assert 'It has no local build: docs/guides/data.md names' in str(caught.value)
+    assert 'python -m brainscore.data package' not in str(caught.value)
+
+
+# The command that a refusal of each registered unified data name prints (None: it says that no local build
+# exists), written out here and not read from the mapping that the code uses.
+_COMMANDS = {
+    'neural or behavioral data': {
+        **{f'Algonauts2025-{part}-sub0{n}': 'algonauts2025' for part in ('friends', 'friends-s7', 'ood')
+           for n in (1, 2, 3, 5)},
+        'EWoK-core-1.0': 'ewok', 'Lahner2024-fMRI': None, 'Lahner2024-fMRI-timeresolved': 'lahner2024-timeresolved',
+        'Lahner2024-fMRI-timeresolved-events': 'lahner2024-timeresolved',
+        'Lahner2024-fMRI-timeresolved-motion': 'lahner2024-motion', 'LeBel2023-UTS03': 'lebel2023',
+        'Sun2025-second-order-motion': 'sun2025', 'Yeatman2021': None, 'allen2022-nsd': 'allen2022-nsd',
+        'allen2022-nsd-means': 'allen2022-nsd', 'allen2022-nsd-noise-ceiling': 'allen2022-nsd',
+        'cneuromod-mario': 'cneuromod-mario-timeseries', 'cneuromod-things': 'cneuromod-things',
+        'things-eeg2': 'things-eeg2'},
+    'stimulus set': {
+        'Algonauts2025-friends': 'algonauts2025', 'Algonauts2025-friends-s7': 'algonauts2025',
+        'Algonauts2025-ood': 'algonauts2025', 'BOLDMoments': None, 'EWoK-core-1.0': 'ewok',
+        'LeBel2023-UTS03': 'lebel2023', 'LeBel2023-UTS03-words': 'lebel2023',
+        'Sun2025-second-order-motion': 'sun2025', 'Yeatman2021': None, 'allen2022-nsd': None,
+        'allen2022-nsd-1000': None, 'allen2022-nsd-images': 'allen2022-nsd-images',
+        'cneuromod-mario': 'cneuromod-mario-timeseries', 'cneuromod-things': 'cneuromod-things',
+        'things-eeg2': 'things-eeg2'},
+}
+
+
+@pytest.mark.parametrize('kind', ['neural or behavioral data', 'stimulus set'])
+def test_a_refused_request_of_each_unified_data_name_names_the_command_that_writes_it_or_none(kind):
+    from brainscore import data_builder_registry, data_registry, stimulus_set_registry
+    from botocore.exceptions import ClientError
+    names = sorted((data_registry if kind != 'stimulus set' else stimulus_set_registry).keys())
+    assert set(names) == set(_COMMANDS[kind]), 'each registered unified data name states its command here'
+    for name in names:
+        with pytest.raises(LoadError) as caught, _explained(name, 'unified', kind):
+            raise ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
+        command = _COMMANDS[kind][name]
+        if command is None:
+            assert 'It has no local build' in str(caught.value) and 'package ' not in str(caught.value), name
+        else:
+            assert f'Build it locally with: python -m brainscore.data package {command} (' in str(caught.value), name
+            assert command in data_builder_registry and data_builder_registry[command]().build, name
+
+
+def test_the_builders_that_a_refusal_names_are_those_that_write_the_refused_name():
+    from brainscore import _local_build
+    stimuli = 'stimulus set'
+    assert 'It has no local build' in _local_build('allen2022-nsd', stimuli)       # hosted vision image sets
+    assert 'It has no local build' in _local_build('allen2022-nsd-1000', stimuli)
+    assert 'package allen2022-nsd-images' in _local_build('allen2022-nsd-images', stimuli)
+    assert 'package allen2022-nsd ' in _local_build('allen2022-nsd')
+    for name in ('cneuromod-things', 'things-eeg2'):        # the THINGS images: the asset step, no builder
+        assert _local_build(name, stimuli) == (
+            f'Build it locally with: python -m brainscore.data package {name} (its README.md, section Rebuild, '
+            f'names the source and its terms). It also needs the THINGS images: python -m brainscore.data '
+            f'things-images says where to get them.')
+    assert 'things-images' not in _local_build('things-eeg2') and '--part' not in _local_build('things-eeg2')
+    assert 'It has no local build' in _local_build('BOLDMoments', stimuli)
+    assert 'It has no local build' in _local_build('Lahner2024-fMRI')
 
 
 def test_missing_package_names_it_and_the_next_step():
