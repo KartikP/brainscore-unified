@@ -168,8 +168,10 @@ def test_a_text_only_subject_is_not_applicable_before_any_call(packaged):
     assert np.isnan(float(score)) and subject.calls == 0 and score.attrs['status'] == 'N/A'
 
 
-def test_the_registered_benchmark_asks_cortex_on_images():
-    benchmark = brainscore.load_benchmark('Gifford2022-EEG-things')
+@pytest.mark.parametrize('identifier', ['Gifford2022-EEG-things', 'Gifford2022-EEG-things-3000'])
+def test_the_registered_benchmark_asks_cortex_on_images(identifier):
+    benchmark = brainscore.load_benchmark(identifier)
+    assert benchmark.identifier == identifier
     assert benchmark.requested_output_channels == {'neural:cortex'}
     assert benchmark.required_input_channels == {'vision:image'} and benchmark.version == 1
     # The benchmark measures a ceiling: its reference text says where it comes from, not "No ceiling".
@@ -189,6 +191,16 @@ def test_a_fit_the_host_cannot_hold_is_refused_before_it_starts(packaged, monkey
     with pytest.raises(memory.MemoryError, match='2 bands'):
         brainscore.score(_model(), _benchmark(packaged), check_mem=False)
     assert not called
+
+
+def test_the_memory_refusal_names_the_benchmark_that_runs(packaged, monkeypatch):
+    from brainscore_core import memory
+    monkeypatch.setattr(eeg_benchmark, 'banded_ridge', lambda *arguments, **options: None)
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 1000)
+    small = Gifford2022Things(('sub-01', 'sub-02'), identifier='Gifford2022-EEG-things-3000', root=packaged,
+                              training_concepts=SMALL)
+    with pytest.raises(memory.MemoryError, match=r'^Gifford2022-EEG-things-3000: the fit of 2 bands'):
+        brainscore.score(_model(), small, check_mem=False)
 
 
 SMALL = 5                       # training concepts of the small form: the first 5 of the 10, 4 images each here

@@ -142,7 +142,7 @@ def Gifford2022Things(participants=PARTICIPANTS, *, identifier: str, root=None,
         identifier, region='cortex', participants=participants, bibtex=BIBTEX, measures_ceiling=True,
         stimuli=partial(_stimuli, root, training_concepts),
         data=partial(_data, root=root, concepts=training_concepts),
-        consume=consume, layers_per_pass='memory', fit=partial(_fit, run=run), value=_value,
+        consume=consume, layers_per_pass='memory', fit=partial(_fit, run=run, identifier=identifier), value=_value,
         stated=partial(_stated, run=run, text=_stated_text(training_concepts)),
         execution_plan={
             'n_targets': targets, 'metric_feature_width': lambda: sizes()['images'], 'part_copy_bytes': 16,
@@ -254,7 +254,7 @@ def _data(participant: str, stimuli, *, root, concepts: Optional[int] = None) ->
             'sensor': sensors, 'time_ms': times}
 
 
-def _fit(products, layers, part, *, run) -> tuple:
+def _fit(products, layers, part, *, run, identifier: str) -> tuple:
     """The held-out r of each point of the participant. The first call fits the points of every participant of the
     run at once (``run['parts']``: the same images in the same order, and the same count of points) and keeps the
     predictions; the later calls read them. The search draws the same band weights for every point, chooses the
@@ -267,7 +267,7 @@ def _fit(products, layers, part, *, run) -> tuple:
         if len(points) != 1:
             raise ValueError(f'the participants have different counts of sensor-time points: {sorted(points)}')
         train, test = ~part['test'], part['test']
-        _check_fit_memory(products.shape[1], int(train.sum()))
+        _check_fit_memory(products.shape[1], int(train.sum()), identifier)
         target = np.concatenate([run['parts'][name]['target'][train] for name in names], axis=1)
         held, chosen = banded_ridge(products, target, train, test, alphas=ALPHAS, groups=part['concept'][train],
                                     memory={**MEMORY, 'n_targets_batch': points.pop()})
@@ -278,7 +278,7 @@ def _fit(products, layers, part, *, run) -> tuple:
     return held_out_r(part['target'][part['test']], run['held'].pop(part['participant'])), {}
 
 
-def _check_fit_memory(bands: int, rows: int) -> None:
+def _check_fit_memory(bands: int, rows: int, identifier: str) -> None:
     """Refuse a fit that the host or the GPU cannot hold, before it starts: the memory check of core judges the host
     for the plan's 12 bands and never the GPU; here the bands are known. The host: the scaled training kernels and
     the three copies himalaya makes of them (MEMORY), beside what the process holds now."""
@@ -287,7 +287,7 @@ def _check_fit_memory(bands: int, rows: int) -> None:
     host = 4 * bands * rows ** 2 * 4
     if host > memory.get_host_available_memory():
         raise CheckRefused(
-            f'Gifford2022-EEG-things: the fit of {bands} bands needs about {host / 1e9:.1f} GB more host memory (the '
+            f'{identifier}: the fit of {bands} bands needs about {host / 1e9:.1f} GB more host memory (the '
             f'kernels of {rows} x {rows} float32, four copies of each band); {memory.get_host_available_memory() / 1e9:.1f} '
             'GB are available. Run it on a machine with more memory.')
     if banded_ridge_stated(ALPHAS)['fit_backend'] != 'torch_cuda':
@@ -298,7 +298,7 @@ def _check_fit_memory(bands: int, rows: int) -> None:
     needed = (GPU_COPIES_PER_BAND * bands + GPU_FIXED_COPIES) * rows ** 2 * 4
     if needed > available:
         raise CheckRefused(
-            f'Gifford2022-EEG-things: the fit of {bands} bands needs about {needed / 2 ** 30:.1f} GiB of GPU memory '
+            f'{identifier}: the fit of {bands} bands needs about {needed / 2 ** 30:.1f} GiB of GPU memory '
             f'({GPU_COPIES_PER_BAND} copy of each band\'s kernel of {rows} x {rows} float32 and '
             f'{GPU_FIXED_COPIES} more); this GPU has {available / 2 ** 30:.1f} GiB of {total / 2 ** 30:.1f} GiB '
             f'free. A model with at most {int((available / (rows ** 2 * 4) - GPU_FIXED_COPIES) // GPU_COPIES_PER_BAND)} '
