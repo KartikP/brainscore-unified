@@ -291,3 +291,36 @@ def test_a_given_output_that_exists_is_still_refused_for_a_whole_run(source, tmp
     with pytest.raises(FileExistsError, match='already exists'):
         package_data('made-up-parts', source=source, output=tmp_path / 'out')
     assert _built(source) == 'ab'
+
+
+@pytest.mark.parametrize('occupant', ['a link to a file', 'a folder'])
+def test_a_file_place_that_is_a_link_is_replaced_and_one_that_is_a_folder_is_refused(occupant, source, tmp_path):
+    out, mine = tmp_path / 'out', tmp_path / 'mine.csv'
+    package_data('made-up-parts', source=source, output=out, part='a')
+    mine.write_text('mine\n')
+    (out / 'b').mkdir()
+    if occupant == 'a folder':
+        (out / 'b' / 'values.csv').mkdir()
+        with pytest.raises(FileExistsError, match='is a folder, not a file'):
+            package_data('made-up-parts', source=source, output=out, part='b')
+        assert (out / 'b' / 'values.csv').is_dir() and not (out / 'b' / 'done.json').exists()
+    else:
+        (out / 'b' / 'values.csv').symlink_to(mine)      # the link itself is replaced, never its target
+        package_data('made-up-parts', source=source, output=out, part='b')
+        assert not (out / 'b' / 'values.csv').is_symlink() and (out / 'b' / 'values.csv').read_text() == 'x\n2\n'
+    assert mine.read_text() == 'mine\n'
+
+
+def test_a_part_folder_that_is_a_link_is_refused_and_nothing_is_written_through_it(source, tmp_path):
+    import re
+    out, elsewhere = tmp_path / 'out', tmp_path / 'elsewhere'
+    package_data('made-up-parts', source=source, output=out, part='a')
+    elsewhere.mkdir()
+    (elsewhere / 'values.csv').write_text('mine\n')
+    (out / 'b').symlink_to(elsewhere)                       # the folder of the part b is a link
+    before = (out / 'build.json').read_text()
+    with pytest.raises(FileExistsError, match=re.escape(str(out / 'b')) + ' is a link'):
+        package_data('made-up-parts', source=source, output=out, part='b')
+    assert sorted(path.name for path in elsewhere.iterdir()) == ['values.csv']
+    assert (elsewhere / 'values.csv').read_text() == 'mine\n' and (out / 'build.json').read_text() == before
+    assert (out / 'b').is_symlink() and (out / 'shared.csv').read_text() == 'y\n1\n'

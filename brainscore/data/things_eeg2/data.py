@@ -114,7 +114,7 @@ def _listed(name: str, root) -> dict | None:
 def packaged_file(name: str, root=None) -> Path:
     """One packaged file: the local build when its ``build.json`` lists the file and the file agrees, else the hosted
     file (moved from an older place, or fetched)."""
-    from brainscore.data._local_build import has, intact
+    from brainscore.data._local_build import has, intact, writable_place
     local, entry = folder(root) / name, _listed(name, root)
     if entry is not None and local.is_file():
         if intact(local, entry):
@@ -123,7 +123,7 @@ def packaged_file(name: str, root=None) -> Path:
                          f'from {folder(root) / "build.json"}). Run `{_command(name)}`: it builds it again.')
     if entry is None and root is not None and local.is_file():
         return local
-    hosted, pinned = hosted_folder() / name, _hosted_sha256()[name]
+    hosted, pinned = writable_place(hosted_folder(), name, apart=folder(root)), _hosted_sha256()[name]
     if entry is None and local.is_file() and not hosted.exists() and has(local, pinned, sha256):
         hosted.parent.mkdir(parents=True, exist_ok=True)
         try:

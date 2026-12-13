@@ -35,7 +35,7 @@ import warnings
 
 from brainscore import data_builder_registry
 from brainscore.data import local
-from brainscore.data._local_build import READABLE, intact as _intact
+from brainscore.data._local_build import READABLE, intact as _intact, writable_place
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
 from brainscore_core.supported_data_standards import sha1_hash
 
@@ -871,6 +871,8 @@ def _merge(name: str, builder: DataBuilder, staging: Path, destination: Path, re
         raise ValueError(f'the part {part} of {name} has files that differ from those in {destination}: '
                          f'{", ".join(differ)}. The source changed? Give a new output folder.')
     replaced = [relative for relative in place if relative not in listed and os.path.lexists(destination / relative)]
+    for relative in place:          # each place is checked before any file is written
+        writable_place(destination, relative)
     if builder.reads == 'brainio' and destination == read_place:
         _place_hosted(builder, staging, {relative: files[relative] for relative in place}, placed)
     for relative in place:
@@ -915,16 +917,15 @@ def _place_hosted(builder: DataBuilder, staging: Path, files: dict, placed: dict
     ``os.link`` never replaces an entry (a broken link counts as one): the registered file already
     there is kept, any other entry stops the call. The staging folder is under ``$BRAINIO_HOME``.
     """
-    for relative, entry in files.items():
-        file = Path(relative).name
-        if entry['check'] != 'identical' or file not in builder.sha1:
-            continue
-        place = brainio_home() / entry['sha1'] / file
+    hosted = {relative: writable_place(brainio_home(), f"{entry['sha1']}/{Path(relative).name}")
+              for relative, entry in files.items()
+              if entry['check'] == 'identical' and Path(relative).name in builder.sha1}    # each checked first
+    for relative, place in hosted.items():
         place.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         try:
             os.link(staging / relative, place)
         except FileExistsError:
-            if place.is_file() and sha1_hash(place) == entry['sha1']:
+            if place.is_file() and sha1_hash(place) == files[relative]['sha1']:
                 continue
             raise FileExistsError(f'{place} appeared during the build and is not the registered file; '
                                   'it is kept: move it away, then run again.') from None

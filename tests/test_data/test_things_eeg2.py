@@ -507,3 +507,61 @@ def test_the_move_from_the_old_place_in_each_state_of_the_hosted_folder(state, t
     assert (hosted / 'stimuli.csv').read_bytes() == b'hosted table'
     assert storage.asked == ([f'{data.HOSTED}/packaged/stimuli.csv'] if state == 'hosted copy changed' else [])
     assert (old / 'stimuli.csv').exists() == (state != 'moved by another call')   # never removed: only moved
+
+
+@pytest.mark.parametrize('occupant', ['a folder'])
+def test_an_old_place_that_is_a_link_is_not_moved_and_a_hosted_place_that_is_a_folder_is_refused(occupant, tmp_path,
+                                                                                                 monkeypatch):
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    old, hosted = tmp_path / 'home' / 'packaged' / 'things-eeg2', tmp_path / 'home' / 'hosted' / 'things-eeg2'
+    old.mkdir(parents=True)
+    mine = tmp_path / 'mine.csv'
+    mine.write_bytes(b'hosted table')
+    (old / 'stimuli.csv').symlink_to(mine)          # with the pinned bytes, through a link
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
+    if occupant == 'a folder':
+        (hosted / 'stimuli.csv').mkdir(parents=True)
+        with pytest.raises(FileExistsError, match='is a folder, not a file'):
+            data.packaged_file('stimuli.csv')
+        assert storage.asked == []
+    else:
+        assert data.packaged_file('stimuli.csv') == hosted / 'stimuli.csv'
+        assert not (hosted / 'stimuli.csv').is_symlink() and storage.asked == [f'{data.HOSTED}/packaged/stimuli.csv']
+    assert (old / 'stimuli.csv').is_symlink() and mine.read_bytes() == b'hosted table'
+
+
+@pytest.mark.parametrize('state', ['a hosted file that is a link', 'an old place that is a folder'])
+def test_a_hosted_link_is_replaced_not_written_through_and_an_old_folder_is_not_moved(state, tmp_path, monkeypatch):
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    old, hosted = tmp_path / 'home' / 'packaged' / 'things-eeg2', tmp_path / 'home' / 'hosted' / 'things-eeg2'
+    mine = tmp_path / 'mine.csv'
+    mine.write_bytes(b'mine')
+    if state == 'a hosted file that is a link':
+        hosted.mkdir(parents=True)
+        (hosted / 'stimuli.csv').symlink_to(mine)       # other bytes than the pinned ones
+    else:
+        (old / 'stimuli.csv').mkdir(parents=True)
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
+    assert data.packaged_file('stimuli.csv').read_bytes() == b'hosted table'
+    assert not (hosted / 'stimuli.csv').is_symlink() and mine.read_bytes() == b'mine'
+    assert storage.asked == [f'{data.HOSTED}/packaged/stimuli.csv']
+    assert state == 'a hosted file that is a link' or (old / 'stimuli.csv').is_dir()
+
+
+@pytest.mark.parametrize('link', ['hosted folder', 'hosted root'])
+def test_a_hosted_folder_that_is_the_local_build_folder_is_refused_and_nothing_is_written(link, built, monkeypatch):
+    from brainscore.data.things_eeg2 import data
+    hosted = built.parent.parent / 'hosted' / 'things-eeg2'
+    (built / 'sub-02_test.nc').unlink()             # listed in build.json, absent: a fetch is asked
+    before = _state(built)
+    storage = _hosted(monkeypatch, {'sub-02_test.nc': b'hosted trials'})
+    if link == 'hosted folder':
+        hosted.parent.mkdir(parents=True)
+        hosted.symlink_to(built)
+    else:
+        hosted.parent.symlink_to(built.parent)      # hosted/ is packaged/
+    with pytest.raises(FileExistsError, match='the same folder'):
+        data.packaged_file('sub-02_test.nc')
+    assert _state(built) == before and storage.asked == []

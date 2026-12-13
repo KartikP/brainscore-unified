@@ -413,6 +413,23 @@ def test_an_occupied_cache_name_that_is_not_the_registered_file_is_refused_and_k
     assert not (tmp_path / 'brainio' / 'packaged' / 'made-up').exists()
 
 
+@pytest.mark.parametrize('run', ['new build', 'repair'])
+def test_a_cache_folder_that_is_a_link_is_refused_and_nothing_is_written_through_it(run, tmp_path, monkeypatch,
+                                                                                    offline):
+    source, sha1 = _hosted(tmp_path, monkeypatch, {'a.bin': b'registered'})
+    elsewhere = tmp_path / 'elsewhere'
+    elsewhere.mkdir()
+    linked = tmp_path / 'brainio' / sha1['a.bin']
+    linked.parent.mkdir(parents=True)
+    linked.symlink_to(elsewhere)
+    if run == 'repair':                                     # the default output exists
+        (tmp_path / 'brainio' / 'packaged' / 'made-up').mkdir(parents=True)
+        (tmp_path / 'brainio' / 'packaged' / 'made-up' / 'notes.txt').write_text('mine')
+    with pytest.raises(FileExistsError, match=re.escape(str(linked)) + ' is a link'):
+        package_data('made-up', source=source)
+    assert list(elsewhere.iterdir()) == []
+
+
 def _occupy_during_the_build(monkeypatch, places):
     """Put a file of the user at each place after the check, before the publication."""
     from brainscore.data import packaging

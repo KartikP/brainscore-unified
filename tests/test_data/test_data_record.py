@@ -258,6 +258,29 @@ def test_a_placed_table_with_a_changed_word_of_the_same_length_is_refused_and_no
         _read_words(monkeypatch)
 
 
+@pytest.mark.parametrize('occupant', ['a folder'])
+def test_a_link_where_the_loader_reads_is_replaced_and_a_folder_there_is_refused(occupant, tmp_path, monkeypatch,
+                                                                               offline):
+    from brainscore import data_builder_registry
+    cat = b'stimulus_id,word\ns_w00000,cat\n'
+    source, sha1 = base._hosted(tmp_path, monkeypatch, {WORDS: cat})
+    monkeypatch.setattr(packaging, '_builder', lambda name: data_builder_registry['made-up']())   # as lebel2023
+    monkeypatch.setitem(hosted.SHA1, 'word stimuli', sha1[WORDS])
+    place, mine = tmp_path / 'brainio' / 'packaged' / 'lebel2023' / WORDS, tmp_path / 'mine.csv'
+    place.parent.mkdir(parents=True)
+    mine.write_bytes(b'stimulus_id,word\ns_w00000,dog\n')
+    if occupant == 'a folder':
+        place.mkdir()
+        with pytest.raises(FileExistsError, match='is a folder, not a file'):
+            package_data('lebel2023', source=source)
+        assert place.is_dir() and not (place.parent / 'build.json').exists()
+    else:
+        place.symlink_to(mine)
+        package_data('lebel2023', source=source)
+        assert not place.is_symlink() and _read_words(monkeypatch) == ['cat']
+    assert mine.read_bytes() == b'stimulus_id,word\ns_w00000,dog\n'
+
+
 def test_a_placed_assembly_with_a_changed_value_is_refused(tmp_path, monkeypatch, offline):
     import brainscore.data.lahner2024 as lahner
     file = 'assy_Lahner2024-fMRI-timeresolved.nc'

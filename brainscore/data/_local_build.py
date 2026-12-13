@@ -10,7 +10,7 @@ from pathlib import Path
 
 from brainscore_core.supported_data_standards import sha1_hash
 
-__all__ = ['READABLE', 'built_file', 'has', 'intact']
+__all__ = ['READABLE', 'built_file', 'has', 'intact', 'writable_place']
 
 READABLE = ('identical', 'same content, bytes differ', 'agrees with the record')    # checks that passed
 
@@ -56,3 +56,23 @@ def built_file(folder: Path, file: str, command: str) -> Path | None:
         return path
     raise ValueError(f'{path} is not read: it is not the file that its build wrote (its bytes or sha1 differ from '
                      f'{Path(folder) / "build.json"}). Run `{command}`: it builds it again.')
+
+
+def writable_place(root: Path, relative, apart: Path | None = None) -> Path:
+    """``root/relative``, where a write, a move or a removal may go: refused (``FileExistsError``) when a folder
+    between ``root`` and the file is a link or not a folder (nothing is written through a link), when the place is a
+    folder, or when ``root`` and ``apart`` (the hosted folder and the local build folder) are one real folder."""
+    root = Path(root)
+    if apart is not None and root.resolve() == Path(apart).resolve():
+        raise FileExistsError(f'{root} and {apart} are the same folder (through a link): hosted files and a local '
+                              'build are kept apart, so nothing is written. Make them two folders (remove the link), '
+                              'then run again.')
+    folder = root
+    for step in Path(relative).parts[:-1]:
+        folder = folder / step
+        if folder.is_symlink() or (os.path.lexists(folder) and not folder.is_dir()):
+            raise FileExistsError(f'{folder} is a link or not a folder: nothing is written through it. Move it '
+                                  'away, then run again.')
+    if os.path.isdir(root / relative) and not os.path.islink(root / relative):
+        raise FileExistsError(f'{root / relative} is a folder, not a file: it is kept. Move it away, then run again.')
+    return root / relative
