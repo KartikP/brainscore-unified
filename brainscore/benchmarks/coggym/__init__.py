@@ -25,33 +25,32 @@ EXPERIMENTS = {
     'sosa2021Moral/exp3': 'video',
 }
 
-
-def _load(experiment: str, **configuration):
-    from .benchmark import CogGymBenchmark
-    return CogGymBenchmark(experiment, **configuration)
-
+from .benchmark import CogGymBenchmark  # noqa: E402  (benchmark.py reads EXPERIMENTS)
 
 # One line for each experiment of EXPERIMENTS: the identifier and the experiment it runs.
-benchmark_registry['CogGym.Levine2020Logic.exp1'] = partial(_load, 'Levine2020Logic/exp1')
-benchmark_registry['CogGym.Levine2020Logic.exp2'] = partial(_load, 'Levine2020Logic/exp2')
-benchmark_registry['CogGym.Levine2020Logic.exp3'] = partial(_load, 'Levine2020Logic/exp3')
-benchmark_registry['CogGym.Levine2020Logic.exp4'] = partial(_load, 'Levine2020Logic/exp4')
-benchmark_registry['CogGym.Levine2020Logic.exp5'] = partial(_load, 'Levine2020Logic/exp5')
-benchmark_registry['CogGym.Levine2020Logic.exp6'] = partial(_load, 'Levine2020Logic/exp6')
-benchmark_registry['CogGym.Yoon2020Polite.exp1'] = partial(_load, 'Yoon2020Polite/exp1')
-benchmark_registry['CogGym.Yoon2020Polite.exp2'] = partial(_load, 'Yoon2020Polite/exp2')
-benchmark_registry['CogGym.Tsvilodub2025Nonliteral.exp1'] = partial(_load, 'Tsvilodub2025Nonliteral/exp1')
-benchmark_registry['CogGym.Tsvilodub2025Nonliteral.exp3b'] = partial(_load, 'Tsvilodub2025Nonliteral/exp3b')
-benchmark_registry['CogGym.Hu2023Fine.exp1'] = partial(_load, 'Hu2023Fine/exp1')
-benchmark_registry['CogGym.Aboody2025Inferring.exp1'] = partial(_load, 'Aboody2025Inferring/exp1')
-benchmark_registry['CogGym.Aboody2025Inferring.exp2'] = partial(_load, 'Aboody2025Inferring/exp2')
-benchmark_registry['CogGym.JaraEttinger2021Quantitative.exp1'] = partial(_load, 'JaraEttinger2021Quantitative/exp1')
-benchmark_registry['CogGym.JaraEttinger2021Quantitative.exp2'] = partial(_load, 'JaraEttinger2021Quantitative/exp2')
-benchmark_registry['CogGym.JaraEttinger2021Quantitative.exp3'] = partial(_load, 'JaraEttinger2021Quantitative/exp3')
-benchmark_registry['CogGym.Chandra2024Cooperative.exp1'] = partial(_load, 'Chandra2024Cooperative/exp1')
-benchmark_registry['CogGym.Bass2022Partial.exp1'] = partial(_load, 'Bass2022Partial/exp1')
-benchmark_registry['CogGym.Fu2025Hierarchical.exp1'] = partial(_load, 'Fu2025Hierarchical/exp1')
+benchmark_registry['CogGym.Levine2020Logic.exp1'] = partial(CogGymBenchmark, 'Levine2020Logic/exp1')
+benchmark_registry['CogGym.Levine2020Logic.exp2'] = partial(CogGymBenchmark, 'Levine2020Logic/exp2')
+benchmark_registry['CogGym.Levine2020Logic.exp3'] = partial(CogGymBenchmark, 'Levine2020Logic/exp3')
+benchmark_registry['CogGym.Levine2020Logic.exp4'] = partial(CogGymBenchmark, 'Levine2020Logic/exp4')
+benchmark_registry['CogGym.Levine2020Logic.exp5'] = partial(CogGymBenchmark, 'Levine2020Logic/exp5')
+benchmark_registry['CogGym.Levine2020Logic.exp6'] = partial(CogGymBenchmark, 'Levine2020Logic/exp6')
+benchmark_registry['CogGym.Yoon2020Polite.exp1'] = partial(CogGymBenchmark, 'Yoon2020Polite/exp1')
+benchmark_registry['CogGym.Yoon2020Polite.exp2'] = partial(CogGymBenchmark, 'Yoon2020Polite/exp2')
+benchmark_registry['CogGym.Tsvilodub2025Nonliteral.exp1'] = partial(CogGymBenchmark, 'Tsvilodub2025Nonliteral/exp1')
+benchmark_registry['CogGym.Tsvilodub2025Nonliteral.exp3b'] = partial(CogGymBenchmark, 'Tsvilodub2025Nonliteral/exp3b')
+benchmark_registry['CogGym.Hu2023Fine.exp1'] = partial(CogGymBenchmark, 'Hu2023Fine/exp1')
+benchmark_registry['CogGym.Aboody2025Inferring.exp1'] = partial(CogGymBenchmark, 'Aboody2025Inferring/exp1')
+benchmark_registry['CogGym.Aboody2025Inferring.exp2'] = partial(CogGymBenchmark, 'Aboody2025Inferring/exp2')
+benchmark_registry['CogGym.JaraEttinger2021Quantitative.exp1'] = partial(
+    CogGymBenchmark, 'JaraEttinger2021Quantitative/exp1')
+benchmark_registry['CogGym.JaraEttinger2021Quantitative.exp2'] = partial(
+    CogGymBenchmark, 'JaraEttinger2021Quantitative/exp2')
+benchmark_registry['CogGym.JaraEttinger2021Quantitative.exp3'] = partial(
+    CogGymBenchmark, 'JaraEttinger2021Quantitative/exp3')
+benchmark_registry['CogGym.Chandra2024Cooperative.exp1'] = partial(CogGymBenchmark, 'Chandra2024Cooperative/exp1')
+benchmark_registry['CogGym.Bass2022Partial.exp1'] = partial(CogGymBenchmark, 'Bass2022Partial/exp1')
+benchmark_registry['CogGym.Fu2025Hierarchical.exp1'] = partial(CogGymBenchmark, 'Fu2025Hierarchical/exp1')
 # Fu2025Hierarchical/exp2 is not registered: CogGym's scorer matches 0 of its 99 trial ids (they end in _exN).
-benchmark_registry['CogGym.sosa2021Moral.exp1'] = partial(_load, 'sosa2021Moral/exp1')
-benchmark_registry['CogGym.sosa2021Moral.exp2'] = partial(_load, 'sosa2021Moral/exp2')
-benchmark_registry['CogGym.sosa2021Moral.exp3'] = partial(_load, 'sosa2021Moral/exp3')
+benchmark_registry['CogGym.sosa2021Moral.exp1'] = partial(CogGymBenchmark, 'sosa2021Moral/exp1')
+benchmark_registry['CogGym.sosa2021Moral.exp2'] = partial(CogGymBenchmark, 'sosa2021Moral/exp2')
+benchmark_registry['CogGym.sosa2021Moral.exp3'] = partial(CogGymBenchmark, 'sosa2021Moral/exp3')
