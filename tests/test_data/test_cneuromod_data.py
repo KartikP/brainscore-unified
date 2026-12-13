@@ -311,7 +311,40 @@ def test_the_viewing_order_counts_the_answered_trials_of_an_image_in_time_and_no
     assert things.answered_viewing(image, response).tolist() == [1, 1, 0, 2, 2, 3]
 
 
-def test_a_mario_tr_has_its_repetition_its_video_frames_and_the_seconds_each_button_was_held(source, tmp_path):
+def _without_media(monkeypatch):
+    """The time series alone: the media step (ffmpeg, OpenCV, the play videos) is a stand-in that writes nothing."""
+    from brainscore.data.cneuromod.data_packaging import mario
+    monkeypatch.setattr(mario, 'check_media_tools', lambda: None)
+    monkeypatch.setattr(mario, 'write_media', lambda packaged, participant, replays: packaged / participant)
+
+
+def _replays(clones, participants=('sub-01',)):
+    """The two made-up play videos of each participant in a mario.replays folder of the clones: 60 frames per
+    second, with sound."""
+    for participant in participants:
+        for name, seconds in (('w1l1_rep-000', 6), ('w1l2_rep-001', 4)):
+            video = (clones / 'mario.replays' / participant / 'ses-001' / 'beh' / 'videos'
+                     / f'{participant}_ses-001_task-mario_level-{name}.mp4')
+            video.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+                            f'testsrc=size=240x224:rate=60:duration={seconds}', '-f', 'lavfi', '-i',
+                            f'sine=frequency=440:sample_rate=32000:duration={seconds}', '-shortest', str(video)],
+                           check=True)
+    return clones / 'mario.replays'
+
+
+def test_a_missing_play_video_in_no_datalad_clone_is_an_error_that_names_it_and_the_remedy(tmp_path):
+    video = tmp_path / 'mario.replays' / 'sub-02' / 'ses-001' / 'beh' / 'videos' / 'absent.mp4'
+    video.parent.mkdir(parents=True)
+    with pytest.raises(FileNotFoundError, match=f"{video} is missing.*run without --source"):
+        shared.get([video])
+    with pytest.raises(FileNotFoundError, match='no DataLad clone holds it'):
+        shared.not_public([video])
+
+
+def test_a_mario_tr_has_its_repetition_its_video_frames_and_the_seconds_each_button_was_held(source, tmp_path,
+                                                                                            monkeypatch):
+    _without_media(monkeypatch)
     out = _build('cneuromod-mario-timeseries', source, tmp_path, part='sub-01')
     series = xr.open_dataarray(out / 'sub-01' / 'ses-01' / 'timeseries_cneuromod2026.nc')
     # TR starts 0, 1.49, ..., 11.92; w1l1 holds [0.5, 6.5), w1l2 [8, 12)
@@ -335,15 +368,9 @@ def test_the_mario_media_of_a_tr_are_its_frames_its_middle_frame_and_the_sound_o
     import cv2
     from scipy.io import wavfile
     from brainscore.data.cneuromod.data_packaging import mario
-    out = _build('cneuromod-mario-timeseries', source, tmp_path, part='sub-01')
-    replays = tmp_path / 'replays'
-    for name, seconds in (('w1l1_rep-000', 6), ('w1l2_rep-001', 4)):     # 60 frames per second, with sound
-        video = replays / 'sub-01' / 'ses-001' / 'beh' / 'videos' / f'sub-01_ses-001_task-mario_level-{name}.mp4'
-        video.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'testsrc=size=240x224:rate=60:duration={seconds}',
-                        '-f', 'lavfi', '-i', f'sine=frequency=440:sample_rate=32000:duration={seconds}',
-                        '-shortest', str(video)], check=True)
-    table = pd.read_csv(mario.write_media(out, 'sub-01', replays))
+    replays = _replays(source)
+    out = _build('cneuromod-mario-timeseries', source, tmp_path, part='sub-01')     # the command makes the media
+    table = pd.read_csv(out / 'sub-01' / 'media' / 'media.csv')
     assert table['tr'].tolist() == [1, 2, 3, 4, 6, 7, 8]                  # the TRs that show a repetition
     from brainscore.data.cneuromod.data import load_mario_media
     media = load_mario_media('sub-01', out)
@@ -382,3 +409,18 @@ def test_the_mario_hand_contrast_is_positive_where_the_left_thumb_drives_the_par
     table = mario_checks.glm(tmp_path, tmp_path / 'out').set_index('hemisphere')
     assert table.loc['RH', 'mean_t'] > 5 and table.loc['LH', 'mean_t'] < -5
     assert mario_checks.network('7Networks_LH_DorsAttn_Post_3') == 'DorsAttn' and mario_checks.network('HIP-head-m-rh') != 'HIP'
+
+
+def test_the_mario_command_refuses_before_any_download_when_ffmpeg_or_cv2_is_missing(tmp_path, monkeypatch):
+    import importlib.util
+    import shutil
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    monkeypatch.setattr(shared, 'clone', lambda *args: pytest.fail('a download before the check'))
+    monkeypatch.setattr(shared, 'check_prerequisites', lambda: pytest.fail('a download step before the check'))
+    real_which, real_find = shutil.which, importlib.util.find_spec
+    for program, module in (('ffmpeg', None), (None, 'cv2')):
+        monkeypatch.setattr(shutil, 'which', lambda name, *a, **k: None if name == program else real_which(name, *a, **k))
+        monkeypatch.setattr(importlib.util, 'find_spec', lambda name, *a: None if name == module else real_find(name, *a))
+        with pytest.raises(RuntimeError, match=f'{program or module}.*Nothing was downloaded'):
+            package_data('cneuromod-mario-timeseries', part='sub-01')
+        assert not (tmp_path / 'home' / 'packaged' / 'cneuromod-mario-timeseries').exists()

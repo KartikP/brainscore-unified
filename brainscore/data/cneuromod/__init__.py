@@ -54,14 +54,24 @@ data_builder_registry['cneuromod-things'] = lambda: DataBuilder(
 )
 
 
+_MEDIA_NEEDS = (' Mario: the ffmpeg command and OpenCV (cv2), checked before any download, for the media of each '
+                'TR; the play videos of mario.replays (DataLad).')
+_MEDIA_WRITES = (' Mario: per participant `media/` (each TR that shows a repetition: its clip `.mp4`, its middle frame '
+                 '`.png` and its sound `.wav`) with `media/media.csv`, made by the command from the play videos; a part '
+                 'of one session gets its media from `python -m brainscore.data.cneuromod.data_packaging.mario` after '
+                 'the last session.')
+
+
 def _timeseries_builder(dataset: str, who: str) -> DataBuilder:
+    media = dataset == 'mario'
     return DataBuilder(
         source=_SOURCE + ' Made with CNeuroMod\'s extraction code (https://github.com/courtois-neuromod/'
                          'cneuromod_extract_tseries, MIT licence) at ae310a53, the commit of the released time series.',
         access=f'public, no account: the time series of {who} are made on this machine from the public fMRIPrep '
                f'outputs ({dataset}.fmriprep) and anat.atlases, at the commits that {dataset}.timeseries names '
                '(its released files need a key from CNeuroMod).',
-        layout=_LAYOUT.format(repositories=f'{dataset}/`, `{dataset}.timeseries/`, `anat.atlases/') + ' (and its '
+        layout=_LAYOUT.format(repositories=f'{dataset}/`, `{dataset}.timeseries/`, `anat.atlases/'
+                              + ('`, `mario.replays/' if media else '')) + ' (and its '
                'released time series files are then read, not made).',
         needs='DataLad and git-annex 10.20230126 or later (checked first); the venv module of the calling Python: '
               'the command makes an environment in `sources/cneuromod/extraction/env` with the pinned versions '
@@ -70,10 +80,12 @@ def _timeseries_builder(dataset: str, who: str) -> DataBuilder:
               '4.76 GB of input, 131 s, 4.2 GB of memory. THINGS: about 169 GB of input and 2 h per participant; '
               'movie10: 475 GB for the 5 participants; mario: 564 GB for the 5 participants (estimates from the '
               'file sizes). Mario: the events are the annotated event files of mario.annotations, and each TR '
-              'also has the level, the frame range of its play video and the seconds each button was held.',
+              'also has the level, the frame range of its play video and the seconds each button was held.'
+              + (_MEDIA_NEEDS if media else ''),
         writes=_FILES + '`timeseries_cneuromod2026.nc` (one row per TR: participant, session, task, run, tr, '
                'time, the event and stimulus identifier of the TR), `events.csv`, `stimuli.csv` (identifiers '
-               'only), and `sub-XX/atlas/parcels.csv` (the parcels of the participant\'s own atlas). ' + _PART,
+               'only), and `sub-XX/atlas/parcels.csv` (the parcels of the participant\'s own atlas). ' + _PART
+               + (_MEDIA_WRITES if media else ''),
         build=_COMMAND.format(dataset=dataset, form='cneuromod2026'),
         fetches=True,
     )

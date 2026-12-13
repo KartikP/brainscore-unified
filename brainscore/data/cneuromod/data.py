@@ -110,9 +110,11 @@ def load_mario_media(participant: str, root=None):
     folder = packaged(root, MARIO)
     table_path = folder / participant / 'media' / 'media.csv'
     if not table_path.is_file():
-        raise LocalDataMissing(f'{table_path} does not exist. Make the media of each TR from the play videos: '
-                               f'`python -m brainscore.data.cneuromod.data_packaging.mario --packaged {folder} '
-                               f'--part {participant}` (see brainscore/data/cneuromod/README.md).')
+        raise LocalDataMissing(f'{table_path} does not exist. The packaging of the participant makes the media of '
+                               f'each TR (`python -m brainscore.data package cneuromod-mario-timeseries --part '
+                               f'{participant}`); for an output packaged by session, or one packaged before the '
+                               f'command made them: `python -m brainscore.data.cneuromod.data_packaging.mario '
+                               f'--packaged {folder} --part {participant}` (see brainscore/data/cneuromod/README.md).')
     table = pd.read_csv(table_path)
     for column in ('video_path', 'image_path', 'audio_path'):
         table[column] = [str(folder / path) for path in table[column]]

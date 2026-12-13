@@ -172,8 +172,7 @@ def not_public(paths: list) -> list:
     by_clone, absent = {}, []
     for path in paths:
         if not present(path):
-            root = next(parent for parent in path.parents if (parent / '.datalad').exists())
-            by_clone.setdefault(root, []).append(path)
+            by_clone.setdefault(_clone_of(path), []).append(path)
     for root, files in by_clone.items():
         for start in range(0, len(files), 200):
             part = files[start:start + 200]
@@ -187,12 +186,22 @@ def not_public(paths: list) -> list:
     return absent
 
 
+def _clone_of(path: Path) -> Path:
+    """The DataLad clone that holds ``path``; a missing file in no clone cannot be fetched: an error that names it."""
+    root = next((parent for parent in path.parents if (parent / '.datalad').exists()), None)
+    if root is None:
+        raise FileNotFoundError(f'{path} is missing, and no DataLad clone holds it to fetch it: put the file there, '
+                                'or run without --source to clone and fetch the sources in '
+                                '$BRAINSCORE_DATA_HOME/sources/cneuromod.')
+    return root
+
+
 def get(paths: list) -> None:
     """``datalad get`` of the listed paths only, grouped by clone."""
     by_clone = {}
     for path in paths:
         if not present(path):
-            root = next(parent for parent in path.parents if (parent / '.datalad').exists())
+            root = _clone_of(path)
             by_clone.setdefault(root, []).append(str(path.relative_to(root)))
     for root, relative in by_clone.items():
         for start in range(0, len(relative), 200):
