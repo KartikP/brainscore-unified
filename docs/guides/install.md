@@ -17,7 +17,7 @@ UMI is four Python packages that are installed together: `core` (the interface),
   To have conda in each new terminal, run `"$HOME/miniforge3/bin/conda" init "$(basename "$SHELL")"` once.
 - `python3` on the PATH: `setup.sh` reads `install/peer-revisions.json` with it before the environment exists. The conda base environment gives one.
 
-The tested versions of the dependencies that can move a score or break an import are in `install/v2-constraints.txt`: Python 3.11, NumPy 1.26 (always below 2), xarray 2022.3.0, scikit-learn 1.7, Transformers 4.57 and importlib-metadata below 5.
+Python 3.11 is set by `install/environment-unified.yml` and by `requires-python` in `pyproject.toml`. The tested versions of the libraries that can move a score or break an import are in `install/v2-constraints.txt`: NumPy 1.26 (always below 2), xarray 2022.3.0, scikit-learn 1.7, Transformers 4.57 and importlib-metadata below 5.
 
 ## On a new machine
 
@@ -49,6 +49,8 @@ export RESULTCACHING_HOME=~/umi-a/cache/results BRAINIO_HOME=~/umi-a/cache/brain
        BRAINSCORE_DATA_HOME=~/umi-a/data \
        HF_HOME=~/umi-a/cache/huggingface TORCH_HOME=~/umi-a/cache/torch
 ```
+
+These exports do not move `~/.brain-score`: the Brain-Score 2.0 weight cache stays shared between installs.
 
 ## With the four repositories already side by side
 
