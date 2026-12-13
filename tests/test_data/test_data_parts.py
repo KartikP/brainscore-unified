@@ -324,3 +324,16 @@ def test_a_part_folder_that_is_a_link_is_refused_and_nothing_is_written_through_
     assert sorted(path.name for path in elsewhere.iterdir()) == ['values.csv']
     assert (elsewhere / 'values.csv').read_text() == 'mine\n' and (out / 'build.json').read_text() == before
     assert (out / 'b').is_symlink() and (out / 'shared.csv').read_text() == 'y\n1\n'
+
+
+def test_the_not_verified_line_of_an_older_record_stays_with_the_files_that_are_kept(source, tmp_path):
+    out = tmp_path / 'out'
+    package_data('made-up-parts', source=source, output=out, part='a')
+    record = json.loads((out / 'build.json').read_text())
+    record['not verified'] = ['the source of a']         # an older record: one list, no entry of a file
+    (out / 'build.json').write_text(json.dumps(record))
+    package_data('made-up-parts', source=source, output=out, part='b')
+    record = json.loads((out / 'build.json').read_text())
+    assert record['not verified'] == ['the source of a']
+    assert record['files']['a/values.csv']['not verified'] == ['the source of a']
+    assert 'not verified' not in record['files']['b/values.csv'] and 'not verified' not in record['files']['shared.csv']

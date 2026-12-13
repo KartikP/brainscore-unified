@@ -635,3 +635,36 @@ def test_while_a_build_holds_the_lock_the_old_file_is_not_moved_and_the_hosted_f
     assert data.packaged_file('stimuli.csv').read_bytes() == b'hosted table'
     assert (old / 'stimuli.csv').read_bytes() == b'hosted table' and lock.exists()
     assert storage.asked == [f'{data.HOSTED}/packaged/stimuli.csv']
+
+def test_a_whole_run_compares_a_shared_table_and_keeps_the_origin_of_a_kept_file(tmp_path, monkeypatch, capsys):
+    import json
+    import re
+    import shutil
+    from brainscore.data import package_data
+    from brainscore.data.things_eeg2 import data
+    home = tmp_path / 'home'
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    source = make_source(home / 'sources' / 'things-eeg2')
+    things_images(home, source)                     # the verified images
+    given = tmp_path / 'given'
+    shutil.copytree(source, given)
+    (given / 'object_images' / 'aardvark' / 'aardvark_01b.jpg').write_bytes(b'another image')
+    default = package_data('things-eeg2', source=given, part='sub-01')
+    record = (default / 'build.json').read_text()
+    table = (default / 'stimuli.csv').read_bytes()
+    assert json.loads(record)['not verified']
+    with pytest.raises(ValueError, match='stimuli.csv') as refused:
+        package_data('things-eeg2')
+    assert (default / 'build.json').read_text() == record and (default / 'stimuli.csv').read_bytes() == table
+    command = re.search(r'`(python -m brainscore\.data package [^`]+)`', str(refused.value)).group(1)
+    assert command == 'python -m brainscore.data package things-eeg2' and str(default / 'stimuli.csv') in str(
+        refused.value)
+    (default / 'stimuli.csv').unlink()              # the step that the refusal names
+    package_data('things-eeg2')
+    assert len(data.load_stimulus_set()) == len(TRAIN) + len(TEST)
+    lines = json.loads(record)['not verified']
+    assert json.loads((default / 'build.json').read_text())['not verified'] == lines    # sub-01 is kept
+    for split in ('training', 'test'):
+        (default / f'sub-01_{split}.nc').unlink()
+    package_data('things-eeg2')                     # built again from verified inputs
+    assert 'not verified' not in json.loads((default / 'build.json').read_text())
