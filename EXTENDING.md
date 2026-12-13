@@ -74,14 +74,26 @@ the `brainscore_vision` and `brainscore_language` registries; `load_metric` and
 
 The model template builds a `BrainScoreModel`; the benchmark template scores any `Subject` through typed helpers such as `neural_response`, which call `participate(session)`. For a session-native integration, implement `Subject.participate(session)` and use a benchmark or protocol that consumes that contract. A bare `Subject` is not required to implement `process()` or region mapping.
 
-| Seam | Lives in | Implements | Contract | Template |
-|------|----------|---------------|----------|----------|
-| **Model** | `brainscore/models/<name>/` | `get_model() -> BrainScoreModel` | `Subject.participate(session)`; `BrainScoreModel.process(row)` answers one step of a loop that a simulator owns, not the contract | `templates/new_model/` |
-| **Benchmark** | `brainscore/benchmarks/<name>/` | a `BenchmarkBase` subclass | `__call__(subject) -> Score` | `templates/new_benchmark/` |
-| **Metric** | `brainscore/metrics/<name>/` | a `Metric` subclass | `__call__(assembly1, assembly2) -> Score` | `templates/new_metric/` |
-| **Data / Stimulus set** | `brainscore/data/<name>/` | loaders registered in `data_registry` / `stimulus_set_registry` | return a `StimulusSet` and a `DataAssembly` | `templates/new_data/` |
-| **Tool** | in the repository: `brainscore/tools/<name>.py` and one line in `_TOOLS` (`brainscore/tools/_registry.py`); in your own package: `register_tool(identifier, factory)` | a `Tool` subclass | `on_event(event)`; see [Extend UMI](docs/guides/extend.md#a-new-tool) | `templates/new_tool/` |
-| **Capability** | constructor slots on `BrainScoreModel`, or your own package | a function (`answer` / `policy` / `intervention`) or a registered `Capability` | see below | `templates/new_capability/` |
+| Seam | Lives in | Implements | Contract | Load with | Template |
+|------|----------|---------------|----------|-----------|----------|
+| **Model** | `brainscore/models/<name>/` | `get_model() -> BrainScoreModel` | `Subject.participate(session)`; `BrainScoreModel.process(row)` answers one step of a loop that a simulator owns, not the contract | `load_model('id')` | [`templates/new_model/`](templates/new_model/README.md) |
+| **Benchmark** | `brainscore/benchmarks/<name>/` | a `BenchmarkBase` subclass | `__call__(subject) -> Score` | `load_benchmark('id')` | [`templates/new_benchmark/`](templates/new_benchmark/README.md) |
+| **Metric** | `brainscore/metrics/<name>/` | a `Metric` subclass | `__call__(assembly1, assembly2) -> Score` | `load_metric('id')` | [`templates/new_metric/`](templates/new_metric/README.md) |
+| **Data / Stimulus set** | `brainscore/data/<name>/` | loaders registered in `data_registry` / `stimulus_set_registry` | return a `StimulusSet` and a `DataAssembly` | `load_stimulus_set('id')` / `load_dataset('id')` | [`templates/new_data/`](templates/new_data/README.md) |
+| **Tool** | in the repository: `brainscore/tools/<name>.py` and one line in `_TOOLS` (`brainscore/tools/_registry.py`); in your own package: `register_tool(identifier, factory)` | a `Tool` subclass | `on_event(event)`; see [Extend UMI](docs/guides/extend.md#a-new-tool) | `load_tool('id')` | [`templates/new_tool/`](templates/new_tool/README.md) |
+| **Capability** | constructor slots on `BrainScoreModel`, or your own package | a function (`answer` / `policy` / `intervention`) or a registered `Capability` | see below | `capabilities=[...]` on a model | [`templates/new_capability/`](templates/new_capability/README.md) |
+
+Each template folder is a runnable skeleton with `TODO` markers, a `README.md` that lists its
+steps, and tests that define the contract. To start:
+
+1. Copy the folder into `brainscore/{models,benchmarks,metrics,data}/<your_name>/`. A tool is one
+   module, `brainscore/tools/<your_name>.py`; a capability lives in your own package, which calls
+   its `register()` once.
+2. Fill the `TODO`s.
+3. Register it in `__init__.py` (see [Registries](#registries)); no other file changes. A tool in
+   Brain-Score is one line in `_TOOLS` of `brainscore/tools/_registry.py`.
+4. Run the template's test. A model or a benchmark keeps it as `test.py` in its own folder; a data,
+   metric, tool or capability plugin moves it to `tests/test_<part>/test_<your_name>.py`.
 
 Reference registered data from a benchmark with `load_dataset` /
 `load_stimulus_set`.
@@ -112,62 +124,7 @@ chat processor) records what the network received during the task. Without it, t
 region is recorded during a task only through hooks on the network passed as `model=`,
 and otherwise the session is refused before any compute (`ExecutionNotFeasibleError`, an error of `score`).
 
-#### A policy that keeps history
-
-A policy has one form: `policy(row) -> {output channel: payload}`. The session sends
-one row per step and keeps no history for the policy. A policy that needs earlier steps
-keeps them itself and empties them in `reset()`:
-
-```python
-from collections import deque
-
-import numpy as np
-
-import brainscore
-from brainscore import BrainScoreModel
-
-
-def same(a, b):
-    """Whether two observations are equal; an observation can be a dict of arrays."""
-    if isinstance(a, dict) and isinstance(b, dict):
-        return a.keys() == b.keys() and all(same(a[key], b[key]) for key in a)
-    return np.array_equal(a, b)
-
-
-class TurnWhenBlocked:
-    """Moves on; turns when the last move left the observation unchanged."""
-
-    def __init__(self, max_history=8):
-        self.history = deque(maxlen=max_history)   # (observation, action) pairs, oldest first
-
-    def reset(self):
-        self.history.clear()
-
-    def __call__(self, row):
-        observation = row['observation']
-        blocked = bool(self.history) and same(self.history[-1][0], observation)
-        action = (self.history[-1][1] + 1) % 4 if blocked else 0   # 4 directions; 0 is the first
-        self.history.append((observation, action))
-        return {'motor': action}
-
-
-# Subject with the history-keeping policy
-subject = BrainScoreModel(identifier='turn-when-blocked', policy=TurnWhenBlocked(),
-                          policy_in_channels=('observation', 'vision:image'))   # the rows of the picture board
-score = brainscore.score(subject, 'GridGame-reach-5x5')   # 15 episodes, so 15 resets
-```
-
-The grid game's observation is a dict of arrays, so the policy compares observations
-with `same`; `==` on two arrays is an array, not one truth value.
-
-The model calls `reset()` of the object given as `policy=` when an episode begins (every
-`begin` signal: at the start of each closed-loop session, and of each trial when the
-task's `trial_memory` is `'none'`) and when `model.reset()` runs. The same holds for every
-part (`policy=`, `answer=`, `reply=`, `likelihood=`, an extractor): `reset()` is called on
-a part that has it, and on the object of a part that is a bound method (`policy=agent.act`
-resets `agent`), once per object. Declare in `policy_in_channels` every row key
-the policy reads (default `('observation',)`); the session sends only those. Declare in
-`policy_out_channels` the outputs the policy answers on (default `('motor',)`).
+A policy that keeps earlier steps itself is in [Closed loop](docs/guides/closed_loop.md#a-policy-that-keeps-history).
 
 ### Seam 2 — a new benchmark
 
@@ -253,15 +210,10 @@ There are two related extension levels:
    `participate` runs it. Every method takes the model first, named
    `subject`. No core edit is needed.
 
-The constructor slots available to model authors are:
-
-| Slot | Fires on | Signature |
-|------|----------|-----------|
-| `answer` | a plain `Choice` task | `(*, stimulus_row, instruction, label_set) -> str`, called with keywords |
-| `policy` | a closed-loop row | `(row) -> {output channel: payload}` |
-| `intervention` | `StateChange` | `(state_change) -> (PerturbationApplied, cleanup)` |
-
-An `answer` function receives its arguments by keyword, so use these names:
+The slots, their signatures and the ready-made builders are in
+`templates/new_capability/README.md`; how a capability claims and runs a session is in
+[Extend UMI](docs/guides/extend.md#a-new-capability). An `answer` function receives its
+arguments by keyword, so use these names:
 
 ```python
 def answer(*, stimulus_row, instruction, label_set):
@@ -269,14 +221,8 @@ def answer(*, stimulus_row, instruction, label_set):
     return reply  # a reply outside label_set is recorded as invalid, not as label_set[0]
 ```
 
-`templates/new_capability/` shows both levels, with a runnable registered
-capability that runs through `subject.participate(session)`.
-
-Builders: a function that builds a part is called `build_<part>` and returns
-it, for example `build_policy()` returns the function passed as `policy=`. The
-ready-made builders follow the rule: `build_api_answer(...)` returns an `answer`,
-`build_api_policy(...)` a `policy`, and `build_pytorch_intervention(model)` an
-`intervention`.
+Naming: a function that builds a part is called `build_<part>` and returns it, for example
+`build_policy()` returns the function passed as `policy=`.
 
 The interface evaluates checkpoints; it does not train. Register the checkpoint.
 For a discovery or analysis pipeline that produces no `Score`, run an

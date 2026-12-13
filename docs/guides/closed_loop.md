@@ -46,7 +46,7 @@ def choose(row):             # your policy: read the row, return an action
 subject = BrainScoreModel(identifier='my-agent', policy=lambda row: {'motor': choose(row)})
 ```
 
-Declare in `policy_in_channels` every row key the policy reads (default `('observation',)`); the session sends only those. A policy that needs earlier steps keeps them itself and clears them in `reset()`, which the model calls when an episode begins ([EXTENDING](../../EXTENDING.md#a-policy-that-keeps-history) has a complete example). A subject with its own loop can implement `participate` directly instead.
+Declare in `policy_in_channels` every row key the policy reads (default `('observation',)`); the session sends only those. A policy that needs earlier steps keeps them itself and clears them in `reset()`, which the model calls when an episode begins ([A policy that keeps history](#a-policy-that-keeps-history) has a complete example). A subject with its own loop can implement `participate` directly instead.
 
 ## Run an episode
 
@@ -70,6 +70,63 @@ print(actions)   # [1, 1, 1]
 A benchmark states what an invalid move does. In `GridGame-reach-5x5`, a policy that returns `None` makes an invalid move: the agent stays in place for that step, and the score is marked invalid when more than 10 percent of the steps are invalid.
 
 For long episodes, `environment_session(..., history_limit=N)` bounds memory.
+
+## A policy that keeps history
+
+A policy has one form: `policy(row) -> {output channel: payload}`. The session sends
+one row per step and keeps no history for the policy. A policy that needs earlier steps
+keeps them itself and empties them in `reset()`:
+
+```python
+from collections import deque
+
+import numpy as np
+
+import brainscore
+from brainscore import BrainScoreModel
+
+
+def same(a, b):
+    """Whether two observations are equal; an observation can be a dict of arrays."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(same(a[key], b[key]) for key in a)
+    return np.array_equal(a, b)
+
+
+class TurnWhenBlocked:
+    """Moves on; turns when the last move left the observation unchanged."""
+
+    def __init__(self, max_history=8):
+        self.history = deque(maxlen=max_history)   # (observation, action) pairs, oldest first
+
+    def reset(self):
+        self.history.clear()
+
+    def __call__(self, row):
+        observation = row['observation']
+        blocked = bool(self.history) and same(self.history[-1][0], observation)
+        action = (self.history[-1][1] + 1) % 4 if blocked else 0   # 4 directions; 0 is the first
+        self.history.append((observation, action))
+        return {'motor': action}
+
+
+# Subject with the history-keeping policy
+subject = BrainScoreModel(identifier='turn-when-blocked', policy=TurnWhenBlocked(),
+                          policy_in_channels=('observation', 'vision:image'))   # the rows of the picture board
+score = brainscore.score(subject, 'GridGame-reach-5x5')   # 15 episodes, so 15 resets
+```
+
+The grid game's observation is a dict of arrays, so the policy compares observations
+with `same`; `==` on two arrays is an array, not one truth value.
+
+The model calls `reset()` of the object given as `policy=` when an episode begins (every
+`begin` signal: at the start of each closed-loop session, and of each trial when the
+task's `trial_memory` is `'none'`) and when `model.reset()` runs. The same holds for every
+part (`policy=`, `answer=`, `reply=`, `likelihood=`, an extractor): `reset()` is called on
+a part that has it, and on the object of a part that is a bound method (`policy=agent.act`
+resets `agent`), once per object. Declare in `policy_in_channels` every row key
+the policy reads (default `('observation',)`); the session sends only those. Declare in
+`policy_out_channels` the outputs the policy answers on (default `('motor',)`).
 
 ## Established robotics evaluators
 
