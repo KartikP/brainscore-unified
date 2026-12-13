@@ -137,3 +137,40 @@ def test_a_part_is_packaged_by_package_data_and_read_by_the_loader(tmp_path, mon
     trials = brainscore.load_dataset('things-eeg2', 'sub-03', 'test')
     assert trials.sizes['presentation'] == len(TEST) * 80 and trials.attrs['participant'] == 'sub-03'
     assert data.load_trials('sub-01', 'training').sizes['presentation'] == len(TRAIN) * 4
+
+
+def test_a_part_file_of_another_participant_is_refused(tmp_path, monkeypatch):
+    import shutil
+    import brainscore
+    from brainscore.data import package_data
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    monkeypatch.setattr(data, '_client', lambda: pytest.fail('a packaged part is read, not fetched'))
+    source = make_source(tmp_path / 'source')
+    output = package_data('things-eeg2', source=source, part='sub-01')
+    package_data('things-eeg2', source=source, part='sub-02')
+    shutil.copy(output / 'sub-02' / 'sub-02_test.nc', output / 'sub-01' / 'sub-01_test.nc')
+    with pytest.raises(ValueError, match='sub-01_test.nc is not read: it is not the file that the build wrote'):
+        brainscore.load_dataset('things-eeg2', 'sub-01', 'test')
+    (output / 'sub-02' / 'sub-02_extra.nc').write_bytes(b'')         # not listed in build.json
+    with pytest.raises(ValueError, match='does not list it'):
+        data.packaged_file('sub-02_extra.nc')
+    assert data.load_trials('sub-02', 'test').attrs['participant'] == 'sub-02'
+
+
+def test_a_flat_file_of_another_participant_is_refused(tmp_path, monkeypatch):
+    import shutil
+    from brainscore.data import package_data
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    monkeypatch.setattr(data, '_client', lambda: pytest.fail('a packaged file is read, not fetched'))
+    source = make_source(tmp_path / 'source')
+    (tmp_path / 'home').mkdir()
+    shutil.move(source / 'object_images', tmp_path / 'home' / 'things-images')
+    output = package_data('things-eeg2', source=source)
+    shutil.copy(output / 'sub-02_test.nc', output / 'sub-01_test.nc')
+    with pytest.raises(ValueError, match='it is not the file that the build wrote'):
+        data.load_trials('sub-01', 'test')
+    (output / 'build.json').unlink()        # a file with no build record (as fetched): its participant is checked
+    with pytest.raises(ValueError, match="holds the trials of 'sub-02', not of sub-01"):
+        data.load_trials('sub-01', 'test')

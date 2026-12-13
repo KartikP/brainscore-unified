@@ -78,14 +78,42 @@ def _fetch(key: str, path: Path, expected: str, client=None) -> Path:
     return path
 
 
+_UNCHANGED: dict = {}   # (file, size, mtime, inode, sha1): whether the file has the sha1 that its build recorded
+
+
+def _as_built(path: Path, root, listed: bool) -> Path:
+    """``path`` when it is the file that the build of the packaged folder checked (its sha1 in ``build.json``), or
+    when ``listed`` is False and ``build.json`` lists no such file (a file fetched from the hosted copy)."""
+    import json
+    from brainscore_core.supported_data_standards import sha1_hash
+    record = folder(root) / 'build.json'
+    try:
+        entry = json.loads(record.read_text())['files'][path.relative_to(folder(root)).as_posix()]
+    except (OSError, ValueError, KeyError, TypeError):
+        if not listed:
+            return path
+        raise ValueError(f'{path} is not read: {record} does not list it, so it is not a file of the build. Move it '
+                         'away, then package it again.') from None
+    stat = path.stat()
+    key = (str(path.absolute()), stat.st_size, stat.st_mtime_ns, stat.st_ino, entry['sha1'])
+    if key not in _UNCHANGED:           # the sha1 is read once for each process and file
+        _UNCHANGED[key] = stat.st_size == entry['bytes'] and sha1_hash(path) == entry['sha1']
+    if not _UNCHANGED[key]:
+        raise ValueError(f'{path} is not read: it is not the file that the build wrote (its sha1 is not the one '
+                         f'{record} records). Move it away, then package it again.')
+    return path
+
+
 def packaged_file(name: str, root=None) -> Path:
     """One packaged file: in the folder of its part (``sub-XX/``, a build of one participant), else in the packaged
-    folder, where it is fetched from the hosted copy when it is not there."""
+    folder, where it is fetched from the hosted copy when it is not there. A file that ``build.json`` lists is read
+    only when it is the file that the build wrote."""
     in_part = folder(root) / name.split('_', 1)[0] / name
     if name.startswith('sub-') and in_part.is_file():
-        return in_part
+        return _as_built(in_part, root, listed=True)
     path = folder(root) / name
-    return path if path.is_file() else _fetch(f'packaged/{name}', path, _hosted_sha256()[name])
+    return _as_built(path, root, listed=False) if path.is_file() else _fetch(
+        f'packaged/{name}', path, _hosted_sha256()[name])
 
 
 def load_trials(participant: str, split: str, root=None):
@@ -95,7 +123,13 @@ def load_trials(participant: str, split: str, root=None):
     import xarray as xr
     if participant not in PARTICIPANTS or split not in SPLITS:
         raise ValueError(f'a participant of {PARTICIPANTS} and a split of {SPLITS}; got {participant!r}, {split!r}')
-    return xr.open_dataarray(packaged_file(f'{participant}_{split}.nc', root))
+    path = packaged_file(f'{participant}_{split}.nc', root)
+    trials = xr.open_dataarray(path)
+    if trials.attrs.get('participant') != participant:
+        trials.close()
+        raise ValueError(f'{path} holds the trials of {trials.attrs.get("participant")!r}, not of {participant}: '
+                         'move it away, then package it again.')
+    return trials
 
 
 def load_stimulus_set(root=None):
