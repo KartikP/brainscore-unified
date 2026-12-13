@@ -60,9 +60,9 @@ A model value at or below these floors is noise.
 concepts in the order of `stimuli.csv`, 10 images each (`Gifford2022Things(training_concepts=300)`). The 200 test
 images, the 10 participants, the window and steps 1 to 4 do not change; the noise ceiling of step 2 is measured on
 these 3,000 training images, so the points that count can differ. Its values are not comparable with the values of
-the full form, and its floors are not the floors above. It is for a machine with less memory: from the formula of
-the memory plan (not measured), about 11 GB of host memory at the fit without a GPU and about 3 GB with one,
-against about 207 GB and 81 GB for the full form. The data that it reads are those of the full form: every packaged
+the full form, and its floors are not the floors above: they are not measured yet. It is for a machine with less
+memory: from the formula of the memory plan (not measured), about 11 GB of host memory at the fit without a GPU and
+about 3 GB with one, against about 207 GB and 81 GB for the full form. The data that it reads are those of the full form: every packaged
 file, and every image of `stimuli.csv` is checked.
 
 ## Limits

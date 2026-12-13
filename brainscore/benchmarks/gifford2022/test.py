@@ -319,3 +319,7 @@ def test_a_small_form_selects_the_first_concepts_in_the_order_of_the_stimulus_se
     assert np.array_equal(part['target'][fitted], whole['target'][rows])
     assert np.array_equal(part['target'][part['test']], whole['target'][whole['test']])
 
+
+def test_the_small_form_states_that_its_floors_are_not_measured():
+    assert eeg_benchmark._stated_text(SMALL)['floors'].startswith('not measured yet for this small form')
+    assert eeg_benchmark._stated_text(None)['floors'] == eeg_benchmark.STATED['floors']

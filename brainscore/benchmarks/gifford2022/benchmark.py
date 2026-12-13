@@ -31,7 +31,8 @@ Reference: the ceiling of the repeated test presentations (step 4); the null mod
 
 A small form (``training_concepts``) uses the training images of the first concepts only, in the order of the
 stimulus set (``stimuli.csv``, 10 images each), for the fit and for the training ceiling of step 2; the test images
-and steps 1 to 4 are those of the full form. Its values are not comparable with those of the full form.
+and steps 1 to 4 are those of the full form. Its values are not comparable with those of the full form, and its
+floors are not measured yet.
 """
 from functools import lru_cache, partial
 from typing import Optional
@@ -164,6 +165,8 @@ def _stated_text(concepts: Optional[int]) -> dict:
         return STATED
     images = f'the training images of the first {concepts} training concepts in the order of stimuli.csv'
     return {**STATED, 'training_concepts': concepts,
+            'floors': 'not measured yet for this small form: the floors in README.md are those of the full form; the '
+                      'ceiling is that of the 80 repeated test presentations',
             'point_selection': 'a sensor-time point counts when its noise ceiling (noise_ceiling) on the 4 training '
                                f'repetitions of {images} is above 0',
             'split': f'the authors\' split, the fit on {images} (10 images each) and the score on the 200 test '
