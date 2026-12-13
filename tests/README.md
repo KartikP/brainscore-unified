@@ -86,3 +86,9 @@ Check that the pins agree. `check_pins.py` fails when the pin sites name differe
 python unified/install/check_pins.py --root /path/to/siblings
 python unified/install/check_pins.py --core <sha> --vision my-branch --language ../language
 ```
+
+Run every lesson and every CPU experiment in a fresh kernel, without a change to the source (the notebooks that need a download or a GPU are listed as excluded in `brainscore/validation/notebooks.py`):
+
+```bash
+python -m brainscore.validation.notebooks --source unified/notebooks --out /path/to/new-folder
+```

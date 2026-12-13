@@ -22,8 +22,9 @@ the model's response to each participant's own play with the participant's brain
 
 - The time series: `package_data('cneuromod-mario-timeseries', part='sub-01')` (and sub-02, 03, 05,
   06), made on this machine from the public fMRIPrep outputs; see `brainscore/data/cneuromod/README.md`.
-- The media of each TR, from the public play videos of `mario.replays`:
-  `python -m brainscore.data.cneuromod.data_packaging.mario --packaged <packaged folder>`.
+- The media of each TR: the packaging of a participant makes them from the public play videos of
+  `mario.replays`. For an output packaged one session at a time, make them after the last session with
+  `python -m brainscore.data.cneuromod.data_packaging.mario --packaged <packaged folder> --part sub-01`.
   Brain-Score hosts no brain file and no frame. Super Mario Bros. is (c) Nintendo.
 
 ## The score

@@ -44,11 +44,11 @@ the means of 60-150, 150-300 and 300-500 ms, the count of time points (`n_time_b
 ## Reference
 
 The ceiling of the 80 repeated test presentations (step 4; the mean reliability 0.614). Floors, scored on this
-benchmark on a cloud GPU (NVIDIA L40S, himalaya torch_cuda backend, 2026-12-10):
+benchmark on a GPU (himalaya `torch_cuda` backend):
 
 | Model | Value | Note |
 |---|---|---|
-| `pixels` | 0.0359 | run with the kernels on the GPU (commit 54fa6721); the change to host kernels moved alexnet by 2.2e-7 |
+| `pixels` | 0.0359 | measured with the kernels on the GPU; with the kernels on the host, as the code keeps them, alexnet moved by 2.2e-7 |
 | `random-vit-b-32` | 0.0906 | |
 | `alexnet` (for comparison) | 0.3510 | |
 

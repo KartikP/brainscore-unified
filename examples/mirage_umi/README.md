@@ -19,7 +19,7 @@ with sufficient free space.
   MIRAGE source and checkpoint, calls upstream `run_inference`, and writes the
   output array and provenance for the host.
 
-Both processes run on the same machine. They exchange temporary files; no EC2
+Both processes run on the same machine. They exchange temporary files; no cloud
 management or network service is involved. A fresh worker loads the model for
 each clip. This keeps MIRAGE's Python and GPU dependencies out of the UMI host.
 
@@ -68,7 +68,7 @@ predictions through the existing fitting pipeline and call that paper parity.
 
 ## Verified released-model run
 
-On 2026-11-02, two GPU cases passed exact native/UMI/replay equality:
+Two GPU cases passed exact native/UMI/replay equality:
 
 | Input | Trained head | Output |
 |---|---|---|
@@ -77,7 +77,7 @@ On 2026-11-02, two GPU cases passed exact native/UMI/replay equality:
 
 These cases test different inputs and heads; they do not isolate a head effect.
 [qualification.json](qualification.json) records hashes and execution settings.
-Full arrays and recordings are archived outside Git. Replay reruns the model
+Full arrays and recordings are not in the repository. Replay reruns the model
 from recorded inputs; it does not return saved responses.
 
 `download_assets.py`, `prepare_clip.sh` and `prepare_synthetic_clip.py`
@@ -97,5 +97,5 @@ call takes about 3 ms, or 13 ms with the experiment and recording tools.
 
 Use `measure_overhead.py --help` for the reproducible timing driver.
 `timing_worker.py` adds benchmark-only phase timers around the unchanged native
-CLI or qualified worker. The full samples and recordings remain outside Git. The measurements
+CLI or the worker. The full samples and recordings are not in the repository. The measurements
 use an initialized host and fresh native workers with warm filesystem caches.

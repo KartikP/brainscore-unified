@@ -116,14 +116,8 @@ benchmark (Pereira2018) selects, at 0.873 against h.7's 0.761. The two benchmark
 genuinely disagree about depth. Reading GPT-2 at h.7 because h.7 wins here would be
 best-of-sweep, so this benchmark reports the layer chosen elsewhere and stays held out.
 
-A re-map to `h.9` was briefly made on 2026-09-07 and has been undone. That sweep ran while
-the unified Pereira variant showed native models one bare sentence at a time where the
-legacy path had always supplied the running passage context; with the two paths aligned,
-Pereira's depth curve peaks at the last block again.
-
-Sweeping gained Qwen +0.0003 over its inherited layer. The layer was carried over from
-a sweep run at the inverted alignment, so it was a guess; the plateau is broad enough
-(0.1306 ± 0.0013 across L30-L50) that the guess cost nothing. `layers.40` stays.
+For Qwen the sweep gains only +0.0003 over the registered `layers.40`: the plateau is broad
+(0.1306 ± 0.0013 across L30-L50).
 
 ### How this number moved
 
@@ -138,8 +132,7 @@ a sweep run at the inverted alignment, so it was a guess; the plateau is broad e
 The alignment fix is worth about 2x on its own. Two independent checks support it rather
 than an argmax over candidate splits: the reference pipeline hardcodes `[10:-5]`, and the
 FIR-delay curve only rises to a 9-12 s plateau (reproducing LITcoder's Figure 3B) once
-the alignment is right. At the inverted trim that curve fell monotonically, which was
-previously and wrongly explained as context and delays being substitutes.
+the alignment is right. At the inverted trim that curve fell monotonically.
 
 ### Within-TR pooling
 
@@ -251,6 +244,6 @@ mostly measuring story onsets. Those TRs are now excluded rather than padded
   `h.7` (0.1124 against 0.1013), and reading it there because it wins here would be
   best-of-sweep. Qwen's `layers.40` is confirmed on-plateau and needs no change.
 - Qwen3.6-27B needs four accelerators. It is registered and scores through the normal
-  scoring path, but at bf16 it is 54 GB and was run on 4x A10G. `device_map='auto'`
+  scoring path, but at bf16 it is 54 GB and needs four 24 GB cards. `device_map='auto'`
   left to itself packs each card to the brim and then OOMs on activations, so the plugin
   reserves 22% of each device (`WEIGHT_FRACTION`).
