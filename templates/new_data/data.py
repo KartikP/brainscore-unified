@@ -176,5 +176,6 @@ def load_choices() -> BehavioralAssembly:
 #         identifier=STIMULUS_SET_ID, bucket=..., csv_sha1=..., zip_sha1=...,
 #         csv_version_id=..., zip_version_id=...)
 #
-# See `brainscore/data/roar_yeatman2021/__init__.py` for a complete worked example.
+# See `brainscore/data/things_eeg2/` for a complete worked example (a hosted copy checked by its
+# sha256, and one packaging command that builds the same files from the public source).
 # Pin the checksums: an unpinned dataset can change under a published score.

@@ -84,9 +84,10 @@ shows the declaration.
 ## Publishing
 
 The loaders here read local files, which is right while developing. Registered datasets
-in this repository pull from S3 with pinned checksums and version ids so everyone scores
+in this repository pull from hosted storage with pinned checksums so everyone scores
 against byte-identical data. See the note at the bottom of `data.py`, and
-`brainscore/data/roar_yeatman2021/` for a complete worked example.
+`brainscore/data/things_eeg2/` for a complete worked example: a hosted copy checked by its
+sha256, one packaging command from the public source, parts, and licensed images at one place.
 
 Pin the checksums. An unpinned dataset can change underneath a published score.
 
