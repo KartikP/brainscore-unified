@@ -12,7 +12,7 @@ This page connects the [core concepts](02_core_concepts.md) to the classes you w
 | Record a region of a subject on some stimuli | `neural_response(subject, stimuli, ['neural:IT'])` |
 | Answer one step of a loop that a simulator owns | `model.process(row)` |
 
-`participate(session)` is the only method the contract requires, and the only one benchmarks and experiments call. `BrainScoreModel.process(row)` has one job: a loop that a simulator owns calls the model one step at a time. Do not write benchmarks against it.
+`participate(session)` is the only method the contract requires, and the only one benchmarks and experiments call. Do not write benchmarks against `process(row)`.
 
 ## Subjects
 
@@ -74,34 +74,7 @@ from brainscore.model_helpers.audio_wrapper import AudioWrapper
 
 Each wrapper is named after what it wraps; pick the one for your model. A model with two towers, such as CLIP, gets two entries: `extractor={'vision': image_wrapper, 'text': text_wrapper}`.
 
-A callable extractor returns one row per stimulus, in the order of `stimuli`, with `stimulus_id` on `presentation` and `neuroid_id` on `neuroid`:
-
-```python
-import numpy as np
-import pandas as pd
-from brainscore import BrainScoreModel
-from brainscore_core.streaming_helpers import neural_response
-from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
-from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-
-
-# Extractor: one unit, the sentence length
-def word_lengths(stimuli, layers):
-    values = np.array([[len(sentence)] for sentence in stimuli['sentence']], dtype=float)
-    return NeuroidAssembly(values, dims=['presentation', 'neuroid'],
-                           coords={'stimulus_id': ('presentation', list(stimuli['stimulus_id'])),
-                                   'neuroid_id': ('neuroid', [f'{layers[0]}.0'])})
-
-
-model = BrainScoreModel(identifier='word-length', extractor={'text': word_lengths},
-                        region_layer_map={'language': 'length'})
-# Record the region on two sentences
-sentences = StimulusSet(pd.DataFrame({'stimulus_id': ['s0', 's1'], 'sentence': ['a cat', 'the zebra']}))
-sentences.identifier = 'two-sentences'
-print(neural_response(model, sentences, ['neural:language']).values.tolist())   # [[5.0], [9.0]]
-```
-
-A callable cannot list its layers, so it counts as having every layer. Next to another extractor, every region then names its input with `LayerSelector(name=..., modality=...)`.
+A callable extractor returns a `NeuroidAssembly` with one row per stimulus, in the order of `stimuli`. It cannot list its layers, so it counts as having every layer: next to another extractor, every region then names its input with `LayerSelector(name=..., modality=...)`.
 
 ### `region_layer_map` values
 
@@ -120,7 +93,7 @@ A callable cannot list its layers, so it counts as having every layer. Next to a
 | `reply` | `prompt -> text` (or a `StreamEvent` with extra data) | `build_api_reply` (hosted APIs), `chat_parts` (Hugging Face chat models) |
 | `likelihood` | `(prompt, candidates) -> {candidate: log probability}` | `chat_parts` |
 | `policy` | `row -> {output channel: payload}`; keeps its own history and clears it in `reset()` | `build_api_policy` (hosted APIs), `DroidPolicy` (`brainscore.harnesses.droid_policy`), `LiberoChunkPolicy` (`brainscore.harnesses.libero_policy`) |
-| `intervention` | `StateChange -> (PerturbationApplied, undo_function)` | `build_pytorch_intervention(net)` |
+| `intervention` | a mapping `{channel: part}` (`lesion`, `stimulation`, `pharmacological`); each part is `StateChange -> (PerturbationApplied, undo_function)` | `build_pytorch_intervention(net)`, one part: `intervention={'lesion': build_pytorch_intervention(net)}` |
 | `behavioral_readout_layer` | a layer path; to answer a choice, add `behavior_map={'behavior:choice': ('readout', 'argmax')}` | |
 
 ## Events
@@ -134,7 +107,7 @@ A callable cannot list its layers, so it counts as having every layer. Next to a
 | output | `BehavioralAssembly` | behavior |
 | output | `PerturbationApplied` | perturbation |
 
-Each is carried as the `payload` of a `StreamEvent` on the matching channel. A closed-loop step is a **row**: a plain mapping of channel to payload. A policy answers with a mapping of output channel to payload, such as `{'motor': action}`.
+Each is carried as the `payload` of a `StreamEvent` on the matching channel.
 
 ## Sessions, protocols and experiments
 

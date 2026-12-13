@@ -19,7 +19,7 @@ REQUIRED = {
         'brainscore_vision/models/voneresnet_50_non_stochastic/vonenet/LICENSE'],
     'brainscore_language': ['*.dist-info/LICENSE',
         'brainscore_language/benchmarks/pereira2018/ceiling_packaging.py'],
-    'brainscore': ['brainscore/models/vjepa_v1/backbone/LICENSE',
+    'brainscore': ['*.dist-info/LICENSE', 'brainscore/models/vjepa_v1/backbone/LICENSE',
         'brainscore/models/vjepa_v1/backbone/NOTICE.md',
         'brainscore/data/rajalingham2018_2afc/*.csv'],
 }

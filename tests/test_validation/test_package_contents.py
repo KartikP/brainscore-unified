@@ -9,6 +9,7 @@ from brainscore.validation.package_contents import inspect_wheel
 
 def make_wheel(tmp_path, extra=None, missing=None):
     files = {
+        'brainscore-0.3.0.dist-info/LICENSE': 'MIT License',
         'brainscore/models/vjepa_v1/backbone/LICENSE': 'license',
         'brainscore/models/vjepa_v1/backbone/NOTICE.md': 'attribution',
         'brainscore/data/rajalingham2018_2afc/trials.csv': 'trial\n',
@@ -34,6 +35,11 @@ def test_portable_notebook_is_kept(tmp_path):
                                   'brainscore/__pycache__/model.pyc'])
 def test_rejects_accidental_packages_and_bytecode(tmp_path, name):
     assert inspect_wheel(make_wheel(tmp_path, {name: ''}), 'brainscore')['errors']
+
+
+def test_requires_package_license(tmp_path):
+    wheel = make_wheel(tmp_path, missing='brainscore-0.3.0.dist-info/LICENSE')
+    assert inspect_wheel(wheel, 'brainscore')['errors']
 
 
 def test_requires_third_party_notice(tmp_path):

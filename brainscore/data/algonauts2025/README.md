@@ -75,7 +75,7 @@ missing files are copies of the last whole file. If ffmpeg cannot cut a film,
 the script raises `FileNotFoundError`.
 
 Time and size for the training split of participant 1 (162,671 scans): the
-frames took about 12 minutes with 8 workers on a cloud machine, about 10 KB
+frames took about 12 minutes with 8 workers, about 10 KB
 each (about 1.6 GB). The sound is about 48 KB per scan (about 7.8 GB, computed
 from the format). The time of the clips and the sound, and the size of the
 clips, were not measured.
@@ -84,8 +84,8 @@ Other participants are 2, 3 and 5. Splits `friends_s7` and `ood` contain held-ou
 response placeholders, not measured responses available for local scoring.
 Do not treat those NaNs as an acquired human dataset.
 
-A fresh build is checked against `data_packaging/expected.json`, the record of a cloud
-rebuild (2026-11-17): the sha1 and exact content digest of the 12 assemblies. The three
+A fresh build is checked against `data_packaging/expected.json`, the record of a
+reference rebuild: the sha1 and exact content digest of the 12 assemblies. The three
 stimulus tables have no expected record yet: their rows hold film and transcript paths of
 the build machine's source folder, so a record taken there cannot match another machine.
 The frames, clips and sound files have none.

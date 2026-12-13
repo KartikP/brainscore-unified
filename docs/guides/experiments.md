@@ -255,17 +255,21 @@ trials = result.trials()           # one row per trial
 it = result.neural('IT', condition='lesioned')
 ```
 
-`trials()` has one row for each presented trial (a repeated stimulus has one row for
-each time it was shown): `condition`, `repetition` and `stimulus_id`, then the stimulus
-set's own columns (a noise level, a word length), then each saved answer: `choice`,
-`p(<label>)`, `rt`, `rating`, `text`. For each answer, `<answer>_state` and
-`<answer>_reason` are the state Brain-Score stored for the trial (`valid`, `invalid` or
-`missing`) and why; `<answer>_raw`, `<answer>_valid` and `<answer>_error` are the reply,
-whether the model side could read it, and why not. A trial the model did not answer has
-a row with state `missing`. The column `rows_from` says where the rows come from: the
-answers saved after each completed session, or, for a session that ended with an error,
-the answers seen before the error. An analysis can count or drop invalid and missing
-trials by their state:
+`trials()` has one row for each trial answer: `condition`, `repetition` and
+`stimulus_id`, then the stimulus set's own columns (a noise level, a word length), then
+each saved answer: `choice`, `p(<label>)`, `rt`, `rating`, `text`. For each answer,
+`<answer>_state` and `<answer>_reason` are the state Brain-Score stored for the trial
+(`valid`, `invalid` or `missing`) and why; `<answer>_raw`, `<answer>_valid` and
+`<answer>_error` are the reply, whether the model side could read it, and why not. The
+column `rows_from` says where the rows come from. For a session with finalized answers
+(`'finalized answers'`) there is one row for each presented trial (a repeated stimulus
+has one row for each time it was shown), and a trial the model did not answer has a row
+with state `missing`. A session with no finalized answer (`'observed events'`) has one
+row for each trial with an answer seen in the session, and a trial with no seen answer
+has no row. A session has no finalized answer when it ended with an error, when a
+history limit dropped responses, or when the session (or the replay of its record) made
+no output request. An analysis can count or drop invalid and missing trials by their
+state:
 
 ```python
 valid = trials[trials['choice_state'] == 'valid']

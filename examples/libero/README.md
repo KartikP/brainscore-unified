@@ -125,14 +125,14 @@ This work supplements the required trained DROID check; it does not replace it.
 
 ## Diagnosing variation across server restarts
 
-The first GPU smoke run completed 10/10 reference trials, but fresh-server action
-replay was not exact. A reference-only repeat also differed. These initial runs
-remain failed exact-reproducibility checks, not accepted numerical tolerances.
+Without saved tuning results, action replay on a fresh GPU server is not exact: in a
+10-trial smoke run a repeat of the reference also differed. The exact-action check
+accepts no numerical tolerance.
 
 Set `UMI_XLA_AUTOTUNE_CACHE=1` to save the reference server's GPU autotuning
 results and require subsequent servers to reuse them. Flags and the tuning file
 are retained with the evidence. This is a separate execution profile that must
-pass its own reference, replay, and UMI runs before being called qualified.
+pass its own reference, replay, and UMI runs before its results are accepted.
 The exact-action gate remains unchanged. See
 [OpenXLA's determinism guidance](https://openxla.org/xla/determinism).
 
@@ -157,7 +157,7 @@ profile that produced the selected corpus.
 OpenPI JAX sampler. `qualify_tools.py` compares baseline, recorded, ablated and
 restored inference on saved requests.
 
-The instrumentations have 36 CPU checks plus trained NVIDIA L4 same-input and remote checks. Selected-unit recording at all three sites preserved actions exactly on ten inputs each. The separate ten-task simulator check uses shared GPU autotuning results; it is not full benchmark reproduction.
+The instrumentations have 36 CPU checks plus same-input and remote checks with the trained policy on a GPU. Selected-unit recording at all three sites preserved actions exactly on ten inputs each. The separate ten-task simulator check uses shared GPU autotuning results; it is not full benchmark reproduction.
 
 To run the optional tests, add these dependencies to an isolated Python 3.11
 UMI test environment. `OPENPI_SOURCE` must point to the pinned checkout above:
