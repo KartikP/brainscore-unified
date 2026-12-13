@@ -214,8 +214,9 @@ def _load_assembly(identifier: str, version_id: str, sha1: str, merge_stimulus_s
                    built: Optional[Path] = None):
     """The hosted assembly, or ``built``: a local build that passed its check, read as the hosted file is."""
     from brainscore import load_stimulus_set
+    from brainscore_core.supported_data_standards.brainio import assemblies
     from brainscore_core.supported_data_standards.brainio.assemblies import (
-        NeuronRecordingAssembly, StimulusMergeAssemblyLoader, StimulusReferenceAssemblyLoader,
+        NeuronRecordingAssembly,
     )
     from brainscore_core.supported_data_standards.brainio.s3 import (
         load_assembly_from_s3,
@@ -223,7 +224,8 @@ def _load_assembly(identifier: str, version_id: str, sha1: str, merge_stimulus_s
 
     if built is not None:
         stimulus_set = load_stimulus_set(STIMULUS_ID)
-        loader = StimulusMergeAssemblyLoader if merge_stimulus_set_meta else StimulusReferenceAssemblyLoader
+        loader = (assemblies.StimulusMergeAssemblyLoader if merge_stimulus_set_meta
+                  else assemblies.StimulusReferenceAssemblyLoader)
         assembly = loader(cls=NeuronRecordingAssembly, file_path=built, stimulus_set=stimulus_set,
                           stimulus_set_identifier=stimulus_set.identifier).load()
         assembly.attrs['identifier'] = identifier
