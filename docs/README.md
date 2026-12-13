@@ -51,7 +51,7 @@ Each guide answers one "how do I" question. They are grouped by task.
 ## Reference
 
 - [Glossary](04_glossary.md): every term, one line each.
-- [Feature status](reference/features.md): what is core, what is advanced, and what is still experimental; old names and their replacements.
+- [Feature status](reference/features.md): what is core, what is advanced, and what is still experimental.
 - [Activation caching](reference/caching.md): what the activation cache key holds, its limits, and how to turn it off.
 - [Large model downloads](reference/model_downloads.md): the download check of the large checkpoints and how to allow the download.
 - [Interpretability tools](reference/interpretability_tools.md): linear probe, LEACE, contrastive steering, and attribution and activation patching.

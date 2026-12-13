@@ -11,7 +11,7 @@ The shared extraction cache checks:
 
 The unified text, VLM, audio, and video wrappers use an explicit key: the wrapper class, the `_VERSION` in its class body, its settings (`CACHE_FIELDS`, batch size included), the model state above, the input device, and the inputs. The identifier and the source text are not part of it, so two registrations with the same weights and settings share one entry, and an edit that keeps values keeps the key. A change that moves the values a wrapper extracts must raise `_VERSION` in its class body; `tests/test_model_helpers/test_wrapper_cache_guard.py` fails when values move under an unchanged `_VERSION`. The version is read only from the body of the wrapper's own class, never inherited and never from its module: a subclass without `_VERSION` in its own class body extracts every time and warns once, wherever it is defined; with it, it is cached under its own key, and it needs its own guard test.
 
-Changing these inputs causes a cache miss. Identical contents can reuse entries across model instances. Entries created with older keys remain on disk but do not satisfy the new content checks.
+Changing these inputs causes a cache miss. Identical contents can reuse entries across model instances.
 
 This applies to vision's standard `PytorchWrapper` and unified's text, VLM, audio, and `VideoWrapper` extraction paths. Vision's separate `activations.temporal` extractor still has name-based caching and success-only hook cleanup. It is not covered by these fixes. Disable result caching when using that extractor with changing weights or inputs; its failure cleanup still needs repair.
 
@@ -43,7 +43,3 @@ python -m brainscore.doctor     # checks that the folder is writable
 Scoring checks writable result storage before constructing either the benchmark or the model. The unified entry point also checks local assets declared for that benchmark. Data errors raised by benchmark construction therefore occur before model loading.
 
 This does not guarantee every failure is knowable in advance. Lazy or undeclared data needs, remote availability, and model compatibility without lightweight model metadata can still require later checks. Preflight does not download data to prove access or qualify scientific correctness.
-
-## Cache-key migration
-
-Content-aware keys use the `v2-` prefix. Existing `v1-` and name-only entries are not reused or deleted automatically. Allow time and storage for the first recomputation. This is a cache format change; it does not change the benchmark's scoring definition.

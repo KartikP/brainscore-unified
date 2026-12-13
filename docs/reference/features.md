@@ -51,18 +51,6 @@ Features are grouped by how much you need to know to use them, and by how settle
 | Brain-surface visualization | `brainscore.visualization` |
 | Human participants through the same session interface | Prototype, `brainscore.harnesses.human`. |
 
-## Names
+## Model entry points
 
-Each part has one name. The older names in the right column were removed without an alias; code that uses them fails.
-
-| Current | Removed name |
-| --- | --- |
-| `participate(session)` | `interact(session)` |
-| `extractor=` | `activations_model=`, `preprocessors=` |
-| `answer=` | `generation_fn=` |
-| `policy=` | `action_fn=` |
-| `intervention=` | `state_change_fn=` |
-| `region_layer_map` values with `modality=` | `region_modality_map=` |
-| none: the activation cache key holds the weights | `backbone_id=` on `BrainScoreModel` and on the wrappers of `brainscore.model_helpers` (the legacy vision `PytorchWrapper` keeps its own `backbone_id`: it names the path of its stored activations, and that path does not change here) |
-
-`BrainScoreModel.process(row)` has one job: a loop that a simulator owns calls the model one step at a time. It is not part of the contract. `BrainScoreModel.start_recording` and `start_task` were removed: record a region with `neural_response`, answer a task with `behavioral_response`, and send a `StateChange` with `apply_state_change`. Benchmarks call `participate`.
+`BrainScoreModel.process(row)` has one job: a loop that a simulator owns calls the model one step at a time. It is not part of the contract. Benchmarks call `participate`. The legacy vision `PytorchWrapper` keeps its own `backbone_id`: it names the path of its stored activations ([Activation caching](caching.md)).
