@@ -848,8 +848,11 @@ def _sun2025_source(tmp_path, monkeypatch, offline):
 
 
 def _cneuromod_source(tmp_path, monkeypatch, offline):
+    from tests.test_data.test_cneuromod_data import _replays
     monkeypatch.setitem(sys.modules, 'nibabel', REAL_NIBABEL)     # the stand-in nibabel reads GIfTI only
-    return make_cneuromod_source(tmp_path / 'cneuromod')
+    source = make_cneuromod_source(tmp_path / 'cneuromod')
+    _replays(source)          # the play videos that the mario command makes the media from (ffmpeg)
+    return source
 
 
 def _nsd_source(tmp_path, monkeypatch, offline):

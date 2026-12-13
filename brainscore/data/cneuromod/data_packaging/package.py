@@ -49,6 +49,9 @@ def main(argv=None) -> None:
     args = parser.parse_args(argv)
     module = importlib.import_module(f'brainscore.data.cneuromod.data_packaging.{args.dataset}')
     participants, session = shared.scope(module, args.part)
+    media = hasattr(module, 'write_media') and session is None      # mario: the media of each TR, made here
+    if media:
+        module.check_media_tools()          # before any download
     fetching = not Path(args.source).exists()
     root = data_home() / 'sources' / 'cneuromod' if fetching else Path(args.source)
     form_repository = module.GLMSINGLE if args.form == 'glmsingle' else f'{module.NAME}.timeseries'
@@ -95,6 +98,13 @@ def main(argv=None) -> None:
         if columns is None:         # the parcels present in the participant's own atlas
             shared.write_csv(neuroid, out / participant / 'atlas' / 'parcels.csv')
         shared.timeseries_assembly(module, root / module.REPOSITORY, participant, h5, neuroid, columns, number, out)
+    if media:
+        replays = shared.clone(root, module.REPLAYS) if fetching else root / module.REPLAYS
+        for participant in needed:
+            print(module.write_media(out, participant, replays), flush=True)
+    elif hasattr(module, 'write_media'):
+        print('One session only: make the media of each TR after the last session of the participant with '
+              f'`python -m brainscore.data.cneuromod.data_packaging.mario --packaged <output> --part {args.part.split("/")[0]}`.')
 
 
 def _timeseries_neuroids(form: str, files: list, masks: list, labels: Path) -> tuple:
