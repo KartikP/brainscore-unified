@@ -176,5 +176,6 @@ def load_choices() -> BehavioralAssembly:
 #         identifier=STIMULUS_SET_ID, bucket=..., csv_sha1=..., zip_sha1=...,
 #         csv_version_id=..., zip_version_id=...)
 #
-# See `brainscore/data/roar_yeatman2021/__init__.py` for a complete worked example.
+# See `brainscore/data/lahner2024/__init__.py` for a complete worked example (hosted files loaded
+# with their pinned sha1, and the lahner2024-motion command that builds its file from the public source).
 # Pin the checksums: an unpinned dataset can change under a published score.
