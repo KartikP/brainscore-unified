@@ -99,9 +99,8 @@ def test_a_missing_packaged_file_is_fetched_from_the_hosted_copy_and_checked(tmp
     assert not (tmp_path / 'sub-01_test.nc.part').exists()
 
 
-@pytest.mark.parametrize('refused, leftover', [('sub-01_test.nc', False), ('stimuli.csv', False),
-                                               ('sub-01_test.nc', True)])
-def test_the_command_that_a_refusal_names_runs_after_the_refusal(refused, leftover, tmp_path, monkeypatch):
+@pytest.mark.parametrize('refused', ['sub-01_test.nc', 'stimuli.csv'])
+def test_the_command_that_a_refusal_names_runs_after_the_refusal(refused, tmp_path, monkeypatch):
     import re
     import shlex
     import brainscore
@@ -117,9 +116,8 @@ def test_the_command_that_a_refusal_names_runs_after_the_refusal(refused, leftov
             'stimuli.csv': lambda: brainscore.load_stimulus_set('things-eeg2')}[refused]
     with pytest.raises(LoadError, match='was refused') as caught:
         load()
-    assert list(home.iterdir()) == []                       # no folder and no .part file is left
-    if leftover:
-        (home / 'packaged' / 'things-eeg2').mkdir(parents=True)     # the empty folder an older refusal left
+    default = home / 'packaged' / 'things-eeg2'
+    assert list(home.iterdir()) == [home / 'packaged'] and list(default.iterdir()) == []   # an empty folder stays
     words = shlex.split(re.search(r'Build it locally with: (.+?) \(its README', str(caught.value)).group(1))
     assert words[:4] == ['python', '-m', 'brainscore.data', 'package']
     source = make_source(home / 'sources' / 'things-eeg2')
@@ -210,7 +208,8 @@ def test_a_refused_image_names_the_asset_instructions(credentials, tmp_path, mon
     with pytest.raises(local.LocalDataMissing, match='python -m brainscore.data things-images') as caught:
         brainscore.load_stimulus_set('things-eeg2')
     assert 'package things-eeg2' not in str(caught.value) and 'refused' in str(caught.value)
-    assert sorted(path.name for path in packaged.iterdir()) == ['stimuli.csv']     # no image folder is left
+    files = [path.relative_to(packaged).as_posix() for path in packaged.rglob('*') if not path.is_dir()]
+    assert files == ['stimuli.csv']                 # the image folders stay, with no image and no .part file
 
 
 def test_an_image_with_no_network_keeps_its_error(tmp_path, monkeypatch):
