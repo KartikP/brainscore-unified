@@ -84,8 +84,8 @@ def packaged(tmp_path, monkeypatch):
     return root
 
 
-def _benchmark(root, participants=('sub-01', 'sub-02')):
-    return Gifford2022Things(participants, identifier='Gifford2022-EEG-things', root=root)
+def _benchmark(root, participants=('sub-01', 'sub-02'), **options):
+    return Gifford2022Things(participants, identifier='Gifford2022-EEG-things', root=root, **options)
 
 
 def test_a_model_whose_layers_carry_the_signal_scores_near_its_ceiling_and_states_the_time_points(packaged):
@@ -189,3 +189,73 @@ def test_a_fit_the_host_cannot_hold_is_refused_before_it_starts(packaged, monkey
     with pytest.raises(memory.MemoryError, match='2 bands'):
         brainscore.score(_model(), _benchmark(packaged), check_mem=False)
     assert not called
+
+
+SMALL = 5                       # training concepts of the small form: the first 5 of the 10, 4 images each here
+SMALL_TRAINING = [image for image in TRAINING if image.rsplit('_', 1)[0] in CONCEPTS[:SMALL]]
+
+
+def test_a_small_form_fits_on_the_first_concepts_and_scores_the_same_test_images(packaged, monkeypatch):
+    seen = []
+    real = eeg_benchmark.banded_ridge
+
+    def spy(bands, Y_train, train, test, **options):
+        seen.append((np.asarray(train), options['groups']))
+        return real(bands, Y_train, train, test, **options)
+    monkeypatch.setattr(eeg_benchmark, 'banded_ridge', spy)
+    benchmark = _benchmark(packaged, training_concepts=SMALL)
+    stimuli = benchmark.stimulus_set
+    assert list(stimuli['stimulus_id']) == SMALL_TRAINING + TEST and len(SMALL_TRAINING) == SMALL * 4
+    assert stimuli.identifier == f'things-eeg2-{SMALL}-concepts'
+    assert set(stimuli.stimulus_paths) == set(SMALL_TRAINING + TEST)
+    score = brainscore.score(_model(), benchmark, check_mem=False)
+    (train, groups), = seen
+    assert train.sum() == len(SMALL_TRAINING) and set(groups) == set(CONCEPTS[:SMALL])
+    facts = score.attrs['per_participant']['sub-01']
+    assert facts['n_images_fitted'] == len(SMALL_TRAINING) and facts['n_images_scored'] == len(TEST)
+    assert np.isfinite(float(score)) and score.attrs['training_concepts'] == SMALL
+    assert f'first {SMALL} training concepts' in score.attrs['split']
+    assert f'first {SMALL} training concepts' in score.attrs['point_selection']
+
+
+def test_the_test_split_and_its_targets_do_not_change_with_the_count(packaged):
+    full = Gifford2022Things(identifier='x', root=packaged).stimulus_set
+    small = Gifford2022Things(identifier='x', root=packaged, training_concepts=SMALL).stimulus_set
+    for participant in ('sub-01', 'sub-02'):
+        whole = eeg_benchmark._data(participant, full, root=packaged)
+        part = eeg_benchmark._data(participant, small, root=packaged, concepts=SMALL)
+        assert np.array_equal(whole['stimulus_id'][whole['test']], part['stimulus_id'][part['test']])
+        assert np.array_equal(whole['target'][whole['test']], part['target'][part['test']])
+        assert np.array_equal(whole['ceiling'], part['ceiling'])
+        fitted = ~part['test']
+        assert np.array_equal(part['stimulus_id'][fitted], SMALL_TRAINING)
+        assert np.array_equal(part['target'][fitted], whole['target'][:len(SMALL_TRAINING)])
+
+
+def test_the_full_form_is_every_concept_and_states_no_count(packaged):
+    benchmark = _benchmark(packaged)
+    assert list(benchmark.stimulus_set['stimulus_id']) == TRAINING + TEST
+    assert benchmark.stimulus_set.identifier == 'things-eeg2'
+    assert 'training_concepts' not in eeg_benchmark._stated_text(None) and eeg_benchmark._stated_text(
+        None) is eeg_benchmark.STATED
+
+
+@pytest.mark.parametrize('count', [4, 0, -1, 4.0, 5.0, True, '300'])
+def test_a_count_below_five_concepts_or_not_a_whole_number_is_refused_with_its_reason(count):
+    with pytest.raises(ValueError, match='at least 5, because the fit chooses its penalties on 5 inner folds'):
+        Gifford2022Things(identifier='x', training_concepts=count)
+
+
+def test_a_count_above_the_concepts_of_the_data_is_refused(packaged):
+    with pytest.raises(ValueError, match='training_concepts: 11, but the training images have 10 concepts'):
+        _benchmark(packaged, training_concepts=11).stimulus_set
+
+
+def test_the_memory_plan_of_a_small_form_counts_its_images(packaged):
+    full, small = _benchmark(packaged).execution_plan, _benchmark(packaged, training_concepts=SMALL).execution_plan
+    assert small.n_extraction_presentations == small.metric_feature_width == len(SMALL_TRAINING + TEST)
+    assert small.n_targets == full.n_targets == 2 * SENSORS * 44
+    assert small.data_bytes < full.data_bytes and small.data_peak_bytes < full.data_peak_bytes
+    counts = eeg_benchmark._sizes('sub-01', packaged, SMALL)
+    assert counts['training'] == len(SMALL_TRAINING) and counts['images'] == len(SMALL_TRAINING + TEST)
+    assert counts['trial_values'] == (len(SMALL_TRAINING) * 4 + len(TEST) * 8) * SENSORS * len(TIMES)
