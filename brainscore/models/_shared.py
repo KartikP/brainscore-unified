@@ -15,6 +15,9 @@ from sklearn.utils.extmath import svd_flip
 
 AUDIO_HF_ID = 'facebook/wav2vec2-base'
 AUDIO_LAYER = 'encoder.layers.6'
+# The behavior outputs that the answering parts of a picture and language model pair give.
+ANSWERED = ('behavior', 'behavior:choice', 'behavior:rating', 'behavior:text', 'behavior:probabilities',
+            'behavior:log_probabilities', 'behavior:rt')
 
 
 

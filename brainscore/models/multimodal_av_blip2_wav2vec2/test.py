@@ -12,6 +12,7 @@ def test_cortex_names_the_vision_blocks_of_blip2_and_a_session_answers_it(monkey
     import numpy as np
     import torch
     from brainscore_core.streaming_helpers import neural_response
+    from brainscore.models import _shared
     from brainscore.models.blip2_opt_2_7b import model as blip2
     from . import model as family
     monkeypatch.setattr(blip2, 'load_blip2', lambda identifier: (torch.nn.Linear(1, 1), None))
@@ -23,7 +24,7 @@ def test_cortex_names_the_vision_blocks_of_blip2_and_a_session_answers_it(monkey
                         UncalledExtractor(f'{identifier}-text', [family.REGION_LAYER_MAP['language_system']]))
     monkeypatch.setattr(blip2, 'answering_parts', lambda model, processor: dict.fromkeys(
         ('answer', 'reply', 'likelihood'), lambda *args, **kwargs: None))
-    monkeypatch.setattr(family, 'build_audio_wrapper', lambda identifier, random_init=False: (
+    monkeypatch.setattr(_shared, 'build_audio_wrapper', lambda identifier, random_init=False: (
         UncalledExtractor(f'{identifier}-audio', [f'encoder.layers.{i}' for i in range(12)]), None))
     subject = family.get_model('blip2-wav2vec2')
     assert subject.region_layer_map['cortex'].layer_paths == blip2.CORTEX_LAYERS

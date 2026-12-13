@@ -18,7 +18,6 @@ on every cold load). The CLIP and V-JEPA combos already cover all
 4 signal/null permutations between them.
 """
 from brainscore import BrainScoreModel, LayerSelector
-from brainscore.models._shared import build_audio_wrapper
 
 
 REGION_LAYER_MAP = {
@@ -41,12 +40,10 @@ REGION_MODALITY_MAP = {
 }
 
 
-# The behavior outputs that the answering parts give.
-ANSWERED = ('behavior', 'behavior:choice', 'behavior:rating', 'behavior:text', 'behavior:probabilities',
-            'behavior:log_probabilities', 'behavior:rt')
-
 def get_model(identifier: str) -> BrainScoreModel:
     assert identifier == 'blip2-wav2vec2'
+    # Heavy imports stay inside get_model: __init__.py imports this file, and a registration loads none.
+    from brainscore.models._shared import ANSWERED, build_audio_wrapper
     from brainscore.models.blip2_opt_2_7b.model import (CORTEX, answering_parts, load_blip2, picture_extractor,
                                                         text_extractor)
     from brainscore.model_helpers.device import select_device
