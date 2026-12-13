@@ -9,6 +9,7 @@ and the per-scan tables through ``per_scan_stimuli``.
 
 import shlex
 from collections import Counter
+from functools import partial
 from pathlib import Path
 from typing import Dict, Optional, Sequence
 
@@ -255,29 +256,19 @@ def probe_stimuli(kind: str, root: Path, identifier: str):
     return table
 
 
-def _assembly_loader(split: str, participant: int):
-    return lambda root=None: load_algonauts2025_assembly(
-        split, participant, root=root)
-
-
-def _stimulus_set_loader(split: str):
-    return lambda root=None: load_algonauts2025_stimulus_set(
-        split, root=root)
-
-
 # Each identifier on its own line: a plugin folder is imported when an identifier on a line of it is asked for.
-stimulus_set_registry['Algonauts2025-friends'] = _stimulus_set_loader('friends')
-stimulus_set_registry['Algonauts2025-friends-s7'] = _stimulus_set_loader('friends_s7')
-stimulus_set_registry['Algonauts2025-ood'] = _stimulus_set_loader('ood')
-data_registry['Algonauts2025-friends-sub01'] = _assembly_loader('friends', 1)
-data_registry['Algonauts2025-friends-sub02'] = _assembly_loader('friends', 2)
-data_registry['Algonauts2025-friends-sub03'] = _assembly_loader('friends', 3)
-data_registry['Algonauts2025-friends-sub05'] = _assembly_loader('friends', 5)
-data_registry['Algonauts2025-friends-s7-sub01'] = _assembly_loader('friends_s7', 1)
-data_registry['Algonauts2025-friends-s7-sub02'] = _assembly_loader('friends_s7', 2)
-data_registry['Algonauts2025-friends-s7-sub03'] = _assembly_loader('friends_s7', 3)
-data_registry['Algonauts2025-friends-s7-sub05'] = _assembly_loader('friends_s7', 5)
-data_registry['Algonauts2025-ood-sub01'] = _assembly_loader('ood', 1)
-data_registry['Algonauts2025-ood-sub02'] = _assembly_loader('ood', 2)
-data_registry['Algonauts2025-ood-sub03'] = _assembly_loader('ood', 3)
-data_registry['Algonauts2025-ood-sub05'] = _assembly_loader('ood', 5)
+stimulus_set_registry['Algonauts2025-friends'] = partial(load_algonauts2025_stimulus_set, 'friends')
+stimulus_set_registry['Algonauts2025-friends-s7'] = partial(load_algonauts2025_stimulus_set, 'friends_s7')
+stimulus_set_registry['Algonauts2025-ood'] = partial(load_algonauts2025_stimulus_set, 'ood')
+data_registry['Algonauts2025-friends-sub01'] = partial(load_algonauts2025_assembly, 'friends', 1)
+data_registry['Algonauts2025-friends-sub02'] = partial(load_algonauts2025_assembly, 'friends', 2)
+data_registry['Algonauts2025-friends-sub03'] = partial(load_algonauts2025_assembly, 'friends', 3)
+data_registry['Algonauts2025-friends-sub05'] = partial(load_algonauts2025_assembly, 'friends', 5)
+data_registry['Algonauts2025-friends-s7-sub01'] = partial(load_algonauts2025_assembly, 'friends_s7', 1)
+data_registry['Algonauts2025-friends-s7-sub02'] = partial(load_algonauts2025_assembly, 'friends_s7', 2)
+data_registry['Algonauts2025-friends-s7-sub03'] = partial(load_algonauts2025_assembly, 'friends_s7', 3)
+data_registry['Algonauts2025-friends-s7-sub05'] = partial(load_algonauts2025_assembly, 'friends_s7', 5)
+data_registry['Algonauts2025-ood-sub01'] = partial(load_algonauts2025_assembly, 'ood', 1)
+data_registry['Algonauts2025-ood-sub02'] = partial(load_algonauts2025_assembly, 'ood', 2)
+data_registry['Algonauts2025-ood-sub03'] = partial(load_algonauts2025_assembly, 'ood', 3)
+data_registry['Algonauts2025-ood-sub05'] = partial(load_algonauts2025_assembly, 'ood', 5)
