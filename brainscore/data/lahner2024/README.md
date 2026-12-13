@@ -55,7 +55,7 @@ not interchangeable.
 ### lahner2024
 
 - Source: BOLD Moments (Lahner et al. 2024), OpenNeuro ds005165 v1.0.4, https://openneuro.org/datasets/ds005165; licence as OpenNeuro states it for ds005165 (not recorded in this plugin). The hosted files (BOLDMoments stimuli and Lahner2024-fMRI GLM responses) came from vision pull request #1249 (YingtianDt), whose packaging code is not in any repository read so far.
-- Access: public, no account (the OpenNeuro data); a hosted file that the request reaches is public; a refused request (403) means it is private.
+- Access: public, no account (the OpenNeuro data). The hosted GLM responses and BOLDMoments stimuli are for the Brain-Score organization only: a request without access is refused (403), and no local build exists.
 - Needs: not known.
 - Command: none yet. No script builds the GLM responses and the BOLDMoments stimuli from OpenNeuro. A maintainer needs: the packaging code of vision pull request #1249, or a new script from the ds005165 GLM betas and clips; the rule that keeps 1,026 of the 1,102 videos (933 training-set, 93 test-set), which is not written anywhere found; then a cloud run that compares the rebuilt files with the registered sha1 or, for the netCDF file, with the hosted values.
 - Writes: `stimulus_BOLDMoments.csv`, `stimulus_BOLDMoments.zip`, `assy_Lahner2024-fMRI.nc`. Use the hosted files: `brainscore.load_dataset` fetches them.

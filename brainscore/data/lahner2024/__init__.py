@@ -78,7 +78,8 @@ data_builder_registry['lahner2024'] = lambda: DataBuilder(
     source=f'{_OPENNEURO} The hosted files ({STIMULUS_ID} stimuli and {ASSEMBLY_ID} GLM responses) '
            'came from vision pull request #1249 (YingtianDt), whose packaging code is not in any '
            'repository read so far.',
-    access='public, no account (the OpenNeuro data); a hosted file that the request reaches is public; a refused request (403) means it is private.',
+    access='public, no account (the OpenNeuro data). The hosted GLM responses and BOLDMoments stimuli are for the '
+           'Brain-Score organization only: a request without access is refused (403), and no local build exists.',
     layout='not known: the GLM betas and clips of ds005165 that the hosted files were made from.',
     needs='not known.',
     writes=f'`stimulus_{STIMULUS_ID}.csv`, `stimulus_{STIMULUS_ID}.zip`, `assy_{ASSEMBLY_ID}.nc`. '
