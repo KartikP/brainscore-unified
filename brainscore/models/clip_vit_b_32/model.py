@@ -11,7 +11,6 @@ Similarly, TextWrapper wraps text_model directly. All region_layer_map paths
 are therefore relative to the respective sub-module root.
 """
 
-import functools
 from typing import List
 
 import torch
@@ -22,18 +21,7 @@ from brainscore.model_helpers.text_wrapper import TextWrapper
 from brainscore import BrainScoreModel, CompositeSelector, LayerSelector
 from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 from brainscore_core.hf_compat import pin_image_processor
-
-
-def _load_preprocess_images(image_filepaths, processor):
-    """The images at ``image_filepaths`` as RGB, prepared by a HuggingFace image ``processor``."""
-    images = []
-    for path in image_filepaths:
-        with Image.open(path) as img:
-            if img.mode != 'RGB':
-                img = img.convert('RGB')
-            images.append(img.copy())
-    processed = processor(images=images, return_tensors='pt')
-    return processed['pixel_values'].numpy()
+from brainscore.models._hf_image import hf_image_preprocessing
 
 
 REGION_LAYER_MAP = {
@@ -90,7 +78,7 @@ def picture_extractor(clip_model, clip_processor, identifier: str, backbone_id=N
         identifier=identifier,
         backbone_id=backbone_id,
         model=clip_model.vision_model,
-        preprocessing=functools.partial(_load_preprocess_images, processor=clip_processor),
+        preprocessing=hf_image_preprocessing(clip_processor),
     )
     wrapper.independent_layers = True
     return wrapper

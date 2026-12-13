@@ -354,3 +354,38 @@ def test_timm_preprocessing_keeps_the_key_of_the_frozen_loader(folder, monkeypat
                                                                        transforms=_FixedTransform()))
     assert created == [(wrapper.identifier.replace(':', '.'), {'pretrained': True})]
     assert wrapper.independent_layers is True
+
+
+# The picture loader of clip-vit-b-32 and blip2-opt-2.7b as it was when their activation keys were written, compiled
+# with the module import that it reads (``Image``, imported at the top of its module).
+_FROZEN_HF_IMAGE_LOADER = """
+from PIL import Image
+
+
+def _load_preprocess_images(image_filepaths, processor):
+    \"\"\"The images at ``image_filepaths`` as RGB, prepared by a HuggingFace image ``processor``.\"\"\"
+    images = []
+    for path in image_filepaths:
+        with Image.open(path) as img:
+            if img.mode != 'RGB':
+                img = img.convert('RGB')
+            images.append(img.copy())
+    processed = processor(images=images, return_tensors='pt')
+    return processed['pixel_values'].numpy()
+"""
+
+
+@pytest.mark.parametrize('folder', ['clip_vit_b_32', 'blip2_opt_2_7b'])
+def test_hf_picture_preprocessing_keeps_the_key_of_the_frozen_loader(folder):
+    """The preprocessing of the CLIP and BLIP-2 picture extractors is part of their activation key: the loader keeps
+    the name, code and read globals of the frozen copy."""
+    import functools
+    import importlib
+    preprocessing = importlib.import_module(f'brainscore.models.{folder}.model').hf_image_preprocessing(
+        _FixedTransform())
+    frozen = {}
+    exec(compile(_FROZEN_HF_IMAGE_LOADER, 'frozen', 'exec'), frozen)
+    assert preprocessing.func.__qualname__ == '_load_preprocess_images'
+    assert fingerprint(preprocessing.func) == fingerprint(frozen['_load_preprocess_images'])
+    assert fingerprint(preprocessing) == \
+        fingerprint(functools.partial(frozen['_load_preprocess_images'], processor=_FixedTransform()))
