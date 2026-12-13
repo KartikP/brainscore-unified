@@ -654,3 +654,21 @@ def test_a_build_through_a_packaged_folder_that_is_a_link_is_refused_before_any_
     with pytest.raises(FileExistsError, match='set BRAINSCORE_DATA_HOME'):
         package_data('things-eeg2', source=make_source(tmp_path / 'source'))
     assert list(other.iterdir()) == []
+
+
+def test_a_whole_run_over_a_whole_build_compares_each_shared_table(tmp_path, monkeypatch):
+    import shutil
+    from brainscore.data import package_data
+    home = tmp_path / 'home'
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    source = make_source(home / 'sources' / 'things-eeg2')
+    things_images(home, source)                     # the verified images
+    given = tmp_path / 'given'
+    shutil.copytree(source, given)
+    (given / 'object_images' / 'aardvark' / 'aardvark_01b.jpg').write_bytes(b'another image')
+    default = package_data('things-eeg2', source=given)                 # whole, from the other images
+    table = (default / 'stimuli.csv').read_bytes()
+    (default / 'sub-01_test.nc').unlink()
+    with pytest.raises(ValueError, match=r'differ from those in .*: stimuli\.csv\. Delete'):
+        package_data('things-eeg2')                 # whole, from the verified images
+    assert (default / 'stimuli.csv').read_bytes() == table

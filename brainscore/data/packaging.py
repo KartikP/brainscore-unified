@@ -861,8 +861,11 @@ def _merge(name: str, builder: DataBuilder, staging: Path, destination: Path, re
                                               if isinstance(entry, dict)):     # an older record: of each file
         listed = {relative: {**entry, 'not verified': record['not verified']} if isinstance(entry, dict) else entry
                   for relative, entry in listed.items()}
-    own = (lambda relative: _of_part(relative, part)) if part else (lambda relative: 'parts' not in record or any(
-        _of_part(relative, done) for done in record['parts']))     # a file of a part, or of an output built whole
+    # A file of a part by its name: the run's part, or a part that the record names; every file of a builder that
+    # takes no part. Each other file is shared, and a regenerated copy must agree with the intact one.
+    parts = [part] if part else [*record.get('parts', []), *(entry.get('part') for entry in listed.values()
+                                                            if isinstance(entry, dict) and entry.get('part'))]
+    own = (lambda relative: '{part}' not in builder.build or any(_of_part(relative, done) for done in parts))
     for relative in files:
         entry = listed.get(relative)
         if entry is None or not _intact(_place_of(builder, destination, relative, entry), entry):
