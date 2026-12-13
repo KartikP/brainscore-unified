@@ -180,15 +180,20 @@ def _lacks(source: Path, patterns: tuple) -> str:
     return ''
 
 
-def _run(command: str, source: Path, output: Path, work: Path, part: str = '') -> None:
-    """Run a ``python -m`` command line in this process, as the plugin's script."""
+_source_given = True     # whether the user gave the source of the script that runs now (a script run alone: yes)
+
+
+def _run(command: str, source: Path, output: Path, work: Path, part: str = '', given: bool = True) -> None:
+    """Run a ``python -m`` command line in this process, as the plugin's script; ``given``: the user gave
+    ``source`` (a script reads it as ``_source_given``, also when it is the default source folder)."""
+    global _source_given
     words = shlex.split(command.format(**{key: shlex.quote(str(value)) for key, value in
                                           (('source', source), ('output', output), ('work', work),
                                            ('part', part))}))
     if words[:2] != ['python', '-m'] or len(words) < 3:
         raise ValueError(f'a build command is "python -m <module> ...", not {command!r}')
-    argv = sys.argv
-    sys.argv = words[2:]
+    argv, before = sys.argv, _source_given
+    sys.argv, _source_given = words[2:], given
     try:
         with warnings.catch_warnings():
             # The script's module may be imported already (by a test or a plugin); that is harmless.
@@ -198,7 +203,7 @@ def _run(command: str, source: Path, output: Path, work: Path, part: str = '') -
         if stop.code not in (None, 0):
             raise RuntimeError(f'{words[2]} stopped: {stop.code}') from None
     finally:
-        sys.argv = argv
+        sys.argv, _source_given = argv, before
 
 
 TOLERANCE = 1e-6       # a finite float agrees when |built - expected| <= TOLERANCE * max(1, |expected|)
@@ -603,14 +608,14 @@ def package_data(name: str, source: str | Path | None = None,
             *(['--accept-licence'] if accept_licence else [])])
         # This run again, and the whole command, which works in each state (a given output: into a new folder).
         command, whole = words(part, str(destination)), words(None, '<a new folder>')
-        return _package(name, builder, native, destination, read_place, part, command, whole)
+        return _package(name, builder, native, destination, read_place, part, command, whole, source is not None)
     finally:
         for lock in locks:
             lock.unlink(missing_ok=True)
 
 
 def _package(name: str, builder: DataBuilder, native: Path, destination: Path, read_place: Path,
-             part: str | None, command: str, whole: str) -> Path:
+             part: str | None, command: str, whole: str, given: bool) -> Path:
     # A unit is the whole output of a builder with no parts, or one part. All files of a unit come from one run:
     # a unit that is not intact is built again in full and replaces the files that build.json lists for it.
     record = None               # the build.json of the output that exists
@@ -646,7 +651,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
     placed, keep = {}, False
     try:
         try:
-            _run(builder.build, native, staging, work, part or '')
+            _run(builder.build, native, staging, work, part or '', given)
         except FileNotFoundError as missing:
             if builder.fetches:
                 raise

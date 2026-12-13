@@ -720,3 +720,16 @@ data.osf_record = lambda: record
 xarray.DataArray.to_netcdf = killed
 package_data('things-eeg2', source=sys.argv[1], part='sub-01')
 """
+
+
+def test_a_given_source_that_is_the_default_source_folder_gives_the_images(tmp_path, monkeypatch, capsys):
+    # Review 3, finding 5: the user gives --source, so its object_images folder is read, at any path.
+    import json
+    from brainscore.data import package_data
+    home = tmp_path / 'home'
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    monkeypatch.setenv('BRAINIO_HOME', str(tmp_path / 'brainio'))
+    source = make_source(home / 'sources' / 'things-eeg2')
+    default = package_data('things-eeg2', source=source, part='sub-01')       # no things-images build
+    assert json.loads((default / 'build.json').read_text())['not verified']
+    assert f'Not verified: the images of {source / "object_images"}' in capsys.readouterr().out

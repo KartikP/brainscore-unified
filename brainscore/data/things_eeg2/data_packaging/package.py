@@ -6,9 +6,9 @@
 The images are those of the THINGS database (one folder per concept: ``aardvark/aardvark_01b.jpg``; licensed),
 read at the one ``things-images`` place, ``$BRAINSCORE_DATA_HOME/things-images`` (``python -m brainscore.data
 package things-images --accept-licence`` puts them there), or at ``object_images/`` of a source folder that the user
-gives with ``--source`` (the default source folder is not read for images). An image of the ``things-images``
-place is checked against the ``build.json`` of its build; the images of a given folder have no pinned record, and
-the build records them as not verified. Every image that
+gives with ``--source`` (also the default source folder; when the user gives no ``--source``, no source folder is
+read for images). An image of the ``things-images`` place is checked against the ``build.json`` of its build; the
+images of a given folder have no pinned record, and the build records them as not verified. Every image that
 ``image_metadata.npy`` names must be there: the script refuses before it reads any EEG file and lists the missing
 images. The EEG files come from the source folder when it has them (``osf/image_metadata.npy``, ``osf/sub-XX.zip``,
 read where they are), else from OSF into ``--work`` (deleted after the build). A download and a file of the source
@@ -181,11 +181,11 @@ def images_folder(source: Path) -> tuple:
     """``(folder, files of its build.json)`` of the THINGS images: ``object_images/`` of a source folder that the
     user gives (no build.json: no pinned record checks it), else the ``things-images`` place, where the loader reads
     them, with the files of the ``build.json`` of its build."""
+    from brainscore.data import packaging
     from brainscore.data.local import data_home
-    from brainscore.data.packaging import source_folder
     from brainscore.data.things_eeg2.data import _images_record
     given = source / 'object_images'
-    if given.is_dir() and source.absolute() != source_folder('things-eeg2').absolute():
+    if given.is_dir() and packaging._source_given:     # the default source folder too, when the user gives it
         return given, None
     images = data_home() / 'things-images'
     if not images.is_dir():
