@@ -17,6 +17,7 @@ The source folder is the ``source`` argument, else ``$BRAINSCORE_DATA_HOME/sourc
 else ``~/brainscore-data/sources/<name>``. The output is ``output``, else the place where the
 plugin's benchmarks read the data (``reads``). Nothing is ever uploaded.
 """
+import base64
 from dataclasses import dataclass, field
 import fnmatch
 import hashlib
@@ -120,7 +121,9 @@ class DataBuilder:
     def _place_text(self, name: str) -> str:
         if self.reads == 'brainio':
             return ('each identical file at `$BRAINIO_HOME/<sha1>/<file name>` (`~/.brainio` by default), '
-                    f'where the loader reads it; the build record in `$BRAINIO_HOME/packaged/{name}`')
+                    f'where the loader reads it; the build record in `$BRAINIO_HOME/packaged/{name}`'
+                    + (', with each other file, which the loader reads first when the build record states '
+                       '`same content, bytes differ` or `agrees with the record`' if name in _READS_LOCAL_BUILD else ''))
         if self.reads:
             return f'the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/{self.reads}` (`~/brainscore-data/{self.reads}` by default)'
         return f'`~/brainscore-data/packaged/{name}`'
@@ -305,18 +308,118 @@ def _content_digest(content) -> str:
     """
     if not hasattr(content, 'columns') and not hasattr(content, 'data_vars'):
         return hashlib.sha1(json.dumps(content, sort_keys=True).encode()).hexdigest()
-    if hasattr(content, 'columns'):
-        parts = [(f'column {column}', ['row'], content[column].to_numpy()) for column in content.columns]
-    else:
-        parts = [(f'{kind} {name}', list(map(str, part.dims)), part.values)
-                 for kind, items in (('coordinate', content.coords), ('variable', content.data_vars))
-                 for name, part in sorted(items.items(), key=lambda item: str(item[0]))]   # a map: no order
     digest = hashlib.sha1()
-    for name, dims, values in parts:      # each header fixes the length of the values after it
+    for name, dims, values in _parts(content):      # each header fixes the length of the values after it
         digest.update(json.dumps([name, dims, values.dtype.str, values.shape]).encode())
-        digest.update(values.tobytes() if values.dtype.kind in 'biufc'
-                      else json.dumps(values.ravel().tolist(), default=repr).encode())
+        digest.update(_value_bytes(values))
     return digest.hexdigest()
+
+
+def _parts(content) -> list:
+    """``(name, dimensions, values)`` of each column of a table, or each coordinate and variable of a
+    netCDF file (sorted by name: a map has no order)."""
+    if hasattr(content, 'columns'):
+        return [(f'column {column}', ['row'], content[column].to_numpy()) for column in content.columns]
+    return [(f'{kind} {name}', list(map(str, part.dims)), part.values)
+            for kind, items in (('coordinate', content.coords), ('variable', content.data_vars))
+            for name, part in sorted(items.items(), key=lambda item: str(item[0]))]
+
+
+def _value_bytes(values) -> bytes:
+    """The values of an array as the exact digest reads them: numbers by their bytes, others as JSON text."""
+    return (values.tobytes() if values.dtype.kind in 'biufc'
+            else json.dumps(values.ravel().tolist(), default=repr).encode())
+
+
+_SAMPLE = 20_000        # float values that a record keeps of each float array, at positions seeded by 0
+
+
+def _sampled(values):
+    """The float64 values of an array at its sample positions, which the seed 0 and its size give."""
+    import numpy as np
+    positions = np.random.default_rng(0).choice(values.size, min(values.size, _SAMPLE), replace=False)
+    return values.ravel()[positions].astype(np.float64)
+
+
+def _places(values) -> bytes:
+    """Each value as 0 (finite), 1 (missing), 2 (+infinity) or 3 (-infinity), for an exact digest."""
+    import numpy as np
+    return (np.isnan(values) + 2 * np.isposinf(values) + 3 * np.isneginf(values)).astype(np.uint8).tobytes()
+
+
+_STATISTICS = ('minimum', 'maximum', 'mean', 'deviation')
+
+
+def _statistics(values) -> dict:
+    """Minimum, maximum, mean and standard deviation of the finite values (float64), or ``None`` each."""
+    import numpy as np
+    data = values if np.isfinite(values).all() else values[np.isfinite(values)]
+    return dict(zip(_STATISTICS, (None,) * 4 if data.size == 0 else (
+        float(data.min()), float(data.max()), float(data.mean(dtype=np.float64)), float(data.std(dtype=np.float64)))))
+
+
+def _content_record(content) -> dict:
+    """The reference record of a parsed table or netCDF file: for each part its name, dimensions, type and
+    shape; a coordinate or an array that is not float: the exact digest of its values; another float
+    array: the digest of its ``_places``, the count of missing values, ``_statistics`` and ``_sampled``
+    values (base64 of float64 bytes)."""
+    if not hasattr(content, 'columns') and not hasattr(content, 'data_vars'):
+        raise ValueError('a record is made of a table or a netCDF file')
+    import numpy as np
+    parts = []
+    for name, dims, values in _parts(content):
+        part = {'name': name, 'dims': dims, 'type': values.dtype.str, 'shape': list(values.shape)}
+        if values.dtype.kind == 'f' and not name.startswith('coordinate '):
+            part.update(places=hashlib.sha1(_places(values)).hexdigest(), missing=int(np.isnan(values).sum()),
+                        **_statistics(values), sample=base64.b64encode(_sampled(values).astype('<f8')).decode())
+        else:
+            part['digest'] = hashlib.sha1(_value_bytes(values)).hexdigest()
+        parts.append(part)
+    return {'kind': 'table' if hasattr(content, 'columns') else 'netcdf', 'sample': _SAMPLE, 'parts': parts}
+
+
+def _record_differences(content, record: dict, gaps: list | None = None) -> list:
+    """What differs from the record: structure, names, dimensions, type kind, shape, exact digests and
+    places exactly; each sampled value by the rule of ``_array_differences``; each statistic within
+    ``TOLERANCE * max(1, largest absolute value of the record)``. ``gaps`` gets the largest sampled gaps."""
+    import numpy as np
+    kind = 'table' if hasattr(content, 'columns') else 'netcdf' if hasattr(content, 'data_vars') else 'other'
+    if kind != record['kind'] or record['sample'] != _SAMPLE:
+        return [f"a {kind} file with a sample of {_SAMPLE} != a {record['kind']} record with a sample of "
+                f"{record['sample']}"]
+    parts = _parts(content)
+    names, expected = [name for name, _, _ in parts], [part['name'] for part in record['parts']]
+    if names != expected:
+        return [f'names {names} != {expected}']
+    found = []
+    for (name, dims, values), part in zip(parts, record['parts']):
+        if dims != part['dims'] or values.dtype.kind != np.dtype(part['type']).kind or list(values.shape) != part['shape']:
+            found.append(f"{name}: dimensions {dims} type {values.dtype.kind} shape {list(values.shape)} != dimensions "
+                         f"{part['dims']} type {np.dtype(part['type']).kind} shape {part['shape']}")
+        elif 'digest' in part:
+            if hashlib.sha1(_value_bytes(values)).hexdigest() != part['digest']:
+                found.append(f'{name}: its values differ from the exact digest of the record')
+        elif hashlib.sha1(_places(values)).hexdigest() != part['places']:
+            found.append(f'{name}: missing values or infinities at other places')
+        else:
+            sample, sampled = np.frombuffer(base64.b64decode(part['sample']), dtype='<f8'), _sampled(values)
+            found += _array_differences(sampled, sample, f'{name} sampled values')
+            if gaps is not None:        # the places are equal: the same values are finite in both
+                with np.errstate(invalid='ignore'):     # an infinity minus itself is not a difference
+                    gaps.append(float(np.abs(sampled - sample)[np.isfinite(sample)].max(initial=0)))
+            built = _statistics(values)
+            bound = TOLERANCE * max(1, abs(part['minimum'] or 0), abs(part['maximum'] or 0))
+            for statistic in _STATISTICS:
+                if (built[statistic] is None) != (part[statistic] is None) or (
+                        part[statistic] is not None and abs(built[statistic] - part[statistic]) > bound):
+                    found.append(f'{name}: {statistic} {built[statistic]} != {part[statistic]} (bound {bound:.3g})')
+    return found
+
+
+_AGREES = 'agrees with the record'      # the outcome of a file that agrees with its reference record
+_READABLE = ('identical', 'same content, bytes differ', _AGREES)     # outcomes that a loader reads
+# The plugins whose loaders read a file of the default output that passed its check before the hosted file.
+_READS_LOCAL_BUILD = ('lebel2023', 'lahner2024-timeresolved', 'lahner2024-motion')
 
 
 def brainio_home() -> Path:
@@ -371,9 +474,18 @@ def _check(builder: DataBuilder, recorded: dict, relative: str, entry: dict, con
         return 'same content, bytes differ', ''
     if copy:
         return 'failed', f'its bytes differ from the registered copy {copy}, and only bytes are compared for this kind'
+    if recorded.get('digest') and entry['digest'] == recorded['digest']:
+        return 'same content, bytes differ', ''
+    if recorded.get('record') and content is not NO_PARSER:
+        gaps = []
+        differences = _record_differences(content, recorded['record'], gaps)
+        if differences:
+            return 'failed', ('its content differs from the reference record, and no registered copy is on this '
+                              'machine: ' + '; '.join(differences[:5])
+                              + (f'; and {len(differences) - 5} more' if len(differences) > 5 else ''))
+        entry['largest sampled difference'] = max(gaps, default=0.0)
+        return _AGREES, ''
     if recorded.get('digest') and entry['digest']:
-        if recorded['digest'] == entry['digest']:
-            return 'same content, bytes differ', ''
         return 'failed', ('its content differs from the record, and no registered copy is on this machine to '
                           f'measure the difference: put the registered file at {brainio_home() / sha1 / file}')
     return 'failed', (f'its sha1 differs from the expected {sha1}, and no registered copy is on this machine '
@@ -714,7 +826,8 @@ def _report(name: str, builder: DataBuilder, destination: Path, read_place: Path
             break
         counts = entry['counts']
         print(f"  {relative}  {entry['bytes']} bytes  sha1 {entry['sha1']}" + (f'  ({counts})' if counts else ''))
-        print(f"    check: {entry['check']}")
+        largest = entry.get('largest sampled difference')
+        print(f"    check: {entry['check']}" + ('' if largest is None else f' (the largest sampled difference {largest:.6g})'))
     # (i) where the data is now, (ii) whether the benchmarks read it there, (iii) the check.
     if placed:
         print('The data is now in:')
@@ -726,10 +839,14 @@ def _report(name: str, builder: DataBuilder, destination: Path, read_place: Path
     if destination != read_place:
         if builder.reads == 'brainio':
             identical = [relative for relative, entry in files.items() if entry['check'] == 'identical']
-            other = [relative for relative in files if relative not in identical]
+            built = [relative for relative, entry in files.items() if name in _READS_LOCAL_BUILD and entry['check'] in _READABLE[1:]]
+            other = [relative for relative in files if relative not in identical + built]
             step = f'The loader reads a hosted file only at {brainio_home()}/<sha1>/<file name>.'
             if identical:
                 step += f' One step remains for {", ".join(identical)}: run again without --output to place it there.'
+            if built:
+                step += (f' One step remains for {", ".join(built)}: run again without --output; the loader reads '
+                         f'it in {read_place} when the build.json there states its check.')
             if other:
                 step += (f' The loader accepts only the registered bytes, so no packaging run makes {", ".join(other)} '
                          'readable; the benchmarks read the hosted file.')
@@ -739,9 +856,14 @@ def _report(name: str, builder: DataBuilder, destination: Path, read_place: Path
         else:
             step = builder.writes
     elif builder.reads == 'brainio':
-        kept = [relative for relative in files if Path(relative).name in builder.sha1 and relative not in placed]
+        built = [relative for relative, entry in files.items() if name in _READS_LOCAL_BUILD and entry['check'] in _READABLE[1:]]
+        kept = [relative for relative in files if Path(relative).name in builder.sha1
+                and relative not in placed and relative not in built]
         unread = [relative for relative in files if Path(relative).name not in builder.sha1]
         step = 'The loader reads each placed file there in place of the download.' if placed else ''
+        if built:
+            step += (f' The loader reads {", ".join(built)} in {destination} before it asks for the hosted file '
+                     '(its build.json states the check).')
         if kept:
             step += (f' The loader accepts only the registered bytes, so for {", ".join(kept)} the benchmarks '
                      'read the hosted file (already on this machine, or downloaded on first use).')

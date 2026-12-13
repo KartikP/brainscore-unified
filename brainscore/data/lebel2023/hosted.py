@@ -1,7 +1,8 @@
 """The hosted LeBel2023-UTS03 files: one responses assembly shared by two stimulus sets.
 
 Built with the registered default settings by ``data_packaging/package_hosted.py``.
-Each file is fetched once, checked against its sha1 and cached locally.
+Each file is fetched once, checked against its sha1 and cached locally. A local build in the default
+output of ``package_data('lebel2023')`` is read first when its ``build.json`` states that it passed its check.
 """
 from typing import Optional
 
@@ -28,8 +29,29 @@ def available() -> bool:
     return all(SHA1.values()) and all(VERSION_ID.values())
 
 
+_READ = ('identical', 'same content, bytes differ', 'agrees with the record')   # checks that passed
+
+
+def _built(name: str, file: str):
+    """``file`` in ``$BRAINIO_HOME/packaged/<name>`` when build.json states its passed check and size, else None."""
+    import json
+    from brainscore.data.packaging import brainio_home
+    folder = brainio_home() / 'packaged' / name
+    try:
+        entry = json.loads((folder / 'build.json').read_text())['files'][file]
+        if entry['check'] in _READ and (folder / file).stat().st_size == entry['bytes']:
+            return folder / file
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
 def _fetch(kind: str, identifier: str, extension: str, prefix: str):
+    """A local build that passed its check (``package_data('lebel2023')``), else the hosted file."""
     from brainscore_core.supported_data_standards.brainio.s3 import get_path
+    built = _built('lebel2023', f'{prefix}{identifier}.{extension}')
+    if built is not None:
+        return built
     return get_path(identifier, extension, BUCKET, VERSION_ID[kind], SHA1[kind],
                     filename_prefix=prefix, folder_name=FOLDER)
 

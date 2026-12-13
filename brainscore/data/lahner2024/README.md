@@ -43,6 +43,8 @@ not interchangeable.
 
 ## Rebuild
 
+A local build can also agree with a reference record in `data_packaging/expected.json`: names, dimensions, types, shapes, coordinates and other exact values, the places of missing values and infinities, four statistics of each float array and its values at 20,000 seeded positions. Limit: the record does not hold every float value, so the check does not see a difference at a position that is not in the sample and that changes no statistic above the tolerance. No record is in the file yet.
+
 ### destrieux-atlas
 
 - Source: the Destrieux 2009 surface atlas on fsaverage5, as nilearn publishes it (`nilearn.datasets.fetch_atlas_surf_destrieux`); its own terms.
@@ -75,7 +77,7 @@ not interchangeable.
 - Source: BOLD Moments (Lahner et al. 2024), OpenNeuro ds005165 v1.0.4, https://openneuro.org/datasets/ds005165; licence as OpenNeuro states it for ds005165 (not recorded in this plugin). The fMRIPrep derivatives `derivatives/versionB/fmriprep` and the raw `events.tsv` files, read from s3://openneuro.org/ds005165 with no account.
 - Access: public, no account (the OpenNeuro source); a hosted file that the request reaches is public; a refused request (403) means it is private.
 - Needs: boto3; the confounds files of the 520 runs (size and time not measured).
-- Command: `python -m brainscore.data package lahner2024-motion`. Source folder: none needed: the script lists and downloads the fMRIPrep confounds files itself into a private work folder (deleted after the build). Output (or `--output <new folder>`): each identical file at `$BRAINIO_HOME/<sha1>/<file name>` (`~/.brainio` by default), where the loader reads it; the build record in `$BRAINIO_HOME/packaged/lahner2024-motion`.
+- Command: `python -m brainscore.data package lahner2024-motion`. Source folder: none needed: the script lists and downloads the fMRIPrep confounds files itself into a private work folder (deleted after the build). Output (or `--output <new folder>`): each identical file at `$BRAINIO_HOME/<sha1>/<file name>` (`~/.brainio` by default), where the loader reads it; the build record in `$BRAINIO_HOME/packaged/lahner2024-motion`, with each other file, which the loader reads first when the build record states `same content, bytes differ` or `agrees with the record`.
 - Writes: `Lahner2024-fMRI-timeresolved-motion.csv`.
 - Check: sha1 of `Lahner2024-fMRI-timeresolved-motion.csv` is `827130c78f6b706b52f6d0d28962eb2301bee00b`
 
@@ -93,6 +95,6 @@ not interchangeable.
 - Source: BOLD Moments (Lahner et al. 2024), OpenNeuro ds005165 v1.0.4, https://openneuro.org/datasets/ds005165; licence as OpenNeuro states it for ds005165 (not recorded in this plugin). The fMRIPrep derivatives `derivatives/versionB/fmriprep` and the raw `events.tsv` files, read from s3://openneuro.org/ds005165 with no account.
 - Access: public, no account (the OpenNeuro source); a hosted file that the request reaches is public; a refused request (403) means it is private.
 - Needs: the `aws` command, nibabel and nilearn; about 20 GB of disk at a time (about 200 GB pass through); hours.
-- Command: `python -m brainscore.data package lahner2024-timeresolved`. Source folder: none needed: the script lists and downloads the files itself into a private work folder (deleted after the build). A local copy of ds005165 in the source folder, laid out as the bucket (`derivatives/versionB/fmriprep/sub-XX/...`, `sub-XX/ses-XX/func/*_events.tsv`), is read where it is and never changed. Output (or `--output <new folder>`): each identical file at `$BRAINIO_HOME/<sha1>/<file name>` (`~/.brainio` by default), where the loader reads it; the build record in `$BRAINIO_HOME/packaged/lahner2024-timeresolved`.
+- Command: `python -m brainscore.data package lahner2024-timeresolved`. Source folder: none needed: the script lists and downloads the files itself into a private work folder (deleted after the build). A local copy of ds005165 in the source folder, laid out as the bucket (`derivatives/versionB/fmriprep/sub-XX/...`, `sub-XX/ses-XX/func/*_events.tsv`), is read where it is and never changed. Output (or `--output <new folder>`): each identical file at `$BRAINIO_HOME/<sha1>/<file name>` (`~/.brainio` by default), where the loader reads it; the build record in `$BRAINIO_HOME/packaged/lahner2024-timeresolved`, with each other file, which the loader reads first when the build record states `same content, bytes differ` or `agrees with the record`.
 - Writes: `assy_Lahner2024-fMRI-timeresolved.nc` and `Lahner2024-fMRI-timeresolved-events.csv`.
 - Check: sha1 of `assy_Lahner2024-fMRI-timeresolved.nc` is `4d06589dde6dddf273a489a64da1337940d5fafd`; sha1 of `Lahner2024-fMRI-timeresolved-events.csv` is `783c5b33a75f121812a49b8b0a7639b9ed07c6a3`
