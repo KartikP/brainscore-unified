@@ -692,7 +692,7 @@ def test_a_link_to_an_empty_folder_is_no_empty_output(tmp_path, monkeypatch, off
     target, before = _empty_default(tmp_path, name='target')
     default = target.with_name('made-up')
     default.symlink_to(target)
-    with pytest.raises(FileExistsError, match='already exists'):
+    with pytest.raises(FileExistsError, match='is a link or not a folder: nothing is written through it'):
         package_data('made-up', source=source)
     assert default.is_symlink() and (target.stat().st_ino, stat.S_IMODE(target.stat().st_mode)) == before
     assert not any(target.iterdir())

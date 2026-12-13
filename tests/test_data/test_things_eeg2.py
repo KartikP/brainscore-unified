@@ -517,7 +517,7 @@ def test_a_hosted_folder_that_is_the_local_build_folder_is_refused_and_nothing_i
         hosted.symlink_to(built)
     else:
         hosted.parent.symlink_to(built.parent)      # hosted/ is packaged/
-    with pytest.raises(FileExistsError, match='the same folder'):
+    with pytest.raises(FileExistsError, match='is a link or not a folder: nothing is written through it. To keep'):
         data.packaged_file('sub-02_test.nc')
     assert _state(built) == before and storage.asked == []
 
@@ -619,3 +619,38 @@ def test_a_resumed_build_replaces_the_links_in_its_staging_folder_and_never_writ
     assert scratch.read_bytes() == b'scratch'
     assert not any(path.is_symlink() for path in default.iterdir())
     assert len((default / 'stimuli.csv').read_text().splitlines()) == 1 + len(TRAIN) + len(TEST)
+
+
+@pytest.mark.parametrize('link', ['hosted folder', 'local build folder'])
+def test_a_dataset_folder_that_is_a_link_is_not_written_through_and_the_file_beyond_it_stays(link, tmp_path,
+                                                                                             monkeypatch):
+    from brainscore.data.things_eeg2 import data
+    home, other = tmp_path / 'home', tmp_path / 'other disk'
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    other.mkdir()
+    mine = b'personal table' if link == 'hosted folder' else b'hosted table'
+    (other / 'stimuli.csv').write_bytes(mine)
+    place = home / ('hosted' if link == 'hosted folder' else 'packaged') / 'things-eeg2'
+    place.parent.mkdir(parents=True)
+    place.symlink_to(other)
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
+    if link == 'hosted folder':
+        with pytest.raises(FileExistsError, match='set BRAINSCORE_DATA_HOME'):
+            data.packaged_file('stimuli.csv')
+        assert storage.asked == []
+    else:                                           # not listed: not read, not moved; the hosted file is fetched
+        assert data.packaged_file('stimuli.csv') == home / 'hosted' / 'things-eeg2' / 'stimuli.csv'
+    assert sorted(path.name for path in other.iterdir()) == ['stimuli.csv']
+    assert (other / 'stimuli.csv').read_bytes() == mine
+
+
+def test_a_build_through_a_packaged_folder_that_is_a_link_is_refused_before_any_write(tmp_path, monkeypatch):
+    from brainscore.data import package_data
+    home, other = tmp_path / 'home', tmp_path / 'other disk'
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    other.mkdir()
+    home.mkdir()
+    (home / 'packaged').symlink_to(other)
+    with pytest.raises(FileExistsError, match='set BRAINSCORE_DATA_HOME'):
+        package_data('things-eeg2', source=make_source(tmp_path / 'source'))
+    assert list(other.iterdir()) == []

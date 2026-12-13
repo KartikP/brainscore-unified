@@ -582,6 +582,9 @@ def package_data(name: str, source: str | Path | None = None,
             raise LocalDataMissing(_missing(name, builder, native, lacks))
     read_place = _read_place(name, builder).absolute()
     destination = Path(output).expanduser().absolute() if output is not None else read_place
+    home = brainio_home() if builder.reads == 'brainio' else data_home().absolute()
+    if destination == read_place and destination.is_relative_to(home):     # real folders from the data home down
+        writable_place(home, destination.relative_to(home) / 'build.json')
     # One build into an output at a time; one build that fetches its source at a time (the scripts
     # share download folders under the data home, such as sources/cneuromod).
     locks = []
@@ -760,9 +763,7 @@ def _staging(destination: Path, part: str | None) -> Path:
 def _continued_staging(destination: Path, part: str | None) -> Path:
     """The staging folder of a build in parts, made or found, so that a new run of a stopped
     command continues in it."""
-    staging = _staging(destination, part)
-    if staging.is_symlink() or (staging.exists() and not staging.is_dir()):
-        raise FileExistsError(f'{staging} is not a folder this call can build in; move it away')
+    staging = writable_place(destination.parent, Path(_staging(destination, part).name, 'build.json')).parent
     if staging.exists():
         print(f'Continues the stopped build in {staging}', flush=True)
     else:

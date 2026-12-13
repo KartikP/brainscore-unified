@@ -59,24 +59,20 @@ def built_file(folder: Path, file: str, command: str) -> Path | None:
                      f'{Path(folder) / "build.json"}). Run `{command}`: it builds it again.')
 
 
-def writable_place(root: Path, relative, apart: Path | None = None) -> Path:
+def writable_place(root: Path, relative) -> Path:
     """``root/relative``, where a write, a move or a removal may go: refused (``FileExistsError``) when a folder
-    between ``root`` and the file is a link or not a folder (nothing is written through a link), when the place is a
-    folder, or when ``root`` and ``apart`` (the hosted folder and the local build folder) are one real folder."""
-    root = Path(root)
-    if apart is not None and root.resolve() == Path(apart).resolve():
-        raise FileExistsError(f'{root} and {apart} are the same folder (through a link): hosted files and a local '
-                              'build are kept apart, so nothing is written. Make them two folders (remove the link), '
-                              'then run again.')
-    folder = root
+    between ``root`` (the data home, or an output) and the file is a link or not a folder, so that nothing is written
+    through a link, or when the place is a folder."""
+    folder = Path(root)
     for step in Path(relative).parts[:-1]:
         folder = folder / step
         if folder.is_symlink() or (os.path.lexists(folder) and not folder.is_dir()):
-            raise FileExistsError(f'{folder} is a link or not a folder: nothing is written through it. Move it '
-                                  'away, then run again.')
-    if os.path.isdir(root / relative) and not os.path.islink(root / relative):
-        raise FileExistsError(f'{root / relative} is a folder, not a file: it is kept. Move it away, then run again.')
-    return root / relative
+            raise FileExistsError(f'{folder} is a link or not a folder: nothing is written through it. To keep the '
+                                  'data on another disk, set BRAINSCORE_DATA_HOME (or BRAINIO_HOME) to a folder there.')
+    if os.path.isdir(Path(root) / relative) and not os.path.islink(Path(root) / relative):
+        raise FileExistsError(f'{Path(root) / relative} is a folder, not a file: it is kept. Move it away, then run '
+                              'again.')
+    return Path(root) / relative
 
 
 def write_new(destination: Path, write) -> Path:
