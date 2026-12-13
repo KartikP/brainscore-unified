@@ -249,6 +249,20 @@ def test_a_whole_run_after_a_deleted_file_and_a_changed_source_builds_one_readab
     assert len(load_prepared()[0]) == 1
 
 
+@pytest.mark.parametrize('place', ['.brainscore-work-out', '.brainscore-build-out/inner', '.'])
+def test_a_source_that_is_in_or_holds_a_folder_that_the_run_empties_is_refused_and_kept(place, tmp_path, offline):
+    # The source is the work folder, is in the staging folder, or holds both: nothing of it is removed.
+    source = tmp_path / 'D' / place
+    source.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame([dict(Domain='synthetic', MetaTemplateID='1', TemplateID='0', Version='0', Context1='context A',
+                       Context2='context B', Target1='target A', Target2='target B')]).to_csv(
+        source / 'native.csv', index=False)
+    before = _tree(tmp_path / 'D')
+    with pytest.raises(ValueError, match='is, is in or holds a folder that this run empties.*Nothing is removed'):
+        package_data('ewok', source=source, output=tmp_path / 'D' / 'out')
+    assert _tree(tmp_path / 'D') == before
+
+
 def _made_up_rajalingham():
     """A tiny 2-AFC data set: 6 objects, 11 images each, 5 distractors, 4 trials per condition."""
     objects = list('abcdef')

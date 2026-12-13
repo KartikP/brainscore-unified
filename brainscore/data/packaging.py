@@ -627,6 +627,13 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
     if os.path.lexists(destination) and destination != read_place and not part:
         raise FileExistsError(f'{destination} already exists; give a new output folder{hint}')
     compare = '{part}' in builder.build and not part    # a whole run of a builder with parts compares what it makes
+    # The run empties its staging and work folders: a folder of the user is never one of them, in them or around them.
+    staging, work = (destination.with_name(f'.brainscore-{kind}-{destination.name}') for kind in ('build', 'work'))
+    own = [folder.parent.resolve() / folder.name for folder in (staging, work)]
+    for folder in (native.resolve(), destination.parent.resolve() / destination.name):
+        if any(folder.is_relative_to(one) or one.is_relative_to(folder) for one in own):
+            raise ValueError(f'{folder} is, is in or holds a folder that this run empties ({staging} or {work}). '
+                             'Nothing is removed. Give a source and an output folder apart from them.')
     if os.path.lexists(destination):
         record = _packaged_record(name, destination, destination == read_place)
         if part and builder.reads == 'brainio':
@@ -648,8 +655,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
     destination.parent.mkdir(parents=True, exist_ok=True)
     # Build beside the destination in folders that each run empties first (under the lock), and publish only after
     # the check: an interrupted build must not look like a ready dataset, and no run continues another's files.
-    staging, work = (_emptied(destination.with_name(f'.brainscore-{kind}-{destination.name}'))
-                     for kind in ('build', 'work'))
+    staging, work = _emptied(staging), _emptied(work)
     placed, keep = {}, False
     try:
         try:
