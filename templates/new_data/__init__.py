@@ -29,7 +29,7 @@ data_registry['your-choices'] = load_choices
 #     reads='brainio',    # an identical build goes where the loader reads the hosted file
 #     sha1={'assy_your-measurements.nc': '<the sha1 your loader pins>'},
 # For files your loader reads from a local folder, give reads='<asset name>' and no sha1.
-# A second run of the command repairs the output: it keeps each file that build.json lists and that agrees.
+# A second run says nothing to do when each file that build.json lists agrees, and else builds it again in full.
 # A loader that reads a local build before the hosted file reads it with built_file of
 # brainscore.data._local_build, which refuses a listed file that changed (brainscore/data/lebel2023/hosted.py).
 # The lahner2024-motion declaration in brainscore/data/lahner2024/ is a complete worked example.

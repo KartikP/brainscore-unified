@@ -102,11 +102,13 @@ class DataBuilder:
                 command += (f' with the source in `~/brainscore-data/sources/{name}` '
                             f'(or `--source <folder>`): {self.layout}')
             command = command.rstrip('.') + (f'. Output (or `--output <new folder>`): {self._place_text(name)}. A new '
-                                             'run on this output keeps each file that its build.json lists and that '
-                                             'agrees, and builds the others.')
+                                             'run on this output says "nothing to do" when each file that its '
+                                             'build.json lists agrees, and else builds it again in full.')
             if '{part}' in self.build:
-                command += (' One part only: add `--part <part>` (a part as Writes states); a part is added to an '
-                            'existing output. A stopped run keeps its built files for the next run of the command.')
+                command += (' One part only: add `--part <part>` (a part as Writes states); a part that is absent or '
+                            'does not agree is built again in full, and a part whose shared tables differ from those '
+                            'of the output is refused. The command without `--part` builds every part again when '
+                            'any part or shared table differs, so it works in every state.')
         elif self.cannot:
             command = f'none yet. {self.cannot}'
         else:
