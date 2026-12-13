@@ -232,7 +232,7 @@ def test_ewok_packages_from_the_source_folder_of_the_one_rule(tmp_path, monkeypa
 
 def test_a_whole_run_after_a_deleted_file_and_a_changed_source_builds_one_readable_ewok_output(
         tmp_path, monkeypatch, offline):
-    # Review 3, finding 1: every file of the output comes from one run, so the loader reads it.
+    # Every file of the output comes from one run, so the loader reads it.
     from brainscore.data.ewok.data import load_prepared
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
     source = tmp_path / 'sources' / 'ewok'

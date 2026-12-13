@@ -638,7 +638,7 @@ def _two_image_sources(tmp_path, monkeypatch):
 
 
 def test_a_whole_run_after_a_deleted_file_replaces_every_file_and_its_origin(tmp_path, monkeypatch, capsys):
-    # Review 3, finding 2: no file of the earlier run, and no record of its origin, stays.
+    # No file of the earlier run, and no record of its origin, stays.
     import json
     from brainscore.data import package_data
     from brainscore.data.things_eeg2 import data
@@ -656,7 +656,7 @@ def test_a_whole_run_after_a_deleted_file_replaces_every_file_and_its_origin(tmp
 
 
 def test_the_command_that_a_table_of_other_images_names_makes_the_images_readable(tmp_path, monkeypatch):
-    # Review 3, finding 3: the images agree with their build, the table records other images.
+    # The images agree with their build, the table records other images.
     import re
     from brainscore.data import __main__ as command
     from brainscore.data import package_data
@@ -682,7 +682,7 @@ def test_a_changed_image_still_names_the_images_command(tmp_path, monkeypatch):
 
 
 def test_a_killed_writer_leaves_nothing_that_stops_the_next_build(tmp_path, monkeypatch):
-    # Review 3, finding 4: the process ends in the netCDF writer; its locks are removed as their message says.
+    # The process ends in the netCDF writer; its locks are removed as their message says.
     import json
     import os
     import subprocess
@@ -723,7 +723,7 @@ package_data('things-eeg2', source=sys.argv[1], part='sub-01')
 
 
 def test_a_given_source_that_is_the_default_source_folder_gives_the_images(tmp_path, monkeypatch, capsys):
-    # Review 3, finding 5: the user gives --source, so its object_images folder is read, at any path.
+    # The user gives --source, so its object_images folder is read, at any path.
     import json
     from brainscore.data import package_data
     home = tmp_path / 'home'

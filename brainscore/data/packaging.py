@@ -627,7 +627,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
     if os.path.lexists(destination) and destination != read_place and not part:
         raise FileExistsError(f'{destination} already exists; give a new output folder{hint}')
     compare = '{part}' in builder.build and not part    # a whole run of a builder with parts compares what it makes
-    # The run empties its staging and work folders: a folder of the user is never one of them, in them or around them.
+    # The run empties its staging and work folders: a folder of the user is never one of them, in them or holds them.
     staging, work = (destination.with_name(f'.brainscore-{kind}-{destination.name}') for kind in ('build', 'work'))
     own = [folder.parent.resolve() / folder.name for folder in (staging, work)]
     for folder in (native.resolve(), destination.parent.resolve() / destination.name):
