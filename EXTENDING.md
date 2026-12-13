@@ -251,6 +251,9 @@ and answer policy, no square root of a ceiling, no `available_modalities`, no `S
 see what needs a run: that a declaration is true, or a score.
 
 Then run the check for each plugin kind you changed, from the root of the checkout, with `RESULTCACHING_DISABLE=1`.
+These checks need the `test` extra (it adds `pytest-check`), which the new-machine install does not give.
+Before you run them, install the four checkouts with `"./unified[notebooks,test]"` as in
+[With the four repositories already side by side](docs/guides/install.md#with-the-four-repositories-already-side-by-side).
 
 ```bash
 # A model: its own test, then the generic suite (it runs once for each identifier the folder registers)
