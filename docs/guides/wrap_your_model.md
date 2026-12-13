@@ -7,6 +7,8 @@ Choose one of two routes.
 | A neural network whose layers you can access | `BrainScoreModel`, assembled from parts (below) |
 | Anything with its own loop: a remote API, a simulator agent, a rule | Subclass `Subject` and write `participate` ([Lesson 1](../../notebooks/lessons/01_your_first_subject.ipynb)) |
 
+The general parts that a model plugin composes, and which file holds each, are listed in [Model helpers](../../brainscore/model_helpers/README.md).
+
 ## BrainScoreModel in four steps
 
 The code on this page runs as written. A small network stands in for yours; replace
