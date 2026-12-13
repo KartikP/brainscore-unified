@@ -1,7 +1,7 @@
 # Build an integration outside Brain-Score
 
 This package uses public UMI interfaces. Install the coordinated UMI packages
-first, following the [installation guide](../../install/README.md).
+first, following the [installation guide](../../docs/guides/install.md).
 Then, from the Unified repository:
 
 ```sh

@@ -1,6 +1,23 @@
 # Install
 
-UMI is four Python packages that are installed together: `core` (the interface), `vision` and `language` (classic Brain-Score models and benchmarks), and `unified` (wrappers, new models and benchmarks, experiment tools). It needs conda, which installs Python 3.11, and git (on macOS, from the Xcode Command Line Tools: `xcode-select --install`).
+UMI is four Python packages that are installed together: `core` (the interface), `vision` and `language` (classic Brain-Score models and benchmarks), and `unified` (wrappers, new models and benchmarks, experiment tools). The three peer packages are not on PyPI at the versions UMI needs, so all four are installed from their checkouts.
+
+## Requirements
+
+- macOS or Linux, about 10 GB of free disk, and outbound HTTPS to GitHub.
+- `git`. On macOS, git comes with the Xcode Command Line Tools: `xcode-select --install`.
+- `conda` (Miniforge or Miniconda). The set-up uses conda-forge only: it never contacts Anaconda's default channels and accepts no terms of service for you. Without conda, install Miniforge:
+
+  ```bash
+  curl -fsSLO "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-$(uname)-$(uname -m).sh"
+  bash "Miniforge3-$(uname)-$(uname -m).sh" -b -p "$HOME/miniforge3"   # -b: no questions
+  eval "$("$HOME/miniforge3/bin/conda" shell.bash hook)"            # conda in this shell
+  ```
+
+  To have conda in each new terminal, run `"$HOME/miniforge3/bin/conda" init "$(basename "$SHELL")"` once.
+- `python3` on the PATH: `setup.sh` reads `install/peer-revisions.json` with it before the environment exists. The conda base environment gives one.
+
+The tested versions of the dependencies that can move a score or break an import are in `install/v2-constraints.txt`: Python 3.11, NumPy 1.26 (always below 2), xarray 2022.3.0, scikit-learn 1.7, Transformers 4.57 and importlib-metadata below 5.
 
 ## On a new machine
 
@@ -13,11 +30,29 @@ bash setup.sh                       # clones the four repositories and builds th
 conda activate brainscore-unified
 ```
 
-To keep several installs on one machine, run each in its own empty folder and give each its own
-environment name: `UMI_ENV_NAME=<name> bash setup.sh`, then `conda activate <name>`. The caches
-are shared unless you move them: [Several installs on one machine](../../install/README.md#several-installs-on-one-machine).
+`setup.sh`:
+
+1. Clones `unified/` at the `unified-model-interface-v2` branch, and `core/`, `vision/` and `language/` at the commits that `unified/install/peer-revisions.json` names. A repository that is already there must be on that branch or at its pinned commit, else the script stops.
+2. Writes `install-manifest.txt` (the commit of each repository; keep it) and a short `README.md` in the folder.
+3. Creates the conda environment from `environment-unified.yml`. It refuses an environment name that exists: give another with `UMI_ENV_NAME=<name> bash setup.sh`.
+4. Installs the four repositories as editable packages, with the notebook extras, against `v2-constraints.txt`.
+5. Runs `pip check`, imports the four packages, checks the Transformers cache operation that language scoring uses, and runs `python -m brainscore.doctor`.
+
+### Several installs on one machine
+
+Run each install in its own empty folder, with its own environment name: `UMI_ENV_NAME=<name> bash setup.sh`, then `conda activate <name>`.
+
+The caches belong to the user account, not to an install: results (`~/.result_caching`), hosted data (`~/.brainio`), local data (`~/brainscore-data`) and model weights (`~/.cache/huggingface`, `~/.cache/torch`, and `~/.brain-score` for the weights some Brain-Score 2.0 models fetch). Two installs of different code then read each other's cached results. To keep an install apart, point each cache at a folder of that install before you start Python:
+
+```bash
+export RESULTCACHING_HOME=~/umi-a/cache/results BRAINIO_HOME=~/umi-a/cache/brainio \
+       BRAINSCORE_DATA_HOME=~/umi-a/data \
+       HF_HOME=~/umi-a/cache/huggingface TORCH_HOME=~/umi-a/cache/torch
+```
 
 ## With the four repositories already side by side
+
+`setup.sh` and the environment file are for a machine with no checkout. The packages declare only broad bounds; `v2-constraints.txt` holds the tested versions, so keep the `-c` option:
 
 ```bash
 # From the folder that holds core/, vision/, language/, unified/
@@ -25,7 +60,25 @@ conda create -y -n brainscore-unified --override-channels -c conda-forge python=
 conda activate brainscore-unified
 python -m pip install -c unified/install/v2-constraints.txt \
     -e ./core -e ./vision -e ./language -e "./unified[notebooks,test]"
+python -m pip check
 ```
+
+To use `environment-unified.yml` here, copy it beside the repositories first: conda reads its relative `-e ./core` entries from the folder of the file, so in place `./core` becomes `unified/install/core`. Use `conda env create -f`, not `conda create -f` (there `-f` means force).
+
+## The full lock (the scoring platform)
+
+On Linux x86_64 with CUDA 12.4, `bash setup.sh --lock` installs the Python and every package (also `pip`, `setuptools` and `wheel`) at the version of `unified/install/lock-linux-py311-cu124.txt`, then the four repositories with `--no-deps`. On another platform the option stops with a message. Do not combine the lock with `v2-constraints.txt`: that file is the CPU test profile.
+
+`setup.sh --lock` accepts only git checkouts on the branch or at the pinned commits. For other code (an archive, a branch in work), run its three steps from the workspace folder:
+
+```bash
+LOCK=unified/install/lock-linux-py311-cu124.txt
+conda create -y -n brainscore-unified --override-channels -c conda-forge "python==$(sed -n 's/^# python==\([0-9.]*\)$/\1/p' $LOCK)" pip
+conda run -n brainscore-unified python -m pip install -r $LOCK
+conda run -n brainscore-unified python -m pip install --no-deps -e ./core -e ./vision -e ./language -e ./unified
+```
+
+Code without `.git` (an archive) names its commit in a file `COMMIT` in the folder of each repository (`git rev-parse HEAD > COMMIT` when the archive is made); a score then records it in `code_commits`, else None (not known).
 
 ## Check the installation
 
@@ -33,8 +86,31 @@ python -m pip install -c unified/install/v2-constraints.txt \
 python -m brainscore.doctor
 ```
 
-This checks package versions and that the result cache is writable, and prints the environment fingerprint and the math threads that every score records. If the cache points to a drive that is not mounted, set `RESULTCACHING_HOME=/some/writable/folder` before starting Python, or `RESULTCACHING_DISABLE=1` to turn caching off.
+This checks package versions and that the result cache is writable, and prints the environment fingerprint and the math threads that every score records. On Linux x86_64 with Python 3.11 it also lists each package that differs from the full lock. If the cache points to a drive that is not mounted, set `RESULTCACHING_HOME=/some/writable/folder` before starting Python, or `RESULTCACHING_DISABLE=1` to turn caching off.
 
-More detail, including common conda mistakes, is in [install/README.md](../../install/README.md).
+Lesson 1 uses images and weights committed with the lessons and downloads nothing; it is the first local result:
+
+```bash
+cd unified/notebooks/lessons
+jupyter nbconvert --to notebook --execute --stdout 01_your_first_subject.ipynb >/tmp/umi-lesson01.ipynb
+```
+
+## Hardware
+
+- CPU: the lessons run on CPU. The installed PyTorch wheel follows the platform default.
+- Apple silicon: the standard macOS arm64 PyTorch wheel includes MPS. Check it with `python -c "import torch; print(torch.backends.mps.is_available())"`. Small models run on MPS; large Qwen, BLIP-2, V-JEPA, video and multimodal scoring do not fit a laptop.
+- NVIDIA CUDA: check the wheel and the driver with `python -c "import torch; print(torch.cuda.is_available(), torch.version.cuda)"`. If CUDA is not available, install the PyTorch wheel for the CUDA runtime of the machine from the PyTorch package index, then run `python -m pip check` again.
+
+## Troubleshooting
+
+| Symptom | Cause and remedy |
+| --- | --- |
+| `Error: conda environment '...' already exists` | `setup.sh` does not change an environment. Remove it, or choose another name with `UMI_ENV_NAME`. |
+| `CondaValueError: prefix already exists` | That environment name is taken; use `-n` with another name. |
+| `PackagesNotFoundError: install/environment-unified.yml` | `conda create -f` means force. Use `conda env create -f`. |
+| `./core is not a valid editable requirement` | Copy the environment file beside the repositories first (see above). |
+| A package imports but `pip check` fails | The install is not valid. Make the environment again; an import alone does not prove that the dependencies agree. |
+| `ModuleNotFoundError: brainscore` | Check the four editable installs with `python -m pip show brainscore brainscore-core brainscore-vision brainscore-language`; repair them from the workspace folder with `python -m pip install -c unified/install/v2-constraints.txt -e core -e vision -e language -e "unified[notebooks]"`. |
+| A cached result does not show a code change | Brain-Score caches scores and activations. Use a separate `RESULTCACHING_HOME` for experiments that change model state or hooks; see [Perturb and select units](perturb_and_select_units.md#interventions). |
 
 **Next:** [Lesson 1](../../notebooks/lessons/01_your_first_subject.ipynb).

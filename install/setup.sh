@@ -125,6 +125,9 @@ Then, in order:
 3. [Manual](unified/docs/README.md): guides for scoring a model, running experiments,
    adding data, and extending UMI.
 
+Install details, several installs on one machine, the full lock and troubleshooting are in
+[the install page](unified/docs/guides/install.md).
+
 `install-manifest.txt` records the exact commit of each repository from this install.
 ROOT_README
 

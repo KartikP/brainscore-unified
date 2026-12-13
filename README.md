@@ -18,7 +18,7 @@ UMI is a source candidate on the `unified-model-interface-v2` branches; its pack
 
 ## Install
 
-Requires `conda` (miniforge or miniconda; [how to get it](install/README.md#requirements)), which installs
+Requires `conda` (miniforge or miniconda; [how to get it](docs/guides/install.md#requirements)), which installs
 Python 3.11, and `git` (on macOS, from the Xcode Command Line Tools: `xcode-select --install`).
 
 **On a new machine** (recommended): the bootstrap clones all four repositories, with core,
@@ -36,7 +36,7 @@ conda activate brainscore-unified
 
 To keep several installs on one machine, run each in its own empty folder and give each its own
 environment name: `UMI_ENV_NAME=<name> bash setup.sh`, then `conda activate <name>`. The caches
-are shared unless you move them: [Several installs on one machine](install/README.md#several-installs-on-one-machine).
+are shared unless you move them: [Several installs on one machine](docs/guides/install.md#several-installs-on-one-machine).
 
 **The exact scoring platform** (Linux x86_64, Python 3.11, CUDA 12.4), for scores to be
 compared bit for bit: the same bootstrap with `--lock` installs every package at the version
@@ -72,12 +72,11 @@ constraints file holds the shared dependencies that break imports or move scores
 drift (numpy, pandas, pyarrow, scipy, scikit-learn, xarray, transformers, torch, ...), not
 every package. For every package at one version, use the full lock (`bash setup.sh --lock`
 on the scoring platform).
-For an immutable checkout set, use [the integration instructions](install/README.md#reproduce-the-reviewed-peer-revisions).
 
 Do not point conda at `install/environment-unified.yml` in place: conda resolves its
 relative `-e ./core` entries from the file's own directory, so it fails with
 `ERROR: ./core is not a valid editable requirement`. See
-[install/README.md](install/README.md) for troubleshooting.
+[the install page](docs/guides/install.md#troubleshooting) for troubleshooting.
 
 ## Local datasets and external experiments
 

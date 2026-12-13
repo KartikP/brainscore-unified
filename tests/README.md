@@ -4,7 +4,7 @@
 
 A test file sits in `tests/test_<part>/`, where `<part>` is the part of the `brainscore` package that it tests (`models`, `model_helpers`, `benchmarks`, `data`, `metrics`, `harnesses`, `experiments`, `tools`, `validation`, `visualization`; `model` for the private `_model` part). A test of one benchmark plugin is in that plugin's folder: `brainscore/benchmarks/<name>/test.py`, and more files as `test_<topic>.py` beside it; `tests/test_benchmarks/` keeps the tests of shared benchmark code and of several benchmarks. A file that tests the package as a whole (discovery, install, documents, templates, architecture rules, top-level modules) is in `tests/test_package/`. `tests/brainscore_model/` holds the `BrainScoreModel` tests. Shared helpers (`*_stand_in.py`, `pseudo_benchmarks.py`, `conftest.py`, `markers.py`, `fixtures/`) stay in `tests/`; import them as `from tests.<helper> import ...`.
 
-Use the coordinated environment from [install/README.md](../install/README.md).
+Use the environment of the [install page](../docs/guides/install.md).
 
 ## Four-repository offline checks
 
@@ -57,3 +57,32 @@ The main profile's 27 missing-client exemptions do not apply to this job. Local 
 Run the matrix's integration/qualification selections only after staging their data and checkpoints. `pytest -m slow` is not a complete release qualification command. Scientific compatibility uses all six cases (four MajajHong2015 PLS, two Pereira2018 ridge) in `RESULTCACHING_DISABLE=1 python -m brainscore.validation.run_parity`; the matrix records the other required domain comparisons.
 
 Keep submission/database tests in isolated services without production credentials. Save failed runs alongside successful results.
+
+## Checks for maintainers
+
+The peer packages are not on PyPI at the versions UMI needs: install all four checkouts in one pip step, or build the four wheels and install them together. `install/peer-revisions.json` names the core, vision and language commits that CI uses for this unified revision; a branch in work can need later peer commits. Record the unified commit with the peer commits of a run.
+
+Check the installed packages (after the four wheels are built and installed; run outside the checkouts, with absolute paths):
+
+```bash
+python -I -m brainscore.validation.workspace --root /path/to/workspace --mode installed \
+  --wheels /path/to/wheels --out /path/to/reports/installed.json
+```
+
+It runs the same required offline tests as the source profile on copies of the tests, fixtures and examples, checks the installed files against the wheels, and refuses imports from the checkouts. Each suite gets a temporary home and caches; result caching and model downloads are off.
+
+Run the offline workflow on one set of four checkouts (Linux, Python 3.11). Give a local checkout or `[owner/repo@]ref` for each repository that changes; the others use the pins:
+
+```bash
+unified/install/run_candidate.sh --work /path/to/new-folder --venv /path/to/new-folder/venvs \
+  --core /path/to/core --vision brain-score/vision@my-branch all
+```
+
+The script builds a copy of each local checkout, so local paths are only read; `--work` must be new or empty, and `--venv` must be inside it. A failed step skips the rest of its job, and any failure fails the run. On GitHub, start the offline workflow by hand with the `core_revision`, `vision_revision` and `language_revision` inputs (full SHAs).
+
+Check that the pins agree. `check_pins.py` fails when the pin sites name different core or unified commits, or when the vision or language commit of `peer-revisions.json` has other code than the source it reads (only the pin files of a peer may differ):
+
+```bash
+python unified/install/check_pins.py --root /path/to/siblings
+python unified/install/check_pins.py --core <sha> --vision my-branch --language ../language
+```
