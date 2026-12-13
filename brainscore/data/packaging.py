@@ -86,7 +86,8 @@ class DataBuilder:
     def readme(self, name: str) -> str:
         """The ``### <name>`` block of the plugin README's ``## Rebuild`` section."""
         if self.build:
-            command = f'`python -m brainscore.data package {name}`'
+            command = f'`python -m brainscore.data package {name}' + (
+                ' --accept-licence`' if '{accept}' in self.build else '`')
             if self.fetches:
                 command += f'. Source folder: {self.layout}'
             else:
@@ -167,11 +168,14 @@ def _lacks(source: Path, patterns: tuple) -> str:
     return ''
 
 
+_accept_licence = 'no'  # {accept} of a build command: 'yes' only while the command line runs with --accept-licence
+
+
 def _run(command: str, source: Path, output: Path, work: Path, part: str = '') -> None:
     """Run a ``python -m`` command line in this process, as the plugin's script."""
     words = shlex.split(command.format(**{key: shlex.quote(str(value)) for key, value in
                                           (('source', source), ('output', output), ('work', work),
-                                           ('part', part))}))
+                                           ('part', part), ('accept', _accept_licence))}))
     if words[:2] != ['python', '-m'] or len(words) < 3:
         raise ValueError(f'a build command is "python -m <module> ...", not {command!r}')
     argv = sys.argv

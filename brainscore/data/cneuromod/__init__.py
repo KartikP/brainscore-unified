@@ -15,7 +15,8 @@ THINGS_IMAGES = local.register(local.LocalAsset(
     why_local='The THINGS images are for academic use only, behind a password zip on OSF; Brain-Score hosts '
               'no copy.',
     source='https://osf.io/jum2f (THINGS database, Hebart et al. 2019)',
-    obtain='`images_THINGS.zip` under its terms; unzip it and put its `object_images` folder (one folder per '
+    obtain='`images_THINGS.zip` under its terms: `python -m brainscore.data package things-images '
+           '--accept-licence` shows the licence, downloads it and puts its `object_images` folder (one folder per '
            'category: `aardvark/aardvark_01b.jpg`, ...) at the path above.',
     used_by=[f'StLaurent2026-fMRI-things-{region}' for region in
              ('V1', 'V2', 'V3', 'V4', 'FFA', 'OFA', 'pSTS', 'PPA', 'OPA', 'MPA', 'EBA', 'cortex')],

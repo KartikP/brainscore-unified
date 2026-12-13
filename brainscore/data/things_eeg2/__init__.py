@@ -6,7 +6,8 @@ and split, and the image table. Brain-Score hosts the packaged files for its org
 ``things-images`` place. See ``README.md``.
 
 Registered, with no I/O until called: dataset ``things-eeg2`` (``load_dataset('things-eeg2', participant, split)``)
-and stimulus set ``things-eeg2``.
+and stimulus set ``things-eeg2``; the builders ``things-eeg2`` and ``things-images`` (the THINGS images at the
+``things-images`` place, after the user accepts their licence).
 """
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
 from brainscore.data import DataBuilder
@@ -34,6 +35,27 @@ data_builder_registry['things-eeg2'] = lambda: DataBuilder(
            'where the loader reads them.',
     build='python -m brainscore.data.things_eeg2.data_packaging.package --source {source} --out {output} '
           '--work {work} --part {part}',
+    fetches=True,
+)
+
+data_builder_registry['things-images'] = lambda: DataBuilder(
+    source='The THINGS images (Hebart et al. 2019): `images_THINGS.zip` of OSF project jum2f (https://osf.io/jum2f, '
+           'file rdxy2), 5,022,473,688 bytes, sha256 fb5a7cac28a27ff1ff8b723f072ed4a8309bc807a5f481b001da93f4213f3d24 '
+           '(as OSF states it). Licence: research and non-commercial use only; the images must not be distributed '
+           'or changed without the permission of their owners (the LICENSE file of the project).',
+    access='public, no account. The archive has a password, which the public file `password_images.txt` of the '
+           'project gives with the licence sentence; the command reads it there. The command downloads the images '
+           'only with `--accept-licence`: with that flag you accept their licence.',
+    layout='none: the command downloads `password_images.txt` and the archive into a private work folder, deleted '
+           'after the build. A source folder given with `--source` that has them in `osf/` is read where it is',
+    needs='5.0 GB to download and 5 GB of output (26,107 images); the unpack of the password archive is about '
+          '3.6 MB/s in Python (measured on a laptop), so about 25 minutes. The download time is not measured.',
+    writes='the THINGS `object_images` folder: one folder per concept (`aardvark/aardvark_01b.jpg`), 26,107 images, '
+           'each image that the CNeuroMod THINGS checksums name checked against its sha1. Read by things-eeg2 '
+           '(packaging and loader) and cneuromod-things.',
+    reads='things-images',
+    build='python -m brainscore.data.things_eeg2.data_packaging.things_images --source {source} --out {output} '
+          '--work {work} --accept-licence {accept}',
     fetches=True,
 )
 
