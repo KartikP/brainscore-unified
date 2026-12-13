@@ -23,10 +23,12 @@ data_builder_registry['things-eeg2'] = lambda: DataBuilder(
            'licence and puts them at `$BRAINSCORE_DATA_HOME/things-images`.',
     layout='none: the command downloads the EEG files and reads the THINGS images at '
            '`$BRAINSCORE_DATA_HOME/things-images` (one folder per concept: `aardvark/aardvark_01b.jpg`), where the '
-           'loader reads them too; every image that image_metadata.npy names must be there. A source folder given '
-           'with `--source` is read where it is: its `object_images/` folder in place of the things-images place, and '
-           'its `osf/` folder with `image_metadata.npy` and `sub-XX.zip`, each checked against the bytes and sha256 '
-           'that OSF states; files it lacks are downloaded',
+           'loader reads them too, each checked against the build.json of the things-images build; every image that '
+           'image_metadata.npy names must be there. A source folder given '
+           'with `--source` is read where it is: its `object_images/` folder in place of the things-images place (no '
+           'pinned record checks these images: build.json records them as not verified), and its `osf/` folder with '
+           '`image_metadata.npy` and `sub-XX.zip`, each checked against the bytes and sha256 that OSF states; files '
+           'it lacks are downloaded',
     needs='numpy, xarray, netCDF4; 10.7 GB to download (1.07 GB per participant, one on the disk at a time) and '
           '11.2 GB of output (11,241,579,719 bytes: the 23 files of packaged.sha256).',
     writes='`stimuli.csv` (one row per image: split, image_index, stimulus_id, concept, file, bytes, sha256), '

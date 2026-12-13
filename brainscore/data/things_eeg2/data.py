@@ -142,7 +142,13 @@ def load_trials(participant: str, split: str, root=None):
     import xarray as xr
     if participant not in PARTICIPANTS or split not in SPLITS:
         raise ValueError(f'a participant of {PARTICIPANTS} and a split of {SPLITS}; got {participant!r}, {split!r}')
-    return xr.open_dataarray(packaged_file(f'{participant}_{split}.nc', root))
+    path = packaged_file(f'{participant}_{split}.nc', root)
+    trials = xr.open_dataarray(path)
+    if trials.attrs.get('participant') != participant:
+        trials.close()
+        raise ValueError(f'{path} holds the trials of {trials.attrs.get("participant")!r}, not of {participant}: run '
+                         f'`{_command(path.name)}`; it builds the file again.')
+    return trials
 
 
 def load_stimulus_set(root=None):

@@ -49,6 +49,20 @@ def make_source(folder):
     return folder
 
 
+def things_images(home, source):
+    """The things-images place of ``home`` as its build leaves it: the made-up images of ``source`` and a build.json
+    that lists them."""
+    import json
+    import shutil
+    from brainscore_core.supported_data_standards import sha1_hash
+    images = home / 'things-images'
+    shutil.copytree(source / 'object_images', images)
+    files = {path.relative_to(images).as_posix(): {'bytes': path.stat().st_size, 'sha1': sha1_hash(path)}
+             for path in images.rglob('*') if path.is_file()}
+    (images / 'build.json').write_text(json.dumps({'name': 'things-images', 'files': files}))
+    return images
+
+
 def test_the_packaged_trials_are_the_source_values_in_image_order(tmp_path):
     source = make_source(tmp_path / 'source')
     package(source, tmp_path / 'out', tmp_path / 'work', part='sub-02')
@@ -138,7 +152,7 @@ def test_the_command_that_a_refusal_names_runs_after_the_refusal(refused, tmp_pa
     words = shlex.split(re.search(r'Build it locally with: (.+?) \(its README', str(caught.value)).group(1))
     assert words[:4] == ['python', '-m', 'brainscore.data', 'package']
     source = make_source(home / 'sources' / 'things-eeg2')
-    (home / 'things-images').symlink_to(source / 'object_images')
+    things_images(home, source)
     assert command.main(words[3:]) == 0
     assert brainscore.load_dataset('things-eeg2', 'sub-01', 'test').attrs['participant'] == 'sub-01'
     assert len(brainscore.load_stimulus_set('things-eeg2')) == len(TRAIN) + len(TEST)
@@ -218,16 +232,67 @@ def test_the_images_are_read_at_the_one_place_and_a_missing_one_names_the_images
 
 def test_without_source_the_images_come_from_the_things_images_place_and_not_the_default_source(tmp_path,
                                                                                                monkeypatch):
+    import json
+    import pandas as pd
     from brainscore.data import package_data
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     source = make_source(tmp_path / 'home' / 'sources' / 'things-eeg2')     # the default source folder
     with pytest.raises(FileNotFoundError, match='package things-images --accept-licence'):
         package_data('things-eeg2', part='sub-01')
     assert not (tmp_path / 'home' / 'packaged' / 'things-eeg2').exists()
-    (tmp_path / 'home' / 'things-images').symlink_to(source / 'object_images')
-    (source / 'object_images' / 'abacus' / 'abacus_01b.jpg').unlink()      # read only when it is the given source
+    things_images(tmp_path / 'home', source)
+    (source / 'object_images' / 'abacus' / 'abacus_01b.jpg').write_bytes(b'an old copy')   # not read
+    default = package_data('things-eeg2', part='sub-01')
+    table = pd.read_csv(default / 'stimuli.csv').set_index('stimulus_id')
+    assert table.loc['abacus_01b', 'sha256'] == hashlib.sha256(b'abacus_01b.jpg').hexdigest()
+    assert 'not verified' not in json.loads((default / 'build.json').read_text())
+    given = make_source(tmp_path / 'given')
+    (given / 'object_images' / 'abacus' / 'abacus_01b.jpg').unlink()       # a given source is read
     with pytest.raises(FileNotFoundError, match='abacus/abacus_01b.jpg'):
-        package_data('things-eeg2', part='sub-01', source=source.parent.parent / 'sources' / '.' / 'things-eeg2')
+        package_data('things-eeg2', part='sub-02', source=given)
+
+
+@pytest.mark.parametrize('images', ['changed', 'no record'])
+def test_the_eeg_build_refuses_images_of_things_images_that_its_record_does_not_state(images, tmp_path,
+                                                                                    monkeypatch):
+    from brainscore.data import package_data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'home' / 'sources' / 'things-eeg2')
+    place = things_images(tmp_path / 'home', source)
+    if images == 'changed':                         # another image of the concept under the first name
+        (place / 'aardvark' / 'aardvark_01b.jpg').write_bytes((place / 'aardvark' / 'aardvark_02s.jpg').read_bytes())
+    else:
+        (place / 'build.json').unlink()
+    match = {'changed': r'1 images under .* \(for example aardvark/aardvark_01b.jpg\)', 'no record': 'no build.json'}
+    with pytest.raises((ValueError, FileNotFoundError), match=match[images]) as caught:
+        package_data('things-eeg2', part='sub-01')
+    assert 'run `python -m brainscore.data package things-images --accept-licence`' in str(caught.value)
+    assert not (tmp_path / 'home' / 'packaged' / 'things-eeg2').exists()
+
+
+def test_images_of_a_given_source_are_recorded_as_not_verified(tmp_path, monkeypatch, capsys):
+    import json
+    from brainscore.data import package_data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source')
+    default = package_data('things-eeg2', source=source, part='sub-01')
+    line = (f'the images of {source / "object_images"}: a source given by the user; no pinned record checks them, '
+            'so stimuli.csv records their sha256 as they are')
+    assert json.loads((default / 'build.json').read_text())['not verified'] == [line]
+    assert f'Not verified: {line}' in capsys.readouterr().out
+    assert not (default / '.not-verified').exists()
+
+
+def test_a_trials_file_of_another_participant_is_refused(tmp_path):
+    import shutil
+    from brainscore.data.things_eeg2 import data
+    source = make_source(tmp_path / 'source')
+    for part in ('sub-01', 'sub-02'):
+        package(source, tmp_path / 'root', tmp_path / 'work', part=part)
+    shutil.copy2(tmp_path / 'root' / 'sub-02_test.nc', tmp_path / 'root' / 'sub-01_test.nc')
+    with pytest.raises(ValueError, match="holds the trials of 'sub-02', not of sub-01: run `python -m brainscore.data "
+                                         "package things-eeg2 --part sub-01`"):
+        data.load_trials('sub-01', 'test', root=tmp_path / 'root')
 
 
 def test_a_source_file_that_is_not_the_one_osf_states_is_refused_before_it_is_read(tmp_path):

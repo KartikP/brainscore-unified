@@ -65,7 +65,10 @@ class DataBuilder:
         part ``package_data`` was given) in a command that can package a part, and ``{accept}``
         (``yes`` when the user accepts the licence of the data with ``--accept-licence``, else ``no``)
         in a command that downloads licensed data only then. A script reads the
-        source and never changes or deletes a file in it. Empty when there is no builder.
+        source and never changes or deletes a file in it. A script may write the file
+        ``.not-verified`` in its output, one line for each input that no pinned record checks (a source
+        that the user gives): ``build.json`` records the lines under ``not verified`` and the command
+        prints them. Empty when there is no builder.
     :param sha1: file name to the sha1 the plugin registers for it
     :param cannot: when no builder exists yet: what is known and what a maintainer needs
     :param requires: glob patterns under the source folder that must each match a file or
@@ -509,6 +512,12 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
             # A required input the script did not find: the source is incomplete.
             raise LocalDataMissing(_missing(name, builder, native, str(missing))) from missing
         staging.chmod(0o700)    # private again, whatever mode the script gave it
+        note, unverified = staging / '.not-verified', []
+        if os.path.lexists(note):
+            unverified = note.read_text().splitlines() if note.is_file() and not note.is_symlink() else []
+            note.unlink()
+        for line in unverified:
+            print(f'Not verified: {line}', flush=True)
         keep = True             # from here a completed build is kept when the check fails or stops
         kept = (f'The built files are kept in this folder, which this call made; nothing reached {destination}:'
                 f'\n    {staging}\n' + ('A new run of the command continues from this folder; delete it to build '
@@ -546,11 +555,12 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
         if record is not None:
             for entry in [staging, *staging.rglob('*')]:    # private, as the whole output below
                 entry.chmod(0o700 if entry.is_dir() else 0o600)
-            _merge(name, builder, staging, destination, read_place, part, files, record, work, placed)
+            _merge(name, builder, staging, destination, read_place, part, files, record, work, placed, unverified)
         else:
             (staging / 'build.json').write_text(json.dumps(
                 {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files,
-                 **({'parts': [part]} if part else {})}, indent=2, allow_nan=False) + '\n')
+                 **({'parts': [part]} if part else {}), **({'not verified': unverified} if unverified else {})},
+                indent=2, allow_nan=False) + '\n')
             # Keep packaged data private by default: some sources forbid redistribution.
             for entry in [staging, *staging.rglob('*')]:
                 entry.chmod(0o700 if entry.is_dir() else 0o600)
@@ -697,7 +707,7 @@ def _same_file(built: Path, existing: Path) -> bool:
 
 
 def _merge(name: str, builder: DataBuilder, staging: Path, destination: Path, read_place: Path, part: str | None,
-           files: dict, record: dict, work: Path, placed: dict) -> None:
+           files: dict, record: dict, work: Path, placed: dict, unverified: list) -> None:
     """Put a build into the output that exists, whose ``build.json`` is ``record``.
 
     A file of the run (each file of a whole run; each file of the part of a part run) that the record lists and that
@@ -729,7 +739,11 @@ def _merge(name: str, builder: DataBuilder, staging: Path, destination: Path, re
             os.replace(staging / relative, destination / relative)
     merged = {**listed, **kept, **{relative: files[relative] for relative in place}} if part else {
         relative: kept.get(relative) or files[relative] for relative in files}
-    new = {**record, 'source': builder.source, 'files': merged}
+    new = {**record, 'source': builder.source, 'files': merged,
+           'not verified': [*(record.get('not verified', []) if part else []), *unverified]}
+    new['not verified'] = list(dict.fromkeys(new['not verified']))
+    if not new['not verified']:
+        del new['not verified']
     if not part:
         new.pop('parts', None)
     elif 'parts' in record:     # an output built whole stays whole

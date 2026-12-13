@@ -6,7 +6,9 @@
 The images are those of the THINGS database (one folder per concept: ``aardvark/aardvark_01b.jpg``; licensed),
 read at the one ``things-images`` place, ``$BRAINSCORE_DATA_HOME/things-images`` (``python -m brainscore.data
 package things-images --accept-licence`` puts them there), or at ``object_images/`` of a source folder that the user
-gives with ``--source`` (the default source folder is not read for images). Every image that
+gives with ``--source`` (the default source folder is not read for images). An image of the ``things-images``
+place is checked against the ``build.json`` of its build; the images of a given folder have no pinned record, and
+the build records them as not verified. Every image that
 ``image_metadata.npy`` names must be there: the script refuses before it reads any EEG file and lists the missing
 images. The EEG files come from the source folder when it has them (``osf/image_metadata.npy``, ``osf/sub-XX.zip``,
 read where they are), else from OSF into ``--work`` (deleted after the build). A download and a file of the source
@@ -53,6 +55,8 @@ import numpy as np
 from brainscore.data.things_eeg2.data import sha256
 
 PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))
+IMAGES_COMMAND = 'python -m brainscore.data package things-images --accept-licence'
+NOT_VERIFIED = '.not-verified'      # the lines of this file of the output: inputs that no pinned record checks
 SPLITS = {'training': 'preprocessed_eeg_training.npy', 'test': 'preprocessed_eeg_test.npy'}
 SOURCE_STEPS = (
     'OSF 3jk45 preprocessed (Gifford et al. 2022, section 2.4; github.com/gifale95/eeg_encoding '
@@ -101,9 +105,11 @@ def fetch(name: str, source: Path, work: Path, read: list) -> Path:
     return path
 
 
-def stimuli(metadata: dict, images: Path) -> list:
-    """One row per image of the metadata; an error that lists every image missing under ``images``."""
-    rows, missing = [], []
+def stimuli(metadata: dict, images: Path, built: dict | None = None) -> list:
+    """One row per image of the metadata; an error that lists every image missing under ``images``. ``built``: the
+    files of the ``build.json`` of the ``things-images`` build, against which each image read is checked."""
+    from brainscore.data._local_build import intact
+    rows, missing, changed = [], [], []
     for split, key in (('training', 'train'), ('test', 'test')):
         for index, (name, concept, things) in enumerate(zip(metadata[f'{key}_img_files'],
                                                              metadata[f'{key}_img_concepts'],
@@ -113,12 +119,17 @@ def stimuli(metadata: dict, images: Path) -> list:
             if not path.is_file():
                 missing.append(relative)
                 continue
+            if built is not None and not intact(path, built.get(relative)):
+                changed.append(relative)
             rows.append({'split': split, 'image_index': index, 'stimulus_id': Path(str(name)).stem,
                          'concept': str(concept), 'things_concept': str(things), 'file': relative,
                          'bytes': path.stat().st_size, 'sha256': sha256(path)})
     if missing:
         raise FileNotFoundError(f'{len(missing)} images of image_metadata.npy are not under {images}: '
                                 + ', '.join(missing[:20]) + (' ...' if len(missing) > 20 else ''))
+    if changed:
+        raise ValueError(f'{len(changed)} images under {images} are not the files that its build.json records (for '
+                         f'example {changed[0]}): run `{IMAGES_COMMAND}`; it builds them again.')
     return rows
 
 
@@ -158,31 +169,44 @@ def assembly(eeg: dict, rows: list, participant: str, source_file: str, digest: 
                'source_steps': SOURCE_STEPS, 'dataset': 'THINGS EEG2 (Gifford et al. 2022, NeuroImage 264:119754)'})
 
 
-def images_folder(source: Path) -> Path:
-    """The THINGS images: ``object_images/`` of a source folder that the user gives, else the ``things-images``
-    place, where the loader reads them."""
+def images_folder(source: Path) -> tuple:
+    """``(folder, files of its build.json)`` of the THINGS images: ``object_images/`` of a source folder that the
+    user gives (no build.json: no pinned record checks it), else the ``things-images`` place, where the loader reads
+    them, with the files of the ``build.json`` of its build."""
+    import json
     from brainscore.data.local import data_home
     from brainscore.data.packaging import source_folder
     given = source / 'object_images'
     if given.is_dir() and source.absolute() != source_folder('things-eeg2').absolute():
-        return given
+        return given, None
     images = data_home() / 'things-images'
     if not images.is_dir():
-        raise FileNotFoundError(f'the THINGS images are not at {images}: run `python -m brainscore.data package '
-                                'things-images --accept-licence` (it shows the licence of the images), then run this '
-                                'command again.')
-    return images
+        raise FileNotFoundError(f'the THINGS images are not at {images}: run `{IMAGES_COMMAND}` (it shows the '
+                                'licence of the images), then run this command again.')
+    try:
+        record = json.loads((images / 'build.json').read_text())
+        files = record['files'] if record.get('name') == 'things-images' and isinstance(record['files'], dict) else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        files = None
+    if files is None:
+        raise FileNotFoundError(f'the THINGS images at {images} have no build.json of the things-images build, so '
+                                f'no record checks them: run `{IMAGES_COMMAND}`, then run this command again.')
+    return images, files
 
 
 def package(source: Path, output: Path, work: Path, part: str = '') -> None:
-    images = images_folder(source)
+    images, built = images_folder(source)
     participants = PARTICIPANTS if not part else (part,)
     if part and part not in PARTICIPANTS:
         raise ValueError(f'unknown part {part!r}; one of {", ".join(PARTICIPANTS)}')
     read = []
     metadata = np.load(fetch('image_metadata.npy', source, work, read), allow_pickle=True).item()
-    rows = stimuli(metadata, images)          # refuses before any EEG file is read
+    rows = stimuli(metadata, images, built)   # refuses before any EEG file is read
     output.mkdir(parents=True, exist_ok=True)
+    (output / NOT_VERIFIED).unlink(missing_ok=True)
+    if built is None:
+        (output / NOT_VERIFIED).write_text(f'the images of {images}: a source given by the user; no pinned record '
+                                           'checks them, so stimuli.csv records their sha256 as they are\n')
     with (output / 'stimuli.csv').open('w', newline='') as handle:     # written again by each run
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
         writer.writeheader()
