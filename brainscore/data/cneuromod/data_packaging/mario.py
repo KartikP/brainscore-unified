@@ -132,7 +132,7 @@ def write_media(packaged: Path, participant: str, replays: Path) -> Path:
     sessions = sorted((packaged / participant).glob('ses-*/timeseries_cneuromod2026.nc'))
     if not sessions:
         raise FileNotFoundError(f'no ses-*/timeseries_cneuromod2026.nc under {packaged / participant}: package '
-                                f"it first (`package_data('cneuromod-mario-timeseries', part='{participant}')`).")
+                                f"it first (`package_data('cneuromod-mario', part='{participant}')`).")
     events = pd.concat([pd.read_csv(path.parent / 'events.csv') for path in sessions], ignore_index=True)
     videos = {stimulus: replays / video for stimulus, video in zip(events['stimulus_id'], events['replay_video'])}
     rows = []

@@ -60,7 +60,8 @@ def test_every_data_plugin_states_how_its_data_is_packaged(plugin):
         f'(the builder command, or cannot=..., or nothing to package). Then add a section '
         f"'## Rebuild' to its README.md with the text of data_builder_registry[<name>]().readme(<name>). "
         f'See docs/guides/data.md.')
-    for name, block in blocks.items():
+    for heading, block in blocks.items():
+        name = heading.split(', ')[0]
         assert name in data_builder_registry, f'{plugin.name}/README.md names {name!r}, which no plugin registers'
         expected = data_builder_registry[name]().readme(name)
         assert block == expected, (
@@ -69,7 +70,8 @@ def test_every_data_plugin_states_how_its_data_is_packaged(plugin):
 
 
 def test_every_declaration_is_in_a_readme_and_answers_package_data():
-    documented = set().union(*(_rebuild_blocks(plugin / 'README.md') for plugin in PLUGINS))
+    documented = {name for plugin in PLUGINS for heading in _rebuild_blocks(plugin / 'README.md')
+                  for name in heading.split(', ')}
     for name, factory in data_builder_registry.items():
         builder = factory()
         assert name in documented, f'{name} has no Rebuild block in its plugin README.md'
@@ -165,7 +167,7 @@ def test_a_missing_source_says_what_to_get_and_where_to_put_it(tmp_path, offline
     assert needs_source
     for name in needs_source:
         builder = data_builder_registry[name]()
-        source = tmp_path / 'home' / 'sources' / name      # the one rule, the same for every plugin
+        source = tmp_path / 'home' / 'sources' / (builder.folder or name)   # the one rule, the same for every plugin
         if folder == 'empty':
             source.mkdir(parents=True, exist_ok=True)
         with pytest.raises(LocalDataMissing) as missing:
@@ -179,7 +181,7 @@ def test_a_missing_source_says_what_to_get_and_where_to_put_it(tmp_path, offline
 def test_a_part_is_refused_by_a_plugin_packaged_whole(tmp_path, monkeypatch):
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
     with pytest.raises(ValueError, match='packaged whole'):
-        package_data('sun2025', part='sub-01')
+        package_data('Sun2025-second-order-motion', part='sub-01')
 
 
 def test_a_plugin_with_no_builder_says_so(tmp_path):
@@ -199,11 +201,13 @@ def _sha1(path):
 
 
 def _without_record(name, monkeypatch):
-    """Made-up data is not the real data: drop the expected record (the declaration's sha1 and expected.json)."""
+    """Made-up data is not the real data: drop the expected record (the declaration's sha1 and expected.json) of the
+    build of the data identifier ``name``."""
     from brainscore.data import packaging
     expected = packaging._expected
-    monkeypatch.setattr(packaging, '_expected', lambda record, builder: {} if record == name else expected(record, builder))
     builder = data_builder_registry[name]()
+    folder = builder.folder or name
+    monkeypatch.setattr(packaging, '_expected', lambda record, b: {} if record == folder else expected(record, b))
     if builder.sha1:
         monkeypatch.delitem(data_builder_registry, name)
         monkeypatch.setitem(data_builder_registry, name, lambda: dataclasses.replace(builder, sha1={}))
@@ -218,7 +222,7 @@ def test_ewok_packages_from_the_source_folder_of_the_one_rule(tmp_path, monkeypa
                        Context1=f'context A {i}', Context2=f'context B {i}',
                        Target1=f'target A {i}', Target2=f'target B {i}') for i in range(3)]
                  ).to_csv(source / 'native.csv', index=False)
-    output = package_data('ewok')
+    output = package_data('EWoK-core-1.0')
     # Where the benchmarks read it (here the folder its variable names), with nothing else to do.
     assert output == local.path('ewok-core-1.0') == tmp_path / 'ewok-core-1.0'
     assert len(brainscore.load_dataset('EWoK-core-1.0')) == 3
@@ -240,14 +244,14 @@ def test_a_second_ewok_run_is_refused_until_the_output_is_deleted_and_then_build
     row = dict(Domain='synthetic', MetaTemplateID='1', TemplateID='0', Version='0', Context1='context A',
                Context2='context B', Target1='target A', Target2='target B')
     pd.DataFrame([row]).to_csv(source / 'native.csv', index=False)
-    output = package_data('ewok')
+    output = package_data('EWoK-core-1.0')
     pd.DataFrame([{**row, 'Target1': 'target C'}]).to_csv(source / 'native.csv', index=False)
     with pytest.raises(FileExistsError, match=re.escape(f'The output {output} exists. To build again, delete the '
                                                         f'folder {output}, then run the command again.')):
-        package_data('ewok')
+        package_data('EWoK-core-1.0')
     assert len(load_prepared()[0]) == 1 and 'target C' not in (output / 'items.json').read_text()
     shutil.rmtree(output)                       # the remedy, then the command
-    package_data('ewok')
+    package_data('EWoK-core-1.0')
     assert len(load_prepared()[0]) == 1 and 'target C' in (output / 'items.json').read_text()
 
 
@@ -547,7 +551,7 @@ def test_the_ewok_error_gives_the_command_that_writes_where_it_reads(offline):
     with pytest.raises(FileNotFoundError) as missing:
         load_prepared()
     assert str(local.REGISTRY['ewok-core-1.0'].resolved()) in str(missing.value)
-    assert 'package ewok' in str(missing.value) and '--output' not in str(missing.value)
+    assert 'package EWoK-core-1.0' in str(missing.value) and '--output' not in str(missing.value)
 
 
 def test_a_failed_check_keeps_the_build_and_a_new_run_builds_again(tmp_path, monkeypatch, offline):
@@ -683,7 +687,7 @@ def _lahner_source(source):
 
 @pytest.mark.parametrize('listed', [True, False], ids=['builds', 'fails'])
 def test_lahner_time_series_reads_the_source_and_never_changes_it(tmp_path, monkeypatch, offline, listed):
-    _without_record('lahner2024-timeresolved', monkeypatch)
+    _without_record('Lahner2024-fMRI-timeresolved', monkeypatch)
     source = tmp_path / 'ds005165'
     key = _lahner_source(source)
     before = _tree(source)
@@ -696,11 +700,11 @@ def test_lahner_time_series_reads_the_source_and_never_changes_it(tmp_path, monk
     offline.programs['aws'] = aws
     built = [tmp_path / 'out']
     if listed:
-        output = package_data('lahner2024-timeresolved', source=source, output=built[0])
+        output = package_data('Lahner2024-fMRI-timeresolved', source=source, output=built[0])
         assert (output / 'assy_Lahner2024-fMRI-timeresolved.nc').exists()
     else:
         with pytest.raises(RuntimeError):
-            package_data('lahner2024-timeresolved', source=source, output=built[0])
+            package_data('Lahner2024-fMRI-timeresolved', source=source, output=built[0])
         assert not built[0].exists()
     assert _tree(source) == before
     assert not list(tmp_path.glob('.brainscore-*'))
@@ -729,9 +733,9 @@ def _algonauts_source(root, participants=(1, 2, 3, 5), film=b''):
 def test_algonauts_fails_as_a_whole_when_a_participant_lacks_its_input(tmp_path, offline):
     _algonauts_source(tmp_path / 'native', participants=(1, 3, 5))
     with pytest.raises(LocalDataMissing) as missing:
-        package_data('algonauts2025', source=tmp_path / 'native', output=tmp_path / 'out')
+        package_data('Algonauts2025-friends', source=tmp_path / 'native', output=tmp_path / 'out')
     assert 'algonauts2025_friends_sub02.nc' in str(missing.value)
-    assert data_builder_registry['algonauts2025']().access in str(missing.value)
+    assert data_builder_registry['Algonauts2025-friends']().access in str(missing.value)
     assert not (tmp_path / 'out').exists()
 
 
@@ -745,7 +749,7 @@ def test_algonauts_builds_every_file_the_registered_benchmarks_read(tmp_path, mo
                     '-f', 'lavfi', '-i', 'sine=duration=5:sample_rate=16000', '-shortest',
                     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', str(film)], check=True)
     _algonauts_source(tmp_path / 'native', film=film.read_bytes())
-    output = package_data('algonauts2025', source=tmp_path / 'native', output=tmp_path / 'out')
+    output = package_data('Algonauts2025-friends', source=tmp_path / 'native', output=tmp_path / 'out')
     # Read the result as the benchmarks do: the registered loaders, then the media table of each variant.
     for participant, media in ((1, ['frames']), (1, ['clips']), (1, ['clips', 'sound']), (2, ['frames']),
                                (3, ['frames']), (5, ['frames'])):
@@ -784,7 +788,7 @@ def test_algonauts_packaged_from_the_common_source_folder_passes_the_benchmark_c
     source = _algonauts_film_source(tmp_path, monkeypatch, offline)
     (tmp_path / 'home' / 'sources').mkdir(parents=True)
     source.rename(tmp_path / 'home' / 'sources' / 'algonauts2025')
-    package_data('algonauts2025')
+    package_data('Algonauts2025-friends')
     assert (tmp_path / 'home' / 'algonauts2025-prepared').is_dir()
     local.check_benchmark_assets('Algonauts2025-friends-sub01')
 
@@ -953,22 +957,28 @@ def _things_images_source(tmp_path, monkeypatch, offline):
     return tmp_path / 'served'
 
 
-SOURCES = {'allen2022-nsd': _nsd_source, 'allen2022-nsd-images': _nsd_images_source, 'ewok': _ewok_source, 'lebel2023': _lebel_source, 'algonauts2025': _algonauts_film_source,
-           'lahner2024-frames': _lahner_clips_source,
-           'lahner2024-sound': _lahner_clips_source, 'lahner2024-timeresolved': _lahner_series_source,
-           'lahner2024-motion': _lahner_motion_source, 'rajalingham2018-2afc': _rajalingham_source,
-           'sun2025': _sun2025_source, 'cneuromod-things': _cneuromod_source,
+# A made-up source for each build, under its first data identifier.
+SOURCES = {'allen2022-nsd': _nsd_source, 'allen2022-nsd-images': _nsd_images_source,
+           'EWoK-core-1.0': _ewok_source, 'LeBel2023-UTS03': _lebel_source,
+           'Algonauts2025-friends': _algonauts_film_source, 'lahner2024-frames': _lahner_clips_source,
+           'lahner2024-sound': _lahner_clips_source, 'Lahner2024-fMRI-timeresolved': _lahner_series_source,
+           'Lahner2024-fMRI-timeresolved-motion': _lahner_motion_source, 'rajalingham2018-2afc': _rajalingham_source,
+           'Sun2025-second-order-motion': _sun2025_source, 'cneuromod-things': _cneuromod_source,
            'cneuromod-things-timeseries': _cneuromod_source, 'cneuromod-movie10-timeseries': _cneuromod_source,
            'things-eeg2': _things_eeg2_source, 'things-images': _things_images_source,
-           'cneuromod-mario-timeseries': _cneuromod_source}
-UPLOAD_FLAGS = {'lebel2023': '--upload', 'lahner2024-timeresolved': '--upload-to-s3',
-                'lahner2024-motion': '--upload-to-s3'}
+           'cneuromod-mario': _cneuromod_source}
+UPLOAD_FLAGS = {'LeBel2023-UTS03': '--upload', 'Lahner2024-fMRI-timeresolved': '--upload-to-s3',
+                'Lahner2024-fMRI-timeresolved-motion': '--upload-to-s3'}
 
 
 def test_every_builder_has_a_made_up_source_here():
     # Intended gate: a new builder gets a tiny made-up source in SOURCES, so the test below runs it.
-    builders = {name for name, factory in data_builder_registry.items() if factory().build}
-    assert builders <= set(SOURCES), f'add a tiny made-up source to SOURCES for {sorted(builders - set(SOURCES))}'
+    builds = {}         # the data identifiers of each build: the keys of one factory
+    for name, factory in data_builder_registry.items():
+        if factory().build:
+            builds.setdefault(id(factory), set()).add(name)
+    lacking = [sorted(names) for names in builds.values() if not names & set(SOURCES)]
+    assert not lacking, f'add a tiny made-up source to SOURCES for one data identifier of each of {lacking}'
 
 
 def _package(name, tmp_path, monkeypatch, offline):
@@ -1014,13 +1024,13 @@ def test_a_rebuilt_hosted_file_goes_where_the_loader_reads_it(tmp_path, monkeypa
     from brainscore.data.lebel2023 import hosted
     from brainscore_core.supported_data_standards.brainio import fetch
     from brainscore_core.supported_data_standards.brainio.s3 import get_path
-    builder = data_builder_registry['lebel2023']()
-    assert _package('lebel2023', tmp_path, monkeypatch, offline) == 0     # --output: learn the made-up sha1
+    builder = data_builder_registry['LeBel2023-UTS03']()
+    assert _package('LeBel2023-UTS03', tmp_path, monkeypatch, offline) == 0     # --output: learn the made-up sha1
     built = {file: _sha1(tmp_path / 'out' / file) for file in builder.sha1}
-    monkeypatch.delitem(data_builder_registry, 'lebel2023')
-    monkeypatch.setitem(data_builder_registry, 'lebel2023', lambda: dataclasses.replace(builder, sha1=built))
+    monkeypatch.delitem(data_builder_registry, 'LeBel2023-UTS03')
+    monkeypatch.setitem(data_builder_registry, 'LeBel2023-UTS03', lambda: dataclasses.replace(builder, sha1=built))
     capsys.readouterr()
-    record = package_data('lebel2023', source=tmp_path / 'lebel')
+    record = package_data('LeBel2023-UTS03', source=tmp_path / 'lebel')
     assert record == tmp_path / 'brainio' / 'packaged' / 'lebel2023'
     assert sorted(p.name for p in record.iterdir()) == ['build.json']
     printed = capsys.readouterr().out
@@ -1045,7 +1055,7 @@ def test_algonauts_fails_as_a_whole_when_an_assembly_names_an_absent_film(tmp_pa
             h5['ses-001_task-s01e02a'] = np.zeros((3, 1000), dtype=np.float32)
     before = _tree(source)
     with pytest.raises(LocalDataMissing) as missing:
-        package_data('algonauts2025', source=source, output=tmp_path / 'out')
+        package_data('Algonauts2025-friends', source=source, output=tmp_path / 'out')
     assert 'friends_s01e02a' in str(missing.value)
     assert not (tmp_path / 'out').exists()
     assert not list(tmp_path.glob('.brainscore-*'))
@@ -1057,7 +1067,7 @@ def test_missing_prepared_data_names_its_place_in_the_data_home_and_the_command(
         local.check_benchmark_assets('Algonauts2025-friends-sub01')
     assert str(tmp_path / 'home' / 'algonauts2025-prepared') in str(missing.value)
     command = str(missing.value).split('Then convert it:')[1].split('\n')[1].strip()
-    assert command == 'python -m brainscore.data package algonauts2025'
+    assert command == 'python -m brainscore.data package Algonauts2025-friends'
 
 
 @pytest.mark.parametrize('record', sorted(DATA.glob('*/data_packaging/expected.json')),
@@ -1066,8 +1076,9 @@ def test_every_expected_record_holds_what_the_check_reads(record):
     # The entries a cloud run copied from build.json: each is keyed by a registered name, then by a file.
     entries = json.loads(record.read_text())
     assert entries
+    folders = {factory().folder or name for name, factory in data_builder_registry.items()}
     for name, files in entries.items():
-        assert name in data_builder_registry, f'{record}: {name} is not a registered name'
+        assert name in folders, f'{record}: {name} is not the folder of a registered build'
         assert files, f'{record}: {name} records no file'
         for file, entry in files.items():
             assert re.fullmatch(r'[0-9a-f]{40}', entry['sha1']), f'{record}: {file} has no sha1'
@@ -1106,7 +1117,7 @@ def test_a_printed_command_quotes_every_path(tmp_path, monkeypatch, offline):
         package_data('made-up', source=source, output=shared / 'out')
     messages.append(str(failed.value))
     with pytest.raises(LocalDataMissing) as missing:              # a missing source
-        package_data('ewok', source=shared / 'no source')
+        package_data('EWoK-core-1.0', source=shared / 'no source')
     messages.append(str(missing.value))
     for asset in local.REGISTRY.values():                         # a missing local asset
         messages.append(asset.instructions())
@@ -1125,3 +1136,52 @@ def test_a_printed_command_quotes_every_path(tmp_path, monkeypatch, offline):
             if re.search(r'\b(python -m|rm|mv|cp|mkdir)\s', line):
                 for path in re.findall(rf"{re.escape(str(shared))}[^'\n]*", line):
                     assert shlex.quote(path.rstrip('.')) in line, f'unquoted path in: {line}'
+
+
+def test_each_data_identifier_of_a_build_reaches_its_one_build_and_the_text_names_them_all(
+        tmp_path, monkeypatch, capsys):
+    from brainscore.data import packaging
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    monkeypatch.setenv('BRAINIO_HOME', str(tmp_path / 'brainio'))
+    monkeypatch.setattr(packaging, '_lacks', lambda source, patterns: '')
+    reached = {}
+    monkeypatch.setattr(packaging, '_package', lambda name, builder, native, destination, *rest: (name, destination,
+                                                                                                    rest[-1]))
+    builds = {}
+    for identifier, factory in data_builder_registry.items():
+        builds.setdefault(id(factory), []).append(identifier)
+        builder = factory()
+        if builder.cannot:
+            with pytest.raises(NotImplementedError) as refused:
+                package_data(identifier)
+            reached[identifier] = str(refused.value).split(' cannot be packaged')[0]
+        elif not builder.build:
+            assert package_data(identifier) is None
+            reached[identifier] = capsys.readouterr().out.split(': nothing to package')[0]
+        else:
+            reached[identifier] = package_data(identifier, source=tmp_path, accept_licence=True)
+    assert any(len(names) > 1 for names in builds.values())
+    for names in builds.values():
+        assert len({str(reached[name]) for name in names}) == 1, f'{names} reach different builds'
+        result = reached[names[0]]
+        shown = result if isinstance(result, str) else ', '.join(result[2])
+        assert sorted(shown.split(', ')) == sorted(names), f'{names}: the text names {shown}'
+
+
+def test_a_build_folder_or_a_local_asset_that_is_not_a_data_identifier_is_refused_with_the_near_names(capsys):
+    from brainscore.data.__main__ import main
+    folders = {factory().folder for factory in data_builder_registry.values()} - set(data_builder_registry) - {''}
+    assert {'lebel2023', 'ewok', 'cneuromod-mario-timeseries'} <= folders
+    for folder in folders:
+        with pytest.raises(ValueError, match=f"Data identifier '{folder}' not found .* Near names: "):
+            package_data(folder)
+        with pytest.raises(SystemExit) as stopped:
+            main(['package', folder])
+        assert stopped.value.code == 2
+    assets = set(local.REGISTRY) - set(data_builder_registry)
+    assert 'ewok-core-1.0' in assets
+    for name in folders | assets:
+        capsys.readouterr()
+        assert main([name]) == 1
+        assert f"Data identifier '{name}' not found" in capsys.readouterr().out
+    assert 'ewok-core-1.0 (stimuli) is required' in (main(['EWoK-core-1.0']), capsys.readouterr().out)[1]

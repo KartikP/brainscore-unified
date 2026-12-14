@@ -74,7 +74,8 @@ _OPENNEURO = ('BOLD Moments (Lahner et al. 2024), OpenNeuro ds005165 v1.0.4, '
 _TIMESERIES_SOURCE = (f'{_OPENNEURO} The fMRIPrep derivatives `derivatives/versionB/fmriprep` and the '
                       'raw `events.tsv` files, read from s3://openneuro.org/ds005165 with no account.')
 
-data_builder_registry['lahner2024'] = lambda: DataBuilder(
+data_builder_registry['Lahner2024-fMRI'] = data_builder_registry['BOLDMoments'] = lambda: DataBuilder(
+    folder='lahner2024',
     source=f'{_OPENNEURO} The hosted files ({STIMULUS_ID} stimuli and {ASSEMBLY_ID} GLM responses) '
            'came from vision pull request #1249 (YingtianDt), whose packaging code is not in any '
            'repository read so far.',
@@ -122,7 +123,9 @@ data_builder_registry['lahner2024-sound'] = lambda: DataBuilder(
     fetches=True,
 )
 
-data_builder_registry['lahner2024-timeresolved'] = lambda: DataBuilder(
+data_builder_registry['Lahner2024-fMRI-timeresolved'] = \
+    data_builder_registry['Lahner2024-fMRI-timeresolved-events'] = lambda: DataBuilder(
+    folder='lahner2024-timeresolved',
     source=_TIMESERIES_SOURCE,
     access='public, no account (the OpenNeuro source); a hosted file that the request reaches is public; a refused request (403) means it is private. '
            f'The assembly loads with the {STIMULUS_ID} stimuli, whose hosted file is for the Brain-Score organization '
@@ -144,7 +147,8 @@ data_builder_registry['lahner2024-timeresolved'] = lambda: DataBuilder(
     fetches=True,
 )
 
-data_builder_registry['lahner2024-motion'] = lambda: DataBuilder(
+data_builder_registry['Lahner2024-fMRI-timeresolved-motion'] = lambda: DataBuilder(
+    folder='lahner2024-motion',
     source=_TIMESERIES_SOURCE,
     access='public, no account (the OpenNeuro source); a hosted file that the request reaches is public; a refused request (403) means it is private.',
     layout='none needed: the script lists and downloads the fMRIPrep confounds files itself into a '

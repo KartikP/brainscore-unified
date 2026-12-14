@@ -25,7 +25,7 @@ No source is known, so the files cannot be rebuilt yet (see Rebuild below).
 
 ## Rebuild
 
-### yeatman2021
+### Yeatman2021
 
 - Source: not stated. The benchmark cites the ROAR lexical decision task of Yeatman et al. 2021 and the protocol of Honarmand et al. 2026; the files were put on the Brain-Score bucket in unified commit e1085ba0 (2026-07-02) with no packaging script. No address and no licence are recorded.
 - Access: not known for the source. The hosted files are for the Brain-Score organization only: a request without access is refused (403), and no local build exists.

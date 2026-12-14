@@ -3,7 +3,7 @@
 Five participants played Super Mario Bros. (NES; 22 levels) in the scanner and heard its sound, about
 15 hours each (TR 1.49 s). The data are the ``cneuromod2026`` time series (1134 parcels of the
 participant's own atlas, MNI space), made locally from the public fMRIPrep outputs
-(``package_data('cneuromod-mario-timeseries')``), and the media of each TR, made locally from the
+(``package_data('cneuromod-mario')``), and the media of each TR, made locally from the
 participant's own play videos (``python -m brainscore.data.cneuromod.data_packaging.mario``).
 
 ``Paugam2025-fMRI-mario-cortex`` asks ``neural:cortex``. Passive form: the subject sees the

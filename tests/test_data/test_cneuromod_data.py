@@ -345,7 +345,7 @@ def test_a_missing_play_video_in_no_datalad_clone_is_an_error_that_names_it_and_
 def test_a_mario_tr_has_its_repetition_its_video_frames_and_the_seconds_each_button_was_held(source, tmp_path,
                                                                                             monkeypatch):
     _without_media(monkeypatch)
-    out = _build('cneuromod-mario-timeseries', source, tmp_path, part='sub-01')
+    out = _build('cneuromod-mario', source, tmp_path, part='sub-01')
     series = xr.open_dataarray(out / 'sub-01' / 'ses-01' / 'timeseries_cneuromod2026.nc')
     # TR starts 0, 1.49, ..., 11.92; w1l1 holds [0.5, 6.5), w1l2 [8, 12)
     assert series['stimulus_id'].values[[0, 1, 5, 6]].tolist() == [
@@ -369,7 +369,7 @@ def test_the_mario_media_of_a_tr_are_its_frames_its_middle_frame_and_the_sound_o
     from scipy.io import wavfile
     from brainscore.data.cneuromod.data_packaging import mario
     replays = _replays(source)
-    out = _build('cneuromod-mario-timeseries', source, tmp_path, part='sub-01')     # the command makes the media
+    out = _build('cneuromod-mario', source, tmp_path, part='sub-01')     # the command makes the media
     table = pd.read_csv(out / 'sub-01' / 'media' / 'media.csv')
     assert table['tr'].tolist() == [1, 2, 3, 4, 6, 7, 8]                  # the TRs that show a repetition
     from brainscore.data.cneuromod.data import load_mario_media
@@ -422,5 +422,5 @@ def test_the_mario_command_refuses_before_any_download_when_ffmpeg_or_cv2_is_mis
         monkeypatch.setattr(shutil, 'which', lambda name, *a, **k: None if name == program else real_which(name, *a, **k))
         monkeypatch.setattr(importlib.util, 'find_spec', lambda name, *a: None if name == module else real_find(name, *a))
         with pytest.raises(RuntimeError, match=f'{program or module}.*Nothing was downloaded'):
-            package_data('cneuromod-mario-timeseries', part='sub-01')
+            package_data('cneuromod-mario', part='sub-01')
         assert not (tmp_path / 'home' / 'packaged' / 'cneuromod-mario-timeseries').exists()

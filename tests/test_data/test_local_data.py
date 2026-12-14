@@ -47,7 +47,7 @@ class TestResolution:
             asset.resolved()
         with pytest.raises(ValueError, match='BRAINSCORE_DATA_HOME'):
             from brainscore.data import package_data
-            package_data('ewok', source=tmp_path)
+            package_data('EWoK-core-1.0', source=tmp_path)
         assert sorted(tmp_path.iterdir()) == before
 
     def test_a_tilde_data_home_is_the_home_folder(self, asset, monkeypatch):

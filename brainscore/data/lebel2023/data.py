@@ -50,7 +50,7 @@ PICKLE = 'assembly_lebel_uts03.pkl'
 
 
 def _pickle_path(pickle_path=None) -> Path:
-    """The source pickle: ``pickle_path``, else the one source folder of ``package_data('lebel2023')``
+    """The source pickle: ``pickle_path``, else the one source folder of ``package_data('LeBel2023-UTS03')``
     (``$BRAINSCORE_DATA_HOME/sources/lebel2023``, else ``~/brainscore-data/sources/lebel2023``)."""
     path = Path(pickle_path) if pickle_path else source_folder('lebel2023') / PICKLE
     if not path.exists():

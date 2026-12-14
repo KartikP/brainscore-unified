@@ -23,7 +23,7 @@ _ALGONAUTS_IDENTIFIERS = (
        'Algonauts2025-friends-sub01-video-audio'])
 
 # Packages from $BRAINSCORE_DATA_HOME/sources/algonauts2025 into the folder the benchmarks read.
-_PACKAGE = 'python -m brainscore.data package algonauts2025'
+_PACKAGE = 'python -m brainscore.data package Algonauts2025-friends'
 
 ALGONAUTS_PREPARED = local.register(local.LocalAsset(
     name='algonauts2025-prepared',
@@ -38,7 +38,22 @@ ALGONAUTS_PREPARED = local.register(local.LocalAsset(
     used_by=_ALGONAUTS_IDENTIFIERS,
 ))
 
-data_builder_registry['algonauts2025'] = lambda: DataBuilder(
+data_builder_registry['Algonauts2025-friends'] = \
+    data_builder_registry['Algonauts2025-friends-s7'] = \
+    data_builder_registry['Algonauts2025-ood'] = \
+    data_builder_registry['Algonauts2025-friends-sub01'] = \
+    data_builder_registry['Algonauts2025-friends-sub02'] = \
+    data_builder_registry['Algonauts2025-friends-sub03'] = \
+    data_builder_registry['Algonauts2025-friends-sub05'] = \
+    data_builder_registry['Algonauts2025-friends-s7-sub01'] = \
+    data_builder_registry['Algonauts2025-friends-s7-sub02'] = \
+    data_builder_registry['Algonauts2025-friends-s7-sub03'] = \
+    data_builder_registry['Algonauts2025-friends-s7-sub05'] = \
+    data_builder_registry['Algonauts2025-ood-sub01'] = \
+    data_builder_registry['Algonauts2025-ood-sub02'] = \
+    data_builder_registry['Algonauts2025-ood-sub03'] = \
+    data_builder_registry['Algonauts2025-ood-sub05'] = lambda: DataBuilder(
+    folder='algonauts2025',
     source='the Algonauts 2025 competition data (Courtois NeuroMod): '
            'https://github.com/courtois-neuromod/algonauts_2025.competitors; its Terms section states that the '
            'data is shared under CC0.',

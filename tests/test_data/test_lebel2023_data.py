@@ -177,7 +177,7 @@ def test_registered_views_use_the_hosted_files_by_default():
 def _lebel_records():
     from brainscore import data_builder_registry
     from brainscore.data import packaging
-    builder = data_builder_registry['lebel2023']()
+    builder = data_builder_registry['LeBel2023-UTS03']()
     return builder, packaging._expected('lebel2023', builder)
 
 

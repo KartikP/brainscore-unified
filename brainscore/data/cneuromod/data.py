@@ -7,9 +7,14 @@ from pathlib import Path
 import pandas as pd
 
 NAME = 'cneuromod-things'
-MARIO = 'cneuromod-mario-timeseries'
+MARIO = 'cneuromod-mario-timeseries'      # the folder of the build of the data identifier cneuromod-mario
 # The sha1 of each THINGS image of the sessions, from images_THINGS.zip (https://osf.io/jum2f), read 2026-11-24.
 IMAGE_CHECKSUMS = Path(__file__).parent / 'things_images_sha1.csv'
+
+
+def _identifier(name: str) -> str:
+    """The data identifier that ``package_data`` takes for the build whose folder is ``name``."""
+    return 'cneuromod-mario' if name == MARIO else name
 
 
 def packaged(root=None, name: str = NAME) -> Path:
@@ -18,7 +23,7 @@ def packaged(root=None, name: str = NAME) -> Path:
     folder = Path(root) if root is not None else data_home() / 'packaged' / name
     if not folder.is_dir():
         raise LocalDataMissing(f'{folder} does not exist. Package the data first: '
-                               f"`brainscore.data.package_data('{name}', part='sub-01')`, one call per participant "
+                               f"`brainscore.data.package_data('{_identifier(name)}', part='sub-01')`, one call per participant "
                                f'(see brainscore/data/cneuromod/README.md).')
     return folder
 
@@ -93,7 +98,7 @@ def load_timeseries(participant: str, root=None, name: str = MARIO):
     paths = sorted(folder.glob('ses-*/timeseries_cneuromod2026.nc'))
     if not paths:
         raise FileNotFoundError(f"no ses-*/timeseries_cneuromod2026.nc under {folder}: package {participant} "
-                                f"(`package_data('{name}', part='{participant}')`).")
+                                f"(`package_data('{_identifier(name)}', part='{participant}')`).")
     sessions = []
     for path in paths:
         with xr.open_dataarray(path) as session:
@@ -111,7 +116,7 @@ def load_mario_media(participant: str, root=None):
     table_path = folder / participant / 'media' / 'media.csv'
     if not table_path.is_file():
         raise LocalDataMissing(f'{table_path} does not exist. The packaging of the participant makes the media of '
-                               f'each TR (`python -m brainscore.data package cneuromod-mario-timeseries --part '
+                               f'each TR (`python -m brainscore.data package cneuromod-mario --part '
                                f'{participant}`); for an output packaged by session, or one packaged before the '
                                f'command made them: `python -m brainscore.data.cneuromod.data_packaging.mario '
                                f'--packaged {folder} --part {participant}` (see brainscore/data/cneuromod/README.md).')

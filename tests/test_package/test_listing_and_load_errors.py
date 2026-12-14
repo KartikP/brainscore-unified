@@ -31,7 +31,8 @@ def test_metrics_and_data_are_listed_without_an_import():
         capture_output=True, text=True, timeout=300)
     assert listed.returncode == 0, listed.stderr[-600:]
     sources, imported, columns = listed.stdout.strip().splitlines()[-3:]
-    assert sources == ("['unified', 'vision'] [('load_dataset', 'language'), ('load_dataset', 'unified'), "
+    assert sources == ("['unified', 'vision'] [('build only', 'unified'), ('load_dataset', 'language'), "
+                       "('load_dataset', 'unified'), "
                        "('load_dataset', 'vision'), ('load_stimulus_set', 'unified'), "
                        "('load_stimulus_set', 'vision')]")
     assert imported == 'False'
@@ -198,9 +199,9 @@ def test_a_refused_unified_file_names_its_part_and_the_local_build(monkeypatch, 
         brainscore.load_dataset('LeBel2023-UTS03')
     assert str(caught.value).startswith("'LeBel2023-UTS03' can't load: the request for its neural or behavioral "
                                         "data was refused")
-    assert 'python -m brainscore.data package lebel2023' in str(caught.value)
+    assert 'python -m brainscore.data package LeBel2023-UTS03' in str(caught.value)
     with pytest.raises(LoadError, match="'LeBel2023-UTS03-words' can't load: the request for its stimulus set "
-                                        "was refused .*package lebel2023"):
+                                        "was refused .*package LeBel2023-UTS03-words"):
         brainscore.load_stimulus_set('LeBel2023-UTS03-words')
 
 
@@ -214,27 +215,21 @@ def test_a_refused_file_with_no_packaging_script_says_so(monkeypatch):
     assert 'python -m brainscore.data package' not in str(caught.value)
 
 
-# The command that a refusal of each registered unified data name prints (None: it says that no local build
-# exists), written out here and not read from the mapping that the code uses.
-_COMMANDS = {
+# The registered unified data names whose refusal says that no local build exists, written out here and not read
+# from the code; a refusal of each other name prints the command that builds that data identifier.
+_NO_LOCAL_BUILD = {'neural or behavioral data': {'Lahner2024-fMRI', 'Yeatman2021'},
+                   'stimulus set': {'BOLDMoments', 'Yeatman2021', 'allen2022-nsd', 'allen2022-nsd-1000'}}
+_REGISTERED = {
     'neural or behavioral data': {
-        **{f'Algonauts2025-{part}-sub0{n}': 'algonauts2025' for part in ('friends', 'friends-s7', 'ood')
-           for n in (1, 2, 3, 5)},
-        'EWoK-core-1.0': 'ewok', 'Lahner2024-fMRI': None, 'Lahner2024-fMRI-timeresolved': 'lahner2024-timeresolved',
-        'Lahner2024-fMRI-timeresolved-events': 'lahner2024-timeresolved',
-        'Lahner2024-fMRI-timeresolved-motion': 'lahner2024-motion', 'LeBel2023-UTS03': 'lebel2023',
-        'Sun2025-second-order-motion': 'sun2025', 'Yeatman2021': None, 'allen2022-nsd': 'allen2022-nsd',
-        'allen2022-nsd-means': 'allen2022-nsd', 'allen2022-nsd-noise-ceiling': 'allen2022-nsd',
-        'cneuromod-mario': 'cneuromod-mario-timeseries', 'cneuromod-things': 'cneuromod-things',
-        'things-eeg2': 'things-eeg2'},
+        *(f'Algonauts2025-{part}-sub0{n}' for part in ('friends', 'friends-s7', 'ood') for n in (1, 2, 3, 5)),
+        'EWoK-core-1.0', 'Lahner2024-fMRI', 'Lahner2024-fMRI-timeresolved', 'Lahner2024-fMRI-timeresolved-events',
+        'Lahner2024-fMRI-timeresolved-motion', 'LeBel2023-UTS03', 'Sun2025-second-order-motion', 'Yeatman2021',
+        'allen2022-nsd', 'allen2022-nsd-means', 'allen2022-nsd-noise-ceiling', 'cneuromod-mario', 'cneuromod-things',
+        'things-eeg2'},
     'stimulus set': {
-        'Algonauts2025-friends': 'algonauts2025', 'Algonauts2025-friends-s7': 'algonauts2025',
-        'Algonauts2025-ood': 'algonauts2025', 'BOLDMoments': None, 'EWoK-core-1.0': 'ewok',
-        'LeBel2023-UTS03': 'lebel2023', 'LeBel2023-UTS03-words': 'lebel2023',
-        'Sun2025-second-order-motion': 'sun2025', 'Yeatman2021': None, 'allen2022-nsd': None,
-        'allen2022-nsd-1000': None, 'allen2022-nsd-images': 'allen2022-nsd-images',
-        'cneuromod-mario': 'cneuromod-mario-timeseries', 'cneuromod-things': 'cneuromod-things',
-        'things-eeg2': 'things-eeg2'},
+        'Algonauts2025-friends', 'Algonauts2025-friends-s7', 'Algonauts2025-ood', 'BOLDMoments', 'EWoK-core-1.0',
+        'LeBel2023-UTS03', 'LeBel2023-UTS03-words', 'Sun2025-second-order-motion', 'Yeatman2021', 'allen2022-nsd',
+        'allen2022-nsd-1000', 'allen2022-nsd-images', 'cneuromod-mario', 'cneuromod-things', 'things-eeg2'},
 }
 
 
@@ -243,11 +238,11 @@ def test_a_refused_request_of_each_unified_data_name_names_the_command_that_writ
     from brainscore import data_builder_registry, data_registry, stimulus_set_registry
     from botocore.exceptions import ClientError
     names = sorted((data_registry if kind != 'stimulus set' else stimulus_set_registry).keys())
-    assert set(names) == set(_COMMANDS[kind]), 'each registered unified data name states its command here'
+    assert set(names) == _REGISTERED[kind], 'each registered unified data name is written out here'
     for name in names:
         with pytest.raises(LoadError) as caught, _explained(name, 'unified', kind):
             raise ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
-        command = _COMMANDS[kind][name]
+        command = None if name in _NO_LOCAL_BUILD[kind] else name
         if command is None:
             assert 'It has no local build' in str(caught.value) and 'package ' not in str(caught.value), name
         else:
@@ -271,7 +266,7 @@ def test_the_builders_that_a_refusal_names_are_those_that_write_the_refused_name
     assert _local_build('things-eeg2', command='python -m brainscore.data package things-eeg2 --part sub-03') == (
         'Build it locally with: python -m brainscore.data package things-eeg2 --part sub-03 (its README.md, section '
         'Rebuild, names the source and its terms).')
-    assert 'package lebel2023 (' in _local_build('LeBel2023-UTS03', command='rm -rf /')    # only a package command
+    assert 'package LeBel2023-UTS03 (' in _local_build('LeBel2023-UTS03', command='rm -rf /')    # only a package command
     assert 'It has no local build' in _local_build('BOLDMoments', stimuli)
     assert 'It has no local build' in _local_build('Lahner2024-fMRI')
 
