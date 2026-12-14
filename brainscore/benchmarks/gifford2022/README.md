@@ -84,10 +84,23 @@ built on that machine from the public sources (with a GPU: himalaya `torch_cuda`
 
 The measured floors of the small form: `pixels` 0.023506 and `random-vit-b-32` 0.044640. With a GPU and without
 one the values agree to 5 digits. A GPU shortens the fit but does not lower the host memory. The peak host memory
-of `random-vit-b-32` is 94.6 GB with the activation store on; not measured with the store off. So the small form
-fits a machine with 16 GB only for a model such as `alexnet` or `pixels` (11.4 to 11.9 GB measured), and this
-leaves little room on 16 GB. On a machine with 16 GB and no GPU, with the store on, the operating system stopped the
-run of `random-vit-b-32` for memory during the model passes; the memory check before the run did not refuse it.
+of `random-vit-b-32` is 94.6 GB with the activation store on (the legacy store keeps every layer in one file and
+loads all stored layers for each new part). So the benchmark turns the store off when the response comes in parts
+(more than one part of layers): each session records with the store off, the fit is outside. One part keeps the store
+on only when 5 copies of the response fit in 70 percent of the available memory; else the class asks one layer less
+per pass, so the run is in parts with the store off. `RESULTCACHING_DISABLE` set by the user changes nothing;
+`RESULTCACHING_CACHEDONLY` keeps the store on. The score states `activation_store`. A later run of the same model and
+stimuli in parts computes the model passes again (about one hour for `random-vit-b-32` on 4 CPUs).
+
+Measured on a cloud machine with 4 CPUs, 16 GB of memory and no GPU, with no environment variable set:
+
+| Model | Activation store | Value | Parts | Run time | Peak host memory |
+|---|---|---|---|---|---|
+| `random-vit-b-32` | off: the response came in parts | 0.044640 | 12 | 127 min | 12.6 GB |
+| `alexnet` | on | 0.237667 | 1 | 78 min | 13.1 GB |
+
+Before this rule, with the store on, the operating system stopped the run of `random-vit-b-32` on that machine for
+memory during the model passes; the memory check before the run did not refuse it.
 
 ## Limits
 

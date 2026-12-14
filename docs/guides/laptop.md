@@ -65,6 +65,9 @@ variable, the download check stops the two large models in a process with no ter
 ## Larger benchmarks
 
 `Gifford2022-EEG-things-3000`, the small form of the THINGS EEG2 benchmark, needs 11.4 to 11.9 GB of host memory
-for `alexnet` and `pixels`. For `random-vit-b-32` it needs 94.6 GB with the activation store on; not measured with
-the store off. See
+for `alexnet` and `pixels` on a large machine. For `random-vit-b-32` it needs 94.6 GB with the activation store on.
+The benchmark turns the store off when the response comes in parts of layers, and keeps it on for one part only when
+5 copies of the response fit in memory. On this machine (16 GB, no GPU): `random-vit-b-32` 0.044640 in 12 parts with
+the store off, 127 min, 12.6 GB peak; `alexnet` 0.237667 with the store on, 78 min, 13.1 GB peak. A later run of the
+same model and stimuli in parts computes the model passes again. See
 [its README](../../brainscore/benchmarks/gifford2022/README.md#the-small-form).
