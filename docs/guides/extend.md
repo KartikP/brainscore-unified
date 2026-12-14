@@ -29,7 +29,8 @@ A tool observes or changes an experiment. Subclass `Tool` and override what you 
 from brainscore.experiments import Tool
 
 class CountOutputs(Tool):
-    name = 'output_count'
+    identifier = 'count-outputs'    # the tool identifier: it identifies the tool
+    name = 'output_count'           # the label of this instance in a run record
 
     def __init__(self):
         self.count = 0
@@ -47,6 +48,7 @@ itself, as `count` here. Copy payloads before keeping them; never modify them.
 | `kind` | what happened: `repetition_start`, `session_context`, `input`, `output`, `error`, `repetition_end`; tools add `intervention`, `intervention_start`, `intervention_end`, `activity`, `patch_reference` |
 | `payload` | for `input` and `output` of a session, the `StreamEvent` (`channel`, `payload`, `t_ms`, `meta`); for the other kinds, a dict. The `payload` of a `StreamEvent` on `behavior:<format>` is an assembly with a `choice` axis for a readout model, or one checked row (a dict) for a one-trial answer ([Behavior](behavior.md#how-an-answer-was-given)) |
 | `source` | who published it: `'protocol'`, or the `name` of a tool |
+| `tool_identifier` | the tool identifier of the tool that published it; `None` for the protocol |
 | `condition`, `repetition_id` | the condition and the repetition the event belongs to |
 | `event_id` | one identifier per input; its outputs carry the same one |
 | `sequence`, `elapsed_s` | the order of the event in the repetition, and seconds since the run started |
@@ -64,7 +66,8 @@ The folder is imported only when `load_tool` asks for one of its tool identifier
 calls the loader with the configuration. The tools that ship are in
 `brainscore/tools/builtin/__init__.py`: each loader imports its module at load time and, for a
 fitted tool, loads the saved tool of `artifact=`. A tool's `.identifier` is its tool
-identifier; its `.name` is the label of this instance in a run record.
+identifier and identifies the tool; its `.name` is the label of this instance in a run record.
+A run refuses a tool whose class states no `identifier`.
 
 A tool in your own package or script is the same line, run before `load_tool`:
 

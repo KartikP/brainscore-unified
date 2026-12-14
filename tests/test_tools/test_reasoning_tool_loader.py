@@ -78,7 +78,7 @@ def test_partial_observer_attachment_marks_earlier_records_failed(tmp_path):
     from brainscore.experiments import Tool
 
     class Broken(Tool):
-        name = 'broken'
+        identifier, name = 'broken', 'broken'
 
         @contextmanager
         def attach(self, context):
