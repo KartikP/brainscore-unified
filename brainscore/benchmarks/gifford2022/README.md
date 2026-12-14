@@ -88,8 +88,9 @@ of `random-vit-b-32` is 94.6 GB with the activation store on (the legacy store k
 loads all stored layers for each new part). So the benchmark turns the store off when the response comes in parts
 (more than one part of layers): each session records with the store off, the fit is outside. One part keeps the store
 on only when 5 copies of the response fit in 70 percent of the available memory; else the class asks one layer less
-per pass, so the run is in parts with the store off. `RESULTCACHING_DISABLE` set by the user changes nothing;
-`RESULTCACHING_CACHEDONLY` keeps the store on. The score states `activation_store`. A later run of the same model and
+per pass, so the run is in parts with the store off (with one layer, the store is off for the one part).
+`RESULTCACHING_DISABLE` or `RESULTCACHING_CACHEDONLY` set by the user (`1` or a list of name prefixes) wins: the
+class then changes nothing. The score states `activation_store`. A later run of the same model and
 stimuli in parts computes the model passes again (about one hour for `random-vit-b-32` on 4 CPUs).
 
 Measured on a cloud machine with 4 CPUs, 16 GB of memory and no GPU, with no environment variable set:

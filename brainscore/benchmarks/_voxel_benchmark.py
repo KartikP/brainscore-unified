@@ -64,11 +64,12 @@ every such benchmark; the parts do the steps that belong to one data set:
    One part keeps the store on, but with ``'memory'`` only when ``rows * layers * w * b * 5`` is within the same 70
    percent; else the count is lowered by one, so the run is in parts with the store off. With one layer the count
    stays 1 and the sessions record with the store off (``'off: the copies of the store do not fit'``). A later run of the same
-   model and stimuli in parts computes the model passes again. The user's settings win: with
-   ``RESULTCACHING_DISABLE=1`` nothing changes (no probe for an integer); with ``RESULTCACHING_CACHEDONLY=1`` the
-   store stays on. A list of name prefixes in ``RESULTCACHING_DISABLE`` counts as not set: the switch turns every
-   store off for the sessions and gives the list back after them. The score states ``activation_store``: ``'on'``, ``'off: the response came in parts'``,
-   ``'off: the copies of the store do not fit'`` or ``'off: RESULTCACHING_DISABLE is set'``.
+   model and stimuli in parts computes the model passes again. The user's settings win whole: when
+   ``RESULTCACHING_DISABLE`` or ``RESULTCACHING_CACHEDONLY`` has a value other than empty or ``0`` (``1`` or a
+   list of name prefixes), the class enters no switch and applies no five-copy rule (no probe for an integer).
+   The score states ``activation_store``: ``'on'``, ``'off: the response came in parts'``,
+   ``'off: the copies of the store do not fit'``, ``'off: RESULTCACHING_DISABLE is set'`` (the value ``1``), or
+   ``'as the user set it: <NAME>=<value>'`` (the variable, or both).
    ``execution_plan`` (optional): fields of the ``ExecutionPlan`` that the plugin knows (for example the
    width the fit sees, ``metric_feature_width``); the fields the class sets itself are refused. A value may be
    a function with no argument, called when the plan is read (for example the bytes of the participants' data,
@@ -90,6 +91,7 @@ every such benchmark; the parts do the steps that belong to one data set:
 """
 import contextlib
 import dataclasses
+import os
 from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Callable, Iterable, Optional, Union
@@ -249,19 +251,15 @@ class VoxelBenchmark(BenchmarkBase):
     def _plan_store(self, subject, stimuli) -> str:
         """Before the first session of a run: the count of layers per pass and the store state (module docstring,
         step 3). Returns the ``activation_store`` the score states."""
-        from result_caching import cached_only
-        from brainscore_core.extraction_cache import store_enabled
-        if not store_enabled(''):       # the user turned every store off: the run is as without this rule
+        user = _user_store_setting()
+        if user is not None:        # the user's settings win whole: the run is as without this rule
             if self._layers_per_pass == 'memory':
                 self._chosen, _ = self._from_memory(subject, stimuli, *self._probe(subject, stimuli), store=False)
-            return _OFF_BY_USER
-        stored_only = cached_only('')       # the user asked for stored results only: the store stays on
+            return user
         widths, items = self._probe(subject, stimuli)
         crowded = False
         if self._layers_per_pass == 'memory':
-            self._chosen, crowded = self._from_memory(subject, stimuli, widths, items, store=not stored_only)
-        if stored_only:
-            return 'on'
+            self._chosen, crowded = self._from_memory(subject, stimuli, widths, items, store=True)
         return _OFF_IN_PARTS if self._per_pass() < len(widths) else _OFF_NO_ROOM if crowded else 'on'
 
     def _probe(self, subject, stimuli) -> tuple:
@@ -427,6 +425,18 @@ _OFF_IN_PARTS = 'off: the response came in parts'
 _OFF_NO_ROOM = 'off: the copies of the store do not fit'
 _OFF_BY_USER = 'off: RESULTCACHING_DISABLE is set'
 
+
+
+def _user_store_setting() -> Optional[str]:
+    """The ``activation_store`` the score states when the user set a store variable, else None."""
+    # Read by name: the readers of the store (``store_enabled`` of core, ``cached_only`` of ``result_caching``)
+    # only match an entry name, but the score states the value, and a list of name prefixes is a setting too.
+    values = {'RESULTCACHING_DISABLE': os.environ.get('RESULTCACHING_DISABLE', ''),
+              'RESULTCACHING_CACHEDONLY': os.environ.get('RESULTCACHING_CACHEDONLY', '')}
+    if values['RESULTCACHING_DISABLE'] == '1':
+        return _OFF_BY_USER
+    set_by_user = [f'{name}={value}' for name, value in values.items() if value not in ('', '0')]
+    return f"as the user set it: {', '.join(set_by_user)}" if set_by_user else None
 
 
 def _store_off(off: bool):

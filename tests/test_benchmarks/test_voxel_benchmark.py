@@ -862,13 +862,14 @@ def test_the_store_setting_of_the_user_changes_nothing_and_is_stated(monkeypatch
     assert score.attrs['activation_store'] == 'off: RESULTCACHING_DISABLE is set' and score.attrs['layers_per_pass'] == 1
 
 
-def test_stored_results_only_keeps_the_store_on_also_in_parts(monkeypatch):
+def test_stored_results_only_keeps_the_store_as_set_also_in_parts(monkeypatch):
     _counts(monkeypatch)
     _store_user(monkeypatch, cached_only='1')
     _room(monkeypatch, 2)
     extractor = _StoreReading()
     score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass='memory'), check_mem=False)
-    assert score.attrs['activation_store'] == 'on' and score.attrs['layers_per_pass'] == 1
+    assert score.attrs['activation_store'] == 'as the user set it: RESULTCACHING_CACHEDONLY=1'
+    assert score.attrs['layers_per_pass'] == 1
     assert {call[2] for call in extractor.calls} == {None}
 
 
@@ -910,7 +911,8 @@ def test_a_run_with_stored_results_only_reads_what_a_run_in_one_part_stored(monk
     second = _Storing(first.stored)         # holds only what the first run stored
     score = brainscore.score(_two_layer_model(second), _row_benchmark(layers_per_pass=layers_per_pass),
                              check_mem=False)
-    assert float(score) == value and second.computed == [] and score.attrs['activation_store'] == 'on'
+    assert float(score) == value and second.computed == []
+    assert score.attrs['activation_store'] == 'as the user set it: RESULTCACHING_CACHEDONLY=1'
 
 
 def test_one_layer_with_no_room_for_the_store_records_with_the_store_off(monkeypatch):
@@ -926,3 +928,40 @@ def test_one_layer_with_no_room_for_the_store_records_with_the_store_off(monkeyp
     assert score.attrs['activation_store'] == 'off: the copies of the store do not fit'
     assert score.attrs['layers_per_pass'] == 1 and judged == []
     assert [call for call in extractor.calls if call[0] == 40] == [(40, ('early',), '1')]
+
+
+class _Seeing(_Extractor):
+    """Notes the two store variables at each call: (rows, RESULTCACHING_DISABLE, RESULTCACHING_CACHEDONLY)."""
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, stimuli, layers):
+        import os
+        self.calls.append((len(stimuli), os.environ.get('RESULTCACHING_DISABLE'),
+                           os.environ.get('RESULTCACHING_CACHEDONLY')))
+        return super().__call__(stimuli, layers)
+
+
+_PREFIXES = f'{_Extractor.identifier},made-up-other'      # a list of name prefixes that matches the extractor
+
+
+@pytest.mark.parametrize('disable, cached_only, stated', [
+    (_PREFIXES, None, f'as the user set it: RESULTCACHING_DISABLE={_PREFIXES}'),
+    (None, _PREFIXES, f'as the user set it: RESULTCACHING_CACHEDONLY={_PREFIXES}'),
+    (_PREFIXES, _PREFIXES,
+     f'as the user set it: RESULTCACHING_DISABLE={_PREFIXES}, RESULTCACHING_CACHEDONLY={_PREFIXES}'),
+    ('1', _PREFIXES, 'off: RESULTCACHING_DISABLE is set'),
+])
+@pytest.mark.parametrize('layers_per_pass', [1, 'memory'])
+def test_the_store_variables_of_the_user_win_whole_and_are_stated(monkeypatch, disable, cached_only, stated,
+                                                                  layers_per_pass):
+    _counts(monkeypatch)
+    _store_user(monkeypatch, disable=disable, cached_only=cached_only)
+    _room(monkeypatch, 2)          # without the user's setting, a run in parts with the store off
+    extractor = _Seeing()
+    score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass=layers_per_pass),
+                             check_mem=False)
+    assert score.attrs['activation_store'] == stated and score.attrs['layers_per_pass'] == 1
+    assert {call[1:] for call in extractor.calls} == {(disable, cached_only)}   # never changed by the class
+    assert [call[0] for call in extractor.calls if call[0] == 40] == [40, 40]
+    assert len(extractor.calls) == (2 if layers_per_pass == 1 else 4)       # a probe only for 'memory'

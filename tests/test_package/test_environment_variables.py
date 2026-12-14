@@ -45,7 +45,6 @@ THROUGH_ANOTHER_PACKAGE = {
     'BRAINIO_CHUNKS': _CORE + ' (brainio/assemblies.py, AssemblyLoader.load)',
     'BS_INSTALL_DEPENDENCIES': _CORE + ' (plugin_management/import_plugin.py, installation_preference)',
     'RESULTCACHING_HOME': 'result_caching',
-    'RESULTCACHING_DISABLE': 'result_caching',
     'HF_HUB_CACHE': 'huggingface_hub (brainscore/model_helpers/downloads.py takes its folder)',
     'TRANSFORMERS_CACHE': 'transformers 4 (brainscore/model_helpers/downloads.py takes its folder)',
     'HF_TOKEN': 'huggingface_hub',
