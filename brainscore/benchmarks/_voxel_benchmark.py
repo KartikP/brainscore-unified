@@ -57,8 +57,9 @@ every such benchmark; the parts do the steps that belong to one data set:
    The activation store: the legacy store (``result_caching``, the vision ``PytorchWrapper``) keeps every layer of a
    model and stimulus set in one file, and loads and joins all stored layers for each new part (measured: up to 4.4
    copies of the stored layers). So before the first session of a run the class probes the layers (the picture
-   above, also for an integer ``layers_per_pass``, one time for a run, outside the score's record and with the
-   store off). When the response comes in more than one part (the count is below the count of layers), each
+   above, also for an integer ``layers_per_pass``, one time for a run, outside the score's record). The probe runs
+   with the store as it is: it stores its entry of one picture (``<stimuli>-layer-width``), which a later run with
+   stored results only reads. When the response comes in more than one part (the count is below the count of layers), each
    session records inside ``activation_cache_disabled()`` of core; the fit and the data reading are outside it.
    One part keeps the store on, but with ``'memory'`` only when ``rows * layers * w * b * 5`` is within the same 70
    percent; else the count is lowered by one, so the run is in parts with the store off. A later run of the same
@@ -254,14 +255,15 @@ class VoxelBenchmark(BenchmarkBase):
                 self._chosen = self._from_memory(subject, stimuli, *self._probe(subject, stimuli), store=False)
             return _OFF_BY_USER
         stored_only = cached_only('')       # the user asked for stored results only: the store stays on
-        widths, items = self._probe(subject, stimuli, store_off=not stored_only)
+        widths, items = self._probe(subject, stimuli)
         if self._layers_per_pass == 'memory':
             self._chosen = self._from_memory(subject, stimuli, widths, items, store=not stored_only)
         return 'on' if stored_only or self._per_pass() >= len(widths) else _OFF_IN_PARTS
 
-    def _probe(self, subject, stimuli, store_off: bool = False) -> tuple:
+    def _probe(self, subject, stimuli) -> tuple:
         """``(widths, item sizes)`` of each layer, from one picture in parts of one layer: the width of a layer
-        is the count of values of one row (its neuroids times its time bins, if any)."""
+        is the count of values of one row (its neuroids times its time bins, if any). The store is as it is: the
+        entry of one picture is one row, and a later run with stored results only asks the store for it."""
         import contextvars
         from brainscore_core.streaming_helpers import stimulus_session
         one = stimuli.iloc[:1]
@@ -275,7 +277,7 @@ class VoxelBenchmark(BenchmarkBase):
                 widths.append(int(np.prod([size for dim, size in event.payload.sizes.items() if dim != 'presentation']))
                               if 'neuroid' in getattr(event.payload, 'sizes', {}) else np.shape(event.payload)[-1])
                 items.append(np.asarray(event.payload).dtype.itemsize)
-            with session.observe(on_output=note), _store_off(store_off):
+            with session.observe(on_output=note):
                 subject.participate(session)
         # Outside the score's record (the probe is not a measurement); every other context value is kept.
         # Limit: the probe finds the score's record by the name of its context variable ('measure_record'), as core

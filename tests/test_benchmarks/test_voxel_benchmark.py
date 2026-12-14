@@ -806,7 +806,7 @@ def test_the_sessions_of_a_run_in_parts_record_with_the_store_off(monkeypatch, l
     assert score.attrs['activation_store'] == 'off: the response came in parts'
     assert score.attrs['layers_per_pass'] == 1 and score.attrs['neuroid_parts'] == 2
     assert {call for call in extractor.calls if call[0] == 40} == {(40, ('early',), '1'), (40, ('late',), '1')}
-    assert {call[2] for call in extractor.calls if call[0] == 1} == {'1'}      # the probe: the store off too
+    assert {call[2] for call in extractor.calls if call[0] == 1} == {None}     # the probe: the store as it is
     assert 'RESULTCACHING_DISABLE' not in os.environ          # restored after the sessions
 
 
@@ -838,7 +838,7 @@ def test_one_part_with_no_room_for_the_store_is_lowered_to_parts_with_the_store_
     score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass='memory'), check_mem=False)
     assert score.attrs['activation_store'] == 'off: the response came in parts'
     assert score.attrs['layers_per_pass'] == 1 and judged == []
-    assert {call[2] for call in extractor.calls} == {'1'}
+    assert {call[2] for call in extractor.calls if call[0] == 40} == {'1'}
 
 
 def test_an_integer_that_gives_one_part_keeps_the_store_on(monkeypatch):
@@ -875,3 +875,39 @@ def test_stored_results_only_keeps_the_store_on_also_in_parts(monkeypatch):
 def test_a_run_without_parts_states_no_store(monkeypatch):
     _store_user(monkeypatch)
     assert 'activation_store' not in brainscore.score(_two_layer_model(), _row_benchmark(), check_mem=False).attrs
+
+
+class _Storing(_Extractor):
+    """A made-up activation store, keyed as the vision wrapper keys it (by the stimuli identifier), that follows
+    the user's settings: it serves the stored layers, and computes and stores the others; with stored results
+    only, a layer it does not hold is an error. ``computed`` notes each compute: (rows, layers)."""
+    def __init__(self, stored=()):
+        self.stored, self.computed = set(stored), []
+
+    def __call__(self, stimuli, layers):
+        from result_caching import NotCachedError, cached_only
+        from brainscore_core.extraction_cache import store_enabled
+        name = f'{self.identifier}.{stimuli.identifier}'
+        missing = [layer for layer in layers if not store_enabled(name) or (stimuli.identifier, layer) not in self.stored]
+        if missing and store_enabled(name) and cached_only(name):
+            raise NotCachedError(f'{name}: {missing}')
+        if missing:
+            self.computed.append((len(stimuli), tuple(missing)))
+            if store_enabled(name):
+                self.stored.update((stimuli.identifier, layer) for layer in missing)
+        return super().__call__(stimuli, layers)        # the values do not depend on the store
+
+
+@pytest.mark.parametrize('layers_per_pass', [2, 'memory'])
+def test_a_run_with_stored_results_only_reads_what_a_run_in_one_part_stored(monkeypatch, layers_per_pass):
+    _counts(monkeypatch)
+    _store_user(monkeypatch)
+    first = _Storing()
+    value = float(brainscore.score(_two_layer_model(first), _row_benchmark(layers_per_pass=layers_per_pass),
+                                   check_mem=False))
+    assert ('made-up-voxel-images-layer-width', 'early') in first.stored and first.computed
+    _store_user(monkeypatch, cached_only='1')
+    second = _Storing(first.stored)         # holds only what the first run stored
+    score = brainscore.score(_two_layer_model(second), _row_benchmark(layers_per_pass=layers_per_pass),
+                             check_mem=False)
+    assert float(score) == value and second.computed == [] and score.attrs['activation_store'] == 'on'
