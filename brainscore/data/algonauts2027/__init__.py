@@ -33,9 +33,10 @@ data_builder_registry['Algonauts2027-mario'] = lambda: DataBuilder(
     writes='`sub-XX/ses-NNN.nc` (every scan of each run, the 1134 parcels in source column order, `neuroid_id` the '
            'source column), `intervals.csv` (one row for each whole 1.49 s scan inside a play video: participant, '
            'session, run, scan, trial, video, the scan index inside the video and its start in the video), '
-           '`exclusions.csv` (each repetition with no video file or no whole scan, with the reason) and `runs.csv` '
-           '(the scan count of each run). No scan is dropped, no video is cut, and no split is made. Participants '
-           '01, 02, 03, 05 and 06; the build packages those that the source holds.',
+           '`exclusions.csv` (each repetition with no video file or no whole scan, with the reason), '
+           '`partial_coverage.csv` (each video past the scanner limit: its measured intervals and the whole scans '
+           'after the last scan) and `runs.csv` (the scan count of each run). No scan is dropped, no video is cut, '
+           'and no split is made. Participants 01, 02, 03, 05 and 06; the build packages those that the source holds.',
     reads=MARIO.name,
     build='python -m brainscore.data.algonauts2027.data_packaging.package --source {source} --out {output}',
     requires=('mario/fmri/sub-*_task-mario_*_timeseries.h5', 'mario/gamelogs/sub-*'),

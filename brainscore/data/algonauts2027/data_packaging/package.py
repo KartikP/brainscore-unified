@@ -8,9 +8,12 @@
 The script reads one run at a time and writes, for each participant and session,
 ``sub-XX/ses-NNN.nc`` (every scan of each run, the parcels in source column order), and for all
 participants ``intervals.csv`` (each whole scan inside a play video), ``exclusions.csv`` (each
-repetition that gives no interval, with the reason) and ``runs.csv`` (the scan count of each run).
+repetition that gives no interval, with the reason), ``partial_coverage.csv`` (each video that runs past the
+scanner limit, with its counts) and ``runs.csv`` (the scan count of each run).
 Scan ``k`` of a run covers ``[k * 1.49, (k + 1) * 1.49)`` s. It belongs to a video with onset ``o``
 and duration ``d`` (run seconds) when ``ceil(o / 1.49) <= k < floor((o + d) / 1.49)``, in exact decimals.
+A video that ends after the last scan is refused, except the one video that the release documents to run
+past its scanner limit of 600 scans (``SCANNER_LIMIT``): of that video, only the measured scans are intervals.
 """
 import argparse
 import re
@@ -29,6 +32,11 @@ EVENT_COLUMNS = ('trial_type', 'onset', 'duration', 'stim_file')
 INTERVAL_COLUMNS = ('stimulus_id', 'participant', 'session', 'run', 'scan', 'scan_id', 'trial', 'video',
                     'video_scan', 'offset', 'onset', 'duration')
 EXCLUSION_COLUMNS = ('participant', 'session', 'run', 'trial', 'stim_file', 'reason')
+PARTIAL_COLUMNS = ('participant', 'session', 'run', 'trial', 'video', 'run_scans', 'intervals', 'unavailable')
+# The release documents a scanner limit of 600 scans (894 s) and one video that runs past it:
+# (participant, session, run, video file) -> (scans of the run, whole scans of the video after the last scan).
+SCANNER_LIMIT = {('sub-05', 'ses-011', 4, 'sub-05_ses-011_task-mario_run-04_level-w8l2_rep-001_recording.mp4'):
+                 (600, 44)}
 
 
 def _decimal(text: str, what: str) -> Decimal:
@@ -75,11 +83,28 @@ def read_repetitions(path: Path) -> list:
             for trial, row in table.iterrows() if row['trial_type'] == 'Repetition']
 
 
+def _measured(scans: range, n_scans: int, name: str, participant: str, session: str, run: int, where: str):
+    """The measured part of ``scans`` of the one video documented to run past the scanner limit, and the count
+    of the whole scans after the last scan; ``ValueError`` when the run or that count differs from the release."""
+    limit, unavailable = SCANNER_LIMIT[(participant, session, run, name)]
+    if n_scans != limit:
+        raise ValueError(f'{where}: {name} runs past the scanner limit only in a run of the documented {limit} '
+                         f'scans, not {n_scans}')
+    measured = range(scans.start, max(scans.start, min(scans.stop, n_scans)))
+    if len(scans) - len(measured) != unavailable:
+        raise ValueError(f'{where}: {name} has {len(scans) - len(measured)} whole scans after the scanner limit, '
+                         f'not the documented {unavailable}')
+    if not measured:
+        raise ValueError(f'{where}: {name} has no measured scan before the scanner limit of {limit} scans')
+    return measured, unavailable
+
+
 def align_run(repetitions: list, n_scans: int, participant: str, session: str, run: int):
-    """``(intervals, exclusions)`` of one run: one interval for each whole scan inside a play video, and one
-    exclusion for each repetition with no video file or no whole scan. Raises ``ValueError`` when a scan
-    falls in two videos or when a video ends after the end of the run (``n_scans * 1.49`` s)."""
-    intervals, exclusions, owner = [], [], {}
+    """``(intervals, exclusions, partial)`` of one run: one interval for each whole scan inside a play video, one
+    exclusion for each repetition with no video file or no whole scan, and one partial row for the video that the
+    release documents to run past the scanner limit (``SCANNER_LIMIT``). Raises ``ValueError`` when a scan falls
+    in two videos or when any other video ends after the end of the run (``n_scans * 1.49`` s)."""
+    intervals, exclusions, partial, owner = [], [], [], {}
     for event in repetitions:
         where = f'{participant} {session} run {run} trial {event["trial"]}'
         if _missing(event['stim_file']):
@@ -94,7 +119,11 @@ def align_run(repetitions: list, n_scans: int, participant: str, session: str, r
             scans = whole_scans(event['onset'], event['duration'])
         except ValueError as error:
             raise ValueError(f'{where}: {error}') from None
-        if event['onset'] + event['duration'] > n_scans * TR:
+        if event['onset'] + event['duration'] > n_scans * TR and (participant, session, run, name) in SCANNER_LIMIT:
+            scans, unavailable = _measured(scans, n_scans, name, participant, session, run, where)
+            partial.append(dict(participant=participant, session=session, run=run, trial=event['trial'],
+                                video=video, run_scans=n_scans, intervals=len(scans), unavailable=unavailable))
+        elif event['onset'] + event['duration'] > n_scans * TR:
             raise ValueError(f'{where}: {video} ends at {event["onset"] + event["duration"]} s, after the '
                              f'{n_scans * TR} s of the {n_scans} scans of the run')
         if not scans:
@@ -109,7 +138,7 @@ def align_run(repetitions: list, n_scans: int, participant: str, session: str, r
                 scan=scan, scan_id=scan_id(participant, session, run, scan), trial=event['trial'], video=video,
                 video_scan=video_scan, offset=float(scan * TR - event['onset']),
                 onset=float(event['onset']), duration=float(event['duration'])))
-    return intervals, exclusions
+    return intervals, exclusions, partial
 
 
 def _event_files(folder: Path, participant: str) -> dict:
@@ -129,11 +158,11 @@ def _event_files(folder: Path, participant: str) -> dict:
 
 def package_participant(fmri: Path, gamelogs: Path, participant: str, out: Path):
     """Write ``sub-XX/ses-NNN.nc`` for each session of one participant, reading one run at a time; return
-    its ``(intervals, exclusions, runs)`` rows."""
+    its ``(intervals, exclusions, partial, runs)`` rows."""
     import h5py
     import numpy as np
     import xarray as xr
-    intervals, exclusions, runs, label = [], [], [], f'sub-{participant}'
+    intervals, exclusions, partial, runs, label = [], [], [], [], f'sub-{participant}'
     events = _event_files(gamelogs / f'sub-{participant}', participant)
     with h5py.File(fmri, 'r') as source:
         keys = {}
@@ -158,10 +187,11 @@ def package_participant(fmri: Path, gamelogs: Path, participant: str, out: Path)
                 data = source[keys[(session, run)]][()]
                 if data.ndim != 2 or data.shape[1] != N_PARCELS:
                     raise ValueError(f'{fmri} {keys[(session, run)]}: shape {data.shape}, not (scans, {N_PARCELS})')
-                found, excluded = align_run(read_repetitions(events[(session, run)]), data.shape[0],
-                                            label, session, run)
+                found, excluded, partly = align_run(read_repetitions(events[(session, run)]), data.shape[0],
+                                                    label, session, run)
                 intervals += found
                 exclusions += excluded
+                partial += partly
                 runs.append(dict(participant=label, session=session, run=run, scans=data.shape[0]))
                 blocks.append(data)
                 for name, values in (('participant', [label] * len(data)), ('session', [session] * len(data)),
@@ -175,7 +205,7 @@ def package_participant(fmri: Path, gamelogs: Path, participant: str, out: Path)
                 'atlas': ('neuroid', np.full(N_PARCELS, 'cneuromod2026'))})
             (out / f'sub-{participant}').mkdir(parents=True, exist_ok=True)
             array.to_netcdf(out / f'sub-{participant}' / f'{session}.nc')
-    return intervals, exclusions, runs
+    return intervals, exclusions, partial, runs
 
 
 def package(source: Path, out: Path) -> None:
@@ -192,10 +222,10 @@ def package(source: Path, out: Path) -> None:
         raise FileNotFoundError(f'{source / "mario" / "fmri"} has no time series for '
                                 + (', '.join(orphans) if orphans else 'any participant'))
     out.mkdir(parents=True, exist_ok=True)
-    intervals, exclusions, runs = [], [], []
+    intervals, exclusions, partial, runs = [], [], [], []
     for participant, path in sorted(fmri.items()):
-        found, excluded, counted = package_participant(path, gamelogs, participant, out)
-        intervals, exclusions, runs = intervals + found, exclusions + excluded, runs + counted
+        found, excluded, partly, counted = package_participant(path, gamelogs, participant, out)
+        intervals, exclusions, partial, runs = intervals + found, exclusions + excluded, partial + partly, runs + counted
     trials = {}                         # each video names one repetition
     for row in intervals:
         trial = (row['participant'], row['session'], row['run'], row['trial'])
@@ -203,10 +233,12 @@ def package(source: Path, out: Path) -> None:
             raise ValueError(f'{row["video"]} is the video of two repetitions: {trials[row["video"]]} and {trial}')
     pd.DataFrame(intervals, columns=INTERVAL_COLUMNS).to_csv(out / 'intervals.csv', index=False)
     pd.DataFrame(exclusions, columns=EXCLUSION_COLUMNS).to_csv(out / 'exclusions.csv', index=False)
+    pd.DataFrame(partial, columns=PARTIAL_COLUMNS).to_csv(out / 'partial_coverage.csv', index=False)
     pd.DataFrame(runs, columns=('participant', 'session', 'run', 'scans')).to_csv(out / 'runs.csv', index=False)
     print(f'{len(runs)} runs of {len(fmri)} participants ({", ".join(f"sub-{p}" for p in sorted(fmri))}), '
           f'{sum(row["scans"] for row in runs)} scans, {len(intervals)} video intervals, '
-          f'{len(exclusions)} excluded repetitions (exclusions.csv)')
+          f'{len(exclusions)} excluded repetitions (exclusions.csv), {len(partial)} videos past the scanner limit '
+          f'with {sum(row["unavailable"] for row in partial)} unavailable intervals (partial_coverage.csv)')
 
 
 def main(argv: Optional[List[str]] = None) -> None:
