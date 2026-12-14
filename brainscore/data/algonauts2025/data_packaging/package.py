@@ -2,7 +2,7 @@
 
     python -m brainscore.data.algonauts2025.data_packaging.package --source <competition root> --out <new folder>
 
-``python -m brainscore.data package algonauts2025`` runs it. It writes the assemblies
+``python -m brainscore.data package Algonauts2025-friends`` runs it. It writes the assemblies
 and film tables (``prepare_assembly``), then cuts the training films into the media
 that the registered benchmarks show (``prepare_stimuli``): frames for every
 participant, clips and sound for participant 1. It fails when an input of a

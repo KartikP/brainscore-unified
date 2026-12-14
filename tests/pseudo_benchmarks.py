@@ -499,7 +499,7 @@ def pseudo_ewok(folder):
             for i, version, (first, second) in [(0, 0, 'AB'), (1, 0, 'AB'), (2, 1, 'BA')]]
     source = folder / 'pseudo-ewok.csv'
     pd.DataFrame(rows).to_csv(source, index=False)
-    root = package_data('ewok', source=source, output=folder / 'pseudo-ewok-build')
+    root = package_data('EWoK-core-1.0', source=source, output=folder / 'pseudo-ewok-build')
     return brainscore.load_benchmark('EWoK-core-1.0-logprobs', root=root,
                                      output_dir=folder / 'pseudo-ewok-run')
 

@@ -47,7 +47,7 @@ def upload(path: Path) -> str:
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--pickle', type=Path, help='the source pickle; default: the source folder of '
-                        "package_data('lebel2023')")
+                        "package_data('LeBel2023-UTS03')")
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--upload', action='store_true')
     args = parser.parse_args()

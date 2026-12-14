@@ -20,7 +20,7 @@ the model's response to each participant's own play with the participant's brain
 
 ## Data
 
-- The time series: `package_data('cneuromod-mario-timeseries', part='sub-01')` (and sub-02, 03, 05,
+- The time series: `package_data('cneuromod-mario', part='sub-01')` (and sub-02, 03, 05,
   06), made on this machine from the public fMRIPrep outputs; see `brainscore/data/cneuromod/README.md`.
 - The media of each TR: the packaging of a participant makes them from the public play videos of
   `mario.replays`. For an output packaged one session at a time, make them after the last session with

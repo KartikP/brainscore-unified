@@ -66,6 +66,7 @@ _MEDIA_WRITES = (' Mario: per participant `media/` (each TR that shows a repetit
 def _timeseries_builder(dataset: str, who: str) -> DataBuilder:
     media = dataset == 'mario'
     return DataBuilder(
+        folder=f'cneuromod-{dataset}-timeseries',
         source=_SOURCE + ' Made with CNeuroMod\'s extraction code (https://github.com/courtois-neuromod/'
                          'cneuromod_extract_tseries, MIT licence) at ae310a53, the commit of the released time series.',
         access=f'public, no account: the time series of {who} are made on this machine from the public fMRIPrep '
@@ -94,7 +95,7 @@ def _timeseries_builder(dataset: str, who: str) -> DataBuilder:
 
 data_builder_registry['cneuromod-things-timeseries'] = lambda: _timeseries_builder('things', 'sub-01, 02, 03 and 06')
 data_builder_registry['cneuromod-movie10-timeseries'] = lambda: _timeseries_builder('movie10', 'sub-01, 02, 03, 05 and 06')
-data_builder_registry['cneuromod-mario-timeseries'] = lambda: _timeseries_builder('mario', 'sub-01, 02, 03, 05 and 06')
+data_builder_registry['cneuromod-mario'] = lambda: _timeseries_builder('mario', 'sub-01, 02, 03, 05 and 06')
 
 
 data_registry['cneuromod-things'] = load_trials

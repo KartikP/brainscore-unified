@@ -2,7 +2,7 @@
 
 Built with the registered default settings by ``data_packaging/package_hosted.py``.
 Each file is fetched once, checked against its sha1 and cached locally. A file of the local build in the
-default output of ``package_data('lebel2023')`` (``$BRAINIO_HOME/packaged/lebel2023``) is read first when it is there.
+default output of ``package_data('LeBel2023-UTS03')`` (``$BRAINIO_HOME/packaged/lebel2023``) is read first when it is there.
 """
 from typing import Optional
 
@@ -30,7 +30,7 @@ def available() -> bool:
 
 
 def _fetch(kind: str, identifier: str, extension: str, prefix: str):
-    """The file of the local build (``package_data('lebel2023')``) when it is there, else the hosted file."""
+    """The file of the local build (``package_data('LeBel2023-UTS03')``) when it is there, else the hosted file."""
     from brainscore.data._local_build import built_file
     from brainscore.data.packaging import brainio_home
     from brainscore_core.supported_data_standards.brainio.s3 import get_path

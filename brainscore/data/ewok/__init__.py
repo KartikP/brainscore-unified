@@ -11,11 +11,12 @@ EWOK_ROOT = local.register(local.LocalAsset(
     why_local='The authors require protected or gated distribution of EWoK text.',
     source='https://huggingface.co/datasets/ewok-core/ewok-core-1.0',
     obtain='Obtain the native files from the authors, or use approved Hugging Face access.',
-    prepare='python -m brainscore.data package ewok',
+    prepare='python -m brainscore.data package EWoK-core-1.0',
     used_by=['EWoK-core-1.0-logprobs', 'EWoK-core-1.0-choice'],
 ))
 
-data_builder_registry['ewok'] = lambda: DataBuilder(
+data_builder_registry['EWoK-core-1.0'] = lambda: DataBuilder(
+    folder='ewok',
     source='EWoK-core-1.0 (Ivanova et al. 2024, https://arxiv.org/abs/2405.09605): '
            'https://huggingface.co/datasets/ewok-core/ewok-core-1.0 at revision '
            '34d912a608066c92e2990a0328ffc3bd9a716042, or the paper checkout '

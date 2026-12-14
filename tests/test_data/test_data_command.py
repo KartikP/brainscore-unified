@@ -51,7 +51,7 @@ def test_the_lahner_time_form_asks_for_the_aws_command_before_any_work(tmp_path,
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     monkeypatch.setattr(shutil, 'which', lambda name, *args, **kwargs: None)
     with pytest.raises(SystemExit) as stop:
-        command.main(['package', 'lahner2024-timeresolved', '--output', str(tmp_path / 'out')])
+        command.main(['package', 'Lahner2024-fMRI-timeresolved', '--output', str(tmp_path / 'out')])
     assert stop.value.code == 2
     printed = capsys.readouterr().err
     assert 'the `aws` command is not installed' in printed and 'Nothing was read or written' in printed

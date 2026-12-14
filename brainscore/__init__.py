@@ -310,29 +310,9 @@ def _private(error) -> bool:
     return any(status == 403 or code in ('403', 'AccessDenied') for name, status, code in _chain(error))
 
 
-# The builder whose command writes each registered unified data name (``None``: no local build exists), for a
-# refused load of that name: a stimulus set and a dataset of the same name can come from different builders.
-_ALGONAUTS = {f'Algonauts2025-{part}-sub0{n}': 'algonauts2025' for part in ('friends', 'friends-s7', 'ood')
-              for n in (1, 2, 3, 5)}
-_BUILT_BY = {
-    'neural or behavioral data': {
-        **_ALGONAUTS, 'EWoK-core-1.0': 'ewok', 'Lahner2024-fMRI': None,
-        'Lahner2024-fMRI-timeresolved': 'lahner2024-timeresolved',
-        'Lahner2024-fMRI-timeresolved-events': 'lahner2024-timeresolved',
-        'Lahner2024-fMRI-timeresolved-motion': 'lahner2024-motion', 'LeBel2023-UTS03': 'lebel2023',
-        'Sun2025-second-order-motion': 'sun2025', 'Yeatman2021': None, 'allen2022-nsd': 'allen2022-nsd',
-        'allen2022-nsd-means': 'allen2022-nsd', 'allen2022-nsd-noise-ceiling': 'allen2022-nsd',
-        'cneuromod-mario': 'cneuromod-mario-timeseries', 'cneuromod-things': 'cneuromod-things',
-        'things-eeg2': 'things-eeg2'},
-    'stimulus set': {
-        'Algonauts2025-friends': 'algonauts2025', 'Algonauts2025-friends-s7': 'algonauts2025',
-        'Algonauts2025-ood': 'algonauts2025', 'BOLDMoments': None, 'EWoK-core-1.0': 'ewok',
-        'LeBel2023-UTS03': 'lebel2023', 'LeBel2023-UTS03-words': 'lebel2023',
-        'Sun2025-second-order-motion': 'sun2025', 'Yeatman2021': None,
-        'allen2022-nsd': None, 'allen2022-nsd-1000': None,      # the hosted image sets of the vision benchmarks
-        'allen2022-nsd-images': 'allen2022-nsd-images', 'cneuromod-mario': 'cneuromod-mario-timeseries',
-        'cneuromod-things': 'cneuromod-things', 'things-eeg2': 'things-eeg2'},
-}
+# The stimulus sets of a data identifier whose build does not write them: the hosted image sets of the vision
+# benchmarks (the build of ``allen2022-nsd`` writes its responses).
+_HOSTED_STIMULI = {'allen2022-nsd', 'allen2022-nsd-1000'}
 # The stimulus sets that also read the THINGS images, which the things-images builder puts in place.
 _THINGS_IMAGES = {'cneuromod-things', 'things-eeg2'}
 _NO_BUILD = ("It has no local build: docs/guides/data.md names the data sets that are for the Brain-Score "
@@ -340,13 +320,13 @@ _NO_BUILD = ("It has no local build: docs/guides/data.md names the data sets tha
 
 
 def _local_build(identifier: str, files: str = 'neural or behavioral data', command: str | None = None) -> str:
-    """How a user builds a refused file locally: the packaging command that writes ``identifier`` (a registered
-    unified data name of ``_BUILT_BY``, or the file of a registered sha1), or that no such command exists.
-    ``command``: the command that the loader names for the refused file (``--part`` for a file of one part)."""
-    named = _BUILT_BY.get(files, {})
-    if identifier in named:
-        name = named[identifier]
-        builder = data_builder_registry[name]() if name else None
+    """How a user builds a refused file locally: the packaging command of the data identifier ``identifier`` (or of
+    the build that writes the file of a registered sha1), or that no such command exists. ``command``: the command
+    that the loader names for the refused file (``--part`` for a file of one part)."""
+    if files == 'stimulus set' and identifier in _HOSTED_STIMULI:
+        return _NO_BUILD
+    if identifier in data_builder_registry:
+        name, builder = identifier, data_builder_registry[identifier]()
     else:
         name, builder = next(((name, factory()) for name, factory in dict.items(data_builder_registry)
                               if identifier in {Path(file).stem.removeprefix('stimulus_').removeprefix('assy_')
@@ -469,12 +449,17 @@ def list_metrics():
 
 
 def list_data():
-    """Every data identifier ``load_dataset`` and ``load_stimulus_set`` can find, as a table of
-    ``identifier``, ``source`` and ``loader`` (the function that loads it: ``load_dataset`` or
-    ``load_stimulus_set``). A data identifier of both is on two rows."""
+    """Every data identifier ``load_dataset`` and ``load_stimulus_set`` can find, and every data
+    identifier that is build only, as a table of ``identifier``, ``source`` and ``loader`` (the
+    function that loads it: ``load_dataset`` or ``load_stimulus_set``; ``build only``: no loader,
+    ``python -m brainscore.data package <identifier>`` builds it). A data identifier of both
+    loaders is on two rows."""
     import pandas as pd
     tables = [_listing(data_registry).assign(loader='load_dataset'),
               _listing(stimulus_set_registry, domains=('vision',)).assign(loader='load_stimulus_set')]
+    loaded = set(tables[0]['identifier']) | set(tables[1]['identifier'])
+    built = _listing(data_builder_registry, domains=())
+    tables.append(built[~built['identifier'].isin(loaded)].assign(loader='build only'))
     return pd.concat(tables, ignore_index=True)
 
 
@@ -486,10 +471,16 @@ def list_tools() -> tuple:
 
 
 def _not_found(kind: str, identifier: str, sources: str, folder: str, listing: str = '',
-               registry: str = '') -> KeyError:
+               registry: str = '', near=()) -> KeyError:
     """The one message of a loader that finds no identifier. ``registry``: the registry whose
-    line registers one of your own, named in the message."""
-    listed = f' {listing} lists them all.' if listing else ''
+    line registers one of your own, named in the message; ``near``: the known identifiers, of
+    which the near names are named."""
+    import difflib
+    lower = {known.lower(): known for known in near}
+    close = [lower[known] for known in sorted(lower) if identifier.lower() in known or known in identifier.lower()]
+    close = list(dict.fromkeys(close + [lower[known] for known in difflib.get_close_matches(
+        identifier.lower(), list(lower), n=5, cutoff=0.6)]))[:5]
+    listed = (f" Near names: {', '.join(close)}." if close else '') + (f' {listing} lists them all.' if listing else '')
     own = f" Register one of your own with one line: {registry}['<identifier>'] = <loader>." if registry else ''
     return KeyError(
         f"{kind} identifier '{identifier}' not found in {sources} registries.{listed} A plugin "

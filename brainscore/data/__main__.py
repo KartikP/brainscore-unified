@@ -1,15 +1,15 @@
-"""Package a data plugin from its original source, or list the plugins and local assets.
+"""Build a data identifier from its original source, or list the data identifiers.
 
-    python -m brainscore.data                       each plugin's source place, and the local assets
-    python -m brainscore.data package <name> [--source <folder>] [--output <new folder>] [--part <part>]
-                                             [--accept-licence]
-    python -m brainscore.data <asset name>          how to obtain one local asset
+    python -m brainscore.data                         each data identifier: its loaders or build only, its build
+    python -m brainscore.data package <data identifier> [--source <folder>] [--output <new folder>] [--part <part>]
+                                                        [--accept-licence]
+    python -m brainscore.data <data identifier>       how to get its files
 """
 import argparse
 import sys
 
 from . import local
-from .packaging import listing, package_data
+from .packaging import _builder, _build_command, listing, package_data
 
 
 def _causes(error):
@@ -106,19 +106,25 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if not argv:
         print(listing())
-        print()
-        print(local.format_status())
         return 0
     if argv[0] not in ('package', '-h', '--help'):
-        if argv[0] not in local.REGISTRY:
-            print(f'unknown asset {argv[0]!r}; known: {sorted(local.REGISTRY)}')
+        from brainscore import data_builder_registry, data_registry, stimulus_set_registry
+        if argv[0] not in data_builder_registry and (argv[0] in data_registry or argv[0] in stimulus_set_registry):
+            print(f'{argv[0]}: no local build; its loader reads the hosted files.')
+            return 0
+        try:
+            builder = _builder(argv[0])
+        except ValueError as error:
+            print(error)
             return 1
-        print(local.REGISTRY[argv[0]].instructions())
+        asset = builder.reads if builder.reads in dict.keys(local.REGISTRY) else argv[0]
+        print(local.REGISTRY[asset].instructions() if asset in local.REGISTRY
+              else f'{argv[0]}: {_build_command(argv[0])}. Access: {builder.access}')
         return 0
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
-    package = commands.add_parser('package', help='Package a data plugin from its original source')
-    package.add_argument('name')
+    package = commands.add_parser('package', help='Build a data identifier from its original source')
+    package.add_argument('data_identifier')
     package.add_argument('--source', help='the folder of the original source data')
     package.add_argument('--output', help='a new folder in place of the place where the benchmarks read the data')
     package.add_argument('--part', help='a part of a large dataset, when its plugin can package one (its README says how)')
@@ -126,13 +132,13 @@ def main(argv: list[str] | None = None) -> int:
                          help='accept the licence of the data, when its plugin downloads it only then (its README says so)')
     args = parser.parse_args(argv)
     try:
-        package_data(args.name, source=args.source, output=args.output, part=args.part,
+        package_data(args.data_identifier, source=args.source, output=args.output, part=args.part,
                      accept_licence=args.accept_licence)
     except (ValueError, FileNotFoundError, FileExistsError, PermissionError, ImportError,
             NotImplementedError, RuntimeError) as error:
         parser.exit(2, '\n'.join([str(error), *getattr(error, '__notes__', ())]) + '\n')
     except Exception as error:
-        line = _download_failure(args.name, error)
+        line = _download_failure(args.data_identifier, error)
         if line is None:
             raise
         parser.exit(2, '\n'.join([line, *getattr(error, '__notes__', ())]) + '\n')
