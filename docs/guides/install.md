@@ -97,6 +97,35 @@ cd unified/notebooks/lessons
 jupyter nbconvert --to notebook --execute --stdout 01_your_first_subject.ipynb >/tmp/umi-lesson01.ipynb
 ```
 
+## Environment variables
+
+Brain-Score works with none of these variables set. Set a variable before you start Python: some are read only at import.
+
+| Name | Default | What it controls |
+| --- | --- | --- |
+| `RESULTCACHING_HOME` | `~/.result_caching` | The folder of cached results and activations. |
+| `RESULTCACHING_DISABLE` | not set (caching on) | `1` turns the result cache off; a comma-separated list of name prefixes turns it off only for those. |
+| `BRAINIO_HOME` | `~/.brainio` | The folder of hosted data downloads, and of local builds that are identical to a hosted file. |
+| `BRAINIO_CHUNKS` | `{}` | The `chunks` with which a hosted assembly opens in xarray when Dask is installed, as a Python dict literal (`{'presentation': 1000}`). Brain-Score Core reads it. |
+| `BRAINSCORE_HOME` | `~/.brain-score` | The folder of model files that Brain-Score Core downloads from the Brain-Score storage, such as the HMAX patch set and the VOneNet weights. Brain-Score Core reads it. |
+| `BS_INSTALL_DEPENDENCIES` | `yes` | `yes` installs the `requirements.txt` of a Brain-Score 2.0 plugin when it loads, at the versions already installed; `newenv` scores a Brain-Score 2.0 model and benchmark in a new conda environment with the versions of the plugins; `no` installs nothing. `yes` and `newenv` also let the NodeKit, CogGym and Mario plugins make their environment. |
+| `BRAINSCORE_DATA_HOME` | `~/brainscore-data` | The folder of local data: sources, local builds and the files that you supply. It must be an absolute path or start with `~`. |
+| `BRAINSCORE_REGIONS_PER_PASS` | `all` | `all` records all regions of a session in one model pass where possible; `one` gives each region its own pass, for less peak memory. |
+| `BRAINSCORE_SKIP_MODEL_DOWNLOAD_CHECK` | not set | `1` lets a large model checkpoint download; without it, the load stops first and states the size (see [model downloads](../reference/model_downloads.md)). |
+| `BRAINSCORE_ENVIRONMENTS_HOME` | `~/.brain-score/environments` | The folder in which the NodeKit, CogGym and Mario plugins make the environment of their outside library. It must be an absolute path or start with `~`. |
+| `BRAINSCORE_QWEN25_05B_PATH` | not set | A local checkpoint folder for `qwen2.5-0.5b-instruct`; when set, the model loads from it with no download. |
+| `XDG_CACHE_HOME` | `~/.cache` | The parent folder of the default Hugging Face home (`huggingface`) and of the default PyTorch cache (`torch`). |
+| `HF_HOME` | `$XDG_CACHE_HOME/huggingface`, normally `~/.cache/huggingface` | The Hugging Face home: the downloaded models and data sets (`hub`) and the stored token. The Hugging Face library reads it. The V-JEPA v1 plugin uses it in another way: its checkpoint goes in `vjepa_v1` under `HF_HOME` if it is set, else under `XDG_CACHE_HOME`, else under `~/.cache`. |
+| `HF_HUB_CACHE`, `TRANSFORMERS_CACHE` | `$HF_HOME/hub`; `TRANSFORMERS_CACHE` not set | The folder of downloaded Hugging Face models. The Hugging Face library reads `HF_HUB_CACHE`; Transformers 4 still reads `TRANSFORMERS_CACHE`, and it then has priority. The download check of [model downloads](../reference/model_downloads.md) looks for a checkpoint in the same folder. |
+| `HF_TOKEN` | not set | A Hugging Face token, for a gated model page or data set; `hf auth login` stores one in place of it. The Hugging Face library reads it, not Brain-Score. |
+| `TORCH_HOME` | `$XDG_CACHE_HOME/torch`, normally `~/.cache/torch` | The PyTorch weight cache. PyTorch reads it, not Brain-Score. |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_PROFILE` | not set | AWS credentials for hosted data. boto3 reads them; an AWS configuration file or a role also works. Without credentials, a request for hosted data is sent again with no signature, so public files need no credentials. |
+| `AWS_REGION` | the region of the AWS configuration | The region of an Amazon Bedrock request. |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY` | not set | The key of each API model provider. |
+| `EWOK_ARCHIVE_PASSWORD` | not set | The password of the protected EWoK archive, from the terms of use of its authors. Only the EWoK local build reads it. |
+
+`BRAINSCORE_ENVIRONMENTS_HOME`, `AWS_REGION`, the four API key names and `EWOK_ARCHIVE_PASSWORD` are needed only for the plugins that the table names. The plugins that need an access that a new user does not have are listed in [Existing models](existing_models.md#plugins-that-need-access).
+
 ## Hardware
 
 - CPU: the lessons run on CPU. The installed PyTorch wheel follows the platform default.
