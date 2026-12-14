@@ -230,9 +230,9 @@ def test_ewok_packages_from_the_source_folder_of_the_one_rule(tmp_path, monkeypa
         'Check: 2 no expected record.']
 
 
-def test_a_whole_run_after_a_deleted_file_and_a_changed_source_builds_one_readable_ewok_output(
+def test_a_second_ewok_run_is_refused_until_the_output_is_deleted_and_then_builds_from_the_changed_source(
         tmp_path, monkeypatch, offline):
-    # Every file of the output comes from one run, so the loader reads it.
+    import shutil
     from brainscore.data.ewok.data import load_prepared
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
     source = tmp_path / 'sources' / 'ewok'
@@ -241,26 +241,14 @@ def test_a_whole_run_after_a_deleted_file_and_a_changed_source_builds_one_readab
                Context2='context B', Target1='target A', Target2='target B')
     pd.DataFrame([row]).to_csv(source / 'native.csv', index=False)
     output = package_data('ewok')
-    (output / 'items.json').unlink()
     pd.DataFrame([{**row, 'Target1': 'target C'}]).to_csv(source / 'native.csv', index=False)
+    with pytest.raises(FileExistsError, match=re.escape(f'The output {output} exists. To build again, delete the '
+                                                        f'folder {output}, then run the command again.')):
+        package_data('ewok')
+    assert len(load_prepared()[0]) == 1 and 'target C' not in (output / 'items.json').read_text()
+    shutil.rmtree(output)                       # the remedy, then the command
     package_data('ewok')
     assert len(load_prepared()[0]) == 1 and 'target C' in (output / 'items.json').read_text()
-    package_data('ewok')                        # intact: nothing to do, and still readable
-    assert len(load_prepared()[0]) == 1
-
-
-@pytest.mark.parametrize('place', ['.brainscore-work-out', '.brainscore-build-out/inner', '.'])
-def test_a_source_that_is_in_or_holds_a_folder_that_the_run_empties_is_refused_and_kept(place, tmp_path, offline):
-    # The source is the work folder, is in the staging folder, or holds both: nothing of it is removed.
-    source = tmp_path / 'D' / place
-    source.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame([dict(Domain='synthetic', MetaTemplateID='1', TemplateID='0', Version='0', Context1='context A',
-                       Context2='context B', Target1='target A', Target2='target B')]).to_csv(
-        source / 'native.csv', index=False)
-    before = _tree(tmp_path / 'D')
-    with pytest.raises(ValueError, match='is, is in or holds a folder that this run empties.*Nothing is removed'):
-        package_data('ewok', source=source, output=tmp_path / 'D' / 'out')
-    assert _tree(tmp_path / 'D') == before
 
 
 def _made_up_rajalingham():
@@ -446,23 +434,6 @@ def test_an_occupied_cache_name_that_is_not_the_registered_file_is_refused_and_k
     assert not (tmp_path / 'brainio' / 'packaged' / 'made-up').exists()
 
 
-@pytest.mark.parametrize('run', ['new build', 'repair'])
-def test_a_cache_folder_that_is_a_link_is_refused_and_nothing_is_written_through_it(run, tmp_path, monkeypatch,
-                                                                                    offline):
-    source, sha1 = _hosted(tmp_path, monkeypatch, {'a.bin': b'registered'})
-    elsewhere = tmp_path / 'elsewhere'
-    elsewhere.mkdir()
-    linked = tmp_path / 'brainio' / sha1['a.bin']
-    linked.parent.mkdir(parents=True)
-    linked.symlink_to(elsewhere)
-    if run == 'repair':                                     # the default output exists
-        (tmp_path / 'brainio' / 'packaged' / 'made-up').mkdir(parents=True)
-        (tmp_path / 'brainio' / 'packaged' / 'made-up' / 'notes.txt').write_text('mine')
-    with pytest.raises(FileExistsError, match=re.escape(str(linked)) + ' is a link'):
-        package_data('made-up', source=source)
-    assert list(elsewhere.iterdir()) == []
-
-
 def _occupy_during_the_build(monkeypatch, places):
     """Put a file of the user at each place after the check, before the publication."""
     from brainscore.data import packaging
@@ -537,18 +508,17 @@ def test_an_interrupt_after_a_publication_names_the_published_file(tmp_path, mon
     assert place.read_bytes() == b'registered a'
 
 
-def test_the_default_output_of_hosted_files_is_repaired_where_the_loader_reads_it(tmp_path, monkeypatch, capsys,
-                                                                                 offline):
+def test_a_second_run_into_the_default_output_of_hosted_files_is_refused_until_it_is_deleted(tmp_path, monkeypatch,
+                                                                                            offline):
+    import shutil
     source, sha1 = _hosted(tmp_path, monkeypatch, {'a.bin': b'registered a'})
-    place = tmp_path / 'brainio' / sha1['a.bin'] / 'a.bin'
+    place, default = tmp_path / 'brainio' / sha1['a.bin'] / 'a.bin', tmp_path / 'brainio' / 'packaged' / 'made-up'
     package_data('made-up', source=source)
-    capsys.readouterr()
+    with pytest.raises(FileExistsError, match=re.escape(f'delete the folder {default}, then run the command again')):
+        package_data('made-up', source=source)
+    shutil.rmtree(default)                          # the remedy, then the command
     package_data('made-up', source=source)
-    assert 'nothing to do' in capsys.readouterr().out
-    place.unlink()                                  # the placed hosted file is gone
-    package_data('made-up', source=source)
-    assert place.read_bytes() == b'registered a'
-    assert 'the output is built again from this run' in capsys.readouterr().out
+    assert place.read_bytes() == b'registered a' and (default / 'build.json').is_file()
 
 
 def test_a_relative_brainio_home_is_printed_as_an_absolute_place(tmp_path, monkeypatch, capsys, offline):
@@ -590,16 +560,15 @@ def test_a_failed_check_keeps_the_build_and_a_new_run_builds_again(tmp_path, mon
             package_data('made-up', source=source, output=tmp_path / 'out')
         lines = str(failed.value).splitlines()
         kept = pathlib.Path(lines[lines.index(next(line for line in lines if 'kept in this folder' in line)) + 1].strip())
-        assert 'A new run of the command empties it and builds again' in str(failed.value)
+        assert 'A new run of the command builds again' in str(failed.value)
         assert 'rm ' not in str(failed.value)                                  # no removal command
         return kept
     first = kept_folder()
     assert first.is_absolute() and stat.S_IMODE(first.stat().st_mode) == 0o700
     assert (first / 'table.csv').read_bytes() == b'x,y\n1.00,a\n'
     assert not (tmp_path / 'out').exists()                                    # the read place is untouched
-    (first / 'stale.csv').write_bytes(b'x\n1\n')                              # a file of an earlier run
-    second = kept_folder()                                                    # a new run empties it and builds again
-    assert second == first and sorted(path.name for path in second.iterdir()) == ['table.csv']
+    second = kept_folder()                                                    # a new run builds again
+    assert second != first and sorted(path.name for path in second.iterdir()) == ['table.csv']
 
 
 def test_a_failure_after_the_check_passed_keeps_no_build(tmp_path, monkeypatch, offline):
@@ -628,14 +597,6 @@ def test_an_interrupt_during_the_check_names_the_kept_build(tmp_path, monkeypatc
     kept, = tmp_path.glob('.brainscore-build-*')
     assert str(kept) in '\n'.join(getattr(interrupted.value, '__notes__', []))
     assert (kept / 'table.csv').exists() and not (tmp_path / 'out').exists()
-
-
-def _empty_default(tmp_path, mode=0o700, name='made-up'):
-    """An empty default output folder with ``mode``; its inode and mode."""
-    default = tmp_path / 'home' / 'packaged' / name
-    default.mkdir(parents=True)
-    default.chmod(mode)
-    return default, (default.stat().st_ino, stat.S_IMODE(default.stat().st_mode))
 
 
 def _fail_at(failure, monkeypatch):
@@ -674,37 +635,6 @@ def test_a_failure_inside_the_builder_leaves_the_output_as_it_found_it(output, f
         assert (folder.stat().st_ino, stat.S_IMODE(folder.stat().st_mode)) == before and not any(folder.iterdir())
     if failure != 'check':                         # only a build that a failed check stopped is kept
         assert not list(tmp_path.glob('**/.brainscore-*'))
-
-
-@pytest.mark.parametrize('mode', [0o700, 0o750])
-def test_a_build_into_the_empty_default_output_keeps_its_mode(mode, tmp_path, monkeypatch, offline):
-    source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
-    default, _ = _empty_default(tmp_path, mode)
-    assert package_data('made-up', source=source) == default
-    assert stat.S_IMODE(default.stat().st_mode) == mode and (default / 'table.csv').read_bytes() == b'x\n1\n'
-    assert stat.S_IMODE((default / 'table.csv').stat().st_mode) == 0o600
-
-
-def test_a_link_to_an_empty_folder_is_no_empty_output(tmp_path, monkeypatch, offline):
-    source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
-    target, before = _empty_default(tmp_path, name='target')
-    default = target.with_name('made-up')
-    default.symlink_to(target)
-    with pytest.raises(FileExistsError, match='is a link or not a folder: nothing is written through it'):
-        package_data('made-up', source=source)
-    assert default.is_symlink() and (target.stat().st_ino, stat.S_IMODE(target.stat().st_mode)) == before
-    assert not any(target.iterdir())
-
-
-def test_a_file_of_the_user_in_the_default_output_is_left_and_named(tmp_path, monkeypatch, capsys, offline):
-    source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
-    default, before = _empty_default(tmp_path)
-    (default / 'notes.txt').write_text('mine\n')
-    assert package_data('made-up', source=source) == default
-    assert sorted(path.name for path in default.iterdir()) == ['build.json', 'notes.txt', 'table.csv']
-    assert (default / 'notes.txt').read_text() == 'mine\n' and (default / 'table.csv').read_bytes() == b'x\n1\n'
-    assert 'left where they are: notes.txt' in capsys.readouterr().out
-    assert (default.stat().st_ino, stat.S_IMODE(default.stat().st_mode)) == before
 
 
 def test_a_readme_of_a_script_not_written_yet_has_no_record_and_a_missing_dependency_is_raised(

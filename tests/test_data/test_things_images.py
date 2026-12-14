@@ -113,37 +113,29 @@ def test_a_given_archive_with_one_more_image_is_refused_and_nothing_is_placed(ma
     assert 'images_THINGS.zip: sha256' in printed.err + printed.out and 'as OSF states' not in printed.out
 
 
-@pytest.mark.parametrize('record', ['build', 'placed by hand'])
-def test_the_command_that_a_partial_images_folder_names_runs_on_it(record, made_up, tmp_path, monkeypatch, capsys):
+def test_the_command_that_an_absent_images_folder_names_runs_and_a_second_run_is_refused_until_it_is_deleted(
+        made_up, tmp_path, monkeypatch):
     import re
     import shutil
     from brainscore.data import __main__ as command
-    from brainscore.data import local
+    from brainscore.data import local, package_data
     from brainscore.data.things_eeg2 import data as eeg
     hosted = tmp_path / 'home' / 'hosted' / 'things-eeg2'      # the table as fetched: the hosted file
     hosted.mkdir(parents=True)
     (hosted / 'stimuli.csv').write_text('split,image_index,stimulus_id,concept,file,sha256\n' + ''.join(
         f'training,{index},{name[:-4].rsplit("/", 1)[1]},c,{name},{hashlib.sha256(data).hexdigest()}\n'
         for index, (name, data) in enumerate(IMAGES.items())))
-    pinned = eeg.sha256(hosted / 'stimuli.csv')
-    monkeypatch.setattr(eeg, '_hosted_sha256', lambda: {'stimuli.csv': pinned})
     images = tmp_path / 'home' / 'things-images'
-    if record == 'build':
-        assert command.main(['package', 'things-images', '--accept-licence']) == 0
-        (images / 'abacus' / 'abacus_01b.jpg').unlink()
-    else:
-        (images / 'aardvark').mkdir(parents=True)
-        (images / 'aardvark' / 'aardvark_01b.jpg').write_bytes(IMAGES['aardvark/aardvark_01b.jpg'])
     with pytest.raises(local.LocalDataMissing) as caught:
         eeg.load_stimulus_set()
     words = re.search(r'run `(python -m brainscore.data [^`]+)`', str(caught.value)).group(1).split()
     assert words == ['python', '-m', 'brainscore.data', 'package', 'things-images', '--accept-licence']
-    if record == 'placed by hand':              # an image that no build.json lists is never replaced
-        from brainscore.data import package_data
-        with pytest.raises(FileExistsError, match='lists no entry for files that this run makes \\(1\\): '
-                                                  'aardvark/aardvark_01b.jpg. Nothing is changed. Move them'):
-            package_data('things-images', accept_licence=True)
-        images.rename(tmp_path / 'moved')       # the remedy that the refusal names, then the command
+    assert command.main(words[3:]) == 0
+    assert len(eeg.load_stimulus_set()) == len(IMAGES)
+    with pytest.raises(FileExistsError, match=re.escape(f'To build again, delete the folder {images}, then run the '
+                                                        'command again.')):
+        package_data('things-images', accept_licence=True)
+    shutil.rmtree(images)                       # the remedy, then the command
     assert command.main(words[3:]) == 0
     assert len(eeg.load_stimulus_set()) == len(IMAGES)
     assert json.loads((images / 'build.json').read_text())['name'] == 'things-images'

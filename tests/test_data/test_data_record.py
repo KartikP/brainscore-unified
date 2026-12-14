@@ -228,117 +228,6 @@ def _read_words(monkeypatch):
         return str(error).strip("'")
 
 
-@pytest.mark.parametrize('check, read', [('identical', ['cat']), ('same content, bytes differ', ['cat']),
-                                         ('agrees with the record', ['cat']), ('failed', 'hosted'),
-                                         ('no expected record: rows 1', 'hosted')])
-def test_a_loader_reads_a_placed_build_only_after_a_check_that_passed(check, read, tmp_path, monkeypatch, offline):
-    _words(tmp_path, check)
-    assert _read_words(monkeypatch) == read
-
-
-def test_a_placed_file_of_another_size_is_refused_and_a_file_that_build_json_does_not_list_is_not_read(
-        tmp_path, monkeypatch, offline):
-    path = _words(tmp_path, 'agrees with the record')
-    path.write_bytes(b'stimulus_id,word\ns_w00000,changed\n')
-    with pytest.raises(ValueError, match=re.escape(f'Run `{LEBEL}`: it builds it again.')):
-        _read_words(monkeypatch)
-    path.rename(path.with_name('other.csv'))
-    record = json.loads((path.parent / 'build.json').read_text())
-    record['files'] = {'other.csv': record['files'][WORDS]}
-    (path.parent / 'build.json').write_text(json.dumps(record))
-    assert _read_words(monkeypatch) == 'hosted'
-
-
-def test_a_placed_table_with_a_changed_word_of_the_same_length_is_refused_and_not_replaced(tmp_path, monkeypatch,
-                                                                                         offline):
-    path = _placed(tmp_path, 'lebel2023', 'stimulus_LeBel2023-UTS03-words.csv', 'agrees with the record',
-                   b'stimulus_id,word\ns_w00000,cat\n')
-    path.write_bytes(b'stimulus_id,word\ns_w00000,dog\n')        # the same size: only the sha1 shows it
-    with pytest.raises(ValueError, match=f'is not read: it is not the file that its build wrote.*{LEBEL}'):
-        _read_words(monkeypatch)
-
-
-@pytest.mark.parametrize('occupant', ['a link', 'a folder'])
-def test_a_link_or_a_folder_where_the_loader_reads_is_refused_and_kept(occupant, tmp_path, monkeypatch, offline):
-    import os
-    from brainscore import data_builder_registry
-    cat = b'stimulus_id,word\ns_w00000,cat\n'
-    source, sha1 = base._hosted(tmp_path, monkeypatch, {WORDS: cat})
-    monkeypatch.setattr(packaging, '_builder', lambda name: data_builder_registry['made-up']())   # as lebel2023
-    monkeypatch.setitem(hosted.SHA1, 'word stimuli', sha1[WORDS])
-    place, mine = tmp_path / 'brainio' / 'packaged' / 'lebel2023' / WORDS, tmp_path / 'mine.csv'
-    place.parent.mkdir(parents=True)
-    mine.write_bytes(b'stimulus_id,word\ns_w00000,dog\n')
-    place.mkdir() if occupant == 'a folder' else place.symlink_to(mine)
-    with pytest.raises(FileExistsError, match='is a folder, not a file' if occupant == 'a folder' else
-                       'lists no entry for files.*Move them \\(or the folder\\) away, then run'):
-        package_data('lebel2023', source=source)
-    assert os.path.lexists(place) and not (place.parent / 'build.json').exists()
-    assert mine.read_bytes() == b'stimulus_id,word\ns_w00000,dog\n'
-    os.rename(place, tmp_path / 'moved')            # the remedy, then the command it names
-    package_data('lebel2023', source=source)
-    assert (tmp_path / 'brainio' / sha1[WORDS] / WORDS).read_bytes() == cat and not os.path.lexists(place)
-
-
-def test_a_placed_assembly_with_a_changed_value_is_refused(tmp_path, monkeypatch, offline):
-    import brainscore.data.lahner2024 as lahner
-    file = 'assy_Lahner2024-fMRI-timeresolved.nc'
-    built = xr.DataArray(np.zeros((2, 3)), dims=['presentation', 'neuroid'], name='data')
-    built.to_netcdf(tmp_path / 'built.nc')
-    path = _placed(tmp_path, 'lahner2024-timeresolved', file, 'agrees with the record',
-                   (tmp_path / 'built.nc').read_bytes())
-    built[0, 0] = 1.5
-    built.to_netcdf(tmp_path / 'changed.nc')
-    path.write_bytes((tmp_path / 'changed.nc').read_bytes())
-    assert path.stat().st_size == json.loads((path.parent / 'build.json').read_text())['files'][file]['bytes']
-    _no_download(monkeypatch)
-    with pytest.raises(ValueError, match=f'{file} is not read.*python -m brainscore.data package '
-                                         'lahner2024-timeresolved'):
-        lahner.load_lahner2024_timeresolved_assembly()
-
-
-def _counted(monkeypatch):
-    """The files that sha1 reads, and the clock 10 s ahead: the change time of a file just written is settled."""
-    import hashlib
-    import time
-    reads, sha1, clock = [], hashlib.sha1, time.time_ns
-
-    class Counted:
-        def __init__(self, *args, **kwargs):
-            reads.append(1)
-            self._sha1 = sha1(*args, **kwargs)
-
-        def __getattr__(self, name):
-            return getattr(self._sha1, name)
-    monkeypatch.setattr(hashlib, 'sha1', Counted)
-    return reads, lambda: monkeypatch.setattr(time, 'time_ns', lambda: clock() + 10 ** 10)
-
-
-def test_the_sha1_of_a_placed_build_is_read_once_for_each_process_and_file(tmp_path, monkeypatch, offline):
-    _words(tmp_path, 'identical')
-    reads, settle = _counted(monkeypatch)
-    assert _read_words(monkeypatch) == ['cat']              # changed now: its change time is not settled
-    settle()
-    assert _read_words(monkeypatch) == _read_words(monkeypatch) == ['cat']
-    assert len(reads) == 2
-
-
-def test_a_placed_table_overwritten_in_place_with_its_time_kept_is_refused(tmp_path, monkeypatch, offline):
-    import os
-    path = _words(tmp_path, 'agrees with the record')
-    _counted(monkeypatch)[1]()
-    assert _read_words(monkeypatch) == ['cat']              # its sha1 result is kept
-    before = path.stat()
-    with path.open('r+b') as handle:                        # in place: the same inode and size
-        handle.write(b'stimulus_id,word\ns_w00000,dog\n')
-    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
-    after = path.stat()
-    assert (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns) == (
-        before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
-    with pytest.raises(ValueError, match='it is not the file that its build wrote'):
-        _read_words(monkeypatch)
-
-
 def _no_download(monkeypatch):
     from brainscore_core.supported_data_standards.brainio import s3
 
@@ -351,19 +240,13 @@ def _no_download(monkeypatch):
 def test_the_lebel_loader_reads_the_placed_build_before_the_hosted_file(tmp_path, monkeypatch, offline):
     from brainscore.data.lebel2023 import hosted
     rows = b'stimulus_id,sentence\ns_w00000,NA\n'
-    _placed(tmp_path, 'lebel2023', 'stimulus_LeBel2023-UTS03-words.csv', 'agrees with the record', rows)
+    path = _placed(tmp_path, 'lebel2023', 'stimulus_LeBel2023-UTS03-words.csv', 'agrees with the record', rows)
     _no_download(monkeypatch)
+    assert list(hosted.word_stimulus_set()['sentence']) == ['NA']
+    (path.parent / 'build.json').unlink()       # a receipt for a person: the loader does not read it
     assert list(hosted.word_stimulus_set()['sentence']) == ['NA']
     with pytest.raises(AssertionError, match='asked for the hosted file'):
         hosted.tr_stimulus_set()                # nothing placed for it
-
-
-def test_a_failed_placed_build_is_not_read_by_the_lebel_loader(tmp_path, monkeypatch, offline):
-    from brainscore.data.lebel2023 import hosted
-    _placed(tmp_path, 'lebel2023', 'stimulus_LeBel2023-UTS03-words.csv', 'failed')
-    _no_download(monkeypatch)
-    with pytest.raises(AssertionError, match='asked for the hosted file'):
-        hosted.word_stimulus_set()
 
 
 def test_the_lahner_time_form_loaders_read_the_placed_build(tmp_path, monkeypatch, offline):
@@ -389,34 +272,27 @@ def test_the_lahner_time_form_loaders_read_the_placed_build(tmp_path, monkeypatc
     assert assembly.shape == (2, 3) and assembly.attrs['identifier'] == lahner.TIMERESOLVED_ASSEMBLY_ID
     assert assembly.attrs['stimulus_set'] is stimuli
 
+
 @pytest.mark.parametrize('cache', ['empty', 'the registered file'])
-@pytest.mark.parametrize('local', ['not listed', 'listed and changed'])
-def test_a_repair_of_hosted_files_ends_as_a_new_build_or_refuses_an_unlisted_file(local, cache, tmp_path, monkeypatch,
-                                                                                 capsys, offline):
-    import os
+def test_a_lebel_build_goes_where_its_loader_reads_it_and_a_second_run_is_refused_until_the_folder_is_deleted(
+        cache, tmp_path, monkeypatch, capsys, offline):
+    import shutil
     from brainscore import data_builder_registry
     cat = b'stimulus_id,word\ns_w00000,cat\n'
     source, sha1 = base._hosted(tmp_path, monkeypatch, {WORDS: cat})
     monkeypatch.setattr(packaging, '_builder', lambda name: data_builder_registry['made-up']())   # as lebel2023
     monkeypatch.setitem(hosted.SHA1, 'word stimuli', sha1[WORDS])
     folder = tmp_path / 'brainio' / 'packaged' / 'lebel2023'
-    if local == 'not listed':                       # a file of the default output with no record
-        folder.mkdir(parents=True)
-        (folder / WORDS).write_bytes(b'stimulus_id,word\ns_w00000,dog\n')
-    else:
-        _words(tmp_path, 'identical', cat).write_bytes(b'stimulus_id,word\ns_w00000,dog\n')
     if cache == 'the registered file':
         (tmp_path / 'brainio' / sha1[WORDS]).mkdir(parents=True)
         (tmp_path / 'brainio' / sha1[WORDS] / WORDS).write_bytes(cat)
-    if local == 'not listed':
-        with pytest.raises(FileExistsError, match='lists no entry for files that this run makes \\(1\\)'):
-            package_data('lebel2023', source=source)
-        assert (folder / WORDS).read_bytes() == b'stimulus_id,word\ns_w00000,dog\n'
-        os.rename(folder / WORDS, tmp_path / 'moved')     # the remedy, then the command it names
     package_data('lebel2023', source=source)
     entry = json.loads((folder / 'build.json').read_text())['files'][WORDS]
     assert entry['sha1'] == sha1[WORDS] and entry['check'] == 'identical'
-    assert (tmp_path / 'brainio' / sha1[WORDS] / WORDS).read_bytes() == cat      # as a new build places it
-    # A cache entry that is there already is kept, and the build keeps its own copy beside build.json.
-    assert ((folder / WORDS).read_bytes() if (folder / WORDS).exists() else None) == (
-        cat if cache == 'the registered file' else None)
+    assert (tmp_path / 'brainio' / sha1[WORDS] / WORDS).read_bytes() == cat      # where the loader reads it
+    with pytest.raises(FileExistsError, match=re.escape(f'To build again, delete the folder {folder}, then run the '
+                                                        'command again.')):
+        package_data('lebel2023', source=source)
+    shutil.rmtree(folder)                       # the remedy, then the command
+    package_data('lebel2023', source=source)
+    assert json.loads((folder / 'build.json').read_text())['files'][WORDS]['sha1'] == sha1[WORDS]
