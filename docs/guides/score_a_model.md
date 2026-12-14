@@ -76,7 +76,7 @@ brainscore.list_models()         # identifier and source (unified, vision or lan
 brainscore.list_benchmarks()
 ```
 
-These list every identifier `load_model` and `load_benchmark` can find, across the unified, vision and language codebases. Listing downloads nothing and imports no plugin.
+These list every model identifier and benchmark identifier that `load_model` and `load_benchmark` can find, across the unified, vision and language codebases. Listing downloads nothing and imports no plugin.
 
 ## Downloads and runtime
 

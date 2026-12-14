@@ -63,6 +63,7 @@ class RecordReasoning(Tool):
     initiates token streaming nor reconstructs hidden reasoning.
     Read the dedicated reasoning directory through the existing RunRecord API.
     """
+    identifier = 'record-reasoning'
     name = 'reasoning'
 
     def __init__(self, extract: Callable[[Any], Any] | None = None, *,

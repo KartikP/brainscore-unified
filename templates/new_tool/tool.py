@@ -16,7 +16,8 @@ from brainscore_core import TaskContext
 class YourTool(Tool):
     """The mean response of each recorded region."""
 
-    name = 'your_tool'
+    identifier = 'your-tool'    # the tool identifier, as on the registry line
+    name = 'your_tool'          # the label of this instance in a run record
 
     def __init__(self, regions=('IT',)):
         # The outputs this tool asks the subject for. TaskProtocol requests them, so the

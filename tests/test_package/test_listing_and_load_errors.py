@@ -18,6 +18,47 @@ def test_listing_covers_every_codebase_without_loading():
     assert {'unified', 'vision'} <= set(brainscore.list_benchmarks()['source'])
 
 
+def test_metrics_and_data_are_listed_without_an_import():
+    import subprocess
+    import sys
+    listed = subprocess.run([sys.executable, '-c', (
+        'import sys, brainscore\n'
+        'metrics, data = brainscore.list_metrics(), brainscore.list_data()\n'
+        'print(sorted(set(metrics.source)), sorted(set(zip(data.loader, data.source))))\n'
+        "print(any(name.startswith(('brainscore.metrics.', 'brainscore.data.', 'brainscore_vision.',"
+        " 'brainscore_language.')) for name in sys.modules))\n"
+        "print(list(metrics.columns), list(data.columns), metrics.identifier.is_unique)")],
+        capture_output=True, text=True, timeout=300)
+    assert listed.returncode == 0, listed.stderr[-600:]
+    sources, imported, columns = listed.stdout.strip().splitlines()[-3:]
+    assert sources == ("['unified', 'vision'] [('load_dataset', 'language'), ('load_dataset', 'unified'), "
+                       "('load_dataset', 'vision'), ('load_stimulus_set', 'unified'), "
+                       "('load_stimulus_set', 'vision')]")
+    assert imported == 'False'
+    assert columns == "['identifier', 'source'] ['identifier', 'source', 'loader'] True"
+
+
+@pytest.mark.parametrize('function, first', [
+    ('load_model', 'model_identifier'), ('load_benchmark', 'benchmark_identifier'),
+    ('load_metric', 'metric_identifier'), ('load_dataset', 'data_identifier'),
+    ('load_stimulus_set', 'data_identifier'), ('load_tool', 'tool_identifier'),
+    ('score', 'model_identifier'),
+])
+def test_the_first_argument_of_each_load_function_names_its_kind(function, first):
+    import inspect
+    assert next(iter(inspect.signature(getattr(brainscore, function)).parameters)) == first
+
+
+def test_score_names_the_benchmark_identifier_second():
+    import inspect
+    assert list(inspect.signature(brainscore.score).parameters)[:2] == ['model_identifier', 'benchmark_identifier']
+
+
+def test_a_data_identifier_that_is_not_found_names_the_list():
+    with pytest.raises(KeyError, match=r"Data identifier 'no-such-data-x7' not found .*list_data\(\)"):
+        brainscore.load_stimulus_set('no-such-data-x7')
+
+
 def _raise_inside(error, files='weights'):
     with pytest.raises(LoadError) as caught, _explained('some-model', 'vision', files):
         raise error

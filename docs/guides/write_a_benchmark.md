@@ -157,8 +157,9 @@ print(float(score.attrs['raw']), float(score.attrs['ceiling']), score.attrs['n_v
 
 ## Metrics
 
-Load a shipped metric with `brainscore.load_metric(identifier, **arguments)`. It looks in
-the unified registry, then in the vision registry. The first argument of a metric is the
+Load a shipped metric with `brainscore.load_metric(metric_identifier, **arguments)`. It looks in
+the unified registry, then in the vision registry. `brainscore.list_metrics()` lists the metric
+identifiers. The first argument of a metric is the
 model's response, the second the measured data.
 
 | Identifier | Compares | Arguments |

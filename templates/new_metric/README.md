@@ -8,7 +8,7 @@ full contract.
 1. Copy this folder to `brainscore/metrics/<your_name>/`.
 2. Edit `metric.py`. Implement `__call__(assembly1, assembly2) -> Score`. Document the coords
    each assembly must carry, and fail loudly on a mismatch.
-3. Edit `__init__.py`. Pick your identifier in `metric_registry['<your-id>']`.
+3. Edit `__init__.py`. Pick your metric identifier in `metric_registry['<your-id>']`.
 4. Nothing else to edit: the folder registers by its presence.
 5. Move `test_metric.py` to `tests/test_metrics/test_<your_name>.py`, adapt it and run it (`pytest tests/test_metrics/test_<your_name>.py`).
 

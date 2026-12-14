@@ -1,4 +1,4 @@
-"""Tests are the spec. A model should: register + load by identifier, declare the right
+"""Tests are the spec. A model should: register + load by model identifier, declare the right
 channels, accept a recording target, and actually return an assembly from a session.
 
 That last one matters. Registration and channel checks pass even when the model cannot

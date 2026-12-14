@@ -1,4 +1,4 @@
-"""Tests are the spec. A metric should: be loadable by identifier, return a Score,
+"""Tests are the spec. A metric should: be loadable by metric identifier, return a Score,
 score identical inputs near 1, and score unrelated inputs lower. Adapt to your metric.
 """
 import numpy as np

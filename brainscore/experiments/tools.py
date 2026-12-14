@@ -17,6 +17,7 @@ class RecordInputsOutputs(Tool):
     max_bytes caps this tool's record (events plus its stored arrays/files); see
     RunRecorder. Exceeding it fails the experiment. Other outputs are not counted.
     """
+    identifier = 'record-io'    # the tool identifier; name labels this tool in a run record
     name = 'inputs_outputs'
 
     def __init__(self, *, max_bytes: int | None = None):
@@ -72,6 +73,8 @@ class RecordInputsOutputs(Tool):
 
 
 class RecordActivity(Tool):
+    identifier = 'record-activity'
+
     def __init__(self, targets: Sequence[str | Selection], *, when: str = 'after',
                  name: str = 'activity') -> None:
         if when not in ('before', 'after'):
@@ -116,6 +119,7 @@ def _refuse_intact_fit(tools, task) -> None:
 
 class Ablate(Tool):
     """Zero selected layer outputs in chosen conditions or repetitions."""
+    identifier = 'ablate'
     name = 'ablation'
     phase = 'intervene'
     operation = 'ablate'
@@ -165,6 +169,7 @@ class Ablate(Tool):
 
 class ScaleActivity(Ablate):
     """Multiply selected outputs by a fixed factor without changing model weights."""
+    identifier = 'scale-activity'
     name = 'scale_activity'
     operation = 'scale'
 
@@ -189,6 +194,7 @@ class PatchActivity(Ablate):
     Uses the same Selection, condition and repetition filters as Ablate. The reference
     records the original coordinates and units; subsets may be patched later.
     """
+    identifier = 'patch-activity'
     name = 'patch_activity'
     operation = 'patch'
 

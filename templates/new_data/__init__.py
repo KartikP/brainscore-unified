@@ -1,4 +1,4 @@
-"""Registers your stimuli and measurements so benchmarks can load them by identifier.
+"""Registers your stimuli and measurements so benchmarks can load them by data identifier.
 
 To install: copy this folder to ``brainscore/data/your_name/``; it registers by
 its presence (no other file changes).

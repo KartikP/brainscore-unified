@@ -57,13 +57,14 @@ saved files, override `attach(context)` as a context manager; add `validate` and
 `describe` for requirements and configuration.
 
 **Register it.** A tool registers as a model does: one line
-`tool_registry['<identifier>'] = <loader>` in the `__init__.py` of a plugin folder
+`tool_registry['<tool identifier>'] = <loader>` in the `__init__.py` of a plugin folder
 `brainscore/tools/<name>/` (start from [`templates/new_tool/`](../../templates/new_tool/README.md)).
-The folder is imported only when `load_tool` asks for one of its identifiers, and
-`list_tools()` reads the lines without an import. `load_tool(identifier, **configuration)`
+The folder is imported only when `load_tool` asks for one of its tool identifiers, and
+`list_tools()` reads the lines without an import. `load_tool(tool_identifier, **configuration)`
 calls the loader with the configuration. The tools that ship are in
 `brainscore/tools/builtin/__init__.py`: each loader imports its module at load time and, for a
-fitted tool, loads the saved tool of `artifact=`.
+fitted tool, loads the saved tool of `artifact=`. A tool's `.identifier` is its tool
+identifier; its `.name` is the label of this instance in a run record.
 
 A tool in your own package or script is the same line, run before `load_tool`:
 

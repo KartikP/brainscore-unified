@@ -17,7 +17,8 @@ language adapters inherit `Subject` too; there is no other base class. See [Conc
 
 ## Registries
 
-Everything is a factory registered under a string identifier. All seven registries live
+Everything is a factory registered under a string identifier (a model identifier, benchmark
+identifier, metric identifier, data identifier or tool identifier). All seven registries live
 in `brainscore/__init__.py`, and each refuses a second registration of a key from another source:
 
 ```text
@@ -53,7 +54,7 @@ runs as written:
 import brainscore
 import new_data, new_metric, new_benchmark, new_model, new_tool   # importing a template registers it
 
-# Load each template by its identifier
+# Load each template by its identifier: model identifier, data identifier, and so on
 stimuli   = brainscore.load_stimulus_set('your-stimuli')
 data      = brainscore.load_dataset('your-measurements')
 metric    = brainscore.load_metric('your-metric')
@@ -69,7 +70,11 @@ The score is a number near zero: the template model has random weights.
 `load_model`, `load_benchmark` and `load_dataset` check the unified registry first, then
 the `brainscore_vision` and `brainscore_language` registries; `load_metric` and
 `load_stimulus_set` fall back to `brainscore_vision` only; `load_tool` has no fallback.
-`list_models()`, `list_benchmarks()` and `list_tools()` list the identifiers and import no plugin.
+The first argument of each load function names its kind: `load_model(model_identifier)`,
+`load_benchmark(benchmark_identifier)`, `load_metric(metric_identifier)`,
+`load_dataset(data_identifier)`, `load_stimulus_set(data_identifier)`, `load_tool(tool_identifier)`.
+`list_models()`, `list_benchmarks()`, `list_metrics()`, `list_data()` and `list_tools()` list the
+identifiers and import no plugin.
 
 ---
 

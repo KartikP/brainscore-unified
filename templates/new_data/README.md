@@ -9,7 +9,7 @@ them a piece at a time.
 
 ## What a data plugin provides
 
-What was shown and what was measured, each registered under an identifier:
+What was shown and what was measured, each registered under a data identifier:
 
 | | What it is | Registry |
 | --- | --- | --- |
