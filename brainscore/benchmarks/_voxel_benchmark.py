@@ -62,12 +62,13 @@ every such benchmark; the parts do the steps that belong to one data set:
    stored results only reads. When the response comes in more than one part (the count is below the count of layers), each
    session records inside ``activation_cache_disabled()`` of core; the fit and the data reading are outside it.
    One part keeps the store on, but with ``'memory'`` only when ``rows * layers * w * b * 5`` is within the same 70
-   percent; else the count is lowered by one, so the run is in parts with the store off. A later run of the same
+   percent; else the count is lowered by one, so the run is in parts with the store off. With one layer the count
+   stays 1 and the sessions record with the store off (``'off: the copies of the store do not fit'``). A later run of the same
    model and stimuli in parts computes the model passes again. The user's settings win: with
    ``RESULTCACHING_DISABLE=1`` nothing changes (no probe for an integer); with ``RESULTCACHING_CACHEDONLY=1`` the
    store stays on. A list of name prefixes in ``RESULTCACHING_DISABLE`` counts as not set: the switch turns every
-   store off for the sessions and gives the list back after them. The score states ``activation_store``: ``'on'``, ``'off: the response came in parts'`` or
-   ``'off: RESULTCACHING_DISABLE is set'``.
+   store off for the sessions and gives the list back after them. The score states ``activation_store``: ``'on'``, ``'off: the response came in parts'``,
+   ``'off: the copies of the store do not fit'`` or ``'off: RESULTCACHING_DISABLE is set'``.
    ``execution_plan`` (optional): fields of the ``ExecutionPlan`` that the plugin knows (for example the
    width the fit sees, ``metric_feature_width``); the fields the class sets itself are refused. A value may be
    a function with no argument, called when the plan is read (for example the bytes of the participants' data,
@@ -231,7 +232,7 @@ class VoxelBenchmark(BenchmarkBase):
                     given.append(first)
                     self._averaged.add(_add_response(_joined_events(channel, events), chunk, positions, add,
                                                      subject, channel))
-            with session.observe(on_output=take), _store_off(self._store == _OFF_IN_PARTS):
+            with session.observe(on_output=take), _store_off(self._store in (_OFF_IN_PARTS, _OFF_NO_ROOM)):
                 subject.participate(session)
             if not given and not waiting:
                 raise ValueError(f'No emitted events for channel {channel!r}.')
@@ -252,13 +253,16 @@ class VoxelBenchmark(BenchmarkBase):
         from brainscore_core.extraction_cache import store_enabled
         if not store_enabled(''):       # the user turned every store off: the run is as without this rule
             if self._layers_per_pass == 'memory':
-                self._chosen = self._from_memory(subject, stimuli, *self._probe(subject, stimuli), store=False)
+                self._chosen, _ = self._from_memory(subject, stimuli, *self._probe(subject, stimuli), store=False)
             return _OFF_BY_USER
         stored_only = cached_only('')       # the user asked for stored results only: the store stays on
         widths, items = self._probe(subject, stimuli)
+        crowded = False
         if self._layers_per_pass == 'memory':
-            self._chosen = self._from_memory(subject, stimuli, widths, items, store=not stored_only)
-        return 'on' if stored_only or self._per_pass() >= len(widths) else _OFF_IN_PARTS
+            self._chosen, crowded = self._from_memory(subject, stimuli, widths, items, store=not stored_only)
+        if stored_only:
+            return 'on'
+        return _OFF_IN_PARTS if self._per_pass() < len(widths) else _OFF_NO_ROOM if crowded else 'on'
 
     def _probe(self, subject, stimuli) -> tuple:
         """``(widths, item sizes)`` of each layer, from one picture in parts of one layer: the width of a layer
@@ -291,9 +295,10 @@ class VoxelBenchmark(BenchmarkBase):
                              f'(widths {widths}).')
         return widths, items
 
-    def _from_memory(self, subject, stimuli, widths, items, store: bool) -> int:
-        """The layers per pass that the host memory holds for ``stimuli`` (module docstring, step 3); ``store``:
-        one part keeps the store on, so it needs room for the store's copies."""
+    def _from_memory(self, subject, stimuli, widths, items, store: bool) -> tuple:
+        """``(count, crowded)``: the layers per pass that the host memory holds for ``stimuli`` (module docstring,
+        step 3), and whether one part of one layer has no room for the store's copies. ``store``: one part keeps
+        the store on, so it needs room for the store's copies."""
         from brainscore_core import memory
         width = max(widths)
         self._itemsize = max(items)     # a float64 layer holds 8 bytes a value: the plan and the check count it
@@ -303,18 +308,19 @@ class VoxelBenchmark(BenchmarkBase):
         row = rows * width * max(stated() if callable(stated) else stated, self._itemsize)
         room = memory.get_host_available_memory() * (1 - _RESERVE)
         count = max(1, min(len(widths), int(room // (row * _TRANSIENT))))   # no more than the layers there are
-        if store and count == len(widths) > 1 and row * count * _STORE_COPIES > room:
-            count -= 1                  # no room for the store's copies: in parts, with the store off
+        crowded = store and count == len(widths) and row * count * _STORE_COPIES > room
+        if crowded and count > 1:
+            count, crowded = count - 1, False       # no room for the store's copies: in parts, with the store off
         # The memory check of core judges a count above 1, and a refused count is lowered. One layer per pass is
         # the plan score() judged before the run (check_mem=True), so check_mem=False still overrides it.
         for count in range(count, 1, -1):
             self._chosen = count
             try:
                 memory.check_memory(subject, self, feature_dim=count * width)
-                return count
+                return count, False
             except memory.MemoryError:          # the error class of core, not the built-in one
                 continue
-        return 1
+        return 1, crowded
 
     def _features_of(self, subject, stimuli, part, response_layers: list) -> tuple:
         """The features of the fit: of one participant (``part``), or, with shared stimuli, of all.
@@ -418,6 +424,7 @@ _RESERVE = 0.3       # of the available memory, kept for the band, the fit and t
 _STORE_COPIES = 5     # the legacy activation store holds up to 4.4 copies of the layers it merges (measured)
 _PLAN_OF_THE_CLASS = {'probe_stimuli', 'layers_per_pass'}
 _OFF_IN_PARTS = 'off: the response came in parts'
+_OFF_NO_ROOM = 'off: the copies of the store do not fit'
 _OFF_BY_USER = 'off: RESULTCACHING_DISABLE is set'
 
 

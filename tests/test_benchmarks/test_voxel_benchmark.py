@@ -911,3 +911,18 @@ def test_a_run_with_stored_results_only_reads_what_a_run_in_one_part_stored(monk
     score = brainscore.score(_two_layer_model(second), _row_benchmark(layers_per_pass=layers_per_pass),
                              check_mem=False)
     assert float(score) == value and second.computed == [] and score.attrs['activation_store'] == 'on'
+
+
+def test_one_layer_with_no_room_for_the_store_records_with_the_store_off(monkeypatch):
+    from brainscore.selection import CompositeSelector
+    import brainscore_core.memory as memory
+    judged = _counts(monkeypatch)
+    _store_user(monkeypatch)
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 8000)    # 2 copies of the layer fit, not 5
+    extractor = _StoreReading()
+    model = BrainScoreModel('made-up-voxel', extractor={'vision': extractor},
+                            region_layer_map={'IT': CompositeSelector((('early', None),))})
+    score = brainscore.score(model, _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert score.attrs['activation_store'] == 'off: the copies of the store do not fit'
+    assert score.attrs['layers_per_pass'] == 1 and judged == []
+    assert [call for call in extractor.calls if call[0] == 40] == [(40, ('early',), '1')]
