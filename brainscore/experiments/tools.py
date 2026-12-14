@@ -39,6 +39,7 @@ class RecordInputsOutputs(Tool):
         path = context.directory / self.name
         try:
             with RunRecorder(path, metadata={'experiment': context.manifest['run_id'],
+                                            'tool_identifier': self.identifier,
                                             'plan': context.manifest['plan']},
                              max_bytes=self.max_bytes) as recorder:
                 stopped = []

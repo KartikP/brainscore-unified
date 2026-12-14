@@ -178,7 +178,7 @@ def test_preflight_has_no_output_or_inference(tmp_path, failure):
 
 def test_external_tool_and_cleanup_failure(tmp_path):
     class ExternalTool(Tool):
-        name = 'external'
+        identifier, name = 'external-tool', 'external'
         @contextmanager
         def attach(self, context):
             try:
@@ -468,6 +468,8 @@ def test_tuple_ablation_preserves_other_outputs():
 
 def test_simple_event_tool_sees_the_named_calls_of_an_external_system(tmp_path):
     class Events(Tool):
+        identifier = 'events'
+
         def __init__(self):
             self.kinds = []
         def on_event(self, event):
@@ -564,7 +566,7 @@ def test_cleanup_failure_keeps_original_failure_on_disk(tmp_path, cleanup):
             if cleanup == 'reset' and self.resets == 2:
                 raise RuntimeError('cleanup failed')
     class Failing(Tool):
-        name = 'failing'
+        identifier, name = 'failing', 'failing'
         phase = 'observe' if cleanup == 'trial_end_listener' else 'after_intervention'
         def on_event(self, event):
             if event['kind'] == 'repetition_end':

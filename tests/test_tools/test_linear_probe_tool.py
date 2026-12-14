@@ -244,7 +244,7 @@ def test_later_tool_attachment_failure_detaches_earlier_probe(tmp_path):
     from brainscore.experiments import Tool
 
     class Broken(Tool):
-        name, phase = 'broken', 'after_intervention'
+        identifier, name, phase = 'broken', 'broken', 'after_intervention'
 
         @contextmanager
         def attach(self, context):

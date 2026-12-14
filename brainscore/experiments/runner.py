@@ -97,6 +97,9 @@ class Tool:
     attach(context) returns a context manager. Release resources in finally,
     including if attachment itself fails. Events contain live payloads; copy or
     serialize them before returning. Observers must not mutate these payloads.
+
+    ``identifier`` is the tool identifier and identifies the tool; a class states it once
+    (``identifier = 'count-events'``). ``name`` is the label of this instance in a run record.
     """
     name = 'tool'
     phase = 'observe'
@@ -731,6 +734,8 @@ class RunContext:
         self.directory = experiment.run_directory
         self.codec = PayloadCodec(self.directory)
         self.listeners = []
+        # A tool publishes under its label (name); its event also states its tool identifier.
+        self._tool_identifiers = {tool.name: tool.identifier for tool in experiment.tools}
         self.repetition_id = None
         self.condition = 'default'
         self.event_id = None
@@ -746,8 +751,12 @@ class RunContext:
         finally:
             self.listeners.remove(callback)
 
-    def publish(self, kind, payload, *, source='protocol', event_id=None):
-        envelope = {'kind': kind, 'payload': payload, 'source': source,
+    def publish(self, kind, payload, *, source=None, event_id=None):
+        """Send one event to the listeners. ``source`` is the label (``name``) of the tool that
+        publishes it, or None for the protocol; the event states that tool's identifier in
+        ``tool_identifier`` (None for the protocol and for a source that is not a tool)."""
+        envelope = {'kind': kind, 'payload': payload, 'source': 'protocol' if source is None else source,
+                    'tool_identifier': None if source is None else self._tool_identifiers.get(source),
                     'condition': self.condition, 'repetition_id': self.repetition_id, 'event_id': event_id or self.event_id,
                     'sequence': self.sequence, 'elapsed_s': time.monotonic() - self.started}
         self.sequence += 1
@@ -850,8 +859,18 @@ class Experiment:
             self.protocol.accept_requests(requested)
         self.protocol.validate(self.subject)
         names = [tool.name for tool in self.tools]
+        for tool in self.tools:
+            if not isinstance(tool.name, str) or not tool.name.strip():
+                raise ValueError(f'{type(tool).__name__} has no label ({tool.name!r}), which its events '
+                                 f'state as their source: give the tool name=\'<label>\'.')
         if len(set(names)) != len(names):
             raise ValueError('Tool names must be unique')
+        for tool in self.tools:
+            identifier = getattr(tool, 'identifier', None)
+            if not isinstance(identifier, str) or not identifier.strip():
+                raise TypeError(f'{type(tool).__name__} states no tool identifier, which a run record '
+                                f'states beside its label {tool.name!r}: write '
+                                f"identifier = '<tool identifier>' on the class.")
         phases = {'observe': 0, 'before_intervention': 1, 'intervene': 2,
                   'after_intervention': 3}
         previous = -1
@@ -867,7 +886,7 @@ class Experiment:
                 'protocol': {'identifier': self.protocol.identifier,
                              'implementation': _identity(self.protocol),
                              'config': self.protocol.describe()},
-                'tools': [{'name': t.name, 'implementation': _identity(t),
+                'tools': [{'name': t.name, 'tool_identifier': t.identifier, 'implementation': _identity(t),
                            'phase': t.phase, 'config': t.describe()} for t in self.tools],
                 'instrumentation': (self.instrumentation.describe()
                                     if self.instrumentation else None),

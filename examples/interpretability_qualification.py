@@ -67,6 +67,7 @@ def check_close(observed: Any, expected: Any, label: str, *, exact: bool = False
 
 class Calls(Tool):
     """Count the sessions the subject took part in, from the session events."""
+    identifier = 'count-sessions'    # the tool identifier; name labels this tool in a run record
     name = 'session_counter'
 
     def __init__(self) -> None:

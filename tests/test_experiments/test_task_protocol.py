@@ -896,3 +896,35 @@ def test_an_intervention_on_a_channel_the_subject_does_not_declare_is_refused_be
     with pytest.raises(ValueError, match=kind):
         experiment.validate()
     assert net.passes == 0
+
+
+@pytest.mark.parametrize('name', [None, '', ' '])
+def test_an_intervention_without_a_label_is_refused_before_the_run(tmp_path, name):
+    """A label of None was recorded as the protocol: the change of the subject had no tool."""
+    silence = StateChange(kind='ablation', target=Selection(layer='early'),
+                          perturbation=Perturbation(kind='zero'))
+    with pytest.raises(ValueError, match=r"Intervene has no label .*give the tool name='<label>'"):
+        Experiment(subject=_subject(Net()), protocol=TaskProtocol(STIMULI, TASK, conditions=['silenced']),
+                   tools=[RecordBehavior(), Intervene(silence, name=name)],
+                   output_dir=tmp_path / 'run').run()
+    assert not (tmp_path / 'run').exists()
+
+
+def test_each_event_of_a_tool_states_the_tool_identifier_of_the_plan(tmp_path):
+    import json
+    from brainscore.experiments import RecordInputsOutputs
+    silence = StateChange(kind='ablation', target=Selection(layer='early'),
+                          perturbation=Perturbation(kind='zero'))
+    result = Experiment(
+        subject=_subject(Net()), protocol=TaskProtocol(STIMULI, TASK, conditions=['baseline', 'silenced']),
+        tools=[RecordInputsOutputs(), RecordNeural(['A']), RecordBehavior(),
+               Intervene(silence, conditions=['silenced'], name='silence')],
+        output_dir=tmp_path / 'run').run()
+    plan = json.loads((tmp_path / 'run' / 'experiment.json').read_text())['plan']
+    planned = {entry['name']: entry['tool_identifier'] for entry in plan['tools']}
+    assert planned['silence'] == 'intervene'
+    events = list(result.record.events())
+    tool_events = [event for event in events if event['source'] != 'protocol']
+    assert any(event['source'] == 'silence' for event in tool_events)
+    assert all(event['tool_identifier'] == planned[event['source']] for event in tool_events)
+    assert all(event['tool_identifier'] is None for event in events if event['source'] == 'protocol')

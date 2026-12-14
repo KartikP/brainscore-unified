@@ -51,7 +51,8 @@ class Reader(Subject):
 
 # Tool: counts the subject's outputs
 class CountOutputs(Tool):
-    name = 'output_count'
+    identifier = 'count-outputs'    # the tool identifier: it identifies the tool
+    name = 'output_count'           # the label of this instance in a run record
 
     def __init__(self):
         self.count = 0

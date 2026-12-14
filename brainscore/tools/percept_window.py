@@ -308,7 +308,7 @@ class PerceptWindow:
         by_mod: Dict[str, int] = {}
         for c in self.captures:
             by_mod[c.modality] = by_mod.get(c.modality, 0) + 1
-        return {'label': self.label, 'n_captures': len(self.captures),
+        return {'label': self.label, 'tool_identifier': self.identifier, 'n_captures': len(self.captures),
                 'modules': sorted({c.module for c in self.captures}),
                 'by_modality': by_mod,
                 'denorm_resolved': self.mean is not None}
