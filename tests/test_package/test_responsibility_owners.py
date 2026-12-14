@@ -46,9 +46,6 @@ STATED_EXCEPTIONS = {
     ('R11 hooks on a network', 'unified:tools/percept_window.py'): _OBSERVER,
     ('R20 registry assignment', 'vision:__init__.py'): _DOMAIN_REGISTRIES,
     ('R20 registry assignment', 'language:__init__.py'): _DOMAIN_REGISTRIES,
-    ('R20 registry assignment', 'unified:tools/_registry.py'):
-        'Ownership Map R20: a tool is registered with register_tool(identifier, factory); '
-        'a built-in tool is a lazy import path in _TOOLS, which a dict entry cannot hold',
 }
 
 

@@ -36,9 +36,10 @@ def test_import_brainscore_and_its_listings_import_no_plugin_folder():
         "import sys, brainscore\n"
         "assert 'unified' in set(brainscore.list_models()['source'])\n"
         "assert 'unified' in set(brainscore.list_benchmarks()['source'])\n"
+        "assert 'linear-probe' in brainscore.list_tools()\n"
         # A plugin folder is a package one level below a kind folder; a plain module is a helper.
         "plugins = [m for m, module in list(sys.modules.items()) if m.count('.') == 2\n"
-        "           and m.split('.')[:2] in (['brainscore', k] for k in ('models', 'benchmarks', 'data', 'metrics'))\n"
+        "           and m.split('.')[:2] in (['brainscore', k] for k in ('models', 'benchmarks', 'data', 'metrics', 'tools'))\n"
         "           and hasattr(module, '__path__')]\n"
         "assert not plugins, f'import brainscore imported the plugin folders {plugins}'\n"
         "print('OK')\n")

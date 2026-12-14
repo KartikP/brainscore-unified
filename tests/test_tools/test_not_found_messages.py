@@ -2,7 +2,6 @@
 import pytest
 
 import brainscore
-from brainscore.tools import load_tool
 
 pytestmark = pytest.mark.unit
 
@@ -13,6 +12,7 @@ pytestmark = pytest.mark.unit
     (brainscore.load_metric, 'metrics'),
     (brainscore.load_dataset, 'data'),
     (brainscore.load_stimulus_set, 'data'),
+    (brainscore.load_tool, 'tools'),
 ])
 def test_says_a_plugin_folder_registers_by_its_presence(load, folder):
     with pytest.raises(KeyError) as raised:
@@ -24,7 +24,10 @@ def test_says_a_plugin_folder_registers_by_its_presence(load, folder):
     assert 'a plugin in another package registers when you import that package' in message
 
 
-def test_tool_message_names_both_ways():
+def test_tool_message_names_the_listing_and_the_registry_line():
     with pytest.raises(KeyError) as raised:
-        load_tool('no-such-tool-x7')
-    assert '_TOOLS' in str(raised.value) and 'register_tool' in str(raised.value)
+        brainscore.load_tool('no-such-tool-x7')
+    message = str(raised.value)
+    assert message.startswith("\"Tool 'no-such-tool-x7' not found in the unified registries.")
+    assert 'brainscore.list_tools() lists them all' in message
+    assert "tool_registry['<identifier>'] = <loader>" in message

@@ -8,18 +8,21 @@ for experiments.
 
 ## Use it
 
-1. Copy `tool.py` to `brainscore/tools/<your_name>.py`.
-2. Edit it: rename `YourTool`, replace `on_event` with your analysis.
-3. Add one line to `_TOOLS` in `brainscore/tools/_registry.py`:
-   `'<your-id>': ('brainscore.tools.<your_name>', 'YourTool', False)`.
-   The last value says whether `load_tool(..., artifact=...)` loads a saved, fitted tool.
-   The module is imported only when `load_tool` asks for it.
-4. Move `test_tool.py` to `tests/test_tools/test_<your_name>.py`, adapt it and run it.
+1. Copy this folder to `brainscore/tools/<your_name>/`. It registers by its presence:
+   `__init__.py` has the one line `tool_registry['your-tool'] = YourTool`, as a model folder
+   has `model_registry['your-model'] = get_model`.
+2. Edit `tool.py`: rename `YourTool`, replace `on_event` with your analysis. Change the
+   identifier on the registry line.
+3. Move `test_tool.py` to `tests/test_tools/test_<your_name>.py`, adapt it and run it.
 
-A tool in your own package (outside Brain-Score) is added with
-`register_tool('<your-id>', YourTool)` from `brainscore.tools`. Call it when your package is
-imported, and import the package before `load_tool`: `load_tool` finds only what is in the
-table or registered. The same call tries a tool without editing `_TOOLS`, as below.
+`load_tool('<your-id>', **configuration)` calls what the line registers with the configuration.
+A class that loads a saved, fitted tool can register a loader that calls `YourTool.load(artifact)`
+when `artifact=` is given (see `brainscore/tools/builtin/__init__.py`).
+
+A tool in your own package or script (outside Brain-Score) is the same line,
+`tool_registry['<your-id>'] = YourTool` with `tool_registry` from `brainscore`. Run it before
+`load_tool`; in a package, put it in a module that the package imports. To try the template
+without a copy, import its folder, as below: the import runs its registry line.
 
 From the `templates/` folder:
 
@@ -31,13 +34,10 @@ import numpy as np
 import pandas as pd
 import torch
 from PIL import Image
-from brainscore import BrainScoreModel
-from brainscore.tools import load_tool, register_tool
+from brainscore import BrainScoreModel, load_tool
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper, load_preprocess_images
-from new_tool import tool
-
-register_tool('your-tool', tool.YourTool)          # the template is not in the tool table
+from new_tool import tool          # the import of the folder runs its registry line
 print(type(load_tool('your-tool')).__name__)        # YourTool
 
 # Tiny network as a subject; IT is its layer '1'

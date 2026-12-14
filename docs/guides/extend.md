@@ -56,21 +56,20 @@ A tool that needs outputs from the subject names them in `requested_output_chann
 saved files, override `attach(context)` as a context manager; add `validate` and
 `describe` for requirements and configuration.
 
-**Register it.** A tool that ships in Brain-Score is one module, `brainscore/tools/<name>.py`,
-and one line in the table `_TOOLS` in `brainscore/tools/_registry.py`: the module, the
-class, and whether `artifact=` loads a saved tool. The module is imported only when
-`load_tool` asks for it, so importing the package imports no tool:
+**Register it.** A tool registers as a model does: one line
+`tool_registry['<identifier>'] = <loader>` in the `__init__.py` of a plugin folder
+`brainscore/tools/<name>/` (start from [`templates/new_tool/`](../../templates/new_tool/README.md)).
+The folder is imported only when `load_tool` asks for one of its identifiers, and
+`list_tools()` reads the lines without an import. `load_tool(identifier, **configuration)`
+calls the loader with the configuration. The tools that ship are in
+`brainscore/tools/builtin/__init__.py`: each loader imports its module at load time and, for a
+fitted tool, loads the saved tool of `artifact=`.
 
-```text
-'linear-probe': ('brainscore.tools.linear_probe', 'LinearProbe', True),   # module, class, loads a saved tool
-```
-
-A tool in your own package is registered with `register_tool(identifier, factory)` (from
-`brainscore.tools`); `load_tool(identifier, **configuration)` then calls the factory:
+A tool in your own package or script is the same line, run before `load_tool`:
 
 ```python
-from brainscore.tools import load_tool, register_tool
-register_tool('count-outputs', CountOutputs)          # a class or any function that returns a tool
+from brainscore import load_tool, tool_registry
+tool_registry['count-outputs'] = CountOutputs         # a class or any function that returns a tool
 print(load_tool('count-outputs').count)               # 0
 ```
 

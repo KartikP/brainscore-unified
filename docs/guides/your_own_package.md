@@ -25,7 +25,6 @@ from brainscore_core import Subject
 from brainscore_core.io_catalog import CatalogEntry, register_channel
 from brainscore_core.streaming import StreamEvent
 from brainscore.experiments import Tool
-from brainscore.tools import register_tool
 
 # New output channel: gaze position, shape (2,)
 register_channel(CatalogEntry(
@@ -64,10 +63,10 @@ class CountOutputs(Tool):
 
 # Register both by name
 brainscore.model_registry['mylab-reader'] = Reader
-register_tool('mylab-count-outputs', CountOutputs)
+brainscore.tool_registry['mylab-count-outputs'] = CountOutputs
 ```
 
-The file registers everything at module level, so the registrations run once, when Python imports the package. `register_channel` refuses a second registration of a new entry with the same name, so a function that builds the entry and registers it fails when it is called a second time. `register_tool` refuses a second registration of a tool name, and a registry of `brainscore` refuses a name that another source registered.
+The file registers everything at module level, so the registrations run once, when Python imports the package. `register_channel` refuses a second registration of a new entry with the same name, so a function that builds the entry and registers it fails when it is called a second time. A registry of `brainscore` refuses a name that another source registered.
 
 ## Use it by name
 
