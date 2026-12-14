@@ -54,16 +54,36 @@ benchmark on a GPU (himalaya `torch_cuda` backend):
 
 A model value at or below these floors is noise.
 
+The `alexnet` value was made again from a local build of the public sources (no credentials), on one 46 GB GPU with
+124 GB of host memory: 0.3510 (0.350966), with a peak of 68.2 GB of host memory and 19.6 GB of GPU memory, in 68.4
+minutes. The files of that build have other bytes than the hosted files (only `stimuli.csv` is equal), and the
+value is the stored value.
+
 ## The small form
 
 `Gifford2022-EEG-things-3000` is the same benchmark with the fit on 3,000 training images: the first 300 training
 concepts in the order of `stimuli.csv`, 10 images each (`Gifford2022Things(training_concepts=300)`). The 200 test
 images, the 10 participants, the window and steps 1 to 4 do not change; the noise ceiling of step 2 is measured on
 these 3,000 training images, so the points that count can differ. Its values are not comparable with the values of
-the full form, and its floors are not the floors above: they are not measured yet. It is for a machine with less
-memory: from the formula of the memory plan (not measured), about 11 GB of host memory at the fit without a GPU and
-about 3 GB with one, against about 207 GB and 81 GB for the full form. The data that it reads are those of the full form: every packaged
-file, and every image of `stimuli.csv` is checked.
+the full form, and its floors are not the floors above. The data that it reads are those of the full form: every
+packaged file, and every image of `stimuli.csv` is checked.
+
+Measured on a cloud machine with 16 CPUs, one 46 GB GPU and 124 GB of host memory, with no credentials, on data
+built on that machine from the public sources (with a GPU: himalaya `torch_cuda` backend; without: `numpy`):
+
+| Model | GPU | Value | Run time | Peak host memory | Peak GPU memory |
+|---|---|---|---|---|---|
+| `alexnet` | yes | 0.237663 | 2.8 min | 11.9 GB | 1.5 GB |
+| `alexnet` | no | 0.237667 | 28.4 min | 11.8 GB | 0 |
+| `pixels` | yes | 0.023506 | 2.5 min | 11.4 GB | 1.1 GB |
+| `pixels` | no | 0.023506 | 24.3 min | 11.4 GB | 0 |
+| `random-vit-b-32` | yes | 0.044640 | 10.5 min | 94.6 GB | 2.2 GB |
+| `random-vit-b-32` | no | 0.044641 | 36.3 min | 94.8 GB | 0 |
+
+The measured floors of the small form: `pixels` 0.023506 and `random-vit-b-32` 0.044640. With a GPU and without
+one the values agree to 5 digits. A GPU shortens the fit but does not lower the host memory. `random-vit-b-32`
+needs 94.6 GB of host memory; the cause is not examined. So the small form fits a machine with 16 GB only for a
+model such as `alexnet` or `pixels` (11.4 to 11.9 GB measured), and this leaves little room on 16 GB.
 
 ## Limits
 

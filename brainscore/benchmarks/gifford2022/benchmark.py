@@ -153,7 +153,8 @@ def Gifford2022Things(participants=PARTICIPANTS, *, identifier: str, root=None,
             # (its trials in float64, and their window as columns) and the fit (the products, the class's copy of
             # them for a participant, the scaled training kernels and the three copies himalaya makes of them on
             # the host, MEMORY, and the arrays it keeps on the host). Measured on alexnet (7 bands, 2026-12-10):
-            # 44.7 GB at the fit.
+            # 44.7 GB at the fit. Measured peak of the process: full form, alexnet, 68.2 GB host and 19.6 GB GPU; small
+            # form, host 11.4 to 11.9 GB for alexnet and pixels, 94.6 GB for random-vit-b-32 (94.8 GB with no GPU).
             'data_peak_bytes': lambda: kept() + max(2 * sizes()['trial_values'] * 8, 2 * products() + 4 * PLAN_BANDS *
                                                     sizes()['training'] ** 2 * 4 + banded_ridge_bytes(
                 sizes()['training'], sizes()['images'] - sizes()['training'], PLAN_BANDS, len(ALPHAS), targets()))})
