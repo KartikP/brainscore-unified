@@ -17,6 +17,8 @@ The source folder is the ``source`` argument, else ``$BRAINSCORE_DATA_HOME/sourc
 else ``~/brainscore-data/sources/<name>``. The output is ``output``, else the place where the
 plugin's benchmarks read the data (``reads``). Nothing is ever uploaded.
 """
+import base64
+import dataclasses
 from dataclasses import dataclass, field
 import fnmatch
 import hashlib
@@ -26,13 +28,13 @@ from pathlib import Path
 import runpy
 import shlex
 import shutil
-import stat
 import sys
 import tempfile
 import warnings
 
 from brainscore import data_builder_registry
 from brainscore.data import local
+from brainscore.data._local_build import write_new
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
 from brainscore_core.supported_data_standards import sha1_hash
 
@@ -59,9 +61,14 @@ class DataBuilder:
     :param build: the plugin's ``data_packaging`` script as a command line
         (``python -m <module> <arguments>``);
         ``{source}``, ``{output}`` and ``{work}`` (a private folder for downloads and
-        intermediate files, deleted after the build) are filled in, and ``{part}`` (empty, or the
-        part ``package_data`` was given) in a command that can package a part. A script reads the
-        source and never changes or deletes a file in it. Empty when there is no builder.
+        intermediate files, deleted after the build) are filled in, ``{part}`` (empty, or the
+        part ``package_data`` was given) in a command that can package a part, and ``{accept}``
+        (``yes`` when the user accepts the licence of the data with ``--accept-licence``, else ``no``)
+        in a command that downloads licensed data only then. A script reads the
+        source and never changes or deletes a file in it. A script may write the file
+        ``.not-verified`` in its output, one line for each input that no pinned record checks (a source
+        that the user gives): ``build.json`` records the lines under ``not verified`` and the command
+        prints them. Empty when there is no builder.
     :param sha1: file name to the sha1 the plugin registers for it
     :param cannot: when no builder exists yet: what is known and what a maintainer needs
     :param requires: glob patterns under the source folder that must each match a file or
@@ -87,16 +94,21 @@ class DataBuilder:
     def readme(self, name: str) -> str:
         """The ``### <name>`` block of the plugin README's ``## Rebuild`` section."""
         if self.build:
-            command = f'`python -m brainscore.data package {name}`'
+            command = f'`python -m brainscore.data package {name}' + (
+                ' --accept-licence`' if '{accept}' in self.build else '`')
             if self.fetches:
                 command += f'. Source folder: {self.layout}'
             else:
                 command += (f' with the source in `~/brainscore-data/sources/{name}` '
                             f'(or `--source <folder>`): {self.layout}')
-            command = command.rstrip('.') + f'. Output (or `--output <new folder>`): {self._place_text(name)}.'
+            command = command.rstrip('.') + (f'. Output (or `--output <new folder>`): {self._place_text(name)}. A run '
+                                             'into an output that exists is refused: to build again, delete the '
+                                             'folder, then run the command again.')
             if '{part}' in self.build:
-                command += (' One part only: add `--part <part>` (a part as Writes states); a part is added to an '
-                            'existing output. A stopped run keeps its built files for the next run of the command.')
+                command += (' One part only: add `--part <part>` (a part as Writes states); it adds a part that the '
+                            'build.json of the output does not list; a run whose shared files differ from those of the '
+                            'output is refused. The command without `--part` on an output that exists is refused, '
+                            'also when the output has parts.')
         elif self.cannot:
             command = f'none yet. {self.cannot}'
         else:
@@ -120,7 +132,8 @@ class DataBuilder:
     def _place_text(self, name: str) -> str:
         if self.reads == 'brainio':
             return ('each identical file at `$BRAINIO_HOME/<sha1>/<file name>` (`~/.brainio` by default), '
-                    f'where the loader reads it; the build record in `$BRAINIO_HOME/packaged/{name}`')
+                    f'where the loader reads it; the build record in `$BRAINIO_HOME/packaged/{name}`'
+                    + (', with each other file, which the loader reads first' if name in _READS_LOCAL_BUILD else ''))
         if self.reads:
             return f'the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/{self.reads}` (`~/brainscore-data/{self.reads}` by default)'
         return f'`~/brainscore-data/packaged/{name}`'
@@ -168,15 +181,20 @@ def _lacks(source: Path, patterns: tuple) -> str:
     return ''
 
 
-def _run(command: str, source: Path, output: Path, work: Path, part: str = '') -> None:
-    """Run a ``python -m`` command line in this process, as the plugin's script."""
+_source_given = True     # whether the user gave the source of the script that runs now (a script run alone: yes)
+
+
+def _run(command: str, source: Path, output: Path, work: Path, part: str = '', given: bool = True) -> None:
+    """Run a ``python -m`` command line in this process, as the plugin's script; ``given``: the user gave
+    ``source`` (a script reads it as ``_source_given``, also when it is the default source folder)."""
+    global _source_given
     words = shlex.split(command.format(**{key: shlex.quote(str(value)) for key, value in
                                           (('source', source), ('output', output), ('work', work),
                                            ('part', part))}))
     if words[:2] != ['python', '-m'] or len(words) < 3:
         raise ValueError(f'a build command is "python -m <module> ...", not {command!r}')
-    argv = sys.argv
-    sys.argv = words[2:]
+    argv, before = sys.argv, _source_given
+    sys.argv, _source_given = words[2:], given
     try:
         with warnings.catch_warnings():
             # The script's module may be imported already (by a test or a plugin); that is harmless.
@@ -186,7 +204,7 @@ def _run(command: str, source: Path, output: Path, work: Path, part: str = '') -
         if stop.code not in (None, 0):
             raise RuntimeError(f'{words[2]} stopped: {stop.code}') from None
     finally:
-        sys.argv = argv
+        sys.argv, _source_given = argv, before
 
 
 TOLERANCE = 1e-6       # a finite float agrees when |built - expected| <= TOLERANCE * max(1, |expected|)
@@ -302,18 +320,144 @@ def _content_digest(content) -> str:
     """
     if not hasattr(content, 'columns') and not hasattr(content, 'data_vars'):
         return hashlib.sha1(json.dumps(content, sort_keys=True).encode()).hexdigest()
-    if hasattr(content, 'columns'):
-        parts = [(f'column {column}', ['row'], content[column].to_numpy()) for column in content.columns]
-    else:
-        parts = [(f'{kind} {name}', list(map(str, part.dims)), part.values)
-                 for kind, items in (('coordinate', content.coords), ('variable', content.data_vars))
-                 for name, part in sorted(items.items(), key=lambda item: str(item[0]))]   # a map: no order
     digest = hashlib.sha1()
-    for name, dims, values in parts:      # each header fixes the length of the values after it
+    for name, dims, values in _parts(content):      # each header fixes the length of the values after it
         digest.update(json.dumps([name, dims, values.dtype.str, values.shape]).encode())
-        digest.update(values.tobytes() if values.dtype.kind in 'biufc'
-                      else json.dumps(values.ravel().tolist(), default=repr).encode())
+        digest.update(_value_bytes(values))
     return digest.hexdigest()
+
+
+def _parts(content) -> list:
+    """``(name, dimensions, values)`` of each column of a table, or each coordinate and variable of a
+    netCDF file (sorted by name: a map has no order)."""
+    if hasattr(content, 'columns'):
+        return [(f'column {column}', ['row'], content[column].to_numpy()) for column in content.columns]
+    return [(f'{kind} {name}', list(map(str, part.dims)), part.values)
+            for kind, items in (('coordinate', content.coords), ('variable', content.data_vars))
+            for name, part in sorted(items.items(), key=lambda item: str(item[0]))]
+
+
+def _value_bytes(values) -> bytes:
+    """The values of an array as the exact digest reads them: numbers by their bytes, others as JSON text."""
+    return (values.tobytes() if values.dtype.kind in 'biufc'
+            else json.dumps(values.ravel().tolist(), default=repr).encode())
+
+
+_SAMPLE = 20_000        # float values that a record keeps of each float array, at positions seeded by 0
+_PIECE = 1 << 22        # values read at a time: the record of a large array adds about 100 MB to the array
+
+
+def _pieces(values):
+    """The values of an array in C order, ``_PIECE`` at a time: a view of a contiguous array, else small copies."""
+    import numpy as np
+    flat = values.reshape(-1) if values.flags.c_contiguous else values.flat
+    for start in range(0, values.size, _PIECE):
+        yield np.asarray(flat[start:start + _PIECE])
+
+
+def _sampled(values):
+    """The float64 values of an array at its sample positions, which the seed 0 and its size give."""
+    import numpy as np
+    positions = np.random.default_rng(0).choice(values.size, min(values.size, _SAMPLE), replace=False)
+    found = values[np.unravel_index(positions, values.shape)] if values.ndim else values.reshape(1)[positions]
+    return found.astype(np.float64)       # by index: no copy of the whole array
+
+
+def _places(values) -> tuple:
+    """``(sha1, count of missing values)`` of each value coded as one byte: 0 (finite), 1 (missing),
+    2 (+infinity) or 3 (-infinity)."""
+    import numpy as np
+    digest, missing = hashlib.sha1(), 0
+    for piece in _pieces(values):
+        code = np.isnan(piece).view(np.uint8)
+        missing += int(np.count_nonzero(code))
+        code[np.isposinf(piece)], code[np.isneginf(piece)] = 2, 3
+        digest.update(code)
+    return digest.hexdigest(), missing
+
+
+_STATISTICS = ('minimum', 'maximum', 'mean', 'deviation')
+
+
+def _statistics(values) -> dict:
+    """Minimum, maximum, mean and standard deviation of the finite values (float64), or ``None`` each; read
+    in pieces in two passes (the sum, then the squares about the mean)."""
+    import numpy as np
+    finite = lambda piece: piece if np.isfinite(piece).all() else piece[np.isfinite(piece)]   # noqa: E731
+    count, total, low, high = 0, 0.0, np.inf, -np.inf
+    for piece in map(finite, _pieces(values)):
+        if piece.size:
+            count, total = count + piece.size, total + float(piece.sum(dtype=np.float64))
+            low, high = min(low, float(piece.min())), max(high, float(piece.max()))
+    if count == 0:
+        return dict.fromkeys(_STATISTICS)
+    mean = total / count
+    squares = sum(float(np.square(piece.astype(np.float64) - mean).sum()) for piece in map(finite, _pieces(values)))
+    return dict(zip(_STATISTICS, (low, high, mean, float(np.sqrt(squares / count)))))
+
+
+def _content_record(content) -> dict:
+    """The reference record of a parsed table or netCDF file: for each part its name, dimensions, type and
+    shape; a coordinate or an array that is not float: the exact digest of its values; another float
+    array: the digest of its ``_places``, the count of missing values, ``_statistics`` and ``_sampled``
+    values (base64 of float64 bytes)."""
+    if not hasattr(content, 'columns') and not hasattr(content, 'data_vars'):
+        raise ValueError('a record is made of a table or a netCDF file')
+    parts = []
+    for name, dims, values in _parts(content):
+        part = {'name': name, 'dims': dims, 'type': values.dtype.str, 'shape': list(values.shape)}
+        if values.dtype.kind == 'f' and not name.startswith('coordinate '):
+            places, missing = _places(values)
+            part.update(places=places, missing=missing, **_statistics(values),
+                        sample=base64.b64encode(_sampled(values).astype('<f8')).decode())
+        else:
+            part['digest'] = hashlib.sha1(_value_bytes(values)).hexdigest()
+        parts.append(part)
+    return {'kind': 'table' if hasattr(content, 'columns') else 'netcdf', 'sample': _SAMPLE, 'parts': parts}
+
+
+def _record_differences(content, record: dict, gaps: list | None = None) -> list:
+    """What differs from the record: structure, names, dimensions, type kind, shape, exact digests and
+    places exactly; each sampled value by the rule of ``_array_differences``; each statistic within
+    ``TOLERANCE * max(1, largest absolute value of the record)``. ``gaps`` gets the largest sampled gaps."""
+    import numpy as np
+    kind = 'table' if hasattr(content, 'columns') else 'netcdf' if hasattr(content, 'data_vars') else 'other'
+    if kind != record['kind'] or record['sample'] != _SAMPLE:
+        return [f"a {kind} file with a sample of {_SAMPLE} != a {record['kind']} record with a sample of "
+                f"{record['sample']}"]
+    parts = _parts(content)
+    names, expected = [name for name, _, _ in parts], [part['name'] for part in record['parts']]
+    if names != expected:
+        return [f'names {names} != {expected}']
+    found = []
+    for (name, dims, values), part in zip(parts, record['parts']):
+        if dims != part['dims'] or values.dtype.kind != np.dtype(part['type']).kind or list(values.shape) != part['shape']:
+            found.append(f"{name}: dimensions {dims} type {values.dtype.kind} shape {list(values.shape)} != dimensions "
+                         f"{part['dims']} type {np.dtype(part['type']).kind} shape {part['shape']}")
+        elif 'digest' in part:
+            if hashlib.sha1(_value_bytes(values)).hexdigest() != part['digest']:
+                found.append(f'{name}: its values differ from the exact digest of the record')
+        elif _places(values)[0] != part['places']:
+            found.append(f'{name}: missing values or infinities at other places')
+        else:
+            sample, sampled = np.frombuffer(base64.b64decode(part['sample']), dtype='<f8'), _sampled(values)
+            found += _array_differences(sampled, sample, f'{name} sampled values')
+            if gaps is not None:        # the places are equal: the same values are finite in both
+                with np.errstate(invalid='ignore'):     # an infinity minus itself is not a difference
+                    gaps.append(float(np.abs(sampled - sample)[np.isfinite(sample)].max(initial=0)))
+            built = _statistics(values)
+            bound = TOLERANCE * max(1, abs(part['minimum'] or 0), abs(part['maximum'] or 0))
+            for statistic in _STATISTICS:
+                if (built[statistic] is None) != (part[statistic] is None) or (part[statistic] is not None and not (
+                        built[statistic] == part[statistic] or abs(built[statistic] - part[statistic]) <= bound)):
+                    found.append(f'{name}: {statistic} {built[statistic]} != {part[statistic]} (bound {bound:.3g})')
+    return found
+
+
+_AGREES = 'agrees with the record'      # the outcome of a file that agrees with its reference record
+_READABLE = ('identical', 'same content, bytes differ', _AGREES)     # the outcomes of a check that passed
+# The plugins whose loaders read a file of the default output before the hosted file.
+_READS_LOCAL_BUILD = ('lebel2023', 'lahner2024-timeresolved', 'lahner2024-motion')
 
 
 def brainio_home() -> Path:
@@ -368,30 +512,49 @@ def _check(builder: DataBuilder, recorded: dict, relative: str, entry: dict, con
         return 'same content, bytes differ', ''
     if copy:
         return 'failed', f'its bytes differ from the registered copy {copy}, and only bytes are compared for this kind'
-    if recorded.get('digest') and entry['digest']:
-        if recorded['digest'] == entry['digest']:
-            return 'same content, bytes differ', ''
+    if recorded.get('digest') and entry['digest'] == recorded['digest']:
+        return 'same content, bytes differ', ''
+    if recorded.get('digest') and entry['digest']:       # an exact digest decides alone: a record never overrides it
         return 'failed', ('its content differs from the record, and no registered copy is on this machine to '
                           f'measure the difference: put the registered file at {brainio_home() / sha1 / file}')
+    if recorded.get('record') and content is not NO_PARSER:
+        gaps = []
+        differences = _record_differences(content, recorded['record'], gaps)
+        if differences:
+            return 'failed', ('its content differs from the reference record, and no registered copy is on this '
+                              'machine: ' + '; '.join(differences[:5])
+                              + (f'; and {len(differences) - 5} more' if len(differences) > 5 else ''))
+        entry['largest sampled difference'] = max(gaps, default=0.0)
+        return _AGREES, ''
     return 'failed', (f'its sha1 differs from the expected {sha1}, and no registered copy is on this machine '
                       f'to compare the content: put the registered file at {brainio_home() / sha1 / file} '
                       '(`brainscore.load_dataset` fetches a hosted file there), then run again with --output')
 
 
 def package_data(name: str, source: str | Path | None = None,
-                 output: str | Path | None = None, part: str | None = None) -> Path | None:
+                 output: str | Path | None = None, part: str | None = None, *,
+                 accept_licence: bool = False) -> Path | None:
     """Package the files of data plugin ``name`` from its original source.
+
+    ``accept_licence``: the user accepts the licence of the data (``--accept-licence``), for a plugin that
+    downloads licensed data only then (its ``build`` has ``{accept}``).
 
     ``part`` packages a part of a large dataset (for example one participant or one session),
     when the plugin's command can (its ``build`` has ``{part}``); its writes say what a part is.
-    The script writes a part under the folder of its name (``subj01``, ``sub-01/ses-01``). A part
-    is added to an output of the same data that exists: it is built beside it, then moved in as
-    one folder, and ``build.json`` lists it last. A part that is listed already is not built again;
-    a part folder that is not listed (a stopped move) is replaced.
+    The script writes a part under the folder of its name (``subj01``, ``sub-01/ses-01``) or as
+    flat files whose names start with the part and ``_`` (``sub-01_test.nc``); ``build.json`` lists
+    the files of each part. The files that all parts share (shared tables) are made again by each run.
 
-    A build that takes parts continues where a stopped run of the same command ended: its files
-    are kept in the private folder beside the output until the build passes its check. One run
-    builds into an output at a time, and one run that fetches its source at a time (the scripts
+    The build is made and checked in a private folder beside the output, then moved into place: an output that
+    exists is complete and checked, and a failed check publishes nothing. A run into an output that exists is
+    refused with one text: to build again, delete the folder, then run the command again; for a build in parts, the
+    text also says that ``part`` adds one part. Only ``part`` adds to an output of the same data: a part that its
+    ``build.json`` does not list. A file that the parts share and that the run makes must have the
+    same content as the copy in the output, which must be there when ``build.json`` lists it; else the run is
+    refused before any change. ``build.json`` is written last: a part is complete when it lists it, and a part that
+    it does not list is built again over the files that a stopped run left.
+
+    One run builds into an output at a time, and one run that fetches its source at a time (the scripts
     share download folders under ``$BRAINSCORE_DATA_HOME/sources``); a second run is refused.
 
     Returns the output folder, or ``None`` when there is nothing to package.
@@ -429,28 +592,18 @@ def package_data(name: str, source: str | Path | None = None,
             locks.append(_lock(destination.with_name(f'.brainscore-build-{destination.name}.lock'), destination))
         if builder.fetches:
             locks.append(_lock(data_home() / 'sources' / '.brainscore-fetch.lock', data_home() / 'sources'))
-        return _package(name, builder, native, destination, read_place, part)
+        if '{accept}' in builder.build:
+            builder = dataclasses.replace(builder, build=builder.build.replace(
+                '{accept}', 'yes' if accept_licence else 'no'))
+        return _package(name, builder, native, destination, read_place, part, source is not None)
     finally:
         for lock in locks:
             lock.unlink(missing_ok=True)
 
 
 def _package(name: str, builder: DataBuilder, native: Path, destination: Path, read_place: Path,
-             part: str | None) -> Path:
-    # An empty default output (an older refused load left it) is no output. It stays in place until the build is
-    # published over it, so a failed call leaves it as it was.
-    empty = destination == read_place and _empty_folder(destination)
-    record = None               # the build.json of the output a part is added to
-    if part and not empty and destination.is_dir() and not destination.is_symlink():
-        record = _packaged_record(name, destination)
-        if _listed(part, record):
-            print(f'{name}: the part {part} is packaged already in {destination}; nothing to do.')
-            return destination
-        if builder.reads == 'brainio':
-            raise ValueError(f'{name}: a part cannot be added to hosted files; give a new output folder')
-    elif not empty and (destination.exists() or destination.is_symlink()):
-        hint = ' or add a part with --part' if '{part}' in builder.build else ''
-        raise FileExistsError(f'{destination} already exists; give a new output folder{hint}')
+             part: str | None, given: bool) -> Path:
+    record = _added_to(name, builder, destination, part) if os.path.lexists(destination) else None
     if builder.reads == 'brainio' and destination == read_place:
         for file, sha1 in builder.sha1.items():     # the loader would refuse an entry that is not the file
             place = brainio_home() / sha1 / file
@@ -458,31 +611,31 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
                 raise FileExistsError(f'{place} is not the registered file (sha1 {sha1}), and the loader refuses '
                                       'it. It is kept: move it away, then run again.')
     destination.parent.mkdir(parents=True, exist_ok=True)
-    # Build beside the destination and rename only after success: an interrupted
-    # build must not look like a ready dataset.
-    continues = '{part}' in builder.build      # a build in parts continues a stopped run of the same command
-    if continues:
-        staging = _continued_staging(destination, part)
-    else:
-        staging = Path(tempfile.mkdtemp(prefix='.brainscore-build-', dir=destination.parent))  # 0700, a new name
-    work = Path(tempfile.mkdtemp(prefix='.brainscore-work-', dir=destination.parent))
-    placed, keep = {}, continues
-    if continues:
-        (staging / 'build.json').unlink(missing_ok=True)     # the record of a stopped publish is written again
+    # Build beside the destination in new private folders, and publish only after the check: an interrupted build
+    # must not look like a ready dataset.
+    staging, work = (Path(tempfile.mkdtemp(prefix=f'.brainscore-{kind}-', dir=destination.parent))
+                     for kind in ('build', 'work'))
+    placed, keep = {}, False
     try:
         try:
-            _run(builder.build, native, staging, work, part or '')
+            _run(builder.build, native, staging, work, part or '', given)
         except FileNotFoundError as missing:
             if builder.fetches:
                 raise
             # A required input the script did not find: the source is incomplete.
             raise LocalDataMissing(_missing(name, builder, native, str(missing))) from missing
         staging.chmod(0o700)    # private again, whatever mode the script gave it
+        note, unverified = staging / '.not-verified', []
+        if note.is_file():
+            unverified = note.read_text().splitlines()
+            note.unlink()
+        for line in unverified:
+            print(f'Not verified: {line}', flush=True)
+        origin = {'not verified': unverified} if unverified else {}     # in the entry of each file of this run
         keep = True             # from here a completed build is kept when the check fails or stops
         kept = (f'The built files are kept in this folder, which this call made; nothing reached {destination}:'
-                f'\n    {staging}\n' + ('A new run of the command continues from this folder; delete it to build '
-                                       'again.' if continues else 'A new run of the command builds again. The folder '
-                                       'can be deleted when it is no longer needed.'))
+                f'\n    {staging}\nA new run of the command builds again. The folder can be deleted when it is no '
+                'longer needed.')
         try:
             files, problems, recorded = {}, [], _expected(name, builder)
             for path in sorted(p for p in staging.rglob('*') if p.is_file()):
@@ -492,7 +645,8 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
                 content = _read(path)
                 entry = files[relative] = {'bytes': path.stat().st_size, 'sha1': sha1_hash(path),
                                            'counts': '' if content is NO_PARSER else _counts(content),
-                                           'digest': None if content is NO_PARSER else _content_digest(content)}
+                                           'digest': None if content is NO_PARSER else _content_digest(content),
+                                           **origin}
                 entry['check'], problem = _check(builder, recorded.get(relative, {}), relative, entry, content)
                 if problem:
                     problems.append(f'  {relative}: {problem}')
@@ -501,42 +655,35 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
                 failure.add_note(kept)
                 raise
             raise RuntimeError(f'The check of the built {name} files stopped: {failure}\n{kept}') from failure
-        if part and not _has_folder(staging, part):
-            problems.append(f'  the script wrote no folder {part}: a part is written under the folder of its name, '
-                            'and --part names that folder')
+        if part and not any(_of_part(relative, part) for relative in files):
+            problems.append(f'  the script wrote no file of the part {part}: a part is written under the folder of its '
+                            'name or as flat files whose names start with it and "_", and --part names it')
+        for relative in files if part else ():
+            if _of_part(relative, part):
+                files[relative]['part'] = part      # build.json lists the files of each part
         problems += [f'  {relative}: a file of an unfinished step (".part"): the script stopped before it was '
                      'complete' for relative in files if '.part' in Path(relative).suffixes]
         if problems:
             raise ValueError('\n'.join([f'The check of the built {name} files failed.', *problems, kept]))
-        keep = continues        # the comparisons passed: a later failure keeps only a build in parts
+        keep = False
+        for entry in [staging, *staging.rglob('*')]:    # keep packaged data private: some sources forbid redistribution
+            entry.chmod(0o700 if entry.is_dir() else 0o600)
         if record is not None:
-            for entry in [staging, *staging.rglob('*')]:    # private, as the whole output below
-                entry.chmod(0o700 if entry.is_dir() else 0o600)
-            _add_part(name, builder, staging, destination, part, files, record, work)
+            _add_part(name, builder, staging, destination, part, files, record)
         else:
             (staging / 'build.json').write_text(json.dumps(
                 {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files,
-                 **({'parts': [part]} if part else {})}, indent=2, allow_nan=False) + '\n')
-            # Keep packaged data private by default: some sources forbid redistribution.
-            for entry in [staging, *staging.rglob('*')]:
-                entry.chmod(0o700 if entry.is_dir() else 0o600)
-            if os.path.lexists(destination) and not (empty and _empty_folder(destination)):
+                 **({'parts': [part]} if part else {}), **({'not verified': unverified} if unverified else {})},
+                indent=2, allow_nan=False) + '\n')
+            (staging / 'build.json').chmod(0o600)
+            if os.path.lexists(destination):
                 raise FileExistsError('the output appeared during the build; nothing replaced')
             # Publish last, after the record and the permissions, so that little can fail after it. A hosted
             # file is published only when it is the registered file, so it stays when a later step fails.
             if builder.reads == 'brainio' and destination == read_place:
                 _place_hosted(builder, staging, files, placed)
-            if os.path.lexists(destination):    # the empty folder: the output takes its mode
-                staging.chmod(stat.S_IMODE(destination.lstat().st_mode))
-            try:
-                os.rename(staging, destination)     # replaces an empty folder only, never one that holds a file
-            except BaseException:
-                staging.chmod(0o700)
-                raise
+            os.rename(staging, destination)     # never replaces a folder that holds a file
     except BaseException as failure:
-        if continues and staging.exists() and str(staging) not in str(failure):
-            failure.add_note(f'The files built so far are kept in {staging}; a new run of the command continues '
-                             'from them. Delete the folder to build again.')
         if not placed:
             raise
         retained = ('These hosted files were published by this call as the registered files, and they stay:\n'
@@ -553,9 +700,10 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
     return destination
 
 
-def _empty_folder(path: Path) -> bool:
-    """Whether ``path`` is a folder (not a link to one) that holds nothing."""
-    return path.is_dir() and not path.is_symlink() and not any(path.iterdir())
+def _of_part(relative: str, part: str) -> bool:
+    """Whether the file ``relative`` of an output is of ``part``: in the folder of the part (``subj01/betas.npy``),
+    or a flat file of the part (``sub-01_test.nc`` of the part ``sub-01``)."""
+    return relative.startswith(part + '/') or (relative.startswith(part + '_') and '/' not in relative[len(part):])
 
 
 def _lock(lock: Path, place: Path) -> Path:
@@ -569,58 +717,30 @@ def _lock(lock: Path, place: Path) -> Path:
     return lock
 
 
-def _staging(destination: Path, part: str | None) -> Path:
-    """The fixed private folder of a build in parts, one for the output and the part."""
+def _exists(destination: Path, why: str = '', parts: bool = False) -> FileExistsError:
+    """The refusal of a run into an output that exists, with its remedy; ``parts``: the command can add a part."""
+    return FileExistsError(f'The output {destination} exists{why}. To build {"all of it " if parts else ""}again, '
+                           f'delete the folder {destination}, then run the command again.'
+                           + (' To add one part, run the command with --part <part>.' if parts else ''))
+
+
+def _added_to(name: str, builder: DataBuilder, destination: Path, part: str | None) -> dict:
+    """The ``build.json`` of the output that exists, when this run adds a part to it; else the refusal of the run."""
     if not part:
-        return destination.with_name(f'.brainscore-build-{destination.name}')
-    return destination.with_name(f".brainscore-build-{destination.name}-{part.replace('/', '-')}-"
-                                 + hashlib.sha1(part.encode()).hexdigest()[:8])
-
-
-def _continued_staging(destination: Path, part: str | None) -> Path:
-    """The staging folder of a build in parts, made or found, so that a new run of a stopped
-    command continues in it."""
-    staging = _staging(destination, part)
-    if staging.is_symlink() or (staging.exists() and not staging.is_dir()):
-        raise FileExistsError(f'{staging} is not a folder this call can build in; move it away')
-    if staging.exists():
-        print(f'Continues the stopped build in {staging}', flush=True)
-    else:
-        staging.mkdir(mode=0o700)
-    return staging
-
-
-def _has_folder(root: Path, part: str) -> bool:
-    """Whether ``root`` holds the folder ``part`` with exactly that name (a disk that ignores the
-    case of letters finds ``B`` for ``b``)."""
-    folder = root
-    for step in part.split('/'):
-        if not folder.is_dir() or step not in os.listdir(folder):
-            return False
-        folder = folder / step
-    return folder.is_dir()
-
-
-def _packaged_record(name: str, destination: Path) -> dict:
-    """The ``build.json`` of an existing output; it must be of ``name``."""
-    path = destination / 'build.json'
+        raise _exists(destination, parts='{part}' in builder.build)
+    if not destination.is_dir():
+        raise _exists(destination)
     try:
-        record = json.loads(path.read_text()) if path.is_file() else {}
-    except (OSError, ValueError) as error:
-        raise FileExistsError(f'{destination} exists and its build.json cannot be read ({error}); give a new '
-                              'output folder') from None
-    if not isinstance(record, dict) or not isinstance(record.get('files'), dict) or (
-            'parts' in record and not isinstance(record['parts'], list)):
-        record = {}
-    if record.get('name') != name:
-        raise FileExistsError(f'{destination} exists and is not a packaged output of {name} (its build.json); '
-                              'give a new output folder')
+        record = json.loads((destination / 'build.json').read_text())
+    except (OSError, ValueError):
+        record = None
+    if not isinstance(record, dict) or record.get('name') != name or not isinstance(record.get('files'), dict):
+        raise _exists(destination, f', and it has no build.json of {name}')
+    if 'parts' not in record:
+        raise _exists(destination, ', and its build.json lists every part')
+    if any(part == done or part.startswith(done + '/') for done in record['parts']):
+        raise _exists(destination, f', and its build.json lists the part {part}')
     return record
-
-
-def _listed(part: str, record: dict) -> bool:
-    """Whether ``part`` is packaged in the output of ``record``: an output built whole lists no parts."""
-    return 'parts' not in record or any(part == done or part.startswith(done + '/') for done in record['parts'])
 
 
 def _same_file(built: Path, existing: Path) -> bool:
@@ -637,51 +757,33 @@ def _same_file(built: Path, existing: Path) -> bool:
 
 
 def _add_part(name: str, builder: DataBuilder, staging: Path, destination: Path, part: str,
-              files: dict, record: dict, work: Path) -> None:
-    """Move the built part into the existing output and list it in its ``build.json``.
+              files: dict, record: dict) -> None:
+    """Add the part ``part`` of the run in ``staging`` to the output of ``record`` (its ``build.json``).
 
-    A file outside the part folder (shared by the parts, such as an atlas) must equal the one in the
-    output, which is kept; a file the output lacks is added. The part folder is moved in as one folder,
-    and the record is replaced last: a stop before it leaves a part folder that is not listed, which
-    the next run replaces.
+    A file of a part that ``record`` lists stays as it is. A shared file that ``record`` lists must be in the output
+    and have the same content as the new one; else nothing is changed. The other files of the run are moved in (over
+    the files that a stopped run left), and ``build.json`` is written last: it lists them and the new parts.
     """
-    inside = lambda relative: relative == part or relative.startswith(part + '/')
-    if not _has_folder(staging, part):
-        raise ValueError(f'the script of {name} wrote no folder {part}: a part is written under the folder of its name')
-    shared = [relative for relative in files if not inside(relative)]
-    differ = [relative for relative in shared if (destination / relative).exists()
-              and not _same_file(staging / relative, destination / relative)]
+    listed, done = record['files'], record['parts']
+    old = [relative for relative in files if any(_of_part(relative, one) for one in done)]
+    shared = [relative for relative in files if relative in listed and relative not in old]
+    differ = [relative for relative in shared if not (destination / relative).is_file()
+              or not _same_file(staging / relative, destination / relative)]
     if differ:
-        raise ValueError(f'the part {part} of {name} has files that differ from those in {destination}: '
-                         f'{", ".join(differ)}. The source changed? Give a new output folder.')
-    for relative in shared:
-        if not (destination / relative).exists():
-            (destination / relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            os.rename(staging / relative, destination / relative)
-    merged = {relative: entry for relative, entry in record['files'].items() if not inside(relative)}
-    merged.update({relative: entry for relative, entry in files.items() if inside(relative) or relative not in merged})
-    parts = [done for done in record['parts'] if not done.startswith(part + '/')] + [part]
-    written = work / 'build.json'
-    written.write_text(json.dumps({**record, 'source': builder.source, 'files': merged, 'parts': parts},
-                                  indent=2, allow_nan=False) + '\n')
-    written.chmod(0o600)
-    # An existing part folder (not listed, or a parent's finished child parts) is moved aside into the
-    # work folder (deleted after the call), not deleted, until the record names the new part: a stop
-    # before that restores it, and the kept staging folder holds only the built files.
-    aside = work / 'replaced'
-    if (destination / part).exists():
-        os.rename(destination / part, aside)
-    try:
-        (destination / part).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.rename(staging / part, destination / part)
-        os.replace(written, destination / 'build.json')
-    except BaseException:
-        if aside.exists():
-            if (destination / part).exists():       # the new part moved in: back to the kept build
-                os.rename(destination / part, staging / part)
-            os.rename(aside, destination / part)
-        raise
-    shutil.rmtree(staging)
+        raise _exists(destination, f', and its shared files {", ".join(differ)} are absent or differ from the files '
+                                   'that this run makes. Nothing is changed')
+    added = [relative for relative in files if relative not in old and relative not in shared]
+    for relative in added:
+        (destination / relative).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.replace(staging / relative, destination / relative)
+    entries = {**listed, **{relative: files[relative] for relative in added}}
+    new = {**record, 'source': builder.source, 'files': entries, 'not verified': list(dict.fromkeys(
+        line for entry in entries.values() if isinstance(entry, dict) for line in entry.get('not verified', [])))}
+    if not new['not verified']:
+        del new['not verified']
+    new['parts'] = [one for one in done if not one.startswith(part + '/')] + [part]
+    write_new(destination / 'build.json', lambda path: path.write_text(json.dumps(new, indent=2, allow_nan=False) + '\n'))
+    print(f'{name}: {len(added)} files of the part {part} are added to {destination}.')
 
 
 def _read_place(name: str, builder: DataBuilder) -> Path:
@@ -725,7 +827,8 @@ def _report(name: str, builder: DataBuilder, destination: Path, read_place: Path
             break
         counts = entry['counts']
         print(f"  {relative}  {entry['bytes']} bytes  sha1 {entry['sha1']}" + (f'  ({counts})' if counts else ''))
-        print(f"    check: {entry['check']}")
+        largest = entry.get('largest sampled difference')
+        print(f"    check: {entry['check']}" + ('' if largest is None else f' (the largest sampled difference {largest:.6g})'))
     # (i) where the data is now, (ii) whether the benchmarks read it there, (iii) the check.
     if placed:
         print('The data is now in:')
@@ -737,10 +840,15 @@ def _report(name: str, builder: DataBuilder, destination: Path, read_place: Path
     if destination != read_place:
         if builder.reads == 'brainio':
             identical = [relative for relative, entry in files.items() if entry['check'] == 'identical']
-            other = [relative for relative in files if relative not in identical]
+            built = [relative for relative, entry in files.items()
+                     if name in _READS_LOCAL_BUILD and entry['check'] in _READABLE[1:]]
+            other = [relative for relative in files if relative not in identical + built]
             step = f'The loader reads a hosted file only at {brainio_home()}/<sha1>/<file name>.'
             if identical:
                 step += f' One step remains for {", ".join(identical)}: run again without --output to place it there.'
+            if built:
+                step += (f' One step remains for {", ".join(built)}: run again without --output; the loader reads '
+                         f'it in {read_place}.')
             if other:
                 step += (f' The loader accepts only the registered bytes, so no packaging run makes {", ".join(other)} '
                          'readable; the benchmarks read the hosted file.')
@@ -750,9 +858,14 @@ def _report(name: str, builder: DataBuilder, destination: Path, read_place: Path
         else:
             step = builder.writes
     elif builder.reads == 'brainio':
-        kept = [relative for relative in files if Path(relative).name in builder.sha1 and relative not in placed]
+        built = [relative for relative, entry in files.items()
+                 if name in _READS_LOCAL_BUILD and entry['check'] in _READABLE[1:]]
+        kept = [relative for relative in files if Path(relative).name in builder.sha1
+                and relative not in placed and relative not in built]
         unread = [relative for relative in files if Path(relative).name not in builder.sha1]
         step = 'The loader reads each placed file there in place of the download.' if placed else ''
+        if built:
+            step += f' The loader reads {", ".join(built)} in {destination} before it asks for the hosted file.'
         if kept:
             step += (f' The loader accepts only the registered bytes, so for {", ".join(kept)} the benchmarks '
                      'read the hosted file (already on this machine, or downloaded on first use).')

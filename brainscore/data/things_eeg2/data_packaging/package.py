@@ -3,13 +3,17 @@
     python -m brainscore.data.things_eeg2.data_packaging.package --source <folder> --out <new folder>
         --work <folder> [--part sub-01]
 
-The source folder holds ``object_images/`` of the THINGS database (one folder per concept:
-``aardvark/aardvark_01b.jpg``; licensed, obtained by the user). Every image that ``image_metadata.npy`` names
-must be there: the script refuses before it reads any EEG file and lists the missing images. The EEG files come
-from the source folder when it has them (``osf/image_metadata.npy``, ``osf/sub-XX.zip``, read where they are),
-else from OSF into ``--work`` (deleted after the build). A download is checked against its sha256 in
-``osf_source.csv`` (the sha256 OSF states) before it is read; a file of the source folder is read as it is and its
-sha256 is written in ``files.csv``. The EEG files are NumPy pickles (``allow_pickle``): read only files you trust.
+The images are those of the THINGS database (one folder per concept: ``aardvark/aardvark_01b.jpg``; licensed),
+read at the one ``things-images`` place, ``$BRAINSCORE_DATA_HOME/things-images`` (``python -m brainscore.data
+package things-images --accept-licence`` puts them there), or at ``object_images/`` of a source folder that the user
+gives with ``--source`` (also the default source folder; when the user gives no ``--source``, no source folder is
+read for images). The images of a given folder have no pinned record, and the build records them as not verified.
+Every image that ``image_metadata.npy`` names must be there: the script refuses before it reads any EEG file and
+lists the missing images. The EEG files come from the source folder when it has them (``osf/image_metadata.npy``, ``osf/sub-XX.zip``,
+read where they are), else from OSF into ``--work`` (deleted after the build). A download and a file of the source
+folder are checked against the bytes and the sha256 in ``osf_source.csv`` (as OSF states them) before they are
+read. The EEG files are NumPy pickles (``allow_pickle``): read only files
+you trust.
 
 The source (OSF 3jk45, "Preprocessed EEG data", node anp5v) already applied these steps (Gifford et al. 2022,
 section 2.4, and the authors' ``02_eeg_preprocessing`` code, github.com/gifale95/eeg_encoding): epochs from
@@ -31,8 +35,11 @@ Output (``--out``):
   ``repetition`` from 0); ``sensor``: the channel name; ``time_bin``: ``time_ms``, the time of each sample
   relative to the image onset, and ``time_s``, the source value. Attributes: participant, the source file and
   its sha256, the steps above.
-- ``files.csv``: each source file read, with its bytes and sha256.
-- A part ``sub-XX`` adds one participant (and ``stimuli.csv`` when it is missing).
+- ``files.csv``: the source files of the data (``image_metadata.npy`` and the ten ``sub-XX.zip``) with the bytes
+  and the sha256 that OSF states, against which each file read is checked.
+- A part ``sub-XX`` writes the two files of one participant at the same flat places. ``stimuli.csv`` and
+  ``files.csv`` are shared by the parts: each run writes them again from the metadata and the record, and they must
+  be equal to the copies that an earlier run wrote.
 """
 import argparse
 import csv
@@ -46,8 +53,9 @@ import numpy as np
 
 from brainscore.data.things_eeg2.data import sha256
 
-RECORD = Path(__file__).parents[1] / 'osf_source.csv'
 PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))
+IMAGES_COMMAND = 'python -m brainscore.data package things-images --accept-licence'
+NOT_VERIFIED = '.not-verified'      # the lines of this file of the output: inputs that no pinned record checks
 SPLITS = {'training': 'preprocessed_eeg_training.npy', 'test': 'preprocessed_eeg_test.npy'}
 SOURCE_STEPS = (
     'OSF 3jk45 preprocessed (Gifford et al. 2022, section 2.4; github.com/gifale95/eeg_encoding '
@@ -58,35 +66,38 @@ SOURCE_STEPS = (
 
 
 def _record() -> dict:
-    with RECORD.open() as handle:
-        return {row['file']: row for row in csv.DictReader(handle)}
+    from brainscore.data.things_eeg2 import data       # read there: a test gives its made-up record in its place
+    return data.osf_record()
+
+
+def _checked(path: Path, row: dict) -> str:
+    """The sha256 of ``path`` when it and the byte count are those that ``osf_source.csv`` records for its file."""
+    have, size = sha256(path), path.stat().st_size
+    if have != row['sha256'] or size != int(row['bytes']):
+        raise RuntimeError(f'{path}: sha256 {have} and {size} bytes, not the recorded {row["sha256"]} and '
+                           f'{row["bytes"]} bytes of osf_source.csv: use the file of OSF ({row["url"]}) unchanged.')
+    return have
 
 
 def fetch(name: str, source: Path, work: Path, read: list) -> Path:
-    """The source file ``name``: from ``source/osf/`` when there, else downloaded from OSF into ``work`` and
-    checked against its recorded sha256. Each file read is added to ``read`` (name, place, bytes, sha256)."""
+    """The source file ``name``: from ``source/osf/`` when there, else downloaded from OSF into ``work``; either is
+    checked against its recorded sha256 and bytes. Each file read is added to ``read`` (name, place, bytes, sha256)."""
+    row = _record()[name]
     given = source / 'osf' / name
     if given.is_file():
-        read.append((name, 'source folder', given.stat().st_size, sha256(given)))
+        read.append((name, 'source folder', given.stat().st_size, _checked(given, row)))
         return given
-    row = _record()[name]
     path = work / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_name(name + '.part')
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(row['url'], timeout=120) as response, part.open('wb') as handle:
+            with urllib.request.urlopen(row['url'], timeout=120) as response, path.open('wb') as handle:
                 shutil.copyfileobj(response, handle, 1 << 22)
             break
         except OSError as error:
             if attempt == 2:
                 raise RuntimeError(f'download of {name} from {row["url"]} failed: {error}') from None
-    have = sha256(part)
-    if have != row['sha256'] or part.stat().st_size != int(row['bytes']):
-        raise RuntimeError(f'{name}: sha256 {have} and {part.stat().st_size} bytes, not the recorded '
-                           f'{row["sha256"]} and {row["bytes"]} bytes of {RECORD.name}')
-    part.rename(path)
-    read.append((name, row['url'], path.stat().st_size, have))
+    read.append((name, row['url'], path.stat().st_size, _checked(path, row)))
     return path
 
 
@@ -126,6 +137,11 @@ def _eeg(archive: Path, file_name: str, work: Path) -> dict:
         path.unlink()
 
 
+def _csv(path: Path, header: list, lines: list) -> None:
+    with path.open('w', newline='') as handle:
+        csv.writer(handle).writerows([header, *lines])
+
+
 def assembly(eeg: dict, rows: list, participant: str, source_file: str, digest: str):
     """The general form of one participant and split: presentation x sensor x time_bin, every trial kept."""
     import xarray as xr
@@ -147,11 +163,23 @@ def assembly(eeg: dict, rows: list, participant: str, source_file: str, digest: 
                'source_steps': SOURCE_STEPS, 'dataset': 'THINGS EEG2 (Gifford et al. 2022, NeuroImage 264:119754)'})
 
 
-def package(source: Path, output: Path, work: Path, part: str = '') -> None:
-    images = source / 'object_images'
+def images_folder(source: Path) -> tuple:
+    """``(folder, given)`` of the THINGS images: ``object_images/`` of a source folder that the user gives
+    (``given``: no pinned record checks it), else the ``things-images`` place, where the loader reads them."""
+    from brainscore.data import packaging
+    from brainscore.data.local import data_home
+    given = source / 'object_images'
+    if given.is_dir() and packaging._source_given:     # the default source folder too, when the user gives it
+        return given, True
+    images = data_home() / 'things-images'
     if not images.is_dir():
-        raise FileNotFoundError(f'no object_images folder in {source}: give the folder that holds the THINGS '
-                                'object_images folder.')
+        raise FileNotFoundError(f'the THINGS images are not at {images}: run `{IMAGES_COMMAND}` (it shows the '
+                                'licence of the images), then run this command again.')
+    return images, False
+
+
+def package(source: Path, output: Path, work: Path, part: str = '') -> None:
+    images, given = images_folder(source)
     participants = PARTICIPANTS if not part else (part,)
     if part and part not in PARTICIPANTS:
         raise ValueError(f'unknown part {part!r}; one of {", ".join(PARTICIPANTS)}')
@@ -159,12 +187,14 @@ def package(source: Path, output: Path, work: Path, part: str = '') -> None:
     metadata = np.load(fetch('image_metadata.npy', source, work, read), allow_pickle=True).item()
     rows = stimuli(metadata, images)          # refuses before any EEG file is read
     output.mkdir(parents=True, exist_ok=True)
-    table = output / 'stimuli.csv'
-    if not table.exists():
-        with table.open('w', newline='') as handle:
-            writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
-            writer.writeheader()
-            writer.writerows(rows)
+    if given:
+        (output / NOT_VERIFIED).write_text(f'the images of {images}: a source given by the user; no pinned record '
+                                           'checks them, so stimuli.csv records their sha256 as they are\n')
+    record = _record()
+    files = [[file, record[file]['bytes'], record[file]['sha256']]
+             for file in ('image_metadata.npy', *(f'{p}.zip' for p in PARTICIPANTS))]
+    _csv(output / 'stimuli.csv', list(rows[0]), [list(row.values()) for row in rows])     # written by each run
+    _csv(output / 'files.csv', ['file', 'bytes', 'sha256'], files)
     of_split = {split: [r for r in rows if r['split'] == split] for split in SPLITS}
     for participant in participants:
         archive = fetch(f'{participant}.zip', source, work, read)
@@ -173,17 +203,11 @@ def package(source: Path, output: Path, work: Path, part: str = '') -> None:
             data = assembly(eeg, of_split[split], participant, f'{archive.name}/{file_name}', read[-1][3])
             del eeg
             target = output / f'{participant}_{split}.nc'
-            data.to_netcdf(target.with_suffix('.part'))
-            target.with_suffix('.part').rename(target)
+            data.to_netcdf(target)
             print(f'{participant} {split}: {dict(data.sizes)} {data.dtype} -> {target.name}', flush=True)
             del data
         if archive.parent == work:
             archive.unlink()        # one participant's download on the disk at a time
-    with (output / 'files.csv').open('a', newline='') as handle:
-        writer = csv.writer(handle)
-        if handle.tell() == 0:
-            writer.writerow(['file', 'read_from', 'bytes', 'sha256'])
-        writer.writerows(read)
 
 
 def main(argv=None) -> None:

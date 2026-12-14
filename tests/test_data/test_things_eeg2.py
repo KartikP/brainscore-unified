@@ -1,18 +1,30 @@
 """THINGS EEG2 packaging on a made-up source: the values and order are those of the source, a missing image is
 refused before any EEG file is read."""
+import hashlib
 import zipfile
 
 import numpy as np
 import pytest
 
+from brainscore.data.things_eeg2 import data as things_eeg2_data
 from brainscore.data.things_eeg2.data_packaging.package import PARTICIPANTS, package
 
 TRAIN = ['aardvark_01b.jpg', 'aardvark_02s.jpg', 'abacus_01b.jpg']
 TEST = ['aircraft_carrier_06s.jpg', 'antelope_01b.jpg']
+PINNED = {}     # the OSF record of the made-up source files of a test: file name to its row
+
+
+@pytest.fixture(autouse=True)
+def pinned(monkeypatch):
+    """The OSF record of the script: the bytes and sha256 of the made-up source files that ``make_source`` wrote."""
+    PINNED.clear()
+    monkeypatch.setattr(things_eeg2_data, 'osf_record', lambda: dict(PINNED))
+    return PINNED
 
 
 def make_source(folder):
-    """object_images/ and osf/ (image_metadata.npy and one zip per participant) with tiny made-up values."""
+    """object_images/ and osf/ (image_metadata.npy and one zip per participant) with tiny made-up values; the
+    osf/ files are the pinned OSF record of the test."""
     for name in TRAIN + TEST:
         path = folder / 'object_images' / name.rsplit('_', 1)[0] / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -31,7 +43,24 @@ def make_source(folder):
                                'times': np.linspace(-0.2, 0.79, 100)})
                 archive.write(path, f'{participant}/preprocessed_eeg_{split}.npy')
                 path.unlink()
+    for path in (folder / 'osf').iterdir():
+        PINNED[path.name] = {'url': path.as_uri(), 'bytes': str(path.stat().st_size),
+                             'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
     return folder
+
+
+def things_images(home, source):
+    """The things-images place of ``home`` as its build leaves it: the made-up images of ``source`` and a build.json
+    that lists them."""
+    import json
+    import shutil
+    from brainscore_core.supported_data_standards import sha1_hash
+    images = home / 'things-images'
+    shutil.copytree(source / 'object_images', images)
+    files = {path.relative_to(images).as_posix(): {'bytes': path.stat().st_size, 'sha1': sha1_hash(path)}
+             for path in images.rglob('*') if path.is_file()}
+    (images / 'build.json').write_text(json.dumps({'name': 'things-images', 'files': files}))
+    return images
 
 
 def test_the_packaged_trials_are_the_source_values_in_image_order(tmp_path):
@@ -80,23 +109,26 @@ def test_a_missing_packaged_file_is_fetched_from_the_hosted_copy_and_checked(tmp
     import brainscore
     from brainscore import LoadError
     from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    hosted = tmp_path / 'home' / 'hosted' / 'things-eeg2'
     good = b'stimuli'
     monkeypatch.setattr(data, '_hosted_sha256', lambda: {'stimuli.csv': hashlib.sha256(good).hexdigest(),
                                                           'files.csv': hashlib.sha256(b'other').hexdigest()})
     storage = _Storage({f'{data.HOSTED}/packaged/stimuli.csv': good,
                         f'{data.HOSTED}/packaged/files.csv': b'changed'})
     monkeypatch.setattr(data, '_client', lambda: storage)
-    assert data.packaged_file('stimuli.csv', tmp_path).read_bytes() == good
+    assert data.packaged_file('stimuli.csv', tmp_path) == hosted / 'stimuli.csv'
+    assert (hosted / 'stimuli.csv').read_bytes() == good
     data.packaged_file('stimuli.csv', tmp_path)                     # read where it is: no second fetch
     assert storage.asked == [f'{data.HOSTED}/packaged/stimuli.csv']
     with pytest.raises(ValueError, match='sha256'):
         data.packaged_file('files.csv', tmp_path)
-    assert not (tmp_path / 'files.csv').exists()
+    assert not (hosted / 'files.csv').exists()
     monkeypatch.setattr(data, '_hosted_sha256', lambda: {'sub-01_test.nc': '0' * 64})
     with pytest.raises(LoadError, match='python -m brainscore.data package things-eeg2') as caught:
         brainscore.load_dataset('things-eeg2', 'sub-01', 'test', root=tmp_path)
     assert 'the request for its neural or behavioral data was refused' in str(caught.value)
-    assert not (tmp_path / 'sub-01_test.nc.part').exists()
+    assert not (hosted / 'sub-01_test.nc.part').exists() and sorted(p.name for p in tmp_path.iterdir()) == ['home']
 
 
 @pytest.mark.parametrize('refused', ['sub-01_test.nc', 'stimuli.csv'])
@@ -116,12 +148,11 @@ def test_the_command_that_a_refusal_names_runs_after_the_refusal(refused, tmp_pa
             'stimuli.csv': lambda: brainscore.load_stimulus_set('things-eeg2')}[refused]
     with pytest.raises(LoadError, match='was refused') as caught:
         load()
-    default = home / 'packaged' / 'things-eeg2'
-    assert list(home.iterdir()) == [home / 'packaged'] and list(default.iterdir()) == []   # an empty folder stays
+    assert not (home / 'packaged').exists()         # a refused read writes nothing where the local build goes
     words = shlex.split(re.search(r'Build it locally with: (.+?) \(its README', str(caught.value)).group(1))
     assert words[:4] == ['python', '-m', 'brainscore.data', 'package']
     source = make_source(home / 'sources' / 'things-eeg2')
-    (home / 'things-images').symlink_to(source / 'object_images')
+    things_images(home, source)
     assert command.main(words[3:]) == 0
     assert brainscore.load_dataset('things-eeg2', 'sub-01', 'test').attrs['participant'] == 'sub-01'
     assert len(brainscore.load_stimulus_set('things-eeg2')) == len(TRAIN) + len(TEST)
@@ -142,18 +173,6 @@ def test_a_failed_command_leaves_an_empty_folder_as_it_found_it(tmp_path, monkey
     assert given.is_dir() and default.is_dir()
 
 
-def test_a_command_leaves_a_folder_that_holds_a_file(tmp_path, monkeypatch):
-    from brainscore.data import package_data
-    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
-    source = make_source(tmp_path / 'source')
-    default = tmp_path / 'home' / 'packaged' / 'things-eeg2'
-    default.mkdir(parents=True)
-    (default / 'notes.txt').write_text('mine\n')
-    with pytest.raises(FileExistsError):
-        package_data('things-eeg2', source=source)
-    assert (default / 'notes.txt').read_text() == 'mine\n'
-
-
 class _NoCredentials:
     """A stand-in of the signed S3 client of a user with no AWS credentials."""
 
@@ -168,53 +187,232 @@ class _NoNetwork:
         raise EndpointConnectionError(endpoint_url='https://brainscore-storage.s3.amazonaws.com')
 
 
-def _images_only(tmp_path, monkeypatch, signed_client, unsigned_client):
-    """A data home whose stimuli.csv is local and whose images are not: only the image path fetches."""
+def test_a_public_file_loads_with_no_credentials_and_no_network_keeps_its_error(tmp_path, monkeypatch):
+    from botocore.exceptions import EndpointConnectionError
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'table', 'files.csv': b'files'})
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: storage if unsigned else _NoCredentials())
+    assert data.packaged_file('stimuli.csv').read_bytes() == b'table'
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: _NoNetwork() if unsigned else _NoCredentials())
+    with pytest.raises(EndpointConnectionError):
+        data.packaged_file('files.csv')
+
+
+def test_the_images_are_read_at_the_one_place_and_a_missing_one_names_the_images_command(built, tmp_path,
+                                                                                        monkeypatch):
+    import shutil
+    from brainscore.data import local
+    from brainscore.data.things_eeg2 import data
+    storage = _hosted(monkeypatch, {})
+    with pytest.raises(local.LocalDataMissing, match='run `python -m brainscore.data package things-images '
+                                                     '--accept-licence`'):
+        data.load_stimulus_set()
+    images = tmp_path / 'home' / 'things-images'
+    shutil.copytree(tmp_path / 'source' / 'object_images', images)
+    stimuli = data.load_stimulus_set()
+    assert stimuli['image_path'].tolist()[0] == str(images / 'aardvark' / 'aardvark_01b.jpg')
+    (images / 'abacus' / 'abacus_01b.jpg').write_bytes(b'other')
+    with pytest.raises(ValueError, match='1 of 5 images differ'):
+        data.load_stimulus_set()
+    assert storage.asked == [] and not (tmp_path / 'home' / 'hosted').exists()
+
+
+def test_without_source_the_images_come_from_the_things_images_place_and_not_the_default_source(tmp_path,
+                                                                                               monkeypatch):
+    import json
+    import pandas as pd
+    from brainscore.data import package_data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'home' / 'sources' / 'things-eeg2')     # the default source folder
+    with pytest.raises(FileNotFoundError, match='package things-images --accept-licence'):
+        package_data('things-eeg2', part='sub-01')
+    assert not (tmp_path / 'home' / 'packaged' / 'things-eeg2').exists()
+    things_images(tmp_path / 'home', source)
+    (source / 'object_images' / 'abacus' / 'abacus_01b.jpg').write_bytes(b'an old copy')   # not read
+    default = package_data('things-eeg2', part='sub-01')
+    table = pd.read_csv(default / 'stimuli.csv').set_index('stimulus_id')
+    assert table.loc['abacus_01b', 'sha256'] == hashlib.sha256(b'abacus_01b.jpg').hexdigest()
+    assert 'not verified' not in json.loads((default / 'build.json').read_text())
+    given = make_source(tmp_path / 'given')
+    (given / 'object_images' / 'abacus' / 'abacus_01b.jpg').unlink()       # a given source is read
+    with pytest.raises(FileNotFoundError, match='abacus/abacus_01b.jpg'):
+        package_data('things-eeg2', part='sub-02', source=given)
+
+
+def test_images_of_a_given_source_are_recorded_as_not_verified(tmp_path, monkeypatch, capsys):
+    import json
+    from brainscore.data import package_data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source')
+    default = package_data('things-eeg2', source=source, part='sub-01')
+    line = (f'the images of {source / "object_images"}: a source given by the user; no pinned record checks them, '
+            'so stimuli.csv records their sha256 as they are')
+    assert json.loads((default / 'build.json').read_text())['not verified'] == [line]
+    assert f'Not verified: {line}' in capsys.readouterr().out
+    assert not (default / '.not-verified').exists()
+
+
+def test_a_source_file_that_is_not_the_one_osf_states_is_refused_before_it_is_read(tmp_path):
+    source = make_source(tmp_path / 'source')
+    with zipfile.ZipFile(source / 'osf' / 'sub-01.zip', 'a') as archive:
+        archive.writestr('extra.txt', 'one more member')
+    with pytest.raises(RuntimeError, match='sub-01.zip: sha256 .* not the recorded'):
+        package(source, tmp_path / 'out', tmp_path / 'work', part='sub-01')
+    assert not (tmp_path / 'out' / 'sub-01_test.nc').exists()
+
+def _hosted(monkeypatch, files):
+    """A hosted copy that holds ``files`` (name: bytes), which the pinned sha256 list names; its request log."""
     import hashlib
     from brainscore.data.things_eeg2 import data
-    home = tmp_path / 'home'
-    packaged = home / 'packaged' / 'things-eeg2'
-    packaged.mkdir(parents=True)
-    rows = [f'training,{index},{name[:-4]},c,{name.rsplit("_", 1)[0]}/{name},{hashlib.sha256(name.encode()).hexdigest()}'
-            for index, name in enumerate(TRAIN)]
-    (packaged / 'stimuli.csv').write_text('split,image_index,stimulus_id,concept,file,sha256\n' + '\n'.join(rows) + '\n')
-    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
-    monkeypatch.setattr(data, '_client', lambda unsigned=False: unsigned_client if unsigned else signed_client)
-    monkeypatch.setattr(data, 'packaged_file', lambda name, root=None: (_ for _ in ()).throw(
-        AssertionError('only the images are fetched')) if name != 'stimuli.csv' else packaged / name)
-    return packaged
+    monkeypatch.setattr(data, '_hosted_sha256', lambda: {name: hashlib.sha256(value).hexdigest()
+                                                          for name, value in files.items()})
+    storage = _Storage({f'{data.HOSTED}/packaged/{name}': value for name, value in files.items()})
+    monkeypatch.setattr(data, '_client', lambda unsigned=False: storage)
+    return storage
 
 
-def _hosted_images():
+def _state(folder):
+    """Each file under ``folder``: its modification time and bytes."""
+    return {path.relative_to(folder).as_posix(): (path.stat().st_mtime_ns, path.read_bytes())
+            for path in sorted(folder.rglob('*')) if path.is_file()}
+
+
+@pytest.fixture
+def built(tmp_path, monkeypatch):
+    """A data home with a whole local build of the made-up source; its local build folder."""
+    from brainscore.data import package_data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    package_data('things-eeg2', source=make_source(tmp_path / 'source'))
+    return tmp_path / 'home' / 'packaged' / 'things-eeg2'
+
+
+@pytest.mark.parametrize('answer', ['file', 'refusal'])
+def test_a_fetch_with_a_local_build_present_writes_only_to_the_hosted_folder(answer, tmp_path, monkeypatch):
+    from botocore.exceptions import ClientError
+    from brainscore.data import package_data
     from brainscore.data.things_eeg2 import data
-    return {f'{data.HOSTED}/images/{name.rsplit("_", 1)[0]}/{name}': name.encode() for name in TRAIN}
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    built = package_data('things-eeg2', source=make_source(tmp_path / 'source'), part='sub-01')   # sub-02 is hosted
+    before = _state(built)
+    storage = _hosted(monkeypatch, {'sub-02_test.nc': b'hosted trials'})
+    if answer == 'refusal':
+        storage.files.clear()
+        with pytest.raises(ClientError):
+            data.packaged_file('sub-02_test.nc')
+        assert list((built.parent.parent / 'hosted' / 'things-eeg2').iterdir()) == []
+    else:
+        for _ in range(2):                          # two reads: the second reads the same file, with no request
+            assert data.packaged_file('sub-02_test.nc') == built.parent.parent / 'hosted' / 'things-eeg2' / \
+                'sub-02_test.nc'
+        assert storage.asked == [f'{data.HOSTED}/packaged/sub-02_test.nc']
+    assert _state(built) == before
 
 
-def test_a_public_image_loads_with_no_credentials(tmp_path, monkeypatch):
+def test_a_part_writes_the_flat_files_and_build_json_lists_the_files_of_each_part(tmp_path, monkeypatch):
+    import json
+    from brainscore.data import package_data
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source')
+    default = tmp_path / 'home' / 'packaged' / 'things-eeg2'
+    for part in ('sub-01', 'sub-02'):
+        assert package_data('things-eeg2', source=source, part=part) == default
+    record = json.loads((default / 'build.json').read_text())
+    assert record['parts'] == ['sub-01', 'sub-02']
+    assert sorted(path.name for path in default.iterdir()) == ['build.json', 'files.csv', 'stimuli.csv',
+                                                               'sub-01_test.nc', 'sub-01_training.nc',
+                                                               'sub-02_test.nc', 'sub-02_training.nc']
+    assert {file: entry.get('part') for file, entry in record['files'].items()} == {
+        'files.csv': None, 'stimuli.csv': None, 'sub-01_test.nc': 'sub-01', 'sub-01_training.nc': 'sub-01',
+        'sub-02_test.nc': 'sub-02', 'sub-02_training.nc': 'sub-02'}
+    _hosted(monkeypatch, {})                        # nothing is asked of the hosted copy
+    assert data.load_trials('sub-02', 'test').attrs['participant'] == 'sub-02'
+    assert data.packaged_file('stimuli.csv') == default / 'stimuli.csv'
+    assert len((default / 'stimuli.csv').read_text().splitlines()) == 1 + len(TRAIN) + len(TEST)
+
+
+def test_after_a_hosted_fetch_the_part_command_of_a_refused_file_runs(tmp_path, monkeypatch):
+    from botocore.exceptions import ClientError
+    from brainscore.data import package_data
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    source = make_source(tmp_path / 'source')
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table', 'sub-01_test.nc': b'x'})
+    del storage.files[f'{data.HOSTED}/packaged/sub-01_test.nc']
+    assert data.packaged_file('stimuli.csv').read_bytes() == b'hosted table'
+    with pytest.raises(ClientError):
+        data.packaged_file('sub-01_test.nc')
+    package_data('things-eeg2', source=source, part='sub-01')
+    assert data.load_trials('sub-01', 'test').attrs['participant'] == 'sub-01'
+
+
+@pytest.mark.parametrize('state', ['absent', 'another part'])
+def test_the_command_that_a_refusal_of_a_part_file_names_runs_in_each_state_of_the_output(state, tmp_path,
+                                                                                         monkeypatch):
+    import re
     import brainscore
-    storage = _Storage(_hosted_images())
-    packaged = _images_only(tmp_path, monkeypatch, _NoCredentials(), storage)
-    stimuli = brainscore.load_stimulus_set('things-eeg2')
-    assert len(stimuli) == len(TRAIN) and len(storage.asked) == len(TRAIN)
-    assert (packaged / 'images' / 'abacus' / 'abacus_01b.jpg').read_bytes() == b'abacus_01b.jpg'
+    from brainscore import LoadError
+    from brainscore.data import __main__ as command
+    from brainscore.data import package_data
+    home = tmp_path / 'home'
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    source = make_source(home / 'sources' / 'things-eeg2')
+    things_images(home, source)
+    if state == 'another part':
+        package_data('things-eeg2', part='sub-02')
+    _hosted(monkeypatch, {'sub-01_test.nc': b'private'}).files.clear()       # every hosted request is refused
+    with pytest.raises((LoadError, ValueError)) as caught:
+        brainscore.load_dataset('things-eeg2', 'sub-01', 'test')
+    found = re.search(r'(python -m brainscore\.data package [^`(]+?)(?: \(|`)', str(caught.value)).group(1)
+    assert found == 'python -m brainscore.data package things-eeg2 --part sub-01'
+    assert command.main(found.split()[3:]) == 0
+    assert brainscore.load_dataset('things-eeg2', 'sub-01', 'test').attrs['participant'] == 'sub-01'
 
 
-@pytest.mark.parametrize('credentials', [False, True])
-def test_a_refused_image_names_the_asset_instructions(credentials, tmp_path, monkeypatch):
-    import brainscore
-    from brainscore.data import local
-    signed = _Storage({}) if credentials else _NoCredentials()
-    packaged = _images_only(tmp_path, monkeypatch, signed, _Storage({}))
-    with pytest.raises(local.LocalDataMissing, match='python -m brainscore.data things-images') as caught:
-        brainscore.load_stimulus_set('things-eeg2')
-    assert 'package things-eeg2' not in str(caught.value) and 'refused' in str(caught.value)
-    files = [path.relative_to(packaged).as_posix() for path in packaged.rglob('*') if not path.is_dir()]
-    assert files == ['stimuli.csv']                 # the image folders stay, with no image and no .part file
+@pytest.mark.parametrize('second', ['succeeds', 'fails'])
+def test_two_parallel_fetches_of_one_file_each_use_their_own_temporary_file(second, tmp_path, monkeypatch):
+    import threading
+    from brainscore.data.things_eeg2 import data
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    hosted = tmp_path / 'home' / 'hosted' / 'things-eeg2'
+    storage = _hosted(monkeypatch, {'stimuli.csv': b'hosted table'})
+    both = threading.Barrier(2, timeout=10)         # both calls are in their download at once, in any order
+    download, temporary = storage.download_file, []
+
+    def downloading(bucket, key, path):
+        temporary.append(path)
+        both.wait()
+        download(bucket, key, path)
+        if second == 'fails' and threading.current_thread().name == 'second':
+            raise OSError('the connection of the second call broke')
+    storage.download_file = downloading
+    results = {}
+
+    def read(name):
+        try:
+            results[name] = data.packaged_file('stimuli.csv').read_bytes()
+        except OSError as error:
+            results[name] = error
+    threads = [threading.Thread(target=read, args=(name,), name=name) for name in ('first', 'second')]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert len(set(temporary)) == 2 and results['first'] == b'hosted table'
+    assert results['second'] == b'hosted table' if second == 'succeeds' else isinstance(results['second'], OSError)
+    assert sorted(path.name for path in hosted.iterdir()) == ['stimuli.csv']
+    assert (hosted / 'stimuli.csv').read_bytes() == b'hosted table'
 
 
-def test_an_image_with_no_network_keeps_its_error(tmp_path, monkeypatch):
-    import brainscore
-    from botocore.exceptions import EndpointConnectionError
-    _images_only(tmp_path, monkeypatch, _NoCredentials(), _NoNetwork())
-    with pytest.raises(EndpointConnectionError):
-        brainscore.load_stimulus_set('things-eeg2')
+def test_a_given_source_that_is_the_default_source_folder_gives_the_images(tmp_path, monkeypatch, capsys):
+    # The user gives --source, so its object_images folder is read, at any path.
+    import json
+    from brainscore.data import package_data
+    home = tmp_path / 'home'
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(home))
+    monkeypatch.setenv('BRAINIO_HOME', str(tmp_path / 'brainio'))
+    source = make_source(home / 'sources' / 'things-eeg2')
+    default = package_data('things-eeg2', source=source, part='sub-01')       # no things-images build
+    assert json.loads((default / 'build.json').read_text())['not verified']
+    assert f'Not verified: the images of {source / "object_images"}' in capsys.readouterr().out

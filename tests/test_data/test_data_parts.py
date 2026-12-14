@@ -1,6 +1,7 @@
-"""``package_data(name, part=...)``: a part is added to an existing output, and a stopped build in
-parts continues where it ended. A made-up plugin whose script writes one folder per part, and the
-NSD plugin on its made-up store."""
+"""``package_data(name, part=...)``: a part that ``build.json`` does not list is added to an output that exists,
+and any other run into an output that exists, the command without a part included, is refused with one text, whose
+remedies (delete the folder, run again; add one part with ``--part``) the tests run. A made-up plugin whose script writes one
+folder per part, and the NSD plugin on its made-up store."""
 import json
 import os
 import sys
@@ -19,8 +20,6 @@ source, out, part = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.ar
 log = source / 'built.txt'
 (out / 'shared.csv').write_text((source / 'shared.csv').read_text())
 for name in [part] if part else ['a', 'b']:
-    if (out / name.lower() / 'done.json').is_file():
-        continue
     if name == os.environ.get('MADE_UP_STOP_AT'):
         raise SystemExit('stopped')
     (out / name.lower() / 'values.csv').parent.mkdir(parents=True, exist_ok=True)
@@ -64,55 +63,16 @@ def test_a_second_part_is_added_to_the_output_of_the_first(source, tmp_path):
     assert not list(tmp_path.glob('.brainscore-*'))
 
 
-def test_a_listed_part_is_not_built_again_and_an_output_built_whole_holds_every_part(source, tmp_path, capsys):
-    package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
-    package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
-    assert 'packaged already' in capsys.readouterr().out and _built(source) == 'a'
-    package_data('made-up-parts', source=source, output=tmp_path / 'whole')
-    assert 'parts' not in json.loads((tmp_path / 'whole' / 'build.json').read_text())
-    package_data('made-up-parts', source=source, output=tmp_path / 'whole', part='b')
-    assert _built(source) == 'aab'
-
-
-def test_a_stopped_whole_run_leaves_no_output_and_the_next_run_continues(source, tmp_path, monkeypatch):
+def test_a_stopped_whole_run_leaves_no_output_and_the_next_run_builds_again(source, tmp_path, monkeypatch):
     monkeypatch.setenv('MADE_UP_STOP_AT', 'b')
-    with pytest.raises(RuntimeError, match='stopped') as stopped:
+    with pytest.raises(RuntimeError, match='stopped'):
         package_data('made-up-parts', source=source, output=tmp_path / 'out')
-    assert not (tmp_path / 'out').exists()
-    assert 'continues' in '\n'.join(getattr(stopped.value, '__notes__', []))
+    assert not (tmp_path / 'out').exists() and not list(tmp_path.glob('.brainscore-*'))
     monkeypatch.delenv('MADE_UP_STOP_AT')
     package_data('made-up-parts', source=source, output=tmp_path / 'out')
-    assert _built(source) == 'ab'                              # a was not built again
+    assert _built(source) == 'aab'                             # a is built again: nothing of a stopped run is kept
     assert {p.name for p in (tmp_path / 'out').iterdir()} == {'a', 'b', 'shared.csv', 'build.json'}
     assert not list(tmp_path.glob('.brainscore-*'))
-
-
-def test_a_part_folder_that_is_not_listed_is_replaced(source, tmp_path):
-    out = tmp_path / 'out'
-    package_data('made-up-parts', source=source, output=out, part='a')
-    (out / 'b').mkdir()
-    (out / 'b' / 'half.csv').write_text('x\n')                # a move that stopped before the record
-    package_data('made-up-parts', source=source, output=out, part='b')
-    assert sorted(p.name for p in (out / 'b').iterdir()) == ['done.json', 'values.csv']
-
-
-def test_a_shared_file_that_differs_stops_the_part_and_changes_nothing(source, tmp_path):
-    out = tmp_path / 'out'
-    package_data('made-up-parts', source=source, output=out, part='a')
-    before = (out / 'build.json').read_text()
-    (source / 'shared.csv').write_text('y\n2\n')
-    with pytest.raises(ValueError, match='shared.csv'):
-        package_data('made-up-parts', source=source, output=out, part='b')
-    assert not (out / 'b').exists() and (out / 'build.json').read_text() == before
-
-
-def test_an_output_of_other_data_and_a_second_run_at_the_same_time_are_refused(source, tmp_path):
-    (tmp_path / 'other').mkdir()
-    with pytest.raises(FileExistsError, match='not a packaged output of made-up-parts'):
-        package_data('made-up-parts', source=source, output=tmp_path / 'other', part='a')
-    (tmp_path / '.brainscore-build-out.lock').write_text('')
-    with pytest.raises(FileExistsError, match='another run'):
-        package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
 
 
 def test_nsd_packages_one_participant_after_the_other(tmp_path, monkeypatch):
@@ -135,6 +95,25 @@ def test_nsd_packages_one_participant_after_the_other(tmp_path, monkeypatch):
                                       np.load(out / participant / 'betas_mean.npy'))
 
 
+def test_nsd_adds_a_participant_from_a_larger_source_after_the_refused_whole_command(tmp_path, monkeypatch):
+    import nibabel
+    from brainscore.data import packaging
+    from tests.nsd_stand_in import make_source
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    monkeypatch.setattr(packaging, '_expected', lambda name, builder: {})
+    make_source(tmp_path / 'one', nibabel, participants=1)
+    make_source(tmp_path / 'two', nibabel, participants=2)
+    out = tmp_path / 'out'
+    package_data('allen2022-nsd', source=tmp_path / 'one', output=out, part='subj01')
+    before = _snapshot(out)
+    with pytest.raises(FileExistsError, match=_refused(out, parts=True)):
+        package_data('allen2022-nsd', source=tmp_path / 'one', output=out)
+    assert _snapshot(out) == before
+    package_data('allen2022-nsd', source=tmp_path / 'two', output=out, part='subj02')
+    assert json.loads((out / 'build.json').read_text())['parts'] == ['subj01', 'subj02']
+    assert np.load(out / 'subj02' / 'betas_mean.npy').size and (out / 'subj02' / 'done.json').is_file()
+
+
 @pytest.mark.parametrize('part', ['b/', '/b', 'b//c', './b', 'b/..', '..'])
 def test_a_part_that_is_not_a_plain_relative_folder_name_is_refused_before_the_build(part, source, tmp_path):
     package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
@@ -146,7 +125,7 @@ def test_a_part_that_is_not_a_plain_relative_folder_name_is_refused_before_the_b
 
 def test_a_part_the_script_writes_under_another_folder_name_is_refused_also_first(source, tmp_path):
     # The script writes part 'B' under the folder 'b' (an alias); the part must name its folder.
-    with pytest.raises(ValueError, match='wrote no folder B'):
+    with pytest.raises(ValueError, match='wrote no file of the part B'):
         package_data('made-up-parts', source=source, output=tmp_path / 'out', part='B')
     assert not (tmp_path / 'out').exists()
 
@@ -159,37 +138,6 @@ def test_one_lock_for_the_output_refuses_a_run_of_another_part_at_the_same_time(
     assert json.loads((tmp_path / 'out' / 'build.json').read_text())['parts'] == ['a']
 
 
-def test_a_stop_while_a_parent_part_replaces_a_finished_child_keeps_the_child(source, tmp_path, monkeypatch):
-    out = tmp_path / 'out'
-    package_data('made-up-parts', source=source, output=out, part='a/x')
-    rename = os.rename
-
-    def stop(src, dst):
-        if str(dst) == str(out / 'a') and '.brainscore-build-' in str(src) and '.replaced' not in str(src):
-            raise OSError('stopped while the part moves in')
-        return rename(src, dst)
-    monkeypatch.setattr(os, 'rename', stop)
-    with pytest.raises(OSError, match='stopped'):
-        package_data('made-up-parts', source=source, output=out, part='a')
-    monkeypatch.setattr(os, 'rename', rename)
-    assert (out / 'a' / 'x' / 'values.csv').is_file()
-    assert json.loads((out / 'build.json').read_text())['parts'] == ['a/x']
-
-
-def test_a_stale_record_and_an_unfinished_file_in_a_kept_folder_do_not_reach_the_output(source, tmp_path):
-    staging = tmp_path / '.brainscore-build-out'
-    staging.mkdir()
-    (staging / 'build.json').write_text('{"stale": true}')
-    package_data('made-up-parts', source=source, output=tmp_path / 'out')
-    assert 'build.json' not in json.loads((tmp_path / 'out' / 'build.json').read_text())['files']
-    staging = tmp_path / '.brainscore-build-other'
-    staging.mkdir()
-    (staging / 'c').mkdir()
-    (staging / 'c' / 'values.part.npy').write_text('half')
-    with pytest.raises(ValueError, match='values.part.npy'):
-        package_data('made-up-parts', source=source, output=tmp_path / 'other')
-
-
 def test_npz_files_with_missing_values_and_other_bytes_are_the_same_file(tmp_path):
     from brainscore.data.packaging import _same_file
     values = np.array([1.0, np.nan])
@@ -200,40 +148,12 @@ def test_npz_files_with_missing_values_and_other_bytes_are_the_same_file(tmp_pat
     assert not _same_file(tmp_path / 'one.npz', tmp_path / 'three.npz')
 
 
-def test_the_command_prints_where_the_stopped_build_is_kept(source, tmp_path, monkeypatch, capsys):
+def test_the_command_of_a_stopped_build_keeps_no_staging_folder(source, tmp_path, monkeypatch, capsys):
     from brainscore.data.__main__ import main
     monkeypatch.setenv('MADE_UP_STOP_AT', 'b')
     with pytest.raises(SystemExit):
         main(['package', 'made-up-parts', '--source', str(source), '--output', str(tmp_path / 'out')])
-    assert 'continues' in capsys.readouterr().err
-
-
-def test_a_damaged_record_and_parts_that_differ_by_a_slash(source, tmp_path):
-    from brainscore.data.packaging import _staging
-    (tmp_path / 'out').mkdir()
-    (tmp_path / 'out' / 'build.json').write_text('{"name": "made-up-parts", "fi')
-    with pytest.raises(FileExistsError, match='build.json'):
-        package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
-    assert _staging(tmp_path / 'out', 'a/b') != _staging(tmp_path / 'out', 'a-b')
-
-
-def test_a_stop_at_the_record_of_a_parent_part_leaves_a_folder_the_next_run_completes(source, tmp_path, monkeypatch):
-    out = tmp_path / 'out'
-    package_data('made-up-parts', source=source, output=out, part='a/x')
-    replace = os.replace
-
-    def stop(src, dst):
-        if str(dst) == str(out / 'build.json'):
-            raise OSError('stopped at the record')
-        return replace(src, dst)
-    monkeypatch.setattr(os, 'replace', stop)
-    with pytest.raises(OSError, match='stopped at the record'):
-        package_data('made-up-parts', source=source, output=out, part='a')
-    monkeypatch.setattr(os, 'replace', replace)
-    assert (out / 'a' / 'x' / 'values.csv').is_file()                     # the child is back
-    package_data('made-up-parts', source=source, output=out, part='a')    # the kept build completes
-    assert json.loads((out / 'build.json').read_text())['parts'] == ['a']
-    assert not [p for p in out.rglob('*') if p.name.startswith(('.replaced', '.build.json'))]
+    assert 'stopped' in capsys.readouterr().err and not list(tmp_path.glob('.brainscore-*'))
 
 
 def test_two_builds_that_fetch_their_source_take_turns(source, tmp_path, monkeypatch):
@@ -249,3 +169,109 @@ def test_two_builds_that_fetch_their_source_take_turns(source, tmp_path, monkeyp
     lock.unlink()
     package_data('made-up-parts', source=source, output=tmp_path / 'one', part='a')
     assert not lock.exists()
+
+
+def _refused(out, parts=False):
+    """The one text of a run into an output that exists; ``parts``: of the command without a part."""
+    import re
+    return (re.escape(f'The output {out} exists') + '.*'
+            + re.escape(f'To build {"all of it " if parts else ""}again, delete the folder {out}, then run the command '
+                        'again.' + (' To add one part, run the command with --part <part>.' if parts else '')))
+
+
+def _snapshot(out):
+    return {path.relative_to(out).as_posix(): path.read_bytes() for path in out.rglob('*') if path.is_file()}
+
+
+def _delete(out):
+    import shutil
+    shutil.rmtree(out)
+
+
+def test_a_whole_output_that_exists_is_refused_and_its_remedy_builds_it_again(source, tmp_path):
+    out = tmp_path / 'out'
+    package_data('made-up-parts', source=source, output=out)
+    (source / 'a.txt').write_text('3')
+    for part in (None, 'a', 'b'):        # an output built whole holds every part
+        with pytest.raises(FileExistsError, match=_refused(out, parts=part is None)):
+            package_data('made-up-parts', source=source, output=out, part=part)
+    assert _built(source) == 'ab' and (out / 'a' / 'values.csv').read_text() == 'x\n1\n'
+    _delete(out)
+    package_data('made-up-parts', source=source, output=out)
+    assert (out / 'a' / 'values.csv').read_text() == 'x\n3\n'
+
+
+def test_the_same_part_asked_again_is_refused_and_its_remedy_builds_it_again(source, tmp_path):
+    out = tmp_path / 'out'
+    package_data('made-up-parts', source=source, output=out, part='a')
+    with pytest.raises(FileExistsError, match=_refused(out)) as refused:
+        package_data('made-up-parts', source=source, output=out, part='a')
+    assert 'its build.json lists the part a' in str(refused.value)
+    assert _built(source) == 'a'
+    _delete(out)
+    package_data('made-up-parts', source=source, output=out, part='a')
+    assert _built(source) == 'aa' and (out / 'a' / 'values.csv').read_text() == 'x\n1\n'
+
+
+def test_the_whole_command_on_an_output_with_parts_is_refused_and_each_remedy_runs(source, tmp_path):
+    out = tmp_path / 'out'
+    package_data('made-up-parts', source=source, output=out, part='a')
+    before = _snapshot(out)
+    with pytest.raises(FileExistsError, match=_refused(out, parts=True)):
+        package_data('made-up-parts', source=source, output=out)
+    assert _snapshot(out) == before and _built(source) == 'a'
+    package_data('made-up-parts', source=source, output=out, part='b')        # add one part
+    assert json.loads((out / 'build.json').read_text())['parts'] == ['a', 'b']
+    assert (out / 'b' / 'values.csv').read_text() == 'x\n2\n'
+    _delete(out)                                                                # build all of it again
+    package_data('made-up-parts', source=source, output=out)
+    assert 'parts' not in json.loads((out / 'build.json').read_text())
+    assert (out / 'a' / 'values.csv').read_text() == 'x\n1\n' and (out / 'b' / 'values.csv').read_text() == 'x\n2\n'
+
+
+@pytest.mark.parametrize('change', ['differs', 'absent'])
+def test_a_shared_file_that_differs_or_is_absent_is_refused_before_any_change_and_its_remedy_runs(change, source,
+                                                                                                   tmp_path):
+    out = tmp_path / 'out'
+    package_data('made-up-parts', source=source, output=out, part='a')
+    before = (out / 'build.json').read_text()
+    if change == 'differs':
+        (source / 'shared.csv').write_text('y\n2\n')
+    else:
+        (out / 'shared.csv').unlink()
+    with pytest.raises(FileExistsError, match=_refused(out)):
+        package_data('made-up-parts', source=source, output=out, part='b')
+    assert not (out / 'b').exists() and (out / 'build.json').read_text() == before
+    _delete(out)
+    package_data('made-up-parts', source=source, output=out, part='b')
+    assert (out / 'b' / 'values.csv').read_text() == 'x\n2\n'
+
+
+def test_a_part_run_stopped_during_its_placement_is_built_again_by_the_same_command(source, tmp_path, monkeypatch):
+    out = tmp_path / 'out'
+    package_data('made-up-parts', source=source, output=out, part='a')
+    replace = os.replace
+
+    def stop(src, dst):
+        if str(dst) == str(out / 'b' / 'done.json'):
+            raise OSError('stopped while the part moves in')
+        return replace(src, dst)
+    monkeypatch.setattr(os, 'replace', stop)
+    with pytest.raises(OSError, match='stopped'):
+        package_data('made-up-parts', source=source, output=out, part='b')
+    monkeypatch.setattr(os, 'replace', replace)
+    assert json.loads((out / 'build.json').read_text())['parts'] == ['a']        # b is not complete
+    package_data('made-up-parts', source=source, output=out, part='b')
+    record = json.loads((out / 'build.json').read_text())
+    assert record['parts'] == ['a', 'b'] and (out / 'b' / 'values.csv').read_text() == 'x\n2\n'
+    assert not list(tmp_path.glob('.brainscore-*'))
+
+
+def test_an_output_of_other_data_is_refused_with_the_one_text(source, tmp_path):
+    (tmp_path / 'other').mkdir()
+    (tmp_path / 'other' / 'build.json').write_text('{"name": "made-up-parts", "fi')
+    with pytest.raises(FileExistsError, match='no build.json of made-up-parts'):
+        package_data('made-up-parts', source=source, output=tmp_path / 'other', part='a')
+    _delete(tmp_path / 'other')
+    package_data('made-up-parts', source=source, output=tmp_path / 'other', part='a')
+    assert (tmp_path / 'other' / 'a' / 'values.csv').read_text() == 'x\n1\n'

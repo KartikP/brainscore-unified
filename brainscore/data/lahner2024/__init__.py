@@ -197,8 +197,19 @@ def load_lahner2024_stimulus_set():
     )
 
 
-def _load_assembly(identifier: str, version_id: str, sha1: str, merge_stimulus_set_meta: bool):
+def _built(name: str, file: str):
+    """``file`` of the local build in ``$BRAINIO_HOME/packaged/<name>`` (``package_data(name)``) when it is there,
+    else None."""
+    from brainscore.data._local_build import built_file
+    from brainscore.data.packaging import brainio_home
+    return built_file(brainio_home() / 'packaged' / name, file)
+
+
+def _load_assembly(identifier: str, version_id: str, sha1: str, merge_stimulus_set_meta: bool,
+                   built: Optional[Path] = None):
+    """The hosted assembly, or ``built``: the file of a local build, read as the hosted file is."""
     from brainscore import load_stimulus_set
+    from brainscore_core.supported_data_standards.brainio import assemblies
     from brainscore_core.supported_data_standards.brainio.assemblies import (
         NeuronRecordingAssembly,
     )
@@ -206,6 +217,14 @@ def _load_assembly(identifier: str, version_id: str, sha1: str, merge_stimulus_s
         load_assembly_from_s3,
     )
 
+    if built is not None:
+        stimulus_set = load_stimulus_set(STIMULUS_ID)
+        loader = (assemblies.StimulusMergeAssemblyLoader if merge_stimulus_set_meta
+                  else assemblies.StimulusReferenceAssemblyLoader)
+        assembly = loader(cls=NeuronRecordingAssembly, file_path=built, stimulus_set=stimulus_set,
+                          stimulus_set_identifier=stimulus_set.identifier).load()
+        assembly.attrs['identifier'] = identifier
+        return assembly
     return load_assembly_from_s3(
         identifier=identifier,
         version_id=version_id,
@@ -224,17 +243,19 @@ def load_lahner2024_assembly(merge_stimulus_set_meta: bool = True):
 def load_lahner2024_timeresolved_assembly(
         merge_stimulus_set_meta: bool = False):
     return _load_assembly(TIMERESOLVED_ASSEMBLY_ID, TIMERESOLVED_ASSEMBLY_VERSION_ID,
-                          TIMERESOLVED_ASSEMBLY_SHA1, merge_stimulus_set_meta)
+                          TIMERESOLVED_ASSEMBLY_SHA1, merge_stimulus_set_meta,
+                          _built('lahner2024-timeresolved', f'assy_{TIMERESOLVED_ASSEMBLY_ID}.nc'))
 
 
-def _load_csv_sidecar(identifier: str, version_id: str, sha1: str):
-    """A hosted CSV sidecar, fetched once, checked against its sha1 and cached."""
+def _load_csv_sidecar(identifier: str, version_id: str, sha1: str, name: str):
+    """The file of the local build of ``name`` when it is there, else the hosted sidecar (fetched once, sha1
+    checked)."""
     import pandas as pd
     from brainscore_core.supported_data_standards.brainio.s3 import get_path
 
     bucket, folder = STIMULUS_BUCKET.split('/', 1)
-    return pd.read_csv(get_path(identifier, 'csv', bucket, version_id, sha1,
-                                filename_prefix='', folder_name=folder))
+    return pd.read_csv(_built(name, f'{identifier}.csv') or get_path(
+        identifier, 'csv', bucket, version_id, sha1, filename_prefix='', folder_name=folder))
 
 
 def load_lahner2024_timeresolved_events():
@@ -242,6 +263,7 @@ def load_lahner2024_timeresolved_events():
         TIMERESOLVED_EVENTS_ID,
         TIMERESOLVED_EVENTS_VERSION_ID,
         TIMERESOLVED_EVENTS_SHA1,
+        'lahner2024-timeresolved',
     )
 
 
@@ -250,6 +272,7 @@ def load_lahner2024_timeresolved_motion():
         TIMERESOLVED_MOTION_ID,
         TIMERESOLVED_MOTION_VERSION_ID,
         TIMERESOLVED_MOTION_SHA1,
+        'lahner2024-motion',
     )
 
 

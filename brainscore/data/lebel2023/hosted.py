@@ -1,7 +1,8 @@
 """The hosted LeBel2023-UTS03 files: one responses assembly shared by two stimulus sets.
 
 Built with the registered default settings by ``data_packaging/package_hosted.py``.
-Each file is fetched once, checked against its sha1 and cached locally.
+Each file is fetched once, checked against its sha1 and cached locally. A file of the local build in the
+default output of ``package_data('lebel2023')`` (``$BRAINIO_HOME/packaged/lebel2023``) is read first when it is there.
 """
 from typing import Optional
 
@@ -29,7 +30,13 @@ def available() -> bool:
 
 
 def _fetch(kind: str, identifier: str, extension: str, prefix: str):
+    """The file of the local build (``package_data('lebel2023')``) when it is there, else the hosted file."""
+    from brainscore.data._local_build import built_file
+    from brainscore.data.packaging import brainio_home
     from brainscore_core.supported_data_standards.brainio.s3 import get_path
+    built = built_file(brainio_home() / 'packaged' / 'lebel2023', f'{prefix}{identifier}.{extension}')
+    if built is not None:
+        return built
     return get_path(identifier, extension, BUCKET, VERSION_ID[kind], SHA1[kind],
                     filename_prefix=prefix, folder_name=FOLDER)
 

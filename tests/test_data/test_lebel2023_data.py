@@ -172,3 +172,48 @@ def test_registered_views_use_the_hosted_files_by_default():
     assert hosted.available()
     assert {'LeBel2023-UTS03', 'LeBel2023-UTS03-words'} <= set(brainscore.stimulus_set_registry)
     assert 'LeBel2023-UTS03' in brainscore.data_registry
+
+
+def _lebel_records():
+    from brainscore import data_builder_registry
+    from brainscore.data import packaging
+    builder = data_builder_registry['lebel2023']()
+    return builder, packaging._expected('lebel2023', builder)
+
+
+def test_the_reference_records_have_the_form_that_the_check_reads():
+    from brainscore.data import packaging
+    builder, recorded = _lebel_records()
+    assert set(recorded) == set(builder.sha1)       # the registered assembly and the two stimulus tables
+    for file, entry in recorded.items():
+        assert set(entry) == {'bytes', 'counts', 'sha1', 'record'} and entry['sha1'] == builder.sha1[file]
+        record = entry['record']                    # a record and no digest: the record decides
+        assert record['kind'] == ('netcdf' if file.endswith('.nc') else 'table') and record['sample'] == packaging._SAMPLE
+        for part in record['parts']:
+            assert {'name', 'dims', 'type', 'shape'} <= set(part)
+            assert 'digest' in part or {'places', 'missing', 'sample', *packaging._STATISTICS} <= set(part)
+
+
+def test_a_table_that_differs_in_one_sampled_value_is_refused_by_its_record(monkeypatch):
+    # The float column of the TR table: its record samples each of its values, so they can be made from it.
+    import base64
+    import pandas as pd
+    from brainscore.data import packaging
+    builder, recorded = _lebel_records()
+    file = 'stimulus_LeBel2023-UTS03.csv'
+    record = recorded[file]['record']
+    columns = {part['name'].removeprefix('column '): part for part in record['parts']}
+    timing = columns['tr_time_sec']
+    rows = timing['shape'][0]
+    values = np.empty(rows)
+    values[np.random.default_rng(0).choice(rows, rows, replace=False)] = np.frombuffer(
+        base64.b64decode(timing['sample']), dtype='<f8')
+    table = pd.DataFrame({name: values if name == 'tr_time_sec' else np.zeros(rows, dtype=part['type'])
+                          for name, part in columns.items()})
+    timed = lambda content: [d for d in packaging._record_differences(content, record) if 'tr_time_sec' in d]  # noqa: E731
+    assert timed(table) == []
+    table.loc[0, 'tr_time_sec'] += 1.0              # each row is a sampled position
+    assert any('sampled values' in difference for difference in timed(table))
+    monkeypatch.setattr(packaging, '_registered_copy', lambda *args: None)     # no registered copy on this machine
+    outcome, problem = packaging._check(builder, recorded[file], file, {'sha1': '0' * 40, 'digest': None}, table)
+    assert outcome == 'failed' and 'differs from the reference record' in problem and 'tr_time_sec sampled' in problem

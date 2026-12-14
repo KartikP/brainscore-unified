@@ -28,7 +28,6 @@ import xarray as xr
 import brainscore
 import brainscore.data
 from brainscore import data_builder_registry
-from tests.test_data.test_things_eeg2 import make_source as make_things_eeg2_source
 from brainscore.data import DataBuilder, package_data
 from brainscore.data import local
 from brainscore.data.local import LocalDataMissing
@@ -229,6 +228,27 @@ def test_ewok_packages_from_the_source_folder_of_the_one_rule(tmp_path, monkeypa
     assert printed.splitlines()[-3:] == [
         f'The data is now in: {output}', 'The benchmarks read it there. No more steps.',
         'Check: 2 no expected record.']
+
+
+def test_a_second_ewok_run_is_refused_until_the_output_is_deleted_and_then_builds_from_the_changed_source(
+        tmp_path, monkeypatch, offline):
+    import shutil
+    from brainscore.data.ewok.data import load_prepared
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
+    source = tmp_path / 'sources' / 'ewok'
+    source.mkdir(parents=True)
+    row = dict(Domain='synthetic', MetaTemplateID='1', TemplateID='0', Version='0', Context1='context A',
+               Context2='context B', Target1='target A', Target2='target B')
+    pd.DataFrame([row]).to_csv(source / 'native.csv', index=False)
+    output = package_data('ewok')
+    pd.DataFrame([{**row, 'Target1': 'target C'}]).to_csv(source / 'native.csv', index=False)
+    with pytest.raises(FileExistsError, match=re.escape(f'The output {output} exists. To build again, delete the '
+                                                        f'folder {output}, then run the command again.')):
+        package_data('ewok')
+    assert len(load_prepared()[0]) == 1 and 'target C' not in (output / 'items.json').read_text()
+    shutil.rmtree(output)                       # the remedy, then the command
+    package_data('ewok')
+    assert len(load_prepared()[0]) == 1 and 'target C' in (output / 'items.json').read_text()
 
 
 def _made_up_rajalingham():
@@ -466,7 +486,7 @@ def test_a_staging_unlink_error_after_a_link_names_the_published_file(tmp_path, 
     unlink = os.unlink
 
     def refuse(path, *args, **kwargs):
-        if '.brainscore-build-' in str(path):
+        if '.brainscore-build-' in str(path) and not str(path).endswith('.lock'):    # the lock file is removed
             raise OSError('staging unlink denied')
         return unlink(path, *args, **kwargs)
     monkeypatch.setattr(os, 'unlink', refuse)
@@ -486,6 +506,19 @@ def test_an_interrupt_after_a_publication_names_the_published_file(tmp_path, mon
         package_data('made-up', source=source)
     assert str(place) in '\n'.join(getattr(interrupted.value, '__notes__', []))
     assert place.read_bytes() == b'registered a'
+
+
+def test_a_second_run_into_the_default_output_of_hosted_files_is_refused_until_it_is_deleted(tmp_path, monkeypatch,
+                                                                                            offline):
+    import shutil
+    source, sha1 = _hosted(tmp_path, monkeypatch, {'a.bin': b'registered a'})
+    place, default = tmp_path / 'brainio' / sha1['a.bin'] / 'a.bin', tmp_path / 'brainio' / 'packaged' / 'made-up'
+    package_data('made-up', source=source)
+    with pytest.raises(FileExistsError, match=re.escape(f'delete the folder {default}, then run the command again')):
+        package_data('made-up', source=source)
+    shutil.rmtree(default)                          # the remedy, then the command
+    package_data('made-up', source=source)
+    assert place.read_bytes() == b'registered a' and (default / 'build.json').is_file()
 
 
 def test_a_relative_brainio_home_is_printed_as_an_absolute_place(tmp_path, monkeypatch, capsys, offline):
@@ -534,9 +567,8 @@ def test_a_failed_check_keeps_the_build_and_a_new_run_builds_again(tmp_path, mon
     assert first.is_absolute() and stat.S_IMODE(first.stat().st_mode) == 0o700
     assert (first / 'table.csv').read_bytes() == b'x,y\n1.00,a\n'
     assert not (tmp_path / 'out').exists()                                    # the read place is untouched
-    before = {path.name: path.read_bytes() for path in first.iterdir()}
     second = kept_folder()                                                    # a new run builds again
-    assert second != first and {path.name: path.read_bytes() for path in first.iterdir()} == before
+    assert second != first and sorted(path.name for path in second.iterdir()) == ['table.csv']
 
 
 def test_a_failure_after_the_check_passed_keeps_no_build(tmp_path, monkeypatch, offline):
@@ -544,7 +576,7 @@ def test_a_failure_after_the_check_passed_keeps_no_build(tmp_path, monkeypatch, 
     write_text = pathlib.Path.write_text
 
     def refuse(self, *args, **kwargs):
-        if self.name == 'build.json':
+        if 'build.json' in self.name:       # the record, or the new file that takes its place
             raise OSError('the record cannot be written')
         return write_text(self, *args, **kwargs)
     monkeypatch.setattr(pathlib.Path, 'write_text', refuse)
@@ -567,19 +599,11 @@ def test_an_interrupt_during_the_check_names_the_kept_build(tmp_path, monkeypatc
     assert (kept / 'table.csv').exists() and not (tmp_path / 'out').exists()
 
 
-def _empty_default(tmp_path, mode=0o700, name='made-up'):
-    """The empty default output that an older refused load left, with ``mode``; its inode and mode."""
-    default = tmp_path / 'home' / 'packaged' / name
-    default.mkdir(parents=True)
-    default.chmod(mode)
-    return default, (default.stat().st_ino, stat.S_IMODE(default.stat().st_mode))
-
-
 def _fail_at(failure, monkeypatch):
     """Make the build fail inside the builder: in its script, at its check or at its publication."""
     from brainscore.data import packaging
     if failure == 'script':
-        def run(command, source, output, work, part=''):
+        def run(command, source, output, work, *args):
             (output / 'half.csv').write_text('x\n')
             raise RuntimeError('made_up_copy stopped: 1')
         monkeypatch.setattr(packaging, '_run', run)
@@ -596,79 +620,21 @@ def _fail_at(failure, monkeypatch):
 def test_a_failure_inside_the_builder_leaves_the_output_as_it_found_it(output, failure, tmp_path, monkeypatch,
                                                                        offline):
     source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
-    folder, before = _empty_default(tmp_path)
+    folder = tmp_path / 'home' / 'packaged' / 'made-up'
     given = {'none': None, 'default': folder, 'other': tmp_path / 'other', 'absent': tmp_path / 'absent'}[output]
-    if output == 'other':                          # another empty folder given as output: refused, as before
+    if output == 'other':                          # another empty folder given as output: refused
         given.mkdir()
         given.chmod(0o700)
         folder, before = given, (given.stat().st_ino, 0o700)
     _fail_at(failure, monkeypatch)
     with pytest.raises((RuntimeError, ValueError, OSError)):
         package_data('made-up', source=source, output=given)
-    if output == 'absent':                         # the call made no folder that stays
-        assert not os.path.lexists(given)
+    if output != 'other':                          # the call made no folder that stays
+        assert not os.path.lexists(given or folder)
     else:
         assert (folder.stat().st_ino, stat.S_IMODE(folder.stat().st_mode)) == before and not any(folder.iterdir())
     if failure != 'check':                         # only a build that a failed check stopped is kept
         assert not list(tmp_path.glob('**/.brainscore-*'))
-
-
-@pytest.mark.parametrize('mode', [0o700, 0o750])
-def test_a_build_into_the_empty_default_output_keeps_its_mode(mode, tmp_path, monkeypatch, offline):
-    source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
-    default, _ = _empty_default(tmp_path, mode)
-    assert package_data('made-up', source=source) == default
-    assert stat.S_IMODE(default.stat().st_mode) == mode and (default / 'table.csv').read_bytes() == b'x\n1\n'
-    assert stat.S_IMODE((default / 'table.csv').stat().st_mode) == 0o600
-
-
-def test_a_part_is_built_into_the_empty_default_output(tmp_path, monkeypatch, offline):
-    scripts = tmp_path / 'scripts'
-    scripts.mkdir()
-    (scripts / 'made_up_part.py').write_text(
-        'import pathlib, shutil, sys\nshutil.copytree(sys.argv[1], pathlib.Path(sys.argv[2]) / sys.argv[3])\n')
-    monkeypatch.syspath_prepend(str(scripts))
-    monkeypatch.setitem(data_builder_registry, 'made-up-parts', lambda: DataBuilder(
-        source='made up', access='public', layout='any files', needs='nothing', writes='a part',
-        build='python -m made_up_part {source} {output} {part}'))
-    source = tmp_path / 'source'
-    source.mkdir()
-    (source / 'table.csv').write_bytes(b'x\n1\n')
-    default, _ = _empty_default(tmp_path, name='made-up-parts')
-    package_data('made-up-parts', source=source, part='sub-01')
-    assert (default / 'sub-01' / 'table.csv').exists()
-    assert json.loads((default / 'build.json').read_text())['parts'] == ['sub-01']
-
-
-def test_a_link_to_an_empty_folder_is_no_empty_output(tmp_path, monkeypatch, offline):
-    source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
-    target, before = _empty_default(tmp_path, name='target')
-    default = target.with_name('made-up')
-    default.symlink_to(target)
-    with pytest.raises(FileExistsError, match='already exists'):
-        package_data('made-up', source=source)
-    assert default.is_symlink() and (target.stat().st_ino, stat.S_IMODE(target.stat().st_mode)) == before
-    assert not any(target.iterdir())
-
-
-@pytest.mark.parametrize('when', ['before', 'during'])
-def test_an_output_that_holds_a_file_is_refused_and_untouched(when, tmp_path, monkeypatch, offline):
-    from brainscore.data import packaging
-    source = _made_up_plugin(tmp_path, monkeypatch, {'table.csv': b'x\n1\n'})
-    default, before = _empty_default(tmp_path)
-    if when == 'before':
-        (default / 'notes.txt').write_text('mine\n')
-    else:
-        run = packaging._run
-
-        def run_and_write(*args, **kwargs):
-            run(*args, **kwargs)
-            (default / 'notes.txt').write_text('mine\n')
-        monkeypatch.setattr(packaging, '_run', run_and_write)
-    with pytest.raises(FileExistsError):
-        package_data('made-up', source=source)
-    assert [path.name for path in default.iterdir()] == ['notes.txt'] and (default / 'notes.txt').read_text() == 'mine\n'
-    assert (default.stat().st_ino, stat.S_IMODE(default.stat().st_mode)) == before
 
 
 def test_a_readme_of_a_script_not_written_yet_has_no_record_and_a_missing_dependency_is_raised(
@@ -972,13 +938,28 @@ def _nsd_images_source(tmp_path, monkeypatch, offline):
     return tmp_path / 'nsd'
 
 
+def _things_eeg2_source(tmp_path, monkeypatch, offline):
+    from brainscore.data.things_eeg2 import data
+    from tests.test_data.test_things_eeg2 import PINNED, make_source
+    PINNED.clear()
+    source = make_source(tmp_path / 'things-eeg2')
+    monkeypatch.setattr(data, 'osf_record', lambda: dict(PINNED))
+    return source
+
+
+def _things_images_source(tmp_path, monkeypatch, offline):
+    from tests.test_data.test_things_images import make_source
+    make_source(tmp_path / 'served', monkeypatch)
+    return tmp_path / 'served'
+
+
 SOURCES = {'allen2022-nsd': _nsd_source, 'allen2022-nsd-images': _nsd_images_source, 'ewok': _ewok_source, 'lebel2023': _lebel_source, 'algonauts2025': _algonauts_film_source,
            'lahner2024-frames': _lahner_clips_source,
            'lahner2024-sound': _lahner_clips_source, 'lahner2024-timeresolved': _lahner_series_source,
            'lahner2024-motion': _lahner_motion_source, 'rajalingham2018-2afc': _rajalingham_source,
            'sun2025': _sun2025_source, 'cneuromod-things': _cneuromod_source,
            'cneuromod-things-timeseries': _cneuromod_source, 'cneuromod-movie10-timeseries': _cneuromod_source,
-           'things-eeg2': lambda tmp_path, monkeypatch, offline: make_things_eeg2_source(tmp_path / 'things-eeg2'),
+           'things-eeg2': _things_eeg2_source, 'things-images': _things_images_source,
            'cneuromod-mario-timeseries': _cneuromod_source}
 UPLOAD_FLAGS = {'lebel2023': '--upload', 'lahner2024-timeresolved': '--upload-to-s3',
                 'lahner2024-motion': '--upload-to-s3'}
@@ -994,7 +975,8 @@ def _package(name, tmp_path, monkeypatch, offline):
     from brainscore.data.__main__ import main
     source = SOURCES[name](tmp_path, monkeypatch, offline)
     _without_record(name, monkeypatch)
-    arguments = ['package', name, '--output', str(tmp_path / 'out')]
+    arguments = ['package', name, '--output', str(tmp_path / 'out')] + (
+        ['--accept-licence'] if '{accept}' in data_builder_registry[name]().build else [])
     return main(arguments + (['--source', str(source)] if source else []))
 
 
@@ -1089,8 +1071,13 @@ def test_every_expected_record_holds_what_the_check_reads(record):
         assert files, f'{record}: {name} records no file'
         for file, entry in files.items():
             assert re.fullmatch(r'[0-9a-f]{40}', entry['sha1']), f'{record}: {file} has no sha1'
-            assert entry['digest'] is None or re.fullmatch(r'[0-9a-f]{40}', entry['digest']), \
+            # An exact digest or a reference record, not both: the digest decides first, so a record beside it
+            # would never be read.
+            assert entry.get('digest') is None or re.fullmatch(r'[0-9a-f]{40}', entry['digest']), \
                 f'{record}: {file} has no exact digest'
+            assert entry.get('record') is None or (isinstance(entry['record'], dict) and entry.get('digest') is None
+                                                   and entry['record'].get('sample') == 20_000), \
+                f'{record}: {file} has a reference record beside a digest, or not of 20,000 sampled values'
 
 
 def test_the_package_ships_each_data_file_of_the_data_plugins(tmp_path):

@@ -1,16 +1,18 @@
 """Read the packaged THINGS EEG2 files: the trials of one participant and split
 (``load_dataset('things-eeg2', participant, split)``) and the images (``load_stimulus_set('things-eeg2')``).
 
-The files are read from ``$BRAINSCORE_DATA_HOME/packaged/things-eeg2`` (where ``package_data('things-eeg2')``
-writes them). A file that is not there is fetched from the Brain-Score storage
+A file is read from ``$BRAINSCORE_DATA_HOME/packaged/things-eeg2`` when it is there: the local build
+(``package_data('things-eeg2')``), which publishes only files that passed its check. Else it is read from
+``$BRAINSCORE_DATA_HOME/hosted/things-eeg2``, where a file that is not there is fetched from the Brain-Score storage
 (``s3://brainscore-storage/brainscore-datasets/things_eeg2/v1/``) with the AWS credentials of the user (an unsigned
-request when there are none) and checked
-against its sha256 (``packaged.sha256``, the list of the hosted files). These hosted files are for the Brain-Score
-organization only. Without access, package the data on this machine with the one command of ``README.md``.
+request when there are none) and checked against its sha256 (``packaged.sha256``, the list of the hosted files). A
+fetch writes only into the hosted folder. These hosted files are for the Brain-Score organization only. Without
+access, package the data on this machine with the one command of ``README.md``. A folder given as ``root`` is read
+in place of the local build folder.
 
-The images: the THINGS images at the ``things-images`` place (``$BRAINSCORE_DATA_HOME/things-images``, the THINGS
-``object_images`` folder) when it is there, else ``images/`` of the packaged folder, where a missing image is
-fetched from the hosted copy. Each image must have the sha256 that ``stimuli.csv`` records.
+The images: the THINGS images at the one ``things-images`` place (``$BRAINSCORE_DATA_HOME/things-images``, the
+THINGS ``object_images`` folder), which ``python -m brainscore.data package things-images --accept-licence`` fills.
+Each image must have the sha256 that ``stimuli.csv`` records.
 """
 import hashlib
 from pathlib import Path
@@ -31,6 +33,12 @@ def folder(root=None) -> Path:
     return Path(root) if root is not None else data_home() / 'packaged' / NAME
 
 
+def hosted_folder() -> Path:
+    """Where the hosted files that a load fetches are kept, apart from any local build."""
+    from brainscore.data.local import data_home
+    return data_home() / 'hosted' / NAME
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with Path(path).open('rb') as handle:
@@ -44,6 +52,13 @@ def _hosted_sha256() -> dict:
     return {name: digest for digest, _, name in rows}
 
 
+def osf_record() -> dict:
+    """``{file: row}`` of ``osf_source.csv``: the address, bytes and sha256 that OSF states for each source file."""
+    import csv
+    with (Path(__file__).parent / 'osf_source.csv').open() as handle:
+        return {row['file']: row for row in csv.DictReader(handle)}
+
+
 def _client(unsigned: bool = False):
     import boto3
     if not unsigned:
@@ -53,24 +68,14 @@ def _client(unsigned: bool = False):
     return boto3.client('s3', config=Config(signature_version=UNSIGNED))
 
 
-def _refused(error) -> bool:
-    """Whether S3 refused a request (403, as for a private file); a missing credential or network is no refusal."""
-    while error is not None:
-        response = getattr(error, 'response', None)
-        if isinstance(response, dict) and (response.get('Error', {}).get('Code') in ('403', 'AccessDenied') or
-                                           response.get('ResponseMetadata', {}).get('HTTPStatusCode') == 403):
-            return True
-        error = error.__cause__ or error.__context__
-    return False
-
-
 def _fetch(key: str, path: Path, expected: str, client=None, unsigned=None) -> Path:
     """``key`` of the hosted folder into ``path``, checked against its sha256. A read that fails keeps its
     error: ``brainscore.load_dataset`` and ``load_stimulus_set`` turn a private file into the load error that
     names the local packaging."""
+    from brainscore.data._local_build import write_new
     path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_name(path.name + '.part')
-    try:
+
+    def download(part: Path) -> None:
         try:
             (client or _client()).download_file(BUCKET, f'{HOSTED}/{key}', str(part))
         except Exception as signed:
@@ -81,17 +86,28 @@ def _fetch(key: str, path: Path, expected: str, client=None, unsigned=None) -> P
         have = sha256(part)
         if have != expected:
             raise ValueError(f's3://{BUCKET}/{HOSTED}/{key}: sha256 {have}, not the recorded {expected}.')
-    except Exception:
-        part.unlink(missing_ok=True)
-        raise
-    part.rename(path)
-    return path
+    return write_new(path, download)
+
+
+def _command(name: str) -> str:
+    """The packaging command that builds ``name`` again: its part for the file of a participant."""
+    part = next((participant for participant in PARTICIPANTS if name.startswith(participant + '_')), None)
+    return 'python -m brainscore.data package things-eeg2' + (f' --part {part}' if part else '')
 
 
 def packaged_file(name: str, root=None) -> Path:
-    """One packaged file; fetched from the hosted copy when it is not in the packaged folder."""
-    path = folder(root) / name
-    return path if path.is_file() else _fetch(f'packaged/{name}', path, _hosted_sha256()[name])
+    """One packaged file: the file of the local build when it is there, else the hosted file (fetched when it is not
+    there)."""
+    local, hosted = folder(root) / name, hosted_folder() / name
+    if local.is_file():
+        return local
+    if hosted.is_file():
+        return hosted
+    try:
+        return _fetch(f'packaged/{name}', hosted, _hosted_sha256()[name])
+    except Exception as error:
+        error.command = _command(name)      # a refused read names the command that builds this file
+        raise
 
 
 def load_trials(participant: str, split: str, root=None):
@@ -112,38 +128,18 @@ def load_stimulus_set(root=None):
     table = pd.read_csv(packaged_file('stimuli.csv', root))
     table = pd.concat([table[table['split'] == split].sort_values('image_index') for split in SPLITS],
                       ignore_index=True)
-    things = local.data_home() / 'things-images'
-    images = things if things.exists() else folder(root) / 'images'
+    images = local.data_home() / 'things-images'
     paths = [images / file for file in table['file']]
-    missing = [(f'images/{file}', path, digest) for path, file, digest in zip(paths, table['file'], table['sha256'])
-               if not path.is_file()]
-    if missing and images == things:
-        raise local.LocalDataMissing(f'{len(missing)} images are not in the THINGS images at {things} (for example '
-                                     f'{missing[0][1]}): put the whole THINGS object_images folder there '
-                                     '(images_THINGS.zip, https://osf.io/jum2f).')
+    missing = [path for path in paths if not path.is_file()]
+    command = 'python -m brainscore.data package things-images --accept-licence'
     if missing:
-        from concurrent.futures import ThreadPoolExecutor
-        client, unsigned = _client(), _client(unsigned=True)
-
-        def fetch(item):
-            try:
-                _fetch(*item, client=client, unsigned=unsigned)
-            except Exception as error:
-                return error
-        with ThreadPoolExecutor(16) as pool:
-            errors = [error for error in pool.map(fetch, missing) if error is not None]
-        refused = [error for error in errors if _refused(error)]
-        if refused:         # no package command writes the images: the asset instructions say where to get them
-            raise local.LocalDataMissing(
-                f'{len(refused)} of {len(missing)} images were refused by the hosted copy ({type(refused[0]).__name__}: '
-                f'{str(refused[0]).splitlines()[0][:200]}), so they are private. Put the THINGS images at {things}: '
-                '`python -m brainscore.data things-images` says where to get them.')
-        if errors:
-            raise errors[0]
+        raise local.LocalDataMissing(f'{len(missing)} of {len(paths)} images are not in the THINGS images at {images} '
+                                     f'(for example {missing[0]}): run `{command}` (it shows the licence of the '
+                                     'images and puts them there).')
     wrong = [str(path) for path, digest in zip(paths, table['sha256']) if sha256(path) != digest]
     if wrong:
         raise ValueError(f'{len(wrong)} of {len(paths)} images differ from the bytes stimuli.csv records (for '
-                         f'example {wrong[0]}): use the THINGS files (https://osf.io/jum2f) unchanged.')
+                         f'example {wrong[0]}): use the THINGS images of `{command}` unchanged.')
     stimuli = StimulusSet(pd.DataFrame({
         'stimulus_id': table['stimulus_id'].astype(str), 'split': table['split'],
         'image_index': table['image_index'], 'concept': table['concept'].astype(str),
