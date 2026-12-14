@@ -35,16 +35,19 @@ colour (0.864) and `random-vit-b-32` on MajajHong2015 public IT (0.10387, made o
 | `alexnet` | `Futrell2018-pearsonr` | N/A: takes no `text` | 110 s | 1.2 GB | 0.25 GB |
 | `alexnet` | `Hebart2023-match` | N/A: task type `odd_one_out` states no response | 88 s | 2.6 GB | 0.82 GB |
 | `alexnet` | `Rajalingham2018-i2n` | refused: private data (403) | 9 s | 1.3 GB | 0.40 GB |
-| `pixels` | `MajajHong2015public.IT-pls` | refused by the memory check: estimate 14.9 GB with `BRAINSCORE_REGIONS_PER_PASS=one`, 15.8 GB available | 12 s | 0.8 GB | 0.43 GB |
+| `pixels` | `MajajHong2015public.IT-pls` | refused by the memory check: the estimated total peak is above the 15.8 GB available | 12 s | 0.8 GB | 0.43 GB |
 
 - **Not applicable**: the model cannot give what the benchmark asks. The `alexnet` x `Futrell2018-pearsonr` pair
   downloaded the model weights (0.25 GB) before it gave the answer.
 - **Private data**: a hosted file that refuses the request (403) is private. The load fails with
   `brainscore.LoadError`, which names the refused part and says whether a local build exists (see
   [Data](data.md#datasets-in-the-unified-package)).
-- **Memory check**: before the run, `score` estimates the memory that the full benchmark needs and refuses a pair
-  that the machine cannot hold. `pixels` gives the image pixels as its features, so its features are wide. Run that
-  pair on a machine with more memory.
+- **Memory check**: before the run, `score` estimates the total peak memory of the benchmark (the process, the kept
+  activations and the metric) and refuses a pair when that estimate is above the available memory. The estimate
+  uses heuristic factors and can be too high, so a refusal is not a measured shortage. `pixels` gives the image
+  pixels as its features, so its features are wide: in a second run with `BRAINSCORE_REGIONS_PER_PASS=one` (14 s),
+  the estimate for the PLS metric alone was 14.9 GB. Run that pair on a machine with more memory, or, if you judge
+  the estimate too high, pass `check_mem=False` to `score`, as the refusal text says.
 
 ## Float16 models on a CPU
 

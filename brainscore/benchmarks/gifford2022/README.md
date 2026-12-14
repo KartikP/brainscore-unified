@@ -62,11 +62,13 @@ value is the stored value.
 ## The small form
 
 `Gifford2022-EEG-things-3000` is the same benchmark with the fit on 3,000 training images: the first 300 training
-concepts in the order of `stimuli.csv`, 10 images each (`Gifford2022Things(training_concepts=300)`). The 200 test
+concepts in the order of `stimuli.csv`, 10 images each
+(`Gifford2022Things(identifier='Gifford2022-EEG-things-3000', training_concepts=300)`). The 200 test
 images, the 10 participants, the window and steps 1 to 4 do not change; the noise ceiling of step 2 is measured on
 these 3,000 training images, so the points that count can differ. Its values are not comparable with the values of
-the full form, and its floors are not the floors above. The data that it reads are those of the full form: every
-packaged file, and every image of `stimuli.csv` is checked.
+the full form, and its floors are not the floors above. The data that it reads are those of the full form: it opens the
+participant arrays and reads `stimuli.csv`, and it checks the SHA-256 of every image that `stimuli.csv` lists. It
+does not read `files.csv` or `build.json`, and it does not hash a local participant array again.
 
 Measured on a cloud machine with 16 CPUs, one 46 GB GPU and 124 GB of host memory, with no credentials, on data
 built on that machine from the public sources (with a GPU: himalaya `torch_cuda` backend; without: `numpy`):
