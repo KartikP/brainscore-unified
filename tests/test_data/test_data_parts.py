@@ -1,6 +1,6 @@
 """``package_data(name, part=...)``: a part that ``build.json`` does not list is added to an output that exists,
-the whole command adds each part that it does not list, and any other run into an output that exists is refused
-with one text, whose remedy (delete the folder, run again) the tests run. A made-up plugin whose script writes one
+and any other run into an output that exists, the command without a part included, is refused with one text, whose
+remedies (delete the folder, run again; add one part with ``--part``) the tests run. A made-up plugin whose script writes one
 folder per part, and the NSD plugin on its made-up store."""
 import json
 import os
@@ -95,6 +95,25 @@ def test_nsd_packages_one_participant_after_the_other(tmp_path, monkeypatch):
                                       np.load(out / participant / 'betas_mean.npy'))
 
 
+def test_nsd_adds_a_participant_from_a_larger_source_after_the_refused_whole_command(tmp_path, monkeypatch):
+    import nibabel
+    from brainscore.data import packaging
+    from tests.nsd_stand_in import make_source
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    monkeypatch.setattr(packaging, '_expected', lambda name, builder: {})
+    make_source(tmp_path / 'one', nibabel, participants=1)
+    make_source(tmp_path / 'two', nibabel, participants=2)
+    out = tmp_path / 'out'
+    package_data('allen2022-nsd', source=tmp_path / 'one', output=out, part='subj01')
+    before = _snapshot(out)
+    with pytest.raises(FileExistsError, match=_refused(out, parts=True)):
+        package_data('allen2022-nsd', source=tmp_path / 'one', output=out)
+    assert _snapshot(out) == before
+    package_data('allen2022-nsd', source=tmp_path / 'two', output=out, part='subj02')
+    assert json.loads((out / 'build.json').read_text())['parts'] == ['subj01', 'subj02']
+    assert np.load(out / 'subj02' / 'betas_mean.npy').size and (out / 'subj02' / 'done.json').is_file()
+
+
 @pytest.mark.parametrize('part', ['b/', '/b', 'b//c', './b', 'b/..', '..'])
 def test_a_part_that_is_not_a_plain_relative_folder_name_is_refused_before_the_build(part, source, tmp_path):
     package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
@@ -152,11 +171,16 @@ def test_two_builds_that_fetch_their_source_take_turns(source, tmp_path, monkeyp
     assert not lock.exists()
 
 
-def _refused(out):
-    """The one text of a run into an output that exists."""
+def _refused(out, parts=False):
+    """The one text of a run into an output that exists; ``parts``: of the command without a part."""
     import re
-    return re.escape(f'The output {out} exists') + '.*' + re.escape(f'To build again, delete the folder {out}, then run '
-                                                                    'the command again.')
+    return (re.escape(f'The output {out} exists') + '.*'
+            + re.escape(f'To build {"all of it " if parts else ""}again, delete the folder {out}, then run the command '
+                        'again.' + (' To add one part, run the command with --part <part>.' if parts else '')))
+
+
+def _snapshot(out):
+    return {path.relative_to(out).as_posix(): path.read_bytes() for path in out.rglob('*') if path.is_file()}
 
 
 def _delete(out):
@@ -169,7 +193,7 @@ def test_a_whole_output_that_exists_is_refused_and_its_remedy_builds_it_again(so
     package_data('made-up-parts', source=source, output=out)
     (source / 'a.txt').write_text('3')
     for part in (None, 'a', 'b'):        # an output built whole holds every part
-        with pytest.raises(FileExistsError, match=_refused(out)):
+        with pytest.raises(FileExistsError, match=_refused(out, parts=part is None)):
             package_data('made-up-parts', source=source, output=out, part=part)
     assert _built(source) == 'ab' and (out / 'a' / 'values.csv').read_text() == 'x\n1\n'
     _delete(out)
@@ -189,17 +213,20 @@ def test_the_same_part_asked_again_is_refused_and_its_remedy_builds_it_again(sou
     assert _built(source) == 'aa' and (out / 'a' / 'values.csv').read_text() == 'x\n1\n'
 
 
-def test_the_whole_command_adds_each_part_that_build_json_does_not_list(source, tmp_path):
+def test_the_whole_command_on_an_output_with_parts_is_refused_and_each_remedy_runs(source, tmp_path):
     out = tmp_path / 'out'
     package_data('made-up-parts', source=source, output=out, part='a')
-    (source / 'a.txt').write_text('3')          # the listed part a stays as its run built it
-    package_data('made-up-parts', source=source, output=out)
-    record = json.loads((out / 'build.json').read_text())
-    assert 'parts' not in record and set(record['files']) == {'shared.csv', 'a/values.csv', 'a/done.json',
-                                                             'b/values.csv', 'b/done.json'}
-    assert (out / 'a' / 'values.csv').read_text() == 'x\n1\n' and (out / 'b' / 'values.csv').read_text() == 'x\n2\n'
-    with pytest.raises(FileExistsError, match=_refused(out)):
+    before = _snapshot(out)
+    with pytest.raises(FileExistsError, match=_refused(out, parts=True)):
         package_data('made-up-parts', source=source, output=out)
+    assert _snapshot(out) == before and _built(source) == 'a'
+    package_data('made-up-parts', source=source, output=out, part='b')        # add one part
+    assert json.loads((out / 'build.json').read_text())['parts'] == ['a', 'b']
+    assert (out / 'b' / 'values.csv').read_text() == 'x\n2\n'
+    _delete(out)                                                                # build all of it again
+    package_data('made-up-parts', source=source, output=out)
+    assert 'parts' not in json.loads((out / 'build.json').read_text())
+    assert (out / 'a' / 'values.csv').read_text() == 'x\n1\n' and (out / 'b' / 'values.csv').read_text() == 'x\n2\n'
 
 
 @pytest.mark.parametrize('change', ['differs', 'absent'])
