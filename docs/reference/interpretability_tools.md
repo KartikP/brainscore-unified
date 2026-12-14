@@ -20,7 +20,7 @@ In a run record, `.identifier` is the tool identifier (the first argument of `lo
 | `intervene` | Sends one `StateChange` (lesion, stimulation or pharmacological) with `apply_state_change` to the subject's own `intervention` part, and undoes it at the end of each matching repetition. The subject must declare that channel (`BrainScoreModel(intervention={'lesion': part})`); other subjects are refused before the run. |
 | `record-io`, `record-activity`, `record-neural`, `record-behavior`, `record-reasoning`, `record-percept`, `linear-probe` | Change nothing; they record. |
 
-With `TaskContext(readout_fit='intact')`, the readout is fitted with the subject's own changes switched off. Only `intervene` can be switched off for that fit: the experiment refuses a tool of the first row with that fit before any compute.
+Set `readout_fit='intact'` on the task to fit the readout with the subject's own changes switched off. Only `intervene` can be switched off for that fit: the experiment refuses a tool of the first row with that fit before any compute. That fit can switch off only changes made by `build_pytorch_intervention`; with another change of the subject active, that fit stops with `ExecutionNotFeasibleError`.
 Load each with `load_tool('<tool identifier>', **configuration)`; `list_tools()` names them all. [Perturb and select units](../guides/perturb_and_select_units.md#interventions) compares the two ways in more detail.
 
 ## Fit and attach a linear probe
