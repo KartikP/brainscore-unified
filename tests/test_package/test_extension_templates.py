@@ -386,13 +386,13 @@ def test_data_template_choices_are_one_row_per_participant_and_trial():
 
 def test_tool_template_tests_pass():
     """The template's own tests, run in place."""
-    from brainscore.tools import _registry
+    import brainscore
     template_tests = _load('new_tool/test_tool.py', 'umi_template_tool_tests')
     try:
         template_tests.test_loads_by_identifier()
         template_tests.test_mean_equals_a_direct_recording(template_tests.tiny_subject_and_stimuli())
     finally:
-        _registry._TOOLS.pop('your-tool', None)   # the template registers itself for the test
+        brainscore.tool_registry.pop('your-tool', None)   # the template registers itself for the test
 
 
 def test_the_benchmark_template_writes_its_stimuli_once_to_one_folder(tmp_path, monkeypatch):

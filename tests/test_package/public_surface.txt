@@ -17,15 +17,18 @@ brainscore | brainscore | data_builder_registry
 brainscore | brainscore | data_registry
 brainscore | brainscore | list_benchmarks
 brainscore | brainscore | list_models
+brainscore | brainscore | list_tools
 brainscore | brainscore | load_benchmark
 brainscore | brainscore | load_dataset
 brainscore | brainscore | load_metric
 brainscore | brainscore | load_model
 brainscore | brainscore | load_stimulus_set
+brainscore | brainscore | load_tool
 brainscore | brainscore | metric_registry
 brainscore | brainscore | model_registry
 brainscore | brainscore | score
 brainscore | brainscore | stimulus_set_registry
+brainscore | brainscore | tool_registry
 brainscore | brainscore.activation_window | ActivationCapture
 brainscore | brainscore.activation_window | ActivationWindow
 brainscore | brainscore.activation_window | first_tensor_out
@@ -309,7 +312,6 @@ brainscore | brainscore.tools | list_tools
 brainscore | brainscore.tools | load_tool
 brainscore | brainscore.tools | normalize_by_ceiling
 brainscore | brainscore.tools | per_voxel_train_test
-brainscore | brainscore.tools | register_tool
 brainscore | brainscore.tools | rsa_layer_sweep
 brainscore | brainscore.tools | rsa_score
 brainscore | brainscore.tools | scaffold_registration

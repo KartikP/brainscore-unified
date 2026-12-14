@@ -2,7 +2,7 @@
 
 [Build tools and integrations](docs/guides/extend.md) | [Your own package](docs/guides/your_own_package.md) | [Support matrix](docs/reference/features.md)
 
-Extend the unified interface through six registries and Capability.
+Extend the unified interface through seven registries and Capability.
 
 For a model registration, instantiate `BrainScoreModel`, the concrete `Subject`
 subclass that composes wrappers, recording, and capability callables. For benchmark
@@ -17,7 +17,7 @@ language adapters inherit `Subject` too; there is no other base class. See [Conc
 
 ## Registries
 
-Everything is a factory registered under a string identifier. All six registries live
+Everything is a factory registered under a string identifier. All seven registries live
 in `brainscore/__init__.py`, and each refuses a second registration of a key from another source:
 
 ```text
@@ -27,6 +27,7 @@ metric_registry:       Dict[str, Callable[[], Metric]]
 benchmark_registry:    Dict[str, Callable[[], Benchmark]]
 model_registry:        Dict[str, Callable[[], Subject]]
 data_builder_registry: Dict[str, Callable[[], DataBuilder]]   # how each data plugin is packaged (package_data)
+tool_registry:         Dict[str, Callable[..., Tool]]          # called with the tool's configuration
 ```
 
 Each `load_*` checks this package first, then falls back to the legacy domain
@@ -36,7 +37,7 @@ that those domain registries populate lazily — see
 missing because it is not in a registry dict.
 
 A plugin is a subpackage whose `__init__.py` adds a factory to the
-matching registry. A subpackage of `brainscore/{models,benchmarks,data,metrics}/` whose
+matching registry. A subpackage of `brainscore/{models,benchmarks,data,metrics,tools}/` whose
 name does not start with `_` is imported when an identifier on a registry line of its
 `__init__.py` is asked for (as in brainscore_vision), so a new folder registers by its presence;
 no other file changes. `import brainscore` imports no plugin folder. A registration loads no heavy
@@ -50,7 +51,7 @@ runs as written:
 
 ```python
 import brainscore
-import new_data, new_metric, new_benchmark, new_model   # importing a template registers it
+import new_data, new_metric, new_benchmark, new_model, new_tool   # importing a template registers it
 
 # Load each template by its identifier
 stimuli   = brainscore.load_stimulus_set('your-stimuli')
@@ -58,6 +59,7 @@ data      = brainscore.load_dataset('your-measurements')
 metric    = brainscore.load_metric('your-metric')
 model     = brainscore.load_model('your-model')
 benchmark = brainscore.load_benchmark('your-benchmark')
+tool      = brainscore.load_tool('your-tool')
 score     = brainscore.score('your-model', 'your-benchmark')
 print(len(stimuli), data.shape)   # 32 (32, 16)
 ```
@@ -66,7 +68,8 @@ The score is a number near zero: the template model has random weights.
 
 `load_model`, `load_benchmark` and `load_dataset` check the unified registry first, then
 the `brainscore_vision` and `brainscore_language` registries; `load_metric` and
-`load_stimulus_set` fall back to `brainscore_vision` only.
+`load_stimulus_set` fall back to `brainscore_vision` only; `load_tool` has no fallback.
+`list_models()`, `list_benchmarks()` and `list_tools()` list the identifiers and import no plugin.
 
 ---
 
@@ -80,18 +83,16 @@ The model template builds a `BrainScoreModel`; the benchmark template scores any
 | **Benchmark** | `brainscore/benchmarks/<name>/` | a `BenchmarkBase` subclass | `__call__(subject) -> Score` | `load_benchmark('id')` | [`templates/new_benchmark/`](templates/new_benchmark/README.md) |
 | **Metric** | `brainscore/metrics/<name>/` | a `Metric` subclass | `__call__(assembly1, assembly2) -> Score` | `load_metric('id')` | [`templates/new_metric/`](templates/new_metric/README.md) |
 | **Data / Stimulus set** | `brainscore/data/<name>/` | loaders registered in `data_registry` / `stimulus_set_registry` | return a `StimulusSet` and a `DataAssembly` | `load_stimulus_set('id')` / `load_dataset('id')` | [`templates/new_data/`](templates/new_data/README.md) |
-| **Tool** | in the repository: `brainscore/tools/<name>.py` and one line in `_TOOLS` (`brainscore/tools/_registry.py`); in your own package: `register_tool(identifier, factory)` | a `Tool` subclass | `on_event(event)`; see [Extend UMI](docs/guides/extend.md#a-new-tool) | `load_tool('id')` | [`templates/new_tool/`](templates/new_tool/README.md) |
+| **Tool** | `brainscore/tools/<name>/` | a `Tool` subclass | `on_event(event)`; see [Extend UMI](docs/guides/extend.md#a-new-tool) | `load_tool('id')` | [`templates/new_tool/`](templates/new_tool/README.md) |
 | **Capability** | constructor slots on `BrainScoreModel`, or your own package | a function (`answer` / `policy`), a mapping of channel to function (`intervention`), or a registered `Capability` | see below | `capabilities=[...]` on a model | [`templates/new_capability/`](templates/new_capability/README.md) |
 
 Each template folder is a runnable skeleton with `TODO` markers, a `README.md` that lists its
 steps, and tests that define the contract. To start:
 
-1. Copy the folder into `brainscore/{models,benchmarks,metrics,data}/<your_name>/`. A tool is one
-   module, `brainscore/tools/<your_name>.py`; a capability lives in your own package, which calls
-   its `register()` once.
+1. Copy the folder into `brainscore/{models,benchmarks,metrics,data,tools}/<your_name>/`. A
+   capability lives in your own package, which calls its `register()` once.
 2. Fill the `TODO`s.
-3. Register it in `__init__.py` (see [Registries](#registries)); no other file changes. A tool in
-   Brain-Score is one line in `_TOOLS` of `brainscore/tools/_registry.py`.
+3. Register it in `__init__.py` (see [Registries](#registries)); no other file changes.
 4. Run the template's test. A model or a benchmark keeps it as `test.py` in its own folder; a data,
    metric, tool or capability plugin moves it to `tests/test_<part>/test_<your_name>.py`.
 

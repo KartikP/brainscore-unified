@@ -1,10 +1,12 @@
-"""The tool registry is one table and one loader; a tool is imported when it is asked for."""
+"""Tools register as models do: one line in a plugin folder, imported when a tool is asked for."""
 import subprocess
 import sys
 
 import pytest
 import torch
 
+import brainscore
+from brainscore import tool_registry
 from brainscore.tools import list_tools, load_tool
 from tests.heavy_import import heavy_import_message
 
@@ -37,19 +39,54 @@ def test_each_registered_tool_loads_through_the_one_loader(identifier):
     assert tool is not load_tool(identifier, **MINIMAL[identifier])      # a fresh tool each time
 
 
-def test_an_unknown_tool_raises_and_lists_the_names():
+def test_an_unknown_tool_raises_and_names_the_listing():
     with pytest.raises(KeyError) as raised:
         load_tool('no-such-tool')
-    assert all(name in str(raised.value) for name in list_tools())
+    assert 'brainscore.list_tools() lists them all' in str(raised.value)
 
 
-def test_importing_the_package_imports_no_tool_module_and_no_model_library():
+def test_brainscore_and_brainscore_tools_give_the_same_two_functions():
+    assert (brainscore.load_tool, brainscore.list_tools) == (load_tool, list_tools)
+
+
+class _CountOutputs:
+    def __init__(self, start=0):
+        self.count = start
+
+
+def test_a_tool_of_your_own_is_one_registry_line():
+    tool_registry['own-tool-check'] = _CountOutputs
+    try:
+        assert 'own-tool-check' in list_tools()
+        assert load_tool('own-tool-check', start=2).count == 2
+        with pytest.raises(ValueError, match='already registered'):
+            tool_registry['own-tool-check'] = lambda: None        # no silent replacement
+    finally:
+        del tool_registry['own-tool-check']
+    assert 'own-tool-check' not in list_tools()
+
+
+def test_importing_the_package_and_listing_the_tools_import_no_tool_module_and_no_model_library():
     code = (
         "import sys, brainscore, brainscore.tools\n"
-        "loaded = [m for m in ('brainscore.tools.linear_probe', 'brainscore.tools.leace',\n"
+        "assert 'linear-probe' in brainscore.list_tools()\n"
+        "loaded = [m for m in ('brainscore.tools.builtin', 'brainscore.tools.linear_probe', 'brainscore.tools.leace',\n"
         "                      'brainscore.tools.contrastive_steering', 'brainscore.experiments',\n"
         "                      'torch', 'transformers', 'sklearn') if m in sys.modules]\n"
         "assert not loaded, loaded\n"
     )
     result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True)
     assert result.returncode == 0, heavy_import_message('Importing brainscore.tools', result.stderr)
+
+
+def test_a_tool_asked_for_imports_its_plugin_folder_and_a_load_imports_its_module():
+    code = (
+        "import sys, brainscore\n"
+        "assert 'linear-probe' in brainscore.tool_registry\n"
+        "assert 'brainscore.tools.builtin' in sys.modules\n"
+        "assert 'brainscore.tools.linear_probe' not in sys.modules\n"
+        "brainscore.load_tool('linear-probe', target='population')\n"
+        "assert 'brainscore.tools.linear_probe' in sys.modules\n"
+    )
+    result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr[-2000:]

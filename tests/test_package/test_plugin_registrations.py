@@ -172,8 +172,8 @@ def test_the_build_check_sees_a_session_also_when_caught(build, outcome, monkeyp
 
 
 @pytest.mark.parametrize('registry', ['metric_registry', 'data_registry', 'stimulus_set_registry',
-                                      'data_builder_registry'])
-def test_every_data_and_metric_identifier_is_on_a_literal_line(registry):
+                                      'data_builder_registry', 'tool_registry'])
+def test_every_data_metric_and_tool_identifier_is_on_a_literal_line(registry):
     # The model and benchmark kinds are checked above with core's reader; these kinds with the
     # reader of the loader. A key made in a loop or from a constant is not found on request.
     live = getattr(brainscore, registry)

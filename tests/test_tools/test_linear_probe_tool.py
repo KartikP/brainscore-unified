@@ -15,7 +15,8 @@ from brainscore.experiments import (
     SessionProtocol, TorchInstrumentation,
 )
 from brainscore.run_record import RunRecord
-from brainscore.tools import attach_tools, list_tools, load_tool, register_tool
+from brainscore import tool_registry
+from brainscore.tools import attach_tools, list_tools, load_tool
 from brainscore_core.contract import Subject
 from brainscore_core.events import Selection
 from brainscore_core.streaming import Session, StreamEvent
@@ -189,7 +190,7 @@ def test_duplicate_names_fail_before_attachment(tmp_path):
 def test_registry_is_explicit_and_rejects_silent_replacement():
     assert 'linear-probe' in list_tools()
     with pytest.raises(ValueError, match='registered'):
-        register_tool('linear-probe', lambda: None)
+        tool_registry['linear-probe'] = lambda: None
     with pytest.raises(KeyError, match='unknown-tool'):
         load_tool('unknown-tool')
 

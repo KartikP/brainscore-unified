@@ -24,8 +24,9 @@ from brainscore_core.metrics import Metric, Score
 
 __all__ = [
     'model_registry', 'benchmark_registry', 'metric_registry', 'data_registry', 'stimulus_set_registry',
-    'data_builder_registry', 'LoadError', 'list_models', 'list_benchmarks', 'load_model', 'load_benchmark',
-    'load_metric', 'load_dataset', 'load_stimulus_set', 'score', 'PluginNotFoundError', 'BrainScoreModel',
+    'data_builder_registry', 'tool_registry', 'LoadError', 'list_models', 'list_benchmarks', 'list_tools',
+    'load_model', 'load_benchmark', 'load_metric', 'load_dataset', 'load_stimulus_set', 'load_tool', 'score',
+    'PluginNotFoundError', 'BrainScoreModel',
     'CompositeSelector', 'FunctionalSelection', 'IndexSelection', 'LayerSelector', 'RandomSelection',
     'UnitSelection', 'UnitSelector', 'Subject', 'Benchmark', 'Metric', 'Score',
 ]
@@ -210,11 +211,13 @@ data_registry: Dict[str, Callable[..., Any]] = _Registry('data_registry', 'data'
 stimulus_set_registry: Dict[str, Callable[..., Any]] = _Registry('stimulus_set_registry', 'data')
 # Factories of how each data plugin is packaged from its source (``brainscore.data.DataBuilder``).
 data_builder_registry: Dict[str, Callable[[], Any]] = _Registry('data_builder_registry', 'data')
+# Loaders of the tools of ``load_tool``: each takes the tool's configuration and returns a fresh tool.
+tool_registry: Dict[str, Callable[..., Any]] = _Registry('tool_registry', 'tools')
 _REGISTRIES = (model_registry, benchmark_registry, metric_registry, data_registry,
-               stimulus_set_registry, data_builder_registry)
+               stimulus_set_registry, data_builder_registry, tool_registry)
 
 
-_KIND_FOLDERS = ('data', 'metrics', 'benchmarks', 'models')
+_KIND_FOLDERS = ('data', 'metrics', 'benchmarks', 'models', 'tools')
 
 
 def _plugin_root(package: str, folder: str):
@@ -458,14 +461,24 @@ def list_benchmarks():
     return _listing(benchmark_registry)
 
 
-def _not_found(kind: str, identifier: str, sources: str, folder: str, listing: str = '') -> KeyError:
-    """The one message of a loader that finds no identifier."""
+def list_tools() -> tuple:
+    """Every tool ``load_tool`` can find, as a sorted tuple of identifiers. Nothing is imported to
+    list them."""
+    return tuple(sorted(set(dict.keys(tool_registry))
+                        | set(_registered(tool_registry._package, tool_registry._folder, tool_registry._name))))
+
+
+def _not_found(kind: str, identifier: str, sources: str, folder: str, listing: str = '',
+               registry: str = '') -> KeyError:
+    """The one message of a loader that finds no identifier. ``registry``: the registry whose
+    line registers one of your own, named in the message."""
     listed = f' {listing} lists them all.' if listing else ''
+    own = f" Register one of your own with one line: {registry}['<identifier>'] = <loader>." if registry else ''
     return KeyError(
         f"{kind} '{identifier}' not found in {sources} registries.{listed} A plugin "
         f"registers when its package is imported: a folder brainscore/{folder}/<name>/ is imported "
         f"when an identifier on a registry line of its __init__.py is asked for; a plugin in another "
-        f"package registers when you import that package before you load it.")
+        f"package registers when you import that package before you load it.{own}")
 
 
 def load_model(identifier: str) -> Subject:
@@ -597,6 +610,15 @@ def load_stimulus_set(identifier: str, *args, **kwargs):
     except PluginNotFoundError:
         pass
     raise _not_found('StimulusSet', identifier, 'unified or vision', 'data')
+
+
+def load_tool(identifier: str, **configuration: Any) -> Any:
+    """Load a fresh tool by identifier, with its configuration. A tool that saves its fitted
+    state loads that state with ``artifact=<path>``."""
+    if identifier not in tool_registry:
+        raise _not_found('Tool', identifier, 'the unified', 'tools', 'brainscore.list_tools()',
+                         'tool_registry')
+    return tool_registry[identifier](**configuration)
 
 
 # For each subject ``load_model`` made: the registry it took it from ('unified', 'vision' or

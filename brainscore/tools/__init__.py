@@ -1,14 +1,15 @@
 """Productionized Brain-Score workflow tools (auto-register, layer mapping).
 
-The tool registry and auto-register (standard library only) load with the
-package. Layer mapping and ``attach_tools`` load at the first use of one of
-their names. Auto-register stays eager because its function has the name of
+``load_tool`` and ``list_tools`` are those of ``brainscore``; each tool registers with one
+line ``tool_registry['<id>'] = <loader>`` in a plugin folder ``brainscore/tools/<name>/``.
+Auto-register (standard library only) loads with the package. Layer mapping and
+``attach_tools`` load at the first use of one of their names. Auto-register stays eager because its function has the name of
 its module: a lazy load would let an earlier ``import
 brainscore.tools.auto_register`` put the module where the function belongs.
 """
 from importlib import import_module
 
-from ._registry import list_tools, load_tool, register_tool
+from brainscore import list_tools, load_tool
 from .auto_register import (
     inspect_model,
     auto_register,
@@ -43,7 +44,7 @@ def __dir__():
 
 
 __all__ = [
-    'attach_tools', 'list_tools', 'load_tool', 'register_tool', *_LAYER_MAPPING,
+    'attach_tools', 'list_tools', 'load_tool', *_LAYER_MAPPING,
     'inspect_model', 'auto_register', 'scaffold_registration',
     'find_block_groups', 'space_layers', 'ModelProfile',
     'WrapperRecommendation', 'BlockGroup',

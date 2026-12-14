@@ -5,6 +5,7 @@ import os
 
 os.environ.setdefault('RESULTCACHING_DISABLE', '1')
 
+import importlib
 import sys
 import tempfile
 from pathlib import Path
@@ -15,19 +16,17 @@ import pytest
 import torch
 from PIL import Image
 
-from brainscore.tools import list_tools, load_tool, register_tool
+from brainscore import load_tool, tool_registry
 
 
 def _tool_module():
-    """The installed module, or this template beside the test."""
-    try:
-        from brainscore.tools import your_name as module    # TODO: your module name
-    except ImportError:
+    """The module of the registered tool. The template, run in place, is in no plugin folder:
+    it registers itself here, with the line that a script of your own writes."""
+    if 'your-tool' not in tool_registry:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
-        import tool as module
-    if 'your-tool' not in list_tools():        # the template is not in the tool table
-        register_tool('your-tool', module.YourTool)
-    return module
+        import tool
+        tool_registry['your-tool'] = tool.YourTool
+    return importlib.import_module(type(load_tool('your-tool')).__module__)
 
 
 _WORKSPACE = tempfile.TemporaryDirectory()      # the test images; removed when the tests end
