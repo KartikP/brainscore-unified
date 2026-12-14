@@ -859,6 +859,10 @@ class Experiment:
             self.protocol.accept_requests(requested)
         self.protocol.validate(self.subject)
         names = [tool.name for tool in self.tools]
+        for tool in self.tools:
+            if not isinstance(tool.name, str) or not tool.name.strip():
+                raise ValueError(f'{type(tool).__name__} has no label ({tool.name!r}), which its events '
+                                 f'state as their source: give the tool name=\'<label>\'.')
         if len(set(names)) != len(names):
             raise ValueError('Tool names must be unique')
         for tool in self.tools:
