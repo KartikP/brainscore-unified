@@ -101,14 +101,14 @@ class DataBuilder:
             else:
                 command += (f' with the source in `~/brainscore-data/sources/{name}` '
                             f'(or `--source <folder>`): {self.layout}')
-            command = command.rstrip('.') + (f'. Output (or `--output <new folder>`): {self._place_text(name)}. A new '
-                                             'run on this output says "nothing to do" when each file that its '
-                                             'build.json lists agrees, and else builds it again in full.')
+            command = command.rstrip('.') + (f'. Output (or `--output <new folder>`): {self._place_text(name)}. A run '
+                                             'into an output that exists is refused: to build again, delete the '
+                                             'folder, then run the command again.')
             if '{part}' in self.build:
-                command += (' One part only: add `--part <part>` (a part as Writes states); a part that is absent or '
-                            'does not agree is built again in full, and a part whose shared tables differ from those '
-                            'of the output is refused. The command without `--part` builds every part again when '
-                            'any part or shared table differs, so it works in every state.')
+                command += (' One part only: add `--part <part>` (a part as Writes states); it adds a part that the '
+                            'build.json of the output does not list. The command without `--part` adds each part that '
+                            'build.json does not list. A run whose shared files differ from those of the output is '
+                            'refused.')
         elif self.cannot:
             command = f'none yet. {self.cannot}'
         else:
@@ -133,8 +133,7 @@ class DataBuilder:
         if self.reads == 'brainio':
             return ('each identical file at `$BRAINIO_HOME/<sha1>/<file name>` (`~/.brainio` by default), '
                     f'where the loader reads it; the build record in `$BRAINIO_HOME/packaged/{name}`'
-                    + (', with each other file, which the loader reads first when the build record states '
-                       '`same content, bytes differ` or `agrees with the record`' if name in _READS_LOCAL_BUILD else ''))
+                    + (', with each other file, which the loader reads first' if name in _READS_LOCAL_BUILD else ''))
         if self.reads:
             return f'the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/{self.reads}` (`~/brainscore-data/{self.reads}` by default)'
         return f'`~/brainscore-data/packaged/{name}`'
@@ -457,7 +456,7 @@ def _record_differences(content, record: dict, gaps: list | None = None) -> list
 
 _AGREES = 'agrees with the record'      # the outcome of a file that agrees with its reference record
 _READABLE = ('identical', 'same content, bytes differ', _AGREES)     # the outcomes of a check that passed
-# The plugins whose loaders read a file of the default output that passed its check before the hosted file.
+# The plugins whose loaders read a file of the default output before the hosted file.
 _READS_LOCAL_BUILD = ('lebel2023', 'lahner2024-timeresolved', 'lahner2024-motion')
 
 
@@ -855,7 +854,7 @@ def _report(name: str, builder: DataBuilder, destination: Path, read_place: Path
                 step += f' One step remains for {", ".join(identical)}: run again without --output to place it there.'
             if built:
                 step += (f' One step remains for {", ".join(built)}: run again without --output; the loader reads '
-                         f'it in {read_place} when the build.json there states its check.')
+                         f'it in {read_place}.')
             if other:
                 step += (f' The loader accepts only the registered bytes, so no packaging run makes {", ".join(other)} '
                          'readable; the benchmarks read the hosted file.')
@@ -872,8 +871,7 @@ def _report(name: str, builder: DataBuilder, destination: Path, read_place: Path
         unread = [relative for relative in files if Path(relative).name not in builder.sha1]
         step = 'The loader reads each placed file there in place of the download.' if placed else ''
         if built:
-            step += (f' The loader reads {", ".join(built)} in {destination} before it asks for the hosted file '
-                     '(its build.json states the check).')
+            step += f' The loader reads {", ".join(built)} in {destination} before it asks for the hosted file.'
         if kept:
             step += (f' The loader accepts only the registered bytes, so for {", ".join(kept)} the benchmarks '
                      'read the hosted file (already on this machine, or downloaded on first use).')

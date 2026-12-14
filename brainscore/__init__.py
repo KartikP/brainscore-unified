@@ -358,8 +358,7 @@ def _local_build(identifier: str, files: str = 'neural or behavioral data', comm
     accept = ' --accept-licence' if '{accept}' in builder.build else ''
     if not (command or '').startswith(f'python -m brainscore.data package {name}'):
         command = f'python -m brainscore.data package {name}{accept}'
-    return (f'Build it locally with: {command} (its README.md, section Rebuild, names the source and its terms; '
-            f'the command says nothing to do when its files agree with build.json, and else builds them again in full).'
+    return (f'Build it locally with: {command} (its README.md, section Rebuild, names the source and its terms).'
             f'{images}')
 
 
