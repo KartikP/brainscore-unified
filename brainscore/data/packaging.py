@@ -106,9 +106,9 @@ class DataBuilder:
                                              'folder, then run the command again.')
             if '{part}' in self.build:
                 command += (' One part only: add `--part <part>` (a part as Writes states); it adds a part that the '
-                            'build.json of the output does not list. The command without `--part` adds each part that '
-                            'build.json does not list. A run whose shared files differ from those of the output is '
-                            'refused.')
+                            'build.json of the output does not list; a run whose shared files differ from those of the '
+                            'output is refused. The command without `--part` on an output that exists is refused, '
+                            'also when the output has parts.')
         elif self.cannot:
             command = f'none yet. {self.cannot}'
         else:
@@ -547,9 +547,9 @@ def package_data(name: str, source: str | Path | None = None,
 
     The build is made and checked in a private folder beside the output, then moved into place: an output that
     exists is complete and checked, and a failed check publishes nothing. A run into an output that exists is
-    refused with one text: to build again, delete the folder, then run the command again. A build in parts adds to
-    an output of the same data: ``part`` adds a part that its ``build.json`` does not list, and the command without
-    ``part`` adds each part that it does not list. A file that the parts share and that the run makes must have the
+    refused with one text: to build again, delete the folder, then run the command again; for a build in parts, the
+    text also says that ``part`` adds one part. Only ``part`` adds to an output of the same data: a part that its
+    ``build.json`` does not list. A file that the parts share and that the run makes must have the
     same content as the copy in the output, which must be there when ``build.json`` lists it; else the run is
     refused before any change. ``build.json`` is written last: a part is complete when it lists it, and a part that
     it does not list is built again over the files that a stopped run left.
@@ -669,7 +669,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
         for entry in [staging, *staging.rglob('*')]:    # keep packaged data private: some sources forbid redistribution
             entry.chmod(0o700 if entry.is_dir() else 0o600)
         if record is not None:
-            _add_parts(name, builder, staging, destination, part, files, record)
+            _add_part(name, builder, staging, destination, part, files, record)
         else:
             (staging / 'build.json').write_text(json.dumps(
                 {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files,
@@ -717,15 +717,18 @@ def _lock(lock: Path, place: Path) -> Path:
     return lock
 
 
-def _exists(destination: Path, why: str = '') -> FileExistsError:
-    """The refusal of a run into an output that exists, with its one remedy."""
-    return FileExistsError(f'The output {destination} exists{why}. To build again, delete the folder {destination}, '
-                           'then run the command again.')
+def _exists(destination: Path, why: str = '', parts: bool = False) -> FileExistsError:
+    """The refusal of a run into an output that exists, with its remedy; ``parts``: the command can add a part."""
+    return FileExistsError(f'The output {destination} exists{why}. To build {"all of it " if parts else ""}again, '
+                           f'delete the folder {destination}, then run the command again.'
+                           + (' To add one part, run the command with --part <part>.' if parts else ''))
 
 
 def _added_to(name: str, builder: DataBuilder, destination: Path, part: str | None) -> dict:
-    """The ``build.json`` of the output that exists, when this run adds parts to it; else the refusal of the run."""
-    if '{part}' not in builder.build or not destination.is_dir():
+    """The ``build.json`` of the output that exists, when this run adds a part to it; else the refusal of the run."""
+    if not part:
+        raise _exists(destination, parts='{part}' in builder.build)
+    if not destination.is_dir():
         raise _exists(destination)
     try:
         record = json.loads((destination / 'build.json').read_text())
@@ -735,14 +738,9 @@ def _added_to(name: str, builder: DataBuilder, destination: Path, part: str | No
         raise _exists(destination, f', and it has no build.json of {name}')
     if 'parts' not in record:
         raise _exists(destination, ', and its build.json lists every part')
-    if part and _listed(part, record):
+    if any(part == done or part.startswith(done + '/') for done in record['parts']):
         raise _exists(destination, f', and its build.json lists the part {part}')
     return record
-
-
-def _listed(part: str, record: dict) -> bool:
-    """Whether ``part`` is packaged in the output of ``record``: an output built whole lists no parts."""
-    return 'parts' not in record or any(part == done or part.startswith(done + '/') for done in record['parts'])
 
 
 def _same_file(built: Path, existing: Path) -> bool:
@@ -758,9 +756,9 @@ def _same_file(built: Path, existing: Path) -> bool:
     return content is not NO_PARSER and not _differences(content, _read(existing))
 
 
-def _add_parts(name: str, builder: DataBuilder, staging: Path, destination: Path, part: str | None,
-               files: dict, record: dict) -> None:
-    """Add the parts of the run in ``staging`` that ``record`` (the ``build.json`` of the output) does not list.
+def _add_part(name: str, builder: DataBuilder, staging: Path, destination: Path, part: str,
+              files: dict, record: dict) -> None:
+    """Add the part ``part`` of the run in ``staging`` to the output of ``record`` (its ``build.json``).
 
     A file of a part that ``record`` lists stays as it is. A shared file that ``record`` lists must be in the output
     and have the same content as the new one; else nothing is changed. The other files of the run are moved in (over
@@ -783,13 +781,9 @@ def _add_parts(name: str, builder: DataBuilder, staging: Path, destination: Path
         line for entry in entries.values() if isinstance(entry, dict) for line in entry.get('not verified', [])))}
     if not new['not verified']:
         del new['not verified']
-    if part:
-        new['parts'] = [one for one in done if not one.startswith(part + '/')] + [part]
-    else:
-        del new['parts']        # each part is there: an output built whole lists no parts
+    new['parts'] = [one for one in done if not one.startswith(part + '/')] + [part]
     write_new(destination / 'build.json', lambda path: path.write_text(json.dumps(new, indent=2, allow_nan=False) + '\n'))
-    print(f'{name}: {len(added)} files of {f"the part {part}" if part else "the parts that build.json did not list"} '
-          f'are added to {destination}.')
+    print(f'{name}: {len(added)} files of the part {part} are added to {destination}.')
 
 
 def _read_place(name: str, builder: DataBuilder) -> Path:
