@@ -320,7 +320,7 @@ def test_unchanged_actions_after_ablation_are_reported_not_gated(tmp_path, monke
     assert json.loads((tmp_path / 'q/qualification.json').read_text())['status'] == report['status']
 
 
-RUN_TOOLS = Path(__file__).parents[2] / 'examples' / 'libero' / 'run_tools.sh'
+TOOLS_SCRIPT = Path(__file__).parents[2] / 'examples' / 'libero' / 'run_tools.sh'
 
 
 def run_tools(tmp_path, *arguments, **environment):
@@ -332,7 +332,7 @@ def run_tools(tmp_path, *arguments, **environment):
            'UMI_BRIDGE_PYTHON': sys.executable, 'UMI_EVALUATOR_PYTHON': sys.executable,
            'UMI_POLICY_PORT': str(free_port()), 'UMI_BRIDGE_PORT': str(free_port())}
     env.update(environment)
-    command = ['bash', str(RUN_TOOLS), str(tmp_path / 'openpi'), str(tmp_path / 'checkpoint'),
+    command = ['bash', str(TOOLS_SCRIPT), str(tmp_path / 'openpi'), str(tmp_path / 'checkpoint'),
                str(tmp_path / 'evidence'), *arguments]
     return subprocess.run(command, env={k: v for k, v in env.items() if v is not None},
                           capture_output=True, text=True, timeout=120)
@@ -347,7 +347,7 @@ def free_port():
 
 def test_tool_route_driver_parses():
     import subprocess
-    subprocess.run(['bash', '-n', str(RUN_TOOLS)], check=True)
+    subprocess.run(['bash', '-n', str(TOOLS_SCRIPT)], check=True)
 
 
 @pytest.mark.parametrize('arguments,environment,message', [
