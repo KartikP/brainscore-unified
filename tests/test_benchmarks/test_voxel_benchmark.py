@@ -763,3 +763,115 @@ def test_the_layers_per_pass_are_sized_for_the_largest_session(monkeypatch):
     monkeypatch.setattr(memory, 'get_host_available_memory', lambda: int(1000 * 2 * 8 * 8 * 2 / 0.7) - 1)
     assert brainscore.score(_two_layer_model(), small, check_mem=False).attrs['layers_per_pass'] == 1
     assert judged == [2]
+
+
+# A run in parts turns the activation store off (module docstring, step 3).
+
+class _StoreReading(_Extractor):
+    """Notes the store state of each call: (rows, layers, RESULTCACHING_DISABLE)."""
+    def __init__(self, fail=False):
+        self.calls, self.fail = [], fail
+
+    def __call__(self, stimuli, layers):
+        import os
+        self.calls.append((len(stimuli), tuple(layers), os.environ.get('RESULTCACHING_DISABLE')))
+        if self.fail and len(stimuli) > 1:
+            raise RuntimeError('made-up failure of a session')
+        return super().__call__(stimuli, layers)
+
+
+def _store_user(monkeypatch, disable=None, cached_only=None):
+    for variable, value in (('RESULTCACHING_DISABLE', disable), ('RESULTCACHING_CACHEDONLY', cached_only)):
+        if value is None:
+            monkeypatch.delenv(variable, raising=False)
+        else:
+            monkeypatch.setenv(variable, value)
+
+
+def _room(monkeypatch, copies):
+    """Available memory for ``copies`` of one layer of the response (40 rows of 8 float64 values) in 70 percent."""
+    import brainscore_core.memory as memory
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: int(40 * 8 * 8 * copies / 0.7) + 1)
+
+
+@pytest.mark.parametrize('layers_per_pass', [1, 'memory'])
+def test_the_sessions_of_a_run_in_parts_record_with_the_store_off(monkeypatch, layers_per_pass):
+    import os
+    _counts(monkeypatch)
+    _store_user(monkeypatch)
+    _room(monkeypatch, 2)          # room for one part of one layer: 2 copies of one layer, not 5 of two
+    extractor = _StoreReading()
+    score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass=layers_per_pass),
+                             check_mem=False)
+    assert score.attrs['activation_store'] == 'off: the response came in parts'
+    assert score.attrs['layers_per_pass'] == 1 and score.attrs['neuroid_parts'] == 2
+    assert {call for call in extractor.calls if call[0] == 40} == {(40, ('early',), '1'), (40, ('late',), '1')}
+    assert {call[2] for call in extractor.calls if call[0] == 1} == {'1'}      # the probe: the store off too
+    assert 'RESULTCACHING_DISABLE' not in os.environ          # restored after the sessions
+
+
+def test_the_store_variable_is_restored_after_an_error_of_a_session(monkeypatch):
+    import os
+    _store_user(monkeypatch, cached_only=None)
+    monkeypatch.setenv('RESULTCACHING_DISABLE', '0')
+    extractor = _StoreReading(fail=True)
+    with pytest.raises(RuntimeError, match='made-up failure'):
+        brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass=1), check_mem=False)
+    assert extractor.calls[-1][2] == '1' and os.environ['RESULTCACHING_DISABLE'] == '0'
+
+
+def test_one_part_with_room_for_the_store_keeps_it_on(monkeypatch):
+    judged = _counts(monkeypatch)
+    _store_user(monkeypatch)
+    _room(monkeypatch, 2 * 5)      # 5 copies of the two layers
+    extractor = _StoreReading()
+    score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert score.attrs['activation_store'] == 'on' and score.attrs['layers_per_pass'] == 2 and judged == [2]
+    assert [call for call in extractor.calls if call[0] == 40] == [(40, ('early', 'late'), None)]
+
+
+def test_one_part_with_no_room_for_the_store_is_lowered_to_parts_with_the_store_off(monkeypatch):
+    judged = _counts(monkeypatch)
+    _store_user(monkeypatch)
+    _room(monkeypatch, 2 * 5 - 1)  # two layers fit twice, not 5 times
+    extractor = _StoreReading()
+    score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert score.attrs['activation_store'] == 'off: the response came in parts'
+    assert score.attrs['layers_per_pass'] == 1 and judged == []
+    assert {call[2] for call in extractor.calls} == {'1'}
+
+
+def test_an_integer_that_gives_one_part_keeps_the_store_on(monkeypatch):
+    _store_user(monkeypatch)
+    extractor = _StoreReading()
+    score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass=2), check_mem=False)
+    assert score.attrs['activation_store'] == 'on'
+    assert [call for call in extractor.calls if call[0] == 40] == [(40, ('early', 'late'), None)]
+
+
+def test_the_store_setting_of_the_user_changes_nothing_and_is_stated(monkeypatch):
+    disable = '1'
+    _counts(monkeypatch)
+    _store_user(monkeypatch, disable=disable)
+    _room(monkeypatch, 2)
+    extractor = _StoreReading()
+    score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass=1), check_mem=False)
+    assert score.attrs['activation_store'] == 'off: RESULTCACHING_DISABLE is set'
+    assert {call[2] for call in extractor.calls} == {disable} and len(extractor.calls) == 2     # no probe
+    score = brainscore.score(_two_layer_model(), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert score.attrs['activation_store'] == 'off: RESULTCACHING_DISABLE is set' and score.attrs['layers_per_pass'] == 1
+
+
+def test_stored_results_only_keeps_the_store_on_also_in_parts(monkeypatch):
+    _counts(monkeypatch)
+    _store_user(monkeypatch, cached_only='1')
+    _room(monkeypatch, 2)
+    extractor = _StoreReading()
+    score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass='memory'), check_mem=False)
+    assert score.attrs['activation_store'] == 'on' and score.attrs['layers_per_pass'] == 1
+    assert {call[2] for call in extractor.calls} == {None}
+
+
+def test_a_run_without_parts_states_no_store(monkeypatch):
+    _store_user(monkeypatch)
+    assert 'activation_store' not in brainscore.score(_two_layer_model(), _row_benchmark(), check_mem=False).attrs

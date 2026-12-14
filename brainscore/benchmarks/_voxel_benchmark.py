@@ -54,6 +54,19 @@ every such benchmark; the parts do the steps that belong to one data set:
    width ``k * w``) when it is above 1; a count it refuses is lowered. One layer per pass is the plan that
    ``score(..., check_mem=True)`` judges before the run, so ``check_mem=False`` still overrides the check. The values do not depend on
    ``k``; the score states it once (``layers_per_pass``) and the part count.
+   The activation store: the legacy store (``result_caching``, the vision ``PytorchWrapper``) keeps every layer of a
+   model and stimulus set in one file, and loads and joins all stored layers for each new part (measured: up to 4.4
+   copies of the stored layers). So before the first session of a run the class probes the layers (the picture
+   above, also for an integer ``layers_per_pass``, one time for a run, outside the score's record and with the
+   store off). When the response comes in more than one part (the count is below the count of layers), each
+   session records inside ``activation_cache_disabled()`` of core; the fit and the data reading are outside it.
+   One part keeps the store on, but with ``'memory'`` only when ``rows * layers * w * b * 5`` is within the same 70
+   percent; else the count is lowered by one, so the run is in parts with the store off. A later run of the same
+   model and stimuli in parts computes the model passes again. The user's settings win: with
+   ``RESULTCACHING_DISABLE=1`` nothing changes (no probe for an integer); with ``RESULTCACHING_CACHEDONLY=1`` the
+   store stays on. A list of name prefixes in ``RESULTCACHING_DISABLE`` counts as not set: the switch turns every
+   store off for the sessions and gives the list back after them. The score states ``activation_store``: ``'on'``, ``'off: the response came in parts'`` or
+   ``'off: RESULTCACHING_DISABLE is set'``.
    ``execution_plan`` (optional): fields of the ``ExecutionPlan`` that the plugin knows (for example the
    width the fit sees, ``metric_feature_width``); the fields the class sets itself are refused. A value may be
    a function with no argument, called when the plan is read (for example the bytes of the participants' data,
@@ -73,6 +86,7 @@ every such benchmark; the parts do the steps that belong to one data set:
    fitted)`` (the layers in the order of the response) gives the attributes the score states beside the common ones; ``fitted`` maps each participant
    that counts to ``(part, r)``.
 """
+import contextlib
 import dataclasses
 from collections.abc import Mapping
 from types import MappingProxyType
@@ -136,7 +150,7 @@ class VoxelBenchmark(BenchmarkBase):
         self._stimuli, self._participant_stimuli, self._stimulus_set, self._parts = (
             stimuli, participant_stimuli, None, None)
         self._data, self._consume, self._layers_per_pass = data, consume, layers_per_pass
-        self._chosen = self._itemsize = None
+        self._chosen = self._itemsize = self._store = None
         self._averaged = set()          # the time-bin counts of the responses this run averaged
         self._plan = {'metric_category': 'ridge', 'runs_ceiling_metric': False, **(execution_plan or {})}
         fields = {field.name for field in dataclasses.fields(ExecutionPlan)} - _PLAN_OF_THE_CLASS
@@ -197,8 +211,8 @@ class VoxelBenchmark(BenchmarkBase):
                 self._averaged.add(_add_response(neural_response(subject, chunk, [channel]), chunk, positions, add,
                                                  subject, channel))
                 continue
-            if self._layers_per_pass == 'memory' and self._chosen is None:     # once for the run
-                self._chosen = self._from_memory(subject, chunk)
+            if self._store is None:         # once for the run
+                self._store = self._plan_store(subject, chunk)
             session = stimulus_session(chunk, [channel], layers_per_pass=self._per_pass())
             session.source.history_limit = 0        # each part goes to add when it has every row; none is kept
             waiting, given = {}, []
@@ -216,7 +230,7 @@ class VoxelBenchmark(BenchmarkBase):
                     given.append(first)
                     self._averaged.add(_add_response(_joined_events(channel, events), chunk, positions, add,
                                                      subject, channel))
-            with session.observe(on_output=take):
+            with session.observe(on_output=take), _store_off(self._store == _OFF_IN_PARTS):
                 subject.participate(session)
             if not given and not waiting:
                 raise ValueError(f'No emitted events for channel {channel!r}.')
@@ -230,10 +244,25 @@ class VoxelBenchmark(BenchmarkBase):
         """The layers per pass of the sessions: the setting, or the count chosen for this run (1 before it is)."""
         return (self._chosen or 1) if self._layers_per_pass == 'memory' else self._layers_per_pass
 
-    def _from_memory(self, subject, stimuli) -> int:
-        """The layers per pass that the host memory holds for ``stimuli`` (module docstring, step 3)."""
+    def _plan_store(self, subject, stimuli) -> str:
+        """Before the first session of a run: the count of layers per pass and the store state (module docstring,
+        step 3). Returns the ``activation_store`` the score states."""
+        from result_caching import cached_only
+        from brainscore_core.extraction_cache import store_enabled
+        if not store_enabled(''):       # the user turned every store off: the run is as without this rule
+            if self._layers_per_pass == 'memory':
+                self._chosen = self._from_memory(subject, stimuli, *self._probe(subject, stimuli), store=False)
+            return _OFF_BY_USER
+        stored_only = cached_only('')       # the user asked for stored results only: the store stays on
+        widths, items = self._probe(subject, stimuli, store_off=not stored_only)
+        if self._layers_per_pass == 'memory':
+            self._chosen = self._from_memory(subject, stimuli, widths, items, store=not stored_only)
+        return 'on' if stored_only or self._per_pass() >= len(widths) else _OFF_IN_PARTS
+
+    def _probe(self, subject, stimuli, store_off: bool = False) -> tuple:
+        """``(widths, item sizes)`` of each layer, from one picture in parts of one layer: the width of a layer
+        is the count of values of one row (its neuroids times its time bins, if any)."""
         import contextvars
-        from brainscore_core import memory
         from brainscore_core.streaming_helpers import stimulus_session
         one = stimuli.iloc[:1]
         one.identifier = f'{stimuli.identifier}-layer-width'
@@ -241,12 +270,12 @@ class VoxelBenchmark(BenchmarkBase):
         session.source.history_limit = 0
         widths, items = [], []
 
-        def probe():          # the values of one row of a layer: its neuroids times its time bins, if any
+        def probe():
             def note(event):
                 widths.append(int(np.prod([size for dim, size in event.payload.sizes.items() if dim != 'presentation']))
                               if 'neuroid' in getattr(event.payload, 'sizes', {}) else np.shape(event.payload)[-1])
                 items.append(np.asarray(event.payload).dtype.itemsize)
-            with session.observe(on_output=note):
+            with session.observe(on_output=note), _store_off(store_off):
                 subject.participate(session)
         # Outside the score's record (the probe is not a measurement); every other context value is kept.
         # Limit: the probe finds the score's record by the name of its context variable ('measure_record'), as core
@@ -258,14 +287,22 @@ class VoxelBenchmark(BenchmarkBase):
         if not widths or not max(widths) > 0:
             raise ValueError(f'The probe of the layer width of neural:{self._region} gave no neuroid '
                              f'(widths {widths}).')
+        return widths, items
+
+    def _from_memory(self, subject, stimuli, widths, items, store: bool) -> int:
+        """The layers per pass that the host memory holds for ``stimuli`` (module docstring, step 3); ``store``:
+        one part keeps the store on, so it needs room for the store's copies."""
+        from brainscore_core import memory
         width = max(widths)
         self._itemsize = max(items)     # a float64 layer holds 8 bytes a value: the plan and the check count it
         # the rows of the largest session (a later participant's first session can have more rows than this one)
         rows = self._rows_per_session or len(stimuli)
         stated = self._plan.get('activation_dtype_bytes', 4)
-        held = rows * width * max(stated() if callable(stated) else stated, self._itemsize) * _TRANSIENT
-        count = max(1, min(len(widths),           # no more than the layers there are (one width per layer)
-                           int(memory.get_host_available_memory() * (1 - _RESERVE) // held)))
+        row = rows * width * max(stated() if callable(stated) else stated, self._itemsize)
+        room = memory.get_host_available_memory() * (1 - _RESERVE)
+        count = max(1, min(len(widths), int(room // (row * _TRANSIENT))))   # no more than the layers there are
+        if store and count == len(widths) > 1 and row * count * _STORE_COPIES > room:
+            count -= 1                  # no room for the store's copies: in parts, with the store off
         # The memory check of core judges a count above 1, and a refused count is lowered. One layer per pass is
         # the plan score() judged before the run (check_mem=True), so check_mem=False still overrides it.
         for count in range(count, 1, -1):
@@ -324,12 +361,12 @@ class VoxelBenchmark(BenchmarkBase):
             yield participant, part, shared[0][_rows(order, part['stimulus_id'], 'the stimulus set')], shared[1]
 
     def __call__(self, subject) -> Score:
-        self._chosen = self._itemsize = None        # layers_per_pass='memory': chosen once for this run
+        self._chosen = self._itemsize = self._store = None      # chosen once for this run (step 3)
         self._averaged = set()
         try:
             return self._score(subject)
         finally:
-            self._chosen = self._itemsize = None    # a benchmark used again starts from the plan of one layer
+            self._chosen = self._itemsize = self._store = None  # used again: the plan of one layer
 
     def _score(self, subject) -> Score:
         by_participant, fitted, values, raws, ceilings, layers = {}, {}, [], [], [], None
@@ -364,6 +401,8 @@ class VoxelBenchmark(BenchmarkBase):
         averaged = self._averaged - {None}
         if averaged:
             form['time_bins_averaged'] = max(averaged)
+        if self._store is not None:
+            form['activation_store'] = self._store
         return benchmark_score(
             self, value=float(np.mean(values)) if measured else None, raw=float(np.mean(raws)),
             ceiling=Score(float(np.mean(ceilings))) if measured else None, metric=self._metric,
@@ -374,7 +413,17 @@ class VoxelBenchmark(BenchmarkBase):
 
 _TRANSIENT = 2.0     # the extractor joins its batches: a part is held up to twice
 _RESERVE = 0.3       # of the available memory, kept for the band, the fit and the rest of the process
+_STORE_COPIES = 5     # the legacy activation store holds up to 4.4 copies of the layers it merges (measured)
 _PLAN_OF_THE_CLASS = {'probe_stimuli', 'layers_per_pass'}
+_OFF_IN_PARTS = 'off: the response came in parts'
+_OFF_BY_USER = 'off: RESULTCACHING_DISABLE is set'
+
+
+
+def _store_off(off: bool):
+    """The switch of core that turns the activation store off, when ``off``; else nothing."""
+    from brainscore_core.extraction_cache import activation_cache_disabled
+    return activation_cache_disabled() if off else contextlib.nullcontext()
 
 
 def _row_count(payload) -> int:
