@@ -741,7 +741,7 @@ def test_algonauts_fails_as_a_whole_when_a_participant_lacks_its_input(tmp_path,
 
 @pytest.mark.skipif(__import__('shutil').which('ffmpeg') is None, reason='ffmpeg is needed')
 def test_algonauts_builds_every_file_the_registered_benchmarks_read(tmp_path, monkeypatch, offline):
-    _without_record('algonauts2025', monkeypatch)
+    _without_record('Algonauts2025-friends', monkeypatch)
     import subprocess
     from brainscore.data.algonauts2025 import per_scan_stimuli, scans_per_stimulus
     film = tmp_path / 'film.mkv'
@@ -761,7 +761,7 @@ def test_algonauts_builds_every_file_the_registered_benchmarks_read(tmp_path, mo
 
 @pytest.mark.skipif(__import__('shutil').which('ffmpeg') is None, reason='ffmpeg is needed')
 def test_the_algonauts_recovery_command_reads_the_folder_the_benchmark_names(tmp_path, monkeypatch, offline):
-    _without_record('algonauts2025', monkeypatch)
+    _without_record('Algonauts2025-friends', monkeypatch)
     import subprocess
     from brainscore.data.__main__ import main
     film = tmp_path / 'film.mkv'
@@ -783,7 +783,7 @@ def test_the_algonauts_recovery_command_reads_the_folder_the_benchmark_names(tmp
 @pytest.mark.skipif(__import__('shutil').which('ffmpeg') is None, reason='ffmpeg is needed')
 def test_algonauts_packaged_from_the_common_source_folder_passes_the_benchmark_check(
         tmp_path, monkeypatch, offline):
-    _without_record('algonauts2025', monkeypatch)
+    _without_record('Algonauts2025-friends', monkeypatch)
     # Two steps: the source in the one source folder, package_data, then the benchmark's pre-check.
     source = _algonauts_film_source(tmp_path, monkeypatch, offline)
     (tmp_path / 'home' / 'sources').mkdir(parents=True)
