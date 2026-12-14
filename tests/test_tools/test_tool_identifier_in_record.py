@@ -41,9 +41,10 @@ def built(identifier, subject):
 
 
 SHIPPED = list_tools()    # the tool identifiers of the registry
+TASK_TOOLS = ('intervene', 'record-behavior', 'record-neural')    # they need a task and a subject's own channels
 
 
-@pytest.mark.parametrize('identifier', [key for key in SHIPPED if key != 'record-percept'])
+@pytest.mark.parametrize('identifier', [key for key in SHIPPED if key not in ('record-percept', *TASK_TOOLS)])
 def test_a_run_record_states_the_tool_identifier_of_each_shipped_tool(tmp_path, identifier):
     subject = FixtureSubject()
     tool, width = built(identifier, subject)
@@ -60,6 +61,23 @@ def test_a_run_record_states_the_tool_identifier_of_each_shipped_tool(tmp_path, 
         assert RunRecord(tmp_path / 'run' / tool.name).metadata['tool_identifier'] == identifier
     else:
         assert events
+
+
+def test_a_run_record_states_the_tool_identifier_of_each_task_tool(tmp_path):
+    from brainscore.experiments import TaskProtocol
+    from brainscore_core import Perturbation, Selection, StateChange
+    from tests.test_experiments.test_task_protocol import STIMULI, TASK, Net, _subject
+    silence = StateChange(kind='ablation', target=Selection(layer='early'), perturbation=Perturbation(kind='zero'))
+    tools = [load_tool('record-neural', regions=['A']), load_tool('record-behavior'),
+             load_tool('intervene', change=silence, conditions=['silenced'])]
+    Experiment(subject=_subject(Net()), protocol=TaskProtocol(STIMULI, TASK, conditions=['baseline', 'silenced']),
+               tools=[load_tool('record-io'), *tools], output_dir=tmp_path / 'run').run()
+    plan = json.loads((tmp_path / 'run' / 'experiment.json').read_text())['plan']
+    stated = {entry['name']: entry['tool_identifier'] for entry in plan['tools']}
+    assert {tool.name: stated[tool.name] for tool in tools} == {tool.name: tool.identifier for tool in tools}
+    assert sorted(tool.identifier for tool in tools) == list(TASK_TOOLS)
+    events = [e for e in RunRecord(tmp_path / 'run').events() if e['source'] == 'intervention']
+    assert events and {e['tool_identifier'] for e in events} == {'intervene'}
 
 
 def test_the_saved_percept_manifest_states_the_tool_identifier(tmp_path):

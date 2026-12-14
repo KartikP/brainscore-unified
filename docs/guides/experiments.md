@@ -212,6 +212,8 @@ List tools in this order: recorders, activity recorded *before* an intervention,
 | `ScaleActivity(targets, factor=0.5)` | Multiplies outputs of a network that is not a subject by a factor. |
 | `PatchActivity` | Replaces activity with activity recorded on another input. |
 
+Each tool also loads by its tool identifier, in the order of the table: `load_tool('record-neural', regions=[...])`, `'record-behavior'`, `'intervene'`, `'record-io'`, `'record-activity'`, `'ablate'`, `'scale-activity'`, `'patch-activity'`. [Which tool changes the model](../reference/interpretability_tools.md#which-tool-changes-the-model) says which tools change the subject and which change layers outside it.
+
 A tool watches a run in two places only: the session (`on_event`, `RecordInputsOutputs`,
 and `observed(session, sink)` from `brainscore.instrumentation` outside an experiment) for
 inputs and outputs, and `TorchInstrumentation` (`RecordActivity`) for layers. No experiment

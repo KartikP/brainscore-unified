@@ -8,16 +8,21 @@ import torch
 import brainscore
 from brainscore import tool_registry
 from brainscore.tools import list_tools, load_tool
+from brainscore_core import Perturbation, Selection, StateChange
 from tests.heavy_import import heavy_import_message
 
 MINIMAL = {
     'ablate': {'targets': ['population']},
     'contrastive-steering': {'target': 'population'},
+    'intervene': {'change': StateChange(kind='ablation', target=Selection(layer='population'),
+                                        perturbation=Perturbation(kind='zero'))},
     'leace': {'target': 'population'},
     'linear-probe': {'target': 'population'},
     'patch-activity': {'targets': ['population'], 'reference': {}},
     'record-activity': {'targets': ['population']},
+    'record-behavior': {},
     'record-io': {},
+    'record-neural': {'regions': ['IT']},
     'record-percept': {'target': torch.nn.Identity()},
     'record-reasoning': {},
     'scale-activity': {'targets': ['population'], 'factor': 0.5},
