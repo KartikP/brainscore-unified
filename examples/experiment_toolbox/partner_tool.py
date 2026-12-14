@@ -6,6 +6,7 @@ from brainscore.experiments import Tool
 
 
 class CountEvents(Tool):
+    identifier = 'count-events'    # the tool identifier; name labels this tool in a run record
     name = 'event_counts'
 
     @contextmanager

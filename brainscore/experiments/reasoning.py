@@ -98,6 +98,7 @@ class RecordReasoning(Tool):
         try:
             with RunRecorder(path, metadata={
                 'experiment': context.manifest['run_id'],
+                'tool_identifier': self.identifier,
                 'plan': context.manifest['plan'],
                 'reasoning_schema_version': 1,
             }) as recorder:

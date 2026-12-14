@@ -125,6 +125,7 @@ class RecordNeural(_ChannelRecorder):
     forward pass that reads the stimulus and instruction; the passes that
     generate the reply are not kept.
     """
+    identifier = 'record-neural'
     name = 'neural'
 
     def __init__(self, regions, *, during='prompt', max_bytes=None):
@@ -153,6 +154,7 @@ class RecordBehavior(_ChannelRecorder):
     response does not name is refused before the run. Read back with
     ``result.behavior()``, or ``result.behavior(measure='probabilities')``.
     """
+    identifier = 'record-behavior'
     name = 'behavior'
 
     def __init__(self, formats=None, *, max_bytes=None):
@@ -195,6 +197,7 @@ class Intervene(Tool):
     subject's layer paths, as in ``region_layer_map``; resolve a
     ``FunctionalSelection`` or ``RandomSelection`` before you build the change.
     """
+    identifier = 'intervene'
     name = 'intervention'
     phase = 'intervene'
 
