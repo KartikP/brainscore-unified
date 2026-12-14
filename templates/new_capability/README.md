@@ -4,14 +4,15 @@ There are two ways to give a model a new ability. Neither edits Brain-Score's co
 
 ## 1. Fill an existing slot
 
-The built-in abilities are `BrainScoreModel` constructor slots. Pass a function:
+The built-in abilities are `BrainScoreModel` constructor slots. Pass a function,
+or for `intervention` a mapping of channel to function:
 
 | Slot | Runs on | Signature |
 |------|---------|-----------|
 | `extractor` | stimuli, for recording | `{modality: wrapper}`; each wrapper takes `(stimuli, layers=...)` |
 | `answer` | a plain `Choice` task | `(*, stimulus_row, instruction, label_set) -> str`, called with keywords |
 | `policy` | a row (a mapping of channel -> payload) | `(row) -> {output channel: payload}` |
-| `intervention` | a `StateChange` | `(state_change) -> (PerturbationApplied, cleanup)` |
+| `intervention` | a `StateChange` | `{channel: part}`, channel one of `lesion`, `stimulation`, `pharmacological`; each part is `(state_change) -> (PerturbationApplied, cleanup)` |
 
 ```python
 from brainscore import BrainScoreModel
@@ -34,8 +35,9 @@ model = BrainScoreModel(
 Ready-made builders return the function you pass to a slot:
 `build_api_answer(...)` returns an `answer`, `build_api_policy(...)`
 a `policy` (both in `brainscore/model_helpers/api_behavioral.py`), and
-`build_pytorch_intervention(model)` an `intervention`
-(`brainscore/model_helpers/intervention.py`). `brainscore/harnesses/grid_game.py` runs
+`build_pytorch_intervention(model)` one part of the `intervention` mapping
+(`brainscore/model_helpers/intervention.py`), passed as
+`intervention={'lesion': build_pytorch_intervention(model)}`. `brainscore/harnesses/grid_game.py` runs
 policies in a closed loop.
 
 ## 2. Register a new capability

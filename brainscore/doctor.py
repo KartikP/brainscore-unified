@@ -208,7 +208,7 @@ def report():
                          'with -c unified/install/v2-constraints.txt; see the unified README).')
         if lock is not None:
             lines.append('On this platform `bash setup.sh --lock` installs every package at the '
-                         'version of the full lock (unified/install/SETUP.md).')
+                         'version of the full lock (unified/docs/guides/install.md).')
     else:
         lines.append('Dependencies are within bounds. Missing data assets above '
                      'are only needed by the benchmarks that name them; run '

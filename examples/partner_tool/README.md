@@ -1,15 +1,17 @@
 # Build an integration outside Brain-Score
 
 This package uses public UMI interfaces. Install the coordinated UMI packages
-first, following the [installation guide](../../install/README.md).
+first, following the [installation guide](../../docs/guides/install.md).
 Then, from the Unified repository:
 
 ```sh
 python -m pip install ./examples/partner_tool
 ```
 
-Once installed, run these commands from any directory. Use a new output folder
-for each run. Neither example downloads a model or calls a paid service.
+Once installed, run the two `python -I -m umi_partner_tool...` commands below from
+any directory. Run the reasoning script and the tests from the root of the Unified
+checkout: the installed package does not include them. Use a new output folder
+for each run. No example downloads a model or calls a paid service.
 
 ## Add an input and output
 
@@ -31,8 +33,11 @@ under your own distribution/module name and replace the calculation and validato
 python -I -m umi_partner_tool.toolbox --out ./toolbox-examples
 ```
 
-Every case records responses and activity, silences a layer, checks recovery,
-and reruns saved inputs. `summary.json` reports the comparisons.
+Every case runs baseline, silenced and restored conditions with the same recording
+and intervention tools, then reruns saved inputs. `summary.json` checks intervention,
+recovery and replay. `examples/experiment_toolbox/run.py` runs the same command from the
+checkout. [Set up an experiment](../../docs/guides/experiments.md) explains configuration,
+outputs, replay and external evaluators.
 
 | Case | What it demonstrates |
 | --- | --- |
@@ -56,6 +61,24 @@ Static cases compare complete saved responses exactly. Robotics compares action
 arrays on saved observations; inference timing and execution receipts are kept
 in the records but excluded from that comparison. Replay does not restart the
 environment.
+
+To add a tool with public interfaces only, copy
+[partner_tool.py](../experiment_toolbox/partner_tool.py) to your own package.
+
+## Record reasoning
+
+Run this from the root of the Unified checkout:
+
+```sh
+python examples/experiment_toolbox/reasoning.py --out ./my-reasoning-demo
+```
+
+The [reasoning example](../experiment_toolbox/reasoning.py) records two synthetic reasoning
+fragments and a final answer. The subject answers on `behavior:text` and puts its reasoning in
+the extra data of each answer event (`meta['reasoning']`), where `RecordReasoning` reads it. It
+uses `SessionProtocol` and the same record format; no model download or paid API call is
+needed. `RecordReasoning` records only the reasoning text that a subject exposes there, not
+hidden model computation ([Behavior](../../docs/guides/behavior.md)).
 
 ## Test your integration
 

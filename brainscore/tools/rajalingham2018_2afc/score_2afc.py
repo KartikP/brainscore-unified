@@ -26,6 +26,7 @@ import pandas as pd
 from brainscore_core.contract import TaskContext
 from brainscore_core.responses import Choice
 from brainscore_core.streaming_helpers import behavioral_response
+from brainscore.model_helpers.device import select_device
 from brainscore.presentation import response_stimulus_ids
 
 from . import benchmark as B
@@ -173,7 +174,7 @@ def build_generation_chooser(model_id, prompt_mode='cot', demos=None):
         # AutoModelForVision2Seq was removed in transformers 5; the
         # ImageTextToText auto-class is its replacement and exists in 4.57 too.
         from transformers import AutoModelForImageTextToText as VLM
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    device = select_device().type          # CUDA, else MPS, else CPU
     proc = AutoProcessor.from_pretrained(model_id)
     proc = pin_image_processor(proc, model_id)
     model = VLM.from_pretrained(model_id, torch_dtype=torch.float16 if device == 'cuda' else torch.float32,
@@ -212,7 +213,7 @@ def build_similarity_chooser(model_id):
     import torch
     from PIL import Image
     from transformers import CLIPModel, CLIPProcessor
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    device = select_device().type          # CUDA, else MPS, else CPU
     mid = model_id or 'openai/clip-vit-base-patch32'
     model = CLIPModel.from_pretrained(mid).to(device).eval()
     proc = CLIPProcessor.from_pretrained(mid)

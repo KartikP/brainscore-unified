@@ -1,4 +1,4 @@
-"""The model, benchmark, metric and data templates, copied as templates/README.md says, pass
+"""The model, benchmark, metric and data templates, copied as EXTENDING.md says, pass
 their own tests.
 
 The four folders go into the kind folders of a made-up package laid out like ``brainscore``

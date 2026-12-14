@@ -80,8 +80,7 @@ those of the brainscore_vision `Allen2022_fmri_surface_4subj` benchmarks.
 
 ## The full form: each participant's own images
 
-`Allen2022-fMRI-nsd-cortex-full` is reserved by the owner for gated scoring; the code has no mark for that yet
-(no gate is built), so it is registered as the other forms are. It fits on the about 9,000 images
+`Allen2022-fMRI-nsd-cortex-full` is registered as the other forms are. It fits on the about 9,000 images
 that only one participant saw and scores on the 1,000 shared images, for participants 1, 2, 5 and 7, with the
 same target, vertex rule, ceiling and value, and one fit (no folds). The images come from the NSD image file
 (`package_data('allen2022-nsd-images', part='subj01')`). The response of about 10,000 images is asked in parts

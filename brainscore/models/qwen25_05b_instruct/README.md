@@ -1,7 +1,6 @@
 # Qwen2.5-0.5B-Instruct
 
-Load with `brainscore.load_model('qwen2.5-0.5b-instruct')`. This standalone model
-registration does not depend on the virtual lab. It uses
+Load with `brainscore.load_model('qwen2.5-0.5b-instruct')`. It uses
 `Qwen/Qwen2.5-0.5B-Instruct`, pinned to revision
 `7ae557604adf67be50417f59c2c2f167def9a775`.
 
@@ -17,4 +16,4 @@ log probability of each option; plain text with no template under a
 It runs CogGym text experiments and both EWoK benchmarks.
 Its `language_system` mapping to `model.layers.23` is a provisional last-layer
 hypothesis, not a validated brain-region fit. Generated text can be factually
-incorrect. Clients, including the lab, read its declared channels like any other subject's.
+incorrect. Clients read its declared channels like any other subject's.

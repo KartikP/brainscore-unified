@@ -82,8 +82,7 @@ The released time series (`things.timeseries`, `movie10.timeseries`, `mario.time
 - The files get the released names (`atlas-cneuromod26_desc-1134Parcels`, `desc-voxelwise`), and the
   reader above reads them. The voxel form: `python -m brainscore.data.cneuromod.data_packaging.package
   --dataset things --form voxel_native --source <absent folder> --out <new folder> --part sub-01`.
-- Checked on a cloud machine on 2026-11-25 (THINGS sub-01 ses-02, the same code outside this
-  command): 190 rows per run, 1134 parcels, 102959 voxels; the participant's atlas and mask have the
+- Checked on THINGS sub-01 ses-02 (the same code outside this command): 190 rows per run, 1134 parcels, 102959 voxels; the participant's atlas and mask have the
   released MD5s.
 
 ## Licences
@@ -101,17 +100,14 @@ The released time series (`things.timeseries`, `movie10.timeseries`, `mario.time
 The label table lists 1000 Schaefer, 50 Tian and 128 Nettekoven labels (1178). The group atlas file
 (`res-01`) holds 1134 of them: 44 labels are absent, 4 cortical (366, 471, 476, 985: two
 Default PCC and one Control cingulate parcel on the left, one Default PCC on the right) and 40
-cerebellar (`Cereb-*`), so 996 + 50 + 88 = 1134, as the documentation states. Read from the files
-on 2026-11-24. Whether the grey-matter mask of a participant removes more parcels is not known:
+cerebellar (`Cereb-*`), so 996 + 50 + 88 = 1134, as the documentation states. Read from the files.
+Whether the grey-matter mask of a participant removes more parcels is not known:
 the per-participant atlases are on the S3 store only.
 
 ## Checksums (sub-01, session 1; `--part sub-01/ses-01`)
 
-Built twice from the public files on a cloud machine on 2026-11-24, equal bytes both times. Every
-file's sha1 is in `data_packaging/expected.json`; the command compares each written file with it.
-On 2026-11-24 `trials.nc` changed (one mask set per region, the cortex rows added): rebuilt from the
-kept download, every other file had the recorded bytes; the earlier `trials.nc` sha1 was
-`20f7fd2cf977fc24cde56f878750d60380069e0e` (17290 region rows).
+Built twice from the public files, equal bytes both times. Every file's sha1 is in
+`data_packaging/expected.json`; the command compares each written file with it.
 
 | File | sha1 |
 | --- | --- |
@@ -128,14 +124,13 @@ for one session; 4.2 GB for the 36 sessions of sub-01 (19 s from the kept downlo
 
 `validation/fig2a_noise_ceiling.py` computes the voxelwise noise ceiling of St-Laurent et al.
 (2026, p.5-6) from the packaged `trials.nc` files only and draws it per region and participant.
-On the full packaging (2026-11-24) it equals the released noise-ceiling map on every region
+On the full packaging it equals the released noise-ceiling map on every region
 voxel (largest difference 0.0011 percentage points; the betas are stored as float32) and gives
 the paper's image counts and maxima for sub-01, 02 and 03. sub-06 has no pRF masks; its FFA,
 EBA and PPA are the Kanwisher group parcels. The script writes the figure and the tables to the folder given
 with `--out`.
-After the change to one mask set per region (2026-11-24) the check on sub-01 gives the same image
-count (3247), maximum (56.51) and region medians; `voxels` in `fig2a_voxels.csv` still counts the
-earlier packaging, with the group parcels beside the own masks (sub-01 now: 12417 unique voxels).
+With one mask set per region the check on sub-01 gives the same image count (3247), maximum
+(56.51) and region medians; `voxels` in `fig2a_voxels.csv` counts an earlier packaging, with the group parcels beside the own masks (sub-01 now: 12417 unique voxels).
 
 ## Stimuli and terms
 
@@ -144,7 +139,7 @@ earlier packaging, with the group parcels beside the own masks (sub-01 now: 1241
   `python -m brainscore.data package things-images --accept-licence` shows their licence and puts
   the `object_images` folder at `$BRAINSCORE_DATA_HOME/things-images`;
   `load_stimulus_set('cneuromod-things')` checks each of the 4320 images of the sessions against its
-  sha1 in `things_images_sha1.csv` (from `images_THINGS.zip`, read 2026-11-24) and names a file that
+  sha1 in `things_images_sha1.csv` (from `images_THINGS.zip`) and names a file that
   is missing or differs.
 - movie10 films: copyright kept by their owners.
 - mario: the play videos of each repetition (`mario.replays`, `beh/videos/<stimulus_id>.mp4`, 240 x 224,
