@@ -33,10 +33,10 @@ INTERVAL_COLUMNS = ('stimulus_id', 'participant', 'session', 'run', 'scan', 'sca
                     'video_scan', 'offset', 'onset', 'duration')
 EXCLUSION_COLUMNS = ('participant', 'session', 'run', 'trial', 'stim_file', 'reason')
 PARTIAL_COLUMNS = ('participant', 'session', 'run', 'trial', 'video', 'run_scans', 'intervals', 'unavailable')
-# The release documents a scanner limit of 600 scans (894 s) and one video that runs past it:
-# (participant, session, run, video file) -> (scans of the run, whole scans of the video after the last scan).
+# The release documents a scanner limit of 600 scans (894 s) and one video that runs past it: (participant, session,
+# run, video file) -> (scans of the run, whole scans after the last scan: 45 from its event times; the notes say 44).
 SCANNER_LIMIT = {('sub-05', 'ses-011', 4, 'sub-05_ses-011_task-mario_run-04_level-w8l2_rep-001_recording.mp4'):
-                 (600, 44)}
+                 (600, 45)}
 
 
 def _decimal(text: str, what: str) -> Decimal:
@@ -85,7 +85,7 @@ def read_repetitions(path: Path) -> list:
 
 def _measured(scans: range, n_scans: int, name: str, participant: str, session: str, run: int, where: str):
     """The measured part of ``scans`` of the one video documented to run past the scanner limit, and the count
-    of the whole scans after the last scan; ``ValueError`` when the run or that count differs from the release."""
+    of the whole scans after the last scan; ``ValueError`` when the run or that count differs from ``SCANNER_LIMIT``."""
     limit, unavailable = SCANNER_LIMIT[(participant, session, run, name)]
     if n_scans != limit:
         raise ValueError(f'{where}: {name} runs past the scanner limit only in a run of the documented {limit} '
@@ -93,7 +93,7 @@ def _measured(scans: range, n_scans: int, name: str, participant: str, session: 
     measured = range(scans.start, max(scans.start, min(scans.stop, n_scans)))
     if len(scans) - len(measured) != unavailable:
         raise ValueError(f'{where}: {name} has {len(scans) - len(measured)} whole scans after the scanner limit, '
-                         f'not the documented {unavailable}')
+                         f'not the {unavailable} of the release event times')
     if not measured:
         raise ValueError(f'{where}: {name} has no measured scan before the scanner limit of {limit} scans')
     return measured, unavailable
