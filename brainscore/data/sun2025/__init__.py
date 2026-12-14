@@ -6,7 +6,7 @@ from .data import load_dataset, load_stimulus_set
 IDENTIFIER = 'Sun2025-second-order-motion'
 _SOURCE = ('https://github.com/anoymized/multi-order-motion-model (revision c5886559, Apache-2.0) and '
            'https://huggingface.co/datasets/sunana/mateiral-controlled-motion-dataset (revision a7e83195, MIT)')
-_PACKAGE = 'python -m brainscore.data package sun2025'
+_PACKAGE = 'python -m brainscore.data package Sun2025-second-order-motion'
 
 PREPARED = local.register(local.LocalAsset(
     name='sun2025-prepared',
@@ -20,7 +20,8 @@ PREPARED = local.register(local.LocalAsset(
     used_by=['Sun2025-motion-vector-error'],
 ))
 
-data_builder_registry['sun2025'] = lambda: DataBuilder(
+data_builder_registry['Sun2025-second-order-motion'] = lambda: DataBuilder(
+    folder='sun2025',
     source=_SOURCE,
     access='public, no account.',
     layout='none: the script fetches the pinned files itself. A folder that holds an earlier fetch '

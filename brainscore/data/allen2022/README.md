@@ -42,7 +42,7 @@ interpolation step than the files in a participant's own space.
 
 ## Rebuild
 
-### allen2022-nsd
+### allen2022-nsd, allen2022-nsd-means, allen2022-nsd-noise-ceiling
 
 - Source: the Natural Scenes Dataset, https://naturalscenesdataset.org (Allen et al. 2022, Nature Neuroscience 25:116-126): the single-trial responses of the NSD experiment on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), with the noise ceiling files, the experiment design and the fsaverage atlas labels. The NSD Terms and Conditions apply.
 - Access: public store, after you agree to the NSD Terms and Conditions and fill out the NSD Data Access form (https://cvnlab.slite.page/p/dC~rBTjqjb/How-to-get-the-data). No account is needed for the download.

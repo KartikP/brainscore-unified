@@ -12,7 +12,8 @@ from brainscore import data_builder_registry, data_registry, stimulus_set_regist
 from brainscore.data import DataBuilder
 from .data import load_image_means, load_own_stimulus_set, load_stimulus_set, load_trials, noise_ceilings
 
-data_builder_registry['allen2022-nsd'] = lambda: DataBuilder(
+data_builder_registry['allen2022-nsd'] = data_builder_registry['allen2022-nsd-means'] = \
+    data_builder_registry['allen2022-nsd-noise-ceiling'] = lambda: DataBuilder(
     source='the Natural Scenes Dataset, https://naturalscenesdataset.org (Allen et al. 2022, Nature Neuroscience '
            '25:116-126): the single-trial responses of the NSD experiment on the fsaverage surface, version 3 '
            '(betas_fithrf_GLMdenoise_RR), with the noise ceiling files, the experiment design and the fsaverage '

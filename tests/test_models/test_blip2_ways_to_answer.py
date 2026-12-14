@@ -288,7 +288,7 @@ def ewok(tmp_path):
                  Context1=f'fixture context A {i}', Context2=f'fixture context B {i}',
                  Target1=f'fixture target A {i}', Target2=f'fixture target B {i}') for i in range(2)]
     pd.DataFrame(rows).to_csv(tmp_path / 'native.csv', index=False)
-    return package_data('ewok', source=tmp_path / 'native.csv', output=tmp_path / 'build')
+    return package_data('EWoK-core-1.0', source=tmp_path / 'native.csv', output=tmp_path / 'build')
 
 
 def test_ewok_log_probabilities_become_applicable_and_run(registered, ewok, tmp_path):

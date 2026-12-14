@@ -9,7 +9,7 @@ REPETITIONS = 3     # the released noise ceiling is converted for the mean of 3 
 
 
 def packaged(root=None, name: str = NAME) -> Path:
-    """The folder ``package_data(name)`` wrote: ``root``, or its default place."""
+    """The folder that the build wrote: ``root``, or its default place."""
     from brainscore.data.local import LocalDataMissing, data_home
     folder = Path(root) if root is not None else data_home() / 'packaged' / name
     if not folder.is_dir():

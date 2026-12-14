@@ -206,7 +206,7 @@ def test_a_hosted_build_that_agrees_is_kept_where_its_loader_reads_it(tmp_path, 
     assert f'The loader reads a.nc in {output} before it asks for the hosted file' in capsys.readouterr().out
 
 
-LEBEL = 'python -m brainscore.data package lebel2023'
+LEBEL = 'python -m brainscore.data package LeBel2023-UTS03'
 
 
 WORDS = 'stimulus_LeBel2023-UTS03-words.csv'
@@ -280,19 +280,45 @@ def test_a_lebel_build_goes_where_its_loader_reads_it_and_a_second_run_is_refuse
     from brainscore import data_builder_registry
     cat = b'stimulus_id,word\ns_w00000,cat\n'
     source, sha1 = base._hosted(tmp_path, monkeypatch, {WORDS: cat})
-    monkeypatch.setattr(packaging, '_builder', lambda name: data_builder_registry['made-up']())   # as lebel2023
+    monkeypatch.setattr(packaging, '_builder', lambda name: __import__('dataclasses').replace(
+        data_builder_registry['made-up'](), folder='lebel2023'))     # as the build of LeBel2023-UTS03
     monkeypatch.setitem(hosted.SHA1, 'word stimuli', sha1[WORDS])
     folder = tmp_path / 'brainio' / 'packaged' / 'lebel2023'
     if cache == 'the registered file':
         (tmp_path / 'brainio' / sha1[WORDS]).mkdir(parents=True)
         (tmp_path / 'brainio' / sha1[WORDS] / WORDS).write_bytes(cat)
-    package_data('lebel2023', source=source)
+    package_data('LeBel2023-UTS03', source=source)
     entry = json.loads((folder / 'build.json').read_text())['files'][WORDS]
     assert entry['sha1'] == sha1[WORDS] and entry['check'] == 'identical'
     assert (tmp_path / 'brainio' / sha1[WORDS] / WORDS).read_bytes() == cat      # where the loader reads it
     with pytest.raises(FileExistsError, match=re.escape(f'To build again, delete the folder {folder}, then run the '
                                                         'command again.')):
-        package_data('lebel2023', source=source)
+        package_data('LeBel2023-UTS03', source=source)
     shutil.rmtree(folder)                       # the remedy, then the command
-    package_data('lebel2023', source=source)
+    package_data('LeBel2023-UTS03', source=source)
     assert json.loads((folder / 'build.json').read_text())['files'][WORDS]['sha1'] == sha1[WORDS]
+
+
+def test_a_refused_lebel_read_names_the_command_of_its_data_identifier_which_builds_what_the_load_reads(
+        tmp_path, monkeypatch, offline):
+    import dataclasses
+    import brainscore
+    from brainscore import LoadError, data_builder_registry
+    from brainscore.data.__main__ import main
+    from brainscore_core.supported_data_standards.brainio import fetch, s3
+    from tests.test_package.test_listing_and_load_errors import _forbidden
+    cat = b'stimulus_id,word\ns_w00000,cat\n'
+    source, sha1 = base._hosted(tmp_path, monkeypatch, {WORDS: cat})
+    monkeypatch.setattr(packaging, '_builder', lambda name: dataclasses.replace(
+        data_builder_registry['made-up'](), folder='lebel2023'))     # as the build of LeBel2023-UTS03
+    monkeypatch.setitem(hosted.SHA1, 'word stimuli', sha1[WORDS])
+    get_path = s3.get_path
+    monkeypatch.setattr(s3, 'get_path', _forbidden)
+    with pytest.raises(LoadError) as refused:
+        brainscore.load_stimulus_set('LeBel2023-UTS03-words')
+    command = str(refused.value).split('Build it locally with: ')[1].split(' (')[0]
+    assert command == 'python -m brainscore.data package LeBel2023-UTS03-words'
+    assert main(command.split()[3:] + ['--source', str(source)]) == 0
+    monkeypatch.setattr(s3, 'get_path', get_path)
+    monkeypatch.setattr(fetch, 'get_local_data_path', lambda: str(tmp_path / 'brainio'))
+    assert list(brainscore.load_stimulus_set('LeBel2023-UTS03-words')['word']) == ['cat']

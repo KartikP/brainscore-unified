@@ -31,7 +31,7 @@ Output:
     {output_root}/algonauts2025_stim_ood.csv
 
 A participant or split whose input is missing is skipped with a ``[skip]`` line, so
-this script can convert a part. ``python -m brainscore.data package algonauts2025``
+this script can convert a part. ``python -m brainscore.data package Algonauts2025-friends``
 builds the complete set and fails when an input is missing.
 """
 from __future__ import annotations

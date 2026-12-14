@@ -1,6 +1,6 @@
 """Build lossless, probe-centered clips and human vectors from pinned sources.
 
-The packaging command runs this script: ``python -m brainscore.data package sun2025``.
+The packaging command runs this script: ``python -m brainscore.data package Sun2025-second-order-motion``.
 A source folder with a ``source-manifest.json`` (an earlier fetch) is read; otherwise the
 pinned files are fetched into the work folder first.
 """

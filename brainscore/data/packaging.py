@@ -1,9 +1,11 @@
-"""Package a data plugin's files from the original source: ``package_data(name)``.
+"""Package a data plugin's files from the original source: ``package_data(data_identifier)``.
 
-Each data plugin registers a factory of one :class:`DataBuilder` per packaged dataset
-beside its registration (Contract Rules 11.4)::
+Each data plugin registers a factory of one :class:`DataBuilder` per build beside its registration
+(Contract Rules 11.4), under each data identifier that the build makes: one statement, one key for
+each data identifier (``data_builder_registry['A'] = data_builder_registry['B'] = factory``). A data
+identifier with no loader (an atlas, a folder of images) is build only::
 
-    data_builder_registry['mystudy2026'] = lambda: DataBuilder(
+    data_builder_registry['MyStudy2026'] = lambda: DataBuilder(
         source='https://example.org/mystudy2026; licence CC-BY 4.0',
         access='public',
         layout='responses.mat and the stimuli/ folder, as the download unpacks',
@@ -13,9 +15,10 @@ beside its registration (Contract Rules 11.4)::
         sha1={'assy_MyStudy2026.nc': ASSEMBLY_SHA1},
     )
 
-The source folder is the ``source`` argument, else ``$BRAINSCORE_DATA_HOME/sources/<name>``,
-else ``~/brainscore-data/sources/<name>``. The output is ``output``, else the place where the
-plugin's benchmarks read the data (``reads``). Nothing is ever uploaded.
+The source folder is the ``source`` argument, else ``$BRAINSCORE_DATA_HOME/sources/<folder>``,
+else ``~/brainscore-data/sources/<folder>``, where ``<folder>`` is the builder's ``folder``. The
+output is ``output``, else the place where the plugin's benchmarks read the data (``reads``).
+Nothing is ever uploaded.
 """
 import base64
 import dataclasses
@@ -76,6 +79,9 @@ class DataBuilder:
         error. A source that is one file is matched by its name.
     :param fetches: the script fetches its public source itself; no source folder is needed,
         and one that exists is only read
+    :param folder: the name of the build's places on the disk (``sources/<folder>``,
+        ``packaged/<folder>``) and of its record in ``build.json`` and ``expected.json``; not a
+        public name. Empty: its first data identifier
     """
 
     source: str
@@ -90,11 +96,15 @@ class DataBuilder:
     cannot: str = ''
     requires: tuple = ()
     fetches: bool = False
+    folder: str = ''
 
-    def readme(self, name: str) -> str:
-        """The ``### <name>`` block of the plugin README's ``## Rebuild`` section."""
+    def readme(self, data_identifier: str) -> str:
+        """The block of the plugin README's ``## Rebuild`` section, headed by the data identifiers of the build
+        that ``data_identifier`` names."""
+        identifiers = _identifiers_of(data_identifier)
+        name = self.folder or identifiers[0]
         if self.build:
-            command = f'`python -m brainscore.data package {name}' + (
+            command = f'`python -m brainscore.data package {identifiers[0]}' + (
                 ' --accept-licence`' if '{accept}' in self.build else '`')
             if self.fetches:
                 command += f'. Source folder: {self.layout}'
@@ -120,7 +130,7 @@ class DataBuilder:
                  or ('the printed counts; no sha1 is recorded for these files' if self.build
                      else 'nothing to compare.'))
         return '\n'.join([
-            f'### {name}', '',
+            f'### {", ".join(identifiers)}', '',
             f'- Source: {self.source}',
             f'- Access: {self.access}',
             f'- Needs: {self.needs}',
@@ -145,24 +155,38 @@ def source_folder(name: str) -> Path:
     return data_home() / 'sources' / name
 
 
-def _builder(name: str) -> DataBuilder:
-    try:
-        factory = data_builder_registry[name]
-    except KeyError:
-        raise ValueError(f'no data plugin packages {name!r}; known: {sorted(data_builder_registry)}') from None
-    return factory()
+def _identifiers_of(data_identifier: str) -> tuple:
+    """The data identifiers that the build of ``data_identifier`` makes (the keys of its one factory), in the order of
+    the registration lines; ``(data_identifier,)`` when no builder is registered under it."""
+    from brainscore import _registered
+    factory = data_builder_registry.get(data_identifier)
+    order = list(_registered('brainscore', 'data', 'data_builder_registry'))
+    keys = [key for key, value in dict.items(data_builder_registry) if value is factory]
+    return tuple(sorted(keys, key=lambda key: order.index(key) if key in order else len(order))) or (data_identifier,)
 
 
-def _missing(name: str, builder: DataBuilder, source: Path, problem: str = '') -> str:
-    where = ([f'The source of {name} at', f'    {source}', f'is incomplete: {problem}'] if problem
-             else [f'The source of {name} is not at', f'    {source}'])
+def _builder(data_identifier: str) -> DataBuilder:
+    if data_identifier not in data_builder_registry:
+        from brainscore import _not_found, _registered
+        known = set(dict.keys(data_builder_registry)) | set(_registered('brainscore', 'data', 'data_builder_registry'))
+        raise ValueError(_not_found('Data', data_identifier, 'the unified data builder', 'data',
+                                    '`python -m brainscore.data`', near=known).args[0])
+    return data_builder_registry[data_identifier]()
+
+
+def _missing(name: str, builder: DataBuilder, source: Path, problem: str = '', identifiers: tuple = ()) -> str:
+    """``name``: the folder of the build; ``identifiers``: its data identifiers (default: ``name``)."""
+    identifiers = identifiers or (name,)
+    shown = ', '.join(identifiers)
+    where = ([f'The source of {shown} at', f'    {source}', f'is incomplete: {problem}'] if problem
+             else [f'The source of {shown} is not at', f'    {source}'])
     return '\n'.join([
         *where, '',
         f'Data needed: {builder.source}',
         f'Access: {builder.access}',
         f'Put it in that folder, laid out as: {builder.layout}',
         f'Needs: {builder.needs}', '',
-        f'Then run again:  python -m brainscore.data package {name}',
+        f'Then run again:  python -m brainscore.data package {identifiers[0]}',
         f'(or give another folder with --source, or set {HOME_VARIABLE} so that '
         f'{HOME_VARIABLE}/sources/{name} is the folder)',
     ])
@@ -531,10 +555,12 @@ def _check(builder: DataBuilder, recorded: dict, relative: str, entry: dict, con
                       '(`brainscore.load_dataset` fetches a hosted file there), then run again with --output')
 
 
-def package_data(name: str, source: str | Path | None = None,
+def package_data(data_identifier: str, source: str | Path | None = None,
                  output: str | Path | None = None, part: str | None = None, *,
                  accept_licence: bool = False) -> Path | None:
-    """Package the files of data plugin ``name`` from its original source.
+    """Package the files of ``data_identifier`` from its original source: the whole build that makes it, with each
+    other data identifier of that build (the messages name them all). A name that is not a data identifier of a
+    builder is refused with the near names.
 
     ``accept_licence``: the user accepts the licence of the data (``--accept-licence``), for a plugin that
     downloads licensed data only then (its ``build`` has ``{accept}``).
@@ -562,26 +588,29 @@ def package_data(name: str, source: str | Path | None = None,
     is missing, and ``NotImplementedError`` when no builder exists yet.
     """
     data_home()             # a data home that names no absolute folder is refused before any folder is made
-    builder = _builder(name)
+    builder = _builder(data_identifier)
+    identifiers = _identifiers_of(data_identifier)
+    name = builder.folder or identifiers[0]     # the places on the disk and the records keep this name
+    shown = ', '.join(identifiers)
     if builder.cannot:
         raise NotImplementedError(
-            f'{name} cannot be packaged from its source yet. {builder.cannot}\n'
+            f'{shown} cannot be packaged from its source yet. {builder.cannot}\n'
             f'Known source: {builder.source}\nAccess: {builder.access}')
     if not builder.build:
-        print(f'{name}: nothing to package. {builder.writes}')
+        print(f'{shown}: nothing to package. {builder.writes}')
         return None
     if part and '{part}' not in builder.build:
-        raise ValueError(f'{name} is packaged whole: its command takes no part. Run it without a part.')
+        raise ValueError(f'{shown} is packaged whole: its command takes no part. Run it without a part.')
     if part and (part.startswith('/') or any(step in ('', '.', '..') for step in part.split('/'))):
         raise ValueError(f'{part!r}: a part is the relative name of the folder it is written in '
                          '(for example subj01 or sub-01/ses-01), with no empty, "." or ".." step')
     native = Path(source).expanduser() if source is not None else source_folder(name)
     if not builder.fetches:
         if not native.exists():
-            raise LocalDataMissing(_missing(name, builder, native))
+            raise LocalDataMissing(_missing(name, builder, native, identifiers=identifiers))
         lacks = _lacks(native, builder.requires)
         if lacks:
-            raise LocalDataMissing(_missing(name, builder, native, lacks))
+            raise LocalDataMissing(_missing(name, builder, native, lacks, identifiers))
     read_place = _read_place(name, builder).absolute()
     destination = Path(output).expanduser().absolute() if output is not None else read_place
     # One build into an output at a time; one build that fetches its source at a time (the scripts
@@ -595,14 +624,16 @@ def package_data(name: str, source: str | Path | None = None,
         if '{accept}' in builder.build:
             builder = dataclasses.replace(builder, build=builder.build.replace(
                 '{accept}', 'yes' if accept_licence else 'no'))
-        return _package(name, builder, native, destination, read_place, part, source is not None)
+        return _package(name, builder, native, destination, read_place, part, source is not None, identifiers)
     finally:
         for lock in locks:
             lock.unlink(missing_ok=True)
 
 
 def _package(name: str, builder: DataBuilder, native: Path, destination: Path, read_place: Path,
-             part: str | None, given: bool) -> Path:
+             part: str | None, given: bool, identifiers: tuple = ()) -> Path:
+    identifiers = identifiers or (name,)
+    shown = ', '.join(identifiers)
     record = _added_to(name, builder, destination, part) if os.path.lexists(destination) else None
     if builder.reads == 'brainio' and destination == read_place:
         for file, sha1 in builder.sha1.items():     # the loader would refuse an entry that is not the file
@@ -623,7 +654,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
             if builder.fetches:
                 raise
             # A required input the script did not find: the source is incomplete.
-            raise LocalDataMissing(_missing(name, builder, native, str(missing))) from missing
+            raise LocalDataMissing(_missing(name, builder, native, str(missing), identifiers)) from missing
         staging.chmod(0o700)    # private again, whatever mode the script gave it
         note, unverified = staging / '.not-verified', []
         if note.is_file():
@@ -654,7 +685,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
             if not isinstance(failure, Exception):      # an interrupt stays an interrupt, with the kept path
                 failure.add_note(kept)
                 raise
-            raise RuntimeError(f'The check of the built {name} files stopped: {failure}\n{kept}') from failure
+            raise RuntimeError(f'The check of the built {shown} files stopped: {failure}\n{kept}') from failure
         if part and not any(_of_part(relative, part) for relative in files):
             problems.append(f'  the script wrote no file of the part {part}: a part is written under the folder of its '
                             'name or as flat files whose names start with it and "_", and --part names it')
@@ -664,12 +695,12 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
         problems += [f'  {relative}: a file of an unfinished step (".part"): the script stopped before it was '
                      'complete' for relative in files if '.part' in Path(relative).suffixes]
         if problems:
-            raise ValueError('\n'.join([f'The check of the built {name} files failed.', *problems, kept]))
+            raise ValueError('\n'.join([f'The check of the built {shown} files failed.', *problems, kept]))
         keep = False
         for entry in [staging, *staging.rglob('*')]:    # keep packaged data private: some sources forbid redistribution
             entry.chmod(0o700 if entry.is_dir() else 0o600)
         if record is not None:
-            _add_part(name, builder, staging, destination, part, files, record)
+            _add_part(shown, builder, staging, destination, part, files, record)
         else:
             (staging / 'build.json').write_text(json.dumps(
                 {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files,
@@ -696,7 +727,7 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
         shutil.rmtree(work, ignore_errors=True)
         if staging.exists() and not keep:
             shutil.rmtree(staging)
-    _report(name, builder, destination, read_place, files, placed)
+    _report(name, builder, destination, read_place, files, placed, shown)
     return destination
 
 
@@ -758,7 +789,8 @@ def _same_file(built: Path, existing: Path) -> bool:
 
 def _add_part(name: str, builder: DataBuilder, staging: Path, destination: Path, part: str,
               files: dict, record: dict) -> None:
-    """Add the part ``part`` of the run in ``staging`` to the output of ``record`` (its ``build.json``).
+    """Add the part ``part`` of the run in ``staging`` to the output of ``record`` (its ``build.json``); ``name``: the
+    data identifiers of the build, for the message.
 
     A file of a part that ``record`` lists stays as it is. A shared file that ``record`` lists must be in the output
     and have the same content as the new one; else nothing is changed. The other files of the run are moved in (over
@@ -819,8 +851,9 @@ def _place_hosted(builder: DataBuilder, staging: Path, files: dict, placed: dict
 
 
 def _report(name: str, builder: DataBuilder, destination: Path, read_place: Path,
-            files: dict, placed: dict) -> None:
-    print(f'Packaged {name}.')
+            files: dict, placed: dict, shown: str = '') -> None:
+    """``name``: the folder of the build; ``shown``: its data identifiers (default: ``name``)."""
+    print(f'Packaged {shown or name}.')
     for index, (relative, entry) in enumerate(files.items()):
         if index == _LISTED_FILES:
             print(f'  ... and {len(files) - index} more files (all in build.json)')
@@ -885,21 +918,34 @@ def _report(name: str, builder: DataBuilder, destination: Path, read_place: Path
     print('Check: ' + ', '.join(f'{count} {outcome}' for outcome, count in outcomes.items()) + '.')
 
 
+def _build_command(data_identifier: str) -> str:
+    """The command that builds ``data_identifier``, with the state of its source and of its local place; or why
+    there is none: ``no local build`` (no builder), ``no local build yet`` (``cannot``) or ``nothing to package``."""
+    if data_identifier not in data_builder_registry:
+        return 'no local build'
+    builder = _builder(data_identifier)
+    if builder.cannot or not builder.build:
+        return 'no local build yet' if builder.cannot else 'nothing to package'
+    name = builder.folder or _identifiers_of(data_identifier)[0]
+    places = ([] if builder.fetches else [('source', source_folder(name))]) + (
+        [('local files', local.REGISTRY[builder.reads].resolved())] if builder.reads not in ('', 'brainio') else [])
+    state = '; '.join(f"{what} {'found' if place.exists() else 'missing'}: {place}" for what, place in places)
+    return (f'python -m brainscore.data package {data_identifier}' + (' --accept-licence' if '{accept}' in builder.build
+                                                                       else '') + (f' ({state})' if state else ''))
+
+
 def listing() -> str:
-    """Each packaged dataset, where its source is expected and whether it is there."""
-    lines = []
-    for name in sorted(data_builder_registry):
-        builder = _builder(name)
-        if builder.cannot:
-            where = 'cannot be packaged yet'
-        elif not builder.build:
-            where = 'nothing to package'
-        elif builder.fetches:
-            where = 'fetches its public source itself'
-        else:
-            folder = source_folder(name)
-            where = f"{'found' if folder.exists() else 'missing'}: {folder}"
-        lines.append(f'{name:28s} {where}')
-    lines.append('')
-    lines.append('Package one:  python -m brainscore.data package <name>')
+    """Each unified data identifier of ``brainscore.list_data()``: its loaders, or ``build only``, and its build
+    command (``_build_command``)."""
+    from brainscore import list_data
+    table = list_data()
+    loaders = {}
+    for identifier, loader in zip(*(table[table['source'] == 'unified'][column] for column in ('identifier', 'loader'))):
+        loaders.setdefault(identifier, []).append(loader)
+    width = max(map(len, loaders), default=15)
+    lines = [f"{'data identifier'.ljust(width)}  {'loaded by':33s} build", '']
+    lines += [f"{identifier.ljust(width)}  {', '.join(loaders[identifier]):33s} {_build_command(identifier)}"
+              for identifier in sorted(loaders, key=str.lower)]
+    lines += ['', 'Build one:  python -m brainscore.data package <data identifier>',
+              'How to get the files of one:  python -m brainscore.data <data identifier>']
     return '\n'.join(lines)

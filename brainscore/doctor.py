@@ -212,7 +212,7 @@ def report():
     else:
         lines.append('Dependencies are within bounds. Missing data assets above '
                      'are only needed by the benchmarks that name them; run '
-                     '`python -m brainscore.data <name>` for how to obtain one.')
+                     '`python -m brainscore.data <data identifier>` for how to obtain one.')
     return '\n'.join(lines), problems
 
 

@@ -10,7 +10,7 @@ Registered, with no I/O until called:
 
 The default settings load hosted files (``hosted.py``). Other context settings, or a
 build before the files are hosted, convert the source pickle in the source folder of
-``package_data('lebel2023')`` (``data.py``).
+``package_data('LeBel2023-UTS03')`` (``data.py``).
 """
 
 from brainscore import data_builder_registry, data_registry, stimulus_set_registry
@@ -30,7 +30,8 @@ LANA_ATLAS = local.register(local.LocalAsset(
 from . import hosted  # noqa: E402
 from .data import DEFAULT_CONTEXT_TR, DEFAULT_CONTEXT_WORDS, IDENTIFIER, build_word_level, load  # noqa: E402
 
-data_builder_registry['lebel2023'] = lambda: DataBuilder(
+data_builder_registry['LeBel2023-UTS03'] = data_builder_registry['LeBel2023-UTS03-words'] = lambda: DataBuilder(
+    folder='lebel2023',
     source='LeBel et al. 2023, OpenNeuro ds003020 (https://openneuro.org/datasets/ds003020), CC0, as one '
            'file: `assembly_lebel_uts03.pkl` (2,975,580,003 bytes, sha1 d672e6fa0413259cb761042bd0a64990b12ab6dc), '
            'a `SimpleNeuroidAssembly` pickle of the Huth-lab `encoding` package for participant UTS03 (25 stories). '

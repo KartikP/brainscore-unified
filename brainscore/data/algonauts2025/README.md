@@ -17,7 +17,7 @@ benchmarks. See Rebuild below for its needs.
 
 ```bash
 # Build from ~/brainscore-data/sources/algonauts2025 into the folder the benchmarks read
-python -m brainscore.data package algonauts2025
+python -m brainscore.data package Algonauts2025-friends
 ```
 
 The benchmark's message for missing files prints this command and the folder.
@@ -44,7 +44,7 @@ The benchmarks show one file per scan (TR = 1.49 s), cut from the films. The
 films are copyrighted (Friends and the Movie10 films); Brain-Score cannot
 redistribute them or files cut from them. Obtain them with the competition
 dataset above, under its access terms, and cut them on your machine.
-`python -m brainscore.data package algonauts2025` already cuts the media of the
+`python -m brainscore.data package Algonauts2025-friends` already cuts the media of the
 registered benchmarks (frames for every participant, clips and sound for
 participant 1). To cut other media or films, run the script it calls:
 
@@ -92,11 +92,11 @@ The frames, clips and sound files have none.
 
 ## Rebuild
 
-### algonauts2025
+### Algonauts2025-friends, Algonauts2025-friends-s7, Algonauts2025-ood, Algonauts2025-friends-sub01, Algonauts2025-friends-sub02, Algonauts2025-friends-sub03, Algonauts2025-friends-sub05, Algonauts2025-friends-s7-sub01, Algonauts2025-friends-s7-sub02, Algonauts2025-friends-s7-sub03, Algonauts2025-friends-s7-sub05, Algonauts2025-ood-sub01, Algonauts2025-ood-sub02, Algonauts2025-ood-sub03, Algonauts2025-ood-sub05
 
 - Source: the Algonauts 2025 competition data (Courtois NeuroMod): https://github.com/courtois-neuromod/algonauts_2025.competitors; its Terms section states that the data is shared under CC0.
 - Access: public, no account: the DataLad instructions of the page above download it with no form and no account (140.6 GB, about 40 minutes measured).
 - Needs: DataLad and git-annex (from conda-forge on Ubuntu 22.04), h5py, ffmpeg and ffprobe; 140.6 GB in; out 17.5 GB: 3.36 GB of assemblies and tables, 4.78 GB of clips, 1.51 GB of frames and 7.77 GB of sound; the packaging took 110 minutes (measured once).
-- Command: `python -m brainscore.data package algonauts2025` with the source in `~/brainscore-data/sources/algonauts2025` (or `--source <folder>`): the DataLad dataset as it installs: `fmri/sub-0X/...` (HDF5 responses and `target_sample_number/`) and `stimuli/` (`movies/`, `transcripts/`), kept together. Output (or `--output <new folder>`): the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/algonauts2025-prepared` (`~/brainscore-data/algonauts2025-prepared` by default). A run into an output that exists is refused: to build again, delete the folder, then run the command again.
+- Command: `python -m brainscore.data package Algonauts2025-friends` with the source in `~/brainscore-data/sources/algonauts2025` (or `--source <folder>`): the DataLad dataset as it installs: `fmri/sub-0X/...` (HDF5 responses and `target_sample_number/`) and `stimuli/` (`movies/`, `transcripts/`), kept together. Output (or `--output <new folder>`): the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/algonauts2025-prepared` (`~/brainscore-data/algonauts2025-prepared` by default). A run into an output that exists is refused: to build again, delete the folder, then run the command again.
 - Writes: per participant 1, 2, 3, 5 and split: `algonauts2025_<split>_sub0X.nc` (friends: the fMRI; friends_s7 and ood: placeholders with no fMRI), `algonauts2025_stim_<split>.csv`, and one file per scan of the training films: `frames/` (all participants), `clips/` and `sound/` (participant 1), the media of the six registered benchmarks.
 - Check: the sha1 and exact content digest of 12 files in `data_packaging/expected.json`; each other file: its counts or byte size in `build.json`

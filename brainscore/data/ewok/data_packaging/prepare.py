@@ -2,7 +2,7 @@
 
     python -m brainscore.data.ewok.data_packaging.prepare <source> <output folder>
 
-``python -m brainscore.data package ewok`` runs it.
+``python -m brainscore.data package EWoK-core-1.0`` runs it.
 """
 import hashlib
 import io

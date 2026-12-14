@@ -33,7 +33,7 @@ Run the packaging on a compute machine, not on a laptop. It needs numpy, pandas,
 openpyxl and opencv-python with the FFV1 encoder. The output folder must be new;
 existing data is never overwritten.
 
-    python -m brainscore.data package sun2025
+    python -m brainscore.data package Sun2025-second-order-motion
 
 The script fetches the pinned files, then writes the prepared build to
 `$BRAINSCORE_DATA_HOME/sun2025-prepared`, where the loaders read it. The fetch reads
@@ -46,7 +46,7 @@ To keep the fetched source, or to fetch one scene (28 trials) for a first check,
 fetch it first and give the folder as the source:
 
     python -m brainscore.data.sun2025.data_packaging.fetch ~/brainscore-data/sources/sun2025 --scenes 1
-    python -m brainscore.data package sun2025
+    python -m brainscore.data package Sun2025-second-order-motion
 
     import brainscore
     stimuli = brainscore.load_stimulus_set('Sun2025-second-order-motion')
@@ -101,7 +101,7 @@ calculating direction or speed. All four valid answers are required.
 
 - `data_packaging/fetch.py`: pinned source acquisition and the source manifest.
 - `data_packaging/prepare.py`: reference alignment, rendering and packaging; the script that
-  `package_data('sun2025')` runs.
+  `package_data('Sun2025-second-order-motion')` runs.
 - `data.py`: checked stimulus and human-assembly loading.
 - `__init__.py`: the local asset, and the dataset, stimulus-set and builder registration.
 - `tests/test_data/test_sun2025_data.py`: loading, checksums and the missing-data error;
@@ -111,11 +111,11 @@ There are no neural recordings in this plugin.
 
 ## Rebuild
 
-### sun2025
+### Sun2025-second-order-motion
 
 - Source: https://github.com/anoymized/multi-order-motion-model (revision c5886559, Apache-2.0) and https://huggingface.co/datasets/sunana/mateiral-controlled-motion-dataset (revision a7e83195, MIT)
 - Access: public, no account.
 - Needs: numpy, pandas, openpyxl and opencv-python with the FFV1 encoder; the PNG frames of 40 scenes, read in ranges from the 9.9 GB archive (the archive is not stored); a compute machine, not a laptop.
-- Command: `python -m brainscore.data package sun2025`. Source folder: none: the script fetches the pinned files itself. A folder that holds an earlier fetch (`source-manifest.json` and the files it lists, written by `python -m brainscore.data.sun2025.data_packaging.fetch <new folder>`) is read in its place. Output (or `--output <new folder>`): the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/sun2025-prepared` (`~/brainscore-data/sun2025-prepared` by default). A run into an output that exists is refused: to build again, delete the folder, then run the command again.
+- Command: `python -m brainscore.data package Sun2025-second-order-motion`. Source folder: none: the script fetches the pinned files itself. A folder that holds an earlier fetch (`source-manifest.json` and the files it lists, written by `python -m brainscore.data.sun2025.data_packaging.fetch <new folder>`) is read in its place. Output (or `--output <new folder>`): the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/sun2025-prepared` (`~/brainscore-data/sun2025-prepared` by default). A run into an output that exists is refused: to build again, delete the folder, then run the command again.
 - Writes: `clips/` (1,120 lossless FFV1 clips), `stimuli.json`, `human-responses.json`, `source-manifest.json` and `manifest.json` with the SHA-256 of every file.
 - Check: the printed counts; no sha1 is recorded for these files

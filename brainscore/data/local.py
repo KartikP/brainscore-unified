@@ -30,7 +30,7 @@ Reading it::
 
     path = local.path(LANA_ATLAS.name)         # raises LocalDataMissing if absent
 
-Seeing what is missing, without running anything::
+Seeing what is missing, without running anything (by data identifier)::
 
     python -m brainscore.data
 """
@@ -58,7 +58,7 @@ HOME_VARIABLE = 'BRAINSCORE_DATA_HOME'
 def data_home() -> pathlib.Path:
     """The one folder of local unified data: ``$BRAINSCORE_DATA_HOME``, else ``~/brainscore-data``.
 
-    It holds ``sources/<name>`` (the original source of ``package_data(name)``) and one folder
+    It holds ``sources/<folder>`` (the original source of a build of ``package_data``) and one folder
     for each local asset, ``<asset name>``. A data set on another drive: put a link at its place.
     """
     value = os.environ.get(HOME_VARIABLE)
@@ -240,8 +240,7 @@ def format_status() -> str:
     lines.append(f'{len(rows) - len(missing)}/{len(rows)} present'
                  + (f"; missing: {', '.join(missing)}" if missing else ''))
     if missing:
-        lines.append(f'Run  python -m brainscore.data {missing[0]}  '
-                     f'for how to obtain one.')
+        lines.append('Run  python -m brainscore.data <data identifier>  for how to obtain the files of one.')
     return '\n'.join(lines)
 
 
