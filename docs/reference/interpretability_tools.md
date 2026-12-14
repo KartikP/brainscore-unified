@@ -12,6 +12,17 @@ In a run record, `.identifier` is the tool identifier (the first argument of `lo
 | [Contrastive steering](#fit-and-apply-contrastive-steering) | Adds a scaled mean-difference direction to activity | `load_tool("contrastive-steering", ...)` |
 | [Attribution and activation patching](#find-and-verify-influential-units) | Estimates which units affect an answer, then patches them to measure the effect | `TorchInstrumentation.attribute`, `PatchActivity` |
 
+## Which tool changes the model
+
+| Tool identifier | How it changes the model |
+| --- | --- |
+| `ablate`, `scale-activity`, `patch-activity` (also `leace`, `contrastive-steering`) | Put hooks on layer outputs through the experiment's `TorchInstrumentation`, outside the subject. They work on each network that the instrumentation reaches: the layers of a subject, or a network that is not a subject. |
+| `intervene` | Sends one `StateChange` (lesion, stimulation or pharmacological) with `apply_state_change` to the subject's own `intervention` part, and undoes it at the end of each matching repetition. The subject must declare that channel (`BrainScoreModel(intervention={'lesion': part})`); other subjects are refused before the run. |
+| `record-io`, `record-activity`, `record-neural`, `record-behavior`, `record-reasoning`, `record-percept`, `linear-probe` | Change nothing; they record. |
+
+With `TaskContext(readout_fit='intact')`, the readout is fitted with the subject's own changes switched off. Only `intervene` can be switched off for that fit: the experiment refuses a tool of the first row with that fit before any compute.
+Load each with `load_tool('<tool identifier>', **configuration)`; `list_tools()` names them all. [Perturb and select units](../guides/perturb_and_select_units.md#interventions) compares the two ways in more detail.
+
 ## Fit and attach a linear probe
 
 A linear probe measures which labels can be decoded from activity. It does not
