@@ -16,8 +16,10 @@ print(len(stimuli), responses.sizes)
 The hosted `BOLDMoments` stimulus set is for the Brain-Score organization only. The
 `Lahner2024-fMRI` assembly and the `Lahner2024-fMRI-timeresolved` assembly load with it,
 so a user with no access to it cannot load these two assemblies yet. Such a user can build
-the events and the motion data from OpenNeuro (`lahner2024-timeresolved`, `lahner2024-motion`);
-the loader reads a built file only when its bytes are those of the registered file.
+the events and the motion data from OpenNeuro
+(`python -m brainscore.data package Lahner2024-fMRI-timeresolved-events` and
+`python -m brainscore.data package Lahner2024-fMRI-timeresolved-motion`); the time-resolved
+loaders then read the built files (see the end of the next section).
 
 These are separate assets: movie access does not imply permission to redistribute
 human responses, or vice versa. Confirm the applicable terms before sharing.
@@ -48,7 +50,7 @@ frames at `$BRAINSCORE_DATA_HOME/lahner2024-frames` and the sound at
 The GLM-beta assembly and the time-resolved assembly are different targets,
 not interchangeable.
 
-A local build can also agree with a reference record in `data_packaging/expected.json`: names, dimensions, types, shapes, coordinates and other exact values, the places of missing values and infinities, four statistics of each float array and its values at 20,000 seeded positions. Limit: the record does not hold every float value, so the check does not see a difference at a position that is not in the sample and that changes no statistic above the tolerance. No record is in the file yet: a build with other bytes than the hosted file passes only with the registered copy on the machine until it is added. The time-resolved loaders read a file of the local build in `$BRAINIO_HOME/packaged/<name>` (`lahner2024-timeresolved`, `lahner2024-motion`) first when it exists, as a file of `$BRAINIO_HOME` is read after its download check: the build checked it once, and the loader does no hash or `build.json` check at use. Else it reads the hosted file.
+A local build can also agree with a reference record in `data_packaging/expected.json`: names, dimensions, types, shapes, coordinates and other exact values, the places of missing values and infinities, four statistics of each float array and its values at 20,000 seeded positions. Limit: the record does not hold every float value, so the check does not see a difference at a position that is not in the sample and that changes no statistic above the tolerance. No record is in the file yet: a build with other bytes than the hosted file passes only with the registered copy on the machine until it is added. The time-resolved loaders read a file of the local build in the folder `$BRAINIO_HOME/packaged/<folder>` (the folders `lahner2024-timeresolved` and `lahner2024-motion`) first when it exists, as a file of `$BRAINIO_HOME` is read after its download check: the build checked it once, and the loader does no hash or `build.json` check at use. Else it reads the hosted file.
 
 ## Rebuild
 

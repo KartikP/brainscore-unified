@@ -177,5 +177,6 @@ def load_choices() -> BehavioralAssembly:
 #         csv_version_id=..., zip_version_id=...)
 #
 # See `brainscore/data/lahner2024/__init__.py` for a complete worked example (hosted files loaded
-# with their pinned sha1, and the lahner2024-motion command that builds its file from the public source).
+# with their pinned sha1, and the command `python -m brainscore.data package Lahner2024-fMRI-timeresolved-motion`
+# that builds its file from the public source).
 # Pin the checksums: an unpinned dataset can change under a published score.

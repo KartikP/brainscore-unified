@@ -33,7 +33,8 @@ data_registry['your-choices'] = load_choices
 # A run into an output that exists is refused: to build again, the user deletes the folder and runs it again.
 # A loader that reads a local build before the hosted file reads it with built_file of
 # brainscore.data._local_build when the file is there (brainscore/data/lebel2023/hosted.py).
-# The lahner2024-motion declaration in brainscore/data/lahner2024/ is a complete worked example.
+# The declaration of Lahner2024-fMRI-timeresolved-motion in brainscore/data/lahner2024/ is a complete
+# worked example.
 # The README's "## Rebuild" block is DataBuilder.readme('your-measurements'); a test keeps the two equal.
 data_builder_registry['your-measurements'] = data_builder_registry['your-choices'] = \
     data_builder_registry['your-stimuli'] = lambda: DataBuilder(

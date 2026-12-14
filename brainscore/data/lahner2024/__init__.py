@@ -202,8 +202,8 @@ def load_lahner2024_stimulus_set():
 
 
 def _built(name: str, file: str):
-    """``file`` of the local build in ``$BRAINIO_HOME/packaged/<name>`` (``package_data(name)``) when it is there,
-    else None."""
+    """``file`` of the local build in ``$BRAINIO_HOME/packaged/<name>`` (``name``: the folder of the build) when it
+    is there, else None."""
     from brainscore.data._local_build import built_file
     from brainscore.data.packaging import brainio_home
     return built_file(brainio_home() / 'packaged' / name, file)

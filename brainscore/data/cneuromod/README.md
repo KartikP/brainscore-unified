@@ -60,7 +60,7 @@ with the checksums below. Participant sub-04 is restricted and never packaged.
 
 The released time series (`things.timeseries`, `movie10.timeseries`, `mario.timeseries`) need a key from CNeuroMod.
 `package_data('cneuromod-things-timeseries', part='sub-01/ses-02')` (or
-`cneuromod-movie10-timeseries`, `cneuromod-mario-timeseries`) makes them instead from public files, as the release made them
+`package_data('cneuromod-movie10-timeseries', ...)`, `package_data('cneuromod-mario', ...)`) makes them instead from public files, as the release made them
 (`data_packaging/extraction.py`):
 
 - The commits: `cneuromod_extract_tseries` at `ae310a53` (the code of the release; another commit
