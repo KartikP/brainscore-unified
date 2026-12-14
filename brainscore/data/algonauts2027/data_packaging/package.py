@@ -12,8 +12,8 @@ repetition that gives no interval, with the reason), ``partial_coverage.csv`` (e
 scanner limit, with its counts) and ``runs.csv`` (the scan count of each run).
 Scan ``k`` of a run covers ``[k * 1.49, (k + 1) * 1.49)`` s. It belongs to a video with onset ``o``
 and duration ``d`` (run seconds) when ``ceil(o / 1.49) <= k < floor((o + d) / 1.49)``, in exact decimals.
-A video that ends after the last scan is refused, except the one video that the release documents to run
-past its scanner limit of 600 scans (``SCANNER_LIMIT``): of that video, only the measured scans are intervals.
+A video that ends after the last scan is refused, except the two videos that run past the scanner limit of 600
+scans (``SCANNER_LIMIT``): of each, only the measured scans are intervals.
 """
 import argparse
 import re
@@ -33,10 +33,11 @@ INTERVAL_COLUMNS = ('stimulus_id', 'participant', 'session', 'run', 'scan', 'sca
                     'video_scan', 'offset', 'onset', 'duration')
 EXCLUSION_COLUMNS = ('participant', 'session', 'run', 'trial', 'stim_file', 'reason')
 PARTIAL_COLUMNS = ('participant', 'session', 'run', 'trial', 'video', 'run_scans', 'intervals', 'unavailable')
-# The release documents a scanner limit of 600 scans (894 s) and one video that runs past it: (participant, session,
-# run, video file) -> (scans of the run, whole scans after the last scan: 45 from its event times; the notes say 44).
-SCANNER_LIMIT = {('sub-05', 'ses-011', 4, 'sub-05_ses-011_task-mario_run-04_level-w8l2_rep-001_recording.mp4'):
-                 (600, 45)}
+# The videos past the scanner limit of 600 scans (894 s): (participant, session, run, video file) -> (scans of the
+# run, whole scans after the last scan, from the event times). The release notes name only the first, with 44.
+SCANNER_LIMIT = {
+    ('sub-05', 'ses-011', 4, 'sub-05_ses-011_task-mario_run-04_level-w8l2_rep-001_recording.mp4'): (600, 45),
+    ('sub-05', 'ses-015', 4, 'sub-05_ses-015_task-mario_run-04_level-w8l2_rep-001_recording.mp4'): (600, 1)}
 
 
 def _decimal(text: str, what: str) -> Decimal:
@@ -84,8 +85,8 @@ def read_repetitions(path: Path) -> list:
 
 
 def _measured(scans: range, n_scans: int, name: str, participant: str, session: str, run: int, where: str):
-    """The measured part of ``scans`` of the one video documented to run past the scanner limit, and the count
-    of the whole scans after the last scan; ``ValueError`` when the run or that count differs from ``SCANNER_LIMIT``."""
+    """The measured part of ``scans`` of a video in ``SCANNER_LIMIT`` that runs past the scanner limit, and the
+    count of the whole scans after the last scan; ``ValueError`` when the run or that count differs from ``SCANNER_LIMIT``."""
     limit, unavailable = SCANNER_LIMIT[(participant, session, run, name)]
     if n_scans != limit:
         raise ValueError(f'{where}: {name} runs past the scanner limit only in a run of the documented {limit} '
@@ -101,8 +102,8 @@ def _measured(scans: range, n_scans: int, name: str, participant: str, session: 
 
 def align_run(repetitions: list, n_scans: int, participant: str, session: str, run: int):
     """``(intervals, exclusions, partial)`` of one run: one interval for each whole scan inside a play video, one
-    exclusion for each repetition with no video file or no whole scan, and one partial row for the video that the
-    release documents to run past the scanner limit (``SCANNER_LIMIT``). Raises ``ValueError`` when a scan falls
+    exclusion for each repetition with no video file or no whole scan, and one partial row for each video in
+    ``SCANNER_LIMIT`` that runs past the scanner limit. Raises ``ValueError`` when a scan falls
     in two videos or when any other video ends after the end of the run (``n_scans * 1.49`` s)."""
     intervals, exclusions, partial, owner = [], [], [], {}
     for event in repetitions:

@@ -293,7 +293,7 @@ def test_the_command_line_packages_the_synthetic_source(tmp_path, monkeypatch, c
     assert stopped.value.code == 2 and 'after the 14.90 s of the 10 scans' in capsys.readouterr().err
 
 
-# The release documents a scanner limit of 600 scans (894 s); this one video runs past it. Its event times
+# The release documents a scanner limit of 600 scans (894 s) and names this video past it. Its event times
 # (onset 565.905 s, duration 395.617 s) ask for scans 380 to 644: 220 measured and 45 after the last scan.
 LIMITED = 'sub-05_ses-011_task-mario_run-04_level-w8l2_rep-001_recording.mp4'
 
@@ -330,6 +330,50 @@ def test_the_documented_video_that_ends_at_the_scanner_limit_is_not_partial(tmp_
     out = build(tmp_path, limited_run(duration='328.095'))        # ends at exactly 894 s
     assert list(pd.read_csv(out / 'intervals.csv')['scan']) == list(range(380, 600))
     assert pd.read_csv(out / 'partial_coverage.csv').empty
+
+
+# The full release has one more video past the limit. Its event times (onset 552.607 s, duration 343.000 s, end
+# 895.607 s) ask for scans 371 to 600: 229 measured and 1 after the last scan.
+LIMITED_2 = 'sub-05_ses-015_task-mario_run-04_level-w8l2_rep-001_recording.mp4'
+
+
+def second_limited_run(**kwargs):
+    return limited_run(**{**dict(onset='552.607', duration='343.000', stim_file=LIMITED_2, session='ses-015'),
+                          **kwargs})
+
+
+def test_both_videos_past_the_scanner_limit_keep_every_measured_scan_in_one_build(tmp_path, capsys):
+    assert whole_scans(Decimal('552.607'), Decimal('343.000')) == range(371, 601)     # before the run limit
+    out = build(tmp_path, {**limited_run(), **second_limited_run()})
+    scans = brainscore.load_dataset('Algonauts2027-mario', 'sub-05', root=out)
+    assert scans.shape == (1200, N_PARCELS) and list(scans['scan'].values) == list(range(600)) * 2
+    intervals = brainscore.load_stimulus_set('Algonauts2027-mario', 'sub-05', root=out)
+    second = intervals[intervals['session'] == 'ses-015'].reset_index(drop=True)
+    assert list(second['scan']) == list(range(371, 600)) and list(second['video_scan']) == list(range(229))
+    assert second['offset'][0] == 0.183
+    assert list(second['offset']) == [float(k * Decimal('1.49') - Decimal('552.607')) for k in range(371, 600)]
+    rows = scans.values[[list(scans['scan_id'].values).index(name) for name in second['scan_id']]]
+    np.testing.assert_array_equal(rows, (1000 + np.arange(371, 600))[:, None] * N_PARCELS + np.arange(N_PARCELS))
+    assert list(intervals[intervals['session'] == 'ses-011']['scan']) == list(range(380, 600))
+    assert pd.read_csv(out / 'partial_coverage.csv').to_dict('records') == [dict(
+        participant='sub-05', session='ses-011', run=4, trial=1, video=LIMITED[:-len('.mp4')], run_scans=600,
+        intervals=220, unavailable=45), dict(
+        participant='sub-05', session='ses-015', run=4, trial=1, video=LIMITED_2[:-len('.mp4')], run_scans=600,
+        intervals=229, unavailable=1)]
+    assert pd.read_csv(out / 'exclusions.csv').empty and list(pd.read_csv(out / 'runs.csv')['scans']) == [600, 600]
+    assert '1200 scans, 449 video intervals, 0 excluded repetitions (exclusions.csv), 2 videos past the scanner ' \
+           'limit with 46 unavailable intervals (partial_coverage.csv)' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('case, kwargs, match', [
+    ('other video', dict(stim_file=video('05', 'ses-015', 4, level='w8l2', rep=2)), 'after the 894.00 s'),
+    ('fractional overrun', dict(duration='342.000'), '0 whole scans after the scanner limit, not the 1 of the '),
+    ('two after the limit', dict(duration='344.500'), '2 whole scans after the scanner limit, not the 1 of the '),
+    ('longer run', dict(scans=601), 'documented 600 scans, not 601'),
+])
+def test_only_the_documented_partial_coverage_of_the_second_video_is_kept(case, kwargs, match, tmp_path):
+    with pytest.raises(ValueError, match=match):
+        build(tmp_path, second_limited_run(**kwargs))
 
 
 @pytest.mark.parametrize('case, kwargs, match', [
