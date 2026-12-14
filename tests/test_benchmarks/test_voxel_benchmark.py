@@ -826,7 +826,8 @@ def test_one_part_with_room_for_the_store_keeps_it_on(monkeypatch):
     _room(monkeypatch, 2 * 5)      # 5 copies of the two layers
     extractor = _StoreReading()
     score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass='memory'), check_mem=False)
-    assert score.attrs['activation_store'] == 'on' and score.attrs['layers_per_pass'] == 2 and judged == [2]
+    assert score.attrs['activation_store'] == 'not changed by this run'
+    assert score.attrs['layers_per_pass'] == 2 and judged == [2]
     assert [call for call in extractor.calls if call[0] == 40] == [(40, ('early', 'late'), None)]
 
 
@@ -845,21 +846,21 @@ def test_an_integer_that_gives_one_part_keeps_the_store_on(monkeypatch):
     _store_user(monkeypatch)
     extractor = _StoreReading()
     score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass=2), check_mem=False)
-    assert score.attrs['activation_store'] == 'on'
+    assert score.attrs['activation_store'] == 'not changed by this run'
     assert [call for call in extractor.calls if call[0] == 40] == [(40, ('early', 'late'), None)]
 
 
-def test_the_store_setting_of_the_user_changes_nothing_and_is_stated(monkeypatch):
+def test_every_store_off_by_the_user_changes_nothing(monkeypatch):
     disable = '1'
     _counts(monkeypatch)
     _store_user(monkeypatch, disable=disable)
     _room(monkeypatch, 2)
     extractor = _StoreReading()
     score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass=1), check_mem=False)
-    assert score.attrs['activation_store'] == 'off: RESULTCACHING_DISABLE is set'
+    assert score.attrs['activation_store'] == 'not changed by this run'
     assert {call[2] for call in extractor.calls} == {disable} and len(extractor.calls) == 2     # no probe
     score = brainscore.score(_two_layer_model(), _row_benchmark(layers_per_pass='memory'), check_mem=False)
-    assert score.attrs['activation_store'] == 'off: RESULTCACHING_DISABLE is set' and score.attrs['layers_per_pass'] == 1
+    assert score.attrs['activation_store'] == 'not changed by this run' and score.attrs['layers_per_pass'] == 1
 
 
 def test_stored_results_only_keeps_the_store_as_set_also_in_parts(monkeypatch):
@@ -868,7 +869,7 @@ def test_stored_results_only_keeps_the_store_as_set_also_in_parts(monkeypatch):
     _room(monkeypatch, 2)
     extractor = _StoreReading()
     score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass='memory'), check_mem=False)
-    assert score.attrs['activation_store'] == 'as the user set it: RESULTCACHING_CACHEDONLY=1'
+    assert score.attrs['activation_store'] == 'not changed by this run'
     assert score.attrs['layers_per_pass'] == 1
     assert {call[2] for call in extractor.calls} == {None}
 
@@ -912,7 +913,7 @@ def test_a_run_with_stored_results_only_reads_what_a_run_in_one_part_stored(monk
     score = brainscore.score(_two_layer_model(second), _row_benchmark(layers_per_pass=layers_per_pass),
                              check_mem=False)
     assert float(score) == value and second.computed == []
-    assert score.attrs['activation_store'] == 'as the user set it: RESULTCACHING_CACHEDONLY=1'
+    assert score.attrs['activation_store'] == 'not changed by this run'
 
 
 def test_one_layer_with_no_room_for_the_store_records_with_the_store_off(monkeypatch):
@@ -945,23 +946,33 @@ class _Seeing(_Extractor):
 _PREFIXES = f'{_Extractor.identifier},made-up-other'      # a list of name prefixes that matches the extractor
 
 
-@pytest.mark.parametrize('disable, cached_only, stated', [
-    (_PREFIXES, None, f'as the user set it: RESULTCACHING_DISABLE={_PREFIXES}'),
-    (None, _PREFIXES, f'as the user set it: RESULTCACHING_CACHEDONLY={_PREFIXES}'),
-    (_PREFIXES, _PREFIXES,
-     f'as the user set it: RESULTCACHING_DISABLE={_PREFIXES}, RESULTCACHING_CACHEDONLY={_PREFIXES}'),
-    ('1', _PREFIXES, 'off: RESULTCACHING_DISABLE is set'),
-])
+@pytest.mark.parametrize('disable, cached_only', [
+    (None, _PREFIXES), (_PREFIXES, _PREFIXES), ('1', _PREFIXES), ('1', None)])
 @pytest.mark.parametrize('layers_per_pass', [1, 'memory'])
-def test_the_store_variables_of_the_user_win_whole_and_are_stated(monkeypatch, disable, cached_only, stated,
-                                                                  layers_per_pass):
+def test_every_store_off_or_stored_results_only_of_the_user_win_whole(monkeypatch, disable, cached_only,
+                                                                      layers_per_pass):
     _counts(monkeypatch)
     _store_user(monkeypatch, disable=disable, cached_only=cached_only)
     _room(monkeypatch, 2)          # without the user's setting, a run in parts with the store off
     extractor = _Seeing()
     score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass=layers_per_pass),
                              check_mem=False)
-    assert score.attrs['activation_store'] == stated and score.attrs['layers_per_pass'] == 1
+    assert score.attrs['activation_store'] == 'not changed by this run' and score.attrs['layers_per_pass'] == 1
     assert {call[1:] for call in extractor.calls} == {(disable, cached_only)}   # never changed by the class
     assert [call[0] for call in extractor.calls if call[0] == 40] == [40, 40]
     assert len(extractor.calls) == (2 if layers_per_pass == 1 else 4)       # a probe only for 'memory'
+
+
+@pytest.mark.parametrize('layers_per_pass', [1, 'memory'])
+def test_a_list_of_prefixes_to_turn_off_is_as_not_set_and_is_given_back_exactly(monkeypatch, layers_per_pass):
+    import os
+    _counts(monkeypatch)
+    _store_user(monkeypatch, disable=_PREFIXES)
+    _room(monkeypatch, 2)          # a run in parts with the store off
+    extractor = _Seeing()
+    score = brainscore.score(_two_layer_model(extractor), _row_benchmark(layers_per_pass=layers_per_pass),
+                             check_mem=False)
+    assert score.attrs['activation_store'] == 'off: the response came in parts'
+    assert {call[1] for call in extractor.calls if call[0] == 40} == {'1'}     # every store off in the sessions
+    assert {call[1] for call in extractor.calls if call[0] == 1} == {_PREFIXES}     # the probe: as the user set it
+    assert os.environ['RESULTCACHING_DISABLE'] == _PREFIXES                         # given back exactly

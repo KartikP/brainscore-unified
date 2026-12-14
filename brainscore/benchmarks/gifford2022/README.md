@@ -89,16 +89,18 @@ loads all stored layers for each new part). So the benchmark turns the store off
 (more than one part of layers): each session records with the store off, the fit is outside. One part keeps the store
 on only when 5 copies of the response fit in 70 percent of the available memory; else the class asks one layer less
 per pass, so the run is in parts with the store off (with one layer, the store is off for the one part).
-`RESULTCACHING_DISABLE` or `RESULTCACHING_CACHEDONLY` set by the user (`1` or a list of name prefixes) wins: the
-class then changes nothing. The score states `activation_store`. A later run of the same model and
-stimuli in parts computes the model passes again (about one hour for `random-vit-b-32` on 4 CPUs).
+When the user turned every store off (`RESULTCACHING_DISABLE=1`) or set stored results only
+(`RESULTCACHING_CACHEDONLY`: `1` or a list of name prefixes), the class changes nothing. The score states
+`activation_store`, what the run did: `off: the response came in parts`, `off: the copies of the store do not fit`
+or `not changed by this run`; the provenance of each session states the store state itself. A later run of the
+same model and stimuli in parts computes the model passes again (about one hour for `random-vit-b-32` on 4 CPUs).
 
 Measured on a cloud machine with 4 CPUs, 16 GB of memory and no GPU, with no environment variable set:
 
 | Model | Activation store | Value | Parts | Run time | Peak host memory |
 |---|---|---|---|---|---|
 | `random-vit-b-32` | off: the response came in parts | 0.044640 | 12 | 127 min | 12.6 GB |
-| `alexnet` | on | 0.237667 | 1 | 78 min | 13.1 GB |
+| `alexnet` | not changed by this run (on) | 0.237667 | 1 | 78 min | 13.1 GB |
 
 Before this rule, with the store on, the operating system stopped the run of `random-vit-b-32` on that machine for
 memory during the model passes; the memory check before the run did not refuse it.
