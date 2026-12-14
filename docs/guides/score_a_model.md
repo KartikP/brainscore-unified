@@ -31,7 +31,8 @@ such as `chance-baseline`, does not give the `motor` output, so this pair is N/A
 ## A model on brain data
 
 This example downloads the CLIP weights and the public MajajHong2015 data (no credentials
-needed), and a full run is slow on a laptop:
+needed), and a full run is slow on a laptop. [Laptop](laptop.md) gives the measured time and memory of pairs on a
+machine with 16 GB and no GPU:
 
 ```python
 import brainscore

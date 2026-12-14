@@ -29,7 +29,9 @@ data_builder_registry['things-eeg2'] = lambda: DataBuilder(
            '`image_metadata.npy` and `sub-XX.zip`, each checked against the bytes and sha256 that OSF states; files '
            'it lacks are downloaded',
     needs='numpy, xarray, netCDF4; 10.7 GB to download (1.07 GB per participant, one on the disk at a time) and '
-          '11.2 GB of output (11,241,579,719 bytes: the 23 files of packaged.sha256).',
+          '11.2 GB of output (11,241,579,719 bytes: the 23 files of packaged.sha256). Measured on a cloud machine '
+          'with 16 CPUs and 124 GB of memory, with no credentials: 9.0 min for the whole command, 23 files, '
+          '11.24 GB.',
     writes='`stimuli.csv` (one row per image: split, image_index, stimulus_id, concept, file, bytes, sha256), '
            '`sub-XX_training.nc` and `sub-XX_test.nc` per participant (presentation x sensor x time_bin, every '
            'trial, the source values and type), `files.csv` (the source files with the bytes and sha256 that OSF '
@@ -53,7 +55,8 @@ data_builder_registry['things-images'] = lambda: DataBuilder(
            'after the build. A source folder given with `--source` that has them in `osf/` is read where it is, '
            'each checked against the bytes and sha256 that OSF states',
     needs='5.0 GB to download and 5 GB of output (26,107 images); the unpack of the password archive is about '
-          '3.6 MB/s in Python (measured on a laptop), so about 25 minutes. The download time is not measured.',
+          '3.6 MB/s in Python (measured on a laptop), so about 25 minutes. Measured on a cloud machine with 16 CPUs '
+          'and 124 GB of memory, with no credentials: 48.5 min for the whole command, 26,107 images, 5.12 GB.',
     writes='the THINGS `object_images` folder: one folder per concept (`aardvark/aardvark_01b.jpg`), 26,107 images, '
            'each image that the CNeuroMod THINGS checksums name checked against its sha1. Read by things-eeg2 '
            '(packaging and loader) and cneuromod-things.',

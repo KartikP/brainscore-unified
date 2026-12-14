@@ -18,6 +18,7 @@ Each guide answers one "how do I" question. They are grouped by task.
 
 - [Install](guides/install.md): install the four packages and check the install.
 - [Score a model](guides/score_a_model.md): score a model on a benchmark.
+- [Laptop](guides/laptop.md): the pairs that run on 16 GB with no GPU, with measured time and memory.
 - [Existing models](guides/existing_models.md): use a model already in Brain-Score.
 
 **Add a model** ([EXTENDING](../EXTENDING.md#seam-1--a-new-model))
