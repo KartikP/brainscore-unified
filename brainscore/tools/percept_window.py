@@ -201,6 +201,7 @@ class PerceptWindow:
     :param select_input: optional ``callable(args, kwargs) -> tensor`` to choose
         which input to capture; default is the first tensor found.
     """
+    identifier = 'record-percept'
 
     def __init__(self, target, modality: Optional[str] = None,
                  denorm: Any = None, every: int = 1, max_captures: int = 64,

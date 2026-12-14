@@ -37,6 +37,7 @@ def test_each_registered_tool_loads_through_the_one_loader(identifier):
         pytest.importorskip('concept_erasure')       # an optional package
     tool = load_tool(identifier, **MINIMAL[identifier])
     assert tool is not load_tool(identifier, **MINIMAL[identifier])      # a fresh tool each time
+    assert tool.identifier == identifier          # .identifier is the tool identifier; .name a label
 
 
 def test_an_unknown_tool_raises_and_names_the_listing():

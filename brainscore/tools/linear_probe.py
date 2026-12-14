@@ -31,6 +31,7 @@ class LinearProbe(Tool):
     position dimensions without silently pooling them. Hooked predictions use
     tensor positions, not inferred stimulus IDs or token identities.
     """
+    identifier = 'linear-probe'
 
     def __init__(self, target: str | Selection, *, name: str = 'linear_probe',
                  when: str = 'after', classifier_c: float = 1.0) -> None:
