@@ -83,9 +83,11 @@ built on that machine from the public sources (with a GPU: himalaya `torch_cuda`
 | `random-vit-b-32` | no | 0.044641 | 36.3 min | 94.8 GB | 0 |
 
 The measured floors of the small form: `pixels` 0.023506 and `random-vit-b-32` 0.044640. With a GPU and without
-one the values agree to 5 digits. A GPU shortens the fit but does not lower the host memory. `random-vit-b-32`
-needs 94.6 GB of host memory; the cause is not examined. So the small form fits a machine with 16 GB only for a
-model such as `alexnet` or `pixels` (11.4 to 11.9 GB measured), and this leaves little room on 16 GB.
+one the values agree to 5 digits. A GPU shortens the fit but does not lower the host memory. The peak host memory
+of `random-vit-b-32` is 94.6 GB with the activation store on; not measured with the store off. So the small form
+fits a machine with 16 GB only for a model such as `alexnet` or `pixels` (11.4 to 11.9 GB measured), and this
+leaves little room on 16 GB. On a machine with 16 GB and no GPU, with the store on, the operating system stopped the
+run of `random-vit-b-32` for memory during the model passes; the memory check before the run did not refuse it.
 
 ## Limits
 
