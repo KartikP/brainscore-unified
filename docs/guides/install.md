@@ -129,7 +129,7 @@ Brain-Score works with none of these variables set. Set a variable before you st
 ## Hardware
 
 - CPU: the lessons run on CPU. The installed PyTorch wheel follows the platform default.
-- Apple silicon: the standard macOS arm64 PyTorch wheel includes MPS. Check it with `python -c "import torch; print(torch.backends.mps.is_available())"`. Small models run on MPS; large Qwen, BLIP-2, V-JEPA, video and multimodal scoring do not fit a laptop.
+- Apple silicon: the standard macOS arm64 PyTorch wheel includes MPS. Check it with `python -c "import torch; print(torch.backends.mps.is_available())"`. Small models run on MPS; large Qwen, BLIP-2, V-JEPA, video and multimodal scoring do not fit a laptop. [Laptop](laptop.md) gives measured pairs on a machine with 16 GB and no GPU, and three float16 models on a CPU (MPS is not verified).
 - NVIDIA CUDA: check the wheel and the driver with `python -c "import torch; print(torch.cuda.is_available(), torch.version.cuda)"`. If CUDA is not available, install the PyTorch wheel for the CUDA runtime of the machine from the PyTorch package index, then run `python -m pip check` again.
 
 ## Troubleshooting

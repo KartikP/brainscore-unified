@@ -16,7 +16,7 @@ A Brain-Score benchmark is an experiment with brain or behavior data from people
 
 ## What you can do
 
-- Score a model on a benchmark: [Score a model](docs/guides/score_a_model.md), or bring a model that Brain-Score 2.0 already has: [Existing models](docs/guides/existing_models.md).
+- Score a model on a benchmark: [Score a model](docs/guides/score_a_model.md); the pairs that run on a laptop with 16 GB and no GPU, with their measured time and memory: [Laptop](docs/guides/laptop.md). Or bring a model that Brain-Score 2.0 already has: [Existing models](docs/guides/existing_models.md).
 - Add a model: [EXTENDING.md](EXTENDING.md#seam-1--a-new-model) and [templates/new_model](templates/new_model/README.md).
 - Add a benchmark: [EXTENDING.md](EXTENDING.md#seam-2--a-new-benchmark) and [templates/new_benchmark](templates/new_benchmark/README.md).
 - Add data: [EXTENDING.md](EXTENDING.md#extension-seams), [Data](docs/guides/data.md) and [templates/new_data](templates/new_data/README.md).
