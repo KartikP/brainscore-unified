@@ -51,7 +51,6 @@ from pathlib import Path
 
 import numpy as np
 
-from brainscore.data._local_build import write_new
 from brainscore.data.things_eeg2.data import sha256
 
 PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))
@@ -90,20 +89,15 @@ def fetch(name: str, source: Path, work: Path, read: list) -> Path:
         return given
     path = work / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    digest = []
-
-    def download(part: Path) -> None:
-        for attempt in range(3):
-            try:
-                with urllib.request.urlopen(row['url'], timeout=120) as response, part.open('wb') as handle:
-                    shutil.copyfileobj(response, handle, 1 << 22)
-                break
-            except OSError as error:
-                if attempt == 2:
-                    raise RuntimeError(f'download of {name} from {row["url"]} failed: {error}') from None
-        digest.append(_checked(part, row))
-    write_new(path, download)
-    read.append((name, row['url'], path.stat().st_size, digest[0]))
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(row['url'], timeout=120) as response, path.open('wb') as handle:
+                shutil.copyfileobj(response, handle, 1 << 22)
+            break
+        except OSError as error:
+            if attempt == 2:
+                raise RuntimeError(f'download of {name} from {row["url"]} failed: {error}') from None
+    read.append((name, row['url'], path.stat().st_size, _checked(path, row)))
     return path
 
 
@@ -144,7 +138,7 @@ def _eeg(archive: Path, file_name: str, work: Path) -> dict:
 
 
 def _csv(path: Path, header: list, lines: list) -> None:
-    with path.open('w', newline='') as handle:      # a new file of this run (write_new)
+    with path.open('w', newline='') as handle:
         csv.writer(handle).writerows([header, *lines])
 
 
@@ -193,17 +187,14 @@ def package(source: Path, output: Path, work: Path, part: str = '') -> None:
     metadata = np.load(fetch('image_metadata.npy', source, work, read), allow_pickle=True).item()
     rows = stimuli(metadata, images)          # refuses before any EEG file is read
     output.mkdir(parents=True, exist_ok=True)
-    (output / NOT_VERIFIED).unlink(missing_ok=True)
     if given:
-        write_new(output / NOT_VERIFIED, lambda path: path.write_text(
-            f'the images of {images}: a source given by the user; no pinned record checks them, so stimuli.csv '
-            'records their sha256 as they are\n'))
+        (output / NOT_VERIFIED).write_text(f'the images of {images}: a source given by the user; no pinned record '
+                                           'checks them, so stimuli.csv records their sha256 as they are\n')
     record = _record()
     files = [[file, record[file]['bytes'], record[file]['sha256']]
              for file in ('image_metadata.npy', *(f'{p}.zip' for p in PARTICIPANTS))]
-    # Written again by each run, each into a new file.
-    write_new(output / 'stimuli.csv', lambda path: _csv(path, list(rows[0]), [list(row.values()) for row in rows]))
-    write_new(output / 'files.csv', lambda path: _csv(path, ['file', 'bytes', 'sha256'], files))
+    _csv(output / 'stimuli.csv', list(rows[0]), [list(row.values()) for row in rows])     # written by each run
+    _csv(output / 'files.csv', ['file', 'bytes', 'sha256'], files)
     of_split = {split: [r for r in rows if r['split'] == split] for split in SPLITS}
     for participant in participants:
         archive = fetch(f'{participant}.zip', source, work, read)
@@ -212,7 +203,7 @@ def package(source: Path, output: Path, work: Path, part: str = '') -> None:
             data = assembly(eeg, of_split[split], participant, f'{archive.name}/{file_name}', read[-1][3])
             del eeg
             target = output / f'{participant}_{split}.nc'
-            write_new(target, data.to_netcdf)
+            data.to_netcdf(target)
             print(f'{participant} {split}: {dict(data.sizes)} {data.dtype} -> {target.name}', flush=True)
             del data
         if archive.parent == work:

@@ -29,11 +29,12 @@ import runpy
 import shlex
 import shutil
 import sys
+import tempfile
 import warnings
 
 from brainscore import data_builder_registry
 from brainscore.data import local
-from brainscore.data._local_build import build_lock as _build_lock, take_lock as _lock, writable_place, write_new
+from brainscore.data._local_build import write_new
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
 from brainscore_core.supported_data_standards import sha1_hash
 
@@ -584,14 +585,12 @@ def package_data(name: str, source: str | Path | None = None,
             raise LocalDataMissing(_missing(name, builder, native, lacks))
     read_place = _read_place(name, builder).absolute()
     destination = Path(output).expanduser().absolute() if output is not None else read_place
-    home = brainio_home() if builder.reads == 'brainio' else data_home().absolute()
-    if destination == read_place and destination.is_relative_to(home):     # real folders from the data home down
-        writable_place(home, destination.relative_to(home) / 'build.json')
     # One build into an output at a time; one build that fetches its source at a time (the scripts
     # share download folders under the data home, such as sources/cneuromod).
     locks = []
     try:
-        locks.append(_lock(_build_lock(destination), destination))
+        if '{part}' in builder.build:
+            locks.append(_lock(destination.with_name(f'.brainscore-build-{destination.name}.lock'), destination))
         if builder.fetches:
             locks.append(_lock(data_home() / 'sources' / '.brainscore-fetch.lock', data_home() / 'sources'))
         if '{accept}' in builder.build:
@@ -606,13 +605,6 @@ def package_data(name: str, source: str | Path | None = None,
 def _package(name: str, builder: DataBuilder, native: Path, destination: Path, read_place: Path,
              part: str | None, given: bool) -> Path:
     record = _added_to(name, builder, destination, part) if os.path.lexists(destination) else None
-    # The run empties its staging and work folders: a folder of the user is never one of them, in them or holds them.
-    staging, work = (destination.with_name(f'.brainscore-{kind}-{destination.name}') for kind in ('build', 'work'))
-    own = [folder.parent.resolve() / folder.name for folder in (staging, work)]
-    for folder in (native.resolve(), destination.parent.resolve() / destination.name):
-        if any(folder.is_relative_to(one) or one.is_relative_to(folder) for one in own):
-            raise ValueError(f'{folder} is, is in or holds a folder that this run empties ({staging} or {work}). '
-                             'Nothing is removed. Give a source and an output folder apart from them.')
     if builder.reads == 'brainio' and destination == read_place:
         for file, sha1 in builder.sha1.items():     # the loader would refuse an entry that is not the file
             place = brainio_home() / sha1 / file
@@ -620,9 +612,10 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
                 raise FileExistsError(f'{place} is not the registered file (sha1 {sha1}), and the loader refuses '
                                       'it. It is kept: move it away, then run again.')
     destination.parent.mkdir(parents=True, exist_ok=True)
-    # Build beside the destination in folders that each run empties first (under the lock), and publish only after
-    # the check: an interrupted build must not look like a ready dataset, and no run continues another's files.
-    staging, work = _emptied(staging), _emptied(work)
+    # Build beside the destination in new private folders, and publish only after the check: an interrupted build
+    # must not look like a ready dataset.
+    staging, work = (Path(tempfile.mkdtemp(prefix=f'.brainscore-{kind}-', dir=destination.parent))
+                     for kind in ('build', 'work'))
     placed, keep = {}, False
     try:
         try:
@@ -634,15 +627,16 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
             raise LocalDataMissing(_missing(name, builder, native, str(missing))) from missing
         staging.chmod(0o700)    # private again, whatever mode the script gave it
         note, unverified = staging / '.not-verified', []
-        if os.path.lexists(note):
-            unverified = note.read_text().splitlines() if note.is_file() and not note.is_symlink() else []
+        if note.is_file():
+            unverified = note.read_text().splitlines()
             note.unlink()
         for line in unverified:
             print(f'Not verified: {line}', flush=True)
         origin = {'not verified': unverified} if unverified else {}     # in the entry of each file of this run
         keep = True             # from here a completed build is kept when the check fails or stops
-        kept = (f'The built files are kept in this folder; nothing reached {destination}:\n    {staging}\n'
-                'A new run of the command empties it and builds again.')
+        kept = (f'The built files are kept in this folder, which this call made; nothing reached {destination}:'
+                f'\n    {staging}\nA new run of the command builds again. The folder can be deleted when it is no '
+                'longer needed.')
         try:
             files, problems, recorded = {}, [], _expected(name, builder)
             for path in sorted(p for p in staging.rglob('*') if p.is_file()):
@@ -678,10 +672,10 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
         if record is not None:
             _add_parts(name, builder, staging, destination, part, files, record)
         else:
-            write_new(staging / 'build.json', lambda path: path.write_text(json.dumps(
+            (staging / 'build.json').write_text(json.dumps(
                 {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files,
                  **({'parts': [part]} if part else {}), **({'not verified': unverified} if unverified else {})},
-                indent=2, allow_nan=False) + '\n'))
+                indent=2, allow_nan=False) + '\n')
             (staging / 'build.json').chmod(0o600)
             if os.path.lexists(destination):
                 raise FileExistsError('the output appeared during the build; nothing replaced')
@@ -707,20 +701,21 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
     return destination
 
 
-def _emptied(folder: Path) -> Path:
-    """``folder``, a new empty private folder: whatever an earlier run left there is removed first."""
-    if folder.is_symlink() or (os.path.lexists(folder) and not folder.is_dir()):
-        folder.unlink()
-    elif folder.exists():
-        shutil.rmtree(folder)
-    folder.mkdir(mode=0o700)
-    return folder
-
-
 def _of_part(relative: str, part: str) -> bool:
     """Whether the file ``relative`` of an output is of ``part``: in the folder of the part (``subj01/betas.npy``),
     or a flat file of the part (``sub-01_test.nc`` of the part ``sub-01``)."""
     return relative.startswith(part + '/') or (relative.startswith(part + '_') and '/' not in relative[len(part):])
+
+
+def _lock(lock: Path, place: Path) -> Path:
+    """Take the lock file ``lock`` of ``place``: a second run that needs it is refused while one runs."""
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    except FileExistsError:
+        raise FileExistsError(f'another run packages into {place} now, or a run was killed: when no other '
+                              f'run is active, delete {lock} and run again') from None
+    return lock
 
 
 def _exists(destination: Path, why: str = '') -> FileExistsError:
@@ -813,15 +808,16 @@ def _place_hosted(builder: DataBuilder, staging: Path, files: dict, placed: dict
     ``os.link`` never replaces an entry (a broken link counts as one): the registered file already
     there is kept, any other entry stops the call. The staging folder is under ``$BRAINIO_HOME``.
     """
-    hosted = {relative: writable_place(brainio_home(), f"{entry['sha1']}/{Path(relative).name}")
-              for relative, entry in files.items()
-              if entry['check'] == 'identical' and Path(relative).name in builder.sha1}    # each checked first
-    for relative, place in hosted.items():
+    for relative, entry in files.items():
+        file = Path(relative).name
+        if entry['check'] != 'identical' or file not in builder.sha1:
+            continue
+        place = brainio_home() / entry['sha1'] / file
         place.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         try:
             os.link(staging / relative, place)
         except FileExistsError:
-            if place.is_file() and sha1_hash(place) == files[relative]['sha1']:
+            if place.is_file() and sha1_hash(place) == entry['sha1']:
                 continue
             raise FileExistsError(f'{place} appeared during the build and is not the registered file; '
                                   'it is kept: move it away, then run again.') from None
