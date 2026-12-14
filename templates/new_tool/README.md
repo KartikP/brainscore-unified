@@ -12,7 +12,7 @@ for experiments.
    `__init__.py` has the one line `tool_registry['your-tool'] = YourTool`, as a model folder
    has `model_registry['your-model'] = get_model`.
 2. Edit `tool.py`: rename `YourTool`, replace `on_event` with your analysis. Change the
-   identifier on the registry line.
+   tool identifier on the registry line.
 3. Move `test_tool.py` to `tests/test_tools/test_<your_name>.py`, adapt it and run it.
 
 `load_tool('<your-id>', **configuration)` calls what the line registers with the configuration.

@@ -1,4 +1,4 @@
-"""Tests are the spec. A benchmark should: register + load by identifier, expose
+"""Tests are the spec. A benchmark should: register + load by benchmark identifier, expose
 identifier/ceiling/version, and produce a Score from a subject.
 
 These run offline against a tiny dummy subject, so the wiring is exercised without

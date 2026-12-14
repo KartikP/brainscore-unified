@@ -1,4 +1,4 @@
-"""Tests are the spec. A tool should: load by identifier, and give the result it promises
+"""Tests are the spec. A tool should: load by tool identifier, and give the result it promises
 on a small subject. Move this file to tests/test_tools/test_<your_name>.py and adapt it.
 """
 import os

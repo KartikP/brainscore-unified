@@ -452,18 +452,18 @@ def _listing(registry: _Registry, domains=('vision', 'language')):
 
 
 def list_models():
-    """Every model ``load_model`` can find, as a table of ``identifier`` and ``source``
+    """Every model identifier ``load_model`` can find, as a table of ``identifier`` and ``source``
     (unified, vision or language). Nothing is downloaded or imported to list them."""
     return _listing(model_registry)
 
 
 def list_benchmarks():
-    """Every benchmark ``load_benchmark`` can find, as a table of ``identifier`` and ``source``."""
+    """Every benchmark identifier ``load_benchmark`` can find, as a table of ``identifier`` and ``source``."""
     return _listing(benchmark_registry)
 
 
 def list_metrics():
-    """Every metric ``load_metric`` can find, as a table of ``identifier`` and ``source``
+    """Every metric identifier ``load_metric`` can find, as a table of ``identifier`` and ``source``
     (unified or vision)."""
     return _listing(metric_registry, domains=('vision',))
 
@@ -479,7 +479,7 @@ def list_data():
 
 
 def list_tools() -> tuple:
-    """Every tool ``load_tool`` can find, as a sorted tuple of identifiers. Nothing is imported to
+    """Every tool ``load_tool`` can find, as a sorted tuple of tool identifiers. Nothing is imported to
     list them."""
     return tuple(sorted(set(dict.keys(tool_registry))
                         | set(_registered(tool_registry._package, tool_registry._folder, tool_registry._name))))
@@ -492,14 +492,14 @@ def _not_found(kind: str, identifier: str, sources: str, folder: str, listing: s
     listed = f' {listing} lists them all.' if listing else ''
     own = f" Register one of your own with one line: {registry}['<identifier>'] = <loader>." if registry else ''
     return KeyError(
-        f"{kind} '{identifier}' not found in {sources} registries.{listed} A plugin "
+        f"{kind} identifier '{identifier}' not found in {sources} registries.{listed} A plugin "
         f"registers when its package is imported: a folder brainscore/{folder}/<name>/ is imported "
         f"when an identifier on a registry line of its __init__.py is asked for; a plugin in another "
         f"package registers when you import that package before you load it.{own}")
 
 
-def load_model(identifier: str) -> Subject:
-    """Load a model by identifier.
+def load_model(model_identifier: str) -> Subject:
+    """Load a model by its model identifier.
 
     Checks the unified registry first, then falls back to domain-specific
     registries (brainscore_vision, brainscore_language) for legacy models.
@@ -512,130 +512,135 @@ def load_model(identifier: str) -> Subject:
     name and ``unified/<name>`` load the unified one; ``legacy/<name>`` loads
     the one of the domain registry.
     """
-    registry, _, name = identifier.partition('/')
+    registry, _, name = model_identifier.partition('/')
     if registry == 'unified':
         if name not in model_registry:
             raise _not_found('Model', name, 'the unified', 'models', 'brainscore.list_models()')
         return _loaded_from(model_registry[name](), 'unified', name)
     if registry == 'legacy':
-        identifier = name
+        model_identifier = name
     else:
-        if identifier in model_registry:
-            return _loaded_from(model_registry[identifier](), 'unified', identifier)
+        if model_identifier in model_registry:
+            return _loaded_from(model_registry[model_identifier](), 'unified', model_identifier)
     for domain in ('vision', 'language'):
         try:
-            with _explained(identifier, domain, 'weights'):
-                subject = __import__(f'brainscore_{domain}', fromlist=['load_model']).load_model(identifier)
+            with _explained(model_identifier, domain, 'weights'):
+                subject = __import__(f'brainscore_{domain}',
+                                     fromlist=['load_model']).load_model(model_identifier)
         except PluginNotFoundError:
             continue
-        return _loaded_from(subject, domain, identifier)
+        return _loaded_from(subject, domain, model_identifier)
     searched = 'vision or language' if registry == 'legacy' else 'unified, vision, or language'
-    raise _not_found('Model', identifier, searched, 'models', 'brainscore.list_models()')
+    raise _not_found('Model', model_identifier, searched, 'models', 'brainscore.list_models()')
 
 
-def load_benchmark(identifier: str, **configuration: Any) -> Benchmark:
-    """Load a benchmark by identifier.
+def load_benchmark(benchmark_identifier: str, **configuration: Any) -> Benchmark:
+    """Load a benchmark by its benchmark identifier.
 
     Checks the unified registry first, then falls back to domain-specific
     registries. Configuration keywords are passed to unified benchmark factories.
-    Domain fallbacks accept identifiers only.
+    Domain fallbacks accept benchmark identifiers only.
     """
     from brainscore_core.compatibility import ensure_legacy_benchmark_modalities
 
-    if identifier in benchmark_registry:
-        return benchmark_registry[identifier](**configuration)
+    if benchmark_identifier in benchmark_registry:
+        return benchmark_registry[benchmark_identifier](**configuration)
 
     if configuration:
         raise TypeError('Benchmark configuration is supported only by unified registry factories')
 
     for domain, modality in (('vision', 'vision'), ('language', 'text')):
         try:
-            with _explained(identifier, domain, 'data'):
-                benchmark = __import__(f'brainscore_{domain}', fromlist=['load_benchmark']).load_benchmark(identifier)
+            with _explained(benchmark_identifier, domain, 'data'):
+                benchmark = __import__(f'brainscore_{domain}',
+                                       fromlist=['load_benchmark']).load_benchmark(benchmark_identifier)
             return ensure_legacy_benchmark_modalities(benchmark, {modality})
         except PluginNotFoundError:
             continue
-    raise _not_found('Benchmark', identifier, 'unified, vision, or language', 'benchmarks',
+    raise _not_found('Benchmark', benchmark_identifier, 'unified, vision, or language', 'benchmarks',
                      'brainscore.list_benchmarks()')
 
 
-def load_metric(identifier: str, *args, **kwargs) -> Metric:
-    """Load a metric by identifier.
+def load_metric(metric_identifier: str, *args, **kwargs) -> Metric:
+    """Load a metric by its metric identifier.
 
     Checks the unified registry first, then falls back to the brainscore_vision
     registry. Metric factories may take arguments (e.g. a region or n_components),
     forwarded here.
     """
-    if identifier in metric_registry:
-        return metric_registry[identifier](*args, **kwargs)
+    if metric_identifier in metric_registry:
+        return metric_registry[metric_identifier](*args, **kwargs)
 
     try:
         from brainscore_vision import load_metric as load_vision_metric
-        return load_vision_metric(identifier, *args, **kwargs)
+        return load_vision_metric(metric_identifier, *args, **kwargs)
     except PluginNotFoundError:
         pass
 
-    raise _not_found('Metric', identifier, 'unified or vision', 'metrics')
+    raise _not_found('Metric', metric_identifier, 'unified or vision', 'metrics',
+                     'brainscore.list_metrics()')
 
 
-def load_dataset(identifier: str, *args, **kwargs):
-    """Load a dataset (DataAssembly) by identifier.
+def load_dataset(data_identifier: str, *args, **kwargs):
+    """Load a dataset (DataAssembly) by its data identifier.
 
     Checks unified data plugins first, then falls back to the domain repos so
     ``brainscore.load_dataset`` remains the single entry point alongside
     load_model/load_benchmark/load_metric.
     """
-    if identifier in data_registry:
-        with _explained(identifier, 'unified', 'neural or behavioral data'):
-            return data_registry[identifier](*args, **kwargs)
+    if data_identifier in data_registry:
+        with _explained(data_identifier, 'unified', 'neural or behavioral data'):
+            return data_registry[data_identifier](*args, **kwargs)
 
     if args or kwargs:
         raise KeyError(
-            f"Dataset '{identifier}' not found in unified registry; "
+            f"Data identifier '{data_identifier}' not found in the unified dataset registry; "
             "domain fallbacks do not accept loader arguments.")
 
     try:
         from brainscore_vision import load_dataset as _vision
-        with _explained(identifier, 'vision', 'neural or behavioral data'):
-            return _vision(identifier)
+        with _explained(data_identifier, 'vision', 'neural or behavioral data'):
+            return _vision(data_identifier)
     except PluginNotFoundError:
         pass
     try:
         from brainscore_language import load_dataset as _language
-        with _explained(identifier, 'language', 'neural or behavioral data'):
-            return _language(identifier)
+        with _explained(data_identifier, 'language', 'neural or behavioral data'):
+            return _language(data_identifier)
     except PluginNotFoundError:
         pass
-    raise _not_found('Dataset', identifier, 'unified, vision, or language', 'data')
+    raise _not_found('Data', data_identifier, 'unified, vision, or language dataset', 'data',
+                     'brainscore.list_data()')
 
 
-def load_stimulus_set(identifier: str, *args, **kwargs):
-    """Load a StimulusSet by identifier (unified first, then domain repos)."""
-    if identifier in stimulus_set_registry:
-        with _explained(identifier, 'unified', 'stimulus set'):
-            return stimulus_set_registry[identifier](*args, **kwargs)
+def load_stimulus_set(data_identifier: str, *args, **kwargs):
+    """Load a StimulusSet by its data identifier (unified first, then domain repos)."""
+    if data_identifier in stimulus_set_registry:
+        with _explained(data_identifier, 'unified', 'stimulus set'):
+            return stimulus_set_registry[data_identifier](*args, **kwargs)
 
     if args or kwargs:
         raise KeyError(
-            f"StimulusSet '{identifier}' not found in unified registry; "
+            f"Data identifier '{data_identifier}' not found in the unified stimulus set registry; "
             "domain fallbacks do not accept loader arguments.")
 
     try:
         from brainscore_vision import load_stimulus_set as _vision
-        with _explained(identifier, 'vision', 'stimulus set'):
-            return _vision(identifier)
+        with _explained(data_identifier, 'vision', 'stimulus set'):
+            return _vision(data_identifier)
     except PluginNotFoundError:
         pass
-    raise _not_found('StimulusSet', identifier, 'unified or vision', 'data')
+    raise _not_found('Data', data_identifier, 'unified or vision stimulus set', 'data',
+                     'brainscore.list_data()')
 
 
-def load_tool(identifier: str, **configuration: Any) -> Any:
-    """Load a fresh tool by identifier, with its configuration. A tool that saves its fitted
+def load_tool(tool_identifier: str, **configuration: Any) -> Any:
+    """Load a fresh tool by its tool identifier, with its configuration. A tool that saves its fitted
     state loads that state with ``artifact=<path>``."""
-    if identifier not in tool_registry:
-        raise _not_found('Tool', identifier, 'the unified', 'tools', 'brainscore.list_tools()',
+    if tool_identifier not in tool_registry:
+        raise _not_found('Tool', tool_identifier, 'the unified', 'tools', 'brainscore.list_tools()',
                          'tool_registry')
-    return tool_registry[identifier](**configuration)
+    return tool_registry[tool_identifier](**configuration)
 
 
 # For each subject ``load_model`` made: the registry it took it from ('unified', 'vision' or

@@ -28,6 +28,6 @@ def test_tool_message_names_the_listing_and_the_registry_line():
     with pytest.raises(KeyError) as raised:
         brainscore.load_tool('no-such-tool-x7')
     message = str(raised.value)
-    assert message.startswith("\"Tool 'no-such-tool-x7' not found in the unified registries.")
+    assert message.startswith("\"Tool identifier 'no-such-tool-x7' not found in the unified registries.")
     assert 'brainscore.list_tools() lists them all' in message
     assert "tool_registry['<identifier>'] = <loader>" in message

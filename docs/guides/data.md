@@ -65,12 +65,12 @@ When the source is missing, the error says what data is needed and from where, t
 
 ```
 brainscore/data/<name>/
-    __init__.py          registration: identifiers, loader functions and local assets, no I/O until called
+    __init__.py          registration: data identifiers, loader functions and local assets, no I/O until called
     README.md            where the data come from, their license, how to cite them
     data_packaging/      the script that builds the plugin's files from the source data
 ```
 
-The folder registers by its presence: a subpackage of `brainscore/data/` is imported when one of its identifiers is asked for (an identifier on no literal registry line imports nothing; a read of the local assets, `brainscore.data.local.REGISTRY`, imports every data plugin folder). One exception: a plugin whose builder states `build=` (see below) also adds a tiny made-up source to the `SOURCES` mapping in `tests/test_data/test_data_packaging.py`, so that the packaging test runs the build; `test_every_builder_has_a_made_up_source_here` fails until you add it. A plugin in another package (another repository) registers when you import that package before you load it.
+The folder registers by its presence: a subpackage of `brainscore/data/` is imported when one of its data identifiers is asked for (an identifier on no literal registry line imports nothing; a read of the local assets, `brainscore.data.local.REGISTRY`, imports every data plugin folder). One exception: a plugin whose builder states `build=` (see below) also adds a tiny made-up source to the `SOURCES` mapping in `tests/test_data/test_data_packaging.py`, so that the packaging test runs the build; `test_every_builder_has_a_made_up_source_here` fails until you add it. A plugin in another package (another repository) registers when you import that package before you load it.
 
 Register a loader for each assembly and each stimulus set:
 
@@ -95,7 +95,7 @@ def load_responses():               # read your recordings here
                                    'neuroid_id': ('neuroid', [0, 1, 2])})
 
 
-# Register both under one identifier, then load
+# Register both under one data identifier, then load
 data_registry['MyStudy2026'] = load_responses           # returns a DataAssembly
 stimulus_set_registry['MyStudy2026'] = load_stimuli     # returns a StimulusSet
 print(brainscore.load_dataset('MyStudy2026').shape)      # (2, 3)
