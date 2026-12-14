@@ -18,6 +18,26 @@ def test_listing_covers_every_codebase_without_loading():
     assert {'unified', 'vision'} <= set(brainscore.list_benchmarks()['source'])
 
 
+def test_metrics_and_data_are_listed_without_an_import():
+    import subprocess
+    import sys
+    listed = subprocess.run([sys.executable, '-c', (
+        'import sys, brainscore\n'
+        'metrics, data = brainscore.list_metrics(), brainscore.list_data()\n'
+        'print(sorted(set(metrics.source)), sorted(set(zip(data.loader, data.source))))\n'
+        "print(any(name.startswith(('brainscore.metrics.', 'brainscore.data.', 'brainscore_vision.',"
+        " 'brainscore_language.')) for name in sys.modules))\n"
+        "print(list(metrics.columns), list(data.columns), metrics.identifier.is_unique)")],
+        capture_output=True, text=True, timeout=300)
+    assert listed.returncode == 0, listed.stderr[-600:]
+    sources, imported, columns = listed.stdout.strip().splitlines()[-3:]
+    assert sources == ("['unified', 'vision'] [('load_dataset', 'language'), ('load_dataset', 'unified'), "
+                       "('load_dataset', 'vision'), ('load_stimulus_set', 'unified'), "
+                       "('load_stimulus_set', 'vision')]")
+    assert imported == 'False'
+    assert columns == "['identifier', 'source'] ['identifier', 'source', 'loader'] True"
+
+
 def _raise_inside(error, files='weights'):
     with pytest.raises(LoadError) as caught, _explained('some-model', 'vision', files):
         raise error

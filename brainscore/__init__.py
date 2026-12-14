@@ -24,7 +24,8 @@ from brainscore_core.metrics import Metric, Score
 
 __all__ = [
     'model_registry', 'benchmark_registry', 'metric_registry', 'data_registry', 'stimulus_set_registry',
-    'data_builder_registry', 'tool_registry', 'LoadError', 'list_models', 'list_benchmarks', 'list_tools',
+    'data_builder_registry', 'tool_registry', 'LoadError', 'list_models', 'list_benchmarks', 'list_metrics',
+    'list_data', 'list_tools',
     'load_model', 'load_benchmark', 'load_metric', 'load_dataset', 'load_stimulus_set', 'load_tool', 'score',
     'PluginNotFoundError', 'BrainScoreModel',
     'CompositeSelector', 'FunctionalSelection', 'IndexSelection', 'LayerSelector', 'RandomSelection',
@@ -436,14 +437,14 @@ def _registry_lines(text: str, registry: str) -> list:
             and isinstance(target.slice.value, str)]
 
 
-def _listing(registry: _Registry):
+def _listing(registry: _Registry, domains=('vision', 'language')):
     """The identifiers of the unified registry ``registry`` (those on its registry lines and
-    those another package registered) and of brainscore_vision and brainscore_language, with no
-    plugin import."""
+    those another package registered) and of the registry of the same name in each of
+    ``domains`` (brainscore_vision, brainscore_language), with no plugin import."""
     import pandas as pd
     unified = set(dict.keys(registry)) | set(_registered(registry._package, registry._folder, registry._name))
     rows = [(identifier, 'unified') for identifier in sorted(unified)]
-    for domain in ('vision', 'language'):
+    for domain in domains:
         rows += [(identifier, domain)
                  for identifier in _registered(f'brainscore_{domain}', registry._folder, registry._name)]
     table = pd.DataFrame(rows, columns=['identifier', 'source'])
@@ -459,6 +460,22 @@ def list_models():
 def list_benchmarks():
     """Every benchmark ``load_benchmark`` can find, as a table of ``identifier`` and ``source``."""
     return _listing(benchmark_registry)
+
+
+def list_metrics():
+    """Every metric ``load_metric`` can find, as a table of ``identifier`` and ``source``
+    (unified or vision)."""
+    return _listing(metric_registry, domains=('vision',))
+
+
+def list_data():
+    """Every data identifier ``load_dataset`` and ``load_stimulus_set`` can find, as a table of
+    ``identifier``, ``source`` and ``loader`` (the function that loads it: ``load_dataset`` or
+    ``load_stimulus_set``). A data identifier of both is on two rows."""
+    import pandas as pd
+    tables = [_listing(data_registry).assign(loader='load_dataset'),
+              _listing(stimulus_set_registry, domains=('vision',)).assign(loader='load_stimulus_set')]
+    return pd.concat(tables, ignore_index=True)
 
 
 def list_tools() -> tuple:

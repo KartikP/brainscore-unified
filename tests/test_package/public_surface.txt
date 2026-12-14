@@ -16,6 +16,8 @@ brainscore | brainscore | benchmark_registry
 brainscore | brainscore | data_builder_registry
 brainscore | brainscore | data_registry
 brainscore | brainscore | list_benchmarks
+brainscore | brainscore | list_data
+brainscore | brainscore | list_metrics
 brainscore | brainscore | list_models
 brainscore | brainscore | list_tools
 brainscore | brainscore | load_benchmark
