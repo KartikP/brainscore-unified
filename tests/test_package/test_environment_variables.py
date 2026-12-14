@@ -2,10 +2,17 @@
 ``NOT_FOR_USERS`` with its reason. Validation code and test files are not read. A read whose name is not a
 string in the module (a loop over a tuple, a parameter) is allowed only in a function of ``BY_NO_NAME``,
 with its reason. A variable that another package reads for the library is in ``THROUGH_ANOTHER_PACKAGE``, and
-each row of the table is a read or one of those. No import of the library: the check reads the source."""
+each row of the table is a read or one of those. No import of the library: the check reads the source.
+
+The source is the ``brainscore/`` folder beside ``tests/`` when it holds ``__init__.py``. The installed profile
+copies ``tests`` and ``docs`` without the source (it holds one staged file under ``brainscore/``, with no
+``__init__.py``), so there the source is the folder of the installed ``brainscore`` distribution, found by its
+metadata. Without the install page the tests that need it skip; without the source the scan fails."""
 import ast
 import re
 import warnings
+from functools import lru_cache
+from importlib import metadata
 from pathlib import Path
 
 import pytest
@@ -49,9 +56,28 @@ THROUGH_ANOTHER_PACKAGE = {
 }
 
 
+@lru_cache(maxsize=None)
+def package_folder():
+    """The ``brainscore`` source folder: the one beside ``tests/``, else the installed one; None without both."""
+    if (ROOT / 'brainscore' / '__init__.py').is_file():
+        return ROOT / 'brainscore'
+    try:
+        folder = Path(metadata.distribution('brainscore').locate_file('brainscore'))
+    except metadata.PackageNotFoundError:
+        return None
+    return folder if (folder / '__init__.py').is_file() else None
+
+
 def sources():
-    for path in sorted((ROOT / 'brainscore').rglob('*.py')):
-        relative = path.relative_to(ROOT)
+    folder = package_folder()
+    if folder is None:
+        pytest.fail(f'No brainscore source beside {ROOT / "tests"} and no installed brainscore distribution '
+                    f'that holds its source: the scan would read no file')
+    paths = sorted(folder.rglob('*.py'))
+    if not paths:
+        pytest.fail(f'No Python file in {folder}: the scan would read no file')
+    for path in paths:
+        relative = Path('brainscore') / path.relative_to(folder)
         if relative.parts[1] == 'validation' or path.name.startswith('test') or path.name == 'conftest.py':
             continue
         with warnings.catch_warnings():
@@ -153,6 +179,8 @@ def reads(modules=None):
 
 def table_names() -> set:
     """The names in the first column of the table under ``## Environment variables``."""
+    if not PAGE.is_file():
+        pytest.skip(f'{PAGE} is not in this copy of the tests')
     section = PAGE.read_text(encoding='utf-8').split('## Environment variables', 1)[1].split('\n## ', 1)[0]
     rows = [line.split('|')[1] for line in section.splitlines() if line.startswith('| `')]
     return {name for row in rows for name in re.findall(r'`([^`]+)`', row)}
