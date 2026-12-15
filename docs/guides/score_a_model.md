@@ -24,7 +24,7 @@ print(float(score), score.attrs['success_rate'],
 # 0.5333333333333333 0.5333333333333333 0.3711111111111112
 ```
 
-This random subject (seed 0) reaches the goal on more boards than the floor. The floor is the mean success rate of 30 random seeds; one seed gives 0.2 to 0.6. Score another seed and the score moves; the floor does not. A subject with no `policy` part, such as `chance-baseline`, does not give the `motor` output, so this pair is N/A.
+This random subject (seed 0) reaches the goal on more boards than the floor. The floor is the mean success rate of 30 random seeds; one seed gives 0.2 to 0.6. Score another seed and the score moves; the floor does not. A subject with no `policy` part, such as `chance-baseline`, does not give the `motor` output, so this pair is N/A (not applicable): it gets no number.
 
 ## What the number means
 
