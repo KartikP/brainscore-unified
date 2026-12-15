@@ -9,6 +9,9 @@ import zipfile
 import numpy as np
 import pytest
 
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+
 # The Codabench submission bundler is an operational driver, not library code — it
 # deliberately does not ship (see test_data_plugins.py, which forbids it inside the
 # benchmark package). Import it INSIDE the fixture rather than at module scope: a
@@ -123,3 +126,75 @@ class TestBuildSubmission:
                 allow_pickle=True)
         with pytest.raises(ValueError, match='1000'):
             build_submission(tmp_path, tmp_path / 'o.zip', 'ood', subjects=(1,))
+
+
+@pytest.mark.integration
+def test_algonauts_prediction_uses_training_svd(tmp_path, monkeypatch):
+    """The held-out reduction is the basis fitted on the training films.
+
+    Training features vary along the first unit only; held-out features vary
+    mostly along the second. A basis fitted on held-out rows would keep the
+    second unit and lose the signal.
+    """
+    from brainscore.benchmarks.algonauts2025.benchmark import (
+        Algonauts2025,
+    )
+    from brainscore.benchmarks.algonauts2025 import benchmark as algonauts
+    from brainscore.tools.algonauts2025_predictions import generate_predictions
+    tables = {}
+    # Each benchmark shows its own table: one row per scan, in assembly order.
+    monkeypatch.setattr(algonauts, 'per_scan_stimuli',
+                        lambda stimulus_set, n_scans, media, split, *args: tables[split])
+    monkeypatch.setattr(algonauts, 'load_stimulus_set', lambda *args, **kwargs: None)
+    rng = np.random.default_rng(0)
+    n_runs, per_run = 8, 4
+    signal = rng.choice([-3.0, -2.0, 2.0, 3.0], size=n_runs * per_run).astype(np.float32)
+    train_features = np.stack([signal, np.zeros_like(signal)], axis=1)
+    test_features = np.array([[1, 10], [-1, 10], [1, -10], [-1, -10]], dtype=np.float32)
+    train = Algonauts2025(identifier='Algonauts2025-test', participant=1, stimulus_window=1, hrf_delay=0,
+        excluded_samples_start=0, excluded_samples_end=0, assembly_root=tmp_path)
+    test = Algonauts2025(identifier='Algonauts2025-test', split='friends_s7', participant=1, stimulus_window=1, hrf_delay=0,
+                                  assembly_root=tmp_path)
+    for benchmark, features, runs in (
+            (train, train_features, [f'run{i // per_run}' for i in range(n_runs * per_run)]),
+            (test, test_features, ['clip'] * 4)):
+        benchmark.LAYER_DIM_CAP = 1
+        benchmark.BANDED_ALPHA_GRID = (1e-2,)
+        ids = [f'{benchmark._split}{i}' for i in range(len(features))]
+        stimuli = StimulusSet({'stimulus_id': ids, 'frame_id': ids, 'clip_id': runs,
+                               't_within_run': list(range(len(runs))),
+                               'sentence': ['x'] * len(features)})
+        stimuli.identifier = benchmark._split
+        tables[benchmark._split] = stimuli
+        coords = {'stimulus_id': ('presentation', runs),
+                  't_within_run': ('presentation', list(range(len(runs)))),
+                  'neuroid_id': ('neuroid', ['target'])}
+        if benchmark is train:
+            coords['run'] = ('presentation', runs)
+        benchmark._assembly = NeuroidAssembly(features[:, :1], dims=['presentation', 'neuroid'],
+                                              coords=coords)
+
+    from brainscore_core.contract import Subject
+    from brainscore_core.streaming import StreamEvent
+    from brainscore_core.streaming_helpers import drain_session_inputs, session_stimuli
+
+    class FixedSubject(Subject):  # the benchmark reads it through participate only
+        identifier = 'fixed-subject'
+        in_channels = frozenset({'vision:image'})
+        out_channels = frozenset({'neural:V1', 'neural:V4', 'neural:IT'})
+
+        def participate(self, session):
+            stimuli = session_stimuli(session, drain_session_inputs(session))
+            features = train_features if stimuli.identifier == 'friends' else test_features
+            for channel in session.outputs:
+                session.respond(StreamEvent(channel, NeuroidAssembly(
+                    features, dims=['presentation', 'neuroid'], coords={
+                        'stimulus_id': ('presentation', list(stimuli['stimulus_id'])),
+                        'neuroid_id': ('neuroid', ['u0', 'u1'])}), t_ms=None))
+
+    result = generate_predictions(FixedSubject(), test, tmp_path, train_benchmark=train)
+    np.testing.assert_allclose(result['predictions'].ravel(), [1, -1, 1, -1], atol=1e-3)
+    np.testing.assert_array_equal(np.load(result['path']), result['predictions'])
+    assert result['bands'] == ['IT', 'V1', 'V4']
+    assert result['penalties']['tuples'] == [
+        {'penalties': {'IT': 1e-2, 'V1': 1e-2, 'V4': 1e-2}, 'n_parcels': 1}]

@@ -6,7 +6,7 @@ scores a subject that implements only ``participate``, and scores a
 ``BrainScoreModel`` exactly as the earlier ``start_recording`` + ``process``
 code did. All inputs are small synthetic fixtures; no scores here are evidence
 about any model. The model template needs Torch; it is exercised by
-``test_api_cohesion.py::test_new_model_template_supports_public_recording_workflow``.
+``test_new_model_template_supports_public_recording_workflow``.
 """
 import ast
 import importlib.util
@@ -439,3 +439,24 @@ def test_two_threads_write_the_template_stimuli_at_once(tmp_path, monkeypatch, t
         [result.result() for result in results]                  # both succeed
     written = sorted(p.name for p in (tmp_path / folder).iterdir())
     assert written == [f'stim{i:03d}.png' for i in range(module.N_STIMULI)]   # no staging file left
+
+
+def test_new_model_template_supports_public_recording_workflow(tmp_path):
+    import importlib.util
+    from pathlib import Path
+    from PIL import Image
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    path = Path(__file__).parents[2] / 'templates/new_model/model.py'
+    spec = importlib.util.spec_from_file_location('umi_example_model', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    subject = module.get_model()
+    image = tmp_path / 'image.png'
+    Image.fromarray(np.zeros((64, 64, 3), dtype=np.uint8)).save(image)
+    stimuli = StimulusSet({'stimulus_id': ['s0'], 'image_path': [str(image)]})
+    stimuli.identifier = 'template-smoke'
+    stimuli.stimulus_paths = {'s0': image}
+    assert subject.in_channels == {'vision:image', 'control'}
+    result = neural_response(subject, stimuli, ['neural:IT'])
+    assert result.sizes['presentation'] == 1 and result.sizes['neuroid'] > 0
+    subject.reset()
