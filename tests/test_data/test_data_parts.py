@@ -60,19 +60,19 @@ def test_a_second_part_is_added_to_the_output_of_the_first(source, tmp_path):
     assert record['parts'] == ['a', 'b']
     assert {'shared.csv', 'a/values.csv', 'b/values.csv'} <= set(record['files'])
     assert (out / 'a' / 'values.csv').read_text() == 'x\n1\n' and (out / 'b' / 'values.csv').read_text() == 'x\n2\n'
-    assert not list(tmp_path.glob('.brainscore-*'))
+    assert not _left(tmp_path)
 
 
 def test_a_stopped_whole_run_leaves_no_output_and_the_next_run_builds_again(source, tmp_path, monkeypatch):
     monkeypatch.setenv('MADE_UP_STOP_AT', 'b')
     with pytest.raises(RuntimeError, match='stopped'):
         package_data('made-up-parts', source=source, output=tmp_path / 'out')
-    assert not (tmp_path / 'out').exists() and not list(tmp_path.glob('.brainscore-*'))
+    assert not (tmp_path / 'out').exists() and not _left(tmp_path)
     monkeypatch.delenv('MADE_UP_STOP_AT')
     package_data('made-up-parts', source=source, output=tmp_path / 'out')
     assert _built(source) == 'aab'                             # a is built again: nothing of a stopped run is kept
     assert {p.name for p in (tmp_path / 'out').iterdir()} == {'a', 'b', 'shared.csv', 'build.json'}
-    assert not list(tmp_path.glob('.brainscore-*'))
+    assert not _left(tmp_path)
 
 
 def test_nsd_packages_one_participant_after_the_other(tmp_path, monkeypatch):
@@ -130,12 +130,95 @@ def test_a_part_the_script_writes_under_another_folder_name_is_refused_also_firs
     assert not (tmp_path / 'out').exists()
 
 
-def test_one_lock_for_the_output_refuses_a_run_of_another_part_at_the_same_time(source, tmp_path):
+def test_one_lock_for_the_output_refuses_a_run_of_another_part_while_a_live_process_holds_it(source, tmp_path):
     package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
+    lock = tmp_path / '.brainscore-build-out.lock'
+    holder = _held(lock)
+    try:
+        with pytest.raises(FileExistsError, match='another run') as refused:
+            package_data('made-up-parts', source=source, output=tmp_path / 'out', part='b')
+        assert 'delete' not in str(refused.value)
+        assert json.loads((tmp_path / 'out' / 'build.json').read_text())['parts'] == ['a']
+    finally:
+        holder.kill()
+        holder.wait()
+    package_data('made-up-parts', source=source, output=tmp_path / 'out', part='b')     # a killed holder holds nothing
+    assert json.loads((tmp_path / 'out' / 'build.json').read_text())['parts'] == ['a', 'b']
+    assert lock.read_bytes() == b''                                                     # kept, never written
+
+
+def test_a_lock_file_that_no_process_holds_does_not_refuse_a_run(source, tmp_path):
     (tmp_path / '.brainscore-build-out.lock').write_text('')
-    with pytest.raises(FileExistsError, match='another run'):
-        package_data('made-up-parts', source=source, output=tmp_path / 'out', part='b')
+    package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
     assert json.loads((tmp_path / 'out' / 'build.json').read_text())['parts'] == ['a']
+
+
+def test_the_lock_is_free_after_a_run_that_failed(source, tmp_path, monkeypatch):
+    import fcntl
+    monkeypatch.setenv('MADE_UP_STOP_AT', 'a')
+    with pytest.raises(RuntimeError, match='stopped'):
+        package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
+    handle = os.open(tmp_path / '.brainscore-build-out.lock', os.O_RDWR)
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)                          # raises when it is still held
+    finally:
+        os.close(handle)
+
+
+def test_a_lock_that_is_a_link_is_refused_and_its_target_is_not_changed(source, tmp_path):
+    target = tmp_path / 'target.txt'
+    target.write_text('theirs')
+    (tmp_path / '.brainscore-build-out.lock').symlink_to(target)
+    with pytest.raises(OSError):
+        package_data('made-up-parts', source=source, output=tmp_path / 'out', part='a')
+    assert target.read_text() == 'theirs' and not (tmp_path / 'out').exists()
+
+
+def test_a_process_that_a_killed_build_started_does_not_keep_the_lock(tmp_path):
+    import signal
+    import subprocess
+    lock = tmp_path / '.brainscore-build-out.lock'
+    build = subprocess.Popen([sys.executable, '-c', (
+        'import subprocess, sys\n'
+        'from pathlib import Path\n'
+        'from brainscore.data.packaging import _lock\n'
+        '_lock(Path(sys.argv[1]), Path(sys.argv[1]).parent)\n'
+        'started = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], close_fds=False)\n'
+        'print(started.pid, flush=True)\n'
+        'sys.stdin.read()\n'), str(lock)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    started = int(build.stdout.readline())
+    try:
+        with pytest.raises(FileExistsError, match='another run'):
+            _take(lock)
+        build.kill()
+        build.wait()
+        os.kill(started, 0)                                                     # it still runs
+        os.close(_take(lock))
+    finally:
+        build.kill()
+        os.kill(started, signal.SIGKILL)
+
+
+def _take(lock):
+    from brainscore.data.packaging import _lock
+    return _lock(lock, lock.parent)
+
+
+def _held(lock):
+    """A live child process that holds the kernel lock of ``lock``."""
+    import subprocess
+    child = subprocess.Popen([sys.executable, '-c', (
+        'import fcntl, os, sys\n'
+        'fcntl.flock(os.open(sys.argv[1], os.O_RDWR | os.O_CREAT), fcntl.LOCK_EX)\n'
+        'print("held", flush=True)\n'
+        'sys.stdin.read()\n'), str(lock)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    assert child.stdout.readline() == 'held\n'
+    return child
+
+
+def _left(folder):
+    """What the runs left next to the output, except the lock file, which stays."""
+    return [path.name for path in folder.glob('.brainscore-*') if path.name != '.brainscore-build-out.lock']
 
 
 def test_npz_files_with_missing_values_and_other_bytes_are_the_same_file(tmp_path):
@@ -153,7 +236,7 @@ def test_the_command_of_a_stopped_build_keeps_no_staging_folder(source, tmp_path
     monkeypatch.setenv('MADE_UP_STOP_AT', 'b')
     with pytest.raises(SystemExit):
         main(['package', 'made-up-parts', '--source', str(source), '--output', str(tmp_path / 'out')])
-    assert 'stopped' in capsys.readouterr().err and not list(tmp_path.glob('.brainscore-*'))
+    assert 'stopped' in capsys.readouterr().err and not _left(tmp_path)
 
 
 def test_two_builds_that_fetch_their_source_take_turns(source, tmp_path, monkeypatch):
@@ -163,12 +246,15 @@ def test_two_builds_that_fetch_their_source_take_turns(source, tmp_path, monkeyp
     monkeypatch.setitem(data_builder_registry, 'made-up-parts', lambda: dataclasses.replace(builder, fetches=True))
     lock = tmp_path / 'home' / 'sources' / '.brainscore-fetch.lock'
     lock.parent.mkdir(parents=True)
-    lock.write_text('')
-    with pytest.raises(FileExistsError, match='another run'):
-        package_data('made-up-parts', source=source, output=tmp_path / 'one', part='a')
-    lock.unlink()
+    holder = _held(lock)
+    try:
+        with pytest.raises(FileExistsError, match='another run'):
+            package_data('made-up-parts', source=source, output=tmp_path / 'one', part='a')
+    finally:
+        holder.kill()
+        holder.wait()
     package_data('made-up-parts', source=source, output=tmp_path / 'one', part='a')
-    assert not lock.exists()
+    assert lock.read_bytes() == b''
 
 
 def _refused(out, parts=False):
@@ -264,7 +350,7 @@ def test_a_part_run_stopped_during_its_placement_is_built_again_by_the_same_comm
     package_data('made-up-parts', source=source, output=out, part='b')
     record = json.loads((out / 'build.json').read_text())
     assert record['parts'] == ['a', 'b'] and (out / 'b' / 'values.csv').read_text() == 'x\n2\n'
-    assert not list(tmp_path.glob('.brainscore-*'))
+    assert not _left(tmp_path)
 
 
 def test_an_output_of_other_data_is_refused_with_the_one_text(source, tmp_path):
