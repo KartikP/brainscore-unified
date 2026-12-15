@@ -68,7 +68,9 @@ def test_an_identifier_of_an_outside_package_loads_and_is_listed_without_an_impo
 
 
 def test_an_identifier_in_two_packages_is_an_error_that_names_both(tmp_path, named):
-    taken = next(iter(brainscore._registered('brainscore', 'models', 'model_registry')))
+    # an identifier that no other test of this process has loaded yet
+    taken = next(key for key in sorted(brainscore._registered('brainscore', 'models', 'model_registry'))
+                 if not dict.__contains__(model_registry, key))
     _package(tmp_path, 'my_lab', {'copy': READER.format(key=taken)})
     named('my_lab')
     with pytest.raises(LoadError, match=f"'{taken}' is registered in more than one package: brainscore/models/.*, "
@@ -94,6 +96,26 @@ def test_an_identifier_in_two_packages_gives_the_same_error_in_the_listings(tmp_
     with pytest.raises(LoadError, match="'lab-tool' is registered in more than one package: my_lab/tools/tool, "
                                         'broken_lab/tools/tool'):
         brainscore.list_tools()
+
+def test_the_second_identifier_of_a_folder_loaded_before_is_still_the_error_that_names_both(
+        tmp_path, named, monkeypatch):
+    """A brainscore folder registers 'pair-first' and 'pair-second'; an outside package also has 'pair-second'.
+    Loading the first, then the second, never gives one of the two silently."""
+    import brainscore.models
+    own = tmp_path / 'own' / 'models'
+    (own / 'lab_pair').mkdir(parents=True)
+    (own / 'lab_pair' / '__init__.py').write_text(READER.format(key='pair-first') + READER.format(key='pair-second'))
+    monkeypatch.setattr(brainscore.models, '__path__', [*brainscore.models.__path__, str(own)])
+    root = brainscore._plugin_root
+    monkeypatch.setattr(brainscore, '_plugin_root', lambda package, folder: (
+        own if (package, folder) == ('brainscore', 'models') else root(package, folder)))
+    _package(tmp_path, 'my_lab', {'copy': READER.format(key='pair-second')})
+    named('my_lab')
+    for key in ('pair-first', 'pair-second'):
+        with pytest.raises(LoadError, match="'pair-second' is registered in more than one package: "
+                                            'brainscore/models/lab_pair, my_lab/models/copy'):
+            brainscore.load_model(key)
+    assert not dict.__contains__(model_registry, 'pair-second')
 
 def test_a_named_package_that_is_not_found_stops_only_a_whole_list(tmp_path, named):
     _package(tmp_path, 'my_lab', {'reader': READER.format(key='my-lab-reader')})
