@@ -76,9 +76,7 @@ class _Registry(dict):
         if owners is None:
             return
         if len({package for package, _ in owners}) > 1:
-            raise LoadError(f"'{key}' is registered in more than one package: "
-                            + ', '.join(f'{package}/{self._folder}/{plugin}' for package, plugin in owners)
-                            + '. Use a new identifier in one of them.')
+            raise _in_two_packages(key, self._folder, owners)
         if len(owners) > 1:
             raise LoadError(f"'{key}' is registered by more than one plugin folder of "
                             f"{owners[0][0]}/{self._folder}: {', '.join(plugin for _, plugin in owners)}. "
@@ -260,6 +258,20 @@ def _missing_package(package: str) -> 'LoadError':
     return LoadError(f"the package '{package}' names itself in the entry point group {_ENTRY_POINT_GROUP}, but "
                      f"Python finds no package '{package}'. An entry point names a top-level package name (no dot). "
                      f"Install it in this environment, or uninstall the distribution that names it.")
+
+
+def _in_two_packages(key: str, folder: str, owners: list) -> 'LoadError':
+    return LoadError(f"'{key}' is registered in more than one package: "
+                     + ', '.join(f'{package}/{folder}/{plugin}' for package, plugin in owners)
+                     + '. Use a new identifier in one of them.')
+
+
+def _check_one_package_each(registry: '_Registry') -> None:
+    """Raise the ``LoadError`` of a load for the first identifier that is on a registry line of two packages, so
+    that a listing shows no single row for it."""
+    for key, owners in sorted(_owners(registry._packages(), registry._folder, registry._name).items()):
+        if len({package for package, _ in owners}) > 1:
+            raise _in_two_packages(key, registry._folder, owners)
 
 
 def _owners(packages: tuple, folder: str, registry: str) -> Dict[str, list]:
@@ -482,10 +494,11 @@ def _listing(registry: _Registry, domains=('vision', 'language')):
     those another package registered), of each package of the entry point group
     ``brainscore.plugins`` (its name is the source) and of the registry of the same name in each of
     ``domains`` (brainscore_vision, brainscore_language), with no plugin import. A package of the
-    group that is not found raises ``LoadError``."""
+    group that is not found, or an identifier on a registry line of two packages, raises ``LoadError``."""
     import pandas as pd
     outside = [(identifier, package) for package in _plugin_packages()[1:]
                for identifier in sorted(_outside_identifiers(package, registry))]
+    _check_one_package_each(registry)
     unified = (set(dict.keys(registry)) | set(_registered(registry._package, registry._folder, registry._name))
                ) - {identifier for identifier, _ in outside}
     rows = [(identifier, 'unified') for identifier in sorted(unified)] + outside
@@ -540,10 +553,12 @@ def list_data():
 def list_tools() -> tuple:
     """Every tool ``load_tool`` can find, as a sorted tuple of tool identifiers. Nothing is imported to
     list them."""
+    outside = {identifier for package in _plugin_packages()[1:]
+               for identifier in _outside_identifiers(package, tool_registry)}
+    _check_one_package_each(tool_registry)
     return tuple(sorted(set(dict.keys(tool_registry))
                         | set(_registered(tool_registry._package, tool_registry._folder, tool_registry._name))
-                        | {identifier for package in _plugin_packages()[1:]
-                           for identifier in _outside_identifiers(package, tool_registry)}))
+                        | outside))
 
 
 def _not_found(kind: str, identifier: str, sources: str, folder: str, listing: str = '',

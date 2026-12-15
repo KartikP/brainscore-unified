@@ -76,6 +76,25 @@ def test_an_identifier_in_two_packages_is_an_error_that_names_both(tmp_path, nam
         brainscore.load_model(taken)
 
 
+
+def test_an_identifier_in_two_packages_gives_the_same_error_in_the_listings(tmp_path, named):
+    taken = next(iter(brainscore._registered('brainscore', 'models', 'model_registry')))
+    _package(tmp_path, 'my_lab', {'copy': READER.format(key=taken)})
+    _package(tmp_path, 'broken_lab', {'other': READER.format(key='lab-reader')})
+    (tmp_path / 'my_lab' / 'tools' / 'tool').mkdir(parents=True)
+    (tmp_path / 'my_lab' / 'tools' / 'tool' / '__init__.py').write_text("tool_registry['lab-tool'] = None\n")
+    (tmp_path / 'broken_lab' / 'tools' / 'tool').mkdir(parents=True)
+    (tmp_path / 'broken_lab' / 'tools' / 'tool' / '__init__.py').write_text("tool_registry['lab-tool'] = None\n")
+    named('my_lab', 'broken_lab')
+    with pytest.raises(LoadError) as loaded:
+        brainscore.load_model(taken)
+    with pytest.raises(LoadError) as listed:
+        brainscore.list_models()
+    assert str(listed.value) == str(loaded.value)
+    with pytest.raises(LoadError, match="'lab-tool' is registered in more than one package: my_lab/tools/tool, "
+                                        'broken_lab/tools/tool'):
+        brainscore.list_tools()
+
 def test_a_named_package_that_is_not_found_stops_only_a_whole_list(tmp_path, named):
     _package(tmp_path, 'my_lab', {'reader': READER.format(key='my-lab-reader')})
     named('no_such_lab', 'my_lab')
