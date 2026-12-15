@@ -296,7 +296,7 @@ print(sorted(model.out_channels))
 # ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']
 ```
 
-For a hosted API, `build_api_reply(provider, model_id)` and `build_api_answer(provider, model_id)` build both ([Behavior](behavior.md)). Such a model takes part in behavioral benchmarks; on neural benchmarks it is N/A. Write a native `Subject` (below) only when the system must run the session itself: it reads several inputs before it answers, or it gives an output that no part of `BrainScoreModel` produces.
+For a hosted API, `build_api_reply(provider, model_id)` and `build_api_answer(provider, model_id)` build both ([Behavior](behavior.md)). The key goes in the environment variable of the provider (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` or `OPENROUTER_API_KEY`; `bedrock` uses your AWS credentials), never in the model file. Such a model takes part in behavioral benchmarks; on neural benchmarks it is N/A. Write a native `Subject` (below) only when the system must run the session itself: it reads several inputs before it answers, or it gives an output that no part of `BrainScoreModel` produces.
 
 ### A subject of your own
 
