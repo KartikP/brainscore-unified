@@ -285,7 +285,7 @@ environment is the wrong one — easy to do on a machine with several.
 
 Then, in order:
 
-1. [What UMI is](unified/docs/01_what_is_umi.md) and [core concepts](unified/docs/02_core_concepts.md):
+1. [Manual](unified/docs/README.md) and [core concepts](unified/docs/02_core_concepts.md):
    the vocabulary. Twenty minutes, and it makes everything else legible.
 2. [Lessons](unified/notebooks/README.md#lessons): eleven short notebooks, each building on
    the last; then the [experiments](unified/notebooks/README.md#experiments), which use them
@@ -373,4 +373,4 @@ fi
 echo
 echo "Setup complete."
 echo "Activate with: conda activate $ENV_NAME"
-echo "Start with: unified/docs/01_what_is_umi.md, then unified/notebooks/lessons/01_your_first_subject.ipynb"
+echo "Start with: unified/docs/README.md, then unified/notebooks/lessons/01_your_first_subject.ipynb"
