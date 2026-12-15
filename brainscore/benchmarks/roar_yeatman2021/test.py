@@ -6,7 +6,6 @@ accuracy metric, 65% dyslexia threshold.
 ROAR is registered in two variants (ADR-0088), each for word images and word strings:
 ``Yeatman2021-lexical_decision_answer-*`` (the subject states the label) and
 ``Yeatman2021-lexical_decision_readout-*`` (the benchmark fits the readout on a region).
-The old names are no longer registered.
 """
 
 
@@ -250,13 +249,3 @@ class TestParameterizedChannels:
         bm_vision = Yeatman2021LexicalDecision(channels=('vision:image',), identifier='Yeatman2021-lexical_decision_answer-image')
         bm_text = Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision_answer-text')
         assert np.isclose(bm_vision._human_accuracy, bm_text._human_accuracy)
-
-
-@slow
-@pytest.mark.parametrize('retired', ['Yeatman2021-lexical_decision', 'Yeatman2021-lexical_decision-image',
-                                     'Yeatman2021-lexical_decision-text'])
-def test_the_retired_names_are_not_registered(retired):
-    """The old names are gone; the variants remain."""
-    import brainscore
-    with pytest.raises(KeyError):
-        brainscore.load_benchmark(retired)

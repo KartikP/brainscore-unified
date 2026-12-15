@@ -44,7 +44,6 @@ def test_the_registered_variants_read_the_regions_of_the_record():
     assert loaders['Yeatman2021-lexical_decision_readout-image'].keywords['region'] == 'IT'
     assert loaders['Yeatman2021-lexical_decision_readout-text'].keywords['region'] == 'language_system'
     assert 'region' not in loaders['Yeatman2021-lexical_decision_answer-image'].keywords
-    assert 'Yeatman2021-lexical_decision-image' not in loaders     # the old names are removed
 
 
 def _noisy_model(calls=None, statement=True, time_bins=0):

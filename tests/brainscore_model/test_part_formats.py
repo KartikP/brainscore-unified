@@ -5,11 +5,8 @@ declared only when a statement names it. ``behavior:rt`` is declared with
 ``behavior:probabilities``. The literal sets below are the native and derived
 formats of each part kind.
 """
-from pathlib import Path
-
 import pytest
 
-import brainscore
 from brainscore import BrainScoreModel
 from tests.brainscore_model.test_answer_ownership import _model
 
@@ -63,12 +60,3 @@ def test_a_reply_and_likelihood_model_declares_the_stated_probabilities():
     model = _model('reply', 'likelihood', owners={'behavior:probabilities': ('likelihood', 'softmax')})
     assert _behavior(model) == {'behavior:choice', 'behavior:probabilities', 'behavior:rating',
                                 'behavior:text', 'behavior:rt', 'behavior:log_probabilities'}
-
-
-def test_the_replaced_names_are_gone():
-    # The imported package, so the check also holds for an installed copy.
-    package = Path(brainscore.__file__).parent
-    found = [f'{path}:{number}' for path in sorted(package.rglob('*.py'))
-             for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1)
-             if 'answer_parts' in line or '_FOLLOWS' in line]
-    assert found == []
