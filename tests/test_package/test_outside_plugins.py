@@ -1,0 +1,117 @@
+"""Plugins of an outside package that names itself in the entry point group ``brainscore.plugins``: found by the
+same text search, imported only when one of its identifiers is asked for, listed with the package as source."""
+import importlib.metadata
+import subprocess
+import sys
+import textwrap
+
+import pytest
+
+import brainscore
+from brainscore import LoadError, model_registry
+
+OUTSIDE = ('my_lab', 'broken_lab')
+READER = '''
+from brainscore import model_registry
+
+
+def _load():
+    from brainscore import BrainScoreModel
+    from tests.test_package.test_legacy_facade_scoring import _Extractor
+    return BrainScoreModel({key!r}, region_layer_map={{'IT': 'layer'}}, extractor={{'vision': _Extractor()}},
+                           visual_degrees=8)
+
+
+model_registry[{key!r}] = _load
+'''
+
+
+def _package(root, name, plugins):
+    """A package ``name`` under ``root`` with ``models/<plugin>/__init__.py`` of the given text."""
+    (root / name / 'models').mkdir(parents=True)
+    (root / name / '__init__.py').write_text('')
+    (root / name / 'models' / '__init__.py').write_text('')
+    for plugin, text in plugins.items():
+        (root / name / 'models' / plugin).mkdir()
+        (root / name / 'models' / plugin / '__init__.py').write_text(textwrap.dedent(text))
+
+
+@pytest.fixture
+def named(tmp_path, monkeypatch):
+    """Names the given packages in the entry point group; a package under ``tmp_path`` can be imported."""
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(brainscore, '_outside_packages', None)
+    monkeypatch.setattr(model_registry, '_complete', False)
+    added = set(dict.keys(model_registry))
+
+    def name(*packages):
+        points = [importlib.metadata.EntryPoint(package, package, 'brainscore.plugins') for package in packages]
+        monkeypatch.setattr(importlib.metadata, 'entry_points',
+                            lambda group=None: [p for p in points if group in (None, p.group)])
+    yield name
+    for key in set(dict.keys(model_registry)) - added:       # only the entries of the made-up packages
+        if model_registry._sources.get(key, '').startswith(OUTSIDE):
+            dict.__delitem__(model_registry, key)
+            model_registry._sources.pop(key, None)
+    for module in [m for m in sys.modules if m.split('.')[0] in OUTSIDE]:
+        del sys.modules[module]
+
+
+def test_an_identifier_of_an_outside_package_loads_and_is_listed_without_an_import(tmp_path, named):
+    _package(tmp_path, 'my_lab', {'reader': READER.format(key='my-lab-reader')})
+    named('my_lab')
+    listed = brainscore.list_models()
+    assert listed[listed['identifier'] == 'my-lab-reader']['source'].tolist() == ['my_lab']
+    assert 'my_lab' not in sys.modules
+    assert brainscore.load_model('my-lab-reader').identifier == 'my-lab-reader'
+    assert 'my_lab.models.reader' in sys.modules
+
+
+def test_an_identifier_in_two_packages_is_an_error_that_names_both(tmp_path, named):
+    taken = next(iter(brainscore._registered('brainscore', 'models', 'model_registry')))
+    _package(tmp_path, 'my_lab', {'copy': READER.format(key=taken)})
+    named('my_lab')
+    with pytest.raises(LoadError, match=f"'{taken}' is registered in more than one package: brainscore/models/.*, "
+                                        'my_lab/models/copy'):
+        brainscore.load_model(taken)
+
+
+def test_a_named_package_that_is_not_found_stops_only_a_whole_list(tmp_path, named):
+    _package(tmp_path, 'my_lab', {'reader': READER.format(key='my-lab-reader')})
+    named('no_such_lab', 'my_lab')
+    assert brainscore.load_model('my-lab-reader').identifier == 'my-lab-reader'
+    with pytest.raises(LoadError, match="the package 'no_such_lab' names itself in the entry point group"):
+        brainscore.list_models()
+    with pytest.raises(LoadError, match="no_such_lab"):
+        list(model_registry)
+
+
+def test_a_plugin_that_fails_to_import_is_an_error_only_for_its_identifiers(tmp_path, named):
+    _package(tmp_path, 'broken_lab', {'bad': "from brainscore import model_registry\n"
+                                             "model_registry['broken-reader'] = lambda: None\n"
+                                             "raise ImportError('a missing dependency')\n"})
+    _package(tmp_path, 'my_lab', {'reader': READER.format(key='my-lab-reader')})
+    named('broken_lab', 'my_lab')
+    assert brainscore.load_model('my-lab-reader').identifier == 'my-lab-reader'
+    with pytest.raises(LoadError, match='the plugin broken_lab.models.bad failed to import'):
+        brainscore.load_model('broken-reader')
+
+
+def test_import_brainscore_reads_no_entry_point_and_imports_no_outside_package():
+    code = ('import importlib.metadata as m\n'
+            'def refuse(*a, **k): raise AssertionError("entry points read at import")\n'
+            'm.entry_points = refuse\n'
+            'import sys, brainscore\n'
+            'assert not [n for n in sys.modules if n.startswith("my_lab")]\n')
+    result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_the_linter_checks_a_plugin_folder_of_an_outside_package(tmp_path):
+    from brainscore.lint import lint
+    _package(tmp_path, 'my_lab', {'reader': READER.format(key='my-lab-reader')})
+    (tmp_path / 'my_lab' / 'models' / 'reader' / 'test.py').write_text('')
+    assert lint([tmp_path / 'my_lab' / 'models' / 'reader']) == []
+    (tmp_path / 'my_lab' / 'models' / 'reader' / '__init__.py').write_text(
+        "from brainscore import model_registry\nfor key in ['a']:\n    model_registry[key] = None\n")
+    assert any('11.4' in finding for finding in lint([tmp_path / 'my_lab' / 'models' / 'reader']))

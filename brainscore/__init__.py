@@ -46,8 +46,10 @@ class _Registry(dict):
     Every plugin folder writes each identifier on such a line. Reading
     the whole registry (iteration, ``keys``, ``items``, ``values``, ``len``) imports every plugin
     folder of its kind first, so it sees every registration; ``_import_plugins()`` imports
-    every plugin folder of every kind. A registration from another package arrives when that
-    package is imported. A plugin folder that fails to import raises ``LoadError`` with the
+    every plugin folder of every kind. The same search covers the kind folders of each package that
+    names itself in the entry point group ``brainscore.plugins`` (``_plugin_packages``), brainscore
+    first; an identifier on a line of two packages raises ``LoadError`` that names both. A
+    registration from another package also arrives when that package is imported. A plugin folder that fails to import raises ``LoadError`` with the
     cause when it is imported; nothing it registered stays.
 
     A replaced factory would silently change what is scored under that name,
@@ -70,22 +72,38 @@ class _Registry(dict):
         ``registering``: the key is being registered (perhaps by that folder, while it imports)."""
         if not isinstance(key, str) or dict.__contains__(self, key):
             return
-        owners = _registered(self._package, self._folder, self._name).get(key)
+        owners = _owners(self._packages(), self._folder, self._name).get(key)
         if owners is None:
             return
+        if len({package for package, _ in owners}) > 1:
+            raise LoadError(f"'{key}' is registered in more than one package: "
+                            + ', '.join(f'{package}/{self._folder}/{plugin}' for package, plugin in owners)
+                            + '. Use a new identifier in one of them.')
         if len(owners) > 1:
             raise LoadError(f"'{key}' is registered by more than one plugin folder of "
-                            f"{self._package}/{self._folder}: {', '.join(owners)}. Use a new identifier "
-                            f"in one of them.")
-        _import_plugin(self._package, self._folder, owners[0])
+                            f"{owners[0][0]}/{self._folder}: {', '.join(plugin for _, plugin in owners)}. "
+                            f"Use a new identifier in one of them.")
+        package, plugin = owners[0]
+        _import_plugin(package, self._folder, plugin)
         if not dict.__contains__(self, key) and key not in self._deleted and not registering:
-            raise LoadError(f"{self._package}/{self._folder}/{owners[0]}/__init__.py has the line "
+            raise LoadError(f"{package}/{self._folder}/{plugin}/__init__.py has the line "
                             f"{self._name}['{key}'] but its import registered no '{key}'. Write the "
                             f"registry line at the top level of that file.")
 
+    def _packages(self) -> tuple:
+        """The packages whose kind folder this registry searches: brainscore and the outside packages."""
+        return _plugin_packages() if self._package == 'brainscore' else (self._package,)
+
     def _import_all(self) -> None:
         if not self._complete:
-            _import_plugins(self._folder, package=self._package)
+            failures = []
+            for package in self._packages():        # brainscore first; a failure of one stops no other
+                try:
+                    _import_plugins(self._folder, package=package)
+                except LoadError as error:
+                    failures.append(error)
+            if failures:
+                raise LoadError(' '.join(str(error) for error in failures)) from failures[0]
             self._complete = True
 
     def __missing__(self, key):
@@ -222,6 +240,38 @@ _REGISTRIES = (model_registry, benchmark_registry, metric_registry, data_registr
 _KIND_FOLDERS = ('data', 'metrics', 'benchmarks', 'models', 'tools')
 
 
+_ENTRY_POINT_GROUP = 'brainscore.plugins'
+_outside_packages = None        # read on the first request, not at import
+
+
+def _plugin_packages() -> tuple:
+    """``'brainscore'``, then each package that names itself in the entry point group ``brainscore.plugins``
+    (``[project.entry-points."brainscore.plugins"]``, ``my_lab = "my_lab"`` in its ``pyproject.toml``). Only the
+    installed metadata is read: no package is imported."""
+    global _outside_packages
+    if _outside_packages is None:
+        from importlib.metadata import entry_points
+        named = (point.value.partition(':')[0].strip() for point in entry_points(group=_ENTRY_POINT_GROUP))
+        _outside_packages = tuple(dict.fromkeys(name for name in named if name and name != 'brainscore'))
+    return ('brainscore',) + _outside_packages
+
+
+def _missing_package(package: str) -> 'LoadError':
+    return LoadError(f"the package '{package}' names itself in the entry point group {_ENTRY_POINT_GROUP}, but "
+                     f"Python finds no package '{package}'. Install it in this environment, or uninstall the "
+                     f"distribution that names it.")
+
+
+def _owners(packages: tuple, folder: str, registry: str) -> Dict[str, list]:
+    """``{identifier: [(package, plugin folder), ...]}`` of the registry lines in the kind folder ``folder`` of
+    each package of ``packages``, read without an import. A package that is not found adds nothing."""
+    found: Dict[str, list] = {}
+    for package in packages:
+        for identifier, plugins in _registered(package, folder, registry).items():
+            found.setdefault(identifier, []).extend((package, plugin) for plugin in plugins)
+    return found
+
+
 def _plugin_root(package: str, folder: str):
     """The kind folder ``folder`` of ``package`` (for example brainscore_vision/models), or None."""
     import importlib.util
@@ -266,6 +316,8 @@ def _import_plugins(*folders: str, package: str = 'brainscore') -> None:
     a plain module (a shared helper) is not imported.
     """
     failures = []
+    if _plugin_root(package, '') is None:
+        raise _missing_package(package)
     for folder in folders or _KIND_FOLDERS:
         for init in sorted(_plugin_root(package, folder).glob('*/__init__.py')):
             if not init.parent.name.startswith(('_', '.')):
@@ -420,11 +472,16 @@ def _registry_lines(text: str, registry: str) -> list:
 
 def _listing(registry: _Registry, domains=('vision', 'language')):
     """The identifiers of the unified registry ``registry`` (those on its registry lines and
-    those another package registered) and of the registry of the same name in each of
-    ``domains`` (brainscore_vision, brainscore_language), with no plugin import."""
+    those another package registered), of each package of the entry point group
+    ``brainscore.plugins`` (its name is the source) and of the registry of the same name in each of
+    ``domains`` (brainscore_vision, brainscore_language), with no plugin import. A package of the
+    group that is not found raises ``LoadError``."""
     import pandas as pd
-    unified = set(dict.keys(registry)) | set(_registered(registry._package, registry._folder, registry._name))
-    rows = [(identifier, 'unified') for identifier in sorted(unified)]
+    outside = [(identifier, package) for package in _plugin_packages()[1:]
+               for identifier in sorted(_outside_identifiers(package, registry))]
+    unified = (set(dict.keys(registry)) | set(_registered(registry._package, registry._folder, registry._name))
+               ) - {identifier for identifier, _ in outside}
+    rows = [(identifier, 'unified') for identifier in sorted(unified)] + outside
     for domain in domains:
         rows += [(identifier, domain)
                  for identifier in _registered(f'brainscore_{domain}', registry._folder, registry._name)]
@@ -432,9 +489,18 @@ def _listing(registry: _Registry, domains=('vision', 'language')):
     return table.drop_duplicates('identifier').reset_index(drop=True)    # load order: unified first
 
 
+def _outside_identifiers(package: str, registry: _Registry) -> set:
+    """The identifiers on the registry lines of the outside package ``package``; ``LoadError`` when it is not
+    found."""
+    if _plugin_root(package, '') is None:
+        raise _missing_package(package)
+    return set(_registered(package, registry._folder, registry._name))
+
+
 def list_models():
     """Every model identifier ``load_model`` can find, as a table of ``identifier`` and ``source``
-    (unified, vision or language). Nothing is downloaded or imported to list them."""
+    (unified, the name of an outside package of the entry point group ``brainscore.plugins``, vision
+    or language). Nothing is downloaded or imported to list them."""
     return _listing(model_registry)
 
 
@@ -468,7 +534,9 @@ def list_tools() -> tuple:
     """Every tool ``load_tool`` can find, as a sorted tuple of tool identifiers. Nothing is imported to
     list them."""
     return tuple(sorted(set(dict.keys(tool_registry))
-                        | set(_registered(tool_registry._package, tool_registry._folder, tool_registry._name))))
+                        | set(_registered(tool_registry._package, tool_registry._folder, tool_registry._name))
+                        | {identifier for package in _plugin_packages()[1:]
+                           for identifier in _outside_identifiers(package, tool_registry)}))
 
 
 def _not_found(kind: str, identifier: str, sources: str, folder: str, listing: str = '',
@@ -486,8 +554,9 @@ def _not_found(kind: str, identifier: str, sources: str, folder: str, listing: s
     return KeyError(
         f"{kind} identifier '{identifier}' not found in {sources} registries.{listed} A plugin "
         f"registers when its package is imported: a folder brainscore/{folder}/<name>/ is imported "
-        f"when an identifier on a registry line of its __init__.py is asked for; a plugin in another "
-        f"package registers when you import that package before you load it.{own}")
+        f"when an identifier on a registry line of its __init__.py is asked for; a package that names "
+        f"itself in the entry point group {_ENTRY_POINT_GROUP} is searched the same way, and a plugin in "
+        f"another package registers when you import that package before you load it.{own}")
 
 
 def load_model(model_identifier: str) -> Subject:
