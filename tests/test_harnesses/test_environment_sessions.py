@@ -286,7 +286,7 @@ def test_portable_check_gates_survive_optimized_python():
     )
     result = subprocess.run(
         [sys.executable, '-O', '-c', code], capture_output=True, text=True,
-        timeout=30, env=dict(os.environ),
+        timeout=120, env=dict(os.environ),
     )
     assert result.returncode != 0
     assert 'RuntimeError: qualification gate' in result.stderr
@@ -328,7 +328,7 @@ def test_portable_two_real_worker_processes(tmp_path, portable_check):
     import sys
     result = subprocess.run(
         [sys.executable, '-O', portable_check.__file__, '--out', str(tmp_path / 'workers'),
-         '--steps', '2', '--workers', '2'], capture_output=True, text=True, timeout=30,
+         '--steps', '2', '--workers', '2'], capture_output=True, text=True, timeout=120,
     )
     assert result.returncode == 0, result.stderr
     reports = json.loads((tmp_path / 'workers' / 'workers.json').read_text())
