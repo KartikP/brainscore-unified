@@ -13,7 +13,7 @@ Each kind of plugin is one folder with one registry line in its `__init__.py`. `
 | **Metric** | `brainscore/metrics/<name>/` | a `Metric` subclass, `__call__(assembly1, assembly2) -> Score` | `load_metric('id')` | [`templates/new_metric/`](templates/new_metric/README.md) |
 | **Data / Stimulus set** | `brainscore/data/<name>/` | loaders that return a `StimulusSet` and a `DataAssembly` | `load_stimulus_set('id')` / `load_dataset('id')` | [Data](docs/guides/data.md), [`templates/new_data/`](templates/new_data/README.md) |
 | **Tool** | `brainscore/tools/<name>/` | a `Tool` subclass with `on_event(event)` | `load_tool('id')` | [Extend UMI](docs/guides/extend.md#a-new-tool), [`templates/new_tool/`](templates/new_tool/README.md) |
-| **Capability** | your own package | a function for a slot of `BrainScoreModel` (`answer`, `reply`, `policy`, `intervention`), or a registered `Capability` | `capabilities=[...]` on a model | [Extend UMI](docs/guides/extend.md#a-new-capability), [`templates/new_capability/`](templates/new_capability/README.md) |
+| **Capability** | your own package (not a plugin folder; no registry) | a function for a slot of `BrainScoreModel` (`answer`, `reply`, `policy`, `intervention`), or a `Capability` subclass that you give to one model | `capabilities=[...]` on a model | [Extend UMI](docs/guides/extend.md#a-new-capability), [`templates/new_capability/`](templates/new_capability/README.md) |
 
 How Brain-Score finds a plugin (the registries, the order of the search, plugins in other packages) is in [Extend UMI](docs/guides/extend.md#how-brain-score-finds-a-plugin). A benchmark reads registered data with `load_dataset` and `load_stimulus_set`.
 
@@ -21,7 +21,7 @@ The interface evaluates checkpoints; it does not train. For an analysis that pro
 
 ## Try the templates
 
-The folders in `templates/` are plugins. Started from the `templates/` folder, this runs as written:
+The folders in `templates/` are plugins. Started from the `templates/` folder, this runs as written. The score is a number near zero: the template model has random weights.
 
 ```python
 import brainscore
@@ -37,8 +37,6 @@ tool      = brainscore.load_tool('your-tool')
 score     = brainscore.score('your-model', 'your-benchmark')
 print(len(stimuli), data.shape)   # 32 (32, 16)
 ```
-
-The score is a number near zero: the template model has random weights.
 
 ## Before a pull request
 

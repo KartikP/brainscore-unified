@@ -20,11 +20,11 @@ This page defines the words that every other page uses. The first section has no
 
 **Benchmark.** A fixed test: stimuli, the outputs that it asks for, data and a metric. It is responsible for running the subject through sessions, for the comparison and for the score. It names what it shows and what it asks for, so that a pair that does not fit is known before any compute.
 
-**Session.** One run of an experiment with one subject. The benchmark builds it; the subject reads the inputs from it one by one and sends its responses back; then the benchmark collects the responses. A session gives a subject only the channels that the subject declares.
+**Session.** One run of an experiment with one subject. There is one kind of session. Its inputs arrive in one of three ways: a whole table at once, one row at a time, or from an environment in which each action of the subject changes the next input. The benchmark builds the session; the subject reads the inputs and sends its responses back; then the benchmark collects the responses. A session gives a subject only the channels that the subject declares.
 
 **Channel.** The name of one kind of input or output, such as `vision:image`, `text`, `neural:IT` or `behavior:choice`. A subject declares the channels it can take and give; a benchmark names the channels it shows and asks for. Names match exactly.
 
-**Capability.** A way in which a model can take part: record a region, answer a task, act in a loop, take an intervention. In `BrainScoreModel` each capability comes from a part that you give (a wrapper, a `reply`, a `policy`), and each part adds its channels.
+**Capability.** A part inside a model that does one kind of work: record a region, answer a task, act in a loop, or take an intervention. It is not a check, and it is not a kind of plugin: it has no registry and no identifier. In `BrainScoreModel` the built-in capabilities run the parts that you give (a wrapper, a `reply`, a `policy`), and each part adds its channels. You give a capability of your own to one model with `BrainScoreModel(..., capabilities=[...])`.
 
 **N/A (not applicable).** The answer for a pair that does not fit: the benchmark asks for an output that the subject does not declare, or shows no input that the subject takes. It is decided from the declarations, before any compute. It is not a zero score: the number is NaN, and the reason says what is missing.
 
@@ -219,6 +219,5 @@ print(sorted(model.out_channels))   # ['neural:IT', 'neural:V4']
 | **Experiment** | A protocol plus a subject plus **tools** (recorders, interventions) plus an output folder. | A saved record. |
 | **Benchmark** | A fixed experiment with a metric and measured data. | A score. |
 
-See [Experiments](guides/experiments.md) and [Lesson 10](../notebooks/lessons/10_run_an_experiment.ipynb).
+See [Experiments](guides/experiments.md) and [Lesson 10](../notebooks/lessons/10_run_an_experiment.ipynb). The [class map](03_class_map.md) shows which class to use for each concept and which method to call.
 
-The [class map](03_class_map.md) shows which class to use for each concept and which method to call.
