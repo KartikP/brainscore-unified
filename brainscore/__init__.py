@@ -680,6 +680,19 @@ def _resolve_identifier(obj, default: str) -> str:
     return ident or default
 
 
+def _raise_gpu_out_of_memory(error: Exception, benchmark_id: str, model_id: str) -> None:
+    """Raise the memory error of the memory check, from ``error``, when ``error`` is torch's GPU out-of-memory
+    error. torch is not imported for this: an error of torch needs a torch that is loaded."""
+    import sys
+    torch = sys.modules.get('torch')
+    if torch is not None and isinstance(error, getattr(torch.cuda, 'OutOfMemoryError', ())):
+        from brainscore_core.memory import MemoryError as RunMemoryError
+        raise RunMemoryError(
+            f'The GPU ran out of memory while {benchmark_id} ran {model_id} ({error}). Next step: free the GPU of '
+            'other processes (nvidia-smi lists them), run on a GPU with more memory, or run the model on the CPU.'
+        ) from error
+
+
 def score(model_identifier, benchmark_identifier,
           check_mem: bool = True) -> Score:
     """Score a subject on a benchmark.
@@ -790,6 +803,9 @@ def score(model_identifier, benchmark_identifier,
         _stamp_subject(result, subject, model_identifier)
         result.attrs.update(benchmark_identifier=benchmark_id)
         return result
+    except Exception as error:
+        _raise_gpu_out_of_memory(error, benchmark_id, model_id)
+        raise
     # The run must leave the subject as it found it: every intervention a session
     # of the benchmark applied is undone. Interventions the caller applied stay.
     measures.check_released(benchmark_id, model_id)

@@ -107,11 +107,12 @@ def _default_cache_dir() -> Path:
 def _download_checkpoint(url: str, dest: Path, identifier: str = 'vjepa1-vitl') -> Path:
     """Download a URL to ``dest`` if not already present. The file gets its name only when it has the byte count
     that the server states; a cut download continues in a later run only when the server states the same ETag."""
+    from brainscore.model_helpers.downloads import file_preflight
+    # Full training checkpoint (encoders, predictor, optimizer), not just ViT-L: its size does not refuse a load.
+    file_preflight(identifier, url, dest, approximate_gb=5.2,
+                   size_reason='the training checkpoint with predictor and optimizer, larger than the model')
     if dest.exists() and dest.stat().st_size > 0:
         return dest
-    from brainscore.model_helpers.downloads import file_preflight
-    # Full training checkpoint (encoders, predictor, optimizer), not just ViT-L.
-    file_preflight(identifier, url, dest, approximate_gb=5.2)
     from brainscore._download import download
     return download(url, dest, resume='etag')
 

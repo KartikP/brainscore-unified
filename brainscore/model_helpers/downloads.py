@@ -3,12 +3,18 @@
 No network requests or prompts. Like ``brainscore.data.local``, a missing asset
 raises instructions naming the source, destination, and next step. Managed
 CI/EC2 runs can opt out with ``BRAINSCORE_SKIP_MODEL_DOWNLOAD_CHECK=1``.
+
+Each pre-flight also compares the stated checkpoint size with the memory of the
+machine, also for a checkpoint that is cached: larger than the total memory of
+host and GPU together is refused, larger than their free memory is a warning.
 """
 
 import json
 import os
 from pathlib import Path
 import shutil
+import sys
+import warnings
 
 
 __all__ = ['SKIP_ENV', 'ModelDownloadRequired', 'hf_preflight', 'file_preflight']
@@ -23,6 +29,37 @@ class ModelDownloadRequired(RuntimeError):
 def _present(filename) -> bool:
     return isinstance(filename, (str, Path)) and Path(filename).is_file() \
         and Path(filename).stat().st_size > 0
+
+
+def _memory() -> tuple:
+    """``(total, free)`` bytes of host and GPU memory together. Apple GPUs share the host memory: one pool,
+    counted once. torch is read only when it is loaded."""
+    import psutil
+    from brainscore_core.memory import get_available_memory, get_host_available_memory
+    total, free = psutil.virtual_memory().total, get_host_available_memory()
+    torch = sys.modules.get('torch')
+    if torch is not None and torch.cuda.is_available():
+        total, free = total + torch.cuda.mem_get_info()[1], free + get_available_memory()
+    return total, free
+
+
+def _check_checkpoint_memory(identifier: str, approximate_gb: float, *, size_reason: str | None = None) -> None:
+    """Compare the stated checkpoint size with the memory of the machine. Larger than the total memory of host and
+    GPU together raises ``brainscore_core.memory.MemoryError``; larger than their free memory is a warning, never a
+    stop. ``size_reason``: why the size is not the memory of the loaded model (for example a training checkpoint
+    with optimizer state); then a size larger than the total is a warning too."""
+    from brainscore_core.memory import MemoryError as CheckpointMemoryError
+    total, free = _memory()
+    size = approximate_gb * 1e9
+    stated = (f'{identifier}: the checkpoint is about {approximate_gb:.1f} GB'
+              + (f' ({size_reason})' if size_reason else ''))
+    if size > total and size_reason is None:
+        raise CheckpointMemoryError(
+            f'{stated}, more than the total memory of this machine ({total / 1e9:.1f} GB of host and GPU memory '
+            'together), so it cannot load here. Run it on a machine with more memory.')
+    if size > free:
+        warnings.warn(f'{stated}, more than the free memory now ({free / 1e9:.1f} GB of host and GPU memory '
+                      'together). The load can be slow or stop: close other programs first.', stacklevel=3)
 
 
 def _require_download(identifier, source, destination, approximate_gb, relocate):
@@ -53,11 +90,12 @@ def _require_download(identifier, source, destination, approximate_gb, relocate)
         f'Then either populate the cache yourself, or set {SKIP_ENV}=1 and retry',
         'to allow the download without this check (including in CI/EC2).',
         f'To change the destination: {relocate}',
-        'This is a disk estimate, not a RAM or accelerator-memory fit check.',
+        'This is a disk estimate; the memory check compares the size with the memory of this machine.',
     ]))
 
 
-def hf_preflight(identifier: str, repo_id: str, approximate_gb: float, *, revision: str | None = None) -> dict:
+def hf_preflight(identifier: str, repo_id: str, approximate_gb: float, *, revision: str | None = None,
+                 size_reason: str | None = None) -> dict:
     """Check local weights and return kwargs for every checkpoint loader.
 
     Fully cached weights load with ``local_files_only=True``: a new upstream
@@ -67,8 +105,10 @@ def hf_preflight(identifier: str, repo_id: str, approximate_gb: float, *, revisi
     The opt-out restores the loaders' normal online behaviour and skips disk
     checks. It does not override Hugging Face's own offline settings.
     A pinned revision checks that snapshot rather than the cache's main ref,
-    and is returned unchanged in the loader kwargs.
+    and is returned unchanged in the loader kwargs. The memory check
+    (``_check_checkpoint_memory``) runs first, also with the opt-out.
     """
+    _check_checkpoint_memory(identifier, approximate_gb, size_reason=size_reason)
     from huggingface_hub import constants, try_to_load_from_cache
     from transformers.utils import hub
 
@@ -112,8 +152,9 @@ def hf_preflight(identifier: str, repo_id: str, approximate_gb: float, *, revisi
 
 
 def file_preflight(identifier: str, source: str, destination: Path,
-                   approximate_gb: float) -> None:
+                   approximate_gb: float, *, size_reason: str | None = None) -> None:
     """Same guard for a checkpoint downloaded directly to a file."""
+    _check_checkpoint_memory(identifier, approximate_gb, size_reason=size_reason)
     if not _present(destination):
         _require_download(
             identifier, source, destination, approximate_gb,
