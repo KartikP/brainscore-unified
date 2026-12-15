@@ -23,10 +23,10 @@ It needs no GPU and no credentials. On a machine with 16 GB of memory it downloa
 | --- | --- |
 | `raw` | How close the model came to the data, before the ceiling. |
 | `ceiling` | How well the data can be predicted at all, for example from the agreement of two halves of the data. |
-| `normalized` | `True`: the number is `raw` divided by `ceiling`, and it can exceed 1. `False`: there is no ceiling, the number is `raw`, and `attrs['reference']` says what it is read against. |
+| `normalized` | Only on the benchmarks of this package, not on Brain-Score 2.0 benchmarks such as the first example. `True`: the number is made from `raw` and `ceiling`. `False`: there is no ceiling, the number is `raw`, and `attrs['reference']` says what it is read against. |
 | `status` | `'N/A'` only on a pair that does not fit. The number is then NaN, never zero. |
 
-For MajajHong2015, the metric fits the model units to each recorded unit on part of the images. It correlates the prediction with the recording on the other images. It takes the median correlation over the recorded units, and the mean of these medians over 10 splits: that is `raw`. The number is `raw` divided by `ceiling`.
+For MajajHong2015, the metric fits the model units to each recorded unit on part of the images. It correlates the prediction with the recording on the other images. It takes the median correlation over the recorded units, and the mean of these medians over 10 splits: that is `raw`. The number is `raw` squared, divided by `ceiling`: the square of a correlation is the share of the variance that the model explains. Other benchmarks use other formulas ([How the number is made](../reference/scores.md#how-the-number-is-made-from-raw-and-ceiling)).
 
 ## When two scores cannot be compared
 

@@ -14,9 +14,9 @@ This page defines the words that every other page uses. The first section has no
 
 **Metric.** The calculation that compares the model's response with the data and gives one number. For example, a regression metric predicts each measured unit from the model's units on some stimuli and correlates the prediction with the data on other stimuli. A benchmark chooses its metric.
 
-**Ceiling.** How well the data can be predicted at all, estimated from the data (for example from the agreement of two halves of the trials). A benchmark measures it, or states that it has none (`not_estimated`). The score divides by it.
+**Ceiling.** How well the data can be predicted at all, estimated from the data (for example from the agreement of two halves of the trials). A benchmark measures it, or states that it has none (`not_estimated`). The score is made from the raw value and the ceiling; the formula depends on the benchmark.
 
-**Score.** The result of one model on one benchmark. It holds the raw metric value, the ceiling, and whether the number is divided by the ceiling (`normalized`). [Score a model](guides/score_a_model.md#what-the-number-means) says how to read it.
+**Score.** The result of one model on one benchmark. It holds the raw metric value, the ceiling, and, on a benchmark of this package, whether the number is made from the ceiling (`normalized`). [Score a model](guides/score_a_model.md#what-the-number-means) says how to read it.
 
 **Benchmark.** A fixed test: stimuli, the outputs that it asks for, data and a metric. It is responsible for running the subject through sessions, for the comparison and for the score. It names what it shows and what it asks for, so that a pair that does not fit is known before any compute.
 

@@ -31,6 +31,15 @@ for model in ['chance-baseline']:
         print(f'{model}: skipped: {error}')
 ```
 
+## How the number is made from raw and ceiling
+
+| Kind of benchmark | Formula |
+| --- | --- |
+| Brain-Score 2.0 vision, neural (MajajHong2015 and others) | `raw ** 2 / ceiling`: `raw` is a correlation and `ceiling` the split-half reliability. The RDM benchmarks use `raw / ceiling`. |
+| Brain-Score 2.0 language | `raw / ceiling`, limited to 0 to 1. |
+| This package (`benchmark_score`) | `raw / ceiling`, which can exceed 1, or `raw` with no ceiling. |
+| This package, voxel benchmarks | `sign(m) * m ** 2 / C` for each participant, then a mean (below). |
+
 ## Memory check
 
 - Pass `check_mem=False` to `score` to skip it.
