@@ -7,16 +7,25 @@ set -euo pipefail
 #                                 CUDA 12.4): the Python and every package (pip,
 #                                 setuptools and wheel included) at the version of
 #                                 unified/install/lock-linux-py311-cu124.txt
+#        bash setup.sh --update   an install made by this script: unified to the branch tip,
+#                                 core, vision and language to the commits that unified names,
+#                                 the same pip install in the existing environment, the same checks
 # Optional: UMI_ENV_NAME=my-env bash setup.sh
 # Both create the environment from conda-forge only, so a fresh miniconda does not stop
 # at the terms of service of Anaconda's default channels.
 
 LOCK=0
+UPDATE=0
 case "${1:-}" in
     "") ;;
     --lock) LOCK=1 ;;
-    *) echo "Usage: bash setup.sh [--lock]" >&2; exit 2 ;;
+    --update) UPDATE=1 ;;
+    *) echo "Usage: bash setup.sh [--lock | --update]" >&2; exit 2 ;;
 esac
+if [[ $# -gt 1 ]]; then
+    echo "Usage: bash setup.sh [--lock | --update] (one option; --update of a --lock install is not supported)" >&2
+    exit 2
+fi
 if [[ "$LOCK" == 1 && ( "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ) ]]; then
     echo "Error: --lock installs the Linux x86_64 scoring platform; this is $(uname -s) $(uname -m)." >&2
     echo "Run bash setup.sh without --lock here." >&2
@@ -27,6 +36,25 @@ WORKDIR="$(cd "$(dirname "$0")" && pwd)"
 BRANCH="unified-model-interface-v2"
 ENV_NAME="${UMI_ENV_NAME:-brainscore-unified}"
 ENV_FILE="$WORKDIR/environment-unified.yml"
+MANIFEST="$WORKDIR/install-manifest.txt"
+# Written by --update before it moves a repository, removed when the update is installed:
+# the commits of an update that is not complete. A second --update accepts them.
+PENDING="$WORKDIR/install-update.txt"
+
+fail() {
+    local line
+    for line in "$@"; do echo "$line" >&2; done
+    exit 1
+}
+
+commit_in() {    # the commit that a manifest file ($1) names last for a repository ($2); empty if none
+    awk -v name="$2" '$1 == name {commit = $3} END {print commit}' "$1" 2>/dev/null || true
+}
+
+pending_has() {    # true if an update that is not complete moved repository $1 to commit $2
+    awk -v name="$1" -v commit="$2" '$1 == name && $3 == commit {found = 1} END {exit !found}' \
+        "$PENDING" 2>/dev/null
+}
 
 clone_or_verify() {
     # Unified is cloned at the branch tip; core, vision and language at the commit
@@ -69,30 +97,101 @@ echo "Brain-Score UMI local setup"
 echo "Root: $WORKDIR"
 echo "Environment: $ENV_NAME"
 
-# Before any clone: setup.sh never changes an environment that exists.
+peer() {    # the commit that a peer-revisions.json on stdin pins for a peer repository ($1)
+    python3 -c "import json, sys; print(json.load(sys.stdin)[sys.argv[1]])" "$1"
+}
+
+write_manifest() {
+    # Record the exact commit of each repo so a run is reproducible / citable
+    # (branches move; this pins what was actually installed).
+    {
+        echo "# Brain-Score UMI install manifest"
+        echo "# environment $ENV_NAME (setup.sh$([[ "$LOCK" == 1 ]] && echo ' --lock'))"
+        for r in core vision language unified; do
+            printf '%-9s %s %s\n' "$r" "$BRANCH" "$(git -C "$WORKDIR/$r" rev-parse HEAD)"
+        done
+    } | tee "$MANIFEST"
+}
+
+update_repositories() {
+    # Every check comes before the first change of a repository.
+    [[ -f "$MANIFEST" ]] || fail "Error: no $MANIFEST: --update is for an install that setup.sh made."
+    local recorded r head target new pins
+    recorded="$(awk '$1 == "#" && $2 == "environment" {print $3}' "$MANIFEST")"
+    if grep -q '^# environment .*--lock' "$MANIFEST"; then
+        fail "Error: this install was made with --lock; --update does not support it." \
+             "Make a new install with bash setup.sh --lock in a new folder."
+    fi
+    if [[ "$recorded" != "$ENV_NAME" ]]; then
+        fail "Error: this install uses the environment '${recorded:-(not recorded)}', not '$ENV_NAME'." \
+             "Run UMI_ENV_NAME=$recorded bash setup.sh --update."
+    fi
+    for r in unified core vision language; do
+        [[ -d "$WORKDIR/$r/.git" ]] || fail "Error: $WORKDIR/$r is not a Git checkout."
+        if [[ -n "$(git -C "$WORKDIR/$r" status --porcelain --untracked-files=no)" ]]; then
+            fail "Error: $r has local changes. Commit or remove them, then run --update again."
+        fi
+        head="$(git -C "$WORKDIR/$r" rev-parse HEAD)"
+        if [[ "$head" != "$(commit_in "$MANIFEST" "$r")" ]] && ! pending_has "$r" "$head"; then
+            fail "Error: $r is at ${head:0:7}, not at the commit of install-manifest.txt (own commits or another checkout)." \
+                 "--update changes no repository. Move $r back to that commit, or update it yourself."
+        fi
+    done
+    [[ "$(git -C "$WORKDIR/unified" branch --show-current)" == "$BRANCH" ]] \
+        || fail "Error: unified is not on $BRANCH. Switch it back, then run --update again."
+
+    echo "Fetching the tip of $BRANCH for unified"
+    git -C "$WORKDIR/unified" fetch --quiet --depth 1 origin "$BRANCH"
+    new="$(git -C "$WORKDIR/unified" rev-parse FETCH_HEAD)"
+    pins="$(git -C "$WORKDIR/unified" show "$new:install/peer-revisions.json")"
+    # Lines are added, not replaced: after a second failure, each commit that a repository
+    # was moved to stays accepted. The last line of a repository is its target.
+    [[ -f "$PENDING" ]] || echo "# Brain-Score UMI update in progress: these commits are not installed yet" > "$PENDING"
+    for r in core vision language; do
+        target="$(peer "$r" <<< "$pins")"
+        printf '%-9s %s %s\n' "$r" "$BRANCH" "$target" >> "$PENDING"
+    done
+    printf '%-9s %s %s\n' unified "$BRANCH" "$new" >> "$PENDING"
+    for r in core vision language; do
+        target="$(commit_in "$PENDING" "$r")"
+        if [[ "$(git -C "$WORKDIR/$r" rev-parse HEAD)" != "$target" ]]; then
+            echo "Fetching $r ${target:0:7}"
+            git -C "$WORKDIR/$r" fetch --quiet --depth 1 origin "$target"
+        fi
+    done
+    # All commits are here; only now do the checkouts move. A commit left behind is the one
+    # of install-manifest.txt, which the remote keeps: no own commit is lost.
+    for r in core vision language; do
+        git -C "$WORKDIR/$r" checkout --quiet --detach "$(commit_in "$PENDING" "$r")"
+    done
+    git -C "$WORKDIR/unified" checkout --quiet -B "$BRANCH" "$new"
+    for r in core vision language unified; do
+        echo "$r now at $(git -C "$WORKDIR/$r" rev-parse --short HEAD)"
+    done
+}
+
+# Before any clone: setup.sh never changes an environment that exists, and --update
+# needs the one it updates.
 if conda env list | awk '{print $1}' | grep -Fxq "$ENV_NAME"; then
-    echo "Error: conda environment '$ENV_NAME' already exists." >&2
-    echo "Choose another name with UMI_ENV_NAME or remove it explicitly." >&2
-    exit 1
+    if [[ "$UPDATE" == 0 ]]; then
+        fail "Error: conda environment '$ENV_NAME' already exists." \
+             "Choose another name with UMI_ENV_NAME, remove it explicitly, or run bash setup.sh --update."
+    fi
+elif [[ "$UPDATE" == 1 ]]; then
+    fail "Error: conda environment '$ENV_NAME' does not exist; --update needs it." \
+         "Give its name with UMI_ENV_NAME, or run bash setup.sh without --update."
 fi
 
-clone_or_verify unified "https://github.com/KartikP/brainscore-unified.git"
-peer() {    # the commit unified pins for a peer repository
-    python3 -c "import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])" \
-        "$WORKDIR/unified/install/peer-revisions.json" "$1"
-}
-clone_or_verify core "https://github.com/brain-score/core.git" "$(peer core)"
-clone_or_verify vision "https://github.com/brain-score/vision.git" "$(peer vision)"
-clone_or_verify language "https://github.com/brain-score/language.git" "$(peer language)"
-
-# Record the exact commit of each repo so a run is reproducible / citable
-# (branches move; this pins what was actually installed).
-{
-    echo "# Brain-Score UMI install manifest"
-    for r in core vision language unified; do
-        printf '%-9s %s %s\n' "$r" "$BRANCH" "$(git -C "$WORKDIR/$r" rev-parse HEAD)"
-    done
-} | tee "$WORKDIR/install-manifest.txt"
+if [[ "$UPDATE" == 1 ]]; then
+    update_repositories
+else
+    clone_or_verify unified "https://github.com/KartikP/brainscore-unified.git"
+    pins="$(cat "$WORKDIR/unified/install/peer-revisions.json")"
+    clone_or_verify core "https://github.com/brain-score/core.git" "$(peer core <<< "$pins")"
+    clone_or_verify vision "https://github.com/brain-score/vision.git" "$(peer vision <<< "$pins")"
+    clone_or_verify language "https://github.com/brain-score/language.git" "$(peer language <<< "$pins")"
+    write_manifest
+fi
 
 # Orientation for the workspace root. The four repositories are separate checkouts, so
 # nothing owns this directory and a fresh clone would otherwise have no landing page.
@@ -136,6 +235,7 @@ Install details, several installs on one machine, the full lock and troubleshoot
 [the install page](unified/docs/guides/install.md).
 
 `install-manifest.txt` records the exact commit of each repository from this install.
+`bash setup.sh --update` brings this install to the newest version.
 ROOT_README
 
 if [[ ! -f "$ENV_FILE" ]]; then
@@ -166,7 +266,9 @@ if [[ "$LOCK" == 1 ]]; then
         -e "$WORKDIR/language" \
         -e "$WORKDIR/unified"
 else
-    conda env create --name "$ENV_NAME" --file "$ENV_FILE"
+    if [[ "$UPDATE" == 0 ]]; then
+        conda env create --name "$ENV_NAME" --file "$ENV_FILE"
+    fi
 
     echo "Refreshing editable installs from this checkout"
     conda run --name "$ENV_NAME" python -m pip install \
@@ -191,6 +293,19 @@ if [[ "$LOCK" == 1 ]]; then
     conda run --name "$ENV_NAME" python -m brainscore.doctor --lock
 else
     conda run --name "$ENV_NAME" python -m brainscore.doctor
+fi
+
+if [[ "$UPDATE" == 1 ]]; then
+    write_manifest
+    rm -f "$PENDING"
+    if ! cmp -s "$WORKDIR/setup.sh" "$WORKDIR/unified/install/setup.sh" \
+        || ! cmp -s "$ENV_FILE" "$WORKDIR/unified/install/environment-unified.yml"; then
+        echo
+        echo "Note: unified/install now holds another setup.sh or environment-unified.yml than this folder."
+        echo "Copy them here, then run bash setup.sh --update again:"
+        echo "    cp unified/install/setup.sh unified/install/environment-unified.yml ."
+        echo "If the environment file changed, a new environment can be necessary (the install page says how)."
+    fi
 fi
 
 echo

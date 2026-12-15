@@ -24,12 +24,6 @@ jobs:
     env:
       UMI_ENV_NAME: brainscore-unified
     steps:
-      - name: Free disk for the CUDA build of torch
-        run: |
-          df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
-                      /opt/hostedtoolcache/CodeQL /usr/share/swift
-          df -h /
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -46,7 +40,13 @@ jobs:
       - name: Run setup.sh
         working-directory: workspace
         run: bash setup.sh
-      - name: Print the full doctor report
+      - name: Run setup.sh --update on the result (nothing to move)
+        working-directory: workspace
+        run: |
+          # The branch tip that --update fetches is the checked-out commit, not the one on GitHub.
+          git -C unified remote set-url origin "$PWD/unified"
+          bash setup.sh --update
+      - name: Print the full doctor report, with each difference from the full lock
         if: always()
         working-directory: workspace
-        run: conda run --name "$UMI_ENV_NAME" --no-capture-output python -m brainscore.doctor || true
+        run: conda run --name "$UMI_ENV_NAME" --no-capture-output python -m brainscore.doctor --lock || true

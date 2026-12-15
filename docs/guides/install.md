@@ -34,9 +34,30 @@ conda activate brainscore-unified
 
 1. Clones `unified/` at the `unified-model-interface-v2` branch, and `core/`, `vision/` and `language/` at the commits that `unified/install/peer-revisions.json` names. A repository that is already there must be on that branch or at its pinned commit, else the script stops.
 2. Writes `install-manifest.txt` (the commit of each repository; keep it) and a short `README.md` in the folder.
-3. Creates the conda environment from `environment-unified.yml`. It refuses an environment name that exists: give another with `UMI_ENV_NAME=<name> bash setup.sh`.
+3. Creates the conda environment from `environment-unified.yml`. It refuses an environment name that exists, and it checks this before the first clone: give another name with `UMI_ENV_NAME=<name> bash setup.sh`.
 4. Installs the four repositories as editable packages, with the notebook extras, against `v2-constraints.txt`.
 5. Runs `pip check`, imports the four packages, checks the Transformers cache operation that language scoring uses, and runs `python -m brainscore.doctor` (`--lock` runs `python -m brainscore.doctor --lock`).
+
+### Update an install
+
+From the workspace folder:
+
+```bash
+bash setup.sh --update     # for another environment name: UMI_ENV_NAME=<name> bash setup.sh --update
+```
+
+`setup.sh --update`:
+
+1. Checks the install before it changes anything. The environment must exist and be the one that `install-manifest.txt` names. Each of the four repositories must have no changed files and be at the commit of `install-manifest.txt`. If a check fails, the script stops and changes nothing.
+2. Moves `unified/` to the tip of the `unified-model-interface-v2` branch, and `core/`, `vision/` and `language/` to the commits that the new `unified/install/peer-revisions.json` names.
+3. Runs the same `pip install` with `v2-constraints.txt` in the existing environment, then the same checks as the set-up.
+4. Writes `install-manifest.txt` and `README.md` again. Other files in the workspace folder do not change.
+
+If a step fails after a repository moved, `install-manifest.txt` still names the installed commits, and `install-update.txt` names the new ones. Repair the cause, then run `bash setup.sh --update` again.
+
+`--update` runs the copy of `setup.sh` in the workspace folder. The new `unified/install/` can hold a newer `setup.sh` or `environment-unified.yml`; the script then tells you. Copy the two files into the workspace folder and run `bash setup.sh --update` again. The update does not apply a change of the environment file: for that, make a new environment from the same folder with `UMI_ENV_NAME=<new name> bash setup.sh`.
+
+`--update` does not update an install made with `--lock`. Make a new install with `bash setup.sh --lock` in a new folder.
 
 ### Several installs on one machine
 
@@ -137,7 +158,8 @@ Brain-Score works with none of these variables set. Set a variable before you st
 
 | Symptom | Cause and remedy |
 | --- | --- |
-| `Error: conda environment '...' already exists` | `setup.sh` does not change an environment. Remove it, or choose another name with `UMI_ENV_NAME`. |
+| `Error: conda environment '...' already exists` | `setup.sh` does not change an environment, and stops before the first clone. To bring that install to a newer version, run `bash setup.sh --update`. Else remove the environment, or choose another name with `UMI_ENV_NAME`. |
+| `Error: ... has local changes` or `... not at the commit of install-manifest.txt` | `setup.sh --update` changed nothing. Commit or remove the changes, or move the repository back to the commit of `install-manifest.txt`, then run it again. |
 | `CondaValueError: prefix already exists` | That environment name is taken; use `-n` with another name. |
 | `PackagesNotFoundError: install/environment-unified.yml` | `conda create -f` means force. Use `conda env create -f`. |
 | `./core is not a valid editable requirement` | Copy the environment file beside the repositories first (see above). |

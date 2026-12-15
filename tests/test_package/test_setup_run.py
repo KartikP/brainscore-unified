@@ -1,4 +1,5 @@
 """install/setup.sh, run with a fake conda on PATH and local Git repositories (offline, no environment)."""
+import json
 import os
 import shutil
 import subprocess
@@ -11,6 +12,7 @@ pytestmark = pytest.mark.unit
 INSTALL = Path(__file__).resolve().parents[2] / 'install'
 FAKE_CONDA = '''#!/bin/sh
 echo "conda $*" >> "$FAKE_CONDA_LOG"
+case "$*" in *"pip install"*) [ -n "$FAKE_CONDA_FAIL_PIP" ] && exit 1 ;; esac
 if [ "$1 $2" = "env list" ]; then
     echo "# conda environments:"
     cat "$FAKE_CONDA_ENVS"
@@ -37,13 +39,21 @@ def workspace(tmp_path):
     return work
 
 
-def run_setup(work, *arguments, environments=None):
+def _environment(tmp, **extra):
+    return dict(os.environ, **{
+        'PATH': f'{tmp / "bin"}{os.pathsep}{os.environ["PATH"]}',
+        'FAKE_CONDA_LOG': str(tmp / 'conda.log'), 'FAKE_CONDA_ENVS': str(tmp / 'envs'),
+        'UMI_ENV_NAME': 'umi-test', 'GIT_CONFIG_NOSYSTEM': '1', 'HOME': str(tmp),
+        'GIT_AUTHOR_NAME': 'test', 'GIT_AUTHOR_EMAIL': 'test@example.org',
+        'GIT_COMMITTER_NAME': 'test', 'GIT_COMMITTER_EMAIL': 'test@example.org', **extra})
+
+
+def run_setup(work, *arguments, environments=None, **extra):
     tmp = work.parent
     if environments is not None:
         (tmp / 'envs').write_text(''.join(f'{name}  /opt/conda/envs/{name}\n' for name in environments))
-    env = dict(os.environ, PATH=f'{tmp / "bin"}{os.pathsep}{os.environ["PATH"]}',
-               FAKE_CONDA_LOG=str(tmp / 'conda.log'), FAKE_CONDA_ENVS=str(tmp / 'envs'),
-               UMI_ENV_NAME='umi-test', GIT_CONFIG_NOSYSTEM='1', HOME=str(tmp))
+    (tmp / 'conda.log').write_text('')
+    env = _environment(tmp, **extra)
     return subprocess.run(['bash', str(work / 'setup.sh'), *arguments], cwd=work, env=env,
                           capture_output=True, text=True, timeout=120)
 
@@ -53,3 +63,144 @@ def test_an_existing_environment_stops_the_setup_before_a_clone(workspace):
     assert result.returncode == 1
     assert "conda environment 'umi-test' already exists" in result.stderr
     assert sorted(path.name for path in workspace.iterdir()) == ['environment-unified.yml', 'setup.sh']
+
+
+BRANCH = 'unified-model-interface-v2'
+REPOSITORIES = ('unified', 'core', 'vision', 'language')
+
+
+def git(tmp, folder, *arguments):
+    return subprocess.run(['git', '-C', str(folder), *arguments], env=_environment(tmp),
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
+def commit_to_remote(tmp, name, files):
+    """Add a commit with ``files`` to the branch of the bare remote ``name``; return the commit."""
+    scratch = tmp / 'scratch' / name
+    for path, text in files.items():
+        (scratch / path).parent.mkdir(parents=True, exist_ok=True)
+        (scratch / path).write_text(text)
+    git(tmp, scratch, 'add', '-A')
+    git(tmp, scratch, 'commit', '--quiet', '-m', f'change {name}')
+    git(tmp, scratch, 'push', '--quiet', 'origin', BRANCH)
+    return git(tmp, scratch, 'rev-parse', 'HEAD')
+
+
+def publish_unified(tmp, peers):
+    return commit_to_remote(tmp, 'unified', {'install/peer-revisions.json': json.dumps(peers)})
+
+
+@pytest.fixture
+def installed(workspace):
+    """An install made by setup.sh from four local remotes (shallow clones of one branch)."""
+    tmp = workspace.parent
+    peers = {}
+    for name in REPOSITORIES:
+        remote = tmp / 'remotes' / f'{name}.git'
+        git(tmp, tmp, 'init', '--quiet', '--bare', str(remote))
+        git(tmp, remote, 'symbolic-ref', 'HEAD', f'refs/heads/{BRANCH}')
+        git(tmp, remote, 'config', 'uploadpack.allowAnySHA1InWant', 'true')
+        scratch = tmp / 'scratch' / name
+        git(tmp, tmp, 'init', '--quiet', str(scratch))
+        git(tmp, scratch, 'checkout', '--quiet', '-b', BRANCH)
+        git(tmp, scratch, 'remote', 'add', 'origin', str(remote))
+        peers[name] = commit_to_remote(tmp, name, {'README': name})
+    del peers['unified']
+    publish_unified(tmp, peers)
+    for name in REPOSITORIES:
+        git(tmp, tmp, 'clone', '--quiet', '--depth', '1', '--single-branch', '--branch', BRANCH,
+            f'file://{tmp / "remotes" / name}.git', str(workspace / name))
+    result = run_setup(workspace, environments=[])
+    assert result.returncode == 0, result.stderr
+    return workspace
+
+
+def heads(work):
+    return {name: git(work.parent, work / name, 'rev-parse', 'HEAD') for name in REPOSITORIES}
+
+
+def manifest(work):
+    return (work / 'install-manifest.txt').read_text()
+
+
+def test_update_moves_unified_to_the_tip_and_the_peers_to_its_pins(installed):
+    tmp = installed.parent
+    before = heads(installed)
+    assert '# environment umi-test (setup.sh)' in manifest(installed)
+    new_core = commit_to_remote(tmp, 'core', {'core.py': 'x = 1'})
+    new_unified = publish_unified(tmp, {'core': new_core, 'vision': before['vision'],
+                                        'language': before['language']})
+    result = run_setup(installed, '--update', environments=['umi-test'])
+    assert result.returncode == 0, result.stderr
+    after = heads(installed)
+    assert after == dict(before, core=new_core, unified=new_unified)
+    assert git(tmp, installed / 'unified', 'branch', '--show-current') == BRANCH
+    assert f'core      {BRANCH} {new_core}' in manifest(installed)
+    assert f'unified   {BRANCH} {new_unified}' in manifest(installed)
+    assert not (installed / 'install-update.txt').exists()
+    log = (tmp / 'conda.log').read_text()
+    assert 'pip install -c' in log and 'env create' not in log and 'brainscore.doctor' in log
+    assert 'setup.sh --update' in (installed / 'README.md').read_text()
+    # Nothing new: a second update moves nothing and passes.
+    again = run_setup(installed, '--update', environments=['umi-test'])
+    assert again.returncode == 0, again.stderr
+    assert heads(installed) == after
+
+
+@pytest.mark.parametrize('change', ['local change', 'own commit', 'other environment', 'lock install'])
+def test_update_refuses_and_changes_nothing(installed, change):
+    tmp = installed.parent
+    environment = 'umi-test'
+    if change == 'local change':
+        (installed / 'vision' / 'README').write_text('edited')
+    elif change == 'own commit':
+        (installed / 'core' / 'mine.py').write_text('y = 2')
+        git(tmp, installed / 'core', 'add', '-A')
+        git(tmp, installed / 'core', 'commit', '--quiet', '-m', 'mine')
+    elif change == 'other environment':
+        environment = 'umi-other'
+    else:
+        text = manifest(installed).replace('(setup.sh)', '(setup.sh --lock)')
+        (installed / 'install-manifest.txt').write_text(text)
+    before, recorded = heads(installed), manifest(installed)
+    new_core = commit_to_remote(tmp, 'core', {'core.py': 'x = 1'})
+    publish_unified(tmp, {'core': new_core, 'vision': before['vision'], 'language': before['language']})
+    result = run_setup(installed, '--update', environments=['umi-test', 'umi-other'], UMI_ENV_NAME=environment)
+    assert result.returncode == 1
+    assert 'Error:' in result.stderr
+    assert heads(installed) == before and manifest(installed) == recorded
+    assert not (installed / 'install-update.txt').exists()
+    assert 'pip install' not in (tmp / 'conda.log').read_text()
+
+
+def test_update_needs_the_environment(installed):
+    result = run_setup(installed, '--update', environments=[])
+    assert result.returncode == 1 and 'does not exist; --update needs it' in result.stderr
+
+
+def test_update_with_lock_is_refused(workspace):
+    result = run_setup(workspace, '--update', '--lock')
+    assert result.returncode == 2 and 'one option' in result.stderr
+
+
+def test_a_failed_update_keeps_the_manifest_and_a_second_update_completes_it(installed):
+    tmp = installed.parent
+    before, recorded = heads(installed), manifest(installed)
+    new_core = commit_to_remote(tmp, 'core', {'core.py': 'x = 1'})
+    publish_unified(tmp, {'core': new_core, 'vision': before['vision'], 'language': before['language']})
+    failed = run_setup(installed, '--update', environments=['umi-test'], FAKE_CONDA_FAIL_PIP='1')
+    assert failed.returncode != 0
+    assert heads(installed)['core'] == new_core and manifest(installed) == recorded
+    assert (installed / 'install-update.txt').exists()
+    # The branch moves on between two failed runs; each run accepts the commits of the run before.
+    newer_core = commit_to_remote(tmp, 'core', {'core.py': 'x = 2'})
+    second = publish_unified(tmp, {'core': newer_core, 'vision': before['vision'],
+                                   'language': before['language']})
+    failed_again = run_setup(installed, '--update', environments=['umi-test'], FAKE_CONDA_FAIL_PIP='1')
+    assert failed_again.returncode != 0 and heads(installed)['unified'] == second
+    assert manifest(installed) == recorded
+    done = run_setup(installed, '--update', environments=['umi-test'])
+    assert done.returncode == 0, done.stderr
+    assert heads(installed) == dict(before, core=newer_core, unified=second)
+    assert f'unified   {BRANCH} {second}' in manifest(installed)
+    assert not (installed / 'install-update.txt').exists()
