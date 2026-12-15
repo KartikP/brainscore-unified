@@ -1,13 +1,14 @@
 """THINGS EEG2 packaging on a made-up source: the values and order are those of the source, a missing image is
 refused before any EEG file is read."""
 import hashlib
+import io
 import zipfile
 
 import numpy as np
 import pytest
 
 from brainscore.data.things_eeg2 import data as things_eeg2_data
-from brainscore.data.things_eeg2.data_packaging.package import PARTICIPANTS, package
+from brainscore.data.things_eeg2.data_packaging.package import PARTICIPANTS, fetch, package
 
 TRAIN = ['aardvark_01b.jpg', 'aardvark_02s.jpg', 'abacus_01b.jpg']
 TEST = ['aircraft_carrier_06s.jpg', 'antelope_01b.jpg']
@@ -416,3 +417,94 @@ def test_a_given_source_that_is_the_default_source_folder_gives_the_images(tmp_p
     default = package_data('things-eeg2', source=source, part='sub-01')       # no things-images build
     assert json.loads((default / 'build.json').read_text())['not verified']
     assert f'Not verified: the images of {source / "object_images"}' in capsys.readouterr().out
+
+
+URL = 'https://osf.example/made-up.zip'
+CONTENT = bytes(range(256)) * 4
+
+
+class _Response(io.BytesIO):
+    """A made-up HTTP response: ``body`` with ``status``; ``fail`` is raised once the body is read."""
+
+    def __init__(self, body, status=200, fail=None):
+        super().__init__(body)
+        self.status, self.fail = status, fail
+
+    def read(self, size=-1):
+        chunk = super().read(size)
+        if not chunk and self.fail is not None:
+            raise self.fail
+        return chunk
+
+
+def _served(monkeypatch, answers, content=CONTENT):
+    """The OSF record names ``content``; each request gets the next answer (a response, or an error raised); the
+    ``Range`` header of each request is logged."""
+    import urllib.request
+    PINNED['made-up.zip'] = {'url': URL, 'bytes': str(len(content)), 'sha256': hashlib.sha256(content).hexdigest()}
+    ranges, answers = [], list(answers)
+
+    def urlopen(request, timeout):
+        ranges.append(request.get_header('Range'))
+        answer = answers.pop(0)
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+    monkeypatch.setattr(urllib.request, 'urlopen', urlopen)
+    return ranges
+
+
+def _fetched(tmp_path):
+    read = []
+    path = fetch('made-up.zip', tmp_path / 'source', tmp_path / 'work', read)
+    return path, read
+
+
+def test_a_download_that_ends_early_with_no_exception_is_continued_with_a_range(tmp_path, monkeypatch, capsys):
+    ranges = _served(monkeypatch, [_Response(CONTENT[:300]), _Response(CONTENT[300:], status=206)])
+    path, read = _fetched(tmp_path)
+    assert path.read_bytes() == CONTENT and ranges == [None, 'bytes=300-']
+    assert read == [('made-up.zip', URL, len(CONTENT), hashlib.sha256(CONTENT).hexdigest())]
+    assert capsys.readouterr().out == f'made-up.zip: the download ended at 300 of {len(CONTENT)} bytes; it continues ' \
+                                      'from byte 300\n'
+
+
+def test_a_cut_download_with_an_http_error_is_continued_from_the_bytes_it_wrote(tmp_path, monkeypatch):
+    import http.client
+    ranges = _served(monkeypatch, [_Response(CONTENT[:300], fail=http.client.IncompleteRead(b'')),
+                                   OSError('connection reset'), _Response(CONTENT[300:], status=206)])
+    path, _ = _fetched(tmp_path)
+    assert path.read_bytes() == CONTENT and ranges == [None, 'bytes=300-', 'bytes=300-']
+
+
+def test_a_server_that_ignores_the_range_starts_the_file_again(tmp_path, monkeypatch):
+    ranges = _served(monkeypatch, [_Response(CONTENT[:300]), _Response(CONTENT, status=200)])
+    path, _ = _fetched(tmp_path)
+    assert path.read_bytes() == CONTENT and ranges == [None, 'bytes=300-']
+
+
+def test_three_attempts_in_a_row_with_no_new_byte_stop_with_the_bytes_received(tmp_path, monkeypatch):
+    import urllib.error
+    ranges = _served(monkeypatch, [_Response(CONTENT[:300]), _Response(b'', status=206), OSError('timed out'),
+                                   urllib.error.HTTPError(URL, 503, 'unavailable', {}, None)])
+    with pytest.raises(RuntimeError) as stopped:
+        _fetched(tmp_path)
+    assert (f'download of made-up.zip from {URL} into {tmp_path / "work" / "made-up.zip"} stopped at 300 of '
+            f'{len(CONTENT)} bytes: 3 attempts in a row added no byte') in str(stopped.value)
+    assert ranges == [None] + ['bytes=300-'] * 3
+
+
+def test_a_full_size_file_with_wrong_bytes_is_refused_after_one_request(tmp_path, monkeypatch):
+    ranges = _served(monkeypatch, [_Response(CONTENT[::-1])])
+    with pytest.raises(RuntimeError, match='made-up.zip: sha256 .* not the recorded'):
+        _fetched(tmp_path)
+    assert ranges == [None]
+
+
+def test_a_range_past_the_end_leaves_the_file_to_the_checksum(tmp_path, monkeypatch):
+    import urllib.error
+    ranges = _served(monkeypatch, [_Response(CONTENT[:300]),
+                                   urllib.error.HTTPError(URL, 416, 'range not satisfiable', {}, None)])
+    with pytest.raises(RuntimeError, match='made-up.zip: sha256 .* and 300 bytes, not the recorded'):
+        _fetched(tmp_path)
+    assert ranges == [None, 'bytes=300-']
