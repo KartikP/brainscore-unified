@@ -55,6 +55,7 @@ from brainscore_core.responses import Choice
 from brainscore_core.response_formats import argmax
 from brainscore_core.streaming_helpers import neural_response, stimulus_session
 from brainscore.benchmarks import benchmark_score
+from brainscore.presentation import response_stimulus_ids
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 
@@ -288,16 +289,18 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
         """
         from brainscore.metrics.readout import ProbabilitiesClassifier
         channel, = self.requested_output_channels
-        fitting = _one_vector_per_word(neural_response(subject, self._train_stimuli, [channel]), channel)
-        test = _one_vector_per_word(neural_response(subject, self.stimulus_set, [channel]), channel)
+        fitting, fitting_ids = _one_vector_per_word(neural_response(subject, self._train_stimuli, [channel]),
+                                                    channel, self._train_stimuli)
+        test, test_ids = _one_vector_per_word(neural_response(subject, self.stimulus_set, [channel]), channel,
+                                              self.stimulus_set)
         label_of = dict(zip(self._train_stimuli['stimulus_id'], self._train_stimuli['image_label']))
-        classifier = ProbabilitiesClassifier().fit(fitting, [label_of[sid] for sid in fitting['stimulus_id'].values])
+        classifier = ProbabilitiesClassifier().fit(fitting, [label_of[sid] for sid in fitting_ids])
         probabilities = classifier.predict_proba(test)
         labels = list(probabilities['choice'].values)
         # Core's argmax, as the _answer path reads it: an invalid row is no choice (counted wrong).
         indices, valid = argmax(probabilities.values)
         predicted = [labels[index] if ok else None for index, ok in zip(indices, valid)]
-        return self._score(predicted, list(test['stimulus_id'].values), region=self.region)
+        return self._score(predicted, test_ids, region=self.region)
 
     def _score(self, predicted_labels, stim_ids, **attrs) -> Score:
         truth_map = dict(zip(
@@ -322,9 +325,11 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
         return score
 
 
-def _one_vector_per_word(assembly, channel: str):
-    """The (presentation, neuroid) features of a region recording. One time bin (as legacy/CORnet-S
-    gives on a static image) is removed; a time axis of two or more bins is refused."""
+def _one_vector_per_word(assembly, channel: str, stimuli):
+    """The (presentation, neuroid) features of a region recording and the stimulus id of each row. Each
+    word of ``stimuli`` must be answered exactly once, in any order. One time bin (as legacy/CORnet-S gives
+    on a static image) is removed; a time axis of two or more bins is refused."""
+    ids = list(response_stimulus_ids(assembly, stimuli['stimulus_id']))
     if assembly.sizes.get('time_bin') == 1:
         assembly = assembly.squeeze('time_bin', drop=True)
     if 'time_bin' in assembly.dims:
@@ -332,4 +337,4 @@ def _one_vector_per_word(assembly, channel: str):
             f"{channel}: the recording keeps a time axis (time_bin), and the readout of this benchmark "
             "fits one feature vector per word; it does not reduce over time. Map the region to a layer "
             "whose recording has no time axis.")
-    return assembly.transpose('presentation', 'neuroid')
+    return assembly.transpose('presentation', 'neuroid'), ids

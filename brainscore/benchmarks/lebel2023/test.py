@@ -187,7 +187,7 @@ class TestScoringEndToEnd:
     """
 
     @staticmethod
-    def _benchmark(n_stories=6, n_tr=40, n_vertices=8, signal=True, seed=0, **kwargs):
+    def _benchmark(n_stories=6, n_tr=40, n_vertices=8, signal=True, seed=0, constant_vertex=None, **kwargs):
         import pandas as pd
         from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
         from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
@@ -204,6 +204,8 @@ class TestScoringEndToEnd:
         weights = rng.normal(size=(5, n_vertices))
         bold = np.roll(features @ weights, 2, axis=0) if signal else rng.normal(size=(n, n_vertices))
         bold = (bold + rng.normal(scale=0.1, size=bold.shape)) * 100 + 5000  # uncentred, like real BOLD
+        if constant_vertex is not None:
+            bold[:, constant_vertex] = 5000                  # no variance: no correlation
 
         stim = StimulusSet(pd.DataFrame({'stimulus_id': ids, 'sentence': ['x'] * n}))
         stim.stimulus_paths = {}
@@ -250,6 +252,17 @@ class TestScoringEndToEnd:
         assert float(score.attrs['raw']) == float(score)
         assert score.attrs['normalized'] is False
         assert score.attrs['ceiling'].attrs['status'] == 'not_estimated'
+
+    def test_a_vertex_without_a_correlation_keeps_its_place_as_nan(self):
+        """``per_vertex_r`` is in target order: a constant vertex stays NaN in its place, and the
+        median, mean and error use the other vertices."""
+        score = self._benchmark(constant_vertex=3)(subject=None)
+        r = np.asarray(score.attrs['per_vertex_r'])
+        assert r.shape == (8,) and np.isnan(r[3]) and np.isfinite(np.delete(r, 3)).all()
+        finite = np.delete(r, 3)
+        assert float(score) == np.median(finite) and score.attrs['mean_r'] == np.mean(finite)
+        assert score.attrs['error'] == np.std(finite) / np.sqrt(7)
+        assert score.attrs['n_vertices_scored'] == 7
 
     def test_max_targets_subsamples_and_records_the_index(self):
         score = self._benchmark(n_vertices=8, max_targets=4)(subject=None)
@@ -445,6 +458,13 @@ class TestRegistration:
         retained = benchmark_registry['LeBel2023-UTS03-encoding-contextwindow']()
         assert isinstance(retained, LeBel2023Encoding)
         assert not isinstance(retained, LeBel2023EncodingWordLevel)
+
+    def test_each_class_has_the_identifier_of_its_own_variant_by_default(self):
+        from brainscore import benchmark_registry
+        from brainscore.benchmarks.lebel2023.benchmark import LeBel2023Encoding, LeBel2023EncodingWordLevel
+        for cls, identifier in ((LeBel2023Encoding, 'LeBel2023-UTS03-encoding-contextwindow'),
+                                (LeBel2023EncodingWordLevel, 'LeBel2023-UTS03-encoding')):
+            assert cls().identifier == identifier and type(benchmark_registry[identifier]()) is cls
 
     def test_pooling_choices_are_validated(self):
         from brainscore.benchmarks.lebel2023.benchmark import LeBel2023EncodingWordLevel

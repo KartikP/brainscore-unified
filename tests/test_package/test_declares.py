@@ -112,18 +112,15 @@ def test_a_missing_input_is_still_answered_before_the_load(factory):
     assert factory.calls == [] and result.attrs['status'] == 'N/A' and result.attrs['missing_channels'] == ['text']
 
 
-def test_a_declared_model_with_another_identifier_is_refused_and_a_plain_one_is_not(factory):
-    """An alias of a declared factory: the early N/A would name the alias and the late one the model, so the load
-    refuses it. A plain registration under another identifier keeps loading."""
+@pytest.mark.parametrize('declared', [True, False])
+def test_a_model_with_another_identifier_than_its_registration_is_refused(factory, declared):
+    """A registration under another name: the score and the N/A answer would name the registration and the
+    provenance the model, so the load refuses it, with or without declares(...)."""
     model = _model()
-    model_registry['declares-alias'] = declares(_model, inputs=model.in_channels, outputs=model.out_channels)
+    model_registry['alias'] = declares(_model, inputs=model.in_channels, outputs=model.out_channels) \
+        if declared else _model
     try:
-        with pytest.raises(LoadError, match="'declares-alias' uses declares.*has the identifier '" + KEY):
-            brainscore.load_model('declares-alias')
+        with pytest.raises(LoadError, match=f"'alias' makes a model with the identifier '{KEY}'.*identifier='alias'"):
+            brainscore.load_model('alias')
     finally:
-        del model_registry['declares-alias']
-    model_registry['plain-alias'] = _model
-    try:
-        assert brainscore.load_model('plain-alias').identifier == KEY
-    finally:
-        del model_registry['plain-alias']
+        del model_registry['alias']
