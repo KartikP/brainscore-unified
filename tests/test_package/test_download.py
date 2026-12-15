@@ -20,6 +20,8 @@ class _Server(http.server.ThreadingHTTPServer):
         super().__init__(('127.0.0.1', 0), _Handler)
         self.content, self.etag, self.cuts, self.requests, self.state_size = CONTENT, '"one"', [], [], True
         self.refuse = None
+        self.totals_416 = []        # for each ranged request in order: answer 416 with ``bytes */<total>``
+        self.shift = 0              # a 206 answer starts this many bytes after the byte asked for
 
     @property
     def url(self):
@@ -42,10 +44,13 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         ranged = self.headers.get('Range') and self.headers.get('If-Range') in (None, server.etag)
         if ranged:
             start = int(self.headers['Range'].removeprefix('bytes=').rstrip('-'))
-            if start >= len(content):
+            if server.totals_416 or start >= len(content):
                 self.send_response(416)
+                total = server.totals_416.pop(0) if server.totals_416 else len(content)
+                self.send_header('Content-Range', f'bytes */{total}')
                 self.end_headers()
                 return
+            start += server.shift
         body = content[start:]
         self.send_response(206 if ranged else 200)
         if server.state_size:
@@ -180,3 +185,56 @@ def test_a_brain_map_file_that_cannot_be_read_names_the_command_that_removes_it(
         (tmp_path / f'{hemi}.Schaefer2018_1000Parcels_7Networks_order.annot').write_bytes(b'cut')
     with pytest.raises(OSError, match=r'It may be a cut download: delete it \(rm ".*lh\.Schaefer2018'):
         fetch_schaefer_fsaverage_annot(cache_dir=str(tmp_path))
+
+
+def test_a_416_with_a_size_that_proves_nothing_starts_the_file_again(server, tmp_path):
+    (tmp_path / 'x.part').write_bytes(b'old')
+    (tmp_path / 'x.part.etag').write_text('"one"')
+    server.totals_416 = [2]
+    assert download(server.url, tmp_path / 'x', resume='etag').read_bytes() == CONTENT
+    assert [request['Range'] for request in server.requests] == ['bytes=3-', None]
+
+
+def test_a_second_416_that_proves_nothing_is_raised(server, tmp_path):
+    (tmp_path / 'x.part').write_bytes(b'old')
+    (tmp_path / 'x.part.etag').write_text('"one"')
+    server.totals_416, server.cuts = [2, 2], [5000]
+    with pytest.raises(RuntimeError, match='416'):
+        download(server.url, tmp_path / 'x', resume='etag')
+    assert not (tmp_path / 'x').exists() and not (tmp_path / 'x.part').exists()
+
+
+@pytest.mark.parametrize('proof', ['expected_bytes', 'check'])
+def test_a_416_ends_the_download_when_the_size_of_the_part_is_proved(proof, server, tmp_path):
+    (tmp_path / 'x.part').write_bytes(CONTENT)
+    checked = []
+    arguments = ({'expected_bytes': len(CONTENT)} if proof == 'expected_bytes'
+                 else {'check': lambda part: checked.append(part.stat().st_size)})
+    assert download(server.url, tmp_path / 'x', resume=True, **arguments).read_bytes() == CONTENT
+    assert [request['Range'] for request in server.requests] == [f'bytes={len(CONTENT)}-']
+    assert checked == ([] if proof == 'expected_bytes' else [len(CONTENT)])
+
+
+def test_a_416_with_no_proof_of_the_part_starts_the_file_again(server, tmp_path):
+    (tmp_path / 'x.part').write_bytes(CONTENT)
+    assert download(server.url, tmp_path / 'x', resume=True).read_bytes() == CONTENT
+    assert [request['Range'] for request in server.requests] == [f'bytes={len(CONTENT)}-', None]
+
+
+def test_a_206_that_starts_at_another_byte_is_not_appended(server, tmp_path, no_wait):
+    (tmp_path / 'x.part').write_bytes(CONTENT[:100])
+    server.shift = 10
+    assert download(server.url, tmp_path / 'x', resume=True).read_bytes() == CONTENT
+    assert [request['Range'] for request in server.requests] == ['bytes=100-', None]
+    assert no_wait == [5]                       # counted as an attempt with no new byte
+
+
+def test_a_weak_etag_never_continues_a_part_of_an_earlier_run(server, tmp_path):
+    server.etag, server.cuts = 'W/"one"', [5000, 0, 0, 0]
+    with pytest.raises(RuntimeError):
+        download(server.url, tmp_path / 'x', resume='etag')
+    assert not (tmp_path / 'x.part.etag').exists()
+    (tmp_path / 'x.part.etag').write_text('W/"one"')
+    server.requests.clear()
+    assert download(server.url, tmp_path / 'x', resume='etag').read_bytes() == CONTENT
+    assert server.requests[0] == {'Range': None, 'If-Range': None}

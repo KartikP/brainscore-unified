@@ -421,14 +421,15 @@ def test_a_given_source_that_is_the_default_source_folder_gives_the_images(tmp_p
 
 URL = 'https://osf.example/made-up.zip'
 CONTENT = bytes(range(256)) * 4
+FROM_300 = {'Content-Range': f'bytes 300-{len(CONTENT) - 1}/{len(CONTENT)}'}     # a 206 answer from byte 300
 
 
 class _Response(io.BytesIO):
-    """A made-up HTTP response: ``body`` with ``status``; ``fail`` is raised once the body is read."""
+    """A made-up HTTP response: ``body`` with ``status`` and ``headers``; ``fail`` is raised once the body is read."""
 
-    def __init__(self, body, status=200, fail=None):
+    def __init__(self, body, status=200, fail=None, headers=None):
         super().__init__(body)
-        self.status, self.fail = status, fail
+        self.status, self.fail, self.headers = status, fail, headers or {}
 
     def read(self, size=-1):
         chunk = super().read(size)
@@ -472,7 +473,7 @@ def _fetched(tmp_path):
 
 def test_a_download_that_ends_early_with_no_exception_is_continued_with_a_range(tmp_path, monkeypatch, capsys,
                                                                                 waits):
-    ranges = _served(monkeypatch, [_Response(CONTENT[:300]), _Response(CONTENT[300:], status=206)])
+    ranges = _served(monkeypatch, [_Response(CONTENT[:300]), _Response(CONTENT[300:], status=206, headers=FROM_300)])
     path, read = _fetched(tmp_path)
     assert path.read_bytes() == CONTENT and ranges == [None, 'bytes=300-']
     assert read == [('made-up.zip', URL, len(CONTENT), hashlib.sha256(CONTENT).hexdigest())]
@@ -484,7 +485,7 @@ def test_a_download_that_ends_early_with_no_exception_is_continued_with_a_range(
 def test_a_cut_download_with_an_http_error_is_continued_from_the_bytes_it_wrote(tmp_path, monkeypatch, waits):
     import http.client
     ranges = _served(monkeypatch, [_Response(CONTENT[:300], fail=http.client.IncompleteRead(b'')),
-                                   OSError('connection reset'), _Response(CONTENT[300:], status=206)])
+                                   OSError('connection reset'), _Response(CONTENT[300:], status=206, headers=FROM_300)])
     path, _ = _fetched(tmp_path)
     assert path.read_bytes() == CONTENT and ranges == [None, 'bytes=300-', 'bytes=300-'] and waits == [5]
 
@@ -507,7 +508,8 @@ def test_a_server_that_ignores_the_range_and_cuts_at_the_same_byte_stops_after_t
 
 def test_three_attempts_in_a_row_with_no_new_byte_stop_with_the_bytes_received(tmp_path, monkeypatch, waits):
     import urllib.error
-    ranges = _served(monkeypatch, [_Response(CONTENT[:300]), _Response(b'', status=206), OSError('timed out'),
+    ranges = _served(monkeypatch, [_Response(CONTENT[:300]), _Response(b'', status=206, headers=FROM_300),
+                                   OSError('timed out'),
                                    urllib.error.HTTPError(URL, 503, 'unavailable', {}, None)])
     with pytest.raises(RuntimeError) as stopped:
         _fetched(tmp_path)
@@ -523,10 +525,11 @@ def test_a_full_size_file_with_wrong_bytes_is_refused_after_one_request(tmp_path
     assert ranges == [None]
 
 
-def test_a_range_past_the_end_leaves_the_file_to_the_checksum(tmp_path, monkeypatch, waits):
+def test_a_range_past_the_end_that_proves_no_size_starts_the_file_again(tmp_path, monkeypatch, waits):
     import urllib.error
     ranges = _served(monkeypatch, [_Response(CONTENT[:300]),
-                                   urllib.error.HTTPError(URL, 416, 'range not satisfiable', {}, None)])
-    with pytest.raises(RuntimeError, match='made-up.zip: sha256 .* and 300 bytes, not the recorded'):
+                                   urllib.error.HTTPError(URL, 416, 'range not satisfiable', {}, None),
+                                   _Response(CONTENT[::-1])])
+    with pytest.raises(RuntimeError, match='made-up.zip: sha256 .* not the recorded'):
         _fetched(tmp_path)
-    assert ranges == [None, 'bytes=300-']
+    assert ranges == [None, 'bytes=300-', None]
