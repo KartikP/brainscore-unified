@@ -67,7 +67,11 @@ _HEAD_KINDS = ('zero', 'scale', 'drive', 'replace')
 
 def _put(tensor: Any, axis: int, index: Any, values: Any) -> None:
     """``tensor.index_copy_(axis, index, values)`` by indexed assignment: the Apple GPU (mps)
-    has no index_copy. ``axis`` may be negative."""
+    has no index_copy. ``axis`` may be negative. A tensor of rank zero (a scalar parameter, whose
+    index the caller's index_select has checked) takes ``values`` whole, as index_copy_ did."""
+    if tensor.dim() == 0:
+        tensor.copy_(values.reshape(()))
+        return
     position = [slice(None)] * tensor.dim()
     position[axis] = index
     tensor[tuple(position)] = values
