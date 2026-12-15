@@ -107,14 +107,19 @@ write_manifest() {
     # Record the exact commit of each repo so a run is reproducible / citable
     # (branches move; this pins what was actually installed). Each commit is read first,
     # then a complete file in the same folder replaces the manifest: a failed write leaves
-    # the old manifest whole.
-    local r commit lines="" mode="" temporary="$MANIFEST.tmp.$$"
+    # the old manifest whole. mktemp makes a new file with a free name, so no file of the
+    # user is written or removed.
+    local r commit lines="" mode="" temporary
     for r in core vision language unified; do
         commit="$(git -C "$WORKDIR/$r" rev-parse HEAD)"
         lines="$lines$(printf '%-9s %s %s' "$r" "$BRANCH" "$commit")"$'\n'
     done
     if [[ "$LOCK" == 1 ]]; then mode=" --lock"; fi
-    if ! printf '%s\n%s\n%s' "# Brain-Score UMI install manifest" \
+    temporary="$(mktemp "$MANIFEST.XXXXXX")" \
+        || fail "Error: could not make a temporary file beside $MANIFEST; the previous one is unchanged."
+    # mktemp gives mode 600; the manifest gets the mode of a new file (0666 without the umask).
+    if ! chmod "$(printf '%o' $(( 0666 & ~$(umask) )))" "$temporary" \
+        || ! printf '%s\n%s\n%s' "# Brain-Score UMI install manifest" \
             "# environment $ENV_NAME (setup.sh$mode)" "$lines" > "$temporary" \
         || ! mv -f "$temporary" "$MANIFEST"; then
         rm -f "$temporary"

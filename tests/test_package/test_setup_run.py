@@ -314,3 +314,18 @@ def test_a_failed_manifest_write_keeps_the_manifest_and_a_second_update_passes(i
     assert done.returncode == 0, done.stderr
     assert heads(installed) == targets
     assert f'unified   {BRANCH} {targets["unified"]}' in manifest(installed)
+
+
+def test_update_keeps_a_user_file_with_a_temporary_manifest_name_and_the_normal_mode(installed):
+    tmp = installed.parent
+    targets = update_peers_and_unified(tmp, heads(installed))
+    # The same process ID for the user file and the script: the name of a process-ID temporary file.
+    command = 'umask 022; echo "personal notes" > install-manifest.txt.tmp.$$; exec bash setup.sh --update'
+    (tmp / 'envs').write_text('umi-test  /opt/conda/envs/umi-test\n')
+    result = subprocess.run(['/bin/bash', '-c', command], cwd=installed, env=_environment(tmp),
+                            capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    kept = [path for path in installed.iterdir() if path.name.startswith('install-manifest.txt.')]
+    assert [path.read_text() for path in kept] == ['personal notes\n']
+    assert f'unified   {BRANCH} {targets["unified"]}' in manifest(installed)
+    assert (installed / 'install-manifest.txt').stat().st_mode & 0o777 == 0o644
