@@ -133,7 +133,7 @@ def test_a_part_file_of_an_earlier_run_is_deleted_unless_resume_is_given(server,
 
 def test_resume_continues_the_part_file_of_an_earlier_run(server, tmp_path):
     (tmp_path / 'file.bin.part').write_bytes(CONTENT[:100])
-    assert download(server.url, tmp_path / 'file.bin', resume=True).read_bytes() == CONTENT
+    assert download(server.url, tmp_path / 'file.bin', resume=True, check=lambda part: None).read_bytes() == CONTENT
     assert server.requests == [{'Range': 'bytes=100-', 'If-Range': None}]
 
 
@@ -205,27 +205,26 @@ def test_a_second_416_that_proves_nothing_is_raised(server, tmp_path):
     assert not (tmp_path / 'x').exists() and not (tmp_path / 'x.part').exists()
 
 
-@pytest.mark.parametrize('proof', ['expected_bytes', 'check'])
-def test_a_416_ends_the_download_when_the_size_of_the_part_is_proved(proof, server, tmp_path):
+def test_a_416_ends_the_download_when_a_check_proves_the_part(server, tmp_path):
     (tmp_path / 'x.part').write_bytes(CONTENT)
     checked = []
-    arguments = ({'expected_bytes': len(CONTENT)} if proof == 'expected_bytes'
-                 else {'check': lambda part: checked.append(part.stat().st_size)})
-    assert download(server.url, tmp_path / 'x', resume=True, **arguments).read_bytes() == CONTENT
+    assert download(server.url, tmp_path / 'x', resume=True,
+                    check=lambda part: checked.append(part.stat().st_size)).read_bytes() == CONTENT
     assert [request['Range'] for request in server.requests] == [f'bytes={len(CONTENT)}-']
-    assert checked == ([] if proof == 'expected_bytes' else [len(CONTENT)])
+    assert checked == [len(CONTENT)]
 
 
-def test_a_416_with_no_proof_of_the_part_starts_the_file_again(server, tmp_path):
+def test_resume_true_without_a_check_is_refused_before_any_request(server, tmp_path):
     (tmp_path / 'x.part').write_bytes(CONTENT)
-    assert download(server.url, tmp_path / 'x', resume=True).read_bytes() == CONTENT
-    assert [request['Range'] for request in server.requests] == [f'bytes={len(CONTENT)}-', None]
+    with pytest.raises(ValueError, match='only a check can prove'):
+        download(server.url, tmp_path / 'x', resume=True, expected_bytes=len(CONTENT))
+    assert server.requests == [] and (tmp_path / 'x.part').exists()
 
 
 def test_a_206_that_starts_at_another_byte_is_not_appended(server, tmp_path, no_wait):
     (tmp_path / 'x.part').write_bytes(CONTENT[:100])
     server.shift = 10
-    assert download(server.url, tmp_path / 'x', resume=True).read_bytes() == CONTENT
+    assert download(server.url, tmp_path / 'x', resume=True, check=lambda part: None).read_bytes() == CONTENT
     assert [request['Range'] for request in server.requests] == ['bytes=100-', None]
     assert no_wait == [5]                       # counted as an attempt with no new byte
 
@@ -241,10 +240,174 @@ def test_a_weak_etag_never_continues_a_part_of_an_earlier_run(server, tmp_path):
     assert server.requests[0] == {'Range': None, 'If-Range': None}
 
 
-@pytest.mark.parametrize('resume', [False, True])
+@pytest.mark.parametrize('resume', [False, 'etag'])
 def test_a_file_larger_than_the_recorded_size_is_refused_without_a_check(resume, server, tmp_path):
-    if resume:                                  # the 416 path: a part of the full file, one byte short of it
+    if resume:                                  # the 416 path: a part of the whole file, larger than recorded
         (tmp_path / 'x.part').write_bytes(CONTENT)
+        (tmp_path / 'x.part.etag').write_text('"one"')
     with pytest.raises(OSError, match=f'has {len(CONTENT)} bytes, not the recorded {len(CONTENT) - 1} bytes'):
         download(server.url, tmp_path / 'x', expected_bytes=len(CONTENT) - 1, resume=resume)
     assert sorted(p.name for p in tmp_path.iterdir()) == []
+
+
+# --- the table: every mode, old part, answer sequence, ETag kind and recorded size ---------------------------------
+# A scripted server: each request gets the next answer of ``script``; an empty script answers 503. Version A is the
+# file at the start, version B the file after a change (same size, other bytes).
+A, B = CONTENT, CONTENT[::-1]
+
+
+class _Scripted(http.server.ThreadingHTTPServer):
+    def __init__(self):
+        super().__init__(('127.0.0.1', 0), _ScriptedHandler)
+        self.reset([], 'same')
+
+    def reset(self, script, etags):
+        self.script, self.etags, self.version, self.requests = list(script), etags, 'A', []
+
+    def tag(self):
+        return {'same': f'"{self.version.lower()}"', 'other': f'"x{self.version.lower()}"',
+                'weak': f'W/"{self.version.lower()}"', 'none': None}[self.etags]
+
+    @property
+    def url(self):
+        return f'http://127.0.0.1:{self.server_address[1]}/x'
+
+
+class _ScriptedHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        server = self.server
+        server.requests.append({key: self.headers.get(key) for key in ('Range', 'If-Range')})
+        while server.script and server.script[0][0] == 'change':
+            server.script.pop(0)
+            server.version = 'B'
+        kind, *options = server.script.pop(0) if server.script else ('503',)
+        options = options[0] if options else {}
+        content = A if server.version == 'A' else B
+        start = int(self.headers['Range'].removeprefix('bytes=').rstrip('-')) if self.headers.get('Range') else 0
+        if kind in ('503', '416'):
+            self.send_response(int(kind))
+            if kind == '416' and options.get('total') != 'none':
+                total = len(content) if options.get('total') == 'equal' else len(content) + 7
+                self.send_header('Content-Range', f'bytes */{total}')
+            if kind == '416' and server.tag():
+                self.send_header('ETag', server.tag())
+            self.end_headers()
+            return
+        first = start + options.get('shift', 0) if kind == '206' else 0
+        body = content[first:]
+        self.send_response(int(kind))
+        self.send_header('Content-Length', str(len(body)))
+        if kind == '206':
+            total = len(content) if options.get('total', True) else '*'
+            self.send_header('Content-Range', f'bytes {first}-{len(content) - 1}/{total}')
+        if server.tag():
+            self.send_header('ETag', server.tag())
+        self.end_headers()
+        cut = options.get('cut')
+        self.wfile.write(body if cut is None else body[:cut])
+        if cut is not None:
+            self.close_connection = True
+
+
+@pytest.fixture(scope='module')
+def scripted():
+    served = _Scripted()
+    thread = threading.Thread(target=served.serve_forever, daemon=True)
+    thread.start()
+    yield served
+    served.shutdown()
+    served.server_close()
+
+
+MODES = {'no resume': False, 'resume with check': True, 'etag': 'etag'}
+OLD_PARTS = {'none': None, 'valid': (A[:100], '"a"'), 'other version': (B[:100], '"b"'), 'complete': (A, '"a"')}
+SEQUENCES = {
+    '200 full': [('200',)],
+    '200 cut then 206': [('200', {'cut': 5000}), ('206',)],
+    '206 with total': [('206',)],
+    '206 without total, then 416': [('206', {'total': False}), ('416', {'total': 'equal'})],
+    '200 cut, then 206 without total': [('200', {'cut': 3}), ('206', {'total': False, 'cut': 3})],
+    '206 shifted': [('206', {'shift': 10}), ('200',)],
+    '416 equal total': [('416', {'total': 'equal'}), ('200',)],
+    '416 other total': [('416', {'total': 'other'}), ('200',)],
+    '416 no total': [('416', {'total': 'none'}), ('200',)],
+    '503': [('503',), ('503',), ('503',)],
+    '200 cut, file change, 200': [('200', {'cut': 5000}), ('change',), ('200',)],
+    '200 cut, file change, 206': [('200', {'cut': 5000}), ('change',), ('206',)],
+}
+ETAGS = ('same', 'other', 'weak', 'none')
+MAX_REQUESTS = 8
+
+
+def _whole_version(part):
+    if part.read_bytes() not in (A, B):
+        raise OSError('the check refuses a file that is no whole version')
+
+
+def _run(tmp, mode, old, sequence, etags, expected, server):
+    for leftover in tmp.iterdir():
+        leftover.unlink()
+    if old is not None:
+        (tmp / 'x.part').write_bytes(old[0])
+        (tmp / 'x.part.etag').write_text(old[1])
+    server.reset(sequence, etags)
+    try:
+        path = download(server.url, tmp / 'x', resume=mode, expected_bytes=expected,
+                        check=_whole_version if mode is True else None)
+    except (RuntimeError, OSError) as error:
+        return None, error
+    return path.read_bytes(), None
+
+
+def test_the_table_of_modes_parts_answers_etags_and_sizes(scripted, tmp_path, capsys):
+    """Invariant: a call returns a file with the exact bytes of one version, or raises and no final file exists; it
+    sends at most MAX_REQUESTS requests; a run in which the server only fails publishes nothing without a check."""
+    problems = []
+    for mode_name, mode in MODES.items():
+        for part_name, old in OLD_PARTS.items():
+            for sequence_name, sequence in SEQUENCES.items():
+                for etags in ETAGS:
+                    for expected in (None, len(A)):
+                        case = f'{mode_name} | part {part_name} | {sequence_name} | ETag {etags} | size {expected}'
+                        result, error = _run(tmp_path, mode, old, sequence, etags, expected, scripted)
+                        final = (tmp_path / 'x').exists()
+                        if result is not None and result not in (A, B):
+                            problems.append(f'{case}: published {len(result)} bytes of no one version')
+                        if result is None and final:
+                            problems.append(f'{case}: raised {error!r} and left a final file')
+                        if len(scripted.requests) > MAX_REQUESTS:
+                            problems.append(f'{case}: {len(scripted.requests)} requests')
+                        if sequence_name == '503' and mode is not True and result is not None:
+                            problems.append(f'{case}: published with no answer of the server')
+    capsys.readouterr()
+    assert not problems, f'{len(problems)} cases break the rule:\n' + '\n'.join(problems[:40])
+
+
+# The cases of the reviews, by name: (mode, old part, script, ETag kind, expected_bytes) -> the outcome
+REVIEW_CASES = {
+    'review 2, finding 1: a 503 never publishes an old part of size expected_bytes':
+        ('etag', (b'abc', '"a"'), [('503',)] * 3, 'same', 3, 'raises, part kept'),
+    'review 2, finding 1: a 416 with another ETag starts again from zero':
+        ('etag', (A[:100], '"x"'), [('416', {'total': 'equal'}), ('200',)], 'same', None, 'A'),
+    'review 2, finding 2: a range length is not the total':
+        ('etag', None, [('200', {'cut': 3}), ('206', {'total': False, 'cut': 3})], 'same', None, 'raises'),
+    'review 1, finding 5: a 416 that proves nothing starts again':
+        ('etag', (b'old', '"a"'), [('416', {'total': 'other'}), ('200',)], 'same', None, 'A'),
+    'review 1, finding 5: a shifted 206 is not appended':
+        (True, (A[:100], '"a"'), [('206', {'shift': 10}), ('200',)], 'none', None, 'A'),
+}
+
+
+@pytest.mark.parametrize('case', REVIEW_CASES)
+def test_the_cases_of_the_reviews(case, scripted, tmp_path, capsys):
+    mode, old, script, etags, expected, outcome = REVIEW_CASES[case]
+    result, error = _run(tmp_path, mode, old, script, etags, expected, scripted)
+    if outcome.startswith('raises'):
+        assert result is None and not (tmp_path / 'x').exists(), case
+        if outcome == 'raises, part kept':
+            assert (tmp_path / 'x.part').read_bytes() == old[0] and (tmp_path / 'x.part.etag').exists()
+    else:
+        assert result == A, (case, error)

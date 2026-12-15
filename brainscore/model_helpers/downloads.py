@@ -192,27 +192,97 @@ _IDLE_ATTEMPTS = 3            # attempts in a row with no new byte that stop the
 _FINAL_REFUSALS = {401, 403, 404, 410}       # HTTP refusals that are raised at once, with no retry
 
 
-def _stated_size(response, start: int) -> int | None:
-    """The byte count of the whole file that the server states, or None."""
-    headers = getattr(response, 'headers', None) or {}
-    total = (headers.get('Content-Range') or '').rpartition('/')[2]
-    if total.isdigit():
-        return int(total)
-    length = headers.get('Content-Length')
-    if length and length.isdigit():
-        return int(length) + (start if response.status == 206 else 0)
-    return None
-
-
-def _range_start(response) -> int | None:
-    """The first byte of a 206 answer (``Content-Range: bytes <first>-<last>/<total>``), or None."""
-    value = ((getattr(response, 'headers', None) or {}).get('Content-Range') or '').strip()
-    first = value[len('bytes '):].partition('-')[0] if value.startswith('bytes ') else ''
-    return int(first) if first.isdigit() else None
+def _headers(answer) -> dict:
+    return getattr(answer, 'headers', None) or {}
 
 
 def _strong(tag) -> bool:
     return bool(tag) and not tag.startswith('W/')
+
+
+def _stated_total(answer, status: int) -> int | None:
+    """The size of the whole file that an answer states: the total of ``Content-Range`` (``.../<total>``), or the
+    ``Content-Length`` of a 200. The length of a 206 is only the length of its range, never the total."""
+    headers = _headers(answer)
+    total = (headers.get('Content-Range') or '').rpartition('/')[2]
+    if total.isdigit():
+        return int(total)
+    length = headers.get('Content-Length') or ''
+    return int(length) if status != 206 and length.isdigit() else None
+
+
+def _range_start(answer) -> int | None:
+    """The first byte of a 206 answer (``Content-Range: bytes <first>-<last>/<total>``), or None."""
+    value = (_headers(answer).get('Content-Range') or '').strip()
+    first = value[len('bytes '):].partition('-')[0] if value.startswith('bytes ') else ''
+    return int(first) if first.isdigit() else None
+
+
+class _Part:
+    """The part file and what this run knows of it.
+
+    ``tag``: the strong ETag of the server's file that the bytes of the part belong to (None: not known).
+    ``proved``: the bytes are of one version of the file, shown in this run: written by answers of this run under one
+    ETag (or by one answer), or a part of an earlier run whose ETag an answer of this run confirmed.
+    ``total``: the size of the whole file that the server stated in this run (None: not stated)."""
+
+    def __init__(self, part: Path, tag_file: Path, resume):
+        self.file, self.tag_file, self.resume = part, tag_file, resume
+        stored = tag_file.read_text().strip() if resume == 'etag' and tag_file.is_file() else None
+        if not resume or (resume == 'etag' and not _strong(stored)):
+            self.clear()
+        else:
+            self.tag = stored if resume == 'etag' else None
+            self.proved, self.total = self.size == 0, None
+
+    @property
+    def size(self) -> int:
+        return self.file.stat().st_size if self.file.is_file() else 0
+
+    def clear(self) -> None:
+        self.file.unlink(missing_ok=True)
+        self.tag_file.unlink(missing_ok=True)
+        self.tag, self.proved, self.total = None, True, None
+
+    def restart(self, tag, total) -> None:
+        """A new version from byte 0: an answer with the whole file."""
+        self.clear()
+        self.tag, self.total = tag, total
+        if self.resume == 'etag' and tag:
+            self.tag_file.write_text(tag)
+
+
+def _continues(part: _Part, check) -> bool:
+    """Whether a cut part can be continued: an ETag ties the bytes to one version, or a ``check`` decides at the end.
+    Else the next request asks for the whole file again."""
+    return part.size > 0 and (part.tag is not None or check is not None)
+
+
+def _appends(answer, status: int, start: int, part: _Part, tag) -> bool:
+    """Whether a 206 answer continues the part: it starts at the byte asked for, has the ETag of the part (when the
+    part has one), and states no other total than the one known."""
+    total = _stated_total(answer, status)
+    return (status == 206 and _range_start(answer) == start and (part.tag is None or tag == part.tag)
+            and (total is None or part.total is None or total == part.total))
+
+
+def _proves_end(refused, part: _Part, expected_bytes, check) -> bool:
+    """Whether a 416 answer (nothing past the part) proves that the part is the whole file: its size is the known
+    total (``expected_bytes``, or the one stated in this run) or the total of ``bytes */N``, the totals agree, and
+    the version is shown: the part's ETag again (a part of an earlier run needs it), or a ``check``."""
+    total = (_headers(refused).get('Content-Range') or '').rpartition('/')[2]
+    total = int(total) if total.isdigit() else None
+    known = expected_bytes if expected_bytes is not None else part.total
+    tag = _headers(refused).get('ETag')
+    if total is not None and known is not None and total != known:
+        return False
+    if part.size != (known if known is not None else total):
+        return False
+    if part.tag is not None and tag is not None and tag != part.tag:
+        return False                                    # the file of the server changed
+    if not part.proved:                                 # a part of an earlier run
+        return tag is not None and tag == part.tag if part.resume == 'etag' else check is not None
+    return True
 
 
 def download(url: str, path: Path, *, name: str | None = None, expected_bytes: int | None = None,
@@ -224,125 +294,122 @@ def download(url: str, path: Path, *, name: str | None = None, expected_bytes: i
         url: the address of the file (HTTP or HTTPS).
         path: the final place of the file. Its folder is made when absent.
         name: the name of the file in the messages; default: the file name of ``path``.
-        expected_bytes: the recorded size. Without it, the size that the server states (when it states one) is the
-            size that the file must have.
+        expected_bytes: the recorded size of the whole file.
         check: a function that gets the complete part file (a ``Path``) before the rename; it raises to refuse the
             file (for example a checksum that differs). The part file is then deleted.
-        resume: what happens to a part file that an earlier run left: ``False`` deletes it, ``True`` continues it
-            (give a ``check``), ``'etag'`` continues it only when the server states again the same strong ETag.
+        resume: what happens to a part file that an earlier run left: ``False`` deletes it; ``True`` continues it
+            and needs a ``check``; ``'etag'`` continues it only after an answer of this run states again the strong
+            ETag (not ``W/``) under which it was written (kept in ``<name>.part.etag``).
 
-    Guarantees: the file is written as ``<name>.part`` beside ``path`` and gets its final name only when it is
-    complete (the size and the ``check`` pass); a cut download continues from its last byte (HTTP Range), and a 206
-    answer is appended only when it starts at the byte asked for; an attempt that adds no byte is retried after a
-    wait of 5 s, then 20 s; a 416 answer ends the download only when the size of the part is proved, else the file
-    starts again from byte 0 one time.
+    Guarantees: without a ``check`` that passes, the file gets its final name only when all its bytes are of one
+    version of the server's file and its whole size is proved. It is written as ``<name>.part`` beside ``path``. A
+    cut download continues from its last byte (HTTP ``Range``, with ``If-Range`` when the server gave a strong ETag)
+    when an ETag or a ``check`` can show the version; a 206 answer is appended only when it starts at the byte asked
+    for and has the same ETag. The whole size is ``expected_bytes``, the total of a ``Content-Range``, or the
+    ``Content-Length`` of a 200; when no total is known, an answer 416 (``bytes */N``) proves the end. A server that
+    states neither a size nor an ETag gives a file that only a ``check`` can prove. An attempt that adds no byte is
+    retried after a wait of 5 s, then 20 s. A state that the run cannot prove (a 206 of other bytes, another total, an
+    unproved 416) starts the file again from byte 0, one time.
 
-    Errors: ``urllib.error.HTTPError`` at once for HTTP 401, 403, 404 and 410 (a retry cannot change them);
-    ``RuntimeError`` after 3 attempts in a row with no new byte (raised from the last error) or after a second
-    unproved 416; ``OSError`` when the complete file has not the size of ``expected_bytes`` (or, without it, the
-    size that the server states), and the part file is deleted; the error of ``check``, which runs before the test
-    of ``expected_bytes``."""
+    Errors: ``ValueError`` for ``resume=True`` with no ``check``, before any request; ``urllib.error.HTTPError`` at
+    once for HTTP 401, 403, 404 and 410 (a retry cannot change them); ``RuntimeError`` after 3 attempts in a row with
+    no new byte (raised from the last error; the part file and its ETag stay for a later run) or after a second
+    state that cannot be proved; ``OSError`` when the complete file has not the size of ``expected_bytes`` (or,
+    without it, the size that the server states), and the part file is deleted; the error of ``check``, which runs
+    before the test of ``expected_bytes``."""
+    if resume not in (False, True, 'etag'):
+        raise ValueError(f"resume is False, True or 'etag', not {resume!r}")
+    if resume is True and check is None:
+        raise ValueError('resume=True continues a part file of an earlier run, which only a check can prove: give '
+                         "check, or use resume='etag'")
     path = Path(path)
     name = name or path.name
-    part, tag_file = path.with_name(path.name + '.part'), path.with_name(path.name + '.part.etag')
     path.parent.mkdir(parents=True, exist_ok=True)
-    stored_tag = tag_file.read_text() if resume == 'etag' and tag_file.is_file() else None
-    stored_tag = stored_tag if _strong(stored_tag) else None
-    if not resume or (resume == 'etag' and stored_tag is None):
-        part.unlink(missing_ok=True)
-        tag_file.unlink(missing_ok=True)
-    size = part.stat().st_size if part.is_file() else 0
-    expected, reached, idle, complete, last = expected_bytes, size, 0, False, None
-    run_tag, restarted = None, False        # the ETag under which this run wrote the part; a 416 restart was made
+    part = _Part(path.with_name(path.name + '.part'), path.with_name(path.name + '.part.etag'), resume)
+    reached, idle, last, restarted = part.size, 0, None, False
+
+    def start_again(reason: str, error=None) -> None:
+        nonlocal restarted
+        part.clear()
+        if restarted:
+            raise RuntimeError(f'download of {name} from {url}: {reason}, also after a new start from byte 0. '
+                               'The part is removed; run the command again.') from error
+        print(f'{name}: {reason}; the file starts again from byte 0', flush=True)
+        restarted = True
+
     while True:
-        # A download that ended short is continued from its last byte: 206 appends, 200 (a server that ignores the
-        # range, or whose file changed since the ETag) starts the file again, 416 leaves it to the check.
-        start, error = size, None
-        headers = {'Range': f'bytes={start}-'} if start else {}
-        if start and _strong(stored_tag):
-            headers['If-Range'] = stored_tag
-        request = urllib.request.Request(url, headers=headers)
+        start = part.size if _continues(part, check) else 0
+        headers = {'Range': f'bytes={start}-', **({'If-Range': part.tag} if part.tag else {})} if start else {}
+        error, finished = None, False
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
-                tag = (getattr(response, 'headers', None) or {}).get('ETag')
-                appends = (start > 0 and response.status == 206 and _range_start(response) == start
-                           and (resume != 'etag' or tag == stored_tag))
-                if expected_bytes is None:
-                    expected = _stated_size(response, start if appends else 0) or expected
-                if start:
-                    print(f'{name}: the download ended at {start} of {expected} bytes; ' + (
-                        f'it continues from byte {start}' if appends else
-                        'the file of the server is not the same (ETag), so the file starts again from byte 0'
-                        if resume == 'etag' and tag != stored_tag else
-                        'the server sent other bytes than those asked for, so the file starts again from byte 0'
-                        if response.status == 206 else
-                        'the server ignored the range, so the file starts again from byte 0'), flush=True)
-                if resume == 'etag':
-                    stored_tag = run_tag = tag
-                    if _strong(tag):
-                        tag_file.write_text(tag)
-                    else:
-                        tag_file.unlink(missing_ok=True)
-                if response.status == 206 and not appends:      # a part of another file: start again
-                    part.unlink(missing_ok=True)
-                else:
-                    with part.open('ab' if appends else 'wb') as handle:
-                        shutil.copyfileobj(response, handle, 1 << 22)
-                    complete = expected is None
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as answer:
+                status, tag = answer.status, _headers(answer).get('ETag')
+                tag = tag if _strong(tag) else None
+                if start and _appends(answer, status, start, part, tag):
+                    known = expected_bytes if expected_bytes is not None else part.total
+                    print(f'{name}: the download ended at {start} of {known} bytes; it continues from byte {start}',
+                          flush=True)
+                    part.proved = part.proved or (tag is not None and tag == part.tag)
+                    part.total = part.total or _stated_total(answer, status)
+                    mode = 'ab'
+                elif start and status == 206:
+                    start_again(f'the server sent other bytes than those asked for (at byte {start})')
+                    mode = None
+                else:                       # the whole file (a 200, or a server that ignores the range)
+                    if start:
+                        print(f'{name}: ' + ('the file of the server is not the same (ETag), so the file starts '
+                                             'again from byte 0' if part.tag and tag != part.tag else
+                                             'the server ignored the range, so the file starts again from byte 0'),
+                              flush=True)
+                    part.restart(tag, _stated_total(answer, status))
+                    mode = 'wb'
+                if mode:
+                    with part.file.open(mode) as handle:
+                        shutil.copyfileobj(answer, handle, 1 << 22)
+                    finished = status != 206          # ended with no error: a 200 that a check can prove
         except urllib.error.HTTPError as refused:
             if start and refused.code == 416:
-                headers = getattr(refused, 'headers', None) or {}
-                total = (headers.get('Content-Range') or '').rpartition('/')[2]
-                total = int(total) if total.isdigit() else None
-                written = run_tag is not None and headers.get('ETag') in (None, run_tag)
-                if (expected_bytes is not None and start == expected_bytes) or (
-                        total == start and (check is not None or written)):
-                    expected = expected_bytes if expected_bytes is not None else total
+                if _proves_end(refused, part, expected_bytes, check):
+                    part.proved = True
                     break
-                part.unlink(missing_ok=True)
-                tag_file.unlink(missing_ok=True)
-                if restarted:
-                    raise RuntimeError(f'download of {name} from {url}: the server answers 416 (nothing past byte '
-                                       f'{start}) and the size of the part is not proved, also after a new start '
-                                       f'from byte 0. The part is removed; run the command again.') from refused
-                print(f'{name}: the server answers 416 at byte {start}, and no size or ETag proves the part; the '
-                      'file starts again from byte 0', flush=True)
-                restarted, size, reached, stored_tag, run_tag = True, 0, 0, None, None
-                continue
-            if refused.code in _FINAL_REFUSALS:        # a retry cannot change it
+                start_again(f'the server answers 416 (nothing past byte {start}) and the part is not proved',
+                            refused)
+            elif refused.code in _FINAL_REFUSALS:        # a retry cannot change it
                 raise
-            error = refused
+            else:
+                error = refused
         except (OSError, http.client.HTTPException) as failed:
             error = failed
         last = error or last
-        size = part.stat().st_size if part.is_file() else 0
+        size = part.size
         idle = idle + 1 if size <= reached else 0       # progress: a size past the largest one reached so far
         reached = max(reached, size)
-        if complete or (expected is not None and size >= expected):
+        total = expected_bytes if expected_bytes is not None else part.total
+        shown = part.proved or (check is not None and resume != 'etag')
+        if shown and ((total is not None and size >= total) or (total is None and finished and check is not None)):
             break
         if idle == _IDLE_ATTEMPTS:
-            raise RuntimeError(f'download of {name} from {url} into {path} stopped at {size} of {expected} '
+            raise RuntimeError(f'download of {name} from {url} into {path} stopped at {size} of {total} '
                                f'bytes: {_IDLE_ATTEMPTS} attempts in a row added no byte'
                                + (f' (last error: {last})' if last else '') + '. Run the command again.'
                                ) from last
         if idle:
-            print(f'{name}: no new byte at {size} of {expected} bytes; next attempt in {_RETRY_WAITS[idle - 1]} s',
+            print(f'{name}: no new byte at {size} of {total} bytes; next attempt in {_RETRY_WAITS[idle - 1]} s',
                   flush=True)
             time.sleep(_RETRY_WAITS[idle - 1])
     try:
-        size = part.stat().st_size if part.is_file() else 0
-        if expected_bytes is None and expected is not None and size != expected:
-            raise OSError(f'{url}: the download has {size} bytes, not the {expected} bytes that the server states. '
-                          f'The download is removed; run the command again.')
+        size = part.size
+        if expected_bytes is None and part.total is not None and size != part.total:
+            raise OSError(f'{url}: the download has {size} bytes, not the {part.total} bytes that the server '
+                          'states. The download is removed; run the command again.')
         if check is not None:       # first, so that a caller's check gives its own error for a wrong file
-            check(part)
+            check(part.file)
         if expected_bytes is not None and size != expected_bytes:
             raise OSError(f'{url}: the download has {size} bytes, not the recorded {expected_bytes} bytes. '
                           f'The download is removed; run the command again.')
     except BaseException:
-        part.unlink(missing_ok=True)
-        tag_file.unlink(missing_ok=True)
+        part.clear()
         raise
-    part.rename(path)
-    tag_file.unlink(missing_ok=True)
+    part.file.rename(path)
+    part.tag_file.unlink(missing_ok=True)
     return path
