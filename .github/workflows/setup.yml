@@ -9,6 +9,8 @@ on:
       - 'install/**'
       - 'pyproject.toml'
       - 'brainscore/doctor.py'
+      - 'docs/guides/install.md'
+      - 'tests/test_package/test_build_commands_in_texts.py'
       - '.github/workflows/setup.yml'
   workflow_dispatch:
 concurrency:
@@ -46,6 +48,15 @@ jobs:
           # The branch tip that --update fetches is the checked-out commit, not the one on GitHub.
           git -C unified remote set-url origin "$PWD/unified"
           bash setup.sh --update
+      - name: Run the doctor and lesson 1 blocks of the install page, as the page gives them
+        working-directory: workspace
+        run: |
+          reader=unified/tests/test_package/test_build_commands_in_texts.py
+          conda run --name "$UMI_ENV_NAME" python "$reader" docs/guides/install.md 'python -m brainscore.doctor' > doctor.sh
+          conda run --name "$UMI_ENV_NAME" python "$reader" docs/guides/install.md 'cd unified/notebooks/lessons' > lesson1.sh
+          cat doctor.sh lesson1.sh
+          conda run --name "$UMI_ENV_NAME" --no-capture-output bash -e doctor.sh
+          conda run --name "$UMI_ENV_NAME" --no-capture-output bash -e lesson1.sh
       - name: Print the full doctor report, with each difference from the full lock
         if: always()
         working-directory: workspace
