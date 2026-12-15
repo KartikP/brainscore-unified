@@ -445,8 +445,11 @@ def check(part):
         while mode == 'hang' or not (target.parent / 'go').exists():
             time.sleep(0.02)
 download(url, target, expected_bytes={size}, check=check)
+if mode == 'closed':                        # its output pipe is closed: the result goes to a file
+    (target.parent / 'closed-done').write_text('published')
+    os._exit(0)
 print('published', flush=True)
-""".format(size=len(A))
+""".replace('import pathlib', 'import os, pathlib').format(size=len(A))
 
 
 def _writer(tmp, server, mode):
@@ -513,6 +516,39 @@ def test_two_processes_for_one_target_give_one_writer(scripted, tmp_path):
     assert [process.returncode for process in (first, second)] == [0, 0], outputs
     assert outputs[1].count('this one waits for it') == 1 and 'published' in outputs[1]
     assert (tmp_path / 'x').read_bytes() == A and len(scripted.requests) == 1
+
+
+def test_a_waiter_whose_output_is_closed_keeps_waiting_and_leaves_the_lock(scripted, tmp_path):
+    """Review 4: the wait message of the second caller fails (closed pipe); it must not remove the lock of the first
+    writer nor touch the part, and both get the file of one request."""
+    scripted.reset([('200',), ('200', {'cut': 3})], 'same')
+    first = _writer(tmp_path, scripted, 'pause')
+    _until(lambda: (tmp_path / 'checked').exists())
+    lock = (tmp_path / 'x.lock').stat().st_ino
+    second = _writer(tmp_path, scripted, 'closed')
+    second.stdout.close()                   # the reader of its output goes away
+    threading.Event().wait(3)               # the second process comes to the lock and writes its message
+    assert second.poll() is None and len(scripted.requests) == 1
+    assert (tmp_path / 'x.lock').stat().st_ino == lock and (tmp_path / 'x.part').read_bytes() == A
+    (tmp_path / 'go').touch()
+    assert first.communicate(timeout=60)[0].strip().endswith('published') and second.wait(timeout=60) == 0
+    assert (tmp_path / 'closed-done').read_text() == 'published'
+    assert (tmp_path / 'x').read_bytes() == A and len(scripted.requests) == 1
+
+
+def test_an_flock_error_that_is_not_a_missing_lock_is_raised_and_keeps_the_lock_file(scripted, tmp_path,
+                                                                                     monkeypatch):
+    import errno
+    import fcntl
+
+    def failed(handle, operation):
+        raise OSError(errno.EIO, 'input/output error')
+    monkeypatch.setattr(fcntl, 'flock', failed)
+    (tmp_path / 'x.lock').write_bytes(b'')    # the lock file of another writer
+    scripted.reset([('200',)], 'same')
+    with pytest.raises(OSError, match='input/output error'):
+        download(scripted.url, tmp_path / 'x', expected_bytes=len(A))
+    assert (tmp_path / 'x.lock').exists() and not (tmp_path / 'x').exists() and scripted.requests == []
 
 
 def test_a_writer_killed_while_it_holds_the_lock_blocks_no_later_run(scripted, tmp_path):

@@ -302,6 +302,9 @@ def _refuse_other_size(part: _Part, expected_bytes, check, url: str) -> None:
                          'bytes. Nothing is published; correct the recorded size or the address.')
 
 
+_NO_LOCKS = {errno.ENOLCK, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS}   # errors of flock: no locks here
+
+
 @contextlib.contextmanager
 def _one_writer(path: Path, name: str):
     """One writer for ``path`` at a time, across threads and processes: the kernel lock (``flock``) of the file
@@ -327,10 +330,15 @@ def _one_writer(path: Path, name: str):
                     fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     if not waited:
-                        print(f'{name}: another download writes {path} now; this one waits for it', flush=True)
+                        try:
+                            print(f'{name}: another download writes {path} now; this one waits for it', flush=True)
+                        except (OSError, ValueError):       # a closed output; the wait goes on with the lock
+                            pass
                     waited = True
                     fcntl.flock(handle, fcntl.LOCK_EX)
             except OSError as error:
+                if error.errno not in _NO_LOCKS:            # any other error: the lock file stays
+                    raise
                 warnings.warn(f'{name}: the folder {path.parent} cannot be locked ({error}); the download continues '
                               f'without the lock, so two downloads of {path} at one time can mix their bytes',
                               stacklevel=4)
