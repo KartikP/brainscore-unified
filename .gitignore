@@ -79,6 +79,3 @@ FRICTION-LOG*.md
 !brainscore/experiments/
 !brainscore/experiments/*.py
 !notebooks/experiments/
-
-# MIRAGE weights and generated experiment artifacts stay outside the repository.
-/mirage-umi-output/
