@@ -4,7 +4,7 @@ A **data plugin** holds the source files of a study: the stimuli that were shown
 
 ## Load a dataset
 
-This block downloads the public MajajHong2015 files (macaque V4 and IT) on first use and caches them. A hosted file that the request reaches is public; a refused request (403) means the file is private, and the load error names the part and the one command that builds it locally, or says that no local build exists ([Downloads and runtime](score_a_model.md#downloads-and-runtime)).
+This block downloads the public MajajHong2015 files (macaque V4 and IT) on first use and caches them. A hosted file that the request reaches is public; a refused request (403) means the file is private, and the load error names the part and the one command that builds it locally, or says that no local build exists. Brain-Score first tries your AWS credentials, from the places boto3 reads (`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or `aws configure`), then an anonymous request.
 
 ```python
 import brainscore
