@@ -31,7 +31,7 @@ It writes a new folder, `brainscore/benchmarks/my_it_test/`, into your unified c
 pytest <unified checkout>/brainscore/benchmarks/my_it_test/test.py
 ```
 
-You see `5 passed, 2 skipped`. The skipped tests need a registered model and real data.
+You see `6 passed, 1 skipped`. One test scores the registered `pixels` model (no weights, no download) on the stand-in data. The skipped test scores a real model on your data: enable it when you have both.
 
 **4. Score a model on it.** With the model of [Wrap your model](wrap_your_model.md):
 
