@@ -1,4 +1,7 @@
-"""Fit, save, reload and apply LEACE alongside probes; CPU fixture, no downloads."""
+"""Remove one kind of information from a small model's activity with LEACE, save it, and use it in an experiment.
+
+Runs on a CPU and downloads nothing.
+"""
 import argparse
 from contextlib import contextmanager
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""Qualification helpers shared by the CogGym and native-environment examples.
+"""Checks and a report shared by the CogGym and native-environment examples.
 
 They check a staged model snapshot against a pinned Hub listing, record the
 software environment, write a report on success and on failure, and check that

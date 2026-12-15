@@ -10,6 +10,10 @@ Your experiment needs something from the subject that no other guide shows. This
 | An action that changes what it sees next: a key press, a pointer move, a motor command, "wait" | A closed loop ([Closed loop](closed_loop.md)). The action goes on `motor`, or on another channel the policy names. | The policy (`policy_out_channels`); the benchmark requests it | The session, with the environment's `action_spec()` | The policy, once per step | The environment (`step`), then the benchmark |
 | A measurement that is neither, for example eye position | A new registered channel ([Extend UMI](extend.md#a-new-channel)) | You, with `register_channel` | The session, with the channel's `shape_validator` | A model part (a policy can return it at each step) or your own subject | The benchmark |
 
+**Which trial an output answers.** The session does not label a response with its trial. A subject that answers an input copies the `meta` of the input event to its response (`StreamEvent(channel, payload, t_ms=event.t_ms, meta=dict(event.meta))`); without it, the `stimulus_id` of the trial is lost and the benchmark cannot pair the output with its trial.
+
+**What `collect` returns for a new channel.** `session.collect('<your channel>')` returns the list of the `StreamEvent`s on that channel, in the order they arrived, each with the `payload` and the `meta` the subject sent. Core joins only `neural` and `behavior` answers into one assembly; the benchmark reads a new channel event by event. A requested channel with no response raises `ValueError` (`No emitted events for channel ...`).
+
 ## A channel or a capability
 
 A channel names *what* flows in a session and what its payload looks like. A capability is *how* `BrainScoreModel` runs a session that requests certain outputs. `BrainScoreModel` has four built-in capabilities: neural, behavior, motor and intervention sessions.
