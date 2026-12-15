@@ -8,7 +8,8 @@ test command and the ``TODO`` places. ``<name>`` is the identifier in a form tha
 
 It never changes a folder that exists: it builds the plugin in a new hidden folder of its own beside it, renames
 it at the end when the target is still absent, and removes only that folder on a failure. An identifier is letters,
-digits and ``. _ - +``, with a letter first; the command refuses any other before it writes.
+digits and ``. _ - + :``, with a letter first; the command refuses any other before it writes. The folder name
+changes each character that Python does not accept in a name to ``_`` (``vit_base:in1k``: ``vit_base_in1k``).
 It refuses an identifier that is on a registry line of ``brainscore``, of a package of the entry point group
 ``brainscore.plugins``, or of brainscore_vision or brainscore_language (the same text search as the loaders).
 """
@@ -31,8 +32,8 @@ KINDS = {
     'tool': ('tools', 'new_tool', ('tool_registry',), 'Tool'),
     'capability': ('capabilities', 'new_capability', (), ''),
 }
-IDENTIFIER = re.compile(r'[A-Za-z][A-Za-z0-9._+-]*')
-IDENTIFIER_RULE = "use only letters, digits and '.', '_', '-', '+', and start with a letter"
+IDENTIFIER = re.compile(r'[A-Za-z][A-Za-z0-9._+:-]*')
+IDENTIFIER_RULE = "use only letters, digits and '.', '_', '-', '+', ':', and start with a letter"
 _PYPROJECT_LINES = '[project.entry-points."brainscore.plugins"]\n{name} = "{name}"'
 
 

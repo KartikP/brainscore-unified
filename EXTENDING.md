@@ -97,8 +97,9 @@ steps, and tests that define the contract. To start:
 1. Make the folder: `python -m brainscore.new <kind> <identifier>` (kind `model`, `benchmark`, `metric`,
    `data`, `tool` or `capability`) copies the template to `brainscore/<kind folder>/<name>/`, writes the
    identifier on the registry line and in the class names, and prints the test command and the `TODO`
-   places. `--package <folder>` writes into your own package. It refuses a folder that exists and an
-   identifier that is taken. A capability calls its `register()` once from your package.
+   places. `--package <folder>` writes into your own package. It refuses a folder that exists, an
+   identifier that is taken, and an identifier with a character other than letters, digits and
+   `. _ - + :` or with no letter first. `<name>` is the identifier with each other character as `_`. A capability calls its `register()` once from your package.
 2. Fill the `TODO`s.
 3. Register it in `__init__.py` (see [Registries](#registries)); no other file changes.
 4. Run the template's test: `test.py`, which stays in the plugin's own folder for each kind.

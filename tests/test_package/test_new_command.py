@@ -35,9 +35,9 @@ def test_the_pyproject_lines_are_not_printed_when_they_are_there(package, capsys
 
 
 @pytest.mark.parametrize('identifier', ['', '1-model', '_hidden', '---', "dog's", 'back\\slash', 'two\nlines',
-                                        'a "quote"', 'with space', 'legacy/my-model', 'unified/my-model', 'a:b'])
+                                        'a "quote"', 'with space', 'legacy/my-model', 'unified/my-model', ':a'])
 def test_an_identifier_outside_the_rule_is_refused_before_any_write(identifier, package):
-    with pytest.raises(SystemExit, match="use only letters, digits and '.', '_', '-', '[+]', and start with a letter"):
+    with pytest.raises(SystemExit, match="use only letters, digits and '.', '_', '-', '[+]', ':', and start with a letter"):
         new.make('model', identifier, package=package, templates=TEMPLATES)
     assert list(package.iterdir()) == [package / '__init__.py']
 
@@ -53,6 +53,13 @@ def test_an_identifier_with_a_dot_and_a_plus_makes_a_plugin_that_compiles(packag
         compile(path.read_text(), str(path), 'exec')
     assert "'my-model+v1.2'" in (folder / '__init__.py').read_text()
 
+
+def test_a_colon_after_the_first_letter_is_kept_in_the_identifier_and_is_an_underscore_in_the_folder(package):
+    folder = new.make('model', 'vit_base:in1k', package=package, templates=TEMPLATES)
+    assert folder.name == 'vit_base_in1k'
+    assert "model_registry['vit_base:in1k']" in (folder / '__init__.py').read_text()
+    for path in folder.rglob('*.py'):
+        compile(path.read_text(), str(path), 'exec')
 
 def test_a_hidden_folder_of_another_owner_with_the_old_build_name_is_kept(package):
     (package / 'models' / '.abc.new').mkdir(parents=True)
