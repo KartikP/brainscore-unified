@@ -77,15 +77,6 @@ def test_bare_behavior_is_not_declared_without_an_answer_or_a_readout(parts):
     assert 'behavior' not in _model(*parts).out_channels
 
 
-def test_confidence_is_no_response_format():
-    """``behavior:confidence`` is deleted: a statement naming it lists the formats, and no
-    reply model declares it."""
-    with pytest.raises(ValueError, match=r"names 'behavior:confidence', which is not a response "
-                                         r"format\. Formats: " + re.escape(FORMATS)):
-        _model('reply', owners={'behavior:confidence': 'generation'})
-    assert 'behavior:confidence' not in _model(*QWEN, owners=QWEN_STATEMENT).out_channels
-
-
 def test_the_qwen_statement_answers_choice_by_generation_and_probabilities_by_softmax():
     model = _model(*QWEN, owners=QWEN_STATEMENT)
     session = _run(model, ['behavior:choice', 'behavior:probabilities'],

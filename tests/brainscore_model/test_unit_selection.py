@@ -9,13 +9,19 @@ reaches the intervention part as the exact units.
 """
 import numpy as np
 import pytest
+import torch
+from torch import nn
 
 from brainscore import BrainScoreModel, UnitSelection, FunctionalSelection, RandomSelection, IndexSelection
+from brainscore import CompositeSelector
+from brainscore.experiments import TorchInstrumentation
 from brainscore_core import Subject
 from brainscore_core.events import Selection, Perturbation, PerturbationApplied, StateChange
 from brainscore_core.streaming import StreamEvent
+from brainscore_core.streaming_helpers import apply_state_change, neural_response
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+from tests.text_pair_stand_ins import _Extractor, _stimuli
 
 
 # ── Fake Subject that returns a synthetic localizer assembly ─────────────
@@ -294,3 +300,144 @@ def test_matched_to_needs_a_population():
     from brainscore.selection import RandomSelection
     with pytest.raises(ValueError, match='unit population'):
         RandomSelection.matched_to(Selection(layer='x', indices=[0], metadata={}))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize('layers', [('L',), ('L', 'M')])
+def test_localized_and_random_lesions_use_original_subset_indices(layers):
+    from brainscore.model_helpers.intervention import build_pytorch_intervention
+    net = nn.Module()
+    for layer in layers:
+        linear = nn.Linear(5, 5, bias=False)
+        with torch.no_grad():
+            linear.weight.copy_(torch.eye(5))
+        net.add_module(layer, linear)
+    x = torch.tensor([[3, 1, 3, 3, 10], [3, 2, 3, 3, 11],
+                      [3, 1, 3, 3, 0], [3, 2, 3, 3, 1]], dtype=torch.float32)
+    model = BrainScoreModel('subset', model=net,
+        region_layer_map={'VWFA': CompositeSelector(tuple((layer, (4, 1)) for layer in layers))},
+        extractor={'text': _Extractor(lambda: net.L(x).detach().numpy())},
+        intervention={'lesion': build_pytorch_intervention(net)})
+    selections = FunctionalSelection('VWFA', _stimuli(), contrast=(['real'], ['pseudo']),
+                                     contrast_column='image_label', n_units=1).resolve_layers(model)
+    for selected in selections:
+        assert selected.indices == [4]
+        assert selected.metadata['unit_population'] == [4, 1]
+        random = RandomSelection(selected.layer, n_units=2, n_total=2,
+                                 population=selected.metadata['unit_population']).resolve(model)
+        assert random.indices == [1, 4]
+        apply_state_change(model, StateChange('ablation', target=selected, perturbation=Perturbation('zero')))
+        after = getattr(net, selected.layer)(x).detach().numpy()
+        assert np.all(after[:, 4] == 0)
+        np.testing.assert_array_equal(after[:, 0], x[:, 0].numpy())
+    model.reset()
+    np.testing.assert_array_equal(net.L(x).detach().numpy(), x.numpy())
+
+
+def test_localizer_selection_reuses_spatial_units_in_tools():
+    shape = (2, 3, 4)
+    positions = np.indices(shape).reshape(3, -1)
+    values = np.tile(np.arange(24.), (8, 1))
+    values[:4, 1] += 10
+    values[::2] += 0.1
+    from brainscore_core.contract import Subject
+    from brainscore_core.streaming import StreamEvent
+    from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    ids = [f's{i}' for i in range(8)]
+    assembly = NeuroidAssembly(values, dims=['presentation', 'neuroid'], coords={
+        'stimulus_id': ('presentation', ids),
+        'stimulus_index': ('presentation', list(range(8))),
+        'layer': ('neuroid', ['layer'] * 24),
+        **{name: ('neuroid', pos) for name, pos in zip(('channel', 'channel_x', 'channel_y'), positions)},
+    })
+    stimuli = StimulusSet({'stimulus_id': ids, 'sentence': ids,
+                           'label': ['positive'] * 4 + ['negative'] * 4})
+    stimuli.identifier = 'spatial-units'
+
+    class Recorded(Subject):
+        identifier = 'recorded'
+        in_channels = {'text'}
+        out_channels = {'neural:layer'}
+
+        def participate(self, session):
+            while session.next_input() is not None:
+                pass
+            session.respond(StreamEvent('neural:layer', assembly, 0.0, {}))
+
+    selection = FunctionalSelection(region='layer', localizer_stimuli=stimuli,
+                                    contrast=(['positive'], ['negative']), n_units=1).resolve(Recorded())
+    assert selection.indices == [1] and selection.axis is None and selection.expected_shape == shape
+    module = torch.nn.Identity()
+    provider = TorchInstrumentation({'layer': module})
+    captured = []
+    with provider.ablate([selection]), provider.record([selection], lambda name, value: captured.append(value['array'])):
+        output = module(torch.ones(1, *shape))
+    assert (output == 0).sum().item() == 1
+    np.testing.assert_equal(captured[0], [[0]])
+    with provider.ablate([selection]), pytest.raises(ValueError, match='layouts differ'):
+        module(torch.ones(1, 4, 3, 2))
+    assert not module._forward_hooks
+
+
+def test_real_vision_extraction_localizer_and_ablation_share_one_feature(tmp_path, monkeypatch):
+    from PIL import Image
+    from brainscore import BrainScoreModel
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
+
+    monkeypatch.setenv('RESULTCACHING_DISABLE', '1')
+    network = torch.nn.Sequential(torch.nn.Conv2d(1, 2, kernel_size=1, bias=False)).eval()
+    with torch.no_grad():
+        network[0].weight.copy_(torch.tensor([1., 2.]).reshape(2, 1, 1, 1))
+    paths = {}
+    for index, intensity in enumerate((20, 21, 2, 3)):
+        pixels = np.full((2, 2), 10, dtype=np.uint8)
+        pixels[0, 1] = intensity
+        path = tmp_path / f'{index}.png'
+        Image.fromarray(pixels).save(path)
+        paths[str(index)] = path
+    stimuli = StimulusSet({
+        'stimulus_id': list(paths),
+        'image_path': [str(path) for path in paths.values()],
+        'label': ['positive', 'positive', 'negative', 'negative'],
+    })
+    stimuli.stimulus_paths = paths
+    stimuli.identifier = 'spatial-localizer-test'
+
+    def prepare(image_paths):
+        arrays = []
+        for path in image_paths:
+            with Image.open(path) as image:
+                arrays.append(np.asarray(image, dtype=np.float32)[None])
+        return np.stack(arrays)
+
+    wrapper = PytorchWrapper(
+        identifier='spatial-cnn',
+        model=network,
+        preprocessing=prepare,
+    )
+    subject = BrainScoreModel(
+        identifier='spatial-cnn',
+        extractor={'vision': wrapper},
+        region_layer_map={'IT': '0'},
+    )
+    selected = FunctionalSelection(
+        region='IT',
+        localizer_stimuli=stimuli,
+        contrast=(['positive'], ['negative']),
+        n_units=1,
+    ).resolve(subject)
+    assert selected.axis is None
+    assert selected.expected_shape == (2, 2, 2)
+    assert selected.indices[0] in (1, 5)
+    record = lambda: neural_response(subject, stimuli, ['neural:IT'])
+    baseline = record()
+    provider = TorchInstrumentation(network)
+    with provider.ablate([selected]):
+        changed = record()
+    assert np.count_nonzero(changed.values == 0) == len(stimuli)
+    assert np.flatnonzero(changed.values[0] == 0).tolist() == selected.indices
+    restored = record()
+    np.testing.assert_array_equal(restored.values, baseline.values)
+    assert not network[0]._forward_hooks

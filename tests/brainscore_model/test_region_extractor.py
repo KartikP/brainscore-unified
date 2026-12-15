@@ -7,12 +7,14 @@ that cannot list its layers counts as having every layer.
 import numpy as np
 import pytest
 
-from brainscore import BrainScoreModel, LayerSelector
+from brainscore import BrainScoreModel, LayerSelector, CompositeSelector
 from brainscore_core.compatibility import CompatibilityError, check_compatibility
-from brainscore_core.streaming_helpers import stimulus_session
+from brainscore_core.streaming_helpers import stimulus_session, neural_response
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 from brainscore.models.qwen36_27b.model import REGION_LAYER_MAP as QWEN36_MAP
+from tests.text_pair_stand_ins import _Extractor, _stimuli
+from tests.brainscore_model.routing_stand_ins import Extractor, record_regions
 
 pytestmark = pytest.mark.unit
 
@@ -147,3 +149,85 @@ def test_the_run_records_a_region_from_the_extractor_that_has_its_layer():
     recorded = session.collect('neural:V4')
     assert np.all(recorded.values == 1.0)
     assert vision.calls == [['blocks.14']] and audio.calls == []
+
+
+@pytest.mark.parametrize('composite', [False, True])
+def test_shared_layer_names_keep_towers_and_regions_separate(composite):
+    def selector(modality):
+        if composite:
+            return CompositeSelector((('block', (1,)),), modality=modality)
+        return LayerSelector(name='block', modality=modality)
+    model = BrainScoreModel('two-towers',
+        region_layer_map={'IT': selector('vision'), 'language_system': selector('text')},
+        extractor={'vision': _Extractor(np.ones((4, 2))),
+                   'text': _Extractor(np.full((4, 2), 9.0))})
+    stimuli = _stimuli()
+    stimuli['image_path'] = ['unused.png'] * 4
+    session = stimulus_session(stimuli, ['neural:IT', 'neural:language_system'])
+    model.participate(session)
+    it, language = session.collect('neural:IT'), session.collect('neural:language_system')
+    width = 1 if composite else 2
+    assert it.shape == language.shape == (4, width)
+    np.testing.assert_array_equal(it.values, 1)
+    np.testing.assert_array_equal(language.values, 9)
+    # One region alone reads its declared tower even with both inputs.
+    np.testing.assert_array_equal(neural_response(model, stimuli, ['neural:language_system']).values, 9)
+
+
+def test_a_region_routed_to_a_missing_extractor_is_refused_at_construction():
+    with pytest.raises(ValueError, match='no extractor'):
+        BrainScoreModel(identifier='routes', region_layer_map={'A1': LayerSelector(name='x', modality='audio')},
+                        extractor={'vision': Extractor()})
+
+
+@pytest.mark.parametrize('modality,column', [('vision', 'image_path'), ('text', 'sentence'),
+                                           ('audio', 'audio_path'), ('video', 'video_path')])
+def test_every_modality_uses_same_extractor_signature(modality, column):
+    extractor = Extractor()
+    model = BrainScoreModel(identifier='same-api', region_layer_map={'region': 'layer'},
+                            extractor={modality: extractor})
+    result, = record_regions(model, [column], 'region')
+    assert result.sizes['neuroid'] == 4
+    assert extractor.calls == [['layer']]
+
+
+def test_two_towers_with_same_relative_layer_route_by_selector():
+    model = BrainScoreModel(identifier='towers', region_layer_map={
+        'IT': LayerSelector(name='encoder.1', modality='vision'),
+        'language': LayerSelector(name='encoder.1', modality='text'),
+    }, extractor={'vision': Extractor(1), 'text': Extractor(2)})
+    it, language = record_regions(model, ['image_path', 'sentence'], 'IT', 'language')
+    assert it.values.tolist() == [[1] * 4]
+    assert language.values.tolist() == [[2] * 4]
+
+
+def test_variadic_legacy_wrapper_is_normalized_without_identifier_discovery():
+    class Wrapper:
+        def __call__(self, *args, **kwargs):
+            return Extractor()(*args, **kwargs)
+    model = BrainScoreModel(identifier='compatibility', extractor={'vision': Wrapper()},
+                            region_layer_map={'IT': 'layer'})
+    result, = record_regions(model, ['image_path'], 'IT')
+    assert result.shape == (1, 4)
+
+
+def test_external_selector_routing_does_not_require_a_dataclass():
+    from brainscore import UnitSelector
+    class ExternalSelector(UnitSelector):
+        modality = 'text'
+
+        @property
+        def layer_path(self):
+            return 'custom.layer'
+    selector = ExternalSelector()
+    model = BrainScoreModel(
+        identifier='external',
+        region_layer_map={'region': selector},
+        extractor={'text': Extractor(), 'vision': Extractor()},
+    )
+    assert isinstance(model.region_layer_map['region'], ExternalSelector)
+    model = BrainScoreModel(identifier='external', region_layer_map=model.region_layer_map,
+                            extractor={'text': Extractor(), 'vision': Extractor()})
+    assert model.output_inputs == {'neural:region': frozenset({'text'})}
+    result, = record_regions(model, ['sentence'], 'region')
+    assert result.shape == (1, 4)

@@ -142,7 +142,9 @@ def capture():
 
 
 def render(found):
-    return json.dumps(found, sort_keys=True, indent=1) + '\n'
+    """One line for each session, in name order."""
+    lines = (f'{json.dumps(name)}: {json.dumps(found[name], sort_keys=True)}' for name in sorted(found))
+    return '{\n' + ',\n'.join(lines) + '\n}\n'
 
 
 if __name__ == '__main__':

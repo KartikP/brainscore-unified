@@ -2,9 +2,14 @@
 the v1.5 CompositeSelector (units gathered across multiple layers as one region).
 """
 import numpy as np
+import pytest
 
 from brainscore import BrainScoreModel, CompositeSelector
-from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+from brainscore_core.contract import TaskContext
+from brainscore_core.streaming_helpers import stimulus_session
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly, BehavioralAssembly
+from tests.brainscore_model.routing_stand_ins import Extractor, record_regions
+from tests.text_pair_stand_ins import _Extractor, _stimuli
 
 
 
@@ -166,3 +171,35 @@ class TestSelectorAnswers:
         recorded = _record(_text_model({'R': EvenUnits()}), 'R')
         assert recorded.values[0].tolist() == [10.0, 12.0, 20.0, 22.0]
         assert recorded['unit_index'].values.tolist() == [0, 2, 0, 2]
+
+
+@pytest.mark.integration
+def test_reset_and_readout_clear_composite_recording():
+    from brainscore_core.responses import Choice
+    model = BrainScoreModel('composite-reset',
+        region_layer_map={'IT': CompositeSelector((('L', (0,)),))},
+        extractor={'text': _Extractor(np.ones((4, 2)))}, behavioral_readout_layer='L',
+        behavior_map={'behavior:choice': ('readout', 'argmax')})
+    task = TaskContext(response=Choice(['real', 'pseudo']), fitting_stimuli=_stimuli())
+
+    def read_out():
+        # The readout extracts while the session records the composite region.
+        session = stimulus_session(_stimuli(), ['behavior:choice', 'neural:IT'], task, time_bins=[(0, 1)])
+        model.participate(session)
+        return session.collect('behavior:choice')
+    assert isinstance(read_out(), BehavioralAssembly)
+    model.reset()
+    assert isinstance(read_out(), BehavioralAssembly)
+
+
+def test_composite_mapping_round_trip_preserves_units_and_routing():
+    selector = CompositeSelector(layers=(('first', (1,)), ('second', (2,))), modality='text')
+    model = BrainScoreModel(identifier='roundtrip', region_layer_map={'language': selector},
+                            extractor={'text': Extractor()})
+    model = BrainScoreModel(identifier='roundtrip', region_layer_map=model.region_layer_map,
+                            extractor={'text': Extractor()})
+    assert model.region_layer_map['language'] == selector
+    result, = record_regions(model, ['sentence'], 'language')
+    assert result.sizes['neuroid'] == 2
+    assert result.layer.values.tolist() == ['first', 'second']
+    assert result.unit_index.values.tolist() == [1, 2]

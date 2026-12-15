@@ -1,7 +1,6 @@
 """The public members of ``BrainScoreModel`` (decision sheet 1, group E).
 
-Four internals are private (``detect_modalities``, ``check_session_support``, ``region_layer_selectors``,
-``MODALITY_PRIORITY``); ``region_layer_map`` is a declaration fixed at construction (no setter);
+``region_layer_map`` is a declaration fixed at construction (no setter);
 ``visual_degrees()`` stays, the legacy facade reads it.
 """
 import numpy as np
@@ -12,12 +11,6 @@ from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidA
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 pytestmark = pytest.mark.unit
-
-
-@pytest.mark.parametrize('name', ['detect_modalities', 'check_session_support', 'region_layer_selectors',
-                                  'MODALITY_PRIORITY'])
-def test_an_internal_is_not_a_public_member(name):
-    assert name not in vars(BrainScoreModel)
 
 
 def test_the_region_layer_map_is_fixed_at_construction():

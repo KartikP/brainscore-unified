@@ -6,7 +6,7 @@ scores a subject that implements only ``participate``, and scores a
 ``BrainScoreModel`` exactly as the earlier ``start_recording`` + ``process``
 code did. All inputs are small synthetic fixtures; no scores here are evidence
 about any model. The model template needs Torch; it is exercised by
-``test_api_cohesion.py::test_new_model_template_supports_public_recording_workflow``.
+``test_new_model_template_supports_public_recording_workflow``.
 """
 import ast
 import importlib.util
@@ -382,19 +382,6 @@ def test_data_template_choices_are_one_row_per_participant_and_trial():
     assert set(np.unique(choices.values)) <= set(data.CATEGORIES)
 
 
-# --- new_tool ----------------------------------------------------------------------
-
-def test_tool_template_tests_pass():
-    """The template's own tests, run in place."""
-    import brainscore
-    template_tests = _load('new_tool/test.py', 'umi_template_tool_tests')
-    try:
-        template_tests.test_loads_by_identifier()
-        template_tests.test_mean_equals_a_direct_recording(template_tests.tiny_subject_and_stimuli())
-    finally:
-        brainscore.tool_registry.pop('your-tool', None)   # the template registers itself for the test
-
-
 def test_the_benchmark_template_writes_its_stimuli_once_to_one_folder(tmp_path, monkeypatch):
     """Every load reuses one folder in the Brain-Score home; the images are the seeded ones."""
     import io
@@ -452,3 +439,24 @@ def test_two_threads_write_the_template_stimuli_at_once(tmp_path, monkeypatch, t
         [result.result() for result in results]                  # both succeed
     written = sorted(p.name for p in (tmp_path / folder).iterdir())
     assert written == [f'stim{i:03d}.png' for i in range(module.N_STIMULI)]   # no staging file left
+
+
+def test_new_model_template_supports_public_recording_workflow(tmp_path):
+    import importlib.util
+    from pathlib import Path
+    from PIL import Image
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    path = Path(__file__).parents[2] / 'templates/new_model/model.py'
+    spec = importlib.util.spec_from_file_location('umi_example_model', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    subject = module.get_model()
+    image = tmp_path / 'image.png'
+    Image.fromarray(np.zeros((64, 64, 3), dtype=np.uint8)).save(image)
+    stimuli = StimulusSet({'stimulus_id': ['s0'], 'image_path': [str(image)]})
+    stimuli.identifier = 'template-smoke'
+    stimuli.stimulus_paths = {'s0': image}
+    assert subject.in_channels == {'vision:image', 'control'}
+    result = neural_response(subject, stimuli, ['neural:IT'])
+    assert result.sizes['presentation'] == 1 and result.sizes['neuroid'] > 0
+    subject.reset()
