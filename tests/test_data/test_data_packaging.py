@@ -963,6 +963,12 @@ def _algonauts2027_source(tmp_path, monkeypatch, offline):
         ('01', 'ses-001', 1): (60, [repetition('0.013', '80.517', video('01', 'ses-001', 1))])})
 
 
+def _algonauts2027_mario3_source(tmp_path, monkeypatch, offline):
+    from tests.test_data.test_algonauts2027_mario3 import START, life, make_source, video
+    return make_source(tmp_path / 'algonauts2027-mario3', {
+        ('01', 'ses-001', 1): (60, life('0.013', '80.517', video('01', 'ses-001', 1), START))})
+
+
 # A made-up source for each build, under its first data identifier.
 SOURCES = {'allen2022-nsd': _nsd_source, 'allen2022-nsd-images': _nsd_images_source,
            'EWoK-core-1.0': _ewok_source, 'LeBel2023-UTS03': _lebel_source,
@@ -972,7 +978,8 @@ SOURCES = {'allen2022-nsd': _nsd_source, 'allen2022-nsd-images': _nsd_images_sou
            'Sun2025-second-order-motion': _sun2025_source, 'cneuromod-things': _cneuromod_source,
            'cneuromod-things-timeseries': _cneuromod_source, 'cneuromod-movie10-timeseries': _cneuromod_source,
            'things-eeg2': _things_eeg2_source, 'things-images': _things_images_source,
-           'cneuromod-mario': _cneuromod_source, 'Algonauts2027-mario': _algonauts2027_source}
+           'cneuromod-mario': _cneuromod_source, 'Algonauts2027-mario': _algonauts2027_source,
+           'Algonauts2027-mario3': _algonauts2027_mario3_source}
 UPLOAD_FLAGS = {'LeBel2023-UTS03': '--upload', 'Lahner2024-fMRI-timeresolved': '--upload-to-s3',
                 'Lahner2024-fMRI-timeresolved-motion': '--upload-to-s3'}
 

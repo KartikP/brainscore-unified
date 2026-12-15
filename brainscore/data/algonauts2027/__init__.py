@@ -1,4 +1,6 @@
-"""Data plugin for the Algonauts 2027 game fMRI: one data set per game. Only Super Mario Bros. is packaged now.
+"""Data plugin for the Algonauts 2027 game fMRI: one data set per game. Super Mario Bros. (``Algonauts2027-mario``)
+and Super Mario Bros. 3 (``Algonauts2027-mario3``) are packaged now, each from its own source folder into its own
+output folder.
 
 ``data_packaging/package.py`` builds the files from the challenge release; ``data.py`` reads them
 (``load_dataset('Algonauts2027-mario', 'sub-01')``: every scan; ``load_stimulus_set('Algonauts2027-mario',
@@ -43,15 +45,54 @@ data_builder_registry['Algonauts2027-mario'] = lambda: DataBuilder(
 )
 
 
-def _timeseries(participant, root=None):
-    from .data import load_timeseries
-    return load_timeseries(participant, root)
+MARIO3 = local.register(local.LocalAsset(
+    name='algonauts2027-mario3',
+    kind='neural data',
+    why_local='Brain-Score does not host the Algonauts 2027 data; the challenge page states how to get it.',
+    source=_PAGE,
+    obtain='The Mario 3 folder of the challenge release (`mario3/fmri/` and `mario3/gamelogs/`), put at '
+           '$BRAINSCORE_DATA_HOME/sources/algonauts2027-mario3/mario3; the command below then writes the files that '
+           'the loaders read (see brainscore/data/algonauts2027/README.md).',
+    prepare='python -m brainscore.data package Algonauts2027-mario3',
+))
+
+data_builder_registry['Algonauts2027-mario3'] = lambda: DataBuilder(
+    folder='algonauts2027-mario3',
+    source=f'the Algonauts 2027 challenge data (Courtois NeuroMod), {_PAGE}; the page states the terms of use.',
+    access=f'as the challenge page states ({_PAGE}); follow its access directions.',
+    layout='a folder with `mario3/fmri/sub-XX_task-mario3_space-MNI152NLin2009cAsym_atlas-cneuromod2026_'
+           'desc-1134Parcels_timeseries.h5` (one array of scans x 1134 parcels for each `ses-NNN_run-NN`) and '
+           '`mario3/gamelogs/sub-XX/ses-NNN/game_events/sub-XX_ses-NNN_task-mario3_run-NN_desc-annotated_events.tsv` '
+           'of the release; the play videos are not read.',
+    needs='h5py, pandas and xarray; one run in memory at a time and one session of output. One full build on '
+          'a standard CPU, as an example: 39.59 s, 295 MiB peak memory, 0.571 GB of output (source data, download '
+          'and verification excluded).',
+    writes='the files of Algonauts2027-mario, from `mario3/`, and `lives.csv`: one row for each recorded life (a '
+           'repetition with a video): its video, level, marker (`LevelStarted` or `LevelRestarted`), whether it '
+           'completes the level, its link (`start`, `linked` or `unknown`), the video of its start (empty when '
+           'unknown) and its interval count. `intervals.csv` also has the level, marker, link and start video of '
+           'each interval. No scan is dropped, no video is cut, and no split, attempt across a lost video or '
+           'phase is made. Participants 01, 02, 03, 05 and 06; the build packages those that the source holds.',
+    reads=MARIO3.name,
+    build='python -m brainscore.data.algonauts2027.data_packaging.package --game mario3 --source {source} '
+          '--out {output}',
+    requires=('mario3/fmri/sub-*_task-mario3_*_timeseries.h5', 'mario3/gamelogs/sub-*'),
+)
 
 
-def _intervals(participant, root=None):
-    from .data import load_intervals
-    return load_intervals(participant, root)
+def _loaders(name):
+    def timeseries(participant, root=None):
+        from .data import load_timeseries
+        return load_timeseries(participant, root, name)
+
+    def intervals(participant, root=None):
+        from .data import load_intervals
+        return load_intervals(participant, root, name)
+    return timeseries, intervals
 
 
-data_registry['Algonauts2027-mario'] = _timeseries
-stimulus_set_registry['Algonauts2027-mario'] = _intervals
+_MARIO, _MARIO3 = _loaders('Algonauts2027-mario'), _loaders('Algonauts2027-mario3')
+data_registry['Algonauts2027-mario'] = _MARIO[0]
+stimulus_set_registry['Algonauts2027-mario'] = _MARIO[1]
+data_registry['Algonauts2027-mario3'] = _MARIO3[0]
+stimulus_set_registry['Algonauts2027-mario3'] = _MARIO3[1]
