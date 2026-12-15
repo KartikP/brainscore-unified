@@ -38,6 +38,8 @@ Seeing what is missing, without running anything (by data identifier)::
 import logging
 import os
 import pathlib
+
+from brainscore import LoadError
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
@@ -48,8 +50,9 @@ __all__ = [
 ]
 
 
-class LocalDataMissing(FileNotFoundError):
-    """A required local asset is absent. The message says how to get it."""
+class LocalDataMissing(LoadError, FileNotFoundError):
+    """A required local asset is absent. The message says what is absent, where it is expected and the command
+    that makes it. A ``LoadError`` and a ``FileNotFoundError``, so that either ``except`` catches it."""
 
 
 HOME_VARIABLE = 'BRAINSCORE_DATA_HOME'

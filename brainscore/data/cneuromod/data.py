@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from brainscore.data.local import LocalDataMissing
+
 NAME = 'cneuromod-things'
 MARIO = 'cneuromod-mario-timeseries'      # the folder of the build of the data identifier cneuromod-mario
 # The sha1 of each THINGS image of the sessions, from images_THINGS.zip (https://osf.io/jum2f), read 2026-11-24.
@@ -19,7 +21,7 @@ def _identifier(name: str) -> str:
 
 def packaged(root=None, name: str = NAME) -> Path:
     """The folder that the build wrote: ``root``, or its default place."""
-    from brainscore.data.local import LocalDataMissing, data_home
+    from brainscore.data.local import data_home
     folder = Path(root) if root is not None else data_home() / 'packaged' / name
     if not folder.is_dir():
         raise LocalDataMissing(f'{folder} does not exist. Package the data first: '
@@ -37,8 +39,8 @@ def load_trials(participant: str, region: str, root=None):
     folder = packaged(root) / participant
     paths = sorted(folder.glob('ses-*/trials.nc'))
     if not paths:
-        raise FileNotFoundError(f'no ses-*/trials.nc under {folder}: package {participant} '
-                                f"(`package_data('{NAME}', part='{participant}')`).")
+        raise LocalDataMissing(f'no ses-*/trials.nc under {folder}: package {participant} '
+                               f"(`package_data('{NAME}', part='{participant}')`).")
     sessions = []
     for path in paths:
         session = xr.open_dataarray(path)
@@ -97,8 +99,8 @@ def load_timeseries(participant: str, root=None, name: str = MARIO):
     folder = packaged(root, name) / participant
     paths = sorted(folder.glob('ses-*/timeseries_cneuromod2026.nc'))
     if not paths:
-        raise FileNotFoundError(f"no ses-*/timeseries_cneuromod2026.nc under {folder}: package {participant} "
-                                f"(`package_data('{_identifier(name)}', part='{participant}')`).")
+        raise LocalDataMissing(f"no ses-*/timeseries_cneuromod2026.nc under {folder}: package {participant} "
+                               f"(`package_data('{_identifier(name)}', part='{participant}')`).")
     sessions = []
     for path in paths:
         with xr.open_dataarray(path) as session:

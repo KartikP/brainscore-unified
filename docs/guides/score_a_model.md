@@ -83,6 +83,21 @@ These list every model identifier and benchmark identifier that `load_model` and
 
 The first run downloads model weights and benchmark data. Hosted data comes from Amazon S3: Brain-Score first tries your AWS credentials, from the places boto3 reads (`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or `aws configure`), then an anonymous request. Public files (for example `MajajHong2015public`) need no credentials. The rule for a hosted file is simple: a file that the request reaches is public; a refused request (403, with or without credentials) means the file is private. A load of a private file fails with `brainscore.LoadError`, which names the part that was refused (the stimulus set, or the neural or behavioral data) and gives the command that builds it locally from the source (`python -m brainscore.data package <data identifier>`), or says that it has no local build. Large checkpoints stop before downloading and report their size; set `BRAINSCORE_SKIP_MODEL_DOWNLOAD_CHECK=1` to allow them. Full benchmark runs of large models need a GPU machine.
 
+## A model or benchmark that cannot load here
+
+`brainscore.LoadError` is the one error for "this cannot load here": the message says what is absent, where it is expected and the next command. Absent local data (`LocalDataMissing`) and a checkpoint that needs a download (`ModelDownloadRequired`) are kinds of it; they are also a `FileNotFoundError` and a `RuntimeError`, so older `except` lines still catch them. To go on with the next pair, catch `LoadError`:
+
+```python
+import brainscore
+
+scores = {}
+for model in ['chance-baseline']:
+    try:
+        scores[model] = brainscore.score(model, 'my-benchmark-that-is-not-here')
+    except (brainscore.LoadError, KeyError) as error:      # KeyError: an identifier that is not registered
+        print(f'{model}: skipped: {error}')
+```
+
 ## Reading a score
 
 - **Raw** is the metric value. **Ceiled** divides by the benchmark's ceiling and can exceed 1.
