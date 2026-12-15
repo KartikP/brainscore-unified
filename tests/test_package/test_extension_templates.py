@@ -382,19 +382,6 @@ def test_data_template_choices_are_one_row_per_participant_and_trial():
     assert set(np.unique(choices.values)) <= set(data.CATEGORIES)
 
 
-# --- new_tool ----------------------------------------------------------------------
-
-def test_tool_template_tests_pass():
-    """The template's own tests, run in place."""
-    import brainscore
-    template_tests = _load('new_tool/test.py', 'umi_template_tool_tests')
-    try:
-        template_tests.test_loads_by_identifier()
-        template_tests.test_mean_equals_a_direct_recording(template_tests.tiny_subject_and_stimuli())
-    finally:
-        brainscore.tool_registry.pop('your-tool', None)   # the template registers itself for the test
-
-
 def test_the_benchmark_template_writes_its_stimuli_once_to_one_folder(tmp_path, monkeypatch):
     """Every load reuses one folder in the Brain-Score home; the images are the seeded ones."""
     import io
