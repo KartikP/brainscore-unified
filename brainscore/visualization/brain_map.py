@@ -212,7 +212,7 @@ def fetch_schaefer_fsaverage_annot(n_parcels: int = 1000, networks: int = 7,
             download(base + fname, path)
         try:
             labels, _, label_names = nib.freesurfer.read_annot(path)
-        except Exception as error:      # a cut file of an earlier version of this download has no checksum to show it
+        except Exception as error:      # the file has no checksum, so a cut file shows only here
             raise OSError(f'{path} cannot be read as a FreeSurfer annotation ({error}). It may be a cut download: '
                           f'delete it (rm "{path}") and run again to download it.') from error
         out.append(labels)
