@@ -35,13 +35,13 @@ This random subject (seed 0) reaches the goal on more boards than the floor. The
 | `raw` | The metric value: how close the model came to the data, before any ceiling. |
 | `ceiling` | How well the data can be predicted at all, for example from the agreement of two halves of the data. A `Score`. |
 | `normalized` | `True`: the number is `raw` divided by the measured ceiling, and it can exceed 1. `False`: no ceiling was measured, and the number is `raw`. Then `attrs['ceiling']` is NaN with the status `'not_estimated'`, and `attrs['reference']` says what the raw value is read against. |
-| `status` | Only on a pair that does not fit (N/A). The number is then NaN, never zero. `attrs['status']` is `'N/A'`, `attrs['reason']` says why, and `attrs['missing_channels']` names the channels. A score that ran has no `status`. |
+| `status` | `'N/A'`, only on a pair that does not fit. The number is then NaN, never zero; `attrs['reason']` says why and `attrs['missing_channels']` names the channels. |
 
 **What to do with an N/A.** Read `attrs['missing_channels']`:
 
 - A missing input: the benchmark sends something the model does not read. Choose a benchmark that sends an input of the model, or give the model a wrapper for that input.
 - A missing output: the model has no part that gives it. Add the part: a region in `region_layer_map`, an `answer` or `reply` part, or a `policy`.
-- A reason that names a registration line, because a part of a `BrainScoreModel` can derive the missing answer format (for example `behavior_map={'behavior:choice': ('readout', 'argmax')}`): add that line to the model.
+- A reason that names a registration line (a part can derive the missing answer, for example `behavior_map={'behavior:choice': ('readout', 'argmax')}`): add that line.
 
 **How a regression metric makes one number.** The shipped regression metrics are `pls`, `ridge`, `linear_predictivity` and `neuron_to_neuron`. In each split, they fit the model units to each measured unit on the training stimuli. They correlate the prediction with the measured unit on the test stimuli (Pearson r).
 
@@ -105,7 +105,7 @@ score = brainscore.score(subject, benchmark)
 ### Memory check
 
 - Pass `check_mem=False` to `score` to skip it.
-- Every score of a pair that runs records the result in `attrs['memory_check']`: `'estimated'`, or `'not run: <reason>'`. An N/A result stops before the check and has no `memory_check`.
+- Every score that runs records the result in `attrs['memory_check']`: `'estimated'`, or `'not run: <reason>'`. An N/A result has none.
 - The probe needs a neural region. If the benchmark names no `neural:<region>` output, no `region` and no feature width, there is no estimate. One line says so, and memory is not guarded for the run. To estimate anyway, declare the width: `check_memory(model, benchmark, feature_dim=...)`, or `feature_width` in the benchmark's execution plan.
 - If the probe fails, one line gives its error.
 - A model that loads a large checkpoint compares its stated size with the memory of the machine, also when the checkpoint is cached. A size above the total of host and GPU memory, or above the free memory, gives a warning.
@@ -122,7 +122,7 @@ brainscore.list_models()
 brainscore.list_benchmarks()
 ```
 
-These list every model identifier and benchmark identifier that `load_model` and `load_benchmark` can find, in the unified, vision and language codebases. A list downloads nothing and imports no plugin.
+These list every model and benchmark that `load_model` and `load_benchmark` can find, in the unified, vision and language codebases. They download nothing and import no plugin.
 
 ## Downloads and runtime
 
@@ -174,4 +174,4 @@ The fingerprint reads the `sys.path` entries known at start: the `PYTHONPATH` en
 - their `math_threads` values are equal and stated (the default follows the CPU count, and the count changes the last digits);
 - every entry of `code_commits` is known (not None) and equal. `'not imported'` is equal only to `'not imported'`.
 
-Otherwise compare them within the benchmark's stated tolerance; a missing commit is never equality. `bit_for_bit_comparable(first, second, commits_left_out=...)` in `brainscore_core.environment_check` applies this rule to two score `attrs`. `commits_left_out` names packages whose commits it does not compare, for a caller that compares them itself. Equal fingerprints do not prove that every imported file is equal: a module with no package metadata that shadows an installed package is not in the fingerprint.
+Otherwise compare them within the benchmark's stated tolerance; a missing commit is never equality. `bit_for_bit_comparable(first, second, commits_left_out=...)` in `brainscore_core.environment_check` applies this rule to two score `attrs`. `commits_left_out` names packages whose commits it leaves out. Equal fingerprints do not prove that every imported file is equal: a module with no package metadata that shadows an installed package is not in the fingerprint.
