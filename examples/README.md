@@ -21,9 +21,4 @@ New to Brain-Score? Start with the [lessons](../notebooks/README.md#lessons). Yo
 | `coggym_toolbox.py`, `native_environment_toolbox.py`, with `example_qualification.py` (their shared checks and report) | Recording and changing a model while it does a task |
 | [`external_environment_checks/`](external_environment_checks/README.md) | Long runs, tool effects and independent workers, with a fixed stand-in model |
 
-## Compare with the original software
-
-| Folder | What it compares |
-| --- | --- |
-| [`libero/`](libero/README.md) | The actions of a robot model, through Brain-Score and through its own software |
-| [`mirage_umi/`](mirage_umi/README.md) | The predictions of the MIRAGE model, through Brain-Score and through its own software |
+`libero/` tests that a robot model gives the same actions through Brain-Score as through its own software. You do not need it to add or score a model.
