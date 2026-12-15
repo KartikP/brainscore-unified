@@ -1,6 +1,7 @@
 """Plugins of an outside package that names itself in the entry point group ``brainscore.plugins``: found by the
 same text search, imported only when one of its identifiers is asked for, listed with the package as source."""
 import importlib.metadata
+import re
 import subprocess
 import sys
 import textwrap
@@ -125,6 +126,20 @@ def test_an_identifier_in_two_packages_gives_the_same_error_in_the_listings(tmp_
     with pytest.raises(LoadError, match="'lab-tool' is registered in more than one package: my_lab/tools/tool, "
                                         'broken_lab/tools/tool'):
         brainscore.list_tools()
+
+
+def test_an_outside_identifier_of_a_vision_model_is_the_same_error_in_load_and_list(tmp_path, named):
+    vision = brainscore._registered('brainscore_vision', 'models', 'model_registry')
+    key = next(key for key in sorted(vision) if key not in REAL_MODELS)
+    _package(tmp_path, 'my_lab', {'copy': READER.format(key=key)})
+    named('my_lab')
+    with pytest.raises(LoadError, match=re.escape(f"'{key}' is registered in more than one package: "
+                                                  f'my_lab/models/copy, brainscore_vision/models/{vision[key][0]}')):
+        brainscore.load_model(key)
+    with pytest.raises(LoadError) as listed:
+        brainscore.list_models()
+    assert f"'{key}' is registered in more than one package: my_lab/models/copy, brainscore_vision" in str(listed.value)
+    assert 'my_lab' not in sys.modules
 
 
 def test_the_second_identifier_of_a_folder_loaded_before_is_still_the_error_that_names_both(

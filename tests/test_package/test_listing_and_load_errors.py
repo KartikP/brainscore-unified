@@ -106,7 +106,9 @@ def _forbidden(*args, credentials=False, **kwargs):
 def test_a_refused_request_of_an_old_plugin_is_private_not_gone(credentials):
     message = _raise_inside(_raise_from(lambda: _forbidden(credentials=credentials)), files='data')
     assert "the request for its data was refused" in message and 'so the file is private' in message
-    assert 'no longer' not in message and 'packaging script of its data folder' in message
+    assert 'no longer' not in message and 'packaging script' not in message
+    assert message.endswith('It is for the Brain-Score organization only and has no local build. Ask the Brain-Score '
+                            'maintainers for access: https://github.com/brain-score/vision/issues')
 
 
 def _core_fetch(signed, unsigned):
@@ -219,6 +221,8 @@ def test_a_refused_file_with_no_packaging_script_says_so(monkeypatch):
 # from the code; a refusal of each other name prints the command that builds that data identifier.
 _NO_LOCAL_BUILD = {'neural or behavioral data': {'Lahner2024-fMRI', 'Yeatman2021'},
                    'stimulus set': {'BOLDMoments', 'Yeatman2021', 'allen2022-nsd', 'allen2022-nsd-1000'}}
+# The names that a build writes but that load only with a stimulus set of the Brain-Score organization only.
+_NO_LOAD_AFTER_BUILD = {'Lahner2024-fMRI-timeresolved'}
 _REGISTERED = {
     'neural or behavioral data': {
         *(f'Algonauts2025-{part}-sub0{n}' for part in ('friends', 'friends-s7', 'ood') for n in (1, 2, 3, 5)),
@@ -242,8 +246,11 @@ def test_a_refused_request_of_each_unified_data_name_names_the_command_that_writ
     for name in names:
         with pytest.raises(LoadError) as caught, _explained(name, 'unified', kind):
             raise ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
-        command = None if name in _NO_LOCAL_BUILD[kind] else name
-        if command is None:
+        command = None if name in _NO_LOCAL_BUILD[kind] | _NO_LOAD_AFTER_BUILD else name
+        if name in _NO_LOAD_AFTER_BUILD:
+            assert 'A local build does not make it load: it loads with the stimulus set BOLDMoments' in \
+                str(caught.value) and 'package ' not in str(caught.value), name
+        elif command is None:
             assert 'It has no local build' in str(caught.value) and 'package ' not in str(caught.value), name
         else:
             assert f'Build it locally with: python -m brainscore.data package {command} (' in str(caught.value), name

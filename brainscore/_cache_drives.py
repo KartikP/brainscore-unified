@@ -48,5 +48,7 @@ def absent_drive_problems(environ=None, roots=None) -> dict:
         if drive is not None and not drive.is_dir():
             problems[variable] = (f'{variable}={value}: the drive {drive} is not there (not mounted). Connect the '
                                   f'drive, or set {variable} to a folder on a drive that is there before you start '
-                                  f'Python. No folder is made, so that the cache does not fill the system disk.')
+                                  f'Python. If {drive} is a normal folder and not a drive, make it first '
+                                  f'(mkdir -p {drive}). No folder is made, so that the cache does not fill the '
+                                  f'system disk.')
     return problems

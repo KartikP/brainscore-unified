@@ -95,6 +95,9 @@ def make(kind: str, identifier: str, package: Path | None = None, templates: Pat
     target = root / folder / name
     if target.exists():
         raise SystemExit(f'{target} exists: choose another identifier, or remove the folder.')
+    if target.with_suffix('.py').exists():
+        raise SystemExit(f"{target.with_suffix('.py')} exists: a folder {name}/ beside it would hide that module "
+                         'from import. Choose another identifier.')
     taken = _taken(kind, identifier)
     if taken:
         raise SystemExit(f"'{identifier}' is taken: {'; '.join(taken)}. Choose another identifier.")
