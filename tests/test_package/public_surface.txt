@@ -178,7 +178,6 @@ brainscore | brainscore.metrics.encoding | ridge
 brainscore | brainscore.metrics.encoding | row_kfold
 brainscore | brainscore.metrics.encoding | summarize
 brainscore | brainscore.metrics.readout | ProbabilitiesClassifier
-brainscore | brainscore.metrics.readout | RatingRegressor
 brainscore | brainscore.model_helpers | (empty)
 brainscore | brainscore.model_helpers.api_behavioral | PROVIDERS
 brainscore | brainscore.model_helpers.api_behavioral | answer_text
