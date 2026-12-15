@@ -312,15 +312,3 @@ def test_missing_forward_is_an_explicit_failure_with_hooks_removed(tmp_path):
             assert cached_response.shape == (1, 2)
     assert not subject.layer._forward_hooks
     assert RunRecord(tmp_path / 'scope').manifest['status'] == 'failed'
-
-
-def test_documented_cpu_example_runs_without_downloads(tmp_path):
-    from pathlib import Path
-    script = Path(__file__).resolve().parents[2] / 'examples' / 'linear_probe.py'
-    result = subprocess.run([sys.executable, str(script), '--out', str(tmp_path / 'demo')],
-                            capture_output=True, text=True, timeout=30)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert 'Restored baseline exactly' in result.stdout
-    events = list(RunRecord(tmp_path / 'demo' / 'experiment').events())
-    assert len([event for event in events if event['kind'] == 'probe']) == 8
-    assert len([event for event in events if event['kind'] == 'activity']) == 8

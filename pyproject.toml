@@ -68,6 +68,7 @@ test = [
 ]
 
 notebooks = [
+    "concept-erasure>=0.2.4,<0.3",  # lesson 12 fits LEACE
     "ipython",
     "jupyter",
     "matplotlib",
