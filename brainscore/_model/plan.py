@@ -15,6 +15,8 @@ from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.streaming import parse_channel
 from brainscore_core.session_drivers import refuse_variance, session_outputs
 
+from . import owners
+
 
 @dataclass(frozen=True)
 class SessionPlan:
@@ -85,7 +87,7 @@ def plan_session(model, session, passes: str) -> SessionPlan:
             answer_part, probability_part = _choose_answering_part(
                 model, session, task, answers, regions, delivery, passes)
             if task.response is not None:
-                by_answer = model._behavioral.by_answer(task)
+                by_answer = owners.by_answer(model, task)
             stimuli = _presented_table(session)
             if regions and answer_part != 'readout' and stimuli is not None:
                 # Regions recorded during the answering pass: refused, or grouped, before any fit.
@@ -198,7 +200,7 @@ def _choose_answering_part(model, session, task, answers, regions, delivery, pas
     """
     readout = model._behavioral
     readout.validate_task(task)
-    pick = readout._choose_path(task, answers, bool(regions))
+    pick = owners.choose_part(model, task, answers, bool(regions))
     path = pick[0]
     if (task.response is not None and path != 'readout' and model._memory == 'trial_history'
             and model._reply is None and model._likelihood is None):

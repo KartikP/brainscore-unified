@@ -108,13 +108,11 @@ def test_every_selection_is_made_once_per_session(delivery, monkeypatch):
     (6 for a table, 5 + n for n trials one at a time or streamed: 8 here), and the
     answer-or-reply test ran once per batch (1, or n).
     """
-    from brainscore._model.behavioral import BehavioralReadout
-    chosen, original = [], BehavioralReadout._choose_path
-    monkeypatch.setattr(BehavioralReadout, '_choose_path',
-                        lambda self, *a, **k: chosen.append(1) or original(self, *a, **k))
-    tested, by_answer = [], BehavioralReadout.by_answer
-    monkeypatch.setattr(BehavioralReadout, 'by_answer',
-                        lambda self, *a, **k: tested.append(1) or by_answer(self, *a, **k))
+    from brainscore._model import owners
+    chosen, original = [], owners.choose_part
+    monkeypatch.setattr(owners, 'choose_part', lambda *a, **k: chosen.append(1) or original(*a, **k))
+    tested, by_answer = [], owners.by_answer
+    monkeypatch.setattr(owners, 'by_answer', lambda *a, **k: tested.append(1) or by_answer(*a, **k))
     calls = []
     model = _reply_model(calls, memory='trial_history' if delivery == 'per trial' else None)
     task = TaskContext(instruction='Which?', response=Choice(['cat', 'dog']), fitting_stimuli=FITTING)
@@ -414,15 +412,19 @@ def test_each_cell_gives_the_frozen_part_records_and_refusals(table):
 
 @pytest.fixture
 def guard(monkeypatch):
-    """Counts each choice of the answering part."""
-    from brainscore._model.behavioral import BehavioralReadout
-    seen = {'chosen': 0}
-    choose = BehavioralReadout._choose_path
+    """Counts each choice of the answering part (not the check of the choice owner inside one)."""
+    from brainscore._model import owners
+    seen = {'chosen': 0, 'depth': 0}
+    choose = owners.choose_part
 
-    def counted_choose(self, *args, **kwargs):
-        seen['chosen'] += 1
-        return choose(self, *args, **kwargs)
-    monkeypatch.setattr(BehavioralReadout, '_choose_path', counted_choose)
+    def counted_choose(*args, **kwargs):
+        seen['chosen'] += not seen['depth']
+        seen['depth'] += 1
+        try:
+            return choose(*args, **kwargs)
+        finally:
+            seen['depth'] -= 1
+    monkeypatch.setattr(owners, 'choose_part', counted_choose)
     return seen
 
 
