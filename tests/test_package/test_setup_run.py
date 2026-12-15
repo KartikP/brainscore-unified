@@ -93,6 +93,10 @@ def publish_unified(tmp, peers):
 @pytest.fixture
 def installed(workspace):
     """An install made by setup.sh from four local remotes (shallow clones of one branch)."""
+    return make_install(workspace)
+
+
+def make_install(workspace, before_setup=None):
     tmp = workspace.parent
     peers = {}
     for name in REPOSITORIES:
@@ -110,6 +114,8 @@ def installed(workspace):
     for name in REPOSITORIES:
         git(tmp, tmp, 'clone', '--quiet', '--depth', '1', '--single-branch', '--branch', BRANCH,
             f'file://{tmp / "remotes" / name}.git', str(workspace / name))
+    if before_setup is not None:
+        before_setup(workspace)
     result = run_setup(workspace, environments=[])
     assert result.returncode == 0, result.stderr
     return workspace
@@ -204,3 +210,27 @@ def test_a_failed_update_keeps_the_manifest_and_a_second_update_completes_it(ins
     assert heads(installed) == dict(before, core=newer_core, unified=second)
     assert f'unified   {BRANCH} {second}' in manifest(installed)
     assert not (installed / 'install-update.txt').exists()
+
+
+def update_peers_and_unified(tmp, before, core_files=None, language_files=None):
+    """Publish new core and language commits, and a unified commit that names them; return the targets."""
+    peers = {name: before[name] for name in ('core', 'vision', 'language')}
+    peers['core'] = commit_to_remote(tmp, 'core', core_files or {'core.py': 'x = 1'})
+    peers['language'] = commit_to_remote(tmp, 'language', language_files or {'language.py': 'x = 1'})
+    return dict(peers, unified=publish_unified(tmp, peers))
+
+
+def test_a_local_unified_commit_from_before_the_setup_stays_on_a_branch(workspace):
+    def local_commit(work):
+        (work / 'unified' / 'mine.py').write_text('z = 3')
+        git(work.parent, work / 'unified', 'add', '-A')
+        git(work.parent, work / 'unified', 'commit', '--quiet', '-m', 'mine')
+    installed = make_install(workspace, before_setup=local_commit)
+    tmp = installed.parent
+    mine = git(tmp, installed / 'unified', 'rev-parse', 'HEAD')
+    targets = update_peers_and_unified(tmp, heads(installed))
+    result = run_setup(installed, '--update', environments=['umi-test'])
+    assert result.returncode == 0, result.stderr
+    assert heads(installed)['unified'] == targets['unified']
+    assert git(tmp, installed / 'unified', 'branch', '--contains', mine).split() == [f'before-update-{mine[:7]}']
+    assert f'before-update-{mine[:7]}' in result.stdout

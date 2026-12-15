@@ -113,6 +113,19 @@ write_manifest() {
     } | tee "$MANIFEST"
 }
 
+keep_unified_tip() {
+    # A shallow clone cannot show that origin has the tip of the unified branch ($1), so
+    # the tip stays on a local branch before the branch moves.
+    local name="before-update-${1:0:7}" existing
+    existing="$(git -C "$WORKDIR/unified" rev-parse --verify --quiet "refs/heads/$name" || true)"
+    if [[ -z "$existing" ]]; then
+        git -C "$WORKDIR/unified" branch "$name" "$1"
+    elif [[ "$existing" != "$1" ]]; then
+        fail "Error: unified has a branch $name at another commit. Rename it, then run --update again."
+    fi
+    echo "The previous tip of unified stays on the branch $name"
+}
+
 update_repositories() {
     # Every check comes before the first change of a repository.
     [[ -f "$MANIFEST" ]] || fail "Error: no $MANIFEST: --update is for an install that setup.sh made."
@@ -159,8 +172,12 @@ update_repositories() {
             git -C "$WORKDIR/$r" fetch --quiet --depth 1 origin "$target"
         fi
     done
-    # All commits are here; only now do the checkouts move. A commit left behind is the one
-    # of install-manifest.txt, which the remote keeps: no own commit is lost.
+    # All commits are here; only now do the checkouts move. The peers move with --detach, so
+    # their branches stay; the previous tip of the unified branch stays on its own branch.
+    head="$(git -C "$WORKDIR/unified" rev-parse HEAD)"
+    if [[ "$head" != "$new" ]]; then
+        keep_unified_tip "$head"
+    fi
     for r in core vision language; do
         git -C "$WORKDIR/$r" checkout --quiet --detach "$(commit_in "$PENDING" "$r")"
     done
