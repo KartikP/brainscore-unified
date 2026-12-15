@@ -406,21 +406,33 @@ _HOSTED_STIMULI = {'allen2022-nsd', 'allen2022-nsd-1000'}
 # The stimulus sets that also read the THINGS images, which the things-images builder puts in place.
 _THINGS_IMAGES = {'cneuromod-things', 'things-eeg2'}
 _NO_BUILD = ("It has no local build: docs/guides/data.md names the data sets that are for the Brain-Score "
-             "organization only.")
+             "organization only. Ask the Brain-Score maintainers for access.")
+# The assemblies that load with a stimulus set that is for the Brain-Score organization only and has no local build:
+# their own build does not make them load.
+_PRIVATE_STIMULI = {'Lahner2024-fMRI-timeresolved': 'BOLDMoments'}
 
 
-def _local_build(identifier: str, files: str = 'neural or behavioral data', command: str | None = None) -> str:
+def _local_build(identifier: str, files: str = 'neural or behavioral data', command: str | None = None,
+                 domain: str = 'unified') -> str:
     """How a user builds a refused file locally: the packaging command of the data identifier ``identifier`` (or of
     the build that writes the file of a registered sha1), or that no such command exists. ``command``: the command
-    that the loader names for the refused file (``--part`` for a file of one part)."""
+    that the loader names for the refused file (``--part`` for a file of one part); ``domain``: the package whose
+    loader was refused."""
     if files == 'stimulus set' and identifier in _HOSTED_STIMULI:
         return _NO_BUILD
+    if identifier in _PRIVATE_STIMULI:
+        return (f'A local build does not make it load: it loads with the stimulus set {_PRIVATE_STIMULI[identifier]}, '
+                f'which is for the Brain-Score organization only and has no local build. Ask the Brain-Score '
+                f'maintainers for access.')
     if identifier in data_builder_registry:
         name, builder = identifier, data_builder_registry[identifier]()
     else:
         name, builder = next(((name, factory()) for name, factory in dict.items(data_builder_registry)
                               if identifier in {Path(file).stem.removeprefix('stimulus_').removeprefix('assy_')
                                                 for file in factory().sha1}), (None, None))
+        if builder is None and domain in _ISSUES:
+            return (f'It is for the Brain-Score organization only and has no local build. Ask the Brain-Score '
+                    f'maintainers for access: {_ISSUES[domain]}')
         if builder is None:
             return ('Build it locally from the source with the packaging script of its data folder '
                     '(data_packaging/), if it has one.')
@@ -455,7 +467,8 @@ class _explained:
             raise LoadError(
                 f"'{self.identifier}' can't load: the request for its {self.files} was refused "
                 f"({type(error).__name__}: {str(error).splitlines()[0][:200]}), so the file is private. "
-                f"{_local_build(self.identifier, self.files, getattr(error, 'command', None))}") from error
+                f"{_local_build(self.identifier, self.files, getattr(error, 'command', None), self.domain)}"
+            ) from error
         if self.domain == 'unified':        # a unified data load: only the private-data text
             return False
         if _gone(error) and 'NoCredentialsError' not in repr(error):   # no credentials: not gone
