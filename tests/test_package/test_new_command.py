@@ -6,7 +6,12 @@ import pytest
 import brainscore
 from brainscore import new
 
-TEMPLATES = Path(__file__).parents[2] / 'templates'
+TEMPLATES = Path(__file__).parents[2] / 'templates'           # the copy beside the tests, also when installed
+# ``python -m brainscore.new`` reads the templates beside the brainscore package: only a checkout has them, and the
+# kind folders of a checkout hold the conftest.py of the offline run. The setup job of GitHub runs these tests.
+CHECKOUT = (Path(brainscore.__file__).resolve().parents[1] / 'templates').is_dir()
+NEEDS_CHECKOUT = pytest.mark.skipif(not CHECKOUT, reason='needs a checkout of unified (templates beside the '
+                                                         'package); the setup job of GitHub runs it')
 
 
 @pytest.fixture
@@ -16,6 +21,7 @@ def package(tmp_path):
     return tmp_path / 'mylab'
 
 
+@NEEDS_CHECKOUT
 def test_the_command_makes_the_folder_with_the_identifier_and_prints_the_next_steps(package, capsys):
     assert new.main(['metric', 'my-metric', '--package', str(package)]) == 0
     folder = package / 'metrics' / 'my_metric'
@@ -28,6 +34,7 @@ def test_the_command_makes_the_folder_with_the_identifier_and_prints_the_next_st
     assert not [path for path in package.rglob('.*') if path.name.endswith('.new')]
 
 
+@NEEDS_CHECKOUT
 def test_the_pyproject_lines_are_not_printed_when_they_are_there(package, capsys):
     (package.parent / 'pyproject.toml').write_text('[project.entry-points."brainscore.plugins"]\nmylab = "mylab"\n')
     new.main(['tool', 'my-tool', '--package', str(package)])
@@ -128,13 +135,20 @@ def test_the_data_template_registers_three_identifiers_from_one(package):
 
 @pytest.mark.parametrize('kind', ['benchmarks', 'metrics', 'data', 'tools', 'capabilities'])
 def test_the_offline_run_collects_the_test_of_each_plugin_kind(kind):
-    """The test.py of a new plugin of each kind runs in the offline tier, from source and when installed."""
+    """The test.py of a new plugin of each kind runs in the offline tier, from source and when installed: the
+    installed run names it from ``brainscore/<kind>/`` on, as a plugin test."""
     import tomllib
-    from brainscore.validation.required_checks import _PLUGIN_TEST_FOLDERS, plugin_nodeid
+    from brainscore.validation.required_checks import plugin_nodeid
     from brainscore.validation.workspace import SUITES
     folder = f'brainscore/{kind}'
     root = Path(__file__).parents[2]
     assert folder in tomllib.loads((root / 'pyproject.toml').read_text())['tool']['pytest']['ini_options']['testpaths']
-    assert folder in SUITES['unified'] and (root / folder / 'conftest.py').is_file()
+    assert folder in SUITES['unified']
     assert plugin_nodeid(f'/site-packages/{folder}/my_plugin/test.py') == f'{folder}/my_plugin/test.py'
-    assert folder in _PLUGIN_TEST_FOLDERS          # installed_argument maps it to the installed copy
+
+
+@NEEDS_CHECKOUT
+def test_each_plugin_kind_folder_of_a_checkout_holds_the_conftest_of_the_offline_run():
+    root = Path(brainscore.__file__).resolve().parent
+    assert [kind for kind in ('benchmarks', 'metrics', 'data', 'tools', 'capabilities')
+            if not (root / kind / 'conftest.py').is_file()] == []

@@ -144,6 +144,7 @@ def test_a_command_with_a_folder_an_old_name_or_another_placeholder_is_found():
 # and each of its options exists (the parser of the module knows it: its ``--help``, or the ``--help`` of its
 # subcommand), and each script that ``bash``, ``python``, ``pytest`` or ``source`` runs is a file. The setup job of
 # GitHub runs two blocks from the install page itself (``python <this file> <page> <first line>`` prints one).
+CHECKOUT_ONLY = 'the shell blocks are read in a checkout; the setup job of GitHub runs it'
 SHELL_BLOCK = re.compile(r'^```(?:bash|sh|shell)[ \t]*\n(.*?)^```', re.M | re.S)
 MODULE = re.compile(r'python -m (brainscore[\w.]*)((?:[ \t]+(?:\\\n)?[^\s#|;&>]+)*)')
 PLACEHOLDER_WORD = re.compile(r'<[\w][\w .,/-]*>')
@@ -224,7 +225,7 @@ def shell_problems(name: str, block: str, folders=()) -> list:
     return found
 
 
-@pytest.mark.skipif(not SOURCE_CHECKOUT, reason='the shell blocks are read in a checkout')
+@pytest.mark.skipif(not SOURCE_CHECKOUT, reason=CHECKOUT_ONLY)
 def test_each_shell_block_of_the_texts_has_correct_syntax_and_names_what_exists():
     pages = [page for page in documents() if page.suffix == '.md']
     blocks = [(f'{page}:{number}', block, page) for page in pages
@@ -249,7 +250,7 @@ def test_a_shell_block_with_bad_syntax_an_unknown_option_or_an_absent_file_is_fo
     assert any('install/no-such-script.sh is not a file' in problem for problem in found)
 
 
-@pytest.mark.skipif(not SOURCE_CHECKOUT, reason='the shell blocks are read in a checkout')
+@pytest.mark.skipif(not SOURCE_CHECKOUT, reason=CHECKOUT_ONLY)
 def test_each_block_that_is_not_run_is_still_one_block_of_its_page():
     for page, first in NOT_RUN:
         block_starting(page, first)
