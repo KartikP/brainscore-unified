@@ -71,3 +71,7 @@ The benchmark turns the store off when the response comes in parts of layers, an
 the store off, 127 min, 12.6 GB peak; `alexnet` 0.237667 with the store on, 78 min, 13.1 GB peak. A later run of the
 same model and stimuli in parts computes the model passes again. See
 [its README](../../brainscore/benchmarks/gifford2022/README.md#the-small-form).
+It reads the data of the full form. Brain-Score hosts them for its organization only; without that access, build
+them first with `python -m brainscore.data package things-images --accept-licence` (the THINGS images), then
+`python -m brainscore.data package things-eeg2` (the EEG files). The
+[data README](../../brainscore/data/things_eeg2/README.md#rebuild) states the source, the terms and the disk space.

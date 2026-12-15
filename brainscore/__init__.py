@@ -48,7 +48,9 @@ class _Registry(dict):
     folder of its kind first, so it sees every registration; ``_import_plugins()`` imports
     every plugin folder of every kind. The same search covers the kind folders of each package that
     names itself in the entry point group ``brainscore.plugins`` (``_plugin_packages``), brainscore
-    first; an identifier on a line of two packages raises ``LoadError`` that names both. A
+    first; an identifier on a line of two packages raises ``LoadError`` that names both, also when one is an
+    outside package and the other is in ``domains`` (brainscore_vision, brainscore_language), whose identifier the
+    outside one would hide. A
     registration from another package also arrives when that package is imported. A plugin folder that fails to import raises ``LoadError`` with the
     cause when it is imported; nothing it registered stays.
 
@@ -60,10 +62,10 @@ class _Registry(dict):
     second registration is refused also before the folder was asked for.
     """
 
-    def __init__(self, name: str, folder: str, package: str = 'brainscore') -> None:
+    def __init__(self, name: str, folder: str, package: str = 'brainscore', domains: tuple = ()) -> None:
         super().__init__()
         self._sources: Dict[str, str] = {}
-        self._name, self._folder, self._package = name, folder, package
+        self._name, self._folder, self._package, self._domains = name, folder, package, domains
         self._deleted: set = set()          # keys deleted on purpose: no error when asked again
         self._complete = False
 
@@ -75,8 +77,8 @@ class _Registry(dict):
         owners = _owners(self._packages(), self._folder, self._name).get(key)
         if owners is None:
             return
-        if len({package for package, _ in owners}) > 1:
-            raise _in_two_packages(key, self._folder, owners)
+        for clash in _clashes(self, {key: owners}).values():
+            raise _in_two_packages(key, self._folder, clash)
         if len(owners) > 1:
             raise LoadError(f"'{key}' is registered by more than one plugin folder of "
                             f"{owners[0][0]}/{self._folder}: {', '.join(plugin for _, plugin in owners)}. "
@@ -222,11 +224,13 @@ class _Registry(dict):
 
 # Every plugin folder writes each identifier on a literal registry line (checked by
 # tests/test_package/test_plugin_registrations.py).
-model_registry: Dict[str, Callable[[], Subject]] = _Registry('model_registry', 'models')
-benchmark_registry: Dict[str, Callable[[], Benchmark]] = _Registry('benchmark_registry', 'benchmarks')
-metric_registry: Dict[str, Callable[[], Metric]] = _Registry('metric_registry', 'metrics')
-data_registry: Dict[str, Callable[..., Any]] = _Registry('data_registry', 'data')
-stimulus_set_registry: Dict[str, Callable[..., Any]] = _Registry('stimulus_set_registry', 'data')
+# ``domains``: the packages brainscore_<domain> whose registry of the same name the loader falls back to.
+model_registry: Dict[str, Callable[[], Subject]] = _Registry('model_registry', 'models', domains=('vision', 'language'))
+benchmark_registry: Dict[str, Callable[[], Benchmark]] = _Registry('benchmark_registry', 'benchmarks',
+                                                                   domains=('vision', 'language'))
+metric_registry: Dict[str, Callable[[], Metric]] = _Registry('metric_registry', 'metrics', domains=('vision',))
+data_registry: Dict[str, Callable[..., Any]] = _Registry('data_registry', 'data', domains=('vision', 'language'))
+stimulus_set_registry: Dict[str, Callable[..., Any]] = _Registry('stimulus_set_registry', 'data', domains=('vision',))
 # Factories of how each data plugin is packaged from its source (``brainscore.data.DataBuilder``).
 data_builder_registry: Dict[str, Callable[[], Any]] = _Registry('data_builder_registry', 'data')
 # Loaders of the tools of ``load_tool``: each takes the tool's configuration and returns a fresh tool.
@@ -269,9 +273,23 @@ def _in_two_packages(key: str, folder: str, owners: list) -> 'LoadError':
 def _check_one_package_each(registry: '_Registry') -> None:
     """Raise the ``LoadError`` of a load for the first identifier that is on a registry line of two packages, so
     that a listing shows no single row for it."""
-    for key, owners in sorted(_owners(registry._packages(), registry._folder, registry._name).items()):
-        if len({package for package, _ in owners}) > 1:
-            raise _in_two_packages(key, registry._folder, owners)
+    for key, owners in sorted(_clashes(registry, _owners(registry._packages(), registry._folder,
+                                                         registry._name)).items()):
+        raise _in_two_packages(key, registry._folder, owners)
+
+
+def _clashes(registry: '_Registry', owners: Dict[str, list]) -> Dict[str, list]:
+    """The entries of ``owners`` (``{identifier: [(package, plugin folder), ...]}``) on a registry line of two
+    packages, with the plugin folders of the domain packages of ``registry`` (brainscore_vision,
+    brainscore_language) added for an identifier of an outside package: the outside one would hide the domain one.
+    Brainscore itself may register a domain identifier again."""
+    outside = {key for key, found in owners.items() if any(package != 'brainscore' for package, _ in found)}
+    owners = dict(owners)
+    for domain in registry._domains if outside else ():
+        for key, plugins in _registered(f'brainscore_{domain}', registry._folder, registry._name).items():
+            if key in outside:
+                owners[key] = owners[key] + [(f'brainscore_{domain}', plugin) for plugin in plugins]
+    return {key: found for key, found in owners.items() if len({package for package, _ in found}) > 1}
 
 
 def _owners(packages: tuple, folder: str, registry: str) -> Dict[str, list]:
@@ -388,21 +406,33 @@ _HOSTED_STIMULI = {'allen2022-nsd', 'allen2022-nsd-1000'}
 # The stimulus sets that also read the THINGS images, which the things-images builder puts in place.
 _THINGS_IMAGES = {'cneuromod-things', 'things-eeg2'}
 _NO_BUILD = ("It has no local build: docs/guides/data.md names the data sets that are for the Brain-Score "
-             "organization only.")
+             "organization only. Ask the Brain-Score maintainers for access.")
+# The assemblies that load with a stimulus set that is for the Brain-Score organization only and has no local build:
+# their own build does not make them load.
+_PRIVATE_STIMULI = {'Lahner2024-fMRI-timeresolved': 'BOLDMoments'}
 
 
-def _local_build(identifier: str, files: str = 'neural or behavioral data', command: str | None = None) -> str:
+def _local_build(identifier: str, files: str = 'neural or behavioral data', command: str | None = None,
+                 domain: str = 'unified') -> str:
     """How a user builds a refused file locally: the packaging command of the data identifier ``identifier`` (or of
     the build that writes the file of a registered sha1), or that no such command exists. ``command``: the command
-    that the loader names for the refused file (``--part`` for a file of one part)."""
+    that the loader names for the refused file (``--part`` for a file of one part); ``domain``: the package whose
+    loader was refused."""
     if files == 'stimulus set' and identifier in _HOSTED_STIMULI:
         return _NO_BUILD
+    if identifier in _PRIVATE_STIMULI:
+        return (f'A local build does not make it load: it loads with the stimulus set {_PRIVATE_STIMULI[identifier]}, '
+                f'which is for the Brain-Score organization only and has no local build. Ask the Brain-Score '
+                f'maintainers for access.')
     if identifier in data_builder_registry:
         name, builder = identifier, data_builder_registry[identifier]()
     else:
         name, builder = next(((name, factory()) for name, factory in dict.items(data_builder_registry)
                               if identifier in {Path(file).stem.removeprefix('stimulus_').removeprefix('assy_')
                                                 for file in factory().sha1}), (None, None))
+        if builder is None and domain in _ISSUES:
+            return (f'It is for the Brain-Score organization only and has no local build. Ask the Brain-Score '
+                    f'maintainers for access: {_ISSUES[domain]}')
         if builder is None:
             return ('Build it locally from the source with the packaging script of its data folder '
                     '(data_packaging/), if it has one.')
@@ -437,7 +467,8 @@ class _explained:
             raise LoadError(
                 f"'{self.identifier}' can't load: the request for its {self.files} was refused "
                 f"({type(error).__name__}: {str(error).splitlines()[0][:200]}), so the file is private. "
-                f"{_local_build(self.identifier, self.files, getattr(error, 'command', None))}") from error
+                f"{_local_build(self.identifier, self.files, getattr(error, 'command', None), self.domain)}"
+            ) from error
         if self.domain == 'unified':        # a unified data load: only the private-data text
             return False
         if _gone(error) and 'NoCredentialsError' not in repr(error):   # no credentials: not gone
@@ -489,11 +520,11 @@ def _registry_lines(text: str, registry: str) -> list:
             and isinstance(target.slice.value, str)]
 
 
-def _listing(registry: _Registry, domains=('vision', 'language')):
+def _listing(registry: _Registry):
     """The identifiers of the unified registry ``registry`` (those on its registry lines and
     those another package registered), of each package of the entry point group
     ``brainscore.plugins`` (its name is the source) and of the registry of the same name in each of
-    ``domains`` (brainscore_vision, brainscore_language), with no plugin import. A package of the
+    its domains (brainscore_vision, brainscore_language), with no plugin import. A package of the
     group that is not found, or an identifier on a registry line of two packages, raises ``LoadError``."""
     import pandas as pd
     outside = [(identifier, package) for package in _plugin_packages()[1:]
@@ -502,7 +533,7 @@ def _listing(registry: _Registry, domains=('vision', 'language')):
     unified = (set(dict.keys(registry)) | set(_registered(registry._package, registry._folder, registry._name))
                ) - {identifier for identifier, _ in outside}
     rows = [(identifier, 'unified') for identifier in sorted(unified)] + outside
-    for domain in domains:
+    for domain in registry._domains:
         rows += [(identifier, domain)
                  for identifier in _registered(f'brainscore_{domain}', registry._folder, registry._name)]
     table = pd.DataFrame(rows, columns=['identifier', 'source'])
@@ -532,7 +563,7 @@ def list_benchmarks():
 def list_metrics():
     """Every metric identifier ``load_metric`` can find, as a table of ``identifier`` and ``source``
     (unified or vision)."""
-    return _listing(metric_registry, domains=('vision',))
+    return _listing(metric_registry)
 
 
 def list_data():
@@ -543,9 +574,9 @@ def list_data():
     loaders is on two rows."""
     import pandas as pd
     tables = [_listing(data_registry).assign(loader='load_dataset'),
-              _listing(stimulus_set_registry, domains=('vision',)).assign(loader='load_stimulus_set')]
+              _listing(stimulus_set_registry).assign(loader='load_stimulus_set')]
     loaded = set(tables[0]['identifier']) | set(tables[1]['identifier'])
-    built = _listing(data_builder_registry, domains=())
+    built = _listing(data_builder_registry)
     tables.append(built[~built['identifier'].isin(loaded)].assign(loader='build only'))
     return pd.concat(tables, ignore_index=True)
 

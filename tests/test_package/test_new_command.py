@@ -98,6 +98,14 @@ def test_a_folder_that_exists_is_refused_and_left_as_it_is(package):
     assert [path.name for path in (package / 'tools' / 'my_tool').iterdir()] == ['mine.py']
 
 
+def test_a_folder_name_of_a_module_beside_it_is_refused(package):
+    (package / 'data').mkdir()
+    (package / 'data' / 'local.py').write_text('mine')
+    with pytest.raises(SystemExit, match='local.py exists: a folder local/ beside it would hide that module'):
+        new.make('data', 'local', package=package, templates=TEMPLATES)
+    assert sorted(path.name for path in (package / 'data').iterdir()) == ['local.py']
+
+
 def test_an_identifier_registered_in_brainscore_is_refused(package):
     with pytest.raises(SystemExit, match="'chance-baseline' is taken: chance-baseline in brainscore/models/"):
         new.make('model', 'chance-baseline', package=package, templates=TEMPLATES)
