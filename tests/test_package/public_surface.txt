@@ -94,9 +94,6 @@ brainscore | brainscore.experiments | replay_calls
 brainscore | brainscore.experiments | replay_sessions
 brainscore | brainscore.experiments.attribution | attribute
 brainscore | brainscore.experiments.attribution | patch
-brainscore | brainscore.experiments.attribution | reference_digest
-brainscore | brainscore.experiments.attribution | validate_reference
-brainscore | brainscore.experiments.induced_dyslexia | READING_TESTS
 brainscore | brainscore.experiments.induced_dyslexia | induced_dyslexia
 brainscore | brainscore.experiments.reasoning | RecordReasoning
 brainscore | brainscore.experiments.replay | compare_outputs
@@ -110,7 +107,6 @@ brainscore | brainscore.experiments.runner | Repetition
 brainscore | brainscore.experiments.runner | RunContext
 brainscore | brainscore.experiments.runner | SessionProtocol
 brainscore | brainscore.experiments.runner | Tool
-brainscore | brainscore.experiments.runner | participate_observed
 brainscore | brainscore.experiments.task | Intervene
 brainscore | brainscore.experiments.task | RecordBehavior
 brainscore | brainscore.experiments.task | RecordNeural
