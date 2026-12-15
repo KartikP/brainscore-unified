@@ -213,8 +213,8 @@ def test_a_bad_prompt_layout_is_refused_before_the_readout_fit():
 # The guard test runs every cell that runs again as a stream (the trial-history rows
 # answer one trial at a time), a second session that recalls the first task with other
 # outputs, and the three routes of the legacy facade (``label``, ``probabilities``,
-# ``reading_times``): in each session the answering part is chosen one time, and the
-# answering code finds the plan's decision each time it reads it.
+# ``reading_times``) and a subject wrapped for provenance: in each session the
+# answering part is chosen one time, in the plan, and the answering code reads only it.
 
 TABLE = Path(__file__).parent / 'fixtures' / 'answering_parts.json'
 CHOICE, PROBABILITIES, RT = 'behavior:choice', 'behavior:probabilities', 'behavior:rt'
@@ -348,7 +348,7 @@ def cells():
 
 def _plan_fields(plan):
     """The plan's decision: the part that answers, the probability part, answer or reply."""
-    return {'part': plan.pick[0], 'probability': plan.pick[1], 'by_answer': plan.by_answer}
+    return {'part': plan.answer_part, 'probability': plan.probability_part, 'by_answer': plan.by_answer}
 
 
 def run(model, form, outputs, streaming=False, task=None):
@@ -414,61 +414,51 @@ def test_each_cell_gives_the_frozen_part_records_and_refusals(table):
 
 @pytest.fixture
 def guard(monkeypatch):
-    """Counts each choice of the answering part and each read of the plan that misses it."""
+    """Counts each choice of the answering part."""
     from brainscore._model.behavioral import BehavioralReadout
-    from brainscore._model.plan import SessionPlan
-    seen = {'chosen': 0, 'missed': 0, 'read': 0}
-    choose, pick_for = BehavioralReadout._choose_path, SessionPlan.pick_for
+    seen = {'chosen': 0}
+    choose = BehavioralReadout._choose_path
 
     def counted_choose(self, *args, **kwargs):
         seen['chosen'] += 1
         return choose(self, *args, **kwargs)
-
-    def counted_pick_for(self, *args, **kwargs):
-        pick = pick_for(self, *args, **kwargs)
-        seen['read'] += 1
-        seen['missed'] += pick is None
-        return pick
     monkeypatch.setattr(BehavioralReadout, '_choose_path', counted_choose)
-    monkeypatch.setattr(SessionPlan, 'pick_for', counted_pick_for)
     return seen
 
 
 def _guarded(guard, *sessions):
-    """Run each ``(model, form, outputs, streaming, task)``; return ``(chosen, missed)`` of each that ran."""
+    """Run each ``(model, form, outputs, streaming, task)``; return the choices of each that ran."""
     counts = []
     for model, form, outputs, streaming, task in sessions:
-        guard.update(chosen=0, missed=0, read=0)
-        cell = run(model, form, outputs, streaming, task)
-        if 'refused' not in cell:
-            assert guard['read'], 'the answering code read no plan'
-            counts.append((guard['chosen'], guard['missed']))
+        guard.update(chosen=0)
+        if 'refused' not in run(model, form, outputs, streaming, task):
+            counts.append(guard['chosen'])
     return counts
 
 
-def test_each_session_that_runs_chooses_once_and_reads_the_plan_each_time(table, guard):
+def test_each_session_that_runs_chooses_once(table, guard):
     failed = []
     for key, row, memory, form, outputs in cells():
         if 'refused' in table.get(key, table.get(key.replace(' history | ', ' | ', 1), {'refused': 1})):
             continue
         model = _model(row, memory)
         for streaming in (False, True):
-            for chosen, missed in _guarded(guard, (model, form, outputs, streaming, None)):
-                if chosen != 1 or missed:
-                    failed.append(f'{key} (stream {streaming}): chosen {chosen} times, missed {missed}')
+            for chosen in _guarded(guard, (model, form, outputs, streaming, None)):
+                if chosen != 1:
+                    failed.append(f'{key} (stream {streaming}): chosen {chosen} times')
     assert not failed, '\n'.join(failed)
 
 
 @pytest.mark.parametrize('row', ['readout stated', 'reply+readout', 'likelihood+readout stated'])
-def test_a_recalled_task_with_other_outputs_reads_the_plan(guard, row):
+def test_a_recalled_task_with_other_outputs_chooses_once(guard, row):
     model = _model(next(r for r in ROWS if r[0] == row), None)
     task = _task('Choice')
     counts = _guarded(guard, *[(model, 'Choice', outputs, False, task)
                                for outputs in ([CHOICE], [PROBABILITIES], [CHOICE], [CHOICE, REGION])])
-    assert counts and all(count == (1, 0) for count in counts), counts
+    assert counts and all(count == 1 for count in counts), counts
 
 
-def test_the_facade_routes_read_the_plan(guard):
+def test_the_facade_routes_choose_once(guard):
     from brainscore_core.legacy_facade import LegacyBenchmarkFacade
     counts = []
     for row, route in (('answer+reply', 'label'), ('readout stated', 'probabilities'),
@@ -481,18 +471,27 @@ def test_the_facade_routes_read_the_plan(guard):
         else:
             facade.start_behavioral_task('reading_times')
         for _ in range(2):          # the one task object is sent with each measurement
-            guard.update(chosen=0, missed=0, read=0)
+            guard.update(chosen=0)
             if route == 'reading_times':
                 facade.digest_text(['real', 'x'])
             else:
                 facade.look_at(ANSWERED)
-            counts.append((route, guard['chosen'], guard['missed'], bool(guard['read'])))
-    assert all(count[1:] == (1, 0, True) for count in counts), counts
+            counts.append((route, guard['chosen']))
+    assert all(count[1] == 1 for count in counts), counts
 
 
 @pytest.mark.parametrize('row, form, outputs', [('reply+readout', 'Choice', [CHOICE, REGION]),
                                                 ('readout stated', 'Choice', [CHOICE, PROBABILITIES])])
-def test_a_subject_wrapped_for_provenance_reads_the_plan(guard, row, form, outputs):
+def test_a_subject_wrapped_for_provenance_chooses_once(guard, row, form, outputs):
     from brainscore.model_helpers.provenance import ProvenanceSubject
     model = _model(next(r for r in ROWS if r[0] == row), None)
-    assert _guarded(guard, (ProvenanceSubject(model, {'source': 'wrapped'}), form, outputs, False, None)) == [(1, 0)]
+    assert _guarded(guard, (ProvenanceSubject(model, {'source': 'wrapped'}), form, outputs, False, None)) == [1]
+
+
+def test_the_answering_code_outside_a_session_is_refused():
+    model = _model(next(r for r in ROWS if r[0] == 'reply'), None)
+    with pytest.raises(RuntimeError, match='answers come only from a session'):
+        model._behavioral.start_task(_task('Choice'))
+    model._behavioral.task = _task('Choice')
+    with pytest.raises(RuntimeError, match='answers come only from a session'):
+        model._behavioral.respond(ANSWERED, [CHOICE])

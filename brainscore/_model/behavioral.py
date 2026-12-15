@@ -61,10 +61,6 @@ class BehavioralReadout:
         # With memory='trial_history': the episode's earlier trials as (prompt, reply),
         # kept from begin until end (BrainScoreModel._begin_episode empties it).
         self.history: list = []
-        # The part that answers ('generation', 'likelihood' or 'readout') and, for
-        # a Choice that asks for them, where its implied probabilities come from.
-        self.response_path: Optional[str] = None
-        self.probability_source: Optional[str] = None
         # The last configuration that completed (mark_configured), so the same
         # task can reuse it after a session gave the caller's task back.
         # Dropped when the model changes or is reset.
@@ -76,8 +72,7 @@ class BehavioralReadout:
         self._resets = 0    # counts resets, so a session does not undo one
 
     _STATE = ('task', 'readout_classifier',
-              'configured_from', '_configured_as', '_stale', 'history',
-              'response_path', 'probability_source')
+              'configured_from', '_configured_as', '_stale', 'history')
 
     @staticmethod
     def _fitting_content(fitting) -> Any:
@@ -217,12 +212,12 @@ class BehavioralReadout:
         self._restore(current)
         return False
 
-    def start_task(self, task: TaskContext, formats) -> None:
-        """Configure ``task``; fit the readout when it serves the requested ``formats``.
+    def start_task(self, task: TaskContext) -> None:
+        """Configure ``task`` for the running session; fit the readout when its plan names it.
 
-        ``formats`` are the outputs a session requests; a later session that
-        requests a format the readout serves fits it then (``fit_for``).
-        Fitting stimuli reach the readout with only the input modalities the
+        A later session whose plan names the readout fits it then (``fit_for``).
+        Outside a session it is refused (``RuntimeError``): answers come only
+        from a session, whose plan chose the part that answers. Fitting stimuli reach the readout with only the input modalities the
         model declares (rule 5.5); the caller's table is never changed. The
         same TaskContext object sent again, as a facade session does for every
         measurement, keeps the fitted readout; a new task, an edited one,
@@ -230,8 +225,9 @@ class BehavioralReadout:
         configuration that completed is recalled for the same unchanged
         task after a session gave the caller's task back.
         """
+        self._plan()
         if self.is_configured_for(task) or self.recall(task):
-            if self.fit_for(formats):
+            if self.fit_for():
                 self.mark_configured(self.configured_from or task)
             return
         from dataclasses import replace
@@ -242,14 +238,9 @@ class BehavioralReadout:
         try:
             self.task = declared
             self.validate_task(declared)
-            self.response_path = self.probability_source = self.readout_classifier = None
+            self.readout_classifier = None
             if declared.response is not None or declared.task_type != 'passive':
-                # A session chose the answering part once, in its plan.
-                planned = self._planned(declared, formats)
-                picks = [planned] if planned is not None else self._eligible_picks(declared)
-                self.response_path = picks[0][0]
-                self.probability_source = next((source for _, source in picks if source), None)
-                self.fit_for(formats, picks)
+                self.fit_for()
         except BaseException:
             self.abandon()   # a half-built task is never reused
             raise
@@ -292,50 +283,30 @@ class BehavioralReadout:
                 and not response.verbatim and task.present is None
                 and not isinstance(response.labels, str) and owner._memory != 'trial_history')
 
-    def _planned(self, task, formats):
-        """The answering part the running session's plan chose for ``task`` and ``formats``, or None."""
+    def _plan(self):
+        """The running session's plan; outside a session, a refusal."""
         plan = self.owner._session_plan
-        return None if plan is None or formats is None else plan.pick_for(task, formats)
+        if plan is None:
+            raise RuntimeError(f"Subject '{self.owner.identifier}' was asked to answer outside a "
+                               "session; answers come only from a session (participate).")
+        return plan
 
-    def _eligible_picks(self, task) -> list:
-        """The selection of each format ``task`` can be answered in, one format at a time.
+    def fit_for(self) -> bool:
+        """Fit the readout of the configured task once, when the session's plan names it.
 
-        The setup and its reuse both use it. The setup is keyed by the task alone:
-        a single format never crosses two parts, so every refusal comes before the
-        fit. A probability or log-probability format that no part serves is skipped: a session that
-        requests it is refused by its own selection, before any compute.
+        The plan names the readout when it answers the task or gives its
+        probabilities. Returns whether it fitted.
         """
-        from brainscore_core.compatibility import ExecutionNotFeasibleError
-        from brainscore_core.responses import response_channels
-        picks = []
-        for output in response_channels(task.response):
-            try:
-                picks.append(self._choose_path(task, [output]))
-            except ExecutionNotFeasibleError:
-                if output not in self._PROBABILITY_SIDE | {LOG_PROBABILITIES}:
-                    raise
-        return picks
-
-    def fit_for(self, formats=None, picks=None) -> bool:
-        """Fit the readout of the configured task once, when ``formats`` need it.
-
-        The readout is needed when it answers the task or owns a requested
-        format (``formats=None``: any format of the task). Returns whether it fitted.
-        """
+        plan = self._plan()
         if self.task is None or self.readout_classifier is not None:
             return False
-        if formats is None:
-            picks = picks or self._eligible_picks(self.task)
-        else:
-            picks = [self._planned(self.task, formats) or self._choose_path(self.task, formats)]
-        if not any('readout' in pick for pick in picks):
+        if 'readout' not in (plan.answer_part, plan.probability_part):
             return False
         self.fit_behavioral_readout(self.task.fitting_stimuli)
         return True
 
     def _clear_task(self) -> None:
         self.history = []
-        self.response_path = self.probability_source = None
         self.task = None
         self.readout_classifier = None
         self.configured_from = None
@@ -596,8 +567,8 @@ class BehavioralReadout:
                 + '. Paths tried: ' + '; '.join(f'{p} needs {need}' for p, need in needs.items()),
                 task_type=task.task_type)
         if log_probabilities and not (requested == {LOG_PROBABILITIES} and unread):
-            # The task's choice format keeps an owner that can serve the task, as the setup
-            # of the task always checked (``_eligible_picks``); the likelihood answers it here.
+            # The task's choice format keeps an owner that can serve the task; the likelihood
+            # answers it here.
             # A session that requests only the log probabilities and that nothing else reads
             # needs no choice owner (as the probability-only pass below).
             self._choice_owner_serves(task)
@@ -627,10 +598,8 @@ class BehavioralReadout:
         so the recording is still the prompt pass.
         """
         from brainscore_core.responses import Choice, Scale, Segments, Text, labels_of
-        owner, task = self.owner, self.task
-        response, path, probability_source = task.response, self.response_path, self.probability_source
-        planned = self._planned(task, channels)
-        path, probability_source = planned or self._choose_path(task, channels, bool(regions))
+        owner, task, plan = self.owner, self.task, self._plan()
+        response, path, probability_source = task.response, plan.answer_part, plan.probability_part
         layers = {region: list(region_selector(owner, region).layer_paths) for region in regions}
         labels = labels_of(response)
         # Every trial's prompt is built first, so a bad layout fails before any compute
@@ -676,20 +645,14 @@ class BehavioralReadout:
                         outputs, answers.in_order(values, labels), stimuli)
         else:
             score_first = path == 'generation' and probability_source == 'likelihood'
-            # Trial history without a reply or likelihood part: a session's plan refused it
-            # before any set-up; a direct call with no matching plan is refused here.
+            # Trial history without a reply or likelihood part: the session's plan refused it.
             remember = owner._memory == 'trial_history'
-            if planned is None and remember and owner._reply is None and owner._likelihood is None:
-                raise ValueError("memory='trial_history' needs reply= or likelihood=; answer= cannot see "
-                                 'earlier trials.')
 
             def with_history(prompt):
                 return replace(prompt, history=tuple(self.history)) if remember else prompt
 
             # Within generation: the answer part or the reply part (the plan's decision).
-            by_answer = (self.owner._session_plan.by_answer if planned is not None
-                         else self.by_answer(task))
-            by_reply = owner._reply is not None and not by_answer
+            by_reply = owner._reply is not None and not plan.by_answer
             if path == 'likelihood':
                 def call(row, prompt):
                     parts.note('likelihood', owner._likelihood, serves=channels)
@@ -954,8 +917,7 @@ class BehavioralReadout:
         # region in one session).
         from brainscore.model_helpers.extractors import LayerDtypesDiffer
         joint = None
-        plan = owner._session_plan
-        if (plan.regions_per_pass if plan is not None else 'all') == 'all':
+        if owner._session_plan.regions_per_pass == 'all':
             all_layers = self._readout_requests(layers, 'all')[0]
             try:
                 joint = extract(all_layers)
