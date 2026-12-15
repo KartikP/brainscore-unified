@@ -8,7 +8,8 @@ import torch
 
 from brainscore.experiments import Experiment, SessionProtocol, TorchInstrumentation
 from brainscore.run_record import RunRecord
-from brainscore.tools import attach_tools, load_tool
+from brainscore import load_tool
+from brainscore.tools import attach_tools
 from brainscore_core.events import Selection
 from brainscore_core.streaming import Session, StreamEvent
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly

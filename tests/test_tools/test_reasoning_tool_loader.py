@@ -5,7 +5,8 @@ import pytest
 
 from brainscore.experiments import Experiment, RecordReasoning, compare_outputs
 from brainscore.run_record import RunRecord
-from brainscore.tools import attach_tools, load_tool
+from brainscore import load_tool
+from brainscore.tools import attach_tools
 from tests.test_experiments.test_reasoning_recorder import StreamingSubject, answering, protocol
 
 pytestmark = pytest.mark.unit

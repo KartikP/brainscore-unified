@@ -275,8 +275,6 @@ brainscore | brainscore.tools | explore_layer_mapping
 brainscore | brainscore.tools | extract_features_by_layer
 brainscore | brainscore.tools | find_block_groups
 brainscore | brainscore.tools | inspect_model
-brainscore | brainscore.tools | list_tools
-brainscore | brainscore.tools | load_tool
 brainscore | brainscore.tools | normalize_by_ceiling
 brainscore | brainscore.tools | per_voxel_train_test
 brainscore | brainscore.tools | rsa_layer_sweep

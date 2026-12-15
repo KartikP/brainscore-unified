@@ -46,7 +46,7 @@ Its phrases and encoder are synthetic; it demonstrates integration only.
 ### Fit, save, and reload
 
 ```
-from brainscore.tools import load_tool
+from brainscore import load_tool
 
 probe = load_tool("linear-probe", target="language", name="gender")
 probe = probe.fit(
@@ -197,7 +197,7 @@ compares baseline/erased/restored conditions and checks restoration. It is an
 integration demonstration, not a trained-model or human validation.
 
 ```
-from brainscore.tools import load_tool
+from brainscore import load_tool
 
 eraser = load_tool("leace", target="language").fit(
     discovery_activity, discovery_labels,
@@ -294,7 +294,7 @@ synthetic encoder. This qualifies integration on that fixture, not real-model
 or human effects.
 
 ```
-from brainscore.tools import load_tool
+from brainscore import load_tool
 
 direction = load_tool("contrastive-steering", target="language", strength=0.5).fit(
     discovery_activity, discovery_labels,

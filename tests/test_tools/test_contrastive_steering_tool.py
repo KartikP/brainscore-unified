@@ -11,7 +11,8 @@ import torch
 
 from brainscore.experiments import Experiment, SessionProtocol, TorchInstrumentation
 from brainscore.run_record import RunRecord
-from brainscore.tools import attach_tools, load_tool
+from brainscore import load_tool
+from brainscore.tools import attach_tools
 from brainscore_core.streaming import Session, StreamEvent
 from brainscore_core.events import Selection
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
@@ -234,7 +235,7 @@ def test_saved_maps_load_and_apply_without_fitting_or_tensor_libraries(tmp_path)
     script = '''
 import sys
 import numpy as np
-from brainscore.tools import list_tools, load_tool
+from brainscore import list_tools, load_tool
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 assert 'contrastive-steering' in list_tools()
 activity = NeuroidAssembly(np.ones((2, 3)), dims=('presentation', 'neuroid'), coords={

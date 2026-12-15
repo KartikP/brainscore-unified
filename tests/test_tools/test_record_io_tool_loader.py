@@ -10,7 +10,8 @@ from brainscore.experiments import (
     compare_outputs, replay_sessions,
 )
 from brainscore.run_record import RecordingBudgetExceeded, RunRecord
-from brainscore.tools import attach_tools, load_tool
+from brainscore import load_tool
+from brainscore.tools import attach_tools
 from brainscore_core.contract import Subject
 from brainscore_core.streaming import Session, StreamEvent
 

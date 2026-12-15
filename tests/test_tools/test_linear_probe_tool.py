@@ -16,7 +16,8 @@ from brainscore.experiments import (
 )
 from brainscore.run_record import RunRecord
 from brainscore import tool_registry
-from brainscore.tools import attach_tools, list_tools, load_tool
+from brainscore import list_tools, load_tool
+from brainscore.tools import attach_tools
 from brainscore_core.contract import Subject
 from brainscore_core.events import Selection
 from brainscore_core.streaming import Session, StreamEvent
@@ -293,7 +294,7 @@ def test_attached_probe_preserves_training_mode_rng_outputs_and_gradients(tmp_pa
 
 def test_loading_tool_catalog_does_not_import_heavy_model_dependencies():
     result = subprocess.run([sys.executable, '-c',
-        'import sys; from brainscore.tools import list_tools, load_tool; '
+        'import sys; from brainscore import list_tools, load_tool; '
         'assert "linear-probe" in list_tools(); '
         'load_tool("linear-probe", target="language"); '
         'assert not ({"torch", "transformers", "sklearn"} & set(sys.modules))'],

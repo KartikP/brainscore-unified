@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from brainscore.experiments import Experiment, SessionProtocol, TorchInstrumentation
-from brainscore.tools import load_tool
+from brainscore import load_tool
 from linear_probe import TextFixture, make_session
 
 
