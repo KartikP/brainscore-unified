@@ -110,3 +110,42 @@ def test_brainscoremodel_subclasses_subject():
     from brainscore_core.contract import Subject
     assert issubclass(BrainScoreModel, Subject)
     assert BrainScoreModel.__bases__ == (Subject,)
+
+
+# -- Public observation surface: ``model`` -----------------------------------
+
+def test_model_is_the_object_given_and_read_only():
+    network = object()
+    model = BrainScoreModel('m', model=network)
+    assert model.model is network
+    with pytest.raises(AttributeError):
+        model.model = object()
+    assert model.model is network
+
+
+def test_model_without_a_network_names_the_subject_and_the_fix():
+    model = BrainScoreModel('no-network')
+    with pytest.raises(AttributeError, match=r"'no-network' has no network: its author gave no model="):
+        model.model
+    assert getattr(model, 'model', None) is None and not hasattr(model, 'model')
+
+
+def test_a_tool_on_the_model_changes_the_recorded_activity():
+    import numpy as np
+    import torch
+    from brainscore.experiments import TorchInstrumentation
+    from brainscore_core.events import Selection
+    from brainscore_core.streaming_helpers import neural_response
+    from tests.text_pair_stand_ins import _Extractor, _stimuli
+    network = torch.nn.Sequential(torch.nn.Linear(3, 3, bias=False))
+    with torch.no_grad():
+        network[0].weight.copy_(torch.eye(3))
+    x = torch.arange(1., 13.).reshape(4, 3)
+    subject = BrainScoreModel('net', model=network, region_layer_map={'A': '0'},
+                              extractor={'text': _Extractor(lambda: network(x).detach().numpy())})
+    record = lambda: neural_response(subject, _stimuli(), ['neural:A']).values
+    baseline = record()
+    with TorchInstrumentation(subject.model).ablate([Selection('0', [1])]):
+        changed = record()
+    assert np.all(changed[:, 1] == 0) and np.array_equal(changed[:, [0, 2]], baseline[:, [0, 2]])
+    np.testing.assert_array_equal(record(), baseline)

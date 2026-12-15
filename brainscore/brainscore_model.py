@@ -193,6 +193,20 @@ class BrainScoreModel(Subject):
         """
         return MappingProxyType(self._extractors)
 
+    @property
+    def model(self) -> Any:
+        """The network given as ``model=`` (read-only), for tools that act on it.
+
+        An ``AttributeError`` if none was given, so ``getattr(subject, 'model', None)`` is ``None``.
+        """
+        if self._model is None:
+            raise AttributeError(
+                f"model {self._identifier_str!r} has no network: its author gave no model= to "
+                f"BrainScoreModel. Give model=<network> where the model is built; for one layer of a "
+                f"Brain-Score 2.0 vision model, use load_model('legacy/<name>').legacy_model"
+                f".activations_model.get_layer(layer).")
+        return self._model
+
     def _declared_capabilities(self):
         from .capabilities.built_in import built_in_capabilities
         return [*self._capabilities, *built_in_capabilities(self)]

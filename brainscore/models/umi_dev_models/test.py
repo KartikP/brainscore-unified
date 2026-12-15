@@ -441,7 +441,7 @@ def test_the_language_layer_during_a_task_is_refused_before_compute(stand_in, id
     assert check_compatibility(subject, SimpleNamespace(
         identifier='picture-and-text', trial_memory='none', required_input_channels=frozenset({'vision:image', 'text'}),
         requested_output_channels=frozenset({'behavior:text', 'neural:language_system'}))).kind == 'full'
-    network = subject._subject._model
+    network = subject.model
     parts = [network, network.get_submodule(config['vision'][0]), network.get_submodule(config['language'][0])]
     for form, stimuli in shown.items():
         present = ('text',) if form == 'text' else (form, 'text')
@@ -464,7 +464,7 @@ def test_the_readout_answers_from_pictures_only(stand_in, identifier):
     shown = {'text': sentences}
     if config['video']:
         shown['vision:video'] = _clip(stand_in)
-    network = subject._subject._model
+    network = subject.model
     parts = [network, network.get_submodule(config['vision'][0]), network.get_submodule(config['language'][0])]
     for output in ('behavior:probabilities', 'behavior:rt'):
         assert subject.output_inputs[output] == {'vision:image'}
