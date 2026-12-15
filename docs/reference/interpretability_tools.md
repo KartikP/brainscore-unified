@@ -83,7 +83,7 @@ net = subject.model  # the network its author gave as model=
 instrumentation = TorchInstrumentation(net)
 ```
 
-A model whose author gave no `model=` gives an `AttributeError` that says so. For one layer of a Brain-Score 2.0 vision model (`brainscore.load_model("legacy/<name>")`), use `subject.legacy_model.activations_model.get_layer(name)`.
+Without `model=`, a `BrainScoreModel`'s `AttributeError` says so; another `Subject`'s does not. For one layer of a Brain-Score 2.0 vision model (`brainscore.load_model("legacy/<name>")`), use `subject.legacy_model.activations_model.get_layer(name)`.
 
 ### Use several tools in a protocol
 
