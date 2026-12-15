@@ -1,4 +1,7 @@
-"""Fit, save, reload and attach two probes; CPU fixtures, no downloads."""
+"""Train a linear probe on a small model, save it, and use it in an experiment.
+
+Runs on a CPU and downloads nothing.
+"""
 import argparse
 from contextlib import contextmanager
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""Qualify native-environment recording and intervention with a small trained model.
+"""Record and change a small trained model while it plays a grid game, and check the results.
 
 SmolVLM-256M reads the rendered GridGameEnvironment frame on CPU with greedy
 decoding. The script compares four runs on the same seeds:

@@ -8,7 +8,7 @@ for your own machine; they are not limits that the code checks.
 ## How to read the columns
 
 - **Result**: the value of `float(score)`, or the reason that the pair gives no value. N/A is the result of a pair
-  that does not fit (see [Score a model](score_a_model.md#a-model-on-brain-data), step 1): the value is NaN.
+  that does not fit (see [Score a model](score_a_model.md#when-there-is-no-score)): the value is NaN.
 - **Wall time**: the time of the process of the pair, from start to end: imports, downloads and the score.
 - **Peak memory**: the largest resident memory (RSS) of that process.
 - **Download**: the size of the files (model weights and data) that the pair wrote into the empty home.
@@ -17,7 +17,7 @@ for your own machine; they are not limits that the code checks.
 
 | Kind | Model | Benchmark | Result | Wall time | Peak memory | Download |
 |---|---|---|---|---|---|---|
-| closed loop | the random-move subject of [Score a model](score_a_model.md#a-first-score-with-no-download) (seed 0) | `GridGame-reach-5x5` | 0.5333 | 45 s | 0.2 GB | 0 |
+| closed loop | the random-move subject of [Score a model](score_a_model.md#no-download-check-your-install) (seed 0) | `GridGame-reach-5x5` | 0.5333 | 45 s | 0.2 GB | 0 |
 | text | `distilgpt2` | `Futrell2018-pearsonr` | 0.4113 | 14 min | 2.6 GB | 0.36 GB |
 | text | `gpt2-small` | `Pereira2018.243sentences-ridge` | 0.8353 | 84 s | 2.2 GB | 0.61 GB |
 | behavior | `alexnet` | `Geirhos2021colour-top1` | 0.8641 | 8.2 min | 1.3 GB | 0.39 GB |

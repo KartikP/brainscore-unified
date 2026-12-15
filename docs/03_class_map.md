@@ -56,8 +56,8 @@ Each `BrainScoreModel` part is a slot. Fill it with the class that matches your 
 
 | Your model's input | Use | Configure with |
 | --- | --- | --- |
-| Images (CNN, ViT) | `PytorchWrapper` | `preprocessing=` function |
-| Images in a vision-language model with flattened patches (Qwen-VL, LLaVA) | `VLMVisionWrapper` | `processor=`, `layer_aggregation=` (`mean`, `first`, `sequence`) |
+| Images as (batch, channels, height, width): a CNN, a ViT, a Hugging Face image model (CLIP, BLIP-2) | `PytorchWrapper` | `preprocessing=` function |
+| Images in a vision-language model whose encoder takes flattened patches (Qwen-VL) | `VLMVisionWrapper` | `processor=`, `layer_aggregation=` (`mean`, `first`, `sequence`) |
 | Video clips (V-JEPA, VideoMAE) | `VideoWrapper`, keyed `'video'` | `preprocessing=`, `post_hook_fn=` |
 | Video clips through a vision-language model (Qwen-VL) | `VLMVideoWrapper`, keyed `'video'` next to the image wrapper | the model's own processor |
 | Text | `TextWrapper` | `tokenizer=`, `layer_aggregation=` (`last`, `mean`, `sequence`) |

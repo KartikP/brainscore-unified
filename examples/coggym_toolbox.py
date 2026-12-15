@@ -1,4 +1,4 @@
-"""Qualify CogGym recording and intervention with a cached, small trained model.
+"""Record and change a small trained model while it does a CogGym task, and check the results.
 
 This CPU smoke run uses Hu2023Fine/exp1; it is not a leaderboard reproduction.
 It needs a ready CogGym folder (made by Brain-Score at a first load) and a model snapshot,
