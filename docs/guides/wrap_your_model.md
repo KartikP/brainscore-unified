@@ -207,7 +207,7 @@ To choose layers from data, score each layer against measured responses. For a m
 
 ### Models with several inputs
 
-Give each input type its own wrapper. If two wrappers have the same layer names, name the input of each region with `LayerSelector`. A wrapper that cannot list its layers (a plain callable) counts as having every layer, so next to another wrapper every region names its input. This example needs a network with an image part and a text part, such as CLIP (`clip`, with one wrapper for each part):
+Give each input type its own wrapper. One network that takes several input types in one forward pass goes under a tuple key, `extractor={('vision', 'text'): fused}`: it declares each type and takes a stimulus that brings several of them at once. If two wrappers of different input types have the same layer names, name the input of each region with `LayerSelector`; two wrappers of one input family (an image and a video wrapper of one network) need no name. A wrapper that cannot list its layers (a plain callable) counts as having every layer, so next to another wrapper every region names its input. This example needs a network with an image part and a text part, such as CLIP (`clip`, with one wrapper for each part):
 
 ```python
 from brainscore import LayerSelector
