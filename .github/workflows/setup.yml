@@ -1,0 +1,52 @@
+name: setup
+# Runs the real install/setup.sh on a new Linux machine, as the install page tells a
+# user: setup.sh and environment-unified.yml beside the repositories, conda from the
+# runner. The unified repository is the checked-out commit; setup.sh clones the peers.
+# Not a required check.
+on:
+  pull_request:
+    paths:
+      - 'install/**'
+      - 'pyproject.toml'
+      - 'brainscore/doctor.py'
+      - '.github/workflows/setup.yml'
+  workflow_dispatch:
+concurrency:
+  group: setup-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  setup:
+    name: setup (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      UMI_ENV_NAME: brainscore-unified
+    steps:
+      - name: Free disk for the CUDA build of torch
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+                      /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          path: workspace/unified
+      - name: Put the checked-out commit on the branch that setup.sh expects
+        run: git -C workspace/unified checkout --quiet -B unified-model-interface-v2
+      - name: Put setup.sh and the environment file beside the repositories
+        run: cp workspace/unified/install/setup.sh workspace/unified/install/environment-unified.yml workspace/
+      - name: Use the conda of the runner
+        run: |
+          echo "$CONDA/bin" >> "$GITHUB_PATH"
+          "$CONDA/bin/conda" --version
+      - name: Run setup.sh
+        working-directory: workspace
+        run: bash setup.sh
+      - name: Print the full doctor report
+        if: always()
+        working-directory: workspace
+        run: conda run --name "$UMI_ENV_NAME" --no-capture-output python -m brainscore.doctor || true
