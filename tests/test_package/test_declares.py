@@ -1,0 +1,80 @@
+"""``brainscore.declares``: a registration that states the channels of its model. ``score()`` gives the N/A
+answer of a refused pair before the factory runs, with the same attributes as after a load; ``load_model``
+refuses a statement that differs from the loaded model."""
+import pytest
+
+import brainscore
+from brainscore import BrainScoreModel, LoadError, declares, model_registry
+from tests.test_package.test_legacy_facade_scoring import _Extractor, _UnmarkedBenchmark
+
+KEY = 'declares-stand-in-model'
+NA_ATTRIBUTES = ('status', 'reason', 'missing_channels', 'model_identifier', 'subject_source', 'benchmark_identifier')
+
+
+def _model():
+    return BrainScoreModel(KEY, region_layer_map={'V4': 'layer'}, extractor={'vision': _Extractor()},
+                           visual_degrees=8)
+
+
+@pytest.fixture
+def factory():
+    """A factory that counts its calls; ``KEY`` is free before and after each test."""
+    def make():
+        make.calls.append(1)
+        return _model()
+    make.calls = []
+    model_registry.pop(KEY, None)
+    yield make
+    model_registry.pop(KEY, None)
+
+
+def test_the_factory_works_as_before_and_states_the_two_sets():
+    model = _model()
+    stated = declares(_model, inputs=model.in_channels, outputs=model.out_channels)
+    assert stated().identifier == KEY and stated.__qualname__ == _model.__qualname__
+    assert stated.inputs == frozenset(model.in_channels) and stated.outputs == frozenset(model.out_channels)
+
+
+@pytest.mark.parametrize('asked', [KEY, f'unified/{KEY}'])
+def test_a_refused_pair_is_na_before_the_load_with_the_attributes_of_a_load(asked, factory):
+    model_registry[KEY] = factory
+    loaded = brainscore.score(asked, _UnmarkedBenchmark(), check_mem=False)
+    assert factory.calls == [1] and loaded.attrs['status'] == 'N/A'
+    del model_registry[KEY]
+    model = _model()
+    model_registry[KEY] = declares(factory, inputs=model.in_channels, outputs=model.out_channels)
+    stated = brainscore.score(asked, _UnmarkedBenchmark(), check_mem=False)
+    assert factory.calls == [1]                     # the factory did not run again
+    assert {key: stated.attrs[key] for key in NA_ATTRIBUTES} == {key: loaded.attrs[key] for key in NA_ATTRIBUTES}
+
+
+def test_a_pair_that_the_statement_accepts_loads_and_runs_as_now(factory):
+    model = BrainScoreModel(KEY, region_layer_map={'IT': 'layer'}, extractor={'vision': _Extractor()},
+                            visual_degrees=8)
+    calls = []
+    model_registry[KEY] = declares(lambda: calls.append(1) or model, inputs=model.in_channels,
+                                   outputs=model.out_channels)
+    result = brainscore.score(KEY, _UnmarkedBenchmark(), check_mem=False)
+    assert calls == [1] and result.attrs.get('status') != 'N/A' and float(result) == 1.0
+
+
+def test_load_model_refuses_a_statement_that_differs_from_the_loaded_model(factory):
+    model_registry[KEY] = declares(factory, inputs=_model().in_channels, outputs={'neural:IT'})
+    with pytest.raises(LoadError, match=r"outputs: stated \['neural:IT'\], loaded \['neural:V4'\]"):
+        brainscore.load_model(KEY)
+
+
+@pytest.mark.parametrize('folder, key, layers', [
+    ('vjepa_v1', 'vjepa1-vitl', 'REGION_LAYER_MAP'),
+    ('vjepa', 'vjepa2-vitl', 'region_layers'),
+    ('vjepa2_vitl_16f', 'vjepa2-vitl-16f', 'region_layers')])
+def test_the_statement_of_each_declared_model_is_the_channels_of_its_model(folder, key, layers):
+    """The proof without a download: the model built as ``get_model`` builds it, with a stand-in extractor."""
+    import importlib
+    module = importlib.import_module(f'brainscore.models.{folder}.model')
+    region_layer_map = getattr(module, layers)
+    region_layer_map = region_layer_map() if callable(region_layer_map) else region_layer_map
+    model = BrainScoreModel(identifier=key, model=None, region_layer_map=region_layer_map,
+                            extractor={'video': _Extractor()})
+    stated = model_registry[key]
+    assert stated.inputs == frozenset(model.in_channels) and stated.outputs == frozenset(model.out_channels)

@@ -308,6 +308,16 @@ You can always pass the object directly to `brainscore.score`. To load it by nam
 
 A model plugin is one folder in `brainscore/models`: `__init__.py` registers each model identifier (`model_registry['my-model'] = ...`), `model.py` builds the model, and `test.py` loads each model identifier with `load_model` and compares the identifier. The plugin checks also run a generic suite, `brainscore/model_helpers/generic_plugin_tests.py`, once for each identifier registered in `__init__.py`, after a real load. It loads the model once and checks three things: the identifier is the registered one; the input and output channels are not empty; the whole declaration passes core's pre-flight (`brainscore_core.compatibility.check_compatibility`) for an experiment that sends the model's own inputs and requests its own outputs. The pre-flight reads the channels, the required channels, the inputs each output answers from, and the traits. It sends no input to the model, so it does not show that a declared output works: put that test in the plugin's own `test.py`. You write no extra file for the generic suite.
 
+A registration can also state the channels of its model, so that `score()` gives the N/A answer of a pair that does not fit before the weights load:
+
+```python
+from brainscore import declares, model_registry
+
+model_registry['my-model'] = declares(_load, inputs={'vision:video', 'control'}, outputs={'neural:IT'})
+```
+
+The factory works as before. `score('my-model', ...)` and `score('unified/my-model', ...)` read the statement; the N/A answer has the same `status`, `reason` and `missing_channels` as after a load. A pair that the statement accepts loads and runs as usual. `load_model` compares the statement with the loaded model and raises `LoadError` when they differ. The benchmark is still built first, and some benchmarks read data then. Write the channels of the loaded model, `control` too when the model takes it.
+
 ## A person as the subject
 
 A person is a subject too. `HumanSubject` (`brainscore.harnesses.human`) declares the behavior formats that its rig gives, for example `out_channels={'behavior:choice'}`, and calls your `respond_fn(task, stimuli)` for each session. What it returns is the answer on that channel. A benchmark that requests a format the rig did not state gets N/A before any stimulus is shown. The class does not drive hardware: `present_fn`, `record_fn` and `respond_fn` are yours.

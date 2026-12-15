@@ -14,6 +14,7 @@ from brainscore_core.plugin_management.import_plugin import PluginNotFoundError
 from typing import Dict, Any, Callable, Optional
 
 from .brainscore_model import BrainScoreModel
+from ._declared import declares
 from .selection import (
     CompositeSelector, FunctionalSelection, IndexSelection, LayerSelector,
     RandomSelection, UnitSelection, UnitSelector,
@@ -27,7 +28,7 @@ __all__ = [
     'data_builder_registry', 'tool_registry', 'LoadError', 'list_models', 'list_benchmarks', 'list_metrics',
     'list_data', 'list_tools',
     'load_model', 'load_benchmark', 'load_metric', 'load_dataset', 'load_stimulus_set', 'load_tool', 'score',
-    'PluginNotFoundError', 'BrainScoreModel',
+    'PluginNotFoundError', 'BrainScoreModel', 'declares',
     'CompositeSelector', 'FunctionalSelection', 'IndexSelection', 'LayerSelector', 'RandomSelection',
     'UnitSelection', 'UnitSelector', 'Subject', 'Benchmark', 'Metric', 'Score',
 ]
@@ -507,12 +508,12 @@ def load_model(model_identifier: str) -> Subject:
     if registry == 'unified':
         if name not in model_registry:
             raise _not_found('Model', name, 'the unified', 'models', 'brainscore.list_models()')
-        return _loaded_from(model_registry[name](), 'unified', name)
+        return _loaded_from(_unified_model(name), 'unified', name)
     if registry == 'legacy':
         model_identifier = name
     else:
         if model_identifier in model_registry:
-            return _loaded_from(model_registry[model_identifier](), 'unified', model_identifier)
+            return _loaded_from(_unified_model(model_identifier), 'unified', model_identifier)
     for domain in ('vision', 'language'):
         try:
             with _explained(model_identifier, domain, 'weights'):
@@ -523,6 +524,15 @@ def load_model(model_identifier: str) -> Subject:
         return _loaded_from(subject, domain, model_identifier)
     searched = 'vision or language' if registry == 'legacy' else 'unified, vision, or language'
     raise _not_found('Model', model_identifier, searched, 'models', 'brainscore.list_models()')
+
+
+def _unified_model(name: str) -> Subject:
+    """The model of the unified registration ``name``; a statement of its channels must fit it."""
+    from ._declared import check_loaded
+    factory = model_registry[name]
+    subject = factory()
+    check_loaded(name, factory, subject)
+    return subject
 
 
 def load_benchmark(benchmark_identifier: str, **configuration: Any) -> Benchmark:
@@ -754,6 +764,16 @@ def score(model_identifier, benchmark_identifier,
         check_benchmark_assets(benchmark_identifier)
     benchmark = (load_benchmark(benchmark_identifier)
                  if isinstance(benchmark_identifier, str) else benchmark_identifier)
+    # A registration that states its channels gives the N/A answer of a refused pair before the weights load.
+    from ._declared import refusal, statement
+    stated = statement(model_identifier) if isinstance(model_identifier, str) else None
+    refused = refusal(*stated, benchmark) if stated else None
+    if refused is not None:
+        result = na_score(refused)
+        result.attrs.update(model_identifier=stated[0], subject_source='unified', benchmark_identifier=(
+            benchmark_identifier if isinstance(benchmark_identifier, str)
+            else _resolve_identifier(benchmark, 'custom-benchmark')))
+        return result
     subject = (load_model(model_identifier)
                if isinstance(model_identifier, str) else model_identifier)
     model_id = _stamp_subject(None, subject, model_identifier)
