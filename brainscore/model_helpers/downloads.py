@@ -31,15 +31,23 @@ def _present(filename) -> bool:
         and Path(filename).stat().st_size > 0
 
 
-def _memory() -> tuple:
-    """``(total, free)`` bytes of host and GPU memory together. Apple GPUs share the host memory: one pool,
-    counted once. torch is read only when it is loaded."""
+def _memory(size: float = 0) -> tuple:
+    """``(total, free)`` bytes of host and GPU memory together; each CUDA device counts. Apple GPUs share the host
+    memory: one pool, counted once. torch is read when it is loaded, and imported when ``size`` is larger than the
+    free host memory (the load needs torch then anyway); no torch means no GPU."""
     import psutil
-    from brainscore_core.memory import get_available_memory, get_host_available_memory
+    from brainscore_core.memory import get_host_available_memory
     total, free = psutil.virtual_memory().total, get_host_available_memory()
     torch = sys.modules.get('torch')
+    if torch is None and size > free:
+        try:
+            import torch
+        except ImportError:
+            torch = None
     if torch is not None and torch.cuda.is_available():
-        total, free = total + torch.cuda.mem_get_info()[1], free + get_available_memory()
+        for device in range(torch.cuda.device_count()):
+            device_free, device_total = torch.cuda.mem_get_info(device)
+            total, free = total + device_total, free + device_free
     return total, free
 
 
@@ -49,8 +57,8 @@ def _check_checkpoint_memory(identifier: str, approximate_gb: float, *, size_rea
     stop. ``size_reason``: why the size is not the memory of the loaded model (for example a training checkpoint
     with optimizer state); then a size larger than the total is a warning too."""
     from brainscore_core.memory import MemoryError as CheckpointMemoryError
-    total, free = _memory()
     size = approximate_gb * 1e9
+    total, free = _memory(size)
     stated = (f'{identifier}: the checkpoint is about {approximate_gb:.1f} GB'
               + (f' ({size_reason})' if size_reason else ''))
     if size > total and size_reason is None:

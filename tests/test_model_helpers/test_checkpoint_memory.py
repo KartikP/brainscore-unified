@@ -14,7 +14,7 @@ GB = 1e9
 @pytest.fixture
 def machine(monkeypatch):
     """A machine with 16 GB in all, 8 GB of it free."""
-    monkeypatch.setattr(downloads, '_memory', lambda: (16 * GB, 8 * GB))
+    monkeypatch.setattr(downloads, '_memory', lambda size=0: (16 * GB, 8 * GB))
 
 
 def test_a_checkpoint_larger_than_the_total_memory_is_refused(machine):
@@ -47,27 +47,90 @@ def test_the_check_runs_for_a_cached_checkpoint_and_with_the_download_opt_out(tm
     assert checked == [('cached-model', 2.0), ('hf-model', 3.0)]
 
 
-def _torch(monkeypatch, cuda, mps=False):
-    """A stand-in for a loaded torch: a GPU of 24 GB with 20 GB free when ``cuda``."""
+def _stand_in_torch(cuda, mps=False, devices=1):
+    """A stand-in for torch: ``devices`` GPUs of 24 GB with 20 GB free each when ``cuda``."""
     class OutOfMemoryError(RuntimeError):
         pass
-    torch = types.SimpleNamespace(
-        cuda=types.SimpleNamespace(is_available=lambda: cuda, mem_get_info=lambda: (20 * GB, 24 * GB),
+    return types.SimpleNamespace(
+        cuda=types.SimpleNamespace(is_available=lambda: cuda, device_count=lambda: devices if cuda else 0,
+                                   mem_get_info=lambda device=None: (20 * GB, 24 * GB),
                                    OutOfMemoryError=OutOfMemoryError),
         backends=types.SimpleNamespace(mps=types.SimpleNamespace(is_available=lambda: mps)))
+
+
+def _torch(monkeypatch, cuda, mps=False, devices=1):
+    """The stand-in, loaded."""
+    torch = _stand_in_torch(cuda, mps, devices)
     monkeypatch.setitem(sys.modules, 'torch', torch)
     return torch
 
 
-def test_host_and_cuda_memory_add_and_apple_memory_counts_once(monkeypatch):
+@pytest.fixture
+def host(monkeypatch):
+    """A host of 64 GB with 32 GB free."""
     import psutil
     from brainscore_core import memory
     monkeypatch.setattr(psutil, 'virtual_memory', lambda: types.SimpleNamespace(total=64 * GB, available=32 * GB))
     monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 32 * GB)
+
+
+def test_host_and_cuda_memory_add_and_apple_memory_counts_once(monkeypatch, host):
     _torch(monkeypatch, cuda=True)
     assert downloads._memory() == (88 * GB, 52 * GB)
     _torch(monkeypatch, cuda=False, mps=True)
     assert downloads._memory() == (64 * GB, 32 * GB)
+
+
+def test_each_gpu_counts_so_two_gpus_hold_a_checkpoint_that_one_does_not(monkeypatch):
+    import psutil
+    from brainscore_core import memory
+    monkeypatch.setattr(psutil, 'virtual_memory', lambda: types.SimpleNamespace(total=16 * GB, available=8 * GB))
+    monkeypatch.setattr(memory, 'get_host_available_memory', lambda: 8 * GB)
+    _torch(monkeypatch, cuda=True, devices=2)
+    assert downloads._memory() == (64 * GB, 48 * GB)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        downloads._check_checkpoint_memory('qwen3.6-27b', 40)
+    with pytest.warns(UserWarning):
+        downloads._check_checkpoint_memory('qwen3.6-27b', 55.6)       # more than free, less than total
+
+
+class _Finder:
+    """Gives the stand-in torch to an import of ``torch``; records each import."""
+
+    def __init__(self, torch):
+        self.torch, self.imported = torch, []
+
+    def find_spec(self, name, path=None, target=None):
+        import importlib.util
+        return importlib.util.spec_from_loader(name, self) if name == 'torch' else None
+
+    def create_module(self, spec):
+        self.imported.append(spec.name)
+        return self.torch
+
+    def exec_module(self, module):
+        pass
+
+
+@pytest.mark.parametrize('size_gb, imports', [(40, True), (10, False)])
+def test_torch_is_imported_only_for_a_size_over_the_free_host_memory(size_gb, imports, monkeypatch, host):
+    finder = _Finder(_stand_in_torch(cuda=True))
+    monkeypatch.delitem(sys.modules, 'torch', raising=False)
+    monkeypatch.setattr(sys, 'meta_path', [finder] + sys.meta_path)
+    total, _ = downloads._memory(size_gb * GB)
+    assert (finder.imported == ['torch']) == imports and total == (88 if imports else 64) * GB
+    sys.modules.pop('torch', None)
+
+
+def test_without_torch_installed_a_large_size_counts_no_gpu(monkeypatch, host):
+    class Refuse:
+        def find_spec(self, name, path=None, target=None):
+            if name == 'torch':
+                raise ImportError('no torch')
+    monkeypatch.delitem(sys.modules, 'torch', raising=False)
+    monkeypatch.setattr(sys, 'meta_path', [Refuse()] + sys.meta_path)
+    assert downloads._memory(40 * GB) == (64 * GB, 32 * GB)
 
 
 def test_a_gpu_out_of_memory_error_during_a_run_becomes_the_memory_error(monkeypatch):
