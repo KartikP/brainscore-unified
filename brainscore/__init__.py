@@ -618,10 +618,15 @@ def load_model(model_identifier: str) -> Subject:
 
 
 def _unified_model(name: str) -> Subject:
-    """The model of the unified registration ``name``; a statement of its channels must fit it."""
+    """The model of the unified registration ``name``. Its ``identifier`` must be ``name``, so that the score and
+    its provenance name one model; a statement of its channels must fit it."""
     from ._declared import check_loaded
     factory = model_registry[name]
     subject = factory()
+    identifier = getattr(subject, 'identifier', None)
+    if identifier != name:
+        raise LoadError(f"the registration '{name}' makes a model with the identifier '{identifier}'. Give the "
+                        f"model the identifier of its registration: identifier='{name}'.")
     check_loaded(name, factory, subject)
     return subject
 
