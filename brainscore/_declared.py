@@ -49,6 +49,13 @@ def statement(model_identifier: str):
     return (name, factory) if isinstance(factory, _Declared) else None
 
 
+def declared_refusal(model_identifier: str, benchmark):
+    """The refusal of ``refusal`` for the registration that ``model_identifier`` names, when it states its
+    channels; else None."""
+    stated = statement(model_identifier)
+    return refusal(*stated, benchmark) if stated else None
+
+
 def refusal(name: str, stated: _Declared, benchmark):
     """The ``CompatibilityError`` of core's check for a model with the stated channels, or None. Only a refusal
     of channels counts: the statement has no traits, so any other refusal is left to the check after the load.

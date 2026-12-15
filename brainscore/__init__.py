@@ -749,19 +749,21 @@ def _loaded_from(subject: Subject, source: str, identifier: str) -> Subject:
     return subject
 
 
-def _stamp_subject(result, subject, asked=None) -> str:
+def _stamp_subject(result, subject, asked=None, source=None) -> str:
     """Write the one statement of a score about its subject; returns the plain identifier.
 
     ``model_identifier``: the identifier ``load_model`` was asked for without its registry
     (``alexnet`` for ``'alexnet'``, ``'unified/alexnet'`` and ``'legacy/alexnet'``), else the
     subject's own identifier. ``asked``: the identifier ``score`` was given, when it was one.
     ``subject_source``: the registry ``load_model`` took it from, or
-    ``None`` for a subject that ``brainscore.load_model`` did not make.
+    ``None`` for a subject that ``brainscore.load_model`` did not make. ``source``: the registry, stated by the
+    caller, for a score with no loaded subject (the N/A answer of a registration that states its channels).
     """
     try:
-        source, identifier = _SUBJECT_SOURCES.get(subject, (None, None))
+        known, identifier = _SUBJECT_SOURCES.get(subject, (None, None))
     except TypeError:
-        source, identifier = None, None
+        known, identifier = None, None
+    source = source or known
     if isinstance(asked, str):
         identifier = asked.partition('/')[2] if asked.startswith(('unified/', 'legacy/')) else asked
     identifier = identifier or _resolve_identifier(subject, 'custom-model')
@@ -846,9 +848,8 @@ def score(model_identifier, benchmark_identifier,
     import time as _time
     # accept either an identifier string or an already-built object
     from brainscore_core.preflight import check_cache_directory
-    from ._cache_drives import absent_drive_problems
-    if absent := absent_drive_problems():      # before the check below, which would make the folder
-        raise OSError('\n'.join(absent.values()))
+    from ._cache_drives import check_cache_drives
+    check_cache_drives()      # before the check below, which would make the folder
     check_cache_directory()
     if isinstance(benchmark_identifier, str):
         from brainscore.data.local import check_benchmark_assets
@@ -856,12 +857,12 @@ def score(model_identifier, benchmark_identifier,
     benchmark = (load_benchmark(benchmark_identifier)
                  if isinstance(benchmark_identifier, str) else benchmark_identifier)
     # A registration that states its channels gives the N/A answer of a refused pair before the weights load.
-    from ._declared import refusal, statement
-    stated = statement(model_identifier) if isinstance(model_identifier, str) else None
-    refused = refusal(*stated, benchmark) if stated else None
+    from ._declared import declared_refusal
+    refused = declared_refusal(model_identifier, benchmark) if isinstance(model_identifier, str) else None
     if refused is not None:
         result = na_score(refused)
-        result.attrs.update(model_identifier=stated[0], subject_source='unified', benchmark_identifier=(
+        _stamp_subject(result, None, model_identifier, source='unified')
+        result.attrs.update(benchmark_identifier=(
             benchmark_identifier if isinstance(benchmark_identifier, str)
             else _resolve_identifier(benchmark, 'custom-benchmark')))
         return result

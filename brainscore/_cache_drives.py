@@ -24,6 +24,12 @@ def _drive(path: str, roots: dict) -> Path | None:
     return None
 
 
+def check_cache_drives() -> None:
+    """Raise ``OSError`` with each problem of ``absent_drive_problems`` (``score()`` runs it first)."""
+    if absent := absent_drive_problems():
+        raise OSError('\n'.join(absent.values()))
+
+
 def absent_drive_problems(environ=None, roots=None) -> dict:
     """``{variable: problem text}`` for each cache variable that is set to a folder on a drive that is not there.
     ``RESULTCACHING_HOME`` is not checked when the result cache is disabled."""
