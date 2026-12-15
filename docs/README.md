@@ -36,18 +36,26 @@ The experiment sends inputs to the subject on named channels; the subject answer
 
 ## Go further
 
+**Run and change a model**
+
 - [Behavior](guides/behavior.md): get choices or answers from a model.
 - [Closed loop](guides/closed_loop.md): run a game, simulator or robot task.
-- [Data](guides/data.md): load or add a dataset.
 - [Experiments](guides/experiments.md): compare conditions, record activity, replay a run.
 - [Perturb and select units](guides/perturb_and_select_units.md): silence or change units, or choose units by function.
-- [Extend UMI](guides/extend.md): add your own channel, tool or capability.
-- [A new kind of output](guides/new_output.md): get a new kind of output from a subject (an action, a measurement).
-- [Your own package](guides/your_own_package.md): extend Brain-Score from a package of your own.
-- [External libraries](guides/external_libraries.md): run the experiments of your library on every model that fits.
 - [Existing models](guides/existing_models.md): use a model already in Brain-Score.
 - [Laptop](guides/laptop.md): the pairs that run on 16 GB with no GPU, with measured time and memory.
+
+**Add data, a metric or an output**
+
+- [Data](guides/data.md): load or add a dataset.
 - [The metric template](../templates/new_metric/README.md): add a metric.
+- [A new kind of output](guides/new_output.md): get a new kind of output from a subject (an action, a measurement).
+
+**Build your own**
+
+- [Extend UMI](guides/extend.md): add your own channel, tool or capability.
+- [Your own package](guides/your_own_package.md): extend Brain-Score from a package of your own.
+- [External libraries](guides/external_libraries.md): run the experiments of your library on every model that fits.
 
 ## Understand
 
