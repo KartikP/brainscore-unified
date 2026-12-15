@@ -32,7 +32,7 @@ Fill the TODO places:
 | `__init__.py` | The one registry line, `model_registry['my-cnn'] = get_model`. Nothing else registers the model. |
 | `model.py` | `get_model()`, which builds the model. As made, it is a small network with random weights, so everything runs at once. |
 | `test.py` | The tests of the model: it loads by its identifier, it takes images, and a session returns activity. |
-| `README.md` | A link to this page. |
+| `README.md` | A short note in the new folder: what each file is, and where this page is. |
 
 The command refuses an identifier that another plugin has, and an identifier with a character other than letters, digits and `. _ - + :` or with no letter first. With `--package <folder>` it writes into a package of your own ([Your own package](your_own_package.md)).
 
@@ -71,9 +71,9 @@ It prints `no finding`, or one line for each finding with the file, the line and
 ## What nothing checks for you
 
 - **The identifier is the same in two places**: the key of the registry line and `IDENTIFIER` in `model.py`. The command writes both. If you change one, change the other. Only `test.py` compares them.
-- **Responses are matched to stimuli by `stimulus_id`**, never by position. A wrapper copies the `stimulus_id` of each row to its response. Your own code that builds a response must do the same.
-- **The column name tells the model what each stimulus is**: `image_path` for pictures, `sentence` for text, `audio_path` for sound, `video_path` for clips. A file path in a column that is not on the list in "Try it on your own images" does not reach the model.
-- **The layer map is a hypothesis.** A layer that does not exist fails when the model is built, with close matches. Whether the layer is a good choice for the region, only a benchmark can tell. To choose layers from data, see "The layer for a region" below.
+- **Responses are matched to stimuli by `stimulus_id`**, never by position (the row number). The response row with `stimulus_id` `cat` goes with the measured row whose `stimulus_id` is `cat`, also when that is measured row 5 and not row 1. A wrapper copies the `stimulus_id` of each row to its response. Your own code that builds a response must do the same.
+- **The column name tells the model what each stimulus is**: `image_path` for pictures, `sentence` for text, `audio_path` for sound, `video_path` for clips. A file path in a column that is not on the list in [Try it on your own images](#try-it-on-your-own-images) does not reach the model.
+- **The layer map is a hypothesis.** A layer that does not exist fails when the model is built, with close matches. Whether the layer is a good choice for the region, only a benchmark can tell. To choose layers from data, see [The layer for a region](#the-layer-for-a-region).
 
 ## Inside `model.py`: the four steps
 

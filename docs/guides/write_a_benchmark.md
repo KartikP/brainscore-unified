@@ -18,7 +18,7 @@ It writes a new folder, `brainscore/benchmarks/my_it_test/`, into your unified c
 | `benchmark.py` | The benchmark class: what it requests, its ceiling, its metric and `__call__(subject)`, which shows the stimuli, records the response and returns the score. |
 | `standin_data.py` | Made-up data, so that everything runs now: 32 images in 4 categories and 16 made-up IT units. On the first load it writes the images once to the Brain-Score data home (`BRAINSCORE_DATA_HOME`, default `~/brainscore-data`). |
 | `test.py` | The tests of the benchmark, with a small stand-in subject. |
-| `README.md` | A link to this page. |
+| `README.md` | A short note in the new folder: what each file is, and where this page is. |
 
 **2. Fill in the `TODO` places.**
 
@@ -51,7 +51,7 @@ It prints `no finding`, or one line for each finding. Then go through the [check
 
 ## What nothing checks for you
 
-- **Rows are joined by `stimulus_id`.** The metric pairs each model response with the measured row of the same `stimulus_id` label that the model returns, not by position. With correct labels the order of the rows does not matter. With wrong labels (the measured rows of one stimulus under the `stimulus_id` of another) the score is plausible and wrong, and nothing can detect it.
+- **Rows are joined by `stimulus_id`.** The metric pairs each model response with the measured row of the same `stimulus_id` label that the model returns, not by position (the row number): response row 1, labeled `image7`, goes with the measured row labeled `image7`, not with measured row 1. With correct labels the order of the rows does not matter. With wrong labels (the measured rows of one stimulus under the `stimulus_id` of another) the score is plausible and wrong, and nothing can detect it.
 - **The identifier is the same in two places**: the key of the registry line and `identifier=` in `super().__init__(...)`. The command writes both. Only `test.py` compares them.
 - **Two coordinates on each axis.** Give the `presentation` axis of your data `stimulus_id` and at least one more coordinate (a category, a condition), and the `neuroid` axis two as well (`neuroid_id` and `region`). With one coordinate on an axis, the array keeps the values without the coordinate's name, and the metric fails later with `no stimulus_id on the presentation axis`.
 - **The coordinate the metric splits on.** The cross-validated metrics balance their folds by the `presentation` coordinate `object_name`. The template copies it from the stimulus set to the model's response; keep that line.

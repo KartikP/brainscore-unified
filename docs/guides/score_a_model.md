@@ -23,7 +23,7 @@
 
 `raw` and `ceiling` are means in the same way as the number, so the number is not `raw ** 2 / ceiling`. `attrs['per_participant']` holds each participant's values.
 
-**When two scores cannot be compared.** A raw score and a normalized score are not on one scale. Two benchmarks have other data, units, splits and ceilings, so their numbers are not on one scale either. Compare a model with a **null baseline** that fits the benchmark before interpreting it: a random policy for a closed-loop benchmark (below), `random-vit-b-32` (CLIP ViT-B/32 with random weights; it downloads the CLIP configuration and processor) for image or text benchmarks, `chance-baseline` for a choice task (`behavior`, `behavior:choice`, `behavior:probabilities`). [Lesson 5](../../notebooks/lessons/05_layers_and_regions.ipynb) shows why. Scores of one pair from two runs can differ in the last digits; "How a score was produced" says when they must be equal.
+**When two scores cannot be compared.** A raw score and a normalized score are not on one scale. Two benchmarks have other data, units, splits and ceilings, so their numbers are not on one scale either. Compare a model with a **null baseline** that fits the benchmark before interpreting it: a random policy for a closed-loop benchmark (below), `random-vit-b-32` (CLIP ViT-B/32 with random weights; it downloads the CLIP configuration and processor) for image or text benchmarks, `chance-baseline` for a choice task (`behavior`, `behavior:choice`, `behavior:probabilities`). [Lesson 5](../../notebooks/lessons/05_layers_and_regions.ipynb) shows why. Scores of one pair from two runs can differ in the last digits; [How a score was produced](#how-a-score-was-produced) says when they must be equal.
 
 ## A first score, with no download
 
