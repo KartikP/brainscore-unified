@@ -246,19 +246,21 @@ class LeBel2023Encoding(BenchmarkBase):
             groups=story_ids)
         # One value per fold: the penalty, or the median over targets.
         chosen_alphas = [np.median(fold.per_target()[:, 0]).item() for fold in chosen]
-        per_vertex, median_r, mean_r = summarize(per_vertex)
+        finite, median_r, mean_r = summarize(per_vertex)
 
         reported, extra_attrs = self._summarize(per_vertex, median_r, mean_r)
         # No ceiling is estimable (single presentation per story): the score is
         # the raw correlation.
         score = benchmark_score(self, raw=reported, metric=self.metric, **extra_attrs)
-        # The score of each target, in target order, for a cortical surface.
+        # The score of each target, in target order, for a cortical surface. A vertex
+        # with no finite r stays NaN; the median, the mean and the error use the others.
         score.attrs['per_vertex_r'] = per_vertex
         score.attrs['mean_r'] = mean_r
         score.attrs['n_targets'] = int(Y.shape[1])
+        score.attrs['n_vertices_scored'] = int(finite.size)
         score.attrs['target_index'] = target_index
         score.attrs['alphas'] = chosen_alphas
-        score.attrs['error'] = float(np.std(per_vertex) / np.sqrt(len(per_vertex)))
+        score.attrs['error'] = float(np.std(finite) / np.sqrt(len(finite)))
         return score
 
     def _summarize(self, per_vertex, median_r, mean_r):
