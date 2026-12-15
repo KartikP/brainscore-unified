@@ -114,6 +114,11 @@ steps); [Wrap your model](docs/guides/wrap_your_model.md) explains the wrappers,
 optional capability slots. Run `auto_register` to infer the wrapper, layers, and a provisional
 `region_layer_map`, then refine with the layer-mapping explorer.
 
+A registration can state the channels of its model with `brainscore.declares(factory, inputs=..., outputs=...)`, so
+that `score()` gives the N/A answer of a pair that does not fit before the weights load (see
+[Wrap your model](docs/guides/wrap_your_model.md)). The loaded model must have those channels and the identifier
+of its registration; `load_model` raises `LoadError` when it does not.
+
 Factories that fetch multi-gigabyte checkpoints should use the local pre-download
 guard of `brainscore.model_helpers.downloads` before any loader call; see [model downloads](docs/reference/model_downloads.md) and
 `brainscore/models/blip2_opt_2_7b/model.py` for the pattern.

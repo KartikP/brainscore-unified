@@ -1,6 +1,9 @@
 """``brainscore.declares``: a registration that states the channels of its model. ``score()`` gives the N/A
 answer of a refused pair before the factory runs, with the same attributes as after a load; ``load_model``
 refuses a statement that differs from the loaded model."""
+import re
+from pathlib import Path
+
 import pytest
 
 import brainscore
@@ -78,6 +81,12 @@ def test_the_statement_of_each_declared_model_is_the_channels_of_its_model(folde
                             extractor={'video': _Extractor()})
     stated = model_registry[key]
     assert stated.inputs == frozenset(model.in_channels) and stated.outputs == frozenset(model.out_channels)
+    # the identifier of the loaded model is the registration identifier: get_model gets it and passes it on
+    source = Path(module.__file__)
+    assert f"get_model('{key}')" in (source.parent / '__init__.py').read_text()
+    text = source.read_text()
+    assert f"assert identifier == '{key}'" in text
+    assert re.search(r'return BrainScoreModel\(\s*identifier=identifier,', text)
 
 
 def test_a_refusal_that_the_loaded_model_can_explain_waits_for_the_load(factory):
@@ -101,3 +110,20 @@ def test_a_missing_input_is_still_answered_before_the_load(factory):
     model_registry[KEY] = declares(factory, inputs={'vision:image'}, outputs={'behavior:choice'})
     result = brainscore.score(KEY, _ChoiceBenchmark(), check_mem=False)
     assert factory.calls == [] and result.attrs['status'] == 'N/A' and result.attrs['missing_channels'] == ['text']
+
+
+def test_a_declared_model_with_another_identifier_is_refused_and_a_plain_one_is_not(factory):
+    """An alias of a declared factory: the early N/A would name the alias and the late one the model, so the load
+    refuses it. A plain registration under another identifier keeps loading."""
+    model = _model()
+    model_registry['declares-alias'] = declares(_model, inputs=model.in_channels, outputs=model.out_channels)
+    try:
+        with pytest.raises(LoadError, match="'declares-alias' uses declares.*has the identifier '" + KEY):
+            brainscore.load_model('declares-alias')
+    finally:
+        del model_registry['declares-alias']
+    model_registry['plain-alias'] = _model
+    try:
+        assert brainscore.load_model('plain-alias').identifier == KEY
+    finally:
+        del model_registry['plain-alias']

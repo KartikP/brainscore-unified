@@ -32,7 +32,8 @@ def declares(factory, *, inputs, outputs):
                                               outputs={'neural:IT'})
 
     ``score('my-model', benchmark)`` then gives the N/A answer of a pair whose channels do not fit before the
-    weights load. ``load_model('my-model')`` raises ``LoadError`` when the loaded model has other channels.
+    weights load. ``load_model('my-model')`` raises ``LoadError`` when the loaded model has other channels, or an
+    ``identifier`` other than the registration identifier (``'my-model'``).
     The benchmark is still built first."""
     return _Declared(factory, inputs, outputs)
 
@@ -84,10 +85,16 @@ def refusal(name: str, stated: _Declared, benchmark):
 
 
 def check_loaded(name: str, factory, subject) -> None:
-    """Raise ``LoadError`` when ``factory`` states channels that ``subject``, the model it made, does not have."""
+    """Raise ``LoadError`` when ``factory`` states channels that ``subject``, the model it made, does not have, or
+    when the loaded model's ``identifier`` is not ``name``, the registration identifier: the N/A answer before the
+    load names the registration identifier, so it equals the answer after the load only then."""
     if not isinstance(factory, _Declared):
         return
     from brainscore import LoadError
+    if getattr(subject, 'identifier', None) != name:
+        raise LoadError(f"the registration '{name}' uses declares(...), but its model has the identifier "
+                        f"'{getattr(subject, 'identifier', None)}'. A declared model has the identifier of its "
+                        f"registration: give the model the identifier '{name}', or remove declares(...).")
     differences = [f'{side}: stated {sorted(stated)}, loaded {sorted(loaded)}'
                    for side, stated, loaded in (('inputs', factory.inputs, set(subject.in_channels)),
                                                 ('outputs', factory.outputs, set(subject.out_channels)))
