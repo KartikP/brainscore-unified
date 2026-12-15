@@ -1,4 +1,4 @@
-"""Qualify tool mechanics on pinned pretrained encoders, offline on CPU float32.
+"""Test the linear probe, LEACE and contrastive steering on real pretrained models, on a CPU, offline.
 
 Stage the files in interpretability_models.json first. No causal ground truth or
 minimum probe accuracy is assumed. Reports distinguish checks from diagnostics.
