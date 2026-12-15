@@ -126,10 +126,22 @@ keep_unified_tip() {
     echo "The previous tip of unified stays on the branch $name"
 }
 
+added_paths_present() {
+    # The paths that commit $2 adds to repository $1 and that its working tree already holds
+    # (an untracked or an ignored file), one a line.
+    local path
+    git -C "$WORKDIR/$1" diff --name-only -z --no-renames --diff-filter=A HEAD "$2" |
+        while IFS= read -r -d '' path; do
+            if [[ -e "$WORKDIR/$1/$path" || -L "$WORKDIR/$1/$path" ]]; then
+                printf '    %s/%s\n' "$1" "$path"
+            fi
+        done
+}
+
 update_repositories() {
     # Every check comes before the first change of a repository.
     [[ -f "$MANIFEST" ]] || fail "Error: no $MANIFEST: --update is for an install that setup.sh made."
-    local recorded r head target new pins
+    local recorded r head target new pins found collisions=""
     recorded="$(awk '$1 == "#" && $2 == "environment" {print $3}' "$MANIFEST")"
     if grep -q '^# environment .*--lock' "$MANIFEST"; then
         fail "Error: this install was made with --lock; --update does not support it." \
@@ -157,31 +169,44 @@ update_repositories() {
     git -C "$WORKDIR/unified" fetch --quiet --depth 1 origin "$BRANCH"
     new="$(git -C "$WORKDIR/unified" rev-parse FETCH_HEAD)"
     pins="$(git -C "$WORKDIR/unified" show "$new:install/peer-revisions.json")"
-    # Lines are added, not replaced: after a second failure, each commit that a repository
-    # was moved to stays accepted. The last line of a repository is its target.
-    [[ -f "$PENDING" ]] || echo "# Brain-Score UMI update in progress: these commits are not installed yet" > "$PENDING"
     for r in core vision language; do
         target="$(peer "$r" <<< "$pins")"
-        printf '%-9s %s %s\n' "$r" "$BRANCH" "$target" >> "$PENDING"
-    done
-    printf '%-9s %s %s\n' unified "$BRANCH" "$new" >> "$PENDING"
-    for r in core vision language; do
-        target="$(commit_in "$PENDING" "$r")"
         if [[ "$(git -C "$WORKDIR/$r" rev-parse HEAD)" != "$target" ]]; then
             echo "Fetching $r ${target:0:7}"
             git -C "$WORKDIR/$r" fetch --quiet --depth 1 origin "$target"
         fi
     done
-    # All commits are here; only now do the checkouts move. The peers move with --detach, so
-    # their branches stay; the previous tip of the unified branch stays on its own branch.
+    # A file in a working tree that a new commit adds (untracked or ignored) stops the
+    # update before the first move. Other untracked files, such as own notebooks, stay.
+    for r in core vision language unified; do
+        if [[ "$r" == unified ]]; then target="$new"; else target="$(peer "$r" <<< "$pins")"; fi
+        found="$(added_paths_present "$r" "$target")"
+        if [[ -n "$found" ]]; then
+            collisions="$collisions"$'\n'"$found"
+        fi
+    done
+    if [[ -n "$collisions" ]]; then
+        fail "Error: the new commits add these files, and they exist in the working tree:$collisions" \
+             "--update changed no repository. Move the files away, then run --update again."
+    fi
     head="$(git -C "$WORKDIR/unified" rev-parse HEAD)"
     if [[ "$head" != "$new" ]]; then
         keep_unified_tip "$head"
     fi
+    # Lines are added, not replaced: after a second failure, each commit that a repository
+    # was moved to stays accepted. The last line of a repository is its target.
+    [[ -f "$PENDING" ]] || echo "# Brain-Score UMI update in progress: these commits are not installed yet" > "$PENDING"
     for r in core vision language; do
-        git -C "$WORKDIR/$r" checkout --quiet --detach "$(commit_in "$PENDING" "$r")"
+        printf '%-9s %s %s\n' "$r" "$BRANCH" "$(peer "$r" <<< "$pins")" >> "$PENDING"
     done
-    git -C "$WORKDIR/unified" checkout --quiet -B "$BRANCH" "$new"
+    printf '%-9s %s %s\n' unified "$BRANCH" "$new" >> "$PENDING"
+    # Only now do the checkouts move. The peers move with --detach, so their branches stay;
+    # the previous tip of the unified branch stays on its own branch. --no-overwrite-ignore
+    # also stops a checkout that would overwrite an ignored file.
+    for r in core vision language; do
+        git -C "$WORKDIR/$r" checkout --quiet --no-overwrite-ignore --detach "$(commit_in "$PENDING" "$r")"
+    done
+    git -C "$WORKDIR/unified" checkout --quiet --no-overwrite-ignore -B "$BRANCH" "$new"
     for r in core vision language unified; do
         echo "$r now at $(git -C "$WORKDIR/$r" rev-parse --short HEAD)"
     done

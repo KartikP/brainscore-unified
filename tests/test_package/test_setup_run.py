@@ -234,3 +234,34 @@ def test_a_local_unified_commit_from_before_the_setup_stays_on_a_branch(workspac
     assert heads(installed)['unified'] == targets['unified']
     assert git(tmp, installed / 'unified', 'branch', '--contains', mine).split() == [f'before-update-{mine[:7]}']
     assert f'before-update-{mine[:7]}' in result.stdout
+
+
+def test_a_file_that_a_new_commit_adds_stops_the_update_before_any_move(installed):
+    tmp = installed.parent
+    before, recorded = heads(installed), manifest(installed)
+    update_peers_and_unified(tmp, before, language_files={'data/kept.txt': 'new', 'my notes.txt': 'new'})
+    language = installed / 'language'
+    (language / '.git' / 'info' / 'exclude').write_text('data/\n')
+    (language / 'data').mkdir()
+    (language / 'data' / 'kept.txt').write_text('ignored local data')
+    (language / 'my notes.txt').write_text('untracked local notes')
+    (installed / 'core' / 'own.ipynb').write_text('a notebook that no commit adds')
+    result = run_setup(installed, '--update', environments=['umi-test'])
+    assert result.returncode == 1
+    assert 'language/data/kept.txt' in result.stderr and 'language/my notes.txt' in result.stderr
+    assert heads(installed) == before and manifest(installed) == recorded
+    assert (language / 'data' / 'kept.txt').read_text() == 'ignored local data'
+    assert (language / 'my notes.txt').read_text() == 'untracked local notes'
+    # The run that stopped makes no later run accept the new commits: a repository moved by
+    # hand to one of them is still refused.
+    (language / 'data' / 'kept.txt').unlink()
+    (language / 'my notes.txt').unlink()
+    git(tmp, language, 'fetch', '--quiet', '--depth', '1', 'origin', BRANCH)
+    git(tmp, language, 'checkout', '--quiet', '--detach', 'FETCH_HEAD')
+    refused = run_setup(installed, '--update', environments=['umi-test'])
+    assert refused.returncode == 1 and 'language is at' in refused.stderr
+    # Back at the installed commit, an untracked file that no new commit adds does not stop the update.
+    git(tmp, language, 'checkout', '--quiet', '--detach', before['language'])
+    done = run_setup(installed, '--update', environments=['umi-test'])
+    assert done.returncode == 0, done.stderr
+    assert (installed / 'core' / 'own.ipynb').read_text() == 'a notebook that no commit adds'
