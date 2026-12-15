@@ -482,7 +482,8 @@ def test_a_download_with_another_sha1_than_recorded_is_removed_and_refused(tmp_p
 
     class Response(io.BytesIO):
         status = 200
-    monkeypatch.setattr(package.urllib.request, 'urlopen', lambda request: Response(b'not the file'))
+    import urllib.request
+    monkeypatch.setattr(urllib.request, 'urlopen', lambda request, timeout=None: Response(b'not the file'))
     with pytest.raises(OSError, match='does not have the sha1 recorded'):
         package.fetch(tmp_path, key)
     assert not list(tmp_path.rglob('*.mgh*'))

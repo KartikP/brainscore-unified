@@ -1,0 +1,159 @@
+"""The one file download of ``brainscore._download``, against a local HTTP server: a cut download continues, a
+file gets its name only when it is complete, and a part file of an earlier run continues only when allowed."""
+import http.server
+import threading
+
+import pytest
+
+from brainscore import _download
+from brainscore._download import download
+
+CONTENT = bytes(range(256)) * 64
+
+
+class _Server(http.server.ThreadingHTTPServer):
+    """Serves ``content`` with ``etag`` at any path; honours ``Range`` and ``If-Range``. ``cuts``: for each request
+    in order, the byte count after which the answer stops (None: the whole answer). Logs the headers of each
+    request."""
+
+    def __init__(self):
+        super().__init__(('127.0.0.1', 0), _Handler)
+        self.content, self.etag, self.cuts, self.requests, self.state_size = CONTENT, '"one"', [], [], True
+
+    @property
+    def url(self):
+        return f'http://127.0.0.1:{self.server_address[1]}/file.bin'
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        server = self.server
+        server.requests.append({key: self.headers.get(key) for key in ('Range', 'If-Range')})
+        content, start = server.content, 0
+        ranged = self.headers.get('Range') and self.headers.get('If-Range') in (None, server.etag)
+        if ranged:
+            start = int(self.headers['Range'].removeprefix('bytes=').rstrip('-'))
+            if start >= len(content):
+                self.send_response(416)
+                self.end_headers()
+                return
+        body = content[start:]
+        self.send_response(206 if ranged else 200)
+        if server.state_size:
+            self.send_header('Content-Length', str(len(body)))
+            if ranged:
+                self.send_header('Content-Range', f'bytes {start}-{len(content) - 1}/{len(content)}')
+        if server.etag:
+            self.send_header('ETag', server.etag)
+        self.end_headers()
+        cut = server.cuts.pop(0) if server.cuts else None
+        self.wfile.write(body if cut is None else body[:cut])
+        if cut is not None:
+            self.close_connection = True
+
+
+@pytest.fixture
+def server():
+    served = _Server()
+    thread = threading.Thread(target=served.serve_forever, daemon=True)
+    thread.start()
+    yield served
+    served.shutdown()
+    served.server_close()
+
+
+@pytest.fixture(autouse=True)
+def no_wait(monkeypatch):
+    waited = []
+    monkeypatch.setattr(_download.time, 'sleep', waited.append)
+    return waited
+
+
+def test_a_cut_download_continues_from_its_last_byte_and_gets_its_name_when_complete(server, tmp_path, capsys):
+    server.cuts = [5000]
+    path = download(server.url, tmp_path / 'file.bin')
+    assert path.read_bytes() == CONTENT and [r['Range'] for r in server.requests] == [None, 'bytes=5000-']
+    assert 'it continues from byte 5000' in capsys.readouterr().out
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['file.bin']
+
+
+def test_a_download_shorter_than_the_stated_size_is_not_given_its_name(server, tmp_path, no_wait):
+    server.cuts = [5000] + [0] * 3
+    with pytest.raises(RuntimeError, match='stopped at 5000 of 16384 bytes: 3 attempts in a row added no byte'):
+        download(server.url, tmp_path / 'file.bin')
+    assert not (tmp_path / 'file.bin').exists() and no_wait == [5, 20]
+
+
+def test_a_refused_check_removes_the_download(server, tmp_path):
+    def refuse(part):
+        assert part.name == 'file.bin.part' and part.read_bytes() == CONTENT
+        raise OSError('not the recorded checksum')
+    with pytest.raises(OSError, match='not the recorded checksum'):
+        download(server.url, tmp_path / 'file.bin', check=refuse)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_part_file_of_an_earlier_run_is_deleted_unless_resume_is_given(server, tmp_path):
+    (tmp_path / 'file.bin.part').write_bytes(b'x' * 100)
+    assert download(server.url, tmp_path / 'file.bin').read_bytes() == CONTENT
+    assert server.requests[0]['Range'] is None
+
+
+def test_resume_continues_the_part_file_of_an_earlier_run(server, tmp_path):
+    (tmp_path / 'file.bin.part').write_bytes(CONTENT[:100])
+    assert download(server.url, tmp_path / 'file.bin', resume=True).read_bytes() == CONTENT
+    assert server.requests == [{'Range': 'bytes=100-', 'If-Range': None}]
+
+
+def test_with_the_same_etag_a_later_run_continues_the_part_file(server, tmp_path):
+    server.cuts = [5000, 0, 0, 0]
+    with pytest.raises(RuntimeError):
+        download(server.url, tmp_path / 'file.bin', resume='etag')
+    assert (tmp_path / 'file.bin.part.etag').read_text() == '"one"'
+    server.requests.clear()
+    assert download(server.url, tmp_path / 'file.bin', resume='etag').read_bytes() == CONTENT
+    assert server.requests == [{'Range': 'bytes=5000-', 'If-Range': '"one"'}]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['file.bin']
+
+
+def test_with_another_etag_a_later_run_starts_the_file_again(server, tmp_path, capsys):
+    server.cuts = [5000, 0, 0, 0]
+    with pytest.raises(RuntimeError):
+        download(server.url, tmp_path / 'file.bin', resume='etag')
+    server.content, server.etag = CONTENT[::-1], '"two"'
+    assert download(server.url, tmp_path / 'file.bin', resume='etag').read_bytes() == CONTENT[::-1]
+    assert 'the file of the server is not the same (ETag)' in capsys.readouterr().out
+
+
+def test_without_a_stored_etag_a_part_file_is_not_continued(server, tmp_path):
+    (tmp_path / 'file.bin.part').write_bytes(b'x' * 100)
+    assert download(server.url, tmp_path / 'file.bin', resume='etag').read_bytes() == CONTENT
+    assert server.requests[0]['Range'] is None
+
+
+def test_a_server_that_states_no_size_gives_the_file_after_an_answer_with_no_error(server, tmp_path):
+    server.state_size = False
+    assert download(server.url, tmp_path / 'file.bin').read_bytes() == CONTENT
+
+
+def test_the_vjepa_v1_checkpoint_uses_the_download_with_the_etag(server, tmp_path, monkeypatch):
+    from brainscore.model_helpers.downloads import SKIP_ENV
+    from brainscore.models.vjepa_v1 import model
+    monkeypatch.setenv(SKIP_ENV, '1')
+    server.cuts = [5000, 0, 0, 0]
+    with pytest.raises(RuntimeError):
+        model._download_checkpoint(server.url, tmp_path / 'vitl16.pth.tar')
+    assert not (tmp_path / 'vitl16.pth.tar').exists()
+    assert model._download_checkpoint(server.url, tmp_path / 'vitl16.pth.tar').read_bytes() == CONTENT
+    assert server.requests[-1] == {'Range': 'bytes=5000-', 'If-Range': '"one"'}
+
+
+def test_a_brain_map_file_that_cannot_be_read_names_the_command_that_removes_it(server, tmp_path):
+    from brainscore.visualization.brain_map import fetch_schaefer_fsaverage_annot
+    for hemi in ('lh', 'rh'):
+        (tmp_path / f'{hemi}.Schaefer2018_1000Parcels_7Networks_order.annot').write_bytes(b'cut')
+    with pytest.raises(OSError, match=r'It may be a cut download: delete it \(rm ".*lh\.Schaefer2018'):
+        fetch_schaefer_fsaverage_annot(cache_dir=str(tmp_path))

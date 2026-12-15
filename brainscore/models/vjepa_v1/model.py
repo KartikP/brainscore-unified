@@ -105,17 +105,15 @@ def _default_cache_dir() -> Path:
 
 
 def _download_checkpoint(url: str, dest: Path, identifier: str = 'vjepa1-vitl') -> Path:
-    """Download a URL to ``dest`` if not already present. Atomic via tmp->rename."""
+    """Download a URL to ``dest`` if not already present. The file gets its name only when it has the byte count
+    that the server states; a cut download continues in a later run only when the server states the same ETag."""
     if dest.exists() and dest.stat().st_size > 0:
         return dest
     from brainscore.model_helpers.downloads import file_preflight
     # Full training checkpoint (encoders, predictor, optimizer), not just ViT-L.
     file_preflight(identifier, url, dest, approximate_gb=5.2)
-    import urllib.request
-    tmp = dest.with_suffix(dest.suffix + '.tmp')
-    urllib.request.urlretrieve(url, tmp)
-    tmp.rename(dest)
-    return dest
+    from brainscore._download import download
+    return download(url, dest, resume='etag')
 
 
 def _strip_module_prefix(sd: dict) -> dict:

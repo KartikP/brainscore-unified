@@ -191,12 +191,13 @@ def fetch_schaefer_fsaverage_annot(n_parcels: int = 1000, networks: int = 7,
 
     Returns ``(lh_labels, rh_labels, lh_names, rh_names)`` where ``*_labels`` are
     per-vertex parcel indices (0 = medial wall) from the FreeSurfer ``.annot``.
-    Files come from the CBIG/Yeo-lab release. Network/parcel value ``k`` maps to
+    Files come from the CBIG/Yeo-lab release; a download gets its name only when it is
+    complete. Network/parcel value ``k`` maps to
     every vertex whose label == ``k`` (1-indexed in the annot, 0 = background).
     """
     import os
-    import urllib.request
     import nibabel as nib
+    from brainscore._download import download
 
     os.makedirs(cache_dir, exist_ok=True)
     base = ("https://raw.githubusercontent.com/ThomasYeoLab/CBIG/master/"
@@ -208,8 +209,12 @@ def fetch_schaefer_fsaverage_annot(n_parcels: int = 1000, networks: int = 7,
         fname = f"{hemi}.Schaefer2018_{n_parcels}Parcels_{networks}Networks_order.annot"
         path = os.path.join(cache_dir, fname)
         if not os.path.exists(path):
-            urllib.request.urlretrieve(base + fname, path)
-        labels, _, label_names = nib.freesurfer.read_annot(path)
+            download(base + fname, path)
+        try:
+            labels, _, label_names = nib.freesurfer.read_annot(path)
+        except Exception as error:      # a cut file of an earlier version of this download has no checksum to show it
+            raise OSError(f'{path} cannot be read as a FreeSurfer annotation ({error}). It may be a cut download: '
+                          f'delete it (rm "{path}") and run again to download it.') from error
         out.append(labels)
         names.append([n.decode() if isinstance(n, bytes) else n for n in label_names])
     return out[0], out[1], names[0], names[1]
