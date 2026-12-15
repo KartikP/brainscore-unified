@@ -11,6 +11,7 @@ import brainscore
 from brainscore import LoadError, model_registry
 
 OUTSIDE = ('my_lab', 'broken_lab')
+REAL_MODELS = tuple(brainscore._registered('brainscore', 'models', 'model_registry'))    # read before any patch
 READER = '''
 from brainscore import model_registry
 
@@ -67,21 +68,49 @@ def test_an_identifier_of_an_outside_package_loads_and_is_listed_without_an_impo
     assert 'my_lab.models.reader' in sys.modules
 
 
-def test_an_identifier_in_two_packages_is_an_error_that_names_both(tmp_path, named):
-    # an identifier that no other test of this process has loaded yet
-    taken = next(key for key in sorted(brainscore._registered('brainscore', 'models', 'model_registry'))
-                 if not dict.__contains__(model_registry, key))
-    _package(tmp_path, 'my_lab', {'copy': READER.format(key=taken)})
+@pytest.fixture
+def own_models(tmp_path, monkeypatch):
+    """A made-up models folder of brainscore (in place of the real one): ``own(plugin, keys)`` writes a plugin folder
+    that registers ``keys``. No real identifier is used, so the tests do not depend on what other tests loaded."""
+    import brainscore.models
+    own = tmp_path / 'own' / 'models'
+    own.mkdir(parents=True)
+    monkeypatch.setattr(brainscore.models, '__path__', [*brainscore.models.__path__, str(own)])
+    root = brainscore._plugin_root
+    monkeypatch.setattr(brainscore, '_plugin_root', lambda package, folder: (
+        own if (package, folder) == ('brainscore', 'models') else root(package, folder)))
+
+    def write(plugin, keys):
+        (own / plugin).mkdir()
+        (own / plugin / '__init__.py').write_text(''.join(READER.format(key=key) for key in keys))
+    return write
+
+
+@pytest.fixture
+def all_loaded():
+    """Every identifier of the real models folder marked as loaded, as in the full run."""
+    marked = [key for key in REAL_MODELS if not dict.__contains__(model_registry, key)]
+    assert len(REAL_MODELS) > 50
+    for key in marked:
+        dict.__setitem__(model_registry, key, None)
+    yield
+    for key in marked:
+        dict.__delitem__(model_registry, key)
+
+
+def test_an_identifier_in_two_packages_is_an_error_that_names_both(tmp_path, named, own_models, all_loaded):
+    own_models('lab_one', ['lab-shared'])
+    _package(tmp_path, 'my_lab', {'copy': READER.format(key='lab-shared')})
     named('my_lab')
-    with pytest.raises(LoadError, match=f"'{taken}' is registered in more than one package: brainscore/models/.*, "
-                                        'my_lab/models/copy'):
-        brainscore.load_model(taken)
+    with pytest.raises(LoadError, match="'lab-shared' is registered in more than one package: "
+                                        'brainscore/models/lab_one, my_lab/models/copy'):
+        brainscore.load_model('lab-shared')
 
 
-
-def test_an_identifier_in_two_packages_gives_the_same_error_in_the_listings(tmp_path, named):
-    taken = next(iter(brainscore._registered('brainscore', 'models', 'model_registry')))
-    _package(tmp_path, 'my_lab', {'copy': READER.format(key=taken)})
+def test_an_identifier_in_two_packages_gives_the_same_error_in_the_listings(tmp_path, named, own_models,
+                                                                            all_loaded):
+    own_models('lab_one', ['lab-shared'])
+    _package(tmp_path, 'my_lab', {'copy': READER.format(key='lab-shared')})
     _package(tmp_path, 'broken_lab', {'other': READER.format(key='lab-reader')})
     (tmp_path / 'my_lab' / 'tools' / 'tool').mkdir(parents=True)
     (tmp_path / 'my_lab' / 'tools' / 'tool' / '__init__.py').write_text("tool_registry['lab-tool'] = None\n")
@@ -89,7 +118,7 @@ def test_an_identifier_in_two_packages_gives_the_same_error_in_the_listings(tmp_
     (tmp_path / 'broken_lab' / 'tools' / 'tool' / '__init__.py').write_text("tool_registry['lab-tool'] = None\n")
     named('my_lab', 'broken_lab')
     with pytest.raises(LoadError) as loaded:
-        brainscore.load_model(taken)
+        brainscore.load_model('lab-shared')
     with pytest.raises(LoadError) as listed:
         brainscore.list_models()
     assert str(listed.value) == str(loaded.value)
@@ -97,18 +126,12 @@ def test_an_identifier_in_two_packages_gives_the_same_error_in_the_listings(tmp_
                                         'broken_lab/tools/tool'):
         brainscore.list_tools()
 
+
 def test_the_second_identifier_of_a_folder_loaded_before_is_still_the_error_that_names_both(
-        tmp_path, named, monkeypatch):
+        tmp_path, named, own_models, all_loaded):
     """A brainscore folder registers 'pair-first' and 'pair-second'; an outside package also has 'pair-second'.
     Loading the first, then the second, never gives one of the two silently."""
-    import brainscore.models
-    own = tmp_path / 'own' / 'models'
-    (own / 'lab_pair').mkdir(parents=True)
-    (own / 'lab_pair' / '__init__.py').write_text(READER.format(key='pair-first') + READER.format(key='pair-second'))
-    monkeypatch.setattr(brainscore.models, '__path__', [*brainscore.models.__path__, str(own)])
-    root = brainscore._plugin_root
-    monkeypatch.setattr(brainscore, '_plugin_root', lambda package, folder: (
-        own if (package, folder) == ('brainscore', 'models') else root(package, folder)))
+    own_models('lab_pair', ['pair-first', 'pair-second'])
     _package(tmp_path, 'my_lab', {'copy': READER.format(key='pair-second')})
     named('my_lab')
     for key in ('pair-first', 'pair-second'):
@@ -116,6 +139,7 @@ def test_the_second_identifier_of_a_folder_loaded_before_is_still_the_error_that
                                             'brainscore/models/lab_pair, my_lab/models/copy'):
             brainscore.load_model(key)
     assert not dict.__contains__(model_registry, 'pair-second')
+
 
 def test_a_named_package_that_is_not_found_stops_only_a_whole_list(tmp_path, named):
     _package(tmp_path, 'my_lab', {'reader': READER.format(key='my-lab-reader')})
