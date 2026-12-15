@@ -437,6 +437,15 @@ class _Response(io.BytesIO):
         return chunk
 
 
+@pytest.fixture
+def waits(monkeypatch):
+    """The waits of ``fetch`` between attempts, recorded in place of a real wait."""
+    import time
+    waited = []
+    monkeypatch.setattr(time, 'sleep', waited.append)
+    return waited
+
+
 def _served(monkeypatch, answers, content=CONTENT):
     """The OSF record names ``content``; each request gets the next answer (a response, or an error raised); the
     ``Range`` header of each request is logged."""
@@ -446,6 +455,7 @@ def _served(monkeypatch, answers, content=CONTENT):
 
     def urlopen(request, timeout):
         ranges.append(request.get_header('Range'))
+        assert answers, 'more requests than the test serves'
         answer = answers.pop(0)
         if isinstance(answer, BaseException):
             raise answer
@@ -460,30 +470,42 @@ def _fetched(tmp_path):
     return path, read
 
 
-def test_a_download_that_ends_early_with_no_exception_is_continued_with_a_range(tmp_path, monkeypatch, capsys):
+def test_a_download_that_ends_early_with_no_exception_is_continued_with_a_range(tmp_path, monkeypatch, capsys,
+                                                                                waits):
     ranges = _served(monkeypatch, [_Response(CONTENT[:300]), _Response(CONTENT[300:], status=206)])
     path, read = _fetched(tmp_path)
     assert path.read_bytes() == CONTENT and ranges == [None, 'bytes=300-']
     assert read == [('made-up.zip', URL, len(CONTENT), hashlib.sha256(CONTENT).hexdigest())]
     assert capsys.readouterr().out == f'made-up.zip: the download ended at 300 of {len(CONTENT)} bytes; it continues ' \
                                       'from byte 300\n'
+    assert waits == []                                           # no wait after an attempt that added bytes
 
 
-def test_a_cut_download_with_an_http_error_is_continued_from_the_bytes_it_wrote(tmp_path, monkeypatch):
+def test_a_cut_download_with_an_http_error_is_continued_from_the_bytes_it_wrote(tmp_path, monkeypatch, waits):
     import http.client
     ranges = _served(monkeypatch, [_Response(CONTENT[:300], fail=http.client.IncompleteRead(b'')),
                                    OSError('connection reset'), _Response(CONTENT[300:], status=206)])
     path, _ = _fetched(tmp_path)
-    assert path.read_bytes() == CONTENT and ranges == [None, 'bytes=300-', 'bytes=300-']
+    assert path.read_bytes() == CONTENT and ranges == [None, 'bytes=300-', 'bytes=300-'] and waits == [5]
 
 
-def test_a_server_that_ignores_the_range_starts_the_file_again(tmp_path, monkeypatch):
+def test_a_server_that_ignores_the_range_starts_the_file_again(tmp_path, monkeypatch, capsys, waits):
     ranges = _served(monkeypatch, [_Response(CONTENT[:300]), _Response(CONTENT, status=200)])
     path, _ = _fetched(tmp_path)
-    assert path.read_bytes() == CONTENT and ranges == [None, 'bytes=300-']
+    assert path.read_bytes() == CONTENT and ranges == [None, 'bytes=300-'] and waits == []
+    assert 'the server ignored the range, so the file starts again from byte 0' in capsys.readouterr().out
 
 
-def test_three_attempts_in_a_row_with_no_new_byte_stop_with_the_bytes_received(tmp_path, monkeypatch):
+def test_a_server_that_ignores_the_range_and_cuts_at_the_same_byte_stops_after_three_attempts(tmp_path, monkeypatch,
+                                                                                              capsys, waits):
+    ranges = _served(monkeypatch, [_Response(CONTENT[:300]) for _ in range(10)])
+    with pytest.raises(RuntimeError, match='stopped at 300 of 1024 bytes: 3 attempts in a row added no byte'):
+        _fetched(tmp_path)
+    assert ranges == [None] + ['bytes=300-'] * 3 and waits == [5, 20]
+    assert 'continues' not in capsys.readouterr().out
+
+
+def test_three_attempts_in_a_row_with_no_new_byte_stop_with_the_bytes_received(tmp_path, monkeypatch, waits):
     import urllib.error
     ranges = _served(monkeypatch, [_Response(CONTENT[:300]), _Response(b'', status=206), OSError('timed out'),
                                    urllib.error.HTTPError(URL, 503, 'unavailable', {}, None)])
@@ -491,17 +513,17 @@ def test_three_attempts_in_a_row_with_no_new_byte_stop_with_the_bytes_received(t
         _fetched(tmp_path)
     assert (f'download of made-up.zip from {URL} into {tmp_path / "work" / "made-up.zip"} stopped at 300 of '
             f'{len(CONTENT)} bytes: 3 attempts in a row added no byte') in str(stopped.value)
-    assert ranges == [None] + ['bytes=300-'] * 3
+    assert ranges == [None] + ['bytes=300-'] * 3 and waits == [5, 20]
 
 
-def test_a_full_size_file_with_wrong_bytes_is_refused_after_one_request(tmp_path, monkeypatch):
+def test_a_full_size_file_with_wrong_bytes_is_refused_after_one_request(tmp_path, monkeypatch, waits):
     ranges = _served(monkeypatch, [_Response(CONTENT[::-1])])
     with pytest.raises(RuntimeError, match='made-up.zip: sha256 .* not the recorded'):
         _fetched(tmp_path)
     assert ranges == [None]
 
 
-def test_a_range_past_the_end_leaves_the_file_to_the_checksum(tmp_path, monkeypatch):
+def test_a_range_past_the_end_leaves_the_file_to_the_checksum(tmp_path, monkeypatch, waits):
     import urllib.error
     ranges = _served(monkeypatch, [_Response(CONTENT[:300]),
                                    urllib.error.HTTPError(URL, 416, 'range not satisfiable', {}, None)])
