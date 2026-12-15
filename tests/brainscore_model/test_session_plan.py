@@ -429,12 +429,14 @@ def guard(monkeypatch):
 
 
 def _guarded(guard, *sessions):
-    """Run each ``(model, form, outputs, streaming, task)``; return the choices of each that ran."""
+    """Run each ``(model, form, outputs, streaming, task)``; each must answer (a refusal fails
+    the test with its text); return the number of choices of each."""
     counts = []
     for model, form, outputs, streaming, task in sessions:
         guard.update(chosen=0)
-        if 'refused' not in run(model, form, outputs, streaming, task):
-            counts.append(guard['chosen'])
+        cell = run(model, form, outputs, streaming, task)
+        assert 'refused' not in cell, (form, outputs, streaming, cell)
+        counts.append(guard['chosen'])
     return counts
 
 
@@ -457,7 +459,7 @@ def test_a_recalled_task_with_other_outputs_chooses_once(guard, row):
     task = _task('Choice')
     counts = _guarded(guard, *[(model, 'Choice', outputs, False, task)
                                for outputs in ([CHOICE], [PROBABILITIES], [CHOICE], [CHOICE, REGION])])
-    assert counts and all(count == 1 for count in counts), counts
+    assert counts == [1, 1, 1, 1], counts
 
 
 def test_the_facade_routes_choose_once(guard):
