@@ -1,7 +1,7 @@
 """Shared device selection for the extractor wrappers."""
 
 
-__all__ = ['select_device', 'place_model', 'input_device', 'stated_device', 'canonical_device']
+__all__ = ['select_device', 'input_device']
 
 
 def select_device(device=None):

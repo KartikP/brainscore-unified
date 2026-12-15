@@ -30,7 +30,7 @@ from brainscore.model_helpers.extractors import (
 )
 
 
-__all__ = ['align_word_times_to_tokens', 'TextWrapper']
+__all__ = ['TextWrapper']
 
 logger = logging.getLogger(__name__)
 

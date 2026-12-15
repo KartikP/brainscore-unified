@@ -78,10 +78,7 @@ from brainscore.model_helpers.extractors import (
 )
 
 
-__all__ = [
-    'pad_out_of_bound', 'default_uniform_frame_sampler', 'tubelet_spatial_mean', 'fit_frames', 'VideoWrapper',
-    'CLOCK_TOLERANCE_FRACTION',
-]
+__all__ = ['tubelet_spatial_mean', 'fit_frames', 'VideoWrapper']
 
 logger = logging.getLogger(__name__)
 
