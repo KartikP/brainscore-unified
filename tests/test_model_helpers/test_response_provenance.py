@@ -132,3 +132,11 @@ def test_a_subject_with_no_visual_field_has_none_through_the_wrapper():
         LegacyBenchmarkFacade(wrapped, visual_degrees=declared_visual_degrees(wrapped)).visual_degrees()
     with pytest.raises(AttributeError):
         wrapped._answer            # private names of the subject stay hidden
+
+
+def test_the_network_reads_the_same_through_the_wrapper():
+    network = object()
+    assert ProvenanceSubject(BrainScoreModel('net', model=network), {'source': 'test'}).model is network
+    wrapped = ProvenanceSubject(BrainScoreModel('no-network'), {'source': 'test'})
+    with pytest.raises(AttributeError, match=r"'no-network' has no network: its author gave no model="):
+        wrapped.model

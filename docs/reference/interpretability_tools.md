@@ -73,6 +73,18 @@ addresses. Supply checkpoint and dataset provenance explicitly. Unit/layout
 checks do not establish checkpoint identity; connect the same model revision
 when reusing the artifact. Existing files are never overwritten.
 
+### Get the network of a loaded model
+
+```
+import brainscore
+from brainscore.experiments import TorchInstrumentation
+subject = brainscore.load_model("<model identifier>")
+net = subject.model  # the network its author gave as model=
+instrumentation = TorchInstrumentation(net)
+```
+
+A model whose author gave no `model=` gives an `AttributeError` that says so. For one layer of a Brain-Score 2.0 vision model (`brainscore.load_model("legacy/<name>")`), use `subject.legacy_model.activations_model.get_layer(name)`.
+
 ### Use several tools in a protocol
 
 Bind instrumentation to the actual network once, using its named modules or an
