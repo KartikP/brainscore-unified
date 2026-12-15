@@ -379,3 +379,39 @@ def test_outputs_whose_attributes_hold_a_floating_nan_compare(tmp_path):
                for name, value in (('a', float('nan')), ('b', float('nan')), ('c', 1.0)))
     assert compare_outputs(a, b)['equal']
     assert not compare_outputs(a, c)['equal']
+
+
+def test_a_recorded_file_input_replays_after_its_source_file_is_deleted(tmp_path):
+    """A file payload is copied into the record; the replay gives the subject that copy, so
+    the run repeats without the original file."""
+    class FileReader(Subject):
+        identifier = 'file-reader'
+        in_channels = {'vision:video'}
+        out_channels = {'neural:A'}
+
+        def __init__(self):
+            self.paths = []
+
+        def participate(self, session):
+            while (event := session.next_input()) is not None:
+                self.paths.append(event.payload)
+                session.respond(StreamEvent('neural:A', np.array([float(sum(event.payload.read_bytes()))]),
+                                            event.t_ms, {'stimulus_id': event.meta['stimulus_id']}))
+
+    video = tmp_path / 'clip.mp4'
+    video.write_bytes(b'fixture container; never decoded as media')
+
+    @contextmanager
+    def factory(trial):
+        yield Session([StreamEvent('vision:video', video, None, {'stimulus_id': 'clip'})], ('neural:A',))
+
+    subject = FileReader()
+    protocol = SessionProtocol('file-input', factory, required_input_channels=['vision:video'],
+                               requested_output_channels=['neural:A'])
+    recorded = Experiment(subject=subject, protocol=protocol, tools=[RecordInputsOutputs()],
+                          output_dir=tmp_path / 'recorded').run()
+    video.unlink()
+    replay = Experiment(subject=subject, protocol=replay_sessions(recorded.directory),
+                        tools=[RecordInputsOutputs()], output_dir=tmp_path / 'replay').run()
+    assert len(subject.paths) == 2 and subject.paths[1].exists() and subject.paths[1] != video
+    assert compare_outputs(recorded.directory, replay.directory)['equal']

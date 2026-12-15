@@ -158,3 +158,54 @@ def test_a_complete_line_longer_than_the_limit_is_refused(tmp_path, monkeypatch)
         with _stand_in(tmp_path, body) as child:
             child.ask({'do': 'x'})
     assert child.process.poll() is not None
+
+
+@pytest.mark.parametrize('body, error', [('sys.exit(0)\n', None),
+                                         ('sys.exit(4)\n', 'CalledProcessError')],
+                         ids=['clean exit', 'nonzero exit'])
+def test_wait_returns_on_a_clean_exit_and_raises_on_a_nonzero_exit(tmp_path, body, error):
+    import subprocess
+    with _stand_in(tmp_path, body) as child:
+        if error is None:
+            assert child.wait(5.0) == 0
+        else:
+            with pytest.raises(subprocess.CalledProcessError):
+                child.wait(5.0)
+    assert child.process.poll() is not None
+
+
+def test_wait_past_its_deadline_kills_the_child_and_its_descendants(tmp_path):
+    """A child that started its own child (a decoder, a pip run) loses both at the deadline."""
+    import os
+    import signal
+    import subprocess
+    import psutil
+    pid_file = tmp_path / 'descendant.pid'
+    body = (f'import subprocess\nfrom pathlib import Path\n'
+            f'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])\n'
+            f'Path({str(pid_file)!r}).write_text(str(child.pid))\ntime.sleep(30)\n')
+    started = time.monotonic()
+    try:
+        with pytest.raises(subprocess.TimeoutExpired):
+            with _stand_in(tmp_path, body) as child:
+                while not pid_file.exists() and time.monotonic() - started < 10:
+                    time.sleep(0.05)
+                child.wait(0.5)
+        assert time.monotonic() - started < 10 and child.process.poll() is not None
+        descendant = int(pid_file.read_text())
+        deadline = time.monotonic() + 5.0
+        while True:
+            try:
+                status = psutil.Process(descendant).status()
+            except psutil.NoSuchProcess:
+                status = 'gone'
+            if status in ('gone', psutil.STATUS_ZOMBIE) or time.monotonic() > deadline:
+                break
+            time.sleep(0.05)
+        assert status in ('gone', psutil.STATUS_ZOMBIE)
+    finally:
+        if pid_file.exists():
+            try:
+                os.kill(int(pid_file.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass

@@ -1,7 +1,7 @@
 """A child process with its own Python: started, talked to and always reaped.
 
 The one process control of the harnesses and runtimes that run outside code in another
-environment (CogGym's evaluator, MIRAGE's upstream pipeline). The child gets its own
+environment (CogGym's evaluator, the git and pip commands of an environment folder). The child gets its own
 process group, writes its output to two log files, and is killed with its group when the
 parent stops waiting (a deadline, an error, an interruption); no child outlives its
 ``with`` block.
