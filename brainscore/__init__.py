@@ -258,8 +258,8 @@ def _plugin_packages() -> tuple:
 
 def _missing_package(package: str) -> 'LoadError':
     return LoadError(f"the package '{package}' names itself in the entry point group {_ENTRY_POINT_GROUP}, but "
-                     f"Python finds no package '{package}'. Install it in this environment, or uninstall the "
-                     f"distribution that names it.")
+                     f"Python finds no package '{package}'. An entry point names a top-level package name (no dot). "
+                     f"Install it in this environment, or uninstall the distribution that names it.")
 
 
 def _owners(packages: tuple, folder: str, registry: str) -> Dict[str, list]:
@@ -273,9 +273,12 @@ def _owners(packages: tuple, folder: str, registry: str) -> Dict[str, list]:
 
 
 def _plugin_root(package: str, folder: str):
-    """The kind folder ``folder`` of ``package`` (for example brainscore_vision/models), or None. A name that
-    Python cannot find (a dotted name with a missing parent, a relative name) is not found."""
+    """The kind folder ``folder`` of ``package`` (for example brainscore_vision/models), or None. Only a top-level
+    package name is searched: a name with a dot is not found, because a search for it would import (run) its parent
+    package."""
     import importlib.util
+    if '.' in package:
+        return None
     try:
         spec = importlib.util.find_spec(package)
     except (ImportError, ValueError):

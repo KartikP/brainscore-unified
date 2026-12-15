@@ -96,6 +96,17 @@ def test_an_entry_point_name_that_python_cannot_find_stops_only_a_whole_list(wro
         brainscore.list_models()
 
 
+def test_a_dotted_entry_point_name_runs_no_code_of_its_parent(tmp_path, named):
+    (tmp_path / 'raising_lab').mkdir()
+    (tmp_path / 'raising_lab' / '__init__.py').write_text("raise RuntimeError('the parent ran')\n")
+    _package(tmp_path, 'my_lab', {'reader': READER.format(key='my-lab-reader')})
+    named('raising_lab.plugins', 'my_lab')
+    assert 'vjepa1-vitl' in model_registry
+    assert brainscore.load_model('my-lab-reader').identifier == 'my-lab-reader'
+    with pytest.raises(LoadError, match="a top-level package name"):
+        brainscore.list_models()
+    assert 'raising_lab' not in sys.modules
+
 def test_a_plugin_that_fails_to_import_is_an_error_only_for_its_identifiers(tmp_path, named):
     _package(tmp_path, 'broken_lab', {'bad': "from brainscore import model_registry\n"
                                              "model_registry['broken-reader'] = lambda: None\n"

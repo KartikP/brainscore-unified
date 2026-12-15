@@ -73,7 +73,7 @@ The file registers everything at module level, so the registrations run once, wh
 
 This package registers at module level, so Brain-Score finds its names after you import it. Your script imports the package first (`import mylab_ext`), then loads by name. On this page, the block above stands for that import.
 
-A package with plugin folders needs no import. Put each plugin in a folder of its kind, as in `brainscore` (`mylab_ext/models/<name>/__init__.py` with the line `model_registry['mylab-reader'] = ...`), and name the package in the entry point group `brainscore.plugins` of its `pyproject.toml`:
+A package with plugin folders needs no import. Put each plugin in a folder of its kind, as in `brainscore` (`mylab_ext/models/<name>/__init__.py` with the line `model_registry['mylab-reader'] = ...`), and name the package, by a top-level package name (no dot), in the entry point group `brainscore.plugins` of its `pyproject.toml`:
 
 ```toml
 [project.entry-points."brainscore.plugins"]
