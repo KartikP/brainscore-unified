@@ -261,6 +261,12 @@ def test_the_setup_job_runs_the_doctor_and_lesson_1_blocks_of_the_install_page()
     for first in ('python -m brainscore.doctor', 'cd unified/notebooks/lessons'):
         block_starting('docs/guides/install.md', first)          # one block, read from the page
         assert f"docs/guides/install.md '{first}'" in workflow
+    # a change to any document with a shell block starts the job (GitHub's ** and fnmatch's * both cross folders)
+    import fnmatch
+    paths = re.findall(r"^      - '([^']+)'", workflow.split('workflow_dispatch')[0], flags=re.M)
+    pages = [str(page) for page in documents() if page.suffix == '.md'
+             and shell_blocks((ROOT / page).read_text(encoding='utf-8'))]
+    assert pages and [page for page in pages if not any(fnmatch.fnmatch(page, path) for path in paths)] == []
 
 
 if __name__ == '__main__':

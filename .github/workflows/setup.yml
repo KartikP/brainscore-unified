@@ -9,7 +9,11 @@ on:
       - 'install/**'
       - 'pyproject.toml'
       - 'brainscore/doctor.py'
-      - 'docs/guides/install.md'
+      # the documents whose shell blocks the checkout tests read (documents() of test_build_commands_in_texts.py)
+      - 'README.md'
+      - 'EXTENDING.md'
+      - 'docs/**'
+      - 'brainscore/**/README.md'
       - 'tests/test_package/test_build_commands_in_texts.py'
       - 'tests/test_package/test_new_command.py'
       - 'brainscore/new.py'
