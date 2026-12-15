@@ -34,11 +34,46 @@ def test_the_pyproject_lines_are_not_printed_when_they_are_there(package, capsys
     assert 'brainscore.plugins' not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize('identifier', ['', '1-model', '_hidden', 'class', '---'])
-def test_a_name_that_gives_no_valid_folder_is_refused(identifier, package):
-    with pytest.raises(SystemExit, match='no valid folder name'):
+@pytest.mark.parametrize('identifier', ['', '1-model', '_hidden', '---', "dog's", 'back\\slash', 'two\nlines',
+                                        'a "quote"', 'with space', 'legacy/my-model', 'unified/my-model', 'a:b'])
+def test_an_identifier_outside_the_rule_is_refused_before_any_write(identifier, package):
+    with pytest.raises(SystemExit, match="use only letters, digits and '.', '_', '-', '[+]', and start with a letter"):
         new.make('model', identifier, package=package, templates=TEMPLATES)
     assert list(package.iterdir()) == [package / '__init__.py']
+
+
+def test_a_keyword_gives_no_valid_folder_name(package):
+    with pytest.raises(SystemExit, match='no valid folder name'):
+        new.make('model', 'class', package=package, templates=TEMPLATES)
+
+
+def test_an_identifier_with_a_dot_and_a_plus_makes_a_plugin_that_compiles(package):
+    folder = new.make('model', 'my-model+v1.2', package=package, templates=TEMPLATES)
+    for path in folder.rglob('*.py'):
+        compile(path.read_text(), str(path), 'exec')
+    assert "'my-model+v1.2'" in (folder / '__init__.py').read_text()
+
+
+def test_a_hidden_folder_of_another_owner_with_the_old_build_name_is_kept(package):
+    (package / 'models' / '.abc.new').mkdir(parents=True)
+    (package / 'models' / '.abc.new' / 'theirs.txt').write_text('theirs')
+    new.make('model', 'abc', package=package, templates=TEMPLATES)
+    assert (package / 'models' / '.abc.new' / 'theirs.txt').read_text() == 'theirs'
+    assert sorted(path.name for path in (package / 'models').iterdir()) == ['.abc.new', '__init__.py', 'abc']
+
+
+def test_a_target_made_during_the_build_is_kept_and_refused(package, monkeypatch):
+    copy = new.shutil.copytree
+
+    def copy_then_other_command(source, destination, **arguments):
+        copy(source, destination, **arguments)
+        (package / 'models' / 'abc').mkdir()
+        (package / 'models' / 'abc' / 'theirs.py').write_text('theirs')
+    monkeypatch.setattr(new.shutil, 'copytree', copy_then_other_command)
+    with pytest.raises(SystemExit, match='exists now'):
+        new.make('model', 'abc', package=package, templates=TEMPLATES)
+    assert [path.name for path in (package / 'models' / 'abc').iterdir()] == ['theirs.py']
+    assert sorted(path.name for path in (package / 'models').iterdir()) == ['__init__.py', 'abc']
 
 
 def test_a_folder_that_exists_is_refused_and_left_as_it_is(package):

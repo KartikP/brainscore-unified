@@ -6,7 +6,9 @@ The kinds are ``model``, ``benchmark``, ``metric``, ``data``, ``tool`` and ``cap
 test command and the ``TODO`` places. ``<name>`` is the identifier in a form that Python accepts (``my-model``:
 ``my_model``). The test of each kind is ``test.py`` in the new folder.
 
-It never changes a folder that exists: it builds the plugin in a hidden folder beside it and renames it at the end.
+It never changes a folder that exists: it builds the plugin in a new hidden folder of its own beside it, renames
+it at the end when the target is still absent, and removes only that folder on a failure. An identifier is letters,
+digits and ``. _ - +``, with a letter first; the command refuses any other before it writes.
 It refuses an identifier that is on a registry line of ``brainscore``, of a package of the entry point group
 ``brainscore.plugins``, or of brainscore_vision or brainscore_language (the same text search as the loaders).
 """
@@ -15,6 +17,7 @@ import keyword
 import re
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 __all__ = ['main']
@@ -28,6 +31,8 @@ KINDS = {
     'tool': ('tools', 'new_tool', ('tool_registry',), 'Tool'),
     'capability': ('capabilities', 'new_capability', (), ''),
 }
+IDENTIFIER = re.compile(r'[A-Za-z][A-Za-z0-9._+-]*')
+IDENTIFIER_RULE = "use only letters, digits and '.', '_', '-', '+', and start with a letter"
 _PYPROJECT_LINES = '[project.entry-points."brainscore.plugins"]\n{name} = "{name}"'
 
 
@@ -77,10 +82,11 @@ def make(kind: str, identifier: str, package: Path | None = None, templates: Pat
     """Make the plugin folder and return it; ``SystemExit`` with the reason when it refuses."""
     import brainscore
     folder, template, _, _ = KINDS[kind]
+    if not IDENTIFIER.fullmatch(identifier):
+        raise SystemExit(f'{identifier!r} is no identifier here: {IDENTIFIER_RULE}.')
     name = folder_name(identifier)
     if not name:
-        raise SystemExit(f"'{identifier}' gives no valid folder name: use letters, digits, '-' or '_', "
-                         'and start with a letter.')
+        raise SystemExit(f'{identifier!r} gives no valid folder name (a Python keyword): choose another identifier.')
     templates = templates or Path(brainscore.__file__).resolve().parents[1] / 'templates'
     if not (templates / template).is_dir():
         raise SystemExit(f'the templates are not here ({templates / template}): this command needs a checkout of '
@@ -95,8 +101,7 @@ def make(kind: str, identifier: str, package: Path | None = None, templates: Pat
     if package and not (root / folder / '__init__.py').exists():
         (root / folder).mkdir(parents=True, exist_ok=True)
         (root / folder / '__init__.py').write_text('')
-    building = root / folder / f'.{name}.new'
-    shutil.rmtree(building, ignore_errors=True)
+    building = Path(tempfile.mkdtemp(prefix=f'.{name}.', suffix='.new', dir=root / folder)) / name
     try:
         shutil.copytree(templates / template, building, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
         pairs = _replacements(kind, identifier, name, root.name)
@@ -106,10 +111,12 @@ def make(kind: str, identifier: str, package: Path | None = None, templates: Pat
                 for old, new in pairs:
                     text = text.replace(old, new)
                 path.write_text(text)
+        if target.exists():
+            raise SystemExit(f'{target} exists now (made while this command ran): choose another identifier, '
+                             'or remove the folder.')
         building.rename(target)
-    except BaseException:
-        shutil.rmtree(building, ignore_errors=True)
-        raise
+    finally:
+        shutil.rmtree(building.parent, ignore_errors=True)
     return target
 
 
