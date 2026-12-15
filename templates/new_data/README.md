@@ -62,12 +62,12 @@ nothing there; keep that in your test while your loader writes files.
 
 ## What nothing checks for you
 
-The column names, the two coordinates on each axis, the coordinate that a metric splits on and image paths that exist: [Write a benchmark](../../docs/guides/write_a_benchmark.md#what-nothing-checks-for-you).
+The column names, the two coordinates on each axis, the coordinate that a metric splits on and image paths that exist: [Write a benchmark](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/write_a_benchmark.md#what-nothing-checks-for-you) (`docs/guides/write_a_benchmark.md`).
 
 ## Data you may not share
 
 Declare it as a local asset in your `__init__.py`, beside the registry lines, and put the
-script that prepares it in `data_packaging/`. [Data](../../docs/guides/data.md#add-a-data-plugin)
+script that prepares it in `data_packaging/`. [Data](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/data.md#add-a-data-plugin) (`docs/guides/data.md`)
 shows the declaration.
 
 ## Publishing

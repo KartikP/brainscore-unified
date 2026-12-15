@@ -4,7 +4,7 @@ A metric compares two assemblies and returns a `Score`. `python -m brainscore.ne
 metric folder from this template: `__init__.py` holds the one registry line, `metric.py` the metric
 (`__call__(assembly1, assembly2) -> Score`; state the coordinates each assembly must carry, and fail on a
 mismatch), and `test.py` its tests. The shipped metrics are listed in
-[Write a benchmark](../../docs/guides/write_a_benchmark.md#metrics).
+[Write a benchmark](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/write_a_benchmark.md#metrics) (`docs/guides/write_a_benchmark.md`).
 
 From the `templates/` folder, with the data template for an assembly:
 
@@ -76,8 +76,8 @@ print(float(majority_agreement(session.collect('behavior:choice'), people)))   #
 The third answer is invalid ('unsure' is not an option), so it counts as wrong. In a
 benchmark, pass the answer to `benchmark_score(..., answers=answer, answer_policy=...)`, which
 also writes `n_valid`, `n_invalid` and `n_missing`; see "Trial states on a score" in
-[Behavior](../../docs/guides/behavior.md) and the worked benchmark in
-[External libraries](../../docs/guides/external_libraries.md).
+[Behavior](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/behavior.md) (`docs/guides/behavior.md`) and the worked benchmark in
+[External libraries](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/external_libraries.md) (`docs/guides/external_libraries.md`).
 
 ## Worked reference
 

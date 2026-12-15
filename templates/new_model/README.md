@@ -7,4 +7,4 @@
 - `test.py`: the tests of the model; run it with `pytest`.
 
 The steps, the test, the score and the special cases are on one page:
-[docs/guides/wrap_your_model.md](../../docs/guides/wrap_your_model.md).
+`docs/guides/wrap_your_model.md` ([on GitHub](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/wrap_your_model.md)).

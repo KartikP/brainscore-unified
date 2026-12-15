@@ -4,7 +4,7 @@ There are two ways to give a model a new ability. Neither edits Brain-Score's co
 
 ## 1. Fill an existing slot
 
-The built-in abilities are `BrainScoreModel` constructor slots. Pass a function, or for `intervention` a mapping of channel to function. The slots, their signatures and the ready-made builders are in the [class map](../../docs/03_class_map.md#behavior-action-and-intervention-parts).
+The built-in abilities are `BrainScoreModel` constructor slots. Pass a function, or for `intervention` a mapping of channel to function. The slots, their signatures and the ready-made builders are in the [class map](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/03_class_map.md#behavior-action-and-intervention-parts) (`docs/03_class_map.md`).
 
 ```python
 from brainscore import BrainScoreModel
@@ -46,5 +46,5 @@ argument, named `subject`.
 4. Adapt `test.py` and run it. It runs a `Session` through
    `subject.participate(session)`.
 
-See [Extend UMI](../../docs/guides/extend.md#a-new-channel) for channel
+See [Extend UMI](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/extend.md#a-new-channel) (`docs/guides/extend.md`) for channel
 registration details.

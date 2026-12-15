@@ -9,7 +9,7 @@ for experiments.
 `python -m brainscore.new tool <identifier>` makes a tool folder from this template: `__init__.py` holds the one
 registry line, `tool.py` the tool (replace `on_event` with your analysis), and `test.py` its tests.
 
-How a tool registers and loads, also from your own package: [Extend UMI](../../docs/guides/extend.md#a-new-tool).
+How a tool registers and loads, also from your own package: [Extend UMI](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/extend.md#a-new-tool) (`docs/guides/extend.md`).
 
 From the `templates/` folder:
 

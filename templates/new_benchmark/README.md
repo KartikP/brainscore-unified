@@ -8,4 +8,4 @@
 - `test.py`: the tests of the benchmark; run it with `pytest`.
 
 The steps, the test, the score and the special cases are on one page:
-[docs/guides/write_a_benchmark.md](../../docs/guides/write_a_benchmark.md).
+`docs/guides/write_a_benchmark.md` ([on GitHub](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/write_a_benchmark.md)).
