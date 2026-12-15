@@ -5,7 +5,7 @@ The Unified Model Interface (UMI) is how Brain-Score runs experiments on models.
 ## Start here
 
 1. [What UMI is](01_what_is_umi.md): a common interface where experiments meet models.
-2. [Core concepts](02_core_concepts.md): the eight terms everything else is built from, each with a few lines of code.
+2. [Core concepts](02_core_concepts.md): the words that every other page uses, what each one is responsible for and how they connect.
 3. [Class map](03_class_map.md): which class to use, which method to call, and how the abstract ideas turn into concrete code.
 
 Then work through the [lessons](../notebooks/README.md#lessons), one concept per notebook.
@@ -21,22 +21,22 @@ Each guide answers one "how do I" question. They are grouped by task.
 - [Laptop](guides/laptop.md): the pairs that run on 16 GB with no GPU, with measured time and memory.
 - [Existing models](guides/existing_models.md): use a model already in Brain-Score.
 
-**Add a model** ([EXTENDING](../EXTENDING.md#seam-1--a-new-model))
+**Add a model**
 
-- [Wrap your model](guides/wrap_your_model.md): connect your own network.
+- [Wrap your model](guides/wrap_your_model.md): add your own model, from one command to a score.
 - [Behavior](guides/behavior.md): get choices or answers from a model.
 - [Closed loop](guides/closed_loop.md): run a game, simulator or robot task.
 
-**Add a benchmark** ([EXTENDING](../EXTENDING.md#seam-2--a-new-benchmark))
+**Add a benchmark**
 
-- [Write a benchmark](guides/write_a_benchmark.md): write a benchmark.
+- [Write a benchmark](guides/write_a_benchmark.md): add your own benchmark, from one command to a score.
 - [External libraries](guides/external_libraries.md): run the experiments of your library on every model that fits.
 
-**Add data** ([EXTENDING](../EXTENDING.md#extension-seams))
+**Add data**
 
 - [Data](guides/data.md): load or add a dataset.
 
-**Add a metric**: [EXTENDING](../EXTENDING.md#seam-3--a-new-metric) and [the metric template](../templates/new_metric/README.md).
+**Add a metric**: [the metric template](../templates/new_metric/README.md). Every kind of plugin is in one table in [EXTENDING](../EXTENDING.md#extension-points).
 
 **Add a tool, a channel or a capability**
 
@@ -51,7 +51,7 @@ Each guide answers one "how do I" question. They are grouped by task.
 
 ## Reference
 
-- [Glossary](04_glossary.md): every term, one line each.
+- [Glossary](04_glossary.md): the terms that Core concepts does not define, one line each.
 - [Feature status](reference/features.md): what is core, what is advanced, and what is still experimental.
 - [Activation caching](reference/caching.md): what the activation cache key holds, its limits, and how to turn it off.
 - [Large model downloads](reference/model_downloads.md): the download check of the large checkpoints and how to allow the download.
