@@ -24,7 +24,7 @@ This page defines the words that every other page uses. The first section has no
 
 **Channel.** The name of one kind of input or output, such as `vision:image`, `text`, `neural:IT` or `behavior:choice`. A subject declares the channels it can take and give; a benchmark names the channels it shows and asks for. Names match exactly.
 
-**Capability.** A part inside a model that does one kind of work: record a region, answer a task, act in a loop, or take an intervention. It is not a check, and it is not a kind of plugin: it has no registry and no identifier. In `BrainScoreModel` the built-in capabilities run the parts that you give (a wrapper, a `reply`, a `policy`), and each part adds its channels. You give a capability of your own to one model with `BrainScoreModel(..., capabilities=[...])`.
+**Part and capability.** A part is what you give `BrainScoreModel`: a wrapper, a `reply`, a `policy`, an `intervention`; each part adds its channels. A capability is the code in a model that runs one kind of session (record a region, answer a task, act in a loop, take an intervention). It calls the parts that you gave. `BrainScoreModel` has one built-in capability for each of these four kinds, so an author gives parts and rarely writes a capability. A capability is not a check and not a kind of plugin: it has no registry and no identifier. You give one of your own to one model with `BrainScoreModel(..., capabilities=[...])`.
 
 **N/A (not applicable).** The answer for a pair that does not fit: the benchmark asks for an output that the subject does not declare, or shows no input that the subject takes. It is decided from the declarations, before any compute. It is not a zero score: the number is NaN, and the reason says what is missing.
 

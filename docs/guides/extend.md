@@ -71,7 +71,7 @@ To let `RecordActivity` and `Ablate` reach a framework other than PyTorch, imple
 
 ## A new capability
 
-A `Capability` adds a new kind of input handling to `BrainScoreModel` itself, with its own channels. Subclass `Capability` (from `brainscore.capabilities`) and give an instance to the model: `BrainScoreModel(..., capabilities=[MyCapability()])`. Use this only when the behavior belongs inside the subject; for observing or changing runs, write a tool. A new output often needs no capability: see [A new kind of output](new_output.md#a-channel-or-a-capability).
+A `Capability` is the code in a model that runs one kind of session; it calls the parts that you gave. Most models need only parts; write a capability only for a kind of session that no built-in one runs. Subclass `Capability` (from `brainscore.capabilities`) and give an instance to the model: `BrainScoreModel(..., capabilities=[MyCapability()])`. Use this only when the behavior belongs inside the subject; for observing or changing runs, write a tool. A new output often needs no capability: see [A new kind of output](new_output.md#a-channel-or-a-capability).
 
 A capability runs sessions. It claims the outputs a session requests (`supports_session(subject, channels)`) and runs it (`participate(subject, session)`); `subject.participate(session)` selects it.
 
