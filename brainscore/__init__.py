@@ -273,9 +273,13 @@ def _owners(packages: tuple, folder: str, registry: str) -> Dict[str, list]:
 
 
 def _plugin_root(package: str, folder: str):
-    """The kind folder ``folder`` of ``package`` (for example brainscore_vision/models), or None."""
+    """The kind folder ``folder`` of ``package`` (for example brainscore_vision/models), or None. A name that
+    Python cannot find (a dotted name with a missing parent, a relative name) is not found."""
     import importlib.util
-    spec = importlib.util.find_spec(package)
+    try:
+        spec = importlib.util.find_spec(package)
+    except (ImportError, ValueError):
+        return None
     if spec is None or not spec.submodule_search_locations:
         return None
     return Path(list(spec.submodule_search_locations)[0]) / folder

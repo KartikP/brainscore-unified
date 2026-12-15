@@ -86,6 +86,16 @@ def test_a_named_package_that_is_not_found_stops_only_a_whole_list(tmp_path, nam
         list(model_registry)
 
 
+@pytest.mark.parametrize('wrong', ['no_such_lab.plugins', '.relative'])
+def test_an_entry_point_name_that_python_cannot_find_stops_only_a_whole_list(wrong, tmp_path, named):
+    _package(tmp_path, 'my_lab', {'reader': READER.format(key='my-lab-reader')})
+    named(wrong, 'my_lab')
+    assert brainscore.load_model('my-lab-reader').identifier == 'my-lab-reader'
+    assert 'chance-baseline' in model_registry          # a model of brainscore
+    with pytest.raises(LoadError, match=f"the package '{wrong}' names itself"):
+        brainscore.list_models()
+
+
 def test_a_plugin_that_fails_to_import_is_an_error_only_for_its_identifiers(tmp_path, named):
     _package(tmp_path, 'broken_lab', {'bad': "from brainscore import model_registry\n"
                                              "model_registry['broken-reader'] = lambda: None\n"
