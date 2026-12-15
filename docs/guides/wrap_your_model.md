@@ -296,7 +296,7 @@ For a hosted API, `build_api_reply(provider, model_id)` and `build_api_answer(pr
 
 ### A subject of your own
 
-A system with its own loop subclasses `Subject` ([Lesson 1](../../notebooks/lessons/01_your_first_subject.ipynb)). Declare `identifier`, `in_channels` and `out_channels` as class attributes, or as properties when they depend on a constructor argument. An assignment such as `self.out_channels = ...` in `__init__` does not work. An answer to one trial names the row it answers in its `meta` (`stimulus_id`), and a `behavior:rt` answer also names its `units` (`'ms'` or `'monotone'`).
+A system with its own loop subclasses `Subject` ([Lesson 1](../../notebooks/lessons/01_your_first_subject.ipynb)). Declare `identifier`, `in_channels` and `out_channels` as class attributes, or as properties when they depend on a constructor argument. An assignment such as `self.out_channels = ...` in `__init__` does not work. An answer to one trial names the row it answers in its `meta` (`stimulus_id`), and a `behavior:rt` answer also names its `units` (`'ms'` or `'monotone'`). A person is a subject too: `HumanSubject` (`brainscore.harnesses.human`) declares the answer formats of its rig and calls your `respond_fn(task, stimuli)` for each session. It does not drive hardware.
 
 ```python
 import pandas as pd
@@ -344,8 +344,6 @@ FirstOption(outputs=['behavior:choice', 'behavior:rt']).participate(session)
 print(session.collect('behavior:choice').values.tolist())   # [[1.0, 0.0], [1.0, 0.0]]
 print(session.collect('behavior:rt').values.tolist())       # [450.0, 450.0]
 ```
-
-A person is a subject too: `HumanSubject` (`brainscore.harnesses.human`) declares the answer formats of its rig and calls your `respond_fn(task, stimuli)` for each session. It does not drive hardware.
 
 ### State the channels on the registry line
 
