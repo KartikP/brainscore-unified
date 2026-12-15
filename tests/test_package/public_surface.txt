@@ -44,12 +44,7 @@ brainscore | brainscore.benchmarks | voxel_score
 brainscore | brainscore.brainscore_model | BrainScoreModel
 brainscore | brainscore.capabilities | Capability
 brainscore | brainscore.capabilities.base | Capability
-brainscore | brainscore.capabilities.built_in | BehaviorSessions
-brainscore | brainscore.capabilities.built_in | InterventionSessions
-brainscore | brainscore.capabilities.built_in | MotorSessions
-brainscore | brainscore.capabilities.built_in | NeuralSessions
-brainscore | brainscore.capabilities.built_in | built_in_capabilities
-brainscore | brainscore.capabilities.built_in | drive_behavior_and_neural_session
+brainscore | brainscore.capabilities.built_in | (empty)
 brainscore | brainscore.data | DataBuilder
 brainscore | brainscore.data | package_data
 brainscore | brainscore.data.local | HOME_VARIABLE
