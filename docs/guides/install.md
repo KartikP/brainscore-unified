@@ -53,7 +53,7 @@ bash setup.sh --update     # for another environment name: UMI_ENV_NAME=<name> b
 3. Runs the same `pip install` with `v2-constraints.txt` in the existing environment, then the same checks as the set-up.
 4. Writes `install-manifest.txt` and `README.md` again. Other files in the workspace folder do not change.
 
-If a step fails after a repository moved, `install-manifest.txt` still names the installed commits, and `install-update.txt` names the new ones. Repair the cause, then run `bash setup.sh --update` again.
+If a step fails after a repository moved, `install-manifest.txt` still names the installed commits, and the file `unified/.git/brainscore-update` names the new ones. Repair the cause, then run `bash setup.sh --update` again.
 
 `--update` runs the copy of `setup.sh` in the workspace folder. The new `unified/install/` can hold a newer `setup.sh` or `environment-unified.yml`; the script then tells you. Copy the two files into the workspace folder and run `bash setup.sh --update` again. The update does not apply a change of the environment file: for that, make a new environment from the same folder with `UMI_ENV_NAME=<new name> bash setup.sh`.
 

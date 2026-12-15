@@ -38,8 +38,10 @@ ENV_NAME="${UMI_ENV_NAME:-brainscore-unified}"
 ENV_FILE="$WORKDIR/environment-unified.yml"
 MANIFEST="$WORKDIR/install-manifest.txt"
 # Written by --update before it moves a repository, removed when the update is installed:
-# the commits of an update that is not complete. A second --update accepts them.
-PENDING="$WORKDIR/install-update.txt"
+# the commits of an update that is not complete. A second --update accepts them. It is in
+# the Git folder of unified, so no file of the workspace folder is read or changed for it.
+PENDING="$WORKDIR/unified/.git/brainscore-update"
+PENDING_HEADER="# Brain-Score UMI update in progress: these commits are not installed yet"
 
 fail() {
     local line
@@ -151,6 +153,11 @@ update_repositories() {
         fail "Error: this install uses the environment '${recorded:-(not recorded)}', not '$ENV_NAME'." \
              "Run UMI_ENV_NAME=$recorded bash setup.sh --update."
     fi
+    [[ -d "$WORKDIR/unified/.git" ]] || fail "Error: $WORKDIR/unified is not a Git checkout."
+    if [[ -L "$PENDING" || ( -e "$PENDING" && ! -f "$PENDING" ) ]] \
+        || [[ -f "$PENDING" && "$(head -n 1 "$PENDING")" != "$PENDING_HEADER" ]]; then
+        fail "Error: $PENDING is not a file that setup.sh wrote. Remove it, then run --update again."
+    fi
     for r in unified core vision language; do
         [[ -d "$WORKDIR/$r/.git" ]] || fail "Error: $WORKDIR/$r is not a Git checkout."
         if [[ -n "$(git -C "$WORKDIR/$r" status --porcelain --untracked-files=no)" ]]; then
@@ -195,7 +202,7 @@ update_repositories() {
     fi
     # Lines are added, not replaced: after a second failure, each commit that a repository
     # was moved to stays accepted. The last line of a repository is its target.
-    [[ -f "$PENDING" ]] || echo "# Brain-Score UMI update in progress: these commits are not installed yet" > "$PENDING"
+    [[ -f "$PENDING" ]] || echo "$PENDING_HEADER" > "$PENDING"
     for r in core vision language; do
         printf '%-9s %s %s\n' "$r" "$BRANCH" "$(peer "$r" <<< "$pins")" >> "$PENDING"
     done

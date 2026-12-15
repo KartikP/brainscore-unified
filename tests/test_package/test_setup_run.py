@@ -143,7 +143,7 @@ def test_update_moves_unified_to_the_tip_and_the_peers_to_its_pins(installed):
     assert git(tmp, installed / 'unified', 'branch', '--show-current') == BRANCH
     assert f'core      {BRANCH} {new_core}' in manifest(installed)
     assert f'unified   {BRANCH} {new_unified}' in manifest(installed)
-    assert not (installed / 'install-update.txt').exists()
+    assert not (installed / 'unified' / '.git' / 'brainscore-update').exists()
     log = (tmp / 'conda.log').read_text()
     assert 'pip install -c' in log and 'env create' not in log and 'brainscore.doctor' in log
     assert 'setup.sh --update' in (installed / 'README.md').read_text()
@@ -175,7 +175,7 @@ def test_update_refuses_and_changes_nothing(installed, change):
     assert result.returncode == 1
     assert 'Error:' in result.stderr
     assert heads(installed) == before and manifest(installed) == recorded
-    assert not (installed / 'install-update.txt').exists()
+    assert not (installed / 'unified' / '.git' / 'brainscore-update').exists()
     assert 'pip install' not in (tmp / 'conda.log').read_text()
 
 
@@ -197,7 +197,7 @@ def test_a_failed_update_keeps_the_manifest_and_a_second_update_completes_it(ins
     failed = run_setup(installed, '--update', environments=['umi-test'], FAKE_CONDA_FAIL_PIP='1')
     assert failed.returncode != 0
     assert heads(installed)['core'] == new_core and manifest(installed) == recorded
-    assert (installed / 'install-update.txt').exists()
+    assert (installed / 'unified' / '.git' / 'brainscore-update').exists()
     # The branch moves on between two failed runs; each run accepts the commits of the run before.
     newer_core = commit_to_remote(tmp, 'core', {'core.py': 'x = 2'})
     second = publish_unified(tmp, {'core': newer_core, 'vision': before['vision'],
@@ -209,7 +209,7 @@ def test_a_failed_update_keeps_the_manifest_and_a_second_update_completes_it(ins
     assert done.returncode == 0, done.stderr
     assert heads(installed) == dict(before, core=newer_core, unified=second)
     assert f'unified   {BRANCH} {second}' in manifest(installed)
-    assert not (installed / 'install-update.txt').exists()
+    assert not (installed / 'unified' / '.git' / 'brainscore-update').exists()
 
 
 def update_peers_and_unified(tmp, before, core_files=None, language_files=None):
@@ -265,3 +265,23 @@ def test_a_file_that_a_new_commit_adds_stops_the_update_before_any_move(installe
     done = run_setup(installed, '--update', environments=['umi-test'])
     assert done.returncode == 0, done.stderr
     assert (installed / 'core' / 'own.ipynb').read_text() == 'a notebook that no commit adds'
+
+
+def test_update_leaves_a_user_file_named_install_update_txt_unchanged(installed):
+    tmp = installed.parent
+    notes = installed / 'install-update.txt'
+    notes.write_text('core      unified-model-interface-v2 0000000000000000000000000000000000000000\nmy notes\n')
+    update_peers_and_unified(tmp, heads(installed))
+    result = run_setup(installed, '--update', environments=['umi-test'])
+    assert result.returncode == 0, result.stderr
+    assert notes.read_text() == 'core      unified-model-interface-v2 0000000000000000000000000000000000000000\nmy notes\n'
+
+
+def test_update_refuses_a_state_file_that_setup_did_not_write(installed):
+    tmp = installed.parent
+    before = heads(installed)
+    (installed / 'unified' / '.git' / 'brainscore-update').write_text(f'core x {before["core"]}\n')
+    update_peers_and_unified(tmp, before)
+    result = run_setup(installed, '--update', environments=['umi-test'])
+    assert result.returncode == 1 and 'not a file that setup.sh wrote' in result.stderr
+    assert heads(installed) == before
