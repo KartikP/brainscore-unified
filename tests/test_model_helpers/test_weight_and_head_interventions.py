@@ -78,3 +78,16 @@ def test_editing_something_that_is_not_a_parameter_fails_before_any_change():
     with pytest.raises(ValueError, match='not a parameter'):
         apply_state_change(_subject(net), StateChange(kind='weights', target=Selection(layer='proj'),
                                                       perturbation=Perturbation(kind='zero')))
+
+
+@pytest.mark.parametrize('device', ['cpu', pytest.param('mps', marks=pytest.mark.skipif(
+    not torch.backends.mps.is_available(), reason='the Apple GPU (mps) is not available'))])
+@pytest.mark.parametrize('axis', [-1, None])
+def test_an_indexed_edit_of_a_scalar_parameter_and_its_undo(device, axis):
+    model = torch.nn.Module()
+    model.alpha = torch.nn.Parameter(torch.tensor(2., device=device))
+    _, undo = build_pytorch_intervention(model)(StateChange(
+        'weights', target=Selection('alpha', [0], axis=axis), perturbation=Perturbation('scale', scale=3)))
+    assert model.alpha.item() == 6
+    undo()
+    assert model.alpha.item() == 2

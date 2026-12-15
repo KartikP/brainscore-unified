@@ -59,7 +59,10 @@ class _Registry(dict):
     The same source again (a module imported a second time) replaces quietly. Remove the entry
     first (``del registry[key]``) to replace it on purpose, as a test does. A registration from
     outside the plugin folder that has the key on its line imports that folder first, so the
-    second registration is refused also before the folder was asked for.
+    second registration is refused also before the folder was asked for. A registration from
+    outside the package brainscore (a script, a notebook, another package) of an identifier on a
+    registry line of ``domains`` raises and names both, as it would hide that plugin; only such a
+    registration searches the domain folders. Brainscore itself may register a domain identifier again.
     """
 
     def __init__(self, name: str, folder: str, package: str = 'brainscore', domains: tuple = ()) -> None:
@@ -184,6 +187,14 @@ class _Registry(dict):
     def _register(self, key, value, frame) -> None:
         source = self._source_of(value, frame)
         self._request(key, registering=True)    # the folder whose line names the key registers first
+        module = frame.f_globals.get('__name__', '')
+        if (self._domains and isinstance(key, str) and not dict.__contains__(self, key)
+                and key not in self._deleted and module != 'brainscore' and not module.startswith('brainscore.')):
+            domain = [f'brainscore_{name}/{self._folder}/{plugin}' for name in self._domains
+                      for plugin in _registered(f'brainscore_{name}', self._folder, self._name).get(key, ())]
+            if domain:
+                raise ValueError(f'{key!r} is already registered in {", ".join(domain)}; a registration '
+                                 f'(by {source}) would hide it. Use another identifier.')
         if dict.__contains__(self, key) and self._sources.get(key) != source:
             raise ValueError(
                 f'{key!r} is already registered (by {self._sources.get(key, "unknown")}); '

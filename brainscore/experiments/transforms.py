@@ -42,7 +42,12 @@ def transform(instrumentation: Any, targets: Any, apply: Callable[[Any], Any]) -
                     raise ValueError('A transform must preserve selected shape, dtype and device')
                 if not torch.isfinite(changed).all():
                     raise ValueError('An activity transform produced nonfinite values')
-                result = changed if indices is None else view.clone().index_copy(-1, indices, changed)
+                if indices is None:
+                    result = changed
+                else:
+                    # Indexed assignment, not index_copy: the Apple GPU (mps) has no index_copy.
+                    result = view.clone()
+                    result[..., indices] = changed
                 result = torch.movedim(result, -1, axis).reshape(tensor.shape)
                 seen.add(selection.layer)
                 return _replace(output, result)
