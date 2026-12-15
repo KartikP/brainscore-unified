@@ -199,9 +199,11 @@ To choose layers from data, score each layer against measured responses. For a m
 
 ### Wrapper limits
 
-- `PytorchWrapper` reads float32 outputs only, and keeps the last call of a module that runs more than once for one input, without an error. For such a module, or for a bfloat16 model, use a wrapper of `brainscore.model_helpers`.
-- A module that runs more than once for one input (a looped block): name one call as `<layer>-t<n>`, counted from 0; `'layers.6-t1'` is the second call of `layers.6`. The wrappers of `brainscore.model_helpers` read this form.
-- A Hugging Face vision model: `VLMVisionWrapper(model=..., processor=...)` from `brainscore.model_helpers.vlm_vision_wrapper`. Load the image processor with `use_fast=False` (`pin_image_processor(processor, model_id)` from `brainscore_core.hf_compat` does this), so the pixels do not change with the transformers version.
+- A plain image network (pictures as batch, channels, height, width) uses `PytorchWrapper`, also a Hugging Face image model such as CLIP's or BLIP-2's vision part: no wrapper of `brainscore.model_helpers` takes this form.
+- `PytorchWrapper` reads float32 outputs only. For a bfloat16 network, convert it with `net.float()`, or subclass `PytorchWrapper` to export float32, as `_pixel_extractor` in `brainscore/models/umi_dev_models/model.py` does.
+- `PytorchWrapper` keeps only the last call of a module that runs more than once for one input (a looped block), without an error, and refuses the `<layer>-t<n>` form. Name a module that runs once, such as a layer inside the block. `TextWrapper`, `AudioWrapper`, `VideoWrapper` and the two VLM wrappers read the form: `'layers.6-t1'` is the second call of `layers.6`, counted from 0.
+- `VLMVisionWrapper(model=..., processor=...)` (from `brainscore.model_helpers.vlm_vision_wrapper`) is for the image part of a vision-language model whose encoder takes flattened patches, such as Qwen-VL.
+- Load a Hugging Face image processor with `use_fast=False` (`pin_image_processor(processor, model_id)` from `brainscore_core.hf_compat` does this), so the pixels do not change with the transformers version.
 - An ImageNet classifier that answers by its own classes uses `answer=build_imagenet_answer(extractor)` (from `brainscore.model_helpers.classifier`) with `behavior_map={'behavior:choice': 'classifier'}` and `output_inputs={'behavior:choice': {'vision:image'}}`. A benchmark whose labels are its own choice is then N/A.
 - A wrapper of your own, its activation cache, its recording during a task and the number of model passes for several regions: [Extend UMI](extend.md#your-own-wrapper).
 
