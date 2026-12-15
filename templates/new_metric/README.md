@@ -1,16 +1,10 @@
 # Template: a new metric
 
-A metric compares two assemblies and returns a `Score`. See `EXTENDING.md` (Seam 3) for the
-full contract.
-
-## Use it
-
-1. Copy this folder to `brainscore/metrics/<your_name>/`.
-2. Edit `metric.py`. Implement `__call__(assembly1, assembly2) -> Score`. Document the coords
-   each assembly must carry, and fail loudly on a mismatch.
-3. Edit `__init__.py`. Pick your metric identifier in `metric_registry['<your-id>']`.
-4. Nothing else to edit: the folder registers by its presence.
-5. Keep `test.py` in the folder, adapt it and run it: `pytest brainscore/metrics/<your_name>/test.py`.
+A metric compares two assemblies and returns a `Score`. `python -m brainscore.new metric <identifier>` makes a
+metric folder from this template: `__init__.py` holds the one registry line, `metric.py` the metric
+(`__call__(assembly1, assembly2) -> Score`; state the coordinates each assembly must carry, and fail on a
+mismatch), and `test.py` its tests. The shipped metrics are listed in
+[Write a benchmark](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/write_a_benchmark.md#metrics) (`docs/guides/write_a_benchmark.md`).
 
 From the `templates/` folder, with the toy assembly of the metric test:
 
@@ -83,17 +77,9 @@ print(float(majority_agreement(session.collect('behavior:choice'), people)))   #
 The third answer is invalid ('unsure' is not an option), so it counts as wrong. In a
 benchmark, pass the answer to `benchmark_score(..., answers=answer, answer_policy=...)`, which
 also writes `n_valid`, `n_invalid` and `n_missing`; see "Trial states on a score" in
-[Behavior](../../docs/guides/behavior.md) and the worked benchmark in
-[External libraries](../../docs/guides/external_libraries.md).
+[Behavior](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/behavior.md) (`docs/guides/behavior.md`) and the worked benchmark in
+[External libraries](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/external_libraries.md) (`docs/guides/external_libraries.md`).
 
 ## Worked reference
 
-`brainscore/metrics/topographic/` (`load_metric('topographic-alignment')`) is a complete,
-non-trivial example: it scores a model's spatial unit layout against cortical topography via the
-correlation-vs-distance profile. Read it alongside this template.
-
-## Keep axes separate
-
-Don't overload one metric to mean several things. Predictivity, RSA, topographic alignment, and
-SCA-style representational alignment are *distinct* metrics that answer distinct questions; register
-them separately.
+`brainscore/metrics/topographic/` (`load_metric('topographic-alignment')`) is a complete example. Register predictivity, RSA, topographic alignment and other comparisons as separate metrics; do not make one metric mean several things.

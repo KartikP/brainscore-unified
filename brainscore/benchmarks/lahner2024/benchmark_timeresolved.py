@@ -1,30 +1,26 @@
-"""
-Lahner 2024 BOLDMoments — TR-resolved fMRI variant (continuous-time encoding).
+"""Lahner 2024 BOLDMoments, time-resolved: predict the fMRI time series of each scanning run.
 
-Same stimuli as the existing GLM-beta variant (`Lahner2024BOLDMoments`), but
-predicts the per-TR BOLD time-series of each scanning run rather than a
-per-clip GLM beta. M12-lite — the first benchmark that exercises the
-temporal kit (`hrf_convolve`, `contiguous_block_cv`) end-to-end.
+It uses the stimuli of the GLM-beta benchmark (`Lahner2024BOLDMoments`), but predicts the
+BOLD value at each scan (TR) of a run, not one GLM beta per clip. It uses the temporal
+tools (`hrf_convolve`, `contiguous_block_cv`) from start to end.
 
 ## Not registered
 
-This class is not in the benchmark registry. It does not separate a trained model
-from the same model with random weights: of the seven variants that were
-registered, none scored more than 0.016 above its random-weight floor and two
-variants scored below the floor (measured 2026-11-16 on the hosted data with this
-code, models ``clip-vit-b-32``, ``videomae-base``, ``vjepa1-vitl``,
-``clip-wav2vec2`` and ``vjepa1-wav2vec2`` and their random-weight floors). The
-class and its tests stay: they test the temporal tools (binning, the response
-shape, block folds, the reduction inside each fold, the mask from the test-set
-videos). To use it, build it directly with the parts in the docstring of the
-class, for example::
+This benchmark has no identifier, so `score()` cannot find it by name. Trained models
+scored almost the same as the same models with random weights: of the seven variants
+that were registered, none scored more than 0.016 above its random-weight floor, and two
+scored below it (measured 2026-11-16 on the hosted data with this code, models
+``clip-vit-b-32``, ``videomae-base``, ``vjepa1-vitl``, ``clip-wav2vec2`` and
+``vjepa1-wav2vec2``). The class and its tests stay because they test the temporal tools
+(binning, the response shape, block folds, the reduction inside each fold, the mask from
+the test-set videos). To use it, build it directly, for example::
 
     Lahner2024BOLDMoments_timeresolved(
         folds=RunBlocks(40), reliability_threshold=0.3, identifier='...')
 
-The arguments of the seven measured configurations are stated in
-``tests/lahner_synthetic.py`` (``TIME_RESOLVED_CONFIGURATIONS``). A time-resolved
-variant that follows the data set's own analysis is planned.
+The arguments of the seven measured configurations are in ``tests/lahner_synthetic.py``
+(``TIME_RESOLVED_CONFIGURATIONS``). A time-resolved variant that follows the data set's
+own analysis is planned.
 
 ## Design: clip-mean onset-impulse HRF model
 

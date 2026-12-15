@@ -1,4 +1,7 @@
-"""Fit one contrastive direction and reuse signed doses with probes on a CPU fixture."""
+"""Push a small model's activity in one direction, at two opposite strengths, and read the effect with a probe.
+
+Runs on a CPU and downloads nothing.
+"""
 import argparse
 from contextlib import contextmanager
 from pathlib import Path
