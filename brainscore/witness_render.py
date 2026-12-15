@@ -9,7 +9,7 @@ Kept separate from ``witness.py`` so the recorder stays dependency-light; this
 module imports matplotlib/PIL only when a panel is actually rendered.
 """
 
-__all__ = ['render_event']
+__all__ = []
 
 _INK = '#1b2333'
 _MUTED = '#5b6678'

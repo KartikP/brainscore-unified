@@ -21,7 +21,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-__all__ = ['main']
+__all__ = []
 
 # kind: (kind folder, template, the registries whose lines hold its identifiers, class suffix)
 KINDS = {

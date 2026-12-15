@@ -25,7 +25,7 @@ import warnings
 
 import numpy as np
 
-__all__ = ['SCHEMA_VERSION', 'RecordingBudgetExceeded', 'PayloadCodec', 'RunRecorder', 'RunRecord']
+__all__ = ['RecordingBudgetExceeded', 'PayloadCodec', 'RunRecorder', 'RunRecord']
 
 SCHEMA_VERSION = 1
 

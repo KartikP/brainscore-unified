@@ -34,8 +34,8 @@ from brainscore_core.supported_data_standards.brainio.assemblies import (
 
 
 __all__ = [
-    'TimeBin', 'Window', 'window_plan', 'temporal_bin', 'expand_clip_to_frames', 'contiguous_block_cv',
-    'double_gamma_hrf', 'hrf_convolve', 'lanczos_kernel', 'lanczos_downsample',
+    'Window', 'window_plan', 'temporal_bin', 'expand_clip_to_frames', 'contiguous_block_cv', 'double_gamma_hrf',
+    'hrf_convolve', 'lanczos_downsample',
 ]
 
 TimeBin = Tuple[float, float]
