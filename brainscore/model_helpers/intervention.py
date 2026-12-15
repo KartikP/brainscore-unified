@@ -65,6 +65,14 @@ _ACTIVATION_KINDS = ('zero', 'scale', 'drive')
 _HEAD_KINDS = ('zero', 'scale', 'drive', 'replace')
 
 
+def _put(tensor: Any, axis: int, index: Any, values: Any) -> None:
+    """``tensor.index_copy_(axis, index, values)`` by indexed assignment: the Apple GPU (mps)
+    has no index_copy. ``axis`` may be negative."""
+    position = [slice(None)] * tensor.dim()
+    position[axis] = index
+    tensor[tuple(position)] = values
+
+
 def _hooked(module, hook, site: str) -> Callable[[], None]:
     """Install ``hook`` on ``module`` behind a switch; return its cleanup.
 
@@ -222,11 +230,10 @@ def build_pytorch_intervention(model: Any) -> Callable:
                 modified.index_fill_(axis, idx, 0)
             elif kind == 'scale':
                 vals = modified.index_select(axis, idx) * scale
-                # in-place scatter back
-                modified.index_copy_(axis, idx, vals)
+                _put(modified, axis, idx, vals)
             elif kind == 'drive':
                 vals = modified.index_select(axis, idx) + _amount_like(tensor)
-                modified.index_copy_(axis, idx, vals)
+                _put(modified, axis, idx, vals)
             else:
                 raise ValueError(f"Unknown perturbation kind {kind!r}")
             return modified.reshape(tensor.shape)
@@ -299,7 +306,7 @@ def build_pytorch_intervention(model: Any) -> Callable:
                 dim = parameter.dim() - 1 if axis in (None, -1) else axis
                 part = parameter.data.index_select(dim, index)
                 _apply(part, perturbation)
-                parameter.data.index_copy_(dim, index, part)
+                _put(parameter.data, dim, index, part)
 
         key = id(parameter)
         if key not in edited:
