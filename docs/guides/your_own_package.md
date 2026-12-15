@@ -67,7 +67,7 @@ brainscore.model_registry['mylab-reader'] = Reader
 brainscore.tool_registry['mylab-count-outputs'] = CountOutputs
 ```
 
-The file registers everything at module level, so the registrations run once, when Python imports the package. `register_channel` refuses a second registration of a new entry with the same name, so a function that builds the entry and registers it fails when it is called a second time. A registry of `brainscore` refuses a name that another source registered.
+The file registers everything at module level, so the registrations run once, when Python imports the package. `register_channel` refuses a second registration of a new entry with the same name, so a function that builds the entry and registers it fails when it is called a second time. A registry of `brainscore` refuses a name that another source registered, and a name of a plugin of `brainscore_vision` or `brainscore_language`, which yours would hide; the error names both.
 
 ## Use it by name
 
