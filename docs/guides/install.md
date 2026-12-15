@@ -105,6 +105,7 @@ Brain-Score works with none of these variables set. Set a variable before you st
 | --- | --- | --- |
 | `RESULTCACHING_HOME` | `~/.result_caching` | The folder of cached results and activations. |
 | `RESULTCACHING_DISABLE` | not set (caching on) | `1` turns the result cache off; a comma-separated list of name prefixes turns it off only for those. |
+| `RESULTCACHING_CACHEDONLY` | not set (results are computed when not cached) | `1` gives cached results only, and a result that is not cached is an error; a comma-separated list of name prefixes does so only for those. |
 | `BRAINIO_HOME` | `~/.brainio` | The folder of hosted data downloads, and of local builds that are identical to a hosted file. |
 | `BRAINIO_CHUNKS` | `{}` | The `chunks` with which a hosted assembly opens in xarray when Dask is installed, as a Python dict literal (`{'presentation': 1000}`). Brain-Score Core reads it. |
 | `BRAINSCORE_HOME` | `~/.brain-score` | The folder of model files that Brain-Score Core downloads from the Brain-Score storage, such as the HMAX patch set and the VOneNet weights. Brain-Score Core reads it. |
