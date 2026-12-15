@@ -1,6 +1,10 @@
 """The one file download, ``brainscore.model_helpers.downloads.download``, against a local HTTP server: a cut download continues, a
 file gets its name only when it is complete, and a part file of an earlier run continues only when allowed."""
 import http.server
+import os
+from pathlib import Path
+import subprocess
+import sys
 import threading
 
 import pytest
@@ -245,7 +249,7 @@ def test_a_file_larger_than_the_recorded_size_is_refused_without_a_check(resume,
     if resume:                                  # the 416 path: a part of the whole file, larger than recorded
         (tmp_path / 'x.part').write_bytes(CONTENT)
         (tmp_path / 'x.part.etag').write_text('"one"')
-    with pytest.raises(OSError, match=f'has {len(CONTENT)} bytes, not the recorded {len(CONTENT) - 1} bytes'):
+    with pytest.raises(OSError, match=f'states {len(CONTENT)} bytes, but the recorded size is {len(CONTENT) - 1}'):
         download(server.url, tmp_path / 'x', expected_bytes=len(CONTENT) - 1, resume=resume)
     assert sorted(p.name for p in tmp_path.iterdir()) == []
 
@@ -335,10 +339,14 @@ SEQUENCES = {
     '416 other total': [('416', {'total': 'other'}), ('200',)],
     '416 no total': [('416', {'total': 'none'}), ('200',)],
     '503': [('503',), ('503',), ('503',)],
+    'first 206 with an offset, repeated': [('206', {'shift': 10})] * 3,
+    'first 206 with an offset, then 206': [('206', {'shift': 3}), ('206',)],
+    '200 cut one byte short': [('200', {'cut': len(CONTENT) - 1})],
     '200 cut, file change, 200': [('200', {'cut': 5000}), ('change',), ('200',)],
     '200 cut, file change, 206': [('200', {'cut': 5000}), ('change',), ('206',)],
 }
 ETAGS = ('same', 'other', 'weak', 'none')
+SIZES = (None, len(A), len(A) - 1, len(A) + 5)          # none, the right one, a smaller and a larger wrong one
 MAX_REQUESTS = 8
 
 
@@ -370,7 +378,7 @@ def test_the_table_of_modes_parts_answers_etags_and_sizes(scripted, tmp_path, ca
         for part_name, old in OLD_PARTS.items():
             for sequence_name, sequence in SEQUENCES.items():
                 for etags in ETAGS:
-                    for expected in (None, len(A)):
+                    for expected in SIZES:
                         case = f'{mode_name} | part {part_name} | {sequence_name} | ETag {etags} | size {expected}'
                         result, error = _run(tmp_path, mode, old, sequence, etags, expected, scripted)
                         final = (tmp_path / 'x').exists()
@@ -380,6 +388,8 @@ def test_the_table_of_modes_parts_answers_etags_and_sizes(scripted, tmp_path, ca
                             problems.append(f'{case}: raised {error!r} and left a final file')
                         if len(scripted.requests) > MAX_REQUESTS:
                             problems.append(f'{case}: {len(scripted.requests)} requests')
+                        if expected not in (None, len(A)) and result is not None:
+                            problems.append(f'{case}: published although the recorded size is wrong')
                         if sequence_name == '503' and mode is not True and result is not None:
                             problems.append(f'{case}: published with no answer of the server')
     capsys.readouterr()
@@ -394,6 +404,12 @@ REVIEW_CASES = {
         ('etag', (A[:100], '"x"'), [('416', {'total': 'equal'}), ('200',)], 'same', None, 'A'),
     'review 2, finding 2: a range length is not the total':
         ('etag', None, [('200', {'cut': 3}), ('206', {'total': False, 'cut': 3})], 'same', None, 'raises'),
+    'review 3, finding 1: a recorded size that the server contradicts publishes nothing':
+        ('etag', None, [('200', {'cut': 3})], 'same', 3, 'raises'),
+    'review 3, finding 1: the same with a check, which gets the whole file first':
+        (True, None, [('200',)], 'same', 3, 'raises'),
+    'review 3, finding 2: a first 206 that nobody asked for is never written':
+        ('etag', None, [('206', {'shift': 3}), ('206',)], 'same', None, 'raises'),
     'review 1, finding 5: a 416 that proves nothing starts again':
         ('etag', (b'old', '"a"'), [('416', {'total': 'other'}), ('200',)], 'same', None, 'A'),
     'review 1, finding 5: a shifted 206 is not appended':
@@ -405,9 +421,120 @@ REVIEW_CASES = {
 def test_the_cases_of_the_reviews(case, scripted, tmp_path, capsys):
     mode, old, script, etags, expected, outcome = REVIEW_CASES[case]
     result, error = _run(tmp_path, mode, old, script, etags, expected, scripted)
+    if case.startswith('review 3, finding 1'):
+        assert f'the recorded size is 3' in str(error) or 'not the recorded 3 bytes' in str(error), error
+        assert f'{len(A)} bytes' in str(error), error
     if outcome.startswith('raises'):
         assert result is None and not (tmp_path / 'x').exists(), case
         if outcome == 'raises, part kept':
             assert (tmp_path / 'x.part').read_bytes() == old[0] and (tmp_path / 'x.part.etag').exists()
     else:
         assert result == A, (case, error)
+
+
+# --- one writer for each target (review 3, finding 3) ---------------------------------------------------------------
+WRITER = """
+import pathlib, sys, time
+from brainscore.model_helpers.downloads import download
+url, target, mode = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3]
+def check(part):
+    if part.stat().st_size != {size}:
+        raise OSError('the check refuses the file')
+    if mode != 'plain':                     # the pause after the check, as in the review
+        (target.parent / 'checked').touch()
+        while mode == 'hang' or not (target.parent / 'go').exists():
+            time.sleep(0.02)
+download(url, target, expected_bytes={size}, check=check)
+print('published', flush=True)
+""".format(size=len(A))
+
+
+def _writer(tmp, server, mode):
+    script = tmp.parent / f'{tmp.name}-writer.py'
+    script.write_text(WRITER)
+    environment = {**os.environ, 'PYTHONPATH': os.pathsep.join(
+        [str(Path(__file__).resolve().parents[2]), os.environ.get('PYTHONPATH', '')])}
+    return subprocess.Popen([sys.executable, str(script), server.url, str(tmp / 'x'), mode], env=environment,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+def _until(condition, seconds=60):
+    pause = threading.Event()
+    for _ in range(int(seconds / 0.02)):
+        if condition():
+            return
+        pause.wait(0.02)
+    raise AssertionError('the condition did not come')
+
+
+def _check_with_pause(checked, go):
+    def check(part):
+        _whole_version(part)
+        checked.set()
+        go.wait(30)
+    return check
+
+
+def test_two_threads_for_one_target_give_one_writer(scripted, tmp_path, capsys):
+    """The review: the first writer pauses after its check; the second gets a 200 that is cut. With one writer, the
+    second waits, then returns the file of the first after its own tests, with no request."""
+    scripted.reset([('200',), ('200', {'cut': 3})], 'same')
+    checked, go, results = threading.Event(), threading.Event(), {}
+
+    def first():
+        results['first'] = download(scripted.url, tmp_path / 'x', expected_bytes=len(A),
+                                    check=_check_with_pause(checked, go))
+
+    def second():
+        results['second'] = download(scripted.url, tmp_path / 'x', expected_bytes=len(A), check=_whole_version)
+    threads = [threading.Thread(target=first), threading.Thread(target=second)]
+    threads[0].start()
+    assert checked.wait(30)
+    threads[1].start()
+    threading.Event().wait(0.3)             # the second writer is now at the lock
+    go.set()
+    for thread in threads:
+        thread.join(30)
+    assert results == {'first': tmp_path / 'x', 'second': tmp_path / 'x'}
+    assert (tmp_path / 'x').read_bytes() == A and len(scripted.requests) == 1
+    assert capsys.readouterr().out.count('this one waits for it') == 1
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['x']
+
+
+def test_two_processes_for_one_target_give_one_writer(scripted, tmp_path):
+    scripted.reset([('200',), ('200', {'cut': 3})], 'same')
+    first = _writer(tmp_path, scripted, 'pause')
+    _until(lambda: (tmp_path / 'checked').exists())
+    second = _writer(tmp_path, scripted, 'plain')
+    threading.Event().wait(3)               # the second process starts and comes to the lock
+    assert second.poll() is None and len(scripted.requests) == 1        # it waits, with no request
+    (tmp_path / 'go').touch()
+    outputs = [process.communicate(timeout=60)[0] for process in (first, second)]
+    assert [process.returncode for process in (first, second)] == [0, 0], outputs
+    assert outputs[1].count('this one waits for it') == 1 and 'published' in outputs[1]
+    assert (tmp_path / 'x').read_bytes() == A and len(scripted.requests) == 1
+
+
+def test_a_writer_killed_while_it_holds_the_lock_blocks_no_later_run(scripted, tmp_path):
+    scripted.reset([('200',)], 'same')
+    holder = _writer(tmp_path, scripted, 'hang')
+    _until(lambda: (tmp_path / 'checked').exists())
+    holder.kill()
+    holder.communicate(timeout=60)
+    assert (tmp_path / 'x.lock').exists() and not (tmp_path / 'x').exists()   # the lock file stays on the disk
+    scripted.reset([('200',)], 'same')
+    assert download(scripted.url, tmp_path / 'x', expected_bytes=len(A)).read_bytes() == A
+    assert not (tmp_path / 'x.lock').exists()
+
+
+def test_a_folder_that_cannot_be_locked_gives_a_warning_and_the_download(scripted, tmp_path, monkeypatch):
+    import errno
+    import fcntl
+
+    def refused(handle, operation):
+        raise OSError(errno.ENOLCK, 'no locks available')
+    monkeypatch.setattr(fcntl, 'flock', refused)
+    scripted.reset([('200',)], 'same')
+    with pytest.warns(UserWarning, match='cannot be locked .* can mix their bytes'):
+        assert download(scripted.url, tmp_path / 'x', expected_bytes=len(A)).read_bytes() == A
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['x']

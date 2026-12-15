@@ -124,7 +124,9 @@ guard of `brainscore.model_helpers.downloads` before any loader call; see [model
 `brainscore/models/blip2_opt_2_7b/model.py` for the pattern.
 
 A plugin that fetches one file itself (weights or a data file) uses `download` of the same module: it
-continues a cut download, retries, runs your check, and gives the file its final name only when it is complete.
+continues a cut download, retries, runs your check, and gives the file its final name only when it is complete and
+of one version of the server's file. One caller at a time writes a target; a recorded size that the server
+contradicts publishes nothing.
 
 ```python
 import hashlib

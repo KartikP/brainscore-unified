@@ -11,11 +11,14 @@ machine, also for a checkpoint that is cached (``_check_checkpoint_memory``).
 file and gives it its final name only when it is complete.
 """
 
+import contextlib
+import errno
 import http.client
 import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import sys
 import time
 import urllib.error
@@ -266,13 +269,12 @@ def _appends(answer, status: int, start: int, part: _Part, tag) -> bool:
             and (total is None or part.total is None or total == part.total))
 
 
-def _proves_end(refused, part: _Part, expected_bytes, check) -> bool:
+def _proves_end(refused, part: _Part, known, check) -> bool:
     """Whether a 416 answer (nothing past the part) proves that the part is the whole file: its size is the known
     total (``expected_bytes``, or the one stated in this run) or the total of ``bytes */N``, the totals agree, and
     the version is shown: the part's ETag again (a part of an earlier run needs it), or a ``check``."""
     total = (_headers(refused).get('Content-Range') or '').rpartition('/')[2]
     total = int(total) if total.isdigit() else None
-    known = expected_bytes if expected_bytes is not None else part.total
     tag = _headers(refused).get('ETag')
     if total is not None and known is not None and total != known:
         return False
@@ -283,6 +285,79 @@ def _proves_end(refused, part: _Part, expected_bytes, check) -> bool:
     if not part.proved:                                 # a part of an earlier run
         return tag is not None and tag == part.tag if part.resume == 'etag' else check is not None
     return True
+
+
+class _OtherSize(OSError):
+    """The server states another size of the whole file than the recorded one (``expected_bytes``)."""
+
+
+def _refuse_other_size(part: _Part, expected_bytes, check, url: str) -> None:
+    """Stop when the server states another total than ``expected_bytes`` and no ``check`` decides: no file is
+    published. With a ``check``, the whole file of the server is transferred, so that the check gives its own error,
+    and the size test after it names both sizes."""
+    if check is None and None not in (expected_bytes, part.total) and part.total != expected_bytes:
+        stated = part.total
+        part.clear()
+        raise _OtherSize(f'{url}: the server states {stated} bytes, but the recorded size is {expected_bytes} '
+                         'bytes. Nothing is published; correct the recorded size or the address.')
+
+
+@contextlib.contextmanager
+def _one_writer(path: Path, name: str):
+    """One writer for ``path`` at a time, across threads and processes: the kernel lock (``flock``) of the file
+    ``<name>.lock`` beside it, held from the first look at the part file to the rename. Yields whether this caller
+    waited for another one. The lock ends with its process, also a killed one, so a lock file that stays on the disk
+    blocks nothing; the holder removes the file before it releases the lock (a caller that then holds a removed file
+    tries again). A folder that cannot be locked (some network drives) gives a warning, and the download continues
+    without the lock."""
+    try:
+        import fcntl
+    except ImportError:                 # no flock on this system
+        fcntl = None
+    lock, waited = path.with_name(path.name + '.lock'), False
+    while True:
+        handle = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        try:
+            if not stat.S_ISREG(os.fstat(handle).st_mode):
+                raise OSError(errno.EEXIST, 'the lock is not a regular file', str(lock))
+            try:
+                if fcntl is None:
+                    raise OSError(errno.ENOSYS, 'this system has no flock')
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    if not waited:
+                        print(f'{name}: another download writes {path} now; this one waits for it', flush=True)
+                    waited = True
+                    fcntl.flock(handle, fcntl.LOCK_EX)
+            except OSError as error:
+                warnings.warn(f'{name}: the folder {path.parent} cannot be locked ({error}); the download continues '
+                              f'without the lock, so two downloads of {path} at one time can mix their bytes',
+                              stacklevel=4)
+                lock.unlink(missing_ok=True)
+                yield waited
+                return
+            try:
+                held = os.fstat(handle).st_ino == os.stat(lock).st_ino
+            except FileNotFoundError:
+                held = False
+            if held:                    # the file of the name, not one that its holder removed
+                try:
+                    yield waited
+                finally:
+                    lock.unlink(missing_ok=True)
+                return
+        finally:
+            os.close(handle)
+
+
+def _verified(path: Path, url: str, expected_bytes, check) -> Path:
+    """The file that another caller published while this one waited: returned after this caller's tests."""
+    if check is not None:
+        check(path)
+    if expected_bytes is not None and path.stat().st_size != expected_bytes:
+        raise OSError(f'{url}: {path} has {path.stat().st_size} bytes, not the recorded {expected_bytes} bytes.')
+    return path
 
 
 def download(url: str, path: Path, *, name: str | None = None, expected_bytes: int | None = None,
@@ -305,8 +380,14 @@ def download(url: str, path: Path, *, name: str | None = None, expected_bytes: i
     version of the server's file and its whole size is proved. It is written as ``<name>.part`` beside ``path``. A
     cut download continues from its last byte (HTTP ``Range``, with ``If-Range`` when the server gave a strong ETag)
     when an ETag or a ``check`` can show the version; a 206 answer is appended only when it starts at the byte asked
-    for and has the same ETag. The whole size is ``expected_bytes``, the total of a ``Content-Range``, or the
-    ``Content-Length`` of a 200; when no total is known, an answer 416 (``bytes */N``) proves the end. A server that
+    for and has the same ETag; a 206 that was not asked for is never written. The whole size is ``expected_bytes``,
+    the total of a ``Content-Range``, or the ``Content-Length`` of a 200; when no total is known, an answer 416
+    (``bytes */N``) proves the end. When the server states another total than ``expected_bytes``, no file is
+    published: without a ``check`` the download stops at once; with one, the whole file of the server is transferred,
+    the check gives its own error, then the size test. One writer for each ``path``: a lock (``<name>.lock``,
+    removed at the end, and blocking nothing when its process is killed) is held from the first look at the part
+    file to the rename; a second caller waits, says so one time, and returns the file that appeared while it waited
+    after its own ``check`` and size test, with no request. A folder that cannot be locked gives a warning. A server that
     states neither a size nor an ETag gives a file that only a ``check`` can prove. An attempt that adds no byte is
     retried after a wait of 5 s, then 20 s. A state that the run cannot prove (a 206 of other bytes, another total, an
     unproved 416) starts the file again from byte 0, one time.
@@ -314,8 +395,9 @@ def download(url: str, path: Path, *, name: str | None = None, expected_bytes: i
     Errors: ``ValueError`` for ``resume=True`` with no ``check``, before any request; ``urllib.error.HTTPError`` at
     once for HTTP 401, 403, 404 and 410 (a retry cannot change them); ``RuntimeError`` after 3 attempts in a row with
     no new byte (raised from the last error; the part file and its ETag stay for a later run) or after a second
-    state that cannot be proved; ``OSError`` when the complete file has not the size of ``expected_bytes`` (or,
-    without it, the size that the server states), and the part file is deleted; the error of ``check``, which runs
+    state that cannot be proved; ``OSError`` that names both sizes when the server states another total than
+    ``expected_bytes``, and when the complete file has not the size of ``expected_bytes`` (or, without it, the size
+    that the server states), and the part file is deleted; the error of ``check``, which runs
     before the test of ``expected_bytes``."""
     if resume not in (False, True, 'etag'):
         raise ValueError(f"resume is False, True or 'etag', not {resume!r}")
@@ -325,6 +407,14 @@ def download(url: str, path: Path, *, name: str | None = None, expected_bytes: i
     path = Path(path)
     name = name or path.name
     path.parent.mkdir(parents=True, exist_ok=True)
+    with _one_writer(path, name) as waited:
+        if waited and path.is_file():
+            return _verified(path, url, expected_bytes, check)
+        return _transfer(url, path, name, expected_bytes, check, resume)
+
+
+def _transfer(url: str, path: Path, name: str, expected_bytes, check, resume) -> Path:
+    """The download itself, under the lock of ``path``."""
     part = _Part(path.with_name(path.name + '.part'), path.with_name(path.name + '.part.etag'), resume)
     reached, idle, last, restarted = part.size, 0, None, False
 
@@ -346,14 +436,15 @@ def download(url: str, path: Path, *, name: str | None = None, expected_bytes: i
                 status, tag = answer.status, _headers(answer).get('ETag')
                 tag = tag if _strong(tag) else None
                 if start and _appends(answer, status, start, part, tag):
-                    known = expected_bytes if expected_bytes is not None else part.total
+                    known = part.total if part.total is not None else expected_bytes
                     print(f'{name}: the download ended at {start} of {known} bytes; it continues from byte {start}',
                           flush=True)
                     part.proved = part.proved or (tag is not None and tag == part.tag)
                     part.total = part.total or _stated_total(answer, status)
                     mode = 'ab'
-                elif start and status == 206:
-                    start_again(f'the server sent other bytes than those asked for (at byte {start})')
+                elif status == 206:             # a range not asked for, or one from another byte
+                    start_again(f'the server sent a range from byte {_range_start(answer)}, '
+                                + (f'not from byte {start}' if start else 'which was not asked for'))
                     mode = None
                 else:                       # the whole file (a 200, or a server that ignores the range)
                     if start:
@@ -364,12 +455,19 @@ def download(url: str, path: Path, *, name: str | None = None, expected_bytes: i
                     part.restart(tag, _stated_total(answer, status))
                     mode = 'wb'
                 if mode:
+                    _refuse_other_size(part, expected_bytes, check, url)
                     with part.file.open(mode) as handle:
                         shutil.copyfileobj(answer, handle, 1 << 22)
                     finished = status != 206          # ended with no error: a 200 that a check can prove
+        except _OtherSize:
+            raise
         except urllib.error.HTTPError as refused:
             if start and refused.code == 416:
-                if _proves_end(refused, part, expected_bytes, check):
+                stated = (_headers(refused).get('Content-Range') or '').rpartition('/')[2]
+                if stated.isdigit() and part.total is None:
+                    part.total = int(stated)
+                _refuse_other_size(part, expected_bytes, check, url)
+                if _proves_end(refused, part, part.total if part.total is not None else expected_bytes, check):
                     part.proved = True
                     break
                 start_again(f'the server answers 416 (nothing past byte {start}) and the part is not proved',
@@ -384,7 +482,7 @@ def download(url: str, path: Path, *, name: str | None = None, expected_bytes: i
         size = part.size
         idle = idle + 1 if size <= reached else 0       # progress: a size past the largest one reached so far
         reached = max(reached, size)
-        total = expected_bytes if expected_bytes is not None else part.total
+        total = part.total if part.total is not None else expected_bytes
         shown = part.proved or (check is not None and resume != 'etag')
         if shown and ((total is not None and size >= total) or (total is None and finished and check is not None)):
             break
@@ -399,14 +497,15 @@ def download(url: str, path: Path, *, name: str | None = None, expected_bytes: i
             time.sleep(_RETRY_WAITS[idle - 1])
     try:
         size = part.size
-        if expected_bytes is None and part.total is not None and size != part.total:
+        if part.total is not None and size != part.total:
             raise OSError(f'{url}: the download has {size} bytes, not the {part.total} bytes that the server '
                           'states. The download is removed; run the command again.')
         if check is not None:       # first, so that a caller's check gives its own error for a wrong file
             check(part.file)
         if expected_bytes is not None and size != expected_bytes:
-            raise OSError(f'{url}: the download has {size} bytes, not the recorded {expected_bytes} bytes. '
-                          f'The download is removed; run the command again.')
+            raise OSError(f'{url}: the download has {size} bytes, not the recorded {expected_bytes} bytes'
+                          + (f' (the server states {part.total} bytes)' if part.total not in (None, expected_bytes)
+                             else '') + '. The download is removed; run the command again.')
     except BaseException:
         part.clear()
         raise
