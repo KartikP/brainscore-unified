@@ -167,6 +167,8 @@ print(sorted(model.out_channels))                # the declared outputs
 # Without that line, 'behavior:choice' is not in the list.
 ```
 
+**Which part gives an answer: `behavior_map`.** It answers "which part of my model gives this kind of answer?". You need it only when a part does not give the answer directly, or when two parts could give it. In the example above, the readout gives probabilities, and `('readout', 'argmax')` says that the choice is the most probable option. A wrong statement is refused with what to write. [Behavior](behavior.md) has every part and conversion.
+
 Pass the same `net` object to the wrapper and to `model=`, so recording and interventions act on the same network. Layer paths are relative to the module the wrapper wraps (`extractor.layer_names()` lists them).
 
 ## Try it on your own images
