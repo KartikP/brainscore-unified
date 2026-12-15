@@ -288,9 +288,6 @@ brainscore | brainscore.tools | space_layers
 brainscore | brainscore.tools | sweep_model
 brainscore | brainscore.tools.algonauts2025_predictions | generate_predictions
 brainscore | brainscore.tools.auto_register | BlockGroup
-brainscore | brainscore.tools.auto_register | DEFAULT_AUDIO_REGIONS
-brainscore | brainscore.tools.auto_register | DEFAULT_LANGUAGE_REGIONS
-brainscore | brainscore.tools.auto_register | DEFAULT_VISION_REGIONS
 brainscore | brainscore.tools.auto_register | ModelProfile
 brainscore | brainscore.tools.auto_register | WrapperRecommendation
 brainscore | brainscore.tools.auto_register | auto_register
@@ -313,14 +310,7 @@ brainscore | brainscore.tools.layer_mapping | score_budget_curve
 brainscore | brainscore.tools.layer_mapping | sweep_model
 brainscore | brainscore.tools.leace | LEACE
 brainscore | brainscore.tools.linear_probe | LinearProbe
-brainscore | brainscore.tools.percept_window | PerceptCapture
 brainscore | brainscore.tools.percept_window | PerceptWindow
-brainscore | brainscore.tools.percept_window | as_waveform
-brainscore | brainscore.tools.percept_window | decode_tokens
-brainscore | brainscore.tools.percept_window | denormalize_image
-brainscore | brainscore.tools.percept_window | find_normalization
-brainscore | brainscore.tools.percept_window | infer_modality
-brainscore | brainscore.tools.percept_window | minmax_image
 brainscore (internal) | brainscore.validation | (empty)
 brainscore (internal) | brainscore.validation.benchmark_parity | ADAPTER_SCORE_ULPS
 brainscore (internal) | brainscore.validation.benchmark_parity | CASES

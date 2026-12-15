@@ -46,10 +46,7 @@ from brainscore.activation_window import resolve_targets
 
 # ── Pure reconstruction functions (no model, no hooks — unit-testable) ──
 
-__all__ = [
-    'infer_modality', 'denormalize_image', 'minmax_image', 'decode_tokens', 'as_waveform', 'find_normalization',
-    'PerceptCapture', 'PerceptWindow',
-]
+__all__ = ['PerceptWindow']
 
 
 def infer_modality(tensor: torch.Tensor) -> str:
