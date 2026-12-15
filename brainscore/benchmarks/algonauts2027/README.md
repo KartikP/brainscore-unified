@@ -1,0 +1,48 @@
+# Algonauts 2027: within-game fMRI benchmarks
+
+Registered identifiers, version 1: `Algonauts2027-fMRI-mario-cortex` (Super Mario Bros.), `Algonauts2027-fMRI-mario3-cortex` (Super Mario Bros. 3) and `Algonauts2027-fMRI-shinobi-cortex` (Shinobi III).
+
+Reference: the Algonauts 2027 challenge, arXiv 2612.12155v1, and the official challenge page https://algonautsproject.com/2027/. The data are Courtois NeuroMod fMRI of people who play the games (TR 1.49 s, 1134 parcels of the `cneuromod2026` atlas). Each benchmark asks how well a model's response to a participant's own play predicts that participant's brain activity in one game. One data set and one benchmark per game; no score crosses games.
+
+## Participants and visits
+
+- Mario and Mario 3: participants 01, 02, 03, 05 and 06. Shinobi III: 01, 02 and 06. Each participant counts with equal weight.
+- A visit is one whole session of one participant. `splits.py` gives each packaged visit one role: `fit`, `validation` or `test` (Mario 76/20/23, Mario 3 55/15/19, Shinobi III 23/6/6 visits). The lists are fixed (version `v1`); a new selection is a new benchmark version.
+- The registered score fits on the `fit` visits and scores the `test` visits. `Algonauts2027Game.validate(subject)` runs the same steps for each participant on the `validation` visits. It reads no test file, and its score says `role: validation`, `evaluation: validation: not the registered score` and `leaderboard_eligible: False`.
+
+## Data and media
+
+1. Package the game: `python -m brainscore.data package Algonauts2027-mario` (or `-mario3`, `-shinobi`); see `brainscore/data/algonauts2027/README.md`. The benchmark reads the packaged folder `$BRAINSCORE_DATA_HOME/algonauts2027-<game>` (`root=` in a test).
+2. Make the media of each participant and role from the play videos of the release:
+
+```
+python -m brainscore.benchmarks.algonauts2027.media prepare --source <folder with <game>/gamelogs> \
+    --package $BRAINSCORE_DATA_HOME/algonauts2027-mario --game mario --participant sub-01 --role fit
+```
+
+The files go to `<package>/media/<participant>/<role>/` with `manifest.csv`: for each measured interval a clip (`.mkv`, FFV1, the source frames of the interval), the frame nearest the middle of the interval (`.png`) and the mono sound (`.wav`, native rate). `audit` checks them. A registered run needs the `fit` and `test` media; a validation run needs the `fit` and `validation` media only.
+
+## What the subject gets
+
+- One row for each measured interval (one whole scan inside a play video), with only the inputs that the subject takes natively: the clip on `vision:video`; else the middle frame on `vision:image` (the score records `input_adaptation`, `frames_from_clip` at 745 ms); and the sound on `audio` when the subject takes sound. Nothing else: no label, role, scan, event or controller action.
+- Output: `neural:cortex`, in one time bin of one scan (0 to 1490 ms). Several bins inside the scan are averaged with no NaN skipped (`time_bins_averaged`); a bin outside the scan or a value that is not finite is an error.
+- Passive sessions (no task), trial memory `none`, at most 2000 rows each. Each session's stimulus set has its own identifier: data set, participant, role, input columns, a hash of the media manifest and the batch number.
+- Rows are matched by `stimulus_id`. The units must have the same identity, order and count in each session and role. All units are kept: no projection and no reduction.
+
+## The score
+
+For each participant (`scoring.py`):
+
+- Response `t` of a video comes from the feature rows `t - 6` to `t - 3` of the same video, oldest first. Each video starts again at `t = 6`. There is no padding and no window across a video.
+- The fit is scikit-learn `RidgeCV` in float64, with an intercept and one penalty for all 1134 parcels. The penalty comes from 0.1, 1, 10, 100, 1000 and 10000, by the mean R2 over five contiguous, unshuffled row folds of the fit rows. The fit is then repeated on all fit rows.
+- The score keeps the Pearson r of each parcel on the evaluation rows. An undefined r stays NaN and is counted, and the participant mean is then NaN.
+
+The benchmark value is the mean of the participant means. No ceiling is measured (`not_estimated`), so the value is the raw r. The score keeps the penalty, the r of each parcel, the undefined count, the visits and the counts of each participant, the protocol and the versions. It keeps no predictions and no fMRI values.
+
+The memory plan counts the largest participant (its fit and test intervals and responses), 1134 targets, a `ridgecv` metric on four times the raw width, and no ceiling run. The probe is the first fit interval in the subject's own form.
+
+## Limits
+
+- The registered game score is a within-game score on fixed visits. It does not reproduce the hidden in-distribution or All-Stars results of the challenge, or the tutorial value, which use other protocols.
+- No real data, model or fit is run in the tests: a synthetic Shinobi III package, a participate-only subject and a stub ridge. No score of a model on the released data is verified here.
+- The whole feature matrix of the fit and of the evaluation role of one participant is held in memory before the fit.

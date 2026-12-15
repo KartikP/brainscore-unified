@@ -56,6 +56,13 @@ def _algonauts(tmp_path, monkeypatch):
     return made_up._score_benchmark(tmp_path, monkeypatch, 'video', table)
 
 
+def _algonauts2027(tmp_path, monkeypatch):
+    from brainscore.benchmarks.algonauts2027.benchmark import Algonauts2027Game
+    from tests.test_benchmarks.test_algonauts2027_benchmark import GAME, IDENTIFIER, _write, stub_fit
+    stub_fit(monkeypatch)       # a synthetic Shinobi III package and a stub ridge: no fit
+    return Algonauts2027Game(GAME, identifier=IDENTIFIER, root=_write(tmp_path))
+
+
 def _lebel(tmp_path, monkeypatch):
     from brainscore.benchmarks.lebel2023.benchmark import LeBel2023Encoding
     from brainscore.benchmarks.lebel2023.test import TestScoringEndToEnd
@@ -145,10 +152,11 @@ BUILDERS = {'StLaurent2026-cortex': _stlaurent('cortex'), 'StLaurent2026-V1': _s
             'Lahner2024-clips': _lahner('Lahner2024-fMRI-naturalistic'),
             'Lahner2024-frames': _lahner('Lahner2024-fMRI-naturalistic-frames'),
             'Lahner2024-multimodal': _lahner('Lahner2024-fMRI-naturalistic-multimodal'),
-            'Algonauts2025-video': _algonauts, 'LeBel2023': _lebel, 'Yeatman2021-readout': _yeatman,
+            'Algonauts2025-video': _algonauts, 'Algonauts2027-shinobi': _algonauts2027, 'LeBel2023': _lebel, 'Yeatman2021-readout': _yeatman,
             'SensorTime-made-up': _sensor_time}
 NOT_COVERED = {     # registered, with the reason they are not a case of their own
     'the other StLaurent2026 regions, Allen2022 forms, Lahner2024 ROI variants, Algonauts2025 forms and splits, '
+    'the Algonauts2027 Mario and Mario 3 games, '
     'LeBel2023 variants, Yeatman2021 readout on images': 'the class and path of a covered case, other arguments',
     'CogGym, EWoK, GridGame, NodeKit, Sun2025, Paugam2025 buttons, Yeatman2021 answer variants':
         'no neural channel requested (behavior or an external library)',
