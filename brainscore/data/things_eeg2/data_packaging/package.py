@@ -49,7 +49,7 @@ from pathlib import Path
 
 import numpy as np
 
-from brainscore._download import download
+from brainscore.data._download import download
 from brainscore.data.things_eeg2.data import sha256
 
 PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))

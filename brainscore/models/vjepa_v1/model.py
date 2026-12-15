@@ -113,7 +113,7 @@ def _download_checkpoint(url: str, dest: Path, identifier: str = 'vjepa1-vitl') 
                    size_reason='the training checkpoint with predictor and optimizer, larger than the model')
     if dest.exists() and dest.stat().st_size > 0:
         return dest
-    from brainscore._download import download
+    from brainscore.models._download import download
     return download(url, dest, resume='etag')
 
 
