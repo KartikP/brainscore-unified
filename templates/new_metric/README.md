@@ -10,7 +10,7 @@ full contract.
    each assembly must carry, and fail loudly on a mismatch.
 3. Edit `__init__.py`. Pick your metric identifier in `metric_registry['<your-id>']`.
 4. Nothing else to edit: the folder registers by its presence.
-5. Move `test_metric.py` to `tests/test_metrics/test_<your_name>.py`, adapt it and run it (`pytest tests/test_metrics/test_<your_name>.py`).
+5. Keep `test.py` in the folder, adapt it and run it: `pytest brainscore/metrics/<your_name>/test.py`.
 
 From the `templates/` folder, with the data template for an assembly:
 

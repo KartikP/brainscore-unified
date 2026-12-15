@@ -122,7 +122,7 @@ def load_algonauts2025_assembly(
     root = Path(root).expanduser() if root is not None else default_data_root()
     path = root / f'algonauts2025_{split}_sub{participant:02d}.nc'
     if not path.exists():
-        raise FileNotFoundError(
+        raise local.LocalDataMissing(
             f"Algonauts assembly missing at {path}. Run "
             "python -m brainscore.data.algonauts2025.data_packaging.prepare_assembly "
             "on EC2 first; see README.md."
@@ -142,7 +142,7 @@ def load_algonauts2025_stimulus_set(split: str, root: Optional[Path] = None):
     root = Path(root).expanduser() if root is not None else default_data_root()
     path = root / f'algonauts2025_stim_{split}.csv'
     if not path.exists():
-        raise FileNotFoundError(
+        raise local.LocalDataMissing(
             f"Algonauts stim_set missing at {path}. Run "
             "python -m brainscore.data.algonauts2025.data_packaging.prepare_assembly "
             "on EC2 first."
@@ -218,7 +218,7 @@ def per_scan_stimuli(stimulus_set, n_scans: Dict[str, int], media: Sequence[str]
     if missing:
         command = shlex.join([*_PREPARE_STIMULI, '--split', split, '--participant', str(participant),
                               '--media', *media, '--prepared-root', str(root)])
-        raise FileNotFoundError(
+        raise local.LocalDataMissing(
             f"{len(missing)} of {n_files} prepared stimulus files are missing; the first is "
             f"{missing[0]}. Prepare them with `{command}`; "
             "see brainscore/data/algonauts2025/README.md.")

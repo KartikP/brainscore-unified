@@ -15,6 +15,7 @@ brainscore | brainscore | UnitSelector
 brainscore | brainscore | benchmark_registry
 brainscore | brainscore | data_builder_registry
 brainscore | brainscore | data_registry
+brainscore | brainscore | declares
 brainscore | brainscore | list_benchmarks
 brainscore | brainscore | list_data
 brainscore | brainscore | list_metrics
@@ -209,6 +210,7 @@ brainscore | brainscore.model_helpers.device | select_device
 brainscore | brainscore.model_helpers.device | stated_device
 brainscore | brainscore.model_helpers.downloads | ModelDownloadRequired
 brainscore | brainscore.model_helpers.downloads | SKIP_ENV
+brainscore | brainscore.model_helpers.downloads | download
 brainscore | brainscore.model_helpers.downloads | file_preflight
 brainscore | brainscore.model_helpers.downloads | hf_preflight
 brainscore | brainscore.model_helpers.extractors | CachingExtractor
@@ -271,6 +273,7 @@ brainscore | brainscore.model_helpers.vlm_video_wrapper | clip_metadata
 brainscore | brainscore.model_helpers.vlm_video_wrapper | read_clip
 brainscore | brainscore.model_helpers.vlm_vision_wrapper | VLMVisionWrapper
 brainscore | brainscore.models | (empty)
+brainscore | brainscore.new | main
 brainscore | brainscore.presentation | frames_from_clip
 brainscore | brainscore.presentation | response_stimulus_ids
 brainscore | brainscore.presentation | takes_images

@@ -17,7 +17,7 @@ def load_prepared(root: str | Path | None = None) -> tuple[list[dict], dict]:
         manifest = json.loads((root / 'manifest.json').read_text())
         raw = (root / 'items.json').read_bytes()
     except FileNotFoundError:
-        raise FileNotFoundError(
+        raise local.LocalDataMissing(
             f'EWoK is not prepared at {root}. Run python -m brainscore.data package EWoK-core-1.0 '
             '(--source /path/to/native-data when the source is not in ~/brainscore-data/sources/ewok); '
             'it writes to this folder. A build elsewhere: move it here, put a link here, or pass root=...'

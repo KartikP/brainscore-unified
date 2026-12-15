@@ -59,7 +59,7 @@ argument, named `subject`.
 3. Give a model its own instance: `BrainScoreModel(...,
    capabilities=[WordCountCapability(min_length=2)])`. Other models do not
    gain the channels.
-4. Adapt `test_capability.py` and run it. It runs a `Session` through
+4. Adapt `test.py` and run it. It runs a `Session` through
    `subject.participate(session)`.
 
 See [Extend UMI](../../docs/guides/extend.md#a-new-channel) for channel

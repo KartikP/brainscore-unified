@@ -19,7 +19,7 @@ import sys
 import tempfile
 import zipfile
 
-from .required_checks import PLUGIN_TESTS, installed_argument
+from .required_checks import _PLUGIN_TEST_FOLDERS, installed_argument
 
 __all__ = [
     'SUITES', 'PARALLEL', 'WORKERS', 'suite_arguments', 'stage_tests', 'EVALUATOR_HELPER', 'missing_plugin_tests',
@@ -105,6 +105,10 @@ SUITES = {
     'unified': [
         'tests',
         'brainscore/benchmarks',
+        'brainscore/metrics',       # the test.py of each plugin kind; a model's test.py loads weights
+        'brainscore/data',
+        'brainscore/tools',
+        'brainscore/capabilities',
         '-m',
         'unit or integration',
     ],
@@ -173,12 +177,13 @@ def _stage_installed_file(checkout: Path, destination: Path, name: str) -> None:
 
 
 def missing_plugin_tests(checkout: Path, wheels: Path) -> list:
-    """Benchmark plugin test files of the checkout that the brainscore wheel's RECORD lacks.
+    """Plugin test files of the checkout that the brainscore wheel's RECORD lacks.
 
     The installed run collects these files from the installed package, so a file
     the wheel does not ship would silently drop out of the selection.
     """
-    source = {str(path.relative_to(checkout)) for path in (checkout/PLUGIN_TESTS).rglob('test*.py')}
+    source = {str(path.relative_to(checkout)) for folder in _PLUGIN_TEST_FOLDERS
+              for path in (checkout/folder).rglob('test*.py')}
     wheel, = wheels.glob('brainscore-*.whl')
     with zipfile.ZipFile(wheel) as archive:
         record = next(name for name in archive.namelist() if name.endswith('.dist-info/RECORD'))
@@ -279,7 +284,8 @@ def qualify(root, out, *, mode='source', wheels=None):
             returncode = 1
         selected_files = {node.split('::')[0] for node in (evidence or {}).get('selected', [])}
         inventory = {str(path.relative_to(checkout)) for path in (checkout/'tests').rglob('test_*.py')}
-        inventory |= {str(path.relative_to(checkout)) for path in (checkout/PLUGIN_TESTS).rglob('test*.py')}
+        inventory |= {str(path.relative_to(checkout)) for folder in _PLUGIN_TEST_FOLDERS
+                      for path in (checkout/folder).rglob('test*.py')}
         report['repositories'][repo] = {'base_commit': commit, 'working_changes_sha256': digest.hexdigest(),
             'dirty': bool(diff or untracked), 'returncode': returncode, 'log': str(log),
             'command': command, 'checks': evidence,

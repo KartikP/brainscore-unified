@@ -9,6 +9,15 @@ on:
       - 'install/**'
       - 'pyproject.toml'
       - 'brainscore/doctor.py'
+      # the documents whose shell blocks the checkout tests read (documents() of test_build_commands_in_texts.py)
+      - 'README.md'
+      - 'EXTENDING.md'
+      - 'docs/**'
+      - 'brainscore/**/README.md'
+      - 'tests/test_package/test_build_commands_in_texts.py'
+      - 'tests/test_package/test_new_command.py'
+      - 'brainscore/new.py'
+      - 'templates/**'
       - '.github/workflows/setup.yml'
   workflow_dispatch:
 concurrency:
@@ -46,7 +55,23 @@ jobs:
           # The branch tip that --update fetches is the checked-out commit, not the one on GitHub.
           git -C unified remote set-url origin "$PWD/unified"
           bash setup.sh --update
+      - name: Run the doctor and lesson 1 blocks of the install page, as the page gives them
+        working-directory: workspace
+        run: |
+          reader=unified/tests/test_package/test_build_commands_in_texts.py
+          conda run --name "$UMI_ENV_NAME" python "$reader" docs/guides/install.md 'python -m brainscore.doctor' > doctor.sh
+          conda run --name "$UMI_ENV_NAME" python "$reader" docs/guides/install.md 'cd unified/notebooks/lessons' > lesson1.sh
+          cat doctor.sh lesson1.sh
+          conda run --name "$UMI_ENV_NAME" --no-capture-output bash -e doctor.sh
+          conda run --name "$UMI_ENV_NAME" --no-capture-output bash -e lesson1.sh
       - name: Print the full doctor report, with each difference from the full lock
         if: always()
         working-directory: workspace
         run: conda run --name "$UMI_ENV_NAME" --no-capture-output python -m brainscore.doctor --lock || true
+      - name: Run the tests that need a checkout (the templates, the conftest of the kind folders, the shell blocks)
+        working-directory: workspace/unified
+        run: |
+          # After the checks above: the test extra is not part of the setup.sh install.
+          conda run --name "$UMI_ENV_NAME" python -m pip install -c install/v2-constraints.txt -e ".[notebooks,test]"
+          conda run --name "$UMI_ENV_NAME" --no-capture-output python -m pytest -q -p no:cacheprovider \
+            tests/test_package/test_new_command.py tests/test_package/test_build_commands_in_texts.py

@@ -82,6 +82,16 @@ STATED_EXCEPTIONS = {
     ('raise ValueError', 'unified'): _NOT_A_NUMBER,
     ("attrs['result_validity']", 'unified'): _NOT_A_NUMBER,
     ("attrs['result_validity_reason']", 'unified'): _NOT_A_NUMBER,
+    ('call check_cache_drives', 'unified'):
+        'Contract Rule 11.5: unified score() refuses a set cache variable whose folder is on a drive that is not '
+        'there (OSError), before any folder is made; vision and language keep the Brain-Score 2.0 cache behavior',
+    ('call declared_refusal', 'unified'):
+        'Contract Rule 11.5: for a unified registration that states its channels (declares), unified score() '
+        'gives the N/A answer of a refused pair before the model loads, equal to the answer after the load; '
+        'vision and language registrations state no channels',
+    ('call _raise_gpu_out_of_memory', 'unified'):
+        "Contract Rule 11.5: unified score() raises torch's GPU out-of-memory error of the run as core's "
+        'MemoryError with the next step, from the error of torch; vision and language raise the error as it is',
 }
 
 

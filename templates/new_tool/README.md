@@ -13,7 +13,7 @@ for experiments.
    has `model_registry['your-model'] = get_model`.
 2. Edit `tool.py`: rename `YourTool`, replace `on_event` with your analysis. Change the
    tool identifier on the registry line.
-3. Move `test_tool.py` to `tests/test_tools/test_<your_name>.py`, adapt it and run it.
+3. Keep `test.py` in the folder, adapt it and run it: `pytest brainscore/tools/<your_name>/test.py`.
 
 `load_tool('<your-id>', **configuration)` calls what the line registers with the configuration.
 A class that loads a saved, fitted tool can register a loader that calls `YourTool.load(artifact)`

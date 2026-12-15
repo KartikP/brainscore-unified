@@ -30,12 +30,12 @@ import argparse
 import functools
 import shutil
 import json
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import numpy as np
 from brainscore_core.supported_data_standards import sha1_hash
+
+from brainscore.model_helpers.downloads import download
 
 STORE = 'https://natural-scenes-dataset.s3.amazonaws.com/'
 SESSIONS = {1: 40, 2: 40, 3: 32, 4: 30, 5: 40, 6: 32, 7: 40, 8: 30}     # the sessions of the NSD store
@@ -48,31 +48,20 @@ ATLASES = ('Kastner2015', 'streams', 'nsdgeneral', 'HCP_MMP1', 'corticalsulc')
 
 def fetch(root: Path, key: str) -> Path:
     """The file ``key`` of the NSD store under ``root``; a file that is there is not downloaded again. A
-    download is checked against its recorded sha1 before it gets its name."""
+    download is checked against its recorded sha1 before it gets its name; a cut download continues, also from
+    the ``.part`` file of an earlier run."""
     path = root / key
     if path.is_file():
         return path
     if key not in _recorded():
         raise KeyError(f'{key} has no sha1 in {RECORD.name}: add the file to the record before the script reads it.')
-    path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_name(path.name + '.part')
-    request = urllib.request.Request(STORE + key)
-    if part.is_file():      # continue a stopped download
-        request.add_header('Range', f'bytes={part.stat().st_size}-')
-    try:
-        with urllib.request.urlopen(request) as response, open(part, 'ab' if response.status == 206 else 'wb') as file:
-            while block := response.read(1 << 22):
-                file.write(block)
-    except urllib.error.HTTPError as error:
-        if error.code != 416:       # 416: the part file already holds every byte; the sha1 decides
-            raise
-    if sha1_hash(part) != _recorded()[key]:
-        part.unlink()
-        raise OSError(f'{STORE + key}: the downloaded file does not have the sha1 recorded in {RECORD.name} '
-                      f'({_recorded()[key]}). The download is removed; run the command again. If it fails again, '
-                      f'the file of the NSD store changed.')
-    part.rename(path)
-    return path
+
+    def recorded(part: Path) -> None:
+        if sha1_hash(part) != _recorded()[key]:
+            raise OSError(f'{STORE + key}: the downloaded file does not have the sha1 recorded in {RECORD.name} '
+                          f'({_recorded()[key]}). The download is removed; run the command again. If it fails '
+                          f'again, the file of the NSD store changed.')
+    return download(STORE + key, path, check=recorded, resume=True)
 
 
 @functools.cache

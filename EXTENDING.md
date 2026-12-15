@@ -45,8 +45,8 @@ no other file changes. `import brainscore` imports no plugin folder. A registrat
 package (the generic plugin check refuses one): `model.py` imports torch inside its functions, or
 `__init__.py` imports `model.py` inside the factory. Write each identifier as a
 literal, in every kind of plugin folder (data too): `model_registry['my-model'] = ...`; the
-loader finds the folder by that line, and a key made in a loop or from a constant is not found. A plugin in another package (another repository) registers when you import that package before you load it; there is no entry point. Load by id.
-A model or benchmark plugin's test is `test.py` in the plugin's folder (`brainscore/models/<name>/test.py`, `brainscore/benchmarks/<name>/test.py`). Another plugin's test goes in `tests/test_<part>/test_<name>.py`, where `<part>` is the part of `brainscore` the plugin belongs to (for example `test_metrics`) of the Brain-Score repository, or in the tests of your own package ([Your own package](docs/guides/your_own_package.md)).
+loader finds the folder by that line, and a key made in a loop or from a constant is not found. A plugin in another package (another repository) is found in the same way when that package names itself, by a top-level package name (no dot), in the entry point group `brainscore.plugins` of its `pyproject.toml` (`[project.entry-points."brainscore.plugins"]`, `my_lab = "my_lab"`): its folders `models/`, `benchmarks/`, `metrics/`, `data/` and `tools/` are searched for registry lines after those of `brainscore`, and a folder is imported only when one of its identifiers is asked for. `import brainscore` imports no such package. An identifier on a line of two packages is an error that names both. A package that is named but not installed, or a folder that fails to import, is an error only when one of its identifiers, or a whole list, is asked for. Without the entry point, a package registers when you import it before you load. Load by id.
+The test of a plugin of each kind is `test.py` in the plugin's folder (`brainscore/models/<name>/test.py`, `brainscore/metrics/<name>/test.py`, and so on), also in your own package ([Your own package](docs/guides/your_own_package.md)).
 The folders in `templates/` are such plugins; started from the `templates/` folder, this
 runs as written:
 
@@ -94,12 +94,15 @@ The model template builds a `BrainScoreModel`; the benchmark template scores any
 Each template folder is a runnable skeleton with `TODO` markers, a `README.md` that lists its
 steps, and tests that define the contract. To start:
 
-1. Copy the folder into `brainscore/{models,benchmarks,metrics,data,tools}/<your_name>/`. A
-   capability lives in your own package, which calls its `register()` once.
+1. Make the folder: `python -m brainscore.new <kind> <identifier>` (kind `model`, `benchmark`, `metric`,
+   `data`, `tool` or `capability`) copies the template to `brainscore/<kind folder>/<name>/`, writes the
+   identifier on the registry line and in the class names, and prints the test command and the `TODO`
+   places. `--package <folder>` writes into your own package. It refuses a folder that exists, an
+   identifier that is taken, and an identifier with a character other than letters, digits and
+   `. _ - + :` or with no letter first. `<name>` is the identifier with each other character as `_`. A capability calls its `register()` once from your package.
 2. Fill the `TODO`s.
 3. Register it in `__init__.py` (see [Registries](#registries)); no other file changes.
-4. Run the template's test. A model or a benchmark keeps it as `test.py` in its own folder; a data,
-   metric, tool or capability plugin moves it to `tests/test_<part>/test_<your_name>.py`.
+4. Run the template's test: `test.py`, which stays in the plugin's own folder for each kind.
 
 Reference registered data from a benchmark with `load_dataset` /
 `load_stimulus_set`.
@@ -111,9 +114,33 @@ steps); [Wrap your model](docs/guides/wrap_your_model.md) explains the wrappers,
 optional capability slots. Run `auto_register` to infer the wrapper, layers, and a provisional
 `region_layer_map`, then refine with the layer-mapping explorer.
 
+A registration can state the channels of its model with `brainscore.declares(factory, inputs=..., outputs=...)`, so
+that `score()` gives the N/A answer of a pair that does not fit before the weights load (see
+[Wrap your model](docs/guides/wrap_your_model.md)). The loaded model must have those channels and the identifier
+of its registration; `load_model` raises `LoadError` when it does not.
+
 Factories that fetch multi-gigabyte checkpoints should use the local pre-download
 guard of `brainscore.model_helpers.downloads` before any loader call; see [model downloads](docs/reference/model_downloads.md) and
 `brainscore/models/blip2_opt_2_7b/model.py` for the pattern.
+
+A plugin that fetches one file itself (weights or a data file) uses `download` of the same module: it
+continues a cut download, retries, runs your check, and gives the file its final name only when it is complete and
+of one version of the server's file. One caller at a time writes a target; a recorded size that the server
+contradicts publishes nothing.
+
+```python
+import hashlib
+from brainscore.model_helpers.downloads import download
+
+SHA256 = '<the recorded sha256>'
+
+
+def fetch_weights(folder):
+    def check(part):
+        if hashlib.sha256(part.read_bytes()).hexdigest() != SHA256:
+            raise OSError(f'{part}: the sha256 is not the recorded one')
+    return download('https://example.org/my-weights.bin', folder / 'my-weights.bin', check=check, resume=True)
+```
 
 A custom extractor should expose output-affecting state through `cache_config()`.
 Disable result caching if that state cannot be represented. Make `.data` alias or
@@ -269,9 +296,10 @@ pytest brainscore/model_helpers/generic_plugin_tests.py --plugin_directory brain
 # A benchmark: the test.py files in its folder (add -m "not slow" to skip the tests that need real data)
 pytest brainscore/benchmarks/<name>
 
-# A data plugin or a metric: its test in tests/test_<part>/
-pytest tests/test_data/test_<name>.py
-pytest tests/test_metrics/test_<name>.py
+# A data plugin, a metric or a tool: the test.py in its folder
+pytest brainscore/data/<name>/test.py
+pytest brainscore/metrics/<name>/test.py
+pytest brainscore/tools/<name>/test.py
 
 # Every plugin: the checks that import all plugins (registration lines, data packaging)
 pytest tests/test_package/test_plugin_registrations.py tests/test_data/test_data_packaging.py

@@ -14,6 +14,9 @@ Each step: the subject's action (one of the 12 button sets of ``ACTIONS``) is he
 and their sound on ``audio`` (mono float32 waveform, the emulator's rate in ``sound_rate_hz``). The play
 ends as the scenario of the data set ends it (lives at -1, or the next stage), or after ``max_steps``.
 
+The same episode: the emulator has no random input, so the level state and the actions make the episode.
+``reset`` takes no seed; a seed that a session gives has no effect.
+
 ``play_level`` gives the progress with the measures of the participants' replays (``mario.replays``):
 ``x_traveled`` (scroll position at the end minus at the start) and ``cleared`` (the end state, as
 ``_check_level_cleared`` of mario.replays).

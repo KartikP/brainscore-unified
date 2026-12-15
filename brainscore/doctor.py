@@ -201,12 +201,18 @@ def report(*, lock=False):
 
     dependency_problems = problems
     from brainscore_core.preflight import check_cache_directory
-    try:
-        cache = check_cache_directory()
-        lines.append(f'result cache  {cache if cache is not None else "disabled"}')
-    except OSError as error:
-        lines.append(f'result cache  XX {error}')
+    from ._cache_drives import absent_drive_problems
+    absent = absent_drive_problems()
+    for text in absent.values():
+        lines.append(f'cache folder  XX {text}')
         problems += 1
+    if 'RESULTCACHING_HOME' not in absent:      # the check below would make the folder
+        try:
+            cache = check_cache_directory()
+            lines.append(f'result cache  {cache if cache is not None else "disabled"}')
+        except OSError as error:
+            lines.append(f'result cache  XX {error}')
+            problems += 1
     lines.append('')
 
     if problems:
