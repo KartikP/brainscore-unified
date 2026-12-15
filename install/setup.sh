@@ -69,6 +69,13 @@ echo "Brain-Score UMI local setup"
 echo "Root: $WORKDIR"
 echo "Environment: $ENV_NAME"
 
+# Before any clone: setup.sh never changes an environment that exists.
+if conda env list | awk '{print $1}' | grep -Fxq "$ENV_NAME"; then
+    echo "Error: conda environment '$ENV_NAME' already exists." >&2
+    echo "Choose another name with UMI_ENV_NAME or remove it explicitly." >&2
+    exit 1
+fi
+
 clone_or_verify unified "https://github.com/KartikP/brainscore-unified.git"
 peer() {    # the commit unified pins for a peer repository
     python3 -c "import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])" \
@@ -133,12 +140,6 @@ ROOT_README
 
 if [[ ! -f "$ENV_FILE" ]]; then
     echo "Error: missing $ENV_FILE" >&2
-    exit 1
-fi
-
-if conda env list | awk '{print $1}' | grep -Fxq "$ENV_NAME"; then
-    echo "Error: conda environment '$ENV_NAME' already exists." >&2
-    echo "Choose another name with UMI_ENV_NAME or remove it explicitly." >&2
     exit 1
 fi
 
