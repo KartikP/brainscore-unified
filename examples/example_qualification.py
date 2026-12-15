@@ -1,6 +1,4 @@
-"""For maintainers: a check of recording and interventions in experiments before a release. The engine (loading and scoring) does not need it.
-
-Qualification helpers shared by the CogGym and native-environment examples.
+"""Qualification helpers shared by the CogGym and native-environment examples.
 
 They check a staged model snapshot against a pinned Hub listing, record the
 software environment, write a report on success and on failure, and check that

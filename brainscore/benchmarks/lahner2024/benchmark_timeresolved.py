@@ -1,6 +1,4 @@
 """
-For a test of the time tools on fMRI time series; not registered. The engine (loading and scoring) does not need it.
-
 Lahner 2024 BOLDMoments — TR-resolved fMRI variant (continuous-time encoding).
 
 Same stimuli as the existing GLM-beta variant (`Lahner2024BOLDMoments`), but

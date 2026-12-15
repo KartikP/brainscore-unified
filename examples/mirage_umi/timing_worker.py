@@ -1,6 +1,4 @@
-"""For maintainers: a check of the MIRAGE route against its own command line. The engine (loading and scoring) does not need it.
-
-Benchmark-only timers around the original native CLI or qualified worker."""
+"""Benchmark-only timers around the original native CLI or qualified worker."""
 
 import argparse
 import importlib.util

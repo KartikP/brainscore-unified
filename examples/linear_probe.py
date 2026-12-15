@@ -1,6 +1,4 @@
-"""For maintainers: a check of the interpretability tools before a release. The engine (loading and scoring) does not need it.
-
-Fit, save, reload and attach two probes; CPU fixtures, no downloads."""
+"""Fit, save, reload and attach two probes; CPU fixtures, no downloads."""
 import argparse
 from contextlib import contextmanager
 from pathlib import Path

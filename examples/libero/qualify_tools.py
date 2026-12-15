@@ -1,6 +1,4 @@
-"""For maintainers: a check of the LIBERO robot policy route against its own evaluator. The engine (loading and scoring) does not need it.
-
-Compare direct, recorded, ablated, and restored OpenPI inference.
+"""Compare direct, recorded, ablated, and restored OpenPI inference.
 
 Use saved requests from a serve_bridge.py capture whose evaluator report is
 complete (replay.verify_capture) and a local checkpoint. This tests identical

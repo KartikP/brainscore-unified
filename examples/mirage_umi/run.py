@@ -1,6 +1,4 @@
-"""For maintainers: a check of the MIRAGE route against its own command line. The engine (loading and scoring) does not need it.
-
-Compare direct released MIRAGE inference with UMI recording and input replay."""
+"""Compare direct released MIRAGE inference with UMI recording and input replay."""
 
 from contextlib import contextmanager
 import argparse

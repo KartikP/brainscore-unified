@@ -1,6 +1,4 @@
-"""For maintainers: a check of the LIBERO robot policy route against its own evaluator. The engine (loading and scoring) does not need it.
-
-Connect the official LIBERO evaluator to the OpenPI tool server.
+"""Connect the official LIBERO evaluator to the OpenPI tool server.
 
 Run one evaluator per bridge, and only examples/libero/evaluate.py: the bridge
 requires its start message, per-call annotations and final receipt. The

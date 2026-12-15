@@ -1,6 +1,4 @@
-"""For a study of the Rajalingham2018 choice task as a two-choice trial. The engine (loading and scoring) and the registered benchmarks do not need it.
-
-Sequential (faithful-MTS) Rajalingham2018 2-AFC.
+"""Sequential (faithful-MTS) Rajalingham2018 2-AFC.
 
 The simultaneous version (score_2afc.py + compose_montage) shows the SAMPLE and
 the two choice tokens on ONE screen at once. The real match-to-sample task is

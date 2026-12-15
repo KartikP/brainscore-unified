@@ -1,6 +1,4 @@
-"""For figures and reports: it draws scores on the cortex. The engine (loading and scoring) does not need it.
-
-Map model-predicted per-parcel / per-voxel scores onto cortical
+"""Map model-predicted per-parcel / per-voxel scores onto cortical
 visualizations — the "model response on the brain" figures in the MIRAGE style.
 
 Two rendering paths:

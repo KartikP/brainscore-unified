@@ -1,6 +1,4 @@
-"""For maintainers: a check of the MIRAGE route against its own command line. The engine (loading and scoring) does not need it.
-
-Measure fresh-process native CLI, UMI sessions and recorded UMI experiments."""
+"""Measure fresh-process native CLI, UMI sessions and recorded UMI experiments."""
 
 from contextlib import contextmanager
 import argparse

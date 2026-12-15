@@ -1,6 +1,4 @@
-"""For maintainers: a check of the MIRAGE route against its own command line. The engine (loading and scoring) does not need it.
-
-Download pinned public assets into the explicitly selected task directory."""
+"""Download pinned public assets into the explicitly selected task directory."""
 
 import argparse
 import hashlib

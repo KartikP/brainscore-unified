@@ -1,6 +1,4 @@
-"""For maintainers: a check of the interpretability tools before a release. The engine (loading and scoring) does not need it.
-
-Qualify tool mechanics on pinned pretrained encoders, offline on CPU float32.
+"""Qualify tool mechanics on pinned pretrained encoders, offline on CPU float32.
 
 Stage the files in interpretability_models.json first. No causal ground truth or
 minimum probe accuracy is assumed. Reports distinguish checks from diagnostics.

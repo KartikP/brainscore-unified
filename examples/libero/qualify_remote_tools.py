@@ -1,6 +1,4 @@
-"""For maintainers: a check of the LIBERO robot policy route against its own evaluator. The engine (loading and scoring) does not need it.
-
-Compare direct and remote trained-policy calls on identical saved inputs.
+"""Compare direct and remote trained-policy calls on identical saved inputs.
 
 Use the complete pinned OpenPI runtime. No simulator or physical robot runs.
 """
