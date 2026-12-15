@@ -1,6 +1,6 @@
-# Algonauts 2027: Super Mario Bros. fMRI
+# Algonauts 2027: game fMRI
 
-The Algonauts 2027 challenge releases Courtois NeuroMod fMRI of people who play video games. This plugin packages two games, each as its own data set: Super Mario Bros. (`Algonauts2027-mario`) and Super Mario Bros. 3 (`Algonauts2027-mario3`, see below). Each other game gets its own data set. No benchmark reads these data sets yet.
+The Algonauts 2027 challenge releases Courtois NeuroMod fMRI of people who play video games. This plugin packages three games, each as its own data set: Super Mario Bros. (`Algonauts2027-mario`), Super Mario Bros. 3 (`Algonauts2027-mario3`) and Shinobi III (`Algonauts2027-shinobi`), see below. Each other game gets its own data set. No benchmark reads these data sets yet.
 
 Get the data as the challenge page states: https://algonautsproject.com/2027/data.html. Brain-Score hosts no copy.
 
@@ -59,6 +59,27 @@ Limits of `Algonauts2027-mario3`:
 - The videos are not read, decoded or checked, and the parcel order cannot be seen in the source, as for Mario.
 - No benchmark reads this data set yet, and no score with it is verified.
 
+## Shinobi III
+
+`Algonauts2027-shinobi` is a separate data set with its own source folder (`sources/algonauts2027-shinobi/shinobi/`), output folder and loaders. The build reads `shinobi/` with the rules above for scans, intervals, exclusions and the `runs.csv` and `partial_coverage.csv` tables, and adds these:
+
+```python
+scans = brainscore.load_dataset('Algonauts2027-shinobi', 'sub-01')
+intervals = brainscore.load_stimulus_set('Algonauts2027-shinobi', 'sub-01')   # with level and stim_file
+```
+
+- Only participants 01, 02 and 06 are read. A time series file of another participant, of another game or an event folder with no time series stops the build.
+- Each video name must be `sub-XX_ses-NNN_task-shinobi_run-NN_level-<level>_rep-<rep>_recording.mp4` of the participant, session and run of its event file. A video of another game, run, session or participant, a video of two repetitions and a run in two keys are refused.
+- Each `Repetition` with a video is one play. No marker, controller action or game event is read, and no play is linked to another. A `Missing file` repetition is in `exclusions.csv` only.
+- `plays.csv` has one row for each play, also a play with no whole scan: `participant`, `session`, `run`, `trial`, `video`, `level` (text, as in the video name: `1`, `4` or `5` in the release), `stim_file` (the source text) and `intervals`. Each interval row also has the `level` and `stim_file` of its play. `video_scan` starts at 0 in each video. No interval is dropped at the start of a video; a score that leaves out the first six intervals of each video does so itself.
+- One video runs past the end of its run (`SCANNER_LIMIT_SHINOBI`): `sub-02_ses-013_task-shinobi_run-02_level-1_rep-002_recording.mp4` requests scans [337, 442), and the source run has 440 scans, not 600. Its 103 measured scans [337, 440) are intervals and `partial_coverage.csv` gives 2 unavailable. The build requires a run of 440 scans, these requested scans and this count, also when the video no longer runs past the end. Any other video that ends after the last scan stops the build. No scan is padded.
+
+Limits of `Algonauts2027-shinobi`:
+
+- A build of the whole release gave 35 sessions, 153 runs, 66,000 scans, 54,680 intervals, 484 plays, 114 missing videos and one partial video with 103 measured and 2 unavailable intervals. All 74,844,000 values, the source column order, the scan coordinates, the play identities and the intervals matched a separate read of the source.
+- No session phase or split is given, and no interval is excluded. The videos are not read, decoded or checked, and the source holds no labels of the anatomical parcels, so their order cannot be seen, as for Mario.
+- No benchmark reads this data set yet, and no score with it is verified.
+
 ## Rebuild
 
 ### Algonauts2027-mario
@@ -77,4 +98,13 @@ Limits of `Algonauts2027-mario3`:
 - Needs: h5py, pandas and xarray; one run in memory at a time and one session of output. One full build on a standard CPU, as an example: 39.59 s, 295 MiB peak memory, 0.571 GB of output (source data, download and verification excluded).
 - Command: `python -m brainscore.data package Algonauts2027-mario3` with the source in `~/brainscore-data/sources/algonauts2027-mario3` (or `--source <folder>`): a folder with `mario3/fmri/sub-XX_task-mario3_space-MNI152NLin2009cAsym_atlas-cneuromod2026_desc-1134Parcels_timeseries.h5` (one array of scans x 1134 parcels for each `ses-NNN_run-NN`) and `mario3/gamelogs/sub-XX/ses-NNN/game_events/sub-XX_ses-NNN_task-mario3_run-NN_desc-annotated_events.tsv` of the release; the play videos are not read. Output (or `--output <new folder>`): the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/algonauts2027-mario3` (`~/brainscore-data/algonauts2027-mario3` by default). A run into an output that exists is refused: to build again, delete the folder, then run the command again.
 - Writes: the files of Algonauts2027-mario, from `mario3/`, and `lives.csv`: one row for each recorded life (a repetition with a video): its video, level, marker (`LevelStarted` or `LevelRestarted`), whether it completes the level, its link (`start`, `linked` or `unknown`), the video of its start (empty when unknown) and its interval count. `intervals.csv` also has the level, marker, link and start video of each interval. No scan is dropped, no video is cut, and no split, attempt across a lost video or phase is made. Participants 01, 02, 03, 05 and 06; the build packages those that the source holds.
+- Check: the printed counts; no sha1 is recorded for these files
+
+### Algonauts2027-shinobi
+
+- Source: the Algonauts 2027 challenge data (Courtois NeuroMod), https://algonautsproject.com/2027/data.html; the page states the terms of use.
+- Access: as the challenge page states (https://algonautsproject.com/2027/data.html); follow its access directions.
+- Needs: h5py, pandas and xarray; one run in memory at a time and one session of output. One full build on a standard CPU, as an example: 20.287 s, 245 MiB peak memory, 0.330 GB of output (source data, transfer and verification excluded).
+- Command: `python -m brainscore.data package Algonauts2027-shinobi` with the source in `~/brainscore-data/sources/algonauts2027-shinobi` (or `--source <folder>`): a folder with `shinobi/fmri/sub-XX_task-shinobi_space-MNI152NLin2009cAsym_atlas-cneuromod2026_desc-1134Parcels_timeseries.h5` (one array of scans x 1134 parcels for each `ses-NNN_run-NN`) and `shinobi/gamelogs/sub-XX/ses-NNN/game_events/sub-XX_ses-NNN_task-shinobi_run-NN_desc-annotated_events.tsv` of the release; the play videos are not read. Output (or `--output <new folder>`): the folder the benchmarks read, `$BRAINSCORE_DATA_HOME/algonauts2027-shinobi` (`~/brainscore-data/algonauts2027-shinobi` by default). A run into an output that exists is refused: to build again, delete the folder, then run the command again.
+- Writes: the files of Algonauts2027-mario, from `shinobi/`, and `plays.csv`: one row for each recorded play (a repetition with a video): its video, level (text), source `stim_file` and interval count. `intervals.csv` also has the level and `stim_file` of each interval. No scan is dropped or padded, no video is cut, and no split, phase or link across videos is made. Participants 01, 02 and 06; the build packages those that the source holds.
 - Check: the printed counts; no sha1 is recorded for these files

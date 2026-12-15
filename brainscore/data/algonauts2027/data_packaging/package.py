@@ -1,7 +1,8 @@
-"""Package the Algonauts 2027 Super Mario Bros. fMRI and align each play video to whole scans.
+"""Package the Algonauts 2027 game fMRI of one game and align each play video to whole scans.
 
     python -m brainscore.data.algonauts2027.data_packaging.package --source <root> --out <new folder>
     python -m brainscore.data.algonauts2027.data_packaging.package --game mario3 --source <root> --out <new folder>
+    python -m brainscore.data.algonauts2027.data_packaging.package --game shinobi --source <root> --out <new folder>
 
 ``python -m brainscore.data package Algonauts2027-mario`` runs it. The source root holds
 ``mario/fmri/sub-XX_task-mario_..._timeseries.h5`` (one array of scans x 1134 parcels for each key
@@ -21,6 +22,12 @@ its own videos past the scanner limit (``SCANNER_LIMIT_MARIO3``, with their requ
 each video names the participant, session and run of its event file, and writes ``lives.csv``: one row for each
 recorded life (a ``Repetition`` with a video), with its level, its marker (``LevelStarted`` or ``LevelRestarted``)
 and the start it is linked to (``link_lives``). ``intervals.csv`` then has these columns too.
+
+``--game shinobi`` packages Shinobi III from ``shinobi/`` for participants 01, 02 and 06, with the same video name
+check. Each ``Repetition`` with a video is one play; no marker or other event is read. It writes ``plays.csv``: one
+row for each play, with its level (text) and its source ``stim_file`` (``name_plays``), which ``intervals.csv`` also
+has. Its one video past the end of its run (``SCANNER_LIMIT_SHINOBI``, a run of 440 scans) must run past that end
+with the documented counts and requested scans.
 """
 import argparse
 import re
@@ -40,6 +47,7 @@ INTERVAL_COLUMNS = ('stimulus_id', 'participant', 'session', 'run', 'scan', 'sca
 EXCLUSION_COLUMNS = ('participant', 'session', 'run', 'trial', 'stim_file', 'reason')
 PARTIAL_COLUMNS = ('participant', 'session', 'run', 'trial', 'video', 'run_scans', 'intervals', 'unavailable')
 LIFE_COLUMNS = ('level', 'marker', 'link', 'start_video')
+PLAY_COLUMNS = ('level', 'stim_file')
 START, RESTART, DONE = 'LevelStarted', 'LevelRestarted', 'LevelCompleted'
 # The videos past the scanner limit of 600 scans (894 s): (participant, session, run, video file) -> (scans of the
 # run, whole scans after the last scan, from the event times). The release notes name only the first, with 44.
@@ -57,6 +65,11 @@ SCANNER_LIMIT_MARIO3 = {
         (600, 10, range(495, 610)),
     ('sub-05', 'ses-002', 5, 'sub-05_ses-002_task-mario3_run-05_level-w6l5_rep-001_recording.mp4'):
         (600, 2, range(360, 602))}
+# The Shinobi III video past the end of its run. The release notes (shinobi/README.md) give two unavailable scans;
+# the source run has 440 scans, not 600, and no scan is padded.
+SCANNER_LIMIT_SHINOBI = {
+    ('sub-02', 'ses-013', 2, 'sub-02_ses-013_task-shinobi_run-02_level-1_rep-002_recording.mp4'):
+        (440, 2, range(337, 442))}
 
 
 @dataclass(frozen=True)
@@ -65,6 +78,8 @@ class Game:
     title: str              # the name of the game in messages
     limits: dict            # the videos past the scanner limit
     lives: bool = False     # check each video name and write the lives of each run
+    plays: bool = False     # check each video name, write the plays of each run and require each limit video
+    participants: tuple = PARTICIPANTS
 
     def files(self, kind: str):
         """The name pattern of the time series files (``fmri``) or of the event files (``events``)."""
@@ -75,7 +90,8 @@ class Game:
 
 
 GAMES = {'mario': Game('mario', 'Mario', SCANNER_LIMIT),
-         'mario3': Game('mario3', 'Mario 3', SCANNER_LIMIT_MARIO3, lives=True)}
+         'mario3': Game('mario3', 'Mario 3', SCANNER_LIMIT_MARIO3, lives=True),
+         'shinobi': Game('shinobi', 'Shinobi III', SCANNER_LIMIT_SHINOBI, plays=True, participants=('01', '02', '06'))}
 
 
 def _decimal(text: str, what: str) -> Decimal:
@@ -131,6 +147,26 @@ def read_repetitions(path: Path, markers: tuple = ()) -> list:
     return repetitions
 
 
+def _video_level(event: dict, participant: str, session: str, run: int, task: str):
+    """The video stem and the level of a recorded repetition, whose file name must name this participant, session,
+    run and game."""
+    name = PurePosixPath(event['stim_file'].strip()).name
+    level = re.fullmatch(re.escape(f'{participant}_{session}_task-{task}_run-{run:02d}_level-')
+                         + r'(.+?)_rep-[^_]+_recording\.mp4', name)
+    if not level:
+        raise ValueError(f'{participant} {session} run {run} trial {event["trial"]}: {name} is not a {task} video of '
+                         f'{participant} {session} run {run:02d}')
+    return name[:-len('.mp4')], level.group(1)
+
+
+def name_plays(repetitions: list, participant: str, session: str, run: int, task: str) -> dict:
+    """``{trial: play}`` for each recorded play (a repetition with a video) of one run: its ``video`` stem, its
+    ``level`` (text, from the video name) and its source ``stim_file``. No marker or other event is read."""
+    return {event['trial']: dict(zip(('video', 'level'), _video_level(event, participant, session, run, task)),
+                                 stim_file=event['stim_file'])
+            for event in repetitions if not _missing(event['stim_file'])}
+
+
 def link_lives(repetitions: list, participant: str, session: str, run: int, task: str) -> dict:
     """``{trial: life}`` for each recorded life (a repetition with a video) of one run: its ``video`` stem, its
     ``level`` (from the video name, which must name this participant, session, run and game), its ``marker`` (its
@@ -139,21 +175,15 @@ def link_lives(repetitions: list, participant: str, session: str, run: int, task
     unbroken chain of lives of its level in the run; a missing video, a completion or a life of another level
     ends the chain, and a restart with no chain is ``unknown`` (no ``start_video``) and starts none."""
     lives, chain = {}, None             # chain: (level, start video) of the lives since the last start
-    name_of = re.compile(re.escape(f'{participant}_{session}_task-{task}_run-{run:02d}_level-')
-                         + r'(.+?)_rep-[^_]+_recording\.mp4')
     for event in repetitions:
         if _missing(event['stim_file']):
             chain = None
             continue
-        where = f'{participant} {session} run {run} trial {event["trial"]}'
-        name = PurePosixPath(event['stim_file'].strip()).name
-        level = name_of.fullmatch(name)
-        if not level:
-            raise ValueError(f'{where}: {name} is not a {task} video of {participant} {session} run {run:02d}')
+        video, level = _video_level(event, participant, session, run, task)
         markers = [kind for kind in event['events'] if kind in (START, RESTART)]
         if len(markers) != 1:
-            raise ValueError(f'{where}: {name} has the level markers {markers}, not one {START} or {RESTART}')
-        video, level = name[:-len('.mp4')], level.group(1)
+            raise ValueError(f'{participant} {session} run {run} trial {event["trial"]}: {video}.mp4 has the level '
+                             f'markers {markers}, not one {START} or {RESTART}')
         if markers[0] == START:
             chain = (level, video)
         elif not chain or chain[0] != level:
@@ -188,13 +218,15 @@ def _measured(scans: range, n_scans: int, name: str, limits: dict, participant: 
 
 
 def align_run(repetitions: list, n_scans: int, participant: str, session: str, run: int, game: Game = None,
-              lives: Optional[dict] = None):
+              lives: Optional[dict] = None, columns: tuple = LIFE_COLUMNS):
     """``(intervals, exclusions, partial)`` of one run: one interval for each whole scan inside a play video, one
     exclusion for each repetition with no video file or no whole scan, and one partial row for each video in
     the limits of ``game`` (Mario when not given) that runs past the scanner limit; with ``lives`` (from
-    ``link_lives``), each interval has the ``LIFE_COLUMNS`` of its life. Raises ``ValueError`` when a scan falls
-    in two videos or when any other video ends after the end of the run (``n_scans * 1.49`` s)."""
-    intervals, exclusions, partial, owner, limits = [], [], [], {}, (game or GAMES['mario']).limits
+    ``link_lives`` or ``name_plays``), each interval has the ``columns`` of its life or play. Raises ``ValueError``
+    when a scan falls in two videos or when any other video ends after the end of the run (``n_scans * 1.49`` s);
+    for a game with plays, also when a video in its limits does not run past the end as documented."""
+    intervals, exclusions, partial, owner, game = [], [], [], {}, game or GAMES['mario']
+    limits = game.limits
     for event in repetitions:
         where = f'{participant} {session} run {run} trial {event["trial"]}'
         if _missing(event['stim_file']):
@@ -209,11 +241,12 @@ def align_run(repetitions: list, n_scans: int, participant: str, session: str, r
             scans = whole_scans(event['onset'], event['duration'])
         except ValueError as error:
             raise ValueError(f'{where}: {error}') from None
-        if event['onset'] + event['duration'] > n_scans * TR and (participant, session, run, name) in limits:
+        past = event['onset'] + event['duration'] > n_scans * TR
+        if (past or game.plays) and (participant, session, run, name) in limits:
             scans, unavailable = _measured(scans, n_scans, name, limits, participant, session, run, where)
             partial.append(dict(participant=participant, session=session, run=run, trial=event['trial'],
                                 video=video, run_scans=n_scans, intervals=len(scans), unavailable=unavailable))
-        elif event['onset'] + event['duration'] > n_scans * TR:
+        elif past:
             raise ValueError(f'{where}: {video} ends at {event["onset"] + event["duration"]} s, after the '
                              f'{n_scans * TR} s of the {n_scans} scans of the run')
         if not scans:
@@ -228,7 +261,7 @@ def align_run(repetitions: list, n_scans: int, participant: str, session: str, r
                 scan=scan, scan_id=scan_id(participant, session, run, scan), trial=event['trial'], video=video,
                 video_scan=video_scan, offset=float(scan * TR - event['onset']),
                 onset=float(event['onset']), duration=float(event['duration']),
-                **{column: lives[event['trial']][column] for column in LIFE_COLUMNS if lives is not None}))
+                **{column: lives[event['trial']][column] for column in columns if lives is not None}))
     return intervals, exclusions, partial
 
 
@@ -249,7 +282,7 @@ def _event_files(folder: Path, participant: str, game: Game) -> dict:
 
 def package_participant(fmri: Path, gamelogs: Path, participant: str, out: Path, game: Game = None):
     """Write ``sub-XX/ses-NNN.nc`` for each session of one participant, reading one run at a time; return
-    its ``(intervals, exclusions, partial, runs, lives)`` rows (``lives`` is empty unless ``game.lives``)."""
+    its ``(intervals, exclusions, partial, runs, lives)`` rows (``lives``: the lives or plays of the game, if any)."""
     import h5py
     import numpy as np
     import xarray as xr
@@ -280,8 +313,10 @@ def package_participant(fmri: Path, gamelogs: Path, participant: str, out: Path,
                 if data.ndim != 2 or data.shape[1] != N_PARCELS:
                     raise ValueError(f'{fmri} {keys[(session, run)]}: shape {data.shape}, not (scans, {N_PARCELS})')
                 repetitions = read_repetitions(events[(session, run)], (START, RESTART, DONE) if game.lives else ())
-                linked = link_lives(repetitions, label, session, run, game.task) if game.lives else None
-                found, excluded, partly = align_run(repetitions, data.shape[0], label, session, run, game, linked)
+                reader = name_plays if game.plays else link_lives if game.lives else None
+                linked = reader(repetitions, label, session, run, game.task) if reader else None
+                found, excluded, partly = align_run(repetitions, data.shape[0], label, session, run, game, linked,
+                                                    PLAY_COLUMNS if game.plays else LIFE_COLUMNS)
                 for trial, life in (linked or {}).items():
                     lives.append(dict(participant=label, session=session, run=run, trial=trial, **life,
                                       intervals=sum(row['trial'] == trial for row in found)))
@@ -311,9 +346,9 @@ def package(source: Path, out: Path, game: str = 'mario') -> None:
     game, fmri = GAMES[game], {}
     for path in sorted((source / game.task / 'fmri').glob('sub-*.h5')):
         match = game.files('fmri').fullmatch(path.name)
-        if not match or match.group(1) not in PARTICIPANTS:
+        if not match or match.group(1) not in game.participants:
             raise ValueError(f'{path.name} is not the {game.title} time series of participant '
-                             f'{", ".join(PARTICIPANTS)}')
+                             f'{", ".join(game.participants)}')
         fmri[match.group(1)] = path
     gamelogs = source / game.task / 'gamelogs'
     orphans = sorted(path.name for path in gamelogs.glob('sub-*') if path.name[len('sub-'):] not in fmri)
@@ -327,25 +362,30 @@ def package(source: Path, out: Path, game: str = 'mario') -> None:
         intervals, exclusions, partial, runs = intervals + found, exclusions + excluded, partial + partly, runs + counted
         lives += alive          # empty for a game without lives
     trials = {}                         # each video names one repetition
-    for row in intervals:
+    for row in intervals + (lives if game.plays else []):
         trial = (row['participant'], row['session'], row['run'], row['trial'])
         if trials.setdefault(row['video'], trial) != trial:
             raise ValueError(f'{row["video"]} is the video of two repetitions: {trials[row["video"]]} and {trial}')
-    pd.DataFrame(intervals, columns=INTERVAL_COLUMNS + (LIFE_COLUMNS if game.lives else ())).to_csv(
+    pd.DataFrame(intervals, columns=INTERVAL_COLUMNS + (LIFE_COLUMNS if game.lives else PLAY_COLUMNS if game.plays
+                                                        else ())).to_csv(
         out / 'intervals.csv', index=False)
     pd.DataFrame(exclusions, columns=EXCLUSION_COLUMNS).to_csv(out / 'exclusions.csv', index=False)
     pd.DataFrame(partial, columns=PARTIAL_COLUMNS).to_csv(out / 'partial_coverage.csv', index=False)
     pd.DataFrame(runs, columns=('participant', 'session', 'run', 'scans')).to_csv(out / 'runs.csv', index=False)
-    links = [life['link'] for life in lives]
+    links = [life['link'] for life in lives] if game.lives else []
     if game.lives:
         pd.DataFrame(lives, columns=('participant', 'session', 'run', 'trial', 'video', 'level', 'marker', 'completed',
                                      'link', 'start_video', 'intervals')).to_csv(out / 'lives.csv', index=False)
+    if game.plays:
+        pd.DataFrame(lives, columns=('participant', 'session', 'run', 'trial', 'video', 'level', 'stim_file',
+                                     'intervals')).to_csv(out / 'plays.csv', index=False)
     print(f'{len(runs)} runs of {len(fmri)} participants ({", ".join(f"sub-{p}" for p in sorted(fmri))}), '
           f'{sum(row["scans"] for row in runs)} scans, {len(intervals)} video intervals, '
           f'{len(exclusions)} excluded repetitions (exclusions.csv), {len(partial)} videos past the scanner limit '
           f'with {sum(row["unavailable"] for row in partial)} unavailable intervals (partial_coverage.csv)'
           + (f', {len(lives)} lives ({links.count("start")} started, {links.count("linked")} linked restarts, '
-             f'{links.count("unknown")} unknown restarts; lives.csv)' if game.lives else ''))
+             f'{links.count("unknown")} unknown restarts; lives.csv)' if game.lives else '')
+          + (f', {len(lives)} plays (plays.csv)' if game.plays else ''))
 
 
 def main(argv: Optional[List[str]] = None) -> None:

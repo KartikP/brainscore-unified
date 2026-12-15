@@ -1,6 +1,6 @@
-"""Data plugin for the Algonauts 2027 game fMRI: one data set per game. Super Mario Bros. (``Algonauts2027-mario``)
-and Super Mario Bros. 3 (``Algonauts2027-mario3``) are packaged now, each from its own source folder into its own
-output folder.
+"""Data plugin for the Algonauts 2027 game fMRI: one data set per game. Super Mario Bros. (``Algonauts2027-mario``),
+Super Mario Bros. 3 (``Algonauts2027-mario3``) and Shinobi III (``Algonauts2027-shinobi``) are packaged now, each
+from its own source folder into its own output folder.
 
 ``data_packaging/package.py`` builds the files from the challenge release; ``data.py`` reads them
 (``load_dataset('Algonauts2027-mario', 'sub-01')``: every scan; ``load_stimulus_set('Algonauts2027-mario',
@@ -80,6 +80,40 @@ data_builder_registry['Algonauts2027-mario3'] = lambda: DataBuilder(
 )
 
 
+SHINOBI = local.register(local.LocalAsset(
+    name='algonauts2027-shinobi',
+    kind='neural data',
+    why_local='Brain-Score does not host the Algonauts 2027 data; the challenge page states how to get it.',
+    source=_PAGE,
+    obtain='The Shinobi III folder of the challenge release (`shinobi/fmri/` and `shinobi/gamelogs/`), put at '
+           '$BRAINSCORE_DATA_HOME/sources/algonauts2027-shinobi/shinobi; the command below then writes the files '
+           'that the loaders read (see brainscore/data/algonauts2027/README.md).',
+    prepare='python -m brainscore.data package Algonauts2027-shinobi',
+))
+
+data_builder_registry['Algonauts2027-shinobi'] = lambda: DataBuilder(
+    folder='algonauts2027-shinobi',
+    source=f'the Algonauts 2027 challenge data (Courtois NeuroMod), {_PAGE}; the page states the terms of use.',
+    access=f'as the challenge page states ({_PAGE}); follow its access directions.',
+    layout='a folder with `shinobi/fmri/sub-XX_task-shinobi_space-MNI152NLin2009cAsym_atlas-cneuromod2026_'
+           'desc-1134Parcels_timeseries.h5` (one array of scans x 1134 parcels for each `ses-NNN_run-NN`) and '
+           '`shinobi/gamelogs/sub-XX/ses-NNN/game_events/sub-XX_ses-NNN_task-shinobi_run-NN_desc-annotated_'
+           'events.tsv` of the release; the play videos are not read.',
+    needs='h5py, pandas and xarray; one run in memory at a time and one session of output. One full build on '
+          'a standard CPU, as an example: 20.287 s, 245 MiB peak memory, 0.330 GB of output (source data, '
+          'transfer and verification excluded).',
+    writes='the files of Algonauts2027-mario, from `shinobi/`, and `plays.csv`: one row for each recorded play (a '
+           'repetition with a video): its video, level (text), source `stim_file` and interval count. '
+           '`intervals.csv` also has the level and `stim_file` of each interval. No scan is dropped or padded, no '
+           'video is cut, and no split, phase or link across videos is made. Participants 01, 02 and 06; the build '
+           'packages those that the source holds.',
+    reads=SHINOBI.name,
+    build='python -m brainscore.data.algonauts2027.data_packaging.package --game shinobi --source {source} '
+          '--out {output}',
+    requires=('shinobi/fmri/sub-*_task-shinobi_*_timeseries.h5', 'shinobi/gamelogs/sub-*'),
+)
+
+
 def _loaders(name):
     def timeseries(participant, root=None):
         from .data import load_timeseries
@@ -92,7 +126,10 @@ def _loaders(name):
 
 
 _MARIO, _MARIO3 = _loaders('Algonauts2027-mario'), _loaders('Algonauts2027-mario3')
+_SHINOBI = _loaders('Algonauts2027-shinobi')
 data_registry['Algonauts2027-mario'] = _MARIO[0]
 stimulus_set_registry['Algonauts2027-mario'] = _MARIO[1]
 data_registry['Algonauts2027-mario3'] = _MARIO3[0]
 stimulus_set_registry['Algonauts2027-mario3'] = _MARIO3[1]
+data_registry['Algonauts2027-shinobi'] = _SHINOBI[0]
+stimulus_set_registry['Algonauts2027-shinobi'] = _SHINOBI[1]

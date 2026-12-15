@@ -146,7 +146,7 @@ def test_mario_files_and_a_missing_source_are_not_read_as_mario3(tmp_path):
     with pytest.raises(ValueError, match='is not the Mario 3 time series of participant'):
         package(source, tmp_path / 'out', game='mario3')
     with pytest.raises(ValueError, match='game'):
-        package(source, tmp_path / 'out', game='shinobi')
+        package(source, tmp_path / 'out', game='mariostars')
 
 
 def test_every_value_parcel_and_scan_round_trips_in_source_order(tmp_path):

@@ -1,5 +1,5 @@
-"""Read the packaged Algonauts 2027 files of one game (``name``: ``'Algonauts2027-mario'`` or
-``'Algonauts2027-mario3'``) and one participant (``'sub-01'``)."""
+"""Read the packaged Algonauts 2027 files of one game (``name``: ``'Algonauts2027-mario'``,
+``'Algonauts2027-mario3'`` or ``'Algonauts2027-shinobi'``) and one participant (``'sub-01'``)."""
 from pathlib import Path
 
 
@@ -32,7 +32,8 @@ def load_intervals(participant: str, root=None, name='Algonauts2027-mario'):
     :func:`load_timeseries`), ``trial`` (the row of the event file), ``video`` (the file stem, ``..._recording``),
     ``video_scan`` (the index inside the video, from 0) and ``offset`` (the scan start in video seconds).
     The table names the video files; it holds no media. Mario 3 adds the life of each video: ``level``, ``marker``,
-    ``link`` and ``start_video`` (see ``lives.csv``)."""
+    ``link`` and ``start_video`` (see ``lives.csv``); Shinobi III adds the ``level`` and the source ``stim_file``
+    of each play (see ``plays.csv``)."""
     import pandas as pd
     from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
     path = _folder(root, name) / 'intervals.csv'
@@ -40,7 +41,8 @@ def load_intervals(participant: str, root=None, name='Algonauts2027-mario'):
         raise FileNotFoundError(f'{path} does not exist: package the data first '
                                 f'(`python -m brainscore.data package {name}`).')
     table = pd.read_csv(path, keep_default_na=False, dtype={name: str for name in (
-        'stimulus_id', 'participant', 'session', 'scan_id', 'video', 'level', 'marker', 'link', 'start_video')})
+        'stimulus_id', 'participant', 'session', 'scan_id', 'video', 'level', 'marker', 'link', 'start_video',
+        'stim_file')})
     # a video stem 'NA' is a name; columns that a game does not write are not read
     table = table[table['participant'] == participant].reset_index(drop=True)
     if table.empty:
