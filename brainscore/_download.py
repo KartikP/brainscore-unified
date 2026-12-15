@@ -15,6 +15,7 @@ from pathlib import Path
 
 RETRY_WAITS = (5, 20)        # seconds before the attempt after the first and the second attempt with no new byte
 IDLE_ATTEMPTS = 3            # attempts in a row with no new byte that stop the download
+FINAL_REFUSALS = {401, 403, 404, 410}       # HTTP refusals that are raised at once, with no retry
 
 
 def _stated_size(response, start: int) -> int | None:
@@ -45,7 +46,7 @@ def download(url: str, path: Path, *, name: str | None = None, expected_bytes: i
         part.unlink(missing_ok=True)
         tag_file.unlink(missing_ok=True)
     size = part.stat().st_size if part.is_file() else 0
-    expected, reached, idle, complete = expected_bytes, size, 0, False
+    expected, reached, idle, complete, last = expected_bytes, size, 0, False, None
     while True:
         # A download that ended short is continued from its last byte: 206 appends, 200 (a server that ignores the
         # range, or whose file changed since the ETag) starts the file again, 416 leaves it to the check.
@@ -81,9 +82,12 @@ def download(url: str, path: Path, *, name: str | None = None, expected_bytes: i
         except urllib.error.HTTPError as refused:
             if start and refused.code == 416:
                 break
+            if refused.code in FINAL_REFUSALS:        # a retry cannot change it
+                raise
             error = refused
         except (OSError, http.client.HTTPException) as failed:
             error = failed
+        last = error or last
         size = part.stat().st_size if part.is_file() else 0
         idle = idle + 1 if size <= reached else 0       # progress: a size past the largest one reached so far
         reached = max(reached, size)
@@ -92,7 +96,8 @@ def download(url: str, path: Path, *, name: str | None = None, expected_bytes: i
         if idle == IDLE_ATTEMPTS:
             raise RuntimeError(f'download of {name} from {url} into {path} stopped at {size} of {expected} '
                                f'bytes: {IDLE_ATTEMPTS} attempts in a row added no byte'
-                               + (f' (last error: {error})' if error else '') + '. Run the command again.')
+                               + (f' (last error: {last})' if last else '') + '. Run the command again.'
+                               ) from last
         if idle:
             print(f'{name}: no new byte at {size} of {expected} bytes; next attempt in {RETRY_WAITS[idle - 1]} s',
                   flush=True)

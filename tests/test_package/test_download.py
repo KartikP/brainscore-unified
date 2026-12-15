@@ -19,6 +19,7 @@ class _Server(http.server.ThreadingHTTPServer):
     def __init__(self):
         super().__init__(('127.0.0.1', 0), _Handler)
         self.content, self.etag, self.cuts, self.requests, self.state_size = CONTENT, '"one"', [], [], True
+        self.refuse = None
 
     @property
     def url(self):
@@ -32,6 +33,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         server = self.server
         server.requests.append({key: self.headers.get(key) for key in ('Range', 'If-Range')})
+        refuse = server.refuse.pop(0) if isinstance(server.refuse, list) and server.refuse else server.refuse
+        if isinstance(refuse, int):
+            self.send_response(refuse)
+            self.end_headers()
+            return
         content, start = server.content, 0
         ranged = self.headers.get('Range') and self.headers.get('If-Range') in (None, server.etag)
         if ranged:
@@ -85,6 +91,23 @@ def test_a_download_shorter_than_the_stated_size_is_not_given_its_name(server, t
     with pytest.raises(RuntimeError, match='stopped at 5000 of 16384 bytes: 3 attempts in a row added no byte'):
         download(server.url, tmp_path / 'file.bin')
     assert not (tmp_path / 'file.bin').exists() and no_wait == [5, 20]
+
+
+@pytest.mark.parametrize('code', [401, 403, 404, 410])
+def test_a_refusal_that_a_retry_cannot_change_is_raised_at_once(code, server, tmp_path, no_wait):
+    import urllib.error
+    server.refuse = code
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        download(server.url, tmp_path / 'file.bin')
+    assert refused.value.code == code and len(server.requests) == 1 and no_wait == []
+
+
+def test_the_stop_after_three_idle_attempts_is_raised_from_the_last_error(server, tmp_path):
+    import urllib.error
+    server.cuts, server.refuse = [5000], [None, 503, 503, 503]
+    with pytest.raises(RuntimeError, match='last error: HTTP Error 503') as stopped:
+        download(server.url, tmp_path / 'file.bin')
+    assert isinstance(stopped.value.__cause__, urllib.error.HTTPError) and stopped.value.__cause__.code == 503
 
 
 def test_a_refused_check_removes_the_download(server, tmp_path):
