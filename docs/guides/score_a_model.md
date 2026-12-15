@@ -13,7 +13,15 @@
 
 **How a regression metric makes one number.** The shipped regression metrics (`pls`, `ridge`, `linear_predictivity`, `neuron_to_neuron`) fit the model units to each measured unit on the training stimuli of a split and correlate the prediction with the measured unit on the test stimuli (Pearson r). For each split they take the median r over the measured units, and the number is the mean of these medians over the splits (10 by default). `score.attrs['raw'].attrs['raw']` holds every r (`split` by `neuroid`), and `score.attrs['raw'].attrs['error']` the standard error of the mean over the splits. `neuron_to_neuron` predicts each measured unit with the one model unit that correlates best on the training stimuli. The `_split` forms (`pls_split` and the others) have one split that you give, and take the median over the units.
 
-**How a voxel benchmark makes one number.** Lahner2024, StLaurent2026, Allen2022, Gifford2022 and Paugam2025 fit each participant separately. For one participant they correlate the prediction of each target (a voxel, vertex, parcel or sensor) with the measured responses on held-out rows, and take the median r over the targets that count (a finite r and, where a reliability is given, a reliability above 0). With a ceiling, the participant's value is `sign(m) * m ** 2 / C`: m that median r and C the median reliability of the same targets. The number is the mean of the participants' values; `raw` is the mean of their median r and `ceiling` the mean of their C. So the number is not `raw ** 2 / ceiling`. `attrs['per_participant']` holds each participant's values.
+**How a voxel benchmark makes one number.** Five benchmarks predict many targets: voxels, vertices, parcels or sensors. Each one correlates the prediction of each target with the measured responses on held-out rows, and takes the median r over the targets that count (a finite r and, where a reliability is given, a reliability above 0). With a ceiling, a value is `sign(m) * m ** 2 / C`: m that median r and C the median reliability of the same targets. Then each benchmark averages in its own way:
+
+- Lahner2024: the data is the mean of the 10 participants. One held-out split gives one value.
+- StLaurent2026: one held-out split for each participant gives one value. The number is the mean over the participants.
+- Allen2022, the forms with shared images: 5 folds for each participant. A value, a median r and a ceiling are made for each fold. Their means over the folds are the participant's value, median r and ceiling. The number is the mean over the participants. The forms with each participant's own images have one fit and no folds.
+- Gifford2022: one held-out split. For each participant, a value is made at each time point; the participant's value is the mean over the time points. The number is the mean over the participants.
+- Paugam2025: no ceiling. The participant's value is the median r over the parcels, on one held-out split of runs. The number is the mean over the participants.
+
+`raw` and `ceiling` are means in the same way as the number, so the number is not `raw ** 2 / ceiling`. `attrs['per_participant']` holds each participant's values.
 
 **When two scores cannot be compared.** A raw score and a normalized score are not on one scale. Two benchmarks have other data, units, splits and ceilings, so their numbers are not on one scale either. Compare a model with a **null baseline** that fits the benchmark before interpreting it: a random policy for a closed-loop benchmark (below), `random-vit-b-32` (CLIP ViT-B/32 with random weights; it downloads the CLIP configuration and processor) for image or text benchmarks, `chance-baseline` for a choice task (`behavior`, `behavior:choice`, `behavior:probabilities`). [Lesson 5](../../notebooks/lessons/05_layers_and_regions.ipynb) shows why. Scores of one pair from two runs can differ in the last digits; "How a score was produced" says when they must be equal.
 
@@ -60,8 +68,7 @@ print(float(score), score.attrs.get('raw'))
 
 The `Yeatman2021` behavior benchmarks need hosted files that are for the Brain-Score organization only, and they have no local build; [Data](data.md#datasets-in-the-unified-package) states for each data set whether a user without access can load it or build it.
 
-`score` accepts registered names or objects you built yourself. The random policy
-keeps its random state between runs, so build a new subject for a new score:
+`score` accepts registered names or objects you built yourself; the two arguments also have names: `brainscore.score(model_identifier=..., benchmark_identifier=...)`. The random policy keeps its random state between runs, so build a new subject for a new score:
 
 ```python
 benchmark = brainscore.load_benchmark('GridGame-reach-5x5')
@@ -69,9 +76,6 @@ subject = BrainScoreModel(identifier='random-moves', policy=random_action_policy
                           policy_in_channels=('observation', 'vision:image'))
 score = brainscore.score(subject, benchmark)
 ```
-
-The two arguments also have names: `brainscore.score(model_identifier=..., benchmark_identifier=...)`
-takes the same registered names or objects.
 
 What happens:
 
