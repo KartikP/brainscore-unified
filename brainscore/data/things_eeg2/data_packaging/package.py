@@ -12,8 +12,8 @@ Every image that ``image_metadata.npy`` names must be there: the script refuses 
 lists the missing images. The EEG files come from the source folder when it has them (``osf/image_metadata.npy``, ``osf/sub-XX.zip``,
 read where they are), else from OSF into ``--work`` (deleted after the build). A download and a file of the source
 folder are checked against the bytes and the sha256 in ``osf_source.csv`` (as OSF states them) before they are
-read. The EEG files are NumPy pickles (``allow_pickle``): read only files
-you trust.
+read; a download that ends short of those bytes is continued from its last byte. The EEG files are NumPy
+pickles (``allow_pickle``): read only files you trust.
 
 The source (OSF 3jk45, "Preprocessed EEG data", node anp5v) already applied these steps (Gifford et al. 2022,
 section 2.4, and the authors' ``02_eeg_preprocessing`` code, github.com/gifale95/eeg_encoding): epochs from
@@ -43,8 +43,11 @@ Output (``--out``):
 """
 import argparse
 import csv
+import http.client
 import shutil
 import sys
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -55,6 +58,7 @@ from brainscore.data.things_eeg2.data import sha256
 
 PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))
 IMAGES_COMMAND = 'python -m brainscore.data package things-images --accept-licence'
+RETRY_WAITS = (5, 20)        # seconds before the attempt after the first and the second attempt with no new byte
 NOT_VERIFIED = '.not-verified'      # the lines of this file of the output: inputs that no pinned record checks
 SPLITS = {'training': 'preprocessed_eeg_training.npy', 'test': 'preprocessed_eeg_test.npy'}
 SOURCE_STEPS = (
@@ -81,7 +85,9 @@ def _checked(path: Path, row: dict) -> str:
 
 def fetch(name: str, source: Path, work: Path, read: list) -> Path:
     """The source file ``name``: from ``source/osf/`` when there, else downloaded from OSF into ``work``; either is
-    checked against its recorded sha256 and bytes. Each file read is added to ``read`` (name, place, bytes, sha256)."""
+    checked against its recorded sha256 and bytes. A download that ends short is continued from its last byte;
+    3 attempts in a row that pass no byte beyond the largest size reached stop it, with ``RETRY_WAITS`` between
+    them. Each file read is added to ``read`` (name, place, bytes, sha256)."""
     row = _record()[name]
     given = source / 'osf' / name
     if given.is_file():
@@ -89,14 +95,41 @@ def fetch(name: str, source: Path, work: Path, read: list) -> Path:
         return given
     path = work / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    for attempt in range(3):
+    path.unlink(missing_ok=True)        # no byte of an earlier run is trusted
+    expected, size, reached, idle = int(row['bytes']), 0, 0, 0
+    while True:
+        # A download that ended short of the recorded bytes is continued from its last byte: 206 appends, 200 (a
+        # server that ignores the range) starts the file again, 416 leaves it to the checksum.
+        start, error = size, None
+        request = urllib.request.Request(row['url'], headers={'Range': f'bytes={start}-'} if start else {})
         try:
-            with urllib.request.urlopen(row['url'], timeout=120) as response, path.open('wb') as handle:
-                shutil.copyfileobj(response, handle, 1 << 22)
+            with urllib.request.urlopen(request, timeout=120) as response:
+                appends = start > 0 and response.status == 206
+                if start:
+                    print(f'{name}: the download ended at {start} of {expected} bytes; ' + (
+                        f'it continues from byte {start}' if appends else
+                        'the server ignored the range, so the file starts again from byte 0'), flush=True)
+                with path.open('ab' if appends else 'wb') as handle:
+                    shutil.copyfileobj(response, handle, 1 << 22)
+        except urllib.error.HTTPError as refused:
+            if start and refused.code == 416:
+                break
+            error = refused
+        except (OSError, http.client.HTTPException) as failed:
+            error = failed
+        size = path.stat().st_size if path.is_file() else 0
+        idle = idle + 1 if size <= reached else 0       # progress: a size past the largest one reached so far
+        reached = max(reached, size)
+        if size >= expected:
             break
-        except OSError as error:
-            if attempt == 2:
-                raise RuntimeError(f'download of {name} from {row["url"]} failed: {error}') from None
+        if idle == 3:
+            raise RuntimeError(f'download of {name} from {row["url"]} into {path} stopped at {size} of {expected} '
+                               f'bytes: 3 attempts in a row added no byte'
+                               + (f' (last error: {error})' if error else '') + '. Run the command again.')
+        if idle:
+            print(f'{name}: no new byte at {size} of {expected} bytes; next attempt in {RETRY_WAITS[idle - 1]} s',
+                  flush=True)
+            time.sleep(RETRY_WAITS[idle - 1])
     read.append((name, row['url'], path.stat().st_size, _checked(path, row)))
     return path
 
