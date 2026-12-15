@@ -4,11 +4,10 @@ New to Brain-Score? Start with the [lessons](../notebooks/README.md#lessons). Yo
 
 ## Learn a tool
 
+To learn the linear probe, LEACE and contrastive steering, use [Lesson 12](../notebooks/lessons/12_read_and_change_information.ipynb).
+
 | Script | What it shows | What it needs |
 | --- | --- | --- |
-| `linear_probe.py` | Train a linear probe on a small model, save it and use it in an experiment | CPU, no download |
-| `leace.py` | Remove one kind of information from a model's activity with LEACE | CPU, no download |
-| `contrastive_steering.py` | Push a model's activity in one direction, at two opposite strengths | CPU, no download |
 | `attribution_patching.py` | Find which parts of GPT-2 matter for one answer | CPU, GPT-2 already on the machine |
 | `partner_integration.py` | Connect your own robot environment and tool | CPU, no download |
 | [`partner_tool/`](partner_tool/README.md), with `experiment_toolbox/` | Build a tool in a package of your own (`partner_tool.py`, `run.py`), and record the reasoning of a subject (`reasoning.py`) | CPU, no download |

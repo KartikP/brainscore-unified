@@ -33,15 +33,9 @@ This tool lives in `unified`. It uses the existing experiment instrumentation,
 layer selections, assemblies, records, and cleanup. It adds no subject methods
 or channels and does not change the existing behavioral readout.
 
-For a self-contained CPU example with a fixed synthetic text encoder:
-
-```bash
-python examples/linear_probe.py --out /tmp/new-linear-probe-demo
-```
-
-The example fits a color probe, saves and reloads it, attaches two instances
-around an ablation, then reuses it in a direct scope and checks restoration.
-Its phrases and encoder are synthetic; it demonstrates integration only.
+[Lesson 12](../../notebooks/lessons/12_read_and_change_information.ipynb) fits a probe on SqueezeNet activity, tests it on held-out
+images against a probe fitted on shuffled labels, and uses it as a fixed reader
+for LEACE and steering. It runs on a CPU with the bundled weights and images.
 
 ### Fit, save, and reload
 
@@ -186,15 +180,9 @@ Install the fitting dependency with `pip install 'brainscore[interpretability]'`
 in your coordinated UMI environment. Loading a learner or applying a saved map
 offline does not import the fitter, PyTorch, or transformers.
 
-Run a self-contained CPU fixture with:
-
-```bash
-RESULTCACHING_DISABLE=1 python examples/leace.py --out /tmp/new-leace-demo
-```
-
-It reuses a fitted eraser and two probes on a fixed synthetic text encoder,
-compares baseline/erased/restored conditions and checks restoration. It is an
-integration demonstration, not a trained-model or human validation.
+[Lesson 12](../../notebooks/lessons/12_read_and_change_information.ipynb) erases "animal or vehicle" from one SqueezeNet layer,
+compares it with an eraser fitted on shuffled labels, and runs a benchmark with
+and without the eraser. It is one demonstration on 120 images, not a validation.
 
 ```
 from brainscore.tools import load_tool
@@ -282,16 +270,9 @@ not supply prompt construction, pairing, token alignment or a generation-token
 scheduler. Balanced paired examples have the same mean difference; unmatched
 groups can encode nuisance differences. Design those controls in the protocol.
 
-Run the self-contained CPU example without model downloads:
-
-```bash
-RESULTCACHING_DISABLE=1 python examples/contrastive_steering.py --out /tmp/new-steering-demo
-```
-
-It saves one direction, reloads two signed doses, observes both through before/
-after probes in one experiment, and checks exact restoration on a fixed
-synthetic encoder. This qualifies integration on that fixture, not real-model
-or human effects.
+[Lesson 12](../../notebooks/lessons/12_read_and_change_information.ipynb) steers one SqueezeNet layer at two opposite strengths,
+reads the effect with a fixed probe, and shows why a benchmark whose readout is
+fitted again on the steered layer does not change.
 
 ```
 from brainscore.tools import load_tool

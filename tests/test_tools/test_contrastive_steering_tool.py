@@ -1,7 +1,6 @@
 """Contrastive directions and signed doses are explicit, reusable and reversible."""
 from contextlib import contextmanager
 import json
-from pathlib import Path
 import subprocess
 import sys
 
@@ -249,13 +248,3 @@ assert not ({'torch', 'transformers', 'sklearn', 'concept_erasure'} & set(sys.mo
     result = subprocess.run([sys.executable, '-c', script, str(tmp_path / 'steering.json'),
                              str(tmp_path / 'leace.json')], capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
-
-
-def test_documented_steering_example_runs(tmp_path):
-    script = Path(__file__).resolve().parents[2] / 'examples' / 'contrastive_steering.py'
-    result = subprocess.run([sys.executable, str(script), '--out', str(tmp_path / 'demo')],
-                            capture_output=True, text=True, timeout=30)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert 'baseline restored exactly' in result.stdout
-    record = RunRecord(tmp_path / 'demo' / 'experiment')
-    assert len([e for e in record.events() if e['kind'] == 'probe']) == 16
