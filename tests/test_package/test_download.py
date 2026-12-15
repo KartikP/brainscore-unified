@@ -434,9 +434,15 @@ def test_the_cases_of_the_reviews(case, scripted, tmp_path, capsys):
 
 # --- one writer for each target (review 3, finding 3) ---------------------------------------------------------------
 WRITER = """
-import pathlib, sys, time
+import fcntl, os, pathlib, sys, time
 from brainscore.model_helpers.downloads import download
 url, target, mode = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3]
+flock = fcntl.flock
+def signalled_flock(handle, operation):     # the test sees when this process waits at the lock
+    if operation == fcntl.LOCK_EX:
+        (target.parent / ('at-lock-' + str(os.getpid()))).touch()
+    return flock(handle, operation)
+fcntl.flock = signalled_flock
 def check(part):
     if part.stat().st_size != {size}:
         raise OSError('the check refuses the file')
@@ -449,7 +455,7 @@ if mode == 'closed':                        # its output pipe is closed: the res
     (target.parent / 'closed-done').write_text('published')
     os._exit(0)
 print('published', flush=True)
-""".replace('import pathlib', 'import os, pathlib').format(size=len(A))
+""".format(size=len(A))
 
 
 def _writer(tmp, server, mode):
@@ -470,6 +476,12 @@ def _until(condition, seconds=60):
     raise AssertionError('the condition did not come')
 
 
+def _at_lock(tmp, process, scripted):
+    """Until the process waits at the lock, or ends, or makes a second request (then the assertions fail)."""
+    _until(lambda: (tmp / f'at-lock-{process.pid}').exists() or process.poll() is not None
+           or len(scripted.requests) > 1)
+
+
 def _check_with_pause(checked, go):
     def check(part):
         _whole_version(part)
@@ -478,7 +490,7 @@ def _check_with_pause(checked, go):
     return check
 
 
-def test_two_threads_for_one_target_give_one_writer(scripted, tmp_path, capsys):
+def test_two_threads_for_one_target_give_one_writer(scripted, tmp_path, capsys, monkeypatch):
     """The review: the first writer pauses after its check; the second gets a 200 that is cut. With one writer, the
     second waits, then returns the file of the first after its own tests, with no request."""
     scripted.reset([('200',), ('200', {'cut': 3})], 'same')
@@ -490,11 +502,19 @@ def test_two_threads_for_one_target_give_one_writer(scripted, tmp_path, capsys):
 
     def second():
         results['second'] = download(scripted.url, tmp_path / 'x', expected_bytes=len(A), check=_whole_version)
+    import fcntl
+    flock, waiting = fcntl.flock, threading.Event()
+
+    def signalled_flock(handle, operation):
+        if operation == fcntl.LOCK_EX:
+            waiting.set()
+        return flock(handle, operation)
+    monkeypatch.setattr(fcntl, 'flock', signalled_flock)
     threads = [threading.Thread(target=first), threading.Thread(target=second)]
     threads[0].start()
     assert checked.wait(30)
     threads[1].start()
-    threading.Event().wait(0.3)             # the second writer is now at the lock
+    _until(lambda: waiting.is_set() or not threads[1].is_alive() or len(scripted.requests) > 1)
     go.set()
     for thread in threads:
         thread.join(30)
@@ -509,7 +529,7 @@ def test_two_processes_for_one_target_give_one_writer(scripted, tmp_path):
     first = _writer(tmp_path, scripted, 'pause')
     _until(lambda: (tmp_path / 'checked').exists())
     second = _writer(tmp_path, scripted, 'plain')
-    threading.Event().wait(3)               # the second process starts and comes to the lock
+    _at_lock(tmp_path, second, scripted)
     assert second.poll() is None and len(scripted.requests) == 1        # it waits, with no request
     (tmp_path / 'go').touch()
     outputs = [process.communicate(timeout=60)[0] for process in (first, second)]
@@ -527,7 +547,7 @@ def test_a_waiter_whose_output_is_closed_keeps_waiting_and_leaves_the_lock(scrip
     lock = (tmp_path / 'x.lock').stat().st_ino
     second = _writer(tmp_path, scripted, 'closed')
     second.stdout.close()                   # the reader of its output goes away
-    threading.Event().wait(3)               # the second process comes to the lock and writes its message
+    _at_lock(tmp_path, second, scripted)    # after its message
     assert second.poll() is None and len(scripted.requests) == 1
     assert (tmp_path / 'x.lock').stat().st_ino == lock and (tmp_path / 'x.part').read_bytes() == A
     (tmp_path / 'go').touch()
