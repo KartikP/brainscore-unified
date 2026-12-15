@@ -24,8 +24,8 @@ Neither scores anything. A benchmark loads both and compares a model against the
 
 ## Install
 
-Copy this folder to `brainscore/data/<your_name>/` and move `test_data.py` to
-`tests/test_data/test_<your_name>.py`. The folder registers by its presence. If your plugin
+Copy this folder to `brainscore/data/<your_name>/` and keep `test.py` in it
+(`pytest brainscore/data/<your_name>/test.py`). The folder registers by its presence. If your plugin
 registers a builder with `build=`, also add a tiny made-up source for it to the `SOURCES` mapping
 in `tests/test_data/test_data_packaging.py`; `test_every_builder_has_a_made_up_source_here`
 fails until you do.

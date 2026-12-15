@@ -1,0 +1,98 @@
+"""``python -m brainscore.new``: it makes a plugin folder from a template, or refuses and changes nothing."""
+from pathlib import Path
+
+import pytest
+
+import brainscore
+from brainscore import new
+
+TEMPLATES = Path(__file__).parents[2] / 'templates'
+
+
+@pytest.fixture
+def package(tmp_path):
+    (tmp_path / 'mylab').mkdir()
+    (tmp_path / 'mylab' / '__init__.py').touch()
+    return tmp_path / 'mylab'
+
+
+def test_the_command_makes_the_folder_with_the_identifier_and_prints_the_next_steps(package, capsys):
+    assert new.main(['metric', 'my-metric', '--package', str(package)]) == 0
+    folder = package / 'metrics' / 'my_metric'
+    assert (package / 'metrics' / '__init__.py').is_file()
+    assert "metric_registry['my-metric'] = MyMetricMetric" in (folder / '__init__.py').read_text()
+    assert "load_metric('my-metric')" in (folder / 'test.py').read_text()
+    out = capsys.readouterr().out
+    assert f'pytest {folder / "test.py"}' in out and 'Fill the TODO places:' in out
+    assert '[project.entry-points."brainscore.plugins"]\nmylab = "mylab"' in out
+    assert not [path for path in package.rglob('.*') if path.name.endswith('.new')]
+
+
+def test_the_pyproject_lines_are_not_printed_when_they_are_there(package, capsys):
+    (package.parent / 'pyproject.toml').write_text('[project.entry-points."brainscore.plugins"]\nmylab = "mylab"\n')
+    new.main(['tool', 'my-tool', '--package', str(package)])
+    assert 'brainscore.plugins' not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('identifier', ['', '1-model', '_hidden', 'class', '---'])
+def test_a_name_that_gives_no_valid_folder_is_refused(identifier, package):
+    with pytest.raises(SystemExit, match='no valid folder name'):
+        new.make('model', identifier, package=package, templates=TEMPLATES)
+    assert list(package.iterdir()) == [package / '__init__.py']
+
+
+def test_a_folder_that_exists_is_refused_and_left_as_it_is(package):
+    (package / 'tools' / 'my_tool').mkdir(parents=True)
+    (package / 'tools' / 'my_tool' / 'mine.py').write_text('mine')
+    with pytest.raises(SystemExit, match='exists'):
+        new.make('tool', 'my-tool', package=package, templates=TEMPLATES)
+    assert [path.name for path in (package / 'tools' / 'my_tool').iterdir()] == ['mine.py']
+
+
+def test_an_identifier_registered_in_brainscore_is_refused(package):
+    with pytest.raises(SystemExit, match="'chance-baseline' is taken: chance-baseline in brainscore/models/"):
+        new.make('model', 'chance-baseline', package=package, templates=TEMPLATES)
+
+
+def test_an_identifier_registered_in_a_domain_package_is_refused(package):
+    vision = brainscore._registered('brainscore_vision', 'metrics', 'metric_registry')
+    if not vision:
+        pytest.skip('brainscore_vision is not installed')
+    identifier = sorted(vision)[0]
+    with pytest.raises(SystemExit, match=f'in brainscore_vision/metrics/{vision[identifier][0]}'):
+        new.make('metric', identifier, package=package, templates=TEMPLATES)
+
+
+def test_a_stop_during_the_build_leaves_no_folder(package, monkeypatch):
+    def refuse(self, target):
+        raise OSError('the disk is full')
+    monkeypatch.setattr(Path, 'rename', refuse)
+    with pytest.raises(OSError, match='the disk is full'):
+        new.make('benchmark', 'my-benchmark', package=package, templates=TEMPLATES)
+    monkeypatch.undo()
+    assert [path.name for path in (package / 'benchmarks').iterdir()] == ['__init__.py']
+
+
+def test_without_the_templates_of_a_checkout_the_error_says_so(package, tmp_path):
+    with pytest.raises(SystemExit, match='needs a checkout of the unified repository'):
+        new.make('model', 'my-model', package=package, templates=tmp_path / 'no-templates')
+
+
+def test_the_data_template_registers_three_identifiers_from_one(package):
+    folder = new.make('data', 'my-data', package=package, templates=TEMPLATES)
+    text = (folder / '__init__.py').read_text()
+    assert all(f"['{key}']" in text for key in ('my-data', 'my-data-stimuli', 'my-data-choices'))
+
+
+@pytest.mark.parametrize('kind', ['benchmarks', 'metrics', 'data', 'tools', 'capabilities'])
+def test_the_offline_run_collects_the_test_of_each_plugin_kind(kind):
+    """The test.py of a new plugin of each kind runs in the offline tier, from source and when installed."""
+    import tomllib
+    from brainscore.validation.required_checks import _PLUGIN_TEST_FOLDERS, plugin_nodeid
+    from brainscore.validation.workspace import SUITES
+    folder = f'brainscore/{kind}'
+    root = Path(__file__).parents[2]
+    assert folder in tomllib.loads((root / 'pyproject.toml').read_text())['tool']['pytest']['ini_options']['testpaths']
+    assert folder in SUITES['unified'] and (root / folder / 'conftest.py').is_file()
+    assert plugin_nodeid(f'/site-packages/{folder}/my_plugin/test.py') == f'{folder}/my_plugin/test.py'
+    assert folder in _PLUGIN_TEST_FOLDERS          # installed_argument maps it to the installed copy

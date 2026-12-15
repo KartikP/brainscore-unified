@@ -80,7 +80,7 @@ A package with plugin folders needs no import. Put each plugin in a folder of it
 mylab_ext = "mylab_ext"
 ```
 
-After `pip install -e .` of your package, `load_model('mylab-reader')` finds the line, imports only that folder and loads the model; `list_models()` lists it with `mylab_ext` as its source. The folders `models/`, `benchmarks/`, `metrics/`, `data/` and `tools/` are searched, after those of `brainscore`. An identifier that is also on a line of `brainscore` or of another package is an error that names both. `python -m brainscore.lint <folder>` checks a plugin folder of your package.
+After `pip install -e .` of your package, `load_model('mylab-reader')` finds the line, imports only that folder and loads the model; `list_models()` lists it with `mylab_ext` as its source. The folders `models/`, `benchmarks/`, `metrics/`, `data/` and `tools/` are searched, after those of `brainscore`. An identifier that is also on a line of `brainscore` or of another package is an error that names both. `python -m brainscore.new model mylab-reader --package mylab_ext` makes such a folder from the template and prints these lines when `pyproject.toml` lacks them. `python -m brainscore.lint <folder>` checks a plugin folder of your package.
 
 ```python
 from contextlib import contextmanager

@@ -4,5 +4,6 @@ One folder for each extension seam: model, benchmark, metric, data, tool and cap
 runnable skeleton with `TODO` markers, a `README.md` that lists its steps, and tests that define
 the contract.
 
-The table of the seams, how to copy a template and how to register it are in
+`python -m brainscore.new <kind> <identifier>` makes a plugin from a template, with your identifier in
+place of the `your-...` names. The table of the seams and how to register a plugin are in
 [EXTENDING.md](../EXTENDING.md#extension-seams).

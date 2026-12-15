@@ -272,6 +272,7 @@ brainscore | brainscore.model_helpers.vlm_video_wrapper | clip_metadata
 brainscore | brainscore.model_helpers.vlm_video_wrapper | read_clip
 brainscore | brainscore.model_helpers.vlm_vision_wrapper | VLMVisionWrapper
 brainscore | brainscore.models | (empty)
+brainscore | brainscore.new | main
 brainscore | brainscore.presentation | frames_from_clip
 brainscore | brainscore.presentation | response_stimulus_ids
 brainscore | brainscore.presentation | takes_images

@@ -106,7 +106,7 @@ Behavioral data (what participants answered) is a `BehavioralAssembly` with one 
 the value.
 
 `templates/new_data/` is a complete data plugin with loaders for stimuli, recordings and
-participant choices, image files and tests. Its test goes to `tests/test_data/test_<name>.py`.
+participant choices, image files and tests. Its test is `test.py` in the plugin folder.
 
 Say how your files are built from the source: register a factory of a `DataBuilder` beside the registry lines, with your `data_packaging/` script as its command. `package_data` fills in `{source}` and `{output}`, runs the script, and prints the sha1 and counts of what it wrote.
 
