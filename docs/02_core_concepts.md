@@ -53,8 +53,9 @@ class WordLengthReader(Subject):
     def participate(self, session):
         while (event := session.next_input()) is not None:
             # Reading time: 200 ms plus 30 ms per letter
-            session.respond(StreamEvent('behavior:rt', 200 + 30 * len(event.payload),
-                                        t_ms=event.t_ms, meta={**event.meta, 'units': 'ms'}))
+            session.respond(StreamEvent(
+                'behavior:rt', 200 + 30 * len(event.payload),
+                t_ms=event.t_ms, meta={**event.meta, 'units': 'ms'}))
 ```
 
 ## 2. Channel
@@ -85,7 +86,8 @@ There is one session class, `Session`. You build it from a **source** of inputs,
 from brainscore_core.streaming import Session
 
 # Two words on 'text', 500 ms apart
-session = Session([StreamEvent('text', w, t_ms=i * 500) for i, w in enumerate(['cat', 'elephant'])])
+session = Session([StreamEvent('text', w, t_ms=i * 500)
+                   for i, w in enumerate(['cat', 'elephant'])])
 WordLengthReader().participate(session)
 session.collect()
 ```
@@ -121,15 +123,19 @@ class ToyReadingTimes(Benchmark):
     version = 1
     requested_output_channels = {'behavior:rt'}
     words = ['cat', 'elephant', 'dog', 'hippopotamus']
-    stimulus_set = StimulusSet({'stimulus_id': words, 'sentence': words})   # the inputs: `sentence` goes on `text`
+    # the inputs: `sentence` goes on `text`
+    stimulus_set = StimulusSet({'stimulus_id': words, 'sentence': words})
     stimulus_set.identifier = 'toy-reading-words'
-    measured_ms = [310, 390, 330, 520]       # made-up reading times, one per word
+    measured_ms = [310, 390, 330, 520]   # made-up reading times, one per word
 
     def __call__(self, subject):
-        session = stimulus_session(self.stimulus_set, ['behavior:rt'])   # show the words, request reading times
+        # show the words, request reading times
+        session = stimulus_session(self.stimulus_set, ['behavior:rt'])
         subject.participate(session)
-        predicted = session.collect('behavior:rt').values.ravel()   # one stored row per word
-        return Score(np.corrcoef(predicted, self.measured_ms)[0, 1])   # the metric
+        # one stored row per word
+        predicted = session.collect('behavior:rt').values.ravel()
+        # the metric
+        return Score(np.corrcoef(predicted, self.measured_ms)[0, 1])
 ```
 
 ## 6. Compatibility
@@ -162,7 +168,8 @@ A subject declares what it can take and give; a benchmark, a protocol and a tool
 ```python
 import brainscore
 
-score = brainscore.score(WordLengthReader(), ToyReadingTimes())   # checks compatibility, then runs
+# checks compatibility, then runs
+score = brainscore.score(WordLengthReader(), ToyReadingTimes())
 print(round(float(score), 2))   # 0.97
 ```
 
@@ -194,17 +201,19 @@ from brainscore import BrainScoreModel
 from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 
 # Two named layers (channels in, channels out, kernel size)
-net = torch.nn.Sequential(OrderedDict(layer3=torch.nn.Conv2d(3, 8, 3), layer4=torch.nn.Conv2d(8, 8, 3)))
+net = torch.nn.Sequential(OrderedDict(layer3=torch.nn.Conv2d(3, 8, 3),
+                                      layer4=torch.nn.Conv2d(8, 8, 3)))
 
 
 def preprocess(paths):
-    raise NotImplementedError('load the images at paths as the batch net expects')
+    raise NotImplementedError('load the images as the batch net expects')
 
 
 model = BrainScoreModel(
     identifier='my-cnn',
     model=net,
-    extractor={'vision': PytorchWrapper(identifier='my-cnn', model=net, preprocessing=preprocess)},
+    extractor={'vision': PytorchWrapper(identifier='my-cnn', model=net,
+                                        preprocessing=preprocess)},
     region_layer_map={'V4': 'layer3', 'IT': 'layer4'},
 )
 print(sorted(model.out_channels))   # ['neural:IT', 'neural:V4']

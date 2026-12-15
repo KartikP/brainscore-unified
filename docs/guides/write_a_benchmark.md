@@ -36,7 +36,8 @@ You see `5 passed, 2 skipped`. The skipped tests need a registered model and rea
 **4. Score a model on it.** With the model of [Wrap your model](wrap_your_model.md):
 
 ```bash
-python -c "import brainscore; print(float(brainscore.score('my-cnn', 'my-it-test')))"
+python -c "import brainscore
+print(float(brainscore.score('my-cnn', 'my-it-test')))"
 ```
 
 You see one number near zero: a model with random weights on made-up data. [Score a model](score_a_model.md) says what the number means.
@@ -72,15 +73,18 @@ class MyITBenchmark(BenchmarkBase):
     requested_output_channels = {'neural:IT'}     # what it needs back
 
     def __init__(self, stimuli, measured, metric, ceiling):
-        super().__init__(identifier='MyLab2026.IT-pls', version=1, ceiling=ceiling,  # ceiling: a Score
-                         parent='neural', bibtex='')
-        self.stimulus_set = stimuli                # what it shows: the inputs are read from its columns
+        # ceiling: a Score
+        super().__init__(identifier='MyLab2026.IT-pls', version=1,
+                         ceiling=ceiling, parent='neural', bibtex='')
+        # what it shows: the inputs are read from its columns
+        self.stimulus_set = stimuli
         self._measured, self._metric = measured, metric
 
     def __call__(self, subject):
         # Record IT, 70 to 170 ms after image onset
-        responses = neural_response(subject, self.stimulus_set, sorted(self.requested_output_channels),
-                                    time_bins=[(70, 170)])
+        responses = neural_response(
+            subject, self.stimulus_set,
+            sorted(self.requested_output_channels), time_bins=[(70, 170)])
         # Compare with the measured data
         raw = self._metric(responses, self._measured)
         return benchmark_score(self, raw=raw, metric='pls')
@@ -93,13 +97,16 @@ import numpy as np
 import pandas as pd
 from brainscore_core import Score, Subject
 from brainscore_core.streaming import StreamEvent
-from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+from brainscore_core.supported_data_standards.brainio.assemblies import (
+    NeuroidAssembly)
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 # Six images, made-up IT data (6 images x 2 sites)
 ids = [f'image{i}' for i in range(6)]
-stimuli = StimulusSet(pd.DataFrame({'stimulus_id': ids, 'image_path': [f'{i}.png' for i in ids]}))
-measured = NeuroidAssembly(np.arange(6.0)[:, None] * [1, 2], dims=['presentation', 'neuroid'],
+stimuli = StimulusSet(pd.DataFrame({'stimulus_id': ids,
+                                    'image_path': [f'{i}.png' for i in ids]}))
+measured = NeuroidAssembly(np.arange(6.0)[:, None] * [1, 2],
+                           dims=['presentation', 'neuroid'],
                            coords={'stimulus_id': ('presentation', ids),
                                    'condition': ('presentation', ['a'] * 6),
                                    'neuroid_id': ('neuroid', [0, 1])})
@@ -107,7 +114,8 @@ measured = NeuroidAssembly(np.arange(6.0)[:, None] * [1, 2], dims=['presentation
 
 # Metric: correlation of the means across images
 def correlation(predicted, measured):
-    return Score(np.corrcoef(predicted.values.mean(1), measured.values.mean(1))[0, 1])
+    return Score(np.corrcoef(predicted.values.mean(1),
+                             measured.values.mean(1))[0, 1])
 
 
 # Subject: one unit, its activity is the image's row
@@ -120,18 +128,23 @@ class Counter(Subject):
     def participate(self, session):
         while (event := session.next_input()) is not None:
             position = event.meta['stimulus_index']
-            response = NeuroidAssembly([[float(position)]], dims=['presentation', 'neuroid'],
-                                       coords={'stimulus_id': ('presentation', [event.meta['stimulus_id']]),
-                                               'stimulus_index': ('presentation', [position]),
-                                               'neuroid_id': ('neuroid', ['IT.0'])})
-            session.respond(StreamEvent('neural:IT', response, t_ms=event.t_ms, meta=dict(event.meta)))
+            stimulus_id = event.meta['stimulus_id']
+            response = NeuroidAssembly(
+                [[float(position)]], dims=['presentation', 'neuroid'],
+                coords={'stimulus_id': ('presentation', [stimulus_id]),
+                        'stimulus_index': ('presentation', [position]),
+                        'neuroid_id': ('neuroid', ['IT.0'])})
+            session.respond(StreamEvent('neural:IT', response, t_ms=event.t_ms,
+                                        meta=dict(event.meta)))
 
 
 import brainscore
 
-benchmark = MyITBenchmark(stimuli=stimuli, measured=measured, metric=correlation, ceiling=Score(0.8))
+benchmark = MyITBenchmark(stimuli=stimuli, measured=measured,
+                          metric=correlation, ceiling=Score(0.8))
 score = brainscore.score(Counter(), benchmark)
-print(round(float(score), 3), round(float(score.attrs['raw']), 3), score.attrs['normalized'])
+print(round(float(score), 3), round(float(score.attrs['raw']), 3),
+      score.attrs['normalized'])
 # 1.25 1.0 True
 ```
 
@@ -160,38 +173,54 @@ LABELS = ['real', 'pseudo']
 
 
 def words(items, labels):
-    return StimulusSet(pd.DataFrame({'stimulus_id': items, 'sentence': items, 'label': labels}))
+    return StimulusSet(pd.DataFrame({'stimulus_id': items, 'sentence': items,
+                                     'label': labels}))
 
 
 class MyWordBenchmark(BenchmarkBase):
     requested_output_channels = frozenset({'behavior:choice'})
 
-    def __init__(self, participants):             # participants: {name: [label for each test word]}
-        self.stimulus_set = words(['river', 'snarp', 'cloud', 'glorb'], ['real', 'pseudo', 'real', 'pseudo'])
-        self.task = TaskContext(instruction='Is this a real word?', response=Choice(LABELS),
-                                fitting_stimuli=words(['house', 'blick', 'table', 'florp'],
-                                                      ['real', 'pseudo', 'real', 'pseudo']))
+    # participants: {name: [label for each test word]}
+    def __init__(self, participants):
+        self.stimulus_set = words(['river', 'snarp', 'cloud', 'glorb'],
+                                  ['real', 'pseudo', 'real', 'pseudo'])
+        self.task = TaskContext(
+            instruction='Is this a real word?', response=Choice(LABELS),
+            fitting_stimuli=words(['house', 'blick', 'table', 'florp'],
+                                  ['real', 'pseudo', 'real', 'pseudo']))
         self._human = np.array(participants['p1'])
         first, second = (np.array(labels) for labels in participants.values())
-        super().__init__(identifier='MyLab2026.word-choice', version=1, parent='behavior', bibtex='',
-                         ceiling=Score(float(np.mean(first == second))))   # the one Score(...) a benchmark builds
+        # the one Score(...) a benchmark builds
+        super().__init__(identifier='MyLab2026.word-choice', version=1,
+                         parent='behavior', bibtex='',
+                         ceiling=Score(float(np.mean(first == second))))
 
     def __call__(self, subject):
-        session = stimulus_session(self.stimulus_set, sorted(self.requested_output_channels), self.task)
+        session = stimulus_session(self.stimulus_set,
+                                   sorted(self.requested_output_channels),
+                                   self.task)
         subject.participate(session)
         answers = session.collect()       # presentation x choice
-        valid = answers['response_state'].values == 'valid'   # an invalid or missing row is all NaN
+        # an invalid or missing row is all NaN
+        valid = answers['response_state'].values == 'valid'
         chosen = np.array(LABELS)[np.nan_to_num(answers.values).argmax(axis=1)]
-        raw = float(np.mean(valid & (chosen == self._human)))   # agreement with participant p1; a trial that is not valid is wrong
-        return benchmark_score(self, raw=raw, metric='agreement', answers=answers,
-                               answer_policy='invalid: wrong, counted; missing: wrong, counted')
+        # agreement with participant p1; a trial that is not valid is wrong
+        raw = float(np.mean(valid & (chosen == self._human)))
+        return benchmark_score(
+            self, raw=raw, metric='agreement', answers=answers,
+            answer_policy='invalid: wrong, counted; missing: wrong, counted')
 
 
 benchmark = MyWordBenchmark({'p1': ['real', 'pseudo', 'real', 'pseudo'],
                              'p2': ['real', 'pseudo', 'real', 'real']})
-score = benchmark(BrainScoreModel(identifier='always-real', in_channels={'text'},
-                                  reply=lambda prompt: 'unsure' if 'cloud' in prompt.text() else 'real'))
-print(float(score.attrs['raw']), float(score.attrs['ceiling']), score.attrs['n_valid'], score.attrs['n_invalid'])
+def reply(prompt):
+    return 'unsure' if 'cloud' in prompt.text() else 'real'
+
+
+score = benchmark(BrainScoreModel(identifier='always-real',
+                                  in_channels={'text'}, reply=reply))
+print(float(score.attrs['raw']), float(score.attrs['ceiling']),
+      score.attrs['n_valid'], score.attrs['n_invalid'])
 # 0.25 0.75 3 1
 ```
 
@@ -224,8 +253,9 @@ The folders of `brainscore_vision/metrics/` hold more specialized metrics. A met
 import brainscore
 
 # 10 splits, half the stimuli to fit
-metric = brainscore.load_metric('linear_predictivity',
-                                crossvalidation_kwargs=dict(splits=10, train_size=0.5))
+metric = brainscore.load_metric(
+    'linear_predictivity',
+    crossvalidation_kwargs=dict(splits=10, train_size=0.5))
 ```
 
 Keys of `crossvalidation_kwargs`: `splits` (10), `train_size` (0.9) or `test_size`, `stratification_coord` (`'object_name'`; `None` for no stratification), `split_coord` (`'stimulus_id'`), `kfold` (`False`; `True` for k-fold with `splits` folds) and `random_state` (1).

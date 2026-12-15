@@ -55,7 +55,8 @@ You see `3 passed, 1 skipped`. The skipped test runs when `region_layer_map` has
 **4. Score it.** A score needs a benchmark. Offline, make the stand-in benchmark of [Write a benchmark](write_a_benchmark.md) (`python -m brainscore.new benchmark my-it-test`), then:
 
 ```bash
-python -c "import brainscore; print(float(brainscore.score('my-cnn', 'my-it-test')))"
+python -c "import brainscore
+print(float(brainscore.score('my-cnn', 'my-it-test')))"
 ```
 
 You see progress bars, then one number near zero, such as `-0.1`. The weights are random and the data is made up, so the number changes from run to run and means nothing yet. [Score a model](score_a_model.md) says how to read a score. With a registered benchmark, for example `MajajHong2015public.IT-pls`, the first run downloads its data.
@@ -92,10 +93,12 @@ from PIL import Image
 class Net(torch.nn.Module):
     def __init__(self):
         super().__init__()
-        self.layer1 = torch.nn.Conv2d(3, 12, 3)  # 3 channels in, 12 out, 3 x 3 kernel
+        # 3 channels in, 12 out, 3 x 3 kernel
+        self.layer1 = torch.nn.Conv2d(3, 12, 3)
         self.layer3 = torch.nn.Conv2d(12, 12, 3)
-        self.layer4 = torch.nn.Sequential(torch.nn.ReLU(), torch.nn.AdaptiveAvgPool2d(2),
-                                          torch.nn.Flatten(), torch.nn.Linear(48, 8))
+        self.layer4 = torch.nn.Sequential(
+            torch.nn.ReLU(), torch.nn.AdaptiveAvgPool2d(2),
+            torch.nn.Flatten(), torch.nn.Linear(48, 8))
 
     def forward(self, x):
         return self.layer4(self.layer3(self.layer1(x)))
@@ -107,7 +110,8 @@ net = Net().eval()
 
 def preprocess(paths):
     """Image files -> the batch the network expects."""
-    images = [np.asarray(Image.open(path).convert('RGB').resize((16, 16)), np.float32) / 255
+    images = [np.asarray(Image.open(path).convert('RGB').resize((16, 16)),
+                         np.float32) / 255
               for path in paths]
     return torch.from_numpy(np.stack(images)).permute(0, 3, 1, 2)
 
@@ -118,7 +122,8 @@ folder = workspace.name
 image_paths = {}
 for seed, name in enumerate(['cat', 'dog']):
     image_paths[name] = os.path.join(folder, f'{name}.png')
-    pixels = np.random.RandomState(seed).randint(0, 256, (16, 16, 3), dtype=np.uint8)
+    pixels = np.random.RandomState(seed).randint(0, 256, (16, 16, 3),
+                                                 dtype=np.uint8)
     Image.fromarray(pixels).save(image_paths[name])
 ```
 
@@ -134,7 +139,8 @@ print([name for name, _ in net.named_modules() if name])
 ```python
 from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 
-vision = PytorchWrapper(identifier='my-cnn', model=net, preprocessing=preprocess)
+vision = PytorchWrapper(identifier='my-cnn', model=net,
+                        preprocessing=preprocess)
 ```
 
 `preprocess` takes a list of image paths and returns the batch the network expects. Use the same preprocessing the model was trained with.
@@ -152,7 +158,7 @@ from brainscore import BrainScoreModel
 
 model = BrainScoreModel(
     identifier='my-cnn',
-    model=net,                                   # the module interventions act on
+    model=net,                         # the module interventions act on
     extractor={'vision': vision},
     region_layer_map=region_layer_map,
     behavioral_readout_layer='layer4',           # optional: behavior by readout
@@ -161,8 +167,8 @@ model = BrainScoreModel(
     behavior_map={'behavior:choice': ('readout', 'argmax')},
 )
 print(sorted(model.out_channels))                # the declared outputs
-# ['behavior', 'behavior:choice', 'behavior:probabilities', 'behavior:rating', 'behavior:rt',
-#  'neural:IT', 'neural:V1', 'neural:V4']
+# ['behavior', 'behavior:choice', 'behavior:probabilities',
+#  'behavior:rating', 'behavior:rt', 'neural:IT', 'neural:V1', 'neural:V4']
 
 # Without that line, 'behavior:choice' is not in the list.
 ```
@@ -182,13 +188,15 @@ from brainscore_core.streaming_helpers import neural_response
 
 stimuli = StimulusSet(pd.DataFrame({
     'stimulus_id': ['cat', 'dog'],
-    'image_path': [image_paths['cat'], image_paths['dog']],   # the paths of your files
+    # the paths of your files
+    'image_path': [image_paths['cat'], image_paths['dog']],
 }))
 stimuli.identifier = 'my-images'          # names the activation cache entry
 
 # Show the images, record IT
 activations = neural_response(model, stimuli, ['neural:IT'])
-print(activations.dims, activations.shape)   # ('presentation', 'neuroid') (2, 8)
+print(activations.dims, activations.shape)
+# ('presentation', 'neuroid') (2, 8)
 ```
 
 `neural_response` runs the model as a benchmark does. The image columns that a wrapper reads, in order, are `image_file_name`, `image_path`, `filename`, `image`, `vision`; for sound `audio_path`, `audio_file_name`, `audio_file`, `audio`; for clips `video_path`, `video_file_name`, `video` (`brainscore_core.io_catalog.stimulus_columns`).
@@ -223,7 +231,8 @@ model = BrainScoreModel(
     region_layer_map={
         # Same layer name in both parts: name the part
         'IT': LayerSelector(name='encoder.layers.10', modality='vision'),
-        'language_system': LayerSelector(name='encoder.layers.10', modality='text'),
+        'language_system': LayerSelector(name='encoder.layers.10',
+                                         modality='text'),
     },
 )
 ```
@@ -251,13 +260,19 @@ class TextNet(torch.nn.Module):
 
 
 # Stand-in tokenizer: characters as token ids
-def tokenizer(texts, max_length, padding=True, truncation=True, return_tensors='pt', **kwargs):
-    """Characters as token ids, padded with 0 to the longest text; a longer text keeps its newest
-    max_length characters, as the wrapper asks of a real tokenizer."""
-    ids = [[ord(character) % 128 for character in text][-max_length:] for text in texts]
+def tokenizer(texts, max_length, padding=True, truncation=True,
+              return_tensors='pt', **kwargs):
+    """Characters as token ids, padded with 0 to the longest text; a longer
+    text keeps its newest max_length characters, as the wrapper asks of a
+    real tokenizer."""
+    ids = [[ord(character) % 128 for character in text][-max_length:]
+           for text in texts]
     width = max(len(row) for row in ids)
-    return {'input_ids': torch.tensor([row + [0] * (width - len(row)) for row in ids]),
-            'attention_mask': torch.tensor([[1] * len(row) + [0] * (width - len(row)) for row in ids])}
+    pad = [width - len(row) for row in ids]
+    return {'input_ids': torch.tensor([row + [0] * n
+                                       for row, n in zip(ids, pad)]),
+            'attention_mask': torch.tensor([[1] * len(row) + [0] * n
+                                            for row, n in zip(ids, pad)])}
 
 
 # One model, one extractor per input type
@@ -265,12 +280,15 @@ text_net = TextNet().eval()
 both = BrainScoreModel(
     identifier='my-cnn-and-text',
     extractor={'vision': vision,
-               'text': TextWrapper(model=text_net, tokenizer=tokenizer, layer_aggregation='mean',
-                                   max_length=512)},   # the limit, stated once
-    region_layer_map={'IT': LayerSelector(name='layer4', modality='vision'),
-                      'language_system': LayerSelector(name='encoder', modality='text')},
+               # max_length: the limit, stated once
+               'text': TextWrapper(model=text_net, tokenizer=tokenizer,
+                                   layer_aggregation='mean', max_length=512)},
+    region_layer_map={
+        'IT': LayerSelector(name='layer4', modality='vision'),
+        'language_system': LayerSelector(name='encoder', modality='text')},
 )
-print(sorted(both.in_channels), sorted(c for c in both.out_channels if c.startswith('neural')))
+regions = sorted(c for c in both.out_channels if c.startswith('neural'))
+print(sorted(both.in_channels), regions)
 # ['control', 'text', 'vision:image'] ['neural:IT', 'neural:language_system']
 ```
 
@@ -281,11 +299,12 @@ print(sorted(both.in_channels), sorted(c for c in both.out_channels if c.startsw
 Use `BrainScoreModel(reply=...)`. A hosted model, or any system that only returns answers, has no wrapper. Declare its input and give it the parts that answer: a `reply` for tasks with a response (choices, ratings, written answers) and an `answer` for a plain choice. Both return the text the model generated; Brain-Score reads the choice from it. A function that returns a label also works:
 
 ```python
-def my_reply(prompt):                                      # calls your API in a real model
+# A real model calls your API in these two functions
+def my_reply(prompt):
     return 'real'
 
 
-def my_answer(*, stimulus_row, instruction, label_set):   # likewise
+def my_answer(*, stimulus_row, instruction, label_set):
     return label_set[0]
 
 
@@ -315,7 +334,7 @@ from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 # Subject: first option, fixed reaction time
 class FirstOption(Subject):
-    """Answers each word with the first option; reports a fixed time when asked."""
+    """Answers each word with the first option; a fixed time when asked."""
     identifier = 'first-option'
     in_channels = {'text'}                           # a class attribute
 
@@ -323,30 +342,37 @@ class FirstOption(Subject):
         self._outputs = set(outputs)
 
     @property
-    def out_channels(self):                          # a property: it depends on the argument
+    # a property: it depends on the argument
+    def out_channels(self):
         return self._outputs
 
     def participate(self, session):
         options = session.task.response.labels
         wanted = session.outputs or ()
         while (event := session.next_input()) is not None:
-            trial = {'stimulus_id': event.meta['stimulus_id']}  # the row it answers
+            # the row it answers
+            trial = {'stimulus_id': event.meta['stimulus_id']}
             if 'behavior:choice' in wanted:
-                session.respond(StreamEvent('behavior:choice', options[0], t_ms=None, meta=trial))
+                session.respond(StreamEvent('behavior:choice', options[0],
+                                            t_ms=None, meta=trial))
             if 'behavior:rt' in wanted:
                 session.respond(StreamEvent('behavior:rt', 450.0, t_ms=None,
                                             meta={**trial, 'units': 'ms'}))
 
 
 # Two words, a choice task, one session
-words = StimulusSet(pd.DataFrame({'stimulus_id': ['w0', 'w1'], 'text': ['cat', 'blick']}))
+words = StimulusSet(pd.DataFrame({'stimulus_id': ['w0', 'w1'],
+                                  'text': ['cat', 'blick']}))
 words.identifier = 'two-words'
 task = TaskContext(instruction='Is this a word?',
-                   response=Choice(['real', 'pseudo'], reaction_time='surprisal'))
+                   response=Choice(['real', 'pseudo'],
+                                   reaction_time='surprisal'))
 session = stimulus_session(words, ['behavior:choice', 'behavior:rt'], task)
 FirstOption(outputs=['behavior:choice', 'behavior:rt']).participate(session)
-print(session.collect('behavior:choice').values.tolist())   # [[1.0, 0.0], [1.0, 0.0]]
-print(session.collect('behavior:rt').values.tolist())       # [450.0, 450.0]
+print(session.collect('behavior:choice').values.tolist())
+# [[1.0, 0.0], [1.0, 0.0]]
+print(session.collect('behavior:rt').values.tolist())
+# [450.0, 450.0]
 ```
 
 ### State the channels on the registry line
@@ -362,8 +388,9 @@ def load_video_model():
     return build()
 
 
-model_registry['my-video-model'] = declares(load_video_model, inputs={'vision:video', 'control'},
-                                            outputs={'neural:IT'})
+model_registry['my-video-model'] = declares(
+    load_video_model, inputs={'vision:video', 'control'},
+    outputs={'neural:IT'})
 ```
 
 It answers N/A before the load only for a missing input, or a missing output that no part of the model can derive. `load_model` raises `LoadError` when the loaded model has other channels, or another identifier, than the line states. Write the channels of the loaded model, `control` too when the model takes it.

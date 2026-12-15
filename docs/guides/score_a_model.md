@@ -40,11 +40,14 @@ import brainscore
 from brainscore import BrainScoreModel
 from brainscore.harnesses.grid_game import random_action_policy
 
-# Subject with a random-move policy; it takes the rows of the picture board (the frame and the legal moves)
-subject = BrainScoreModel(identifier='random-moves', policy=random_action_policy(seed=0),
+# Subject with a random-move policy; it takes the rows of the picture board
+# (the frame and the legal moves)
+subject = BrainScoreModel(identifier='random-moves',
+                          policy=random_action_policy(seed=0),
                           policy_in_channels=('observation', 'vision:image'))
 score = brainscore.score(subject, 'GridGame-reach-5x5')
-print(float(score), score.attrs['success_rate'], score.attrs['random_floor'])
+print(float(score), score.attrs['success_rate'],
+      score.attrs['random_floor'])
 # 0.5333333333333333 0.5333333333333333 0.3711111111111112
 ```
 
@@ -62,7 +65,8 @@ machine with 16 GB and no GPU:
 ```python
 import brainscore
 
-score = brainscore.score('clip-vit-b-32', 'MajajHong2015public.IT-pls')  # macaque IT recordings
+# macaque IT recordings
+score = brainscore.score('clip-vit-b-32', 'MajajHong2015public.IT-pls')
 print(float(score), score.attrs.get('raw'))
 ```
 
@@ -72,7 +76,9 @@ The `Yeatman2021` behavior benchmarks need hosted files that are for the Brain-S
 
 ```python
 benchmark = brainscore.load_benchmark('GridGame-reach-5x5')
-subject = BrainScoreModel(identifier='random-moves', policy=random_action_policy(seed=0),  # a new subject
+# a new subject
+subject = BrainScoreModel(identifier='random-moves',
+                          policy=random_action_policy(seed=0),
                           policy_in_channels=('observation', 'vision:image'))
 score = brainscore.score(subject, benchmark)
 ```
@@ -86,7 +92,8 @@ What happens:
 ## Find models and benchmarks
 
 ```python
-brainscore.list_models()         # identifier and source (unified, vision or language)
+# identifier and source (unified, vision or language)
+brainscore.list_models()
 brainscore.list_benchmarks()
 ```
 
@@ -107,7 +114,8 @@ scores = {}
 for model in ['chance-baseline']:
     try:
         scores[model] = brainscore.score(model, 'my-benchmark-that-is-not-here')
-    except (brainscore.LoadError, KeyError) as error:      # KeyError: an identifier that is not registered
+    # KeyError: an identifier that is not registered
+    except (brainscore.LoadError, KeyError) as error:
         print(f'{model}: skipped: {error}')
 ```
 
