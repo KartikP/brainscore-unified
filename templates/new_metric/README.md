@@ -12,13 +12,14 @@ full contract.
 4. Nothing else to edit: the folder registers by its presence.
 5. Keep `test.py` in the folder, adapt it and run it: `pytest brainscore/metrics/<your_name>/test.py`.
 
-From the `templates/` folder, with the data template for an assembly:
+From the `templates/` folder, with the toy assembly of the metric test:
 
 ```python
 import brainscore
-import new_data, new_metric          # registers 'your-measurements' and 'your-metric'
+import new_metric                    # registers 'your-metric'
+from new_metric.test import _toy_assembly
 
-measured = brainscore.load_dataset('your-measurements')
+measured = _toy_assembly()
 metric = brainscore.load_metric('your-metric')
 print(round(float(metric(measured, measured)), 6))   # identical assemblies: 1.0
 ```

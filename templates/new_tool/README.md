@@ -9,8 +9,7 @@ for experiments.
 ## Use it
 
 1. Copy this folder to `brainscore/tools/<your_name>/`. It registers by its presence:
-   `__init__.py` has the one line `tool_registry['your-tool'] = YourTool`, as a model folder
-   has `model_registry['your-model'] = get_model`.
+   `__init__.py` has the one line `tool_registry['your-tool'] = YourTool`.
 2. Edit `tool.py`: rename `YourTool`, replace `on_event` with your analysis. Change the
    tool identifier on the registry line.
 3. Keep `test.py` in the folder, adapt it and run it: `pytest brainscore/tools/<your_name>/test.py`.

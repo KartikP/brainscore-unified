@@ -119,54 +119,22 @@ def test_asks_the_candidate_for_its_region():
         'the session did not request the region this benchmark scores'
 
 
-def _model_template_subject():
-    """Return the model template's subject, or None if it is genuinely not installed.
-
-    Resolution order matters. Once you follow the install instructions this file lives
-    in `brainscore/benchmarks/<your_name>/`, where the sibling `new_model` package does not
-    exist — so a bare `import new_model` fails and, if that failure is swallowed,
-    the composition check below silently turns into a no-op exactly for the person who
-    did what the docs said. Ask the registry first, which is what "installed" means.
-
-    Import errors from a model template that IS present are deliberately allowed to
-    propagate: a broken model template must fail this test, not skip it.
-    """
-    import brainscore
-    if 'your-model' in brainscore.model_registry:
-        return brainscore.load_model('your-model')
-
-    # In-repo layout only: templates/new_benchmark/ has templates/new_model/ beside it.
-    import sys
-    from pathlib import Path
-    sibling = Path(__file__).resolve().parents[1] / 'new_model'
-    if not sibling.is_dir():
-        return None
-    sys.path.insert(0, str(sibling.parent))
-    import new_model  # noqa: F401  — registers 'your-model'; errors here are real
-    return brainscore.load_model('your-model')
-
-
-def test_composes_with_the_model_template():
-    """The obvious first thing a newcomer tries: score MY model on MY benchmark.
+def test_composes_with_a_real_model():
+    """The obvious first thing a newcomer tries: score a model on MY benchmark.
 
     Regression test. This combination used to fail three separate ways — stimulus paths
     pointing at files that did not exist, a metric requiring matching unit counts, and a
     prediction missing the coord the CV splitter stratifies on. Every one of them failed
     only for a REAL subject, so the other template tests stayed green throughout.
+    'pixels' is registered in every checkout and install: no weights, no download.
     """
-    subject = _model_template_subject()
-    if subject is None:
-        pytest.skip('model template is not installed; install templates/new_model per '
-                    'its __init__.py to enable this composition check')
-
     import brainscore
     bench = brainscore.load_benchmark('your-benchmark')
-    score = bench(subject)
+    score = bench(brainscore.load_model('pixels'))
     assert np.isfinite(float(score))
-    # Random weights against random targets: near zero, either sign. The point is that
-    # it RUNS end to end, not that the number means anything.
-    assert abs(float(score)) < 0.9, (
-        f'implausible score {float(score)} for random weights vs random targets')
+    # Pixels against random targets: near zero, either sign. The point is that it RUNS
+    # end to end, not that the number means anything.
+    assert abs(float(score)) < 0.9, f'implausible score {float(score)} for pixels vs random targets'
 
 
 @pytest.mark.slow

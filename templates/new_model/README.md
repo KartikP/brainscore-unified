@@ -12,19 +12,17 @@ the architecture map at https://brain-score.github.io/public/UMI/architecture.ht
 5. Keep `test.py` in the folder, adapt it and run it: `pytest brainscore/models/<your_name>/test.py`. The plugin checks also run the generic suite, `brainscore/model_helpers/generic_plugin_tests.py`, for each identifier your `__init__.py` registers; it needs no file from you.
 
 Before you copy anything, try the template from the `templates/` folder. Importing a
-template registers it, and the benchmark template scores the model template offline:
+template registers it:
 
 ```python
 import brainscore
-import new_model, new_benchmark      # registers 'your-model' and 'your-benchmark'
+import new_model                     # registers 'your-model'
 
 model = brainscore.load_model('your-model')
-score = brainscore.score('your-model', 'your-benchmark')
 print(model.identifier, sorted(model.out_channels))   # your-model ['neural:IT']
 ```
 
-The score is a number near zero, because the template network has random weights.
-After the copy, use your own identifier and a registered benchmark, for example
+After the copy, score it with your own identifier and a registered benchmark, for example
 `brainscore.score('<your-id>', 'MajajHong2015public.IT-pls')` (which downloads its data).
 
 ## Shortcut
