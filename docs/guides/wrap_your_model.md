@@ -313,10 +313,17 @@ A registration can also state the channels of its model, so that `score()` gives
 ```python
 from brainscore import declares, model_registry
 
-model_registry['my-model'] = declares(_load, inputs={'vision:video', 'control'}, outputs={'neural:IT'})
+
+def load_video_model():
+    from my_video_package import build      # the weights load only here
+    return build()
+
+
+model_registry['my-video-model'] = declares(load_video_model, inputs={'vision:video', 'control'},
+                                            outputs={'neural:IT'})
 ```
 
-The factory works as before. `score('my-model', ...)` and `score('unified/my-model', ...)` read the statement; the N/A answer has the same `status`, `reason` and `missing_channels` as after a load. A pair that the statement accepts loads and runs as usual. `load_model` compares the statement with the loaded model and raises `LoadError` when they differ. The benchmark is still built first, and some benchmarks read data then. Write the channels of the loaded model, `control` too when the model takes it.
+The factory works as before. `score('my-video-model', ...)` and `score('unified/my-video-model', ...)` read the statement; the N/A answer has the same `status`, `reason` and `missing_channels` as after a load. A pair that the statement accepts loads and runs as usual. `load_model` compares the statement with the loaded model and raises `LoadError` when they differ. The benchmark is still built first, and some benchmarks read data then. Write the channels of the loaded model, `control` too when the model takes it.
 
 ## A person as the subject
 
