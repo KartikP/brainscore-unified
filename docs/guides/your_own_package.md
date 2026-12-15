@@ -87,7 +87,7 @@ from contextlib import contextmanager
 import json
 import pandas as pd
 from brainscore.experiments import Experiment, SessionProtocol
-from brainscore.tools import load_tool
+from brainscore import load_tool
 from brainscore_core.streaming_helpers import stimulus_session
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 

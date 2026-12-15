@@ -40,7 +40,7 @@ for LEACE and steering. It runs on a CPU with the bundled weights and images.
 ### Fit, save, and reload
 
 ```
-from brainscore.tools import load_tool
+from brainscore import load_tool
 
 probe = load_tool("linear-probe", target="language", name="gender")
 probe = probe.fit(
@@ -185,7 +185,7 @@ compares it with an eraser fitted on shuffled labels, and runs a benchmark with
 and without the eraser. It is one demonstration on 120 images, not a validation.
 
 ```
-from brainscore.tools import load_tool
+from brainscore import load_tool
 
 eraser = load_tool("leace", target="language").fit(
     discovery_activity, discovery_labels,
@@ -275,7 +275,7 @@ reads the effect with a fixed probe, and shows why a benchmark whose readout is
 fitted again on the steered layer does not change.
 
 ```
-from brainscore.tools import load_tool
+from brainscore import load_tool
 
 direction = load_tool("contrastive-steering", target="language", strength=0.5).fit(
     discovery_activity, discovery_labels,

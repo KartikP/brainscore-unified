@@ -8,8 +8,8 @@ from brainscore_core.events import Selection
 
 
 __all__ = [
-    'UnitSelector', 'LayerSelector', 'CompositeSelector', 'UnitSelection', 'require_resolved', 'IndexSelection',
-    'RandomSelection', 'FunctionalSelection',
+    'UnitSelector', 'LayerSelector', 'CompositeSelector', 'UnitSelection', 'IndexSelection', 'RandomSelection',
+    'FunctionalSelection',
 ]
 
 

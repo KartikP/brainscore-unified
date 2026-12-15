@@ -43,7 +43,7 @@ from brainscore.data._local_build import write_new
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
 from brainscore_core.supported_data_standards import sha1_hash
 
-__all__ = ['source_folder', 'TOLERANCE', 'NO_PARSER', 'brainio_home', 'listing']
+__all__ = ['source_folder', 'TOLERANCE', 'brainio_home', 'listing']
 
 _LISTED_FILES = 20      # files printed one by one; the rest are only in build.json
 

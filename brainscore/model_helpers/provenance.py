@@ -9,7 +9,7 @@ from brainscore_core.contract import Subject
 from brainscore_core.streaming import Session
 
 
-__all__ = ['ProvenanceSubject', 'NOT_STATED', 'state_settings_as', 'session_entry']
+__all__ = ['ProvenanceSubject', 'NOT_STATED', 'state_settings_as']
 
 
 def _attach(provenance, event):

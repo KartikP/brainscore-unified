@@ -11,7 +11,8 @@ from brainscore.experiments import (
     Experiment, RecordActivity, SessionProtocol, TorchInstrumentation, compare_outputs,
 )
 from brainscore.run_record import RunRecord
-from brainscore.tools import attach_tools, load_tool
+from brainscore import load_tool
+from brainscore.tools import attach_tools
 from brainscore_core.contract import Subject
 from brainscore_core.events import Selection
 from brainscore_core.streaming import Session, StreamEvent
@@ -132,7 +133,7 @@ def test_loaded_recording_requires_a_valid_instance_name(name):
 
 def test_loading_all_tools_does_not_import_model_or_fitting_dependencies():
     result = subprocess.run([sys.executable, '-c',
-        'import sys; from brainscore.tools import load_tool; '
+        'import sys; from brainscore import load_tool; '
         'load_tool("ablate", targets=["population"]); '
         'load_tool("scale-activity", targets=["population"], factor=0.5); '
         'load_tool("patch-activity", targets=["population"], reference={}); '

@@ -25,7 +25,7 @@ import torch
 
 
 
-__all__ = ['resolve_targets', 'first_tensor_out', 'ActivationCapture', 'ActivationWindow']
+__all__ = ['ActivationWindow']
 
 
 def resolve_targets(target, _containers=()) -> List[Tuple[str, torch.nn.Module]]:

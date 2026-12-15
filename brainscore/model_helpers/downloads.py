@@ -28,7 +28,7 @@ import warnings
 from brainscore import LoadError
 
 
-__all__ = ['SKIP_ENV', 'ModelDownloadRequired', 'hf_preflight', 'file_preflight', 'download']
+__all__ = ['ModelDownloadRequired', 'hf_preflight', 'file_preflight', 'download']
 
 SKIP_ENV = 'BRAINSCORE_SKIP_MODEL_DOWNLOAD_CHECK'
 

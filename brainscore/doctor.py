@@ -18,10 +18,7 @@ import sys
 from pathlib import Path
 
 
-__all__ = [
-    'IMPORT_CHECKS', 'LOCKS', 'read_lock', 'read_lock_python', 'python_difference', 'lock_differences', 'report',
-    'main',
-]
+__all__ = ['report', 'main']
 
 
 def _dependency_rows():

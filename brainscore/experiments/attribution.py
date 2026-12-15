@@ -10,7 +10,7 @@ from typing import Any, Callable, Iterator
 import numpy as np
 
 
-__all__ = ['reference_digest', 'attribute', 'validate_reference', 'patch']
+__all__ = ['attribute', 'patch']
 
 
 def _tensor(output):

@@ -15,7 +15,7 @@ truncated at ``max_length``. It is strictly more faithful than the presented
 stimulus, and it costs **zero extra forward passes**: the hook tees the tensor
 that the model's own forward already computed.
 
-    from brainscore.tools import load_tool
+    from brainscore import load_tool
     with load_tool('record-percept', target=network, denorm=processor) as eye:   # the network a subject runs
         benchmark(subject)
     eye.save('/tmp/percept')      # reconstructed images / decoded text / waveforms
@@ -46,10 +46,7 @@ from brainscore.activation_window import resolve_targets
 
 # ── Pure reconstruction functions (no model, no hooks — unit-testable) ──
 
-__all__ = [
-    'infer_modality', 'denormalize_image', 'minmax_image', 'decode_tokens', 'as_waveform', 'find_normalization',
-    'PerceptCapture', 'PerceptWindow',
-]
+__all__ = ['PerceptWindow']
 
 
 def infer_modality(tensor: torch.Tensor) -> str:

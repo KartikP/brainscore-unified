@@ -4,7 +4,7 @@ from typing import Any, Optional
 from brainscore_core.events import Selection
 
 
-__all__ = ['selection_view', 'INPUT_SITE', 'split_site']
+__all__ = []
 
 
 def selection_view(tensor: Any, selection: Selection) -> tuple[Any, int]:

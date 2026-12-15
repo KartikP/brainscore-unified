@@ -406,7 +406,7 @@ def test_cyclic_mapping_target_raises_clearly():
 
 
 def test_the_tool_table_gives_a_capture_window_that_hooks_only_inside_its_block():
-    from brainscore.tools import load_tool
+    from brainscore import load_tool
     network = Doubler()
     with load_tool('record-percept', target=network, denorm=([0.5] * 3, [0.25] * 3)) as window:
         network(torch.zeros(1, 3, 4, 4))

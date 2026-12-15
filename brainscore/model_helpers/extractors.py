@@ -32,10 +32,8 @@ from brainscore.model_helpers.sites import split_site
 
 
 __all__ = [
-    'get_layer', 'as_array', 'hook', 'LiveRecording', 'value', 'attention_mask',
-    'LayerDtypesDiffer', 'one_dtype', 'LAYER_AGGREGATIONS', 'checked_aggregation', 'run_batches', 'layer_assembly',
-    'kind', 'cache_signature', 'CachingExtractor', 'c_order', 'labelled', 'in_layer_order', 'catalog_paths',
-    'catalog_columns', 'attach_stimulus_set',
+    'get_layer', 'as_array', 'hook', 'LiveRecording', 'value', 'attention_mask', 'LayerDtypesDiffer', 'layer_assembly',
+    'kind', 'CachingExtractor', 'labelled',
 ]
 
 

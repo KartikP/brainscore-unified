@@ -5,7 +5,8 @@ import torch
 
 from brainscore.experiments import Experiment, PatchActivity, TorchInstrumentation, compare_outputs
 from brainscore.run_record import RunRecord
-from brainscore.tools import attach_tools, load_tool
+from brainscore import load_tool
+from brainscore.tools import attach_tools
 from brainscore_core.events import Selection
 from tests.test_tools.test_ablation_tool_loader import FixtureSubject, protocol
 
