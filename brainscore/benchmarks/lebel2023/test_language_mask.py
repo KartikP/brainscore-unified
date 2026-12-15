@@ -52,6 +52,23 @@ class TestMaskSummary:
         assert summary['whole_cortex_median'] == pytest.approx(0.0)
         assert summary['n_mask_vertices'] == 100
 
+    def test_a_vertex_without_a_correlation_is_left_out_of_each_statistic(self):
+        r = np.zeros(N_VERTICES)
+        mask = np.zeros(N_VERTICES, dtype=bool)
+        mask[:100] = True
+        r[:100] = 0.5
+        r[0] = np.nan
+        summary = mask_summary(r, mask)
+        assert summary['language_mask_mean'] == 0.5 and summary['mask_mean_left'] == 0.5
+        assert summary['whole_cortex_median'] == 0.0 and np.isnan(summary['mask_mean_right'])
+        assert summary['n_mask_vertices'] == 100
+
+    def test_a_mask_with_no_finite_vertex_raises(self):
+        r = np.full(10, np.nan)
+        r[5:] = 0.3
+        with pytest.raises(ValueError, match='no vertex of the 5 in the language mask'):
+            mask_summary(r, np.arange(10) < 5)
+
     def test_mismatched_lengths_raise(self):
         with pytest.raises(ValueError, match='against'):
             mask_summary(np.zeros(10), np.ones(11, dtype=bool))

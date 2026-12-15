@@ -76,21 +76,33 @@ def mask_summary(per_vertex_r, mask):
     choice: the benchmark selects a single shared ridge penalty across its
     targets, so refitting on a subset would also move that penalty and the
     masked and unmasked numbers would no longer describe the same model.
+
+    ``per_vertex_r`` is in vertex order, NaN where a vertex has no finite r. Each
+    statistic uses only the finite vertices; a hemisphere with no finite vertex in
+    the mask has a NaN mean. A mask with no finite vertex is an error: there is no score.
     """
     per_vertex_r = np.asarray(per_vertex_r, dtype=float)
     mask = np.asarray(mask, dtype=bool)
     if per_vertex_r.shape != mask.shape:
         raise ValueError(f'{per_vertex_r.shape} scores against {mask.shape} mask')
-    inside = per_vertex_r[mask]
+    finite = np.isfinite(per_vertex_r)
+    scored = mask & finite
+    if not scored.any():
+        raise ValueError(f'no vertex of the {int(mask.sum())} in the language mask has a finite held-out '
+                         'correlation, so there is no score')
+    inside = per_vertex_r[scored]
     half = len(mask) // 2
+
+    def mean(values):
+        return float(values.mean()) if values.size else float('nan')
     return {
-        'whole_cortex_median': float(np.median(per_vertex_r)),
-        'whole_cortex_mean': float(per_vertex_r.mean()),
+        'whole_cortex_median': float(np.median(per_vertex_r[finite])),
+        'whole_cortex_mean': float(per_vertex_r[finite].mean()),
         'language_mask_median': float(np.median(inside)),
         'language_mask_mean': float(inside.mean()),
         'n_mask_vertices': int(mask.sum()),
         'mask_left_fraction': float(mask[:half].mean()),
         'mask_right_fraction': float(mask[half:].mean()),
-        'mask_mean_left': float(per_vertex_r[:half][mask[:half]].mean()),
-        'mask_mean_right': float(per_vertex_r[half:][mask[half:]].mean()),
+        'mask_mean_left': mean(per_vertex_r[:half][scored[:half]]),
+        'mask_mean_right': mean(per_vertex_r[half:][scored[half:]]),
     }
