@@ -732,6 +732,9 @@ def score(model_identifier, benchmark_identifier,
     import time as _time
     # accept either an identifier string or an already-built object
     from brainscore_core.preflight import check_cache_directory
+    from ._cache_drives import absent_drive_problems
+    if absent := absent_drive_problems():      # before the check below, which would make the folder
+        raise OSError('\n'.join(absent.values()))
     check_cache_directory()
     if isinstance(benchmark_identifier, str):
         from brainscore.data.local import check_benchmark_assets
