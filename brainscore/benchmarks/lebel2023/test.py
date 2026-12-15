@@ -459,6 +459,13 @@ class TestRegistration:
         assert isinstance(retained, LeBel2023Encoding)
         assert not isinstance(retained, LeBel2023EncodingWordLevel)
 
+    def test_each_class_has_the_identifier_of_its_own_variant_by_default(self):
+        from brainscore import benchmark_registry
+        from brainscore.benchmarks.lebel2023.benchmark import LeBel2023Encoding, LeBel2023EncodingWordLevel
+        for cls, identifier in ((LeBel2023Encoding, 'LeBel2023-UTS03-encoding-contextwindow'),
+                                (LeBel2023EncodingWordLevel, 'LeBel2023-UTS03-encoding')):
+            assert cls().identifier == identifier and type(benchmark_registry[identifier]()) is cls
+
     def test_pooling_choices_are_validated(self):
         from brainscore.benchmarks.lebel2023.benchmark import LeBel2023EncodingWordLevel
         with pytest.raises(ValueError, match='pooling must be one of'):

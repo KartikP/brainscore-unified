@@ -152,7 +152,7 @@ class LeBel2023Encoding(BenchmarkBase):
     # The vertices of the responses (fsaverage5, both hemispheres; module docstring): the targets of the fit.
     _vertices = 20484
 
-    def __init__(self, identifier='LeBel2023-UTS03-encoding', region='language_system',
+    def __init__(self, identifier='LeBel2023-UTS03-encoding-contextwindow', region='language_system',
                  delays=DEFAULT_DELAYS, alpha_grid=DEFAULT_ALPHA_GRID,
                  n_splits=5, context_window_tr=5, max_targets=None,
                  per_voxel_alpha=False, random_state=0, ceiling=None):
@@ -316,11 +316,11 @@ class LeBel2023EncodingWordLevel(LeBel2023Encoding):
 
     VALID_POOLING = ('lanczos', 'average', 'sum', 'last')
 
-    def __init__(self, pooling='lanczos', context_words=32, **kwargs):
+    def __init__(self, pooling='lanczos', context_words=32, identifier='LeBel2023-UTS03-encoding', **kwargs):
         if pooling not in self.VALID_POOLING:
             raise ValueError(
                 f'pooling must be one of {self.VALID_POOLING}; got {pooling!r}')
-        super().__init__(**kwargs)
+        super().__init__(identifier=identifier, **kwargs)
         self._pooling = pooling
         self._context_words = context_words
         self._word_cached = self._words = None
