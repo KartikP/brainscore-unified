@@ -5,7 +5,8 @@
 answering code read it instead of deciding again (Contract Rules 4.5, 5.14):
 which capability runs the session, the pass plan of
 ``BRAINSCORE_REGIONS_PER_PASS``, how the trials are delivered, and the part
-that answers. A combination that cannot run is refused here with
+that answers (``answer_part``, ``probability_part`` and ``by_answer``, decided by
+``owners.choose_part``). It is the one source of that decision. A combination that cannot run is refused here with
 ``ExecutionNotFeasibleError``, before any forward pass.
 """
 from dataclasses import dataclass

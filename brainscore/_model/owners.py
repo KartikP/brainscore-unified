@@ -2,7 +2,10 @@
 
 The formats each part gives, the formats a model declares, and the check of the
 ``behavior_map`` statement at construction, with the line to write when a statement
-is missing.
+is missing. Also the one decision of the part that answers a session
+(``choose_part``) and, within generation, of the answer or the reply part
+(``by_answer``): the session plan (``plan.plan_session``) makes it once, and the
+answering code (``behavioral``) reads it from the plan.
 """
 
 from typing import Dict, Optional, Tuple

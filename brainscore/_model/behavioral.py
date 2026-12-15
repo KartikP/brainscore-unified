@@ -1,9 +1,11 @@
 """How a BrainScoreModel answers a behavioral task.
 
-One chooser (``_choose_path``) picks the part that answers: ``generation``
-(the ``reply`` part, or the ``answer`` part), ``likelihood`` or ``readout``.
-One entry (``respond``) answers the stimuli and records regions during the
-same presentation. A task states its ``response`` (Choice, Scale, Text); the
+This module only answers. The session's plan (``plan``) chose the part that
+answers, once, with ``owners.choose_part``: ``generation`` (the ``reply`` part,
+or the ``answer`` part), ``likelihood`` or ``readout``. ``start_task`` fits the
+readout when the plan names it; one entry (``respond``) reads the plan, answers
+the stimuli and records regions during the same presentation. Outside a session
+both refuse. A task states its ``response`` (Choice, Scale, Text); the
 bare ``behavior`` channel carries the same answer as the response's first
 format. The packaging is in ``answers``; the recording during the answering
 pass is in ``recording``; the owner of each answer format is in ``owners``.
