@@ -4,15 +4,7 @@ There are two ways to give a model a new ability. Neither edits Brain-Score's co
 
 ## 1. Fill an existing slot
 
-The built-in abilities are `BrainScoreModel` constructor slots. Pass a function,
-or for `intervention` a mapping of channel to function:
-
-| Slot | Runs on | Signature |
-|------|---------|-----------|
-| `extractor` | stimuli, for recording | `{modality: wrapper}`; each wrapper takes `(stimuli, layers=...)` |
-| `answer` | a plain `Choice` task | `(*, stimulus_row, instruction, label_set) -> str`, called with keywords |
-| `policy` | a row (a mapping of channel -> payload) | `(row) -> {output channel: payload}` |
-| `intervention` | a `StateChange` | `{channel: part}`, channel one of `lesion`, `stimulation`, `pharmacological`; each part is `(state_change) -> (PerturbationApplied, cleanup)` |
+The built-in abilities are `BrainScoreModel` constructor slots. Pass a function, or for `intervention` a mapping of channel to function. The slots, their signatures and the ready-made builders are in the [class map](../../docs/03_class_map.md#behavior-action-and-intervention-parts).
 
 ```python
 from brainscore import BrainScoreModel
@@ -32,18 +24,10 @@ model = BrainScoreModel(
 )
 ```
 
-Ready-made builders return the function you pass to a slot:
-`build_api_answer(...)` returns an `answer`, `build_api_policy(...)`
-a `policy` (both in `brainscore/model_helpers/api_behavioral.py`), and
-`build_pytorch_intervention(model)` one part of the `intervention` mapping
-(`brainscore/model_helpers/intervention.py`), passed as
-`intervention={'lesion': build_pytorch_intervention(model)}`. `brainscore/harnesses/grid_game.py` runs
-policies in a closed loop.
-
 ## 2. Register a new capability
 
-For a new kind of request, with its own input and output channels, copy
-`capability.py`. It is a small runnable, clearly synthetic example: typed
+For a new kind of request, with its own input and output channels, run
+`python -m brainscore.new capability <identifier> --package <your package>`, which copies `capability.py`. It is a small runnable, clearly synthetic example: typed
 dataclass payloads, two catalog entries whose validators reject bad payloads
 before any model sees them, and a `Capability` subclass. A capability runs
 sessions. Its `supports_session` claims the output channel;

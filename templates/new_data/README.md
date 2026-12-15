@@ -22,10 +22,10 @@ ones your study has.
 
 Neither scores anything. A benchmark loads both and compares a model against them.
 
-## Install
+## Make it
 
-Copy this folder to `brainscore/data/<your_name>/` and keep `test.py` in it
-(`pytest brainscore/data/<your_name>/test.py`). The folder registers by its presence. If your plugin
+`python -m brainscore.new data <identifier>` makes a data folder from this template; run its `test.py` with
+`pytest`. If your plugin
 registers a builder with `build=`, also add a tiny made-up source for it to the `SOURCES` mapping
 in `tests/test_data/test_data_packaging.py`; `test_every_builder_has_a_made_up_source_here`
 fails until you do.
@@ -60,20 +60,9 @@ As shipped, loading the template writes its 32 example images once to
 The template's test points `BRAINSCORE_DATA_HOME` at a temporary folder, so a test run leaves
 nothing there; keep that in your test while your loader writes files.
 
-## The four things that make data benchmark-usable
+## What nothing checks for you
 
-Each corresponds to a failure that is easy to hit and hard to read:
-
-- A recognized modality column: `image_path`, `sentence`, `audio_path`,
-  `video_path`. The subject finds a stimulus set's modality by column name. Without
-  one you get `No column in this stimulus set says what kind of input it holds`.
-- `stimulus_paths` pointing at files that exist. A real model opens them. Paths that
-  merely look plausible fail only once someone runs a real model, not in your tests.
-- At least two coords per axis. With one, brainio never builds the MultiIndex, and
-  metrics later fail with `no stimulus_id on the presentation axis`.
-- Whatever your metric stratifies on. Cross-validated metrics split folds by a
-  presentation coord (`object_name` here) and raise
-  `Expected stratification coordinate` without it.
+The column names, the two coordinates on each axis, the coordinate that a metric splits on and image paths that exist: [Write a benchmark](../../docs/guides/write_a_benchmark.md#what-nothing-checks-for-you).
 
 ## Data you may not share
 

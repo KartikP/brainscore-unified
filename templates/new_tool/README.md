@@ -6,23 +6,10 @@ the outputs and returns the mean response of each recorded region. See
 `docs/guides/extend.md` ("A new tool") for the event keys and `docs/guides/experiments.md`
 for experiments.
 
-## Use it
+`python -m brainscore.new tool <identifier>` makes a tool folder from this template: `__init__.py` holds the one
+registry line, `tool.py` the tool (replace `on_event` with your analysis), and `test.py` its tests.
 
-1. Copy this folder to `brainscore/tools/<your_name>/`. It registers by its presence:
-   `__init__.py` has the one line `tool_registry['your-tool'] = YourTool`, as a model folder
-   has `model_registry['your-model'] = get_model`.
-2. Edit `tool.py`: rename `YourTool`, replace `on_event` with your analysis. Change the
-   tool identifier on the registry line.
-3. Keep `test.py` in the folder, adapt it and run it: `pytest brainscore/tools/<your_name>/test.py`.
-
-`load_tool('<your-id>', **configuration)` calls what the line registers with the configuration.
-A class that loads a saved, fitted tool can register a loader that calls `YourTool.load(artifact)`
-when `artifact=` is given (see `brainscore/tools/builtin/__init__.py`).
-
-A tool in your own package or script (outside Brain-Score) is the same line,
-`tool_registry['<your-id>'] = YourTool` with `tool_registry` from `brainscore`. Run it before
-`load_tool`; in a package, put it in a module that the package imports. To try the template
-without a copy, import its folder, as below: the import runs its registry line.
+How a tool registers and loads, also from your own package: [Extend UMI](../../docs/guides/extend.md#a-new-tool).
 
 From the `templates/` folder:
 
