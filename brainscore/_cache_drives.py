@@ -13,9 +13,12 @@ MOUNT_ROOTS = {'/Volumes': 1, '/mnt': 1, '/media': 2}       # root: the levels o
 
 
 def _drive(path: str, roots: dict) -> Path | None:
-    """The mount folder of a drive that ``path`` is on, when ``path`` is below one of ``roots``."""
+    """The mount folder of a drive that ``path`` is on, when ``path`` is below one of ``roots`` and that root is
+    not itself a mount."""
     for root, levels in roots.items():
         root = Path(os.path.realpath(root))
+        if os.path.ismount(root):       # the root is the drive (/mnt on many cloud machines): a new folder is right
+            continue
         if Path(path).is_relative_to(root) and len(Path(path).relative_to(root).parts) >= levels:
             return root.joinpath(*Path(path).relative_to(root).parts[:levels])
     return None

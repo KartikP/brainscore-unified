@@ -64,3 +64,13 @@ def test_doctor_counts_the_absent_drive_as_a_problem_and_makes_no_folder(roots, 
     assert problems == without + 1 and 'cache folder  XX HF_HOME=' in text
     assert 'cache folder  XX RESULTCACHING_HOME=' in text and 'result cache  ' not in text
     assert not (volumes / 'absent').exists()
+
+
+def test_a_folder_below_a_root_that_is_itself_a_mount_is_not_refused(roots, monkeypatch):
+    import os
+    volumes, _ = roots
+    environ = {'HF_HOME': str(volumes / 'new-folder' / 'hf')}
+    assert list(absent_drive_problems(environ)) == ['HF_HOME']
+    real = os.path.ismount
+    monkeypatch.setattr(os.path, 'ismount', lambda path: str(path) == os.path.realpath(volumes) or real(path))
+    assert absent_drive_problems(environ) == {}
