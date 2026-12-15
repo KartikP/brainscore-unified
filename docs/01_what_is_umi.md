@@ -35,17 +35,11 @@ flowchart LR
     M --> SC[Score with its reference, or a saved record]
 ```
 
-Read it left to right:
-
-1. The **experiment** (or a **benchmark**, which is an experiment with its data and a metric) decides what to present.
-2. Inputs travel as **events** on named **channels**, such as `vision:image` or `text`.
-3. The **subject** is the participant. It receives the inputs through a **session** and responds. Inside, it may run a neural network, a robot policy, a remote API or a simple rule. The experiment does not need to know which.
-4. Responses travel back as events on output channels, such as `behavior:choice` (a choice), `neural:IT` (the activity of the layer that stands for brain area IT) or `motor` (actions).
-5. The benchmark compares the responses with the measured data and gives a **score**. An experiment with no data yet saves everything for a later analysis.
+The experiment sends inputs to the subject on named channels; the subject answers on output channels; the benchmark compares the answers with the data. [Core concepts](02_core_concepts.md) defines each word.
 
 ## Why it is built this way
 
-**Every model is a subject, defined by what it declares.** A subject states which channels it can read and write. Whether two things fit together is decided from those declarations alone: a vision benchmark asking for `neural:IT` can run on any subject that reads `vision:image` and writes `neural:IT`, whether it is a CNN, a vision-language model or a video model. If a subject cannot provide what a benchmark needs, the pair is marked not applicable rather than scored zero.
+**Every model is a subject, defined by what it declares.** A vision benchmark asking for `neural:IT` runs on any subject that reads `vision:image` and writes `neural:IT`, whether it is a CNN, a vision-language model or a video model.
 
 **Parts compose.** A subject built with `BrainScoreModel` is assembled from interchangeable parts: an extractor per input type, a map from brain regions to layers, and optional parts for answers, actions and interventions. The same recording, intervention and experiment tools then work on any subject that exposes the needed parts. Something that works for an image model (for example, silencing units) works the same way for a language model or a robot policy.
 
@@ -53,5 +47,5 @@ Read it left to right:
 
 ## Where to go next
 
-- [Core concepts](02_core_concepts.md) defines each term in the diagram.
+- [Core concepts](02_core_concepts.md) defines each term.
 - [Lesson 1](../notebooks/lessons/01_your_first_subject.ipynb) builds a subject in about ten lines.
