@@ -109,8 +109,7 @@ def _download_checkpoint(url: str, dest: Path, identifier: str = 'vjepa1-vitl') 
     that the server states; a cut download continues in a later run only when the server states the same ETag."""
     from brainscore.model_helpers.downloads import file_preflight
     # Full training checkpoint (encoders, predictor, optimizer), not just ViT-L: its size does not refuse a load.
-    file_preflight(identifier, url, dest, approximate_gb=5.2,
-                   size_reason='the training checkpoint with predictor and optimizer, larger than the model')
+    file_preflight(identifier, url, dest, approximate_gb=5.2)       # a training checkpoint, larger than the model
     if dest.exists() and dest.stat().st_size > 0:
         return dest
     from brainscore.models._download import download

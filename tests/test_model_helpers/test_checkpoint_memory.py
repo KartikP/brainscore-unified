@@ -17,9 +17,15 @@ def machine(monkeypatch):
     monkeypatch.setattr(downloads, '_memory', lambda size=0: (16 * GB, 8 * GB))
 
 
-def test_a_checkpoint_larger_than_the_total_memory_is_refused(machine):
+def test_a_checkpoint_loaded_as_stored_and_larger_than_the_total_memory_is_refused(machine):
     with pytest.raises(CheckpointMemoryError, match=r'about 20.0 GB, more than the total memory .*\(16.0 GB'):
-        downloads._check_checkpoint_memory('big-model', 20)
+        downloads._check_checkpoint_memory('big-model', 20, loaded_as_stored=True)
+
+
+def test_a_checkpoint_larger_than_the_total_memory_is_a_warning_without_the_statement(machine):
+    """blip2-opt-2.7b: a 15.5 GB download that loads as float16; a 12 GiB host with no GPU can hold it."""
+    with pytest.warns(UserWarning, match=r'about 20.0 GB, more than the total memory .* converts or offloads'):
+        downloads._check_checkpoint_memory('blip2-opt-2.7b', 20)
 
 
 def test_a_checkpoint_larger_than_the_free_memory_is_a_warning_only(machine):
@@ -30,9 +36,14 @@ def test_a_checkpoint_larger_than_the_free_memory_is_a_warning_only(machine):
         downloads._check_checkpoint_memory('small-model', 1)
 
 
-def test_a_size_with_a_stated_reason_is_never_refused(machine):
-    with pytest.warns(UserWarning, match=r'about 20.0 GB \(a training checkpoint\)'):
-        downloads._check_checkpoint_memory('vjepa', 20, size_reason='a training checkpoint')
+def test_only_the_models_that_load_as_stored_state_it(machine):
+    import ast
+    from pathlib import Path
+    models = Path(downloads.__file__).parents[1] / 'models'
+    stated = sorted(path.parent.name for path in models.glob('*/model.py')
+                    if any(isinstance(node, ast.keyword) and node.arg == 'loaded_as_stored'
+                           for node in ast.walk(ast.parse(path.read_text()))))
+    assert stated == ['vjepa', 'vjepa2_vitl_16f']
 
 
 def test_the_check_runs_for_a_cached_checkpoint_and_with_the_download_opt_out(tmp_path, monkeypatch):

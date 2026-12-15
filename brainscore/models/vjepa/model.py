@@ -95,7 +95,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     assert identifier == 'vjepa2-vitl'
     from brainscore.model_helpers.downloads import hf_preflight
     checkpoint = 'facebook/vjepa2-vitl-fpc64-256'
-    download = hf_preflight(identifier, checkpoint, 1.3)
+    download = hf_preflight(identifier, checkpoint, 1.3, loaded_as_stored=True)     # float32, as stored
 
     from transformers import VJEPA2Model, VJEPA2VideoProcessor
     from brainscore.model_helpers.video_wrapper import VideoWrapper

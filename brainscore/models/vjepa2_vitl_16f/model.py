@@ -51,7 +51,7 @@ def get_model(identifier: str) -> BrainScoreModel:
     from brainscore.model_helpers.downloads import hf_preflight
     from transformers import VJEPA2Model, VJEPA2VideoProcessor
     from brainscore.model_helpers.video_wrapper import VideoWrapper
-    download = hf_preflight(identifier, CHECKPOINT, 1.3)
+    download = hf_preflight(identifier, CHECKPOINT, 1.3, loaded_as_stored=True)     # float32, as stored
     vjepa = VJEPA2Model.from_pretrained(CHECKPOINT, torch_dtype=torch.float32, **download)
     processor = VJEPA2VideoProcessor.from_pretrained(CHECKPOINT, **download)
     video_wrapper = VideoWrapper(model=vjepa, preprocessing=_make_preprocessing(processor), identifier=identifier,

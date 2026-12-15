@@ -53,21 +53,28 @@ def _memory(size: float = 0) -> tuple:
     return total, free
 
 
-def _check_checkpoint_memory(identifier: str, approximate_gb: float, *, size_reason: str | None = None) -> None:
-    """Compare the stated checkpoint size with the memory of the machine. Larger than the total memory of host and
-    GPU together raises ``brainscore_core.memory.MemoryError``; larger than their free memory is a warning, never a
-    stop. ``size_reason``: why the size is not the memory of the loaded model (for example a training checkpoint
-    with optimizer state); then a size larger than the total is a warning too."""
+def _check_checkpoint_memory(identifier: str, approximate_gb: float, *, loaded_as_stored: bool = False) -> None:
+    """Compare the stated checkpoint size with the memory of the machine. Larger than the memory of host and GPU
+    together is a warning: the size of a download is not the memory of the loaded model when the model converts
+    its weights (another precision), loads a part, or places a part on the disk.
+
+    ``loaded_as_stored=True`` states that the model's code loads the complete checkpoint at its stored precision,
+    with no conversion and no offload to the disk: only then is a size larger than the total memory a refusal,
+    ``brainscore_core.memory.MemoryError``. Larger than the free memory is always a warning, never a stop."""
     from brainscore_core.memory import MemoryError as CheckpointMemoryError
     size = approximate_gb * 1e9
     total, free = _memory(size)
-    stated = (f'{identifier}: the checkpoint is about {approximate_gb:.1f} GB'
-              + (f' ({size_reason})' if size_reason else ''))
-    if size > total and size_reason is None:
+    stated = f'{identifier}: the checkpoint is about {approximate_gb:.1f} GB'
+    if size > total and loaded_as_stored:
         raise CheckpointMemoryError(
             f'{stated}, more than the total memory of this machine ({total / 1e9:.1f} GB of host and GPU memory '
-            'together), so it cannot load here. Run it on a machine with more memory.')
-    if size > free:
+            'together), and the model loads it as stored, so it cannot load here. Run it on a machine with more '
+            'memory.')
+    if size > total:
+        warnings.warn(f'{stated}, more than the total memory of this machine ({total / 1e9:.1f} GB of host and GPU '
+                      'memory together). The model can still load if it converts or offloads its weights; else the '
+                      'load stops.', stacklevel=3)
+    elif size > free:
         warnings.warn(f'{stated}, more than the free memory now ({free / 1e9:.1f} GB of host and GPU memory '
                       'together). The load can be slow or stop: close other programs first.', stacklevel=3)
 
@@ -105,7 +112,7 @@ def _require_download(identifier, source, destination, approximate_gb, relocate)
 
 
 def hf_preflight(identifier: str, repo_id: str, approximate_gb: float, *, revision: str | None = None,
-                 size_reason: str | None = None) -> dict:
+                 loaded_as_stored: bool = False) -> dict:
     """Check local weights and return kwargs for every checkpoint loader.
 
     Fully cached weights load with ``local_files_only=True``: a new upstream
@@ -118,7 +125,7 @@ def hf_preflight(identifier: str, repo_id: str, approximate_gb: float, *, revisi
     and is returned unchanged in the loader kwargs. The memory check
     (``_check_checkpoint_memory``) runs first, also with the opt-out.
     """
-    _check_checkpoint_memory(identifier, approximate_gb, size_reason=size_reason)
+    _check_checkpoint_memory(identifier, approximate_gb, loaded_as_stored=loaded_as_stored)
     from huggingface_hub import constants, try_to_load_from_cache
     from transformers.utils import hub
 
@@ -162,9 +169,9 @@ def hf_preflight(identifier: str, repo_id: str, approximate_gb: float, *, revisi
 
 
 def file_preflight(identifier: str, source: str, destination: Path,
-                   approximate_gb: float, *, size_reason: str | None = None) -> None:
+                   approximate_gb: float, *, loaded_as_stored: bool = False) -> None:
     """Same guard for a checkpoint downloaded directly to a file."""
-    _check_checkpoint_memory(identifier, approximate_gb, size_reason=size_reason)
+    _check_checkpoint_memory(identifier, approximate_gb, loaded_as_stored=loaded_as_stored)
     if not _present(destination):
         _require_download(
             identifier, source, destination, approximate_gb,
