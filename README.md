@@ -2,7 +2,7 @@
 
 A Brain-Score benchmark is an experiment with brain or behavior data from people and animals, and a metric that compares a model with that data. With UMI an experimenter writes the experiment once and it runs on every model that fits, and a modeler adapts a model once and it takes part in every experiment that fits, with recording and experiment tools for both. A `Subject` connects the model to the experiment; `BrainScoreModel` supplies extraction and task helpers. Use `Experiment` to combine a protocol with recording and intervention tools.
 
-**Start here:** [Lesson 1: your first subject](notebooks/lessons/01_your_first_subject.ipynb), then [Lesson 10: a whole study in one notebook](notebooks/lessons/10_run_an_experiment.ipynb) (design a task, record answers and activity, save the run, turn it into a benchmark). [Score a model](docs/guides/score_a_model.md) scores a first pair with no download and no credentials; it says what a refused (private) download means. The [manual](docs/README.md) says what UMI is and lists every page.
+**Start here:** [Install](docs/guides/install.md), then [Score a model](docs/guides/score_a_model.md): it scores a first pair with no download and no credentials. To learn the concepts, work through the [lessons](notebooks/README.md#lessons), from [your first subject](notebooks/lessons/01_your_first_subject.ipynb) to [a whole study in one notebook](notebooks/lessons/10_run_an_experiment.ipynb). The [manual](docs/README.md) says what UMI is and lists every page.
 
 ## Layout
 
@@ -20,6 +20,7 @@ A Brain-Score benchmark is an experiment with brain or behavior data from people
 - [Score a model](docs/guides/score_a_model.md).
 - [Add a model](docs/guides/wrap_your_model.md).
 - [Add a benchmark](docs/guides/write_a_benchmark.md).
+- Add [data](docs/guides/data.md), a [metric](templates/new_metric/README.md) or a [tool](docs/guides/extend.md#a-new-tool); run on a [laptop](docs/guides/laptop.md) with 16 GB and no GPU.
 - Go further, understand, look up: the [manual](docs/README.md), with [Core concepts](docs/02_core_concepts.md), the [lessons](notebooks/README.md#lessons) and every kind of plugin in [one table](EXTENDING.md#extension-points).
 
 ## Install
