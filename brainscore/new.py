@@ -46,8 +46,7 @@ def folder_name(identifier: str) -> str:
 
 
 def _replacements(kind: str, identifier: str, name: str, package: str) -> list:
-    """``(template text, new text)`` of the names of the template of ``kind``, longest first. A name of another
-    template (the model that the benchmark test scores, the data that the metric README reads) stays."""
+    """``(template text, new text)`` of the names of the template of ``kind``, longest first."""
     camel = ''.join(part.capitalize() for part in re.split(r'[^0-9a-zA-Z]+', identifier) if part)
     suffix = KINDS[kind][3]
     own = {

@@ -6,13 +6,14 @@ metric folder from this template: `__init__.py` holds the one registry line, `me
 mismatch), and `test.py` its tests. The shipped metrics are listed in
 [Write a benchmark](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/write_a_benchmark.md#metrics) (`docs/guides/write_a_benchmark.md`).
 
-From the `templates/` folder, with the data template for an assembly:
+From the `templates/` folder, with the toy assembly of the metric test:
 
 ```python
 import brainscore
-import new_data, new_metric          # registers 'your-measurements' and 'your-metric'
+import new_metric                    # registers 'your-metric'
+from new_metric.test import _toy_assembly
 
-measured = brainscore.load_dataset('your-measurements')
+measured = _toy_assembly()
 metric = brainscore.load_metric('your-metric')
 print(round(float(metric(measured, measured)), 6))   # identical assemblies: 1.0
 ```

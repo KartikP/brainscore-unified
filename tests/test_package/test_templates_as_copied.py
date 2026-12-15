@@ -5,8 +5,8 @@ The six folders go into the kind folders of a made-up package laid out like ``br
 (``models/``, ``benchmarks/``, ``metrics/``, ``data/``, ``tools/``, ``capabilities/``). The registries of
 ``brainscore`` are swapped for registries of that package, so each plugin is found by its
 registry line, as a folder in ``brainscore/<kind>/`` is. The tests then run in one pytest
-process, as an author runs them: the ``test.py`` of each plugin folder. The model keeps the identifier
-``your-model``, which the benchmark test scores; the others get new identifiers.
+process, as an author runs them: the ``test.py`` of each plugin folder. No made file keeps a ``your-`` name of
+any template.
 """
 import os
 import re
@@ -35,7 +35,7 @@ for name, folder in (('model_registry', 'models'), ('benchmark_registry', 'bench
 '''
 
 
-MADE = (('model', 'your-model'), ('benchmark', 'copied-benchmark'), ('metric', 'copied-metric'),
+MADE = (('model', 'copied-model'), ('benchmark', 'copied-benchmark'), ('metric', 'copied-metric'),
         ('data', 'copied-data'), ('tool', 'copied-tool'), ('capability', 'copied-capability'))
 
 
@@ -45,10 +45,9 @@ def test_the_copied_templates_pass_their_own_tests(tmp_path):
     package.mkdir()
     (package / '__init__.py').touch()
     folders = [make(kind, identifier, package=package, templates=TEMPLATES) for kind, identifier in MADE]
-    for folder in folders[1:]:          # every name of its own template is replaced
-        assert not [path for path in folder.rglob('*.py') if re.search(r'your[-_](benchmark|metric|tool|'
-                    r'measurements|stimuli|choices|data|name|agent|package)|Your(Benchmark|Metric|Tool)',
-                                                                         path.read_text())]
+    for folder in folders:              # no name of a template stays, of its own kind or another
+        assert not [path for path in folder.rglob('*') if path.suffix in ('.py', '.md')
+                    and re.search(r'your[-_]|Your[A-Z]', path.read_text())]
     (tmp_path / 'conftest.py').write_text(CONFTEST.format(root=str(tmp_path)))
     environment = dict(os.environ, RESULTCACHING_DISABLE='1', BRAINSCORE_DATA_HOME=str(tmp_path / 'home'))
     result = subprocess.run(
