@@ -239,7 +239,9 @@ def download(url: str, path: Path, *, name: str | None = None, expected_bytes: i
 
     Errors: ``urllib.error.HTTPError`` at once for HTTP 401, 403, 404 and 410 (a retry cannot change them);
     ``RuntimeError`` after 3 attempts in a row with no new byte (raised from the last error) or after a second
-    unproved 416; ``OSError`` when the file has not the size that the server states; the error of ``check``."""
+    unproved 416; ``OSError`` when the complete file has not the size of ``expected_bytes`` (or, without it, the
+    size that the server states), and the part file is deleted; the error of ``check``, which runs before the test
+    of ``expected_bytes``."""
     path = Path(path)
     name = name or path.name
     part, tag_file = path.with_name(path.name + '.part'), path.with_name(path.name + '.part.etag')
@@ -328,11 +330,15 @@ def download(url: str, path: Path, *, name: str | None = None, expected_bytes: i
                   flush=True)
             time.sleep(_RETRY_WAITS[idle - 1])
     try:
+        size = part.stat().st_size if part.is_file() else 0
         if expected_bytes is None and expected is not None and size != expected:
             raise OSError(f'{url}: the download has {size} bytes, not the {expected} bytes that the server states. '
                           f'The download is removed; run the command again.')
-        if check is not None:
+        if check is not None:       # first, so that a caller's check gives its own error for a wrong file
             check(part)
+        if expected_bytes is not None and size != expected_bytes:
+            raise OSError(f'{url}: the download has {size} bytes, not the recorded {expected_bytes} bytes. '
+                          f'The download is removed; run the command again.')
     except BaseException:
         part.unlink(missing_ok=True)
         tag_file.unlink(missing_ok=True)

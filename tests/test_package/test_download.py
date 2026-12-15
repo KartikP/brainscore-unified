@@ -239,3 +239,12 @@ def test_a_weak_etag_never_continues_a_part_of_an_earlier_run(server, tmp_path):
     server.requests.clear()
     assert download(server.url, tmp_path / 'x', resume='etag').read_bytes() == CONTENT
     assert server.requests[0] == {'Range': None, 'If-Range': None}
+
+
+@pytest.mark.parametrize('resume', [False, True])
+def test_a_file_larger_than_the_recorded_size_is_refused_without_a_check(resume, server, tmp_path):
+    if resume:                                  # the 416 path: a part of the full file, one byte short of it
+        (tmp_path / 'x.part').write_bytes(CONTENT)
+    with pytest.raises(OSError, match=f'has {len(CONTENT)} bytes, not the recorded {len(CONTENT) - 1} bytes'):
+        download(server.url, tmp_path / 'x', expected_bytes=len(CONTENT) - 1, resume=resume)
+    assert sorted(p.name for p in tmp_path.iterdir()) == []
