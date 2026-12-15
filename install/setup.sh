@@ -185,7 +185,12 @@ conda run --name "$ENV_NAME" python -c "import torch; from transformers import D
 conda run --name "$ENV_NAME" python -c "import numpy, sklearn, transformers, xarray; print('numpy', numpy.__version__); print('xarray', xarray.__version__); print('scikit-learn', sklearn.__version__); print('transformers', transformers.__version__)"
 # Same check the user is told to run, so a fresh install is verified by the tool
 # they will actually use rather than by a one-off snippet that can drift from it.
-conda run --name "$ENV_NAME" python -m brainscore.doctor
+# --lock also lists each difference from the full lock as a problem (doctor --lock).
+if [[ "$LOCK" == 1 ]]; then
+    conda run --name "$ENV_NAME" python -m brainscore.doctor --lock
+else
+    conda run --name "$ENV_NAME" python -m brainscore.doctor
+fi
 
 echo
 echo "Setup complete."

@@ -59,7 +59,8 @@ def test_a_made_up_difference_is_reported():
     assert 'not installed' in doctor.lock_differences(lock, {'numpy': '1.26.4', 'torch': '2.6.0+cu124'})[0]
 
 
-def test_the_doctor_reports_lock_differences_on_the_locked_platform(monkeypatch):
+@pytest.fixture
+def locked_platform_with_one_difference(monkeypatch):
     lock = doctor.read_lock(LOCK)
     installed = dict(lock, numpy='1.26.3')
     installed['quickbrain'] = '0.1'
@@ -70,10 +71,29 @@ def test_the_doctor_reports_lock_differences_on_the_locked_platform(monkeypatch)
     monkeypatch.setattr(doctor, '_import_rows', lambda: [])
     monkeypatch.setattr(doctor, '_asset_rows', lambda: [])
     monkeypatch.setenv('RESULTCACHING_DISABLE', '1')
-    text, problems = doctor.report()
+
+
+def test_the_doctor_with_lock_reports_lock_differences_on_the_locked_platform(locked_platform_with_one_difference):
+    text, problems = doctor.report(lock=True)
     assert 'lock-linux-py311-cu124.txt: 1 package(s) differ' in text
     assert re.search(r'XX numpy\s+1\.26\.3\s+lock 1\.26\.4', text)
     assert problems == 1 and 'setup.sh --lock' in text  # each lock difference is a problem
+    assert doctor.main(['--lock']) == 1
+
+
+def test_the_doctor_without_lock_gives_the_count_as_information(locked_platform_with_one_difference, capsys):
+    text, problems = doctor.report()
+    assert 'lock-linux-py311-cu124.txt: 1 package(s) differ' in text
+    assert 'information, not a problem' in text and 'doctor --lock' in text
+    assert 'numpy' not in text and problems == 0
+    assert doctor.main([]) == 0
+    assert '1 package(s) differ' in capsys.readouterr().out
+
+
+def test_the_doctor_with_lock_stops_on_a_platform_without_a_lock(monkeypatch, capsys):
+    monkeypatch.setattr(doctor, '_lock_file', lambda: None)
+    assert doctor.main(['--lock']) == 2
+    assert 'Run python -m brainscore.doctor without --lock' in capsys.readouterr().err
 
 
 def test_another_pip_version_is_one_difference_and_so_is_another_python():
@@ -94,7 +114,7 @@ def test_the_doctor_reports_a_python_other_than_the_lock(monkeypatch):
     for name in ('_dependency_rows', '_import_rows', '_asset_rows'):
         monkeypatch.setattr(doctor, name, lambda: [])
     monkeypatch.setenv('RESULTCACHING_DISABLE', '1')
-    text, problems = doctor.report()
+    text, problems = doctor.report(lock=True)
     assert 'lock-linux-py311-cu124.txt: 1 package(s) differ' in text
     assert re.search(r'XX python\s+3\.11\.18\s+lock 3\.11\.15', text) and problems == 1
 

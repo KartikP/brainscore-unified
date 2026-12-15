@@ -36,7 +36,7 @@ conda activate brainscore-unified
 2. Writes `install-manifest.txt` (the commit of each repository; keep it) and a short `README.md` in the folder.
 3. Creates the conda environment from `environment-unified.yml`. It refuses an environment name that exists: give another with `UMI_ENV_NAME=<name> bash setup.sh`.
 4. Installs the four repositories as editable packages, with the notebook extras, against `v2-constraints.txt`.
-5. Runs `pip check`, imports the four packages, checks the Transformers cache operation that language scoring uses, and runs `python -m brainscore.doctor`.
+5. Runs `pip check`, imports the four packages, checks the Transformers cache operation that language scoring uses, and runs `python -m brainscore.doctor` (`--lock` runs `python -m brainscore.doctor --lock`).
 
 ### Several installs on one machine
 
@@ -88,7 +88,7 @@ Code without `.git` (an archive) names its commit in a file `COMMIT` in the fold
 python -m brainscore.doctor
 ```
 
-This checks package versions and that the result cache is writable, and prints the environment fingerprint and the math threads that every score records. On Linux x86_64 with Python 3.11 it also lists each package that differs from the full lock. If the cache points to a drive that is not mounted, set `RESULTCACHING_HOME=/some/writable/folder` before starting Python, or `RESULTCACHING_DISABLE=1` to turn caching off.
+This checks package versions, the imports and that the result cache is writable, and prints the environment fingerprint and the math threads that every score records. On Linux x86_64 with Python 3.11, in an install from the checkouts, it also gives the number of packages that differ from the full lock. This number is information, not a problem: the normal install holds only the tested versions of `v2-constraints.txt`. To compare with the scoring platform, install with `bash setup.sh --lock` and run `python -m brainscore.doctor --lock`. That lists each difference as a problem; on a platform with no lock it stops with a message. `setup.sh --lock` runs this check. If the cache points to a drive that is not mounted, set `RESULTCACHING_HOME=/some/writable/folder` before starting Python, or `RESULTCACHING_DISABLE=1` to turn caching off.
 
 Lesson 1 uses images and weights committed with the lessons and downloads nothing; it is the first local result:
 
