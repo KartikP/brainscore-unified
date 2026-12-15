@@ -6,6 +6,7 @@ broken one, a folder whose name starts with ``_`` and a plain helper module. The
 reads that package for the time of a test.
 """
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -126,9 +127,10 @@ def test_load_model_does_not_fall_back_past_a_broken_unified_folder(fake_package
 
 
 def test_a_name_in_both_registries_loads_unified_unless_legacy_is_asked(monkeypatch, old_registries):
-    monkeypatch.setitem(brainscore.model_registry, 'overlap-id', lambda: 'unified overlap-id')
-    assert brainscore.load_model('overlap-id') == 'unified overlap-id'
-    assert brainscore.load_model('unified/overlap-id') == 'unified overlap-id'
+    unified = SimpleNamespace(identifier='overlap-id')
+    monkeypatch.setitem(brainscore.model_registry, 'overlap-id', lambda: unified)
+    assert brainscore.load_model('overlap-id') is unified
+    assert brainscore.load_model('unified/overlap-id') is unified
     assert brainscore.load_model('legacy/overlap-id') == 'old overlap-id'
     with pytest.raises(KeyError, match="'other-id' not found in the unified"):
         brainscore.load_model('unified/other-id')          # no fallback to an old registry
@@ -140,8 +142,9 @@ def test_a_name_in_both_registries_loads_unified_unless_legacy_is_asked(monkeypa
 
 
 def test_a_registration_from_another_package_loads(monkeypatch):
-    monkeypatch.setitem(brainscore.model_registry, 'from-another-package', lambda: 'theirs')
-    assert brainscore.load_model('from-another-package') == 'theirs'
+    theirs = SimpleNamespace(identifier='from-another-package')
+    monkeypatch.setitem(brainscore.model_registry, 'from-another-package', lambda: theirs)
+    assert brainscore.load_model('from-another-package') is theirs
     assert 'from-another-package' in set(brainscore.list_models().identifier)
 
 
@@ -280,6 +283,7 @@ def test_the_local_assets_answer_get_copy_and_equality_after_reading_every_data_
 
 def test_the_na_score_states_the_plain_identifier_and_the_registry(monkeypatch):
     class Refusing(_Stated):
+        identifier = 'refusing-model'
         in_channels = {'vision:image'}
     monkeypatch.setitem(brainscore.model_registry, 'refusing-model', Refusing)
     monkeypatch.setattr(brainscore, 'load_benchmark', lambda identifier: _Benchmark())
