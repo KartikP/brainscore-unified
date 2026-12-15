@@ -1,4 +1,6 @@
-"""Qualify native-environment recording and intervention with a small trained model.
+"""For maintainers: a check of recording and interventions in experiments before a release. The engine (loading and scoring) does not need it.
+
+Qualify native-environment recording and intervention with a small trained model.
 
 SmolVLM-256M reads the rendered GridGameEnvironment frame on CPU with greedy
 decoding. The script compares four runs on the same seeds:

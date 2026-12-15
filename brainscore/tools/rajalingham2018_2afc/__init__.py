@@ -1,4 +1,6 @@
-"""Faithful Rajalingham2018 2-AFC — the model makes the actual side-by-side
+"""For a study of the Rajalingham2018 choice task as a two-choice trial. The engine (loading and scoring) and the registered benchmarks do not need it.
+
+Faithful Rajalingham2018 2-AFC — the model makes the actual side-by-side
 match-to-sample choice, scored as a subject against the human pool.
 
 The original ``Rajalingham2018-i2n`` reconstructs the binary task from a global

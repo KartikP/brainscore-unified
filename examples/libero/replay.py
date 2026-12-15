@@ -1,4 +1,6 @@
-"""Compare recorded actions with fresh predictions for the same observations.
+"""For maintainers: a check of the LIBERO robot policy route against its own evaluator. The engine (loading and scoring) does not need it.
+
+Compare recorded actions with fresh predictions for the same observations.
 
 A serve_bridge.py record is a transport capture: 'complete' means its one
 evaluator session closed with every request answered, not that the evaluation

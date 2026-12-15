@@ -1,4 +1,6 @@
-"""Driver: run the faithful Rajalingham2018 2-AFC on a model and score it.
+"""For a study of the Rajalingham2018 choice task as a two-choice trial. The engine (loading and scoring) and the registered benchmarks do not need it.
+
+Driver: run the faithful Rajalingham2018 2-AFC on a model and score it.
 
 Every path is a ``BrainScoreModel`` whose ``answer`` part is the path's chooser;
 the driver runs the trials with ``behavioral_response`` inside a Witness, which

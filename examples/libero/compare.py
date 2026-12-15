@@ -1,4 +1,6 @@
-"""Summarize complete paired evaluations without asserting scientific equivalence.
+"""For maintainers: a check of the LIBERO robot policy route against its own evaluator. The engine (loading and scoring) does not need it.
+
+Summarize complete paired evaluations without asserting scientific equivalence.
 
 Each side is labelled with its scope. Reports from serve_bridge.py are
 'transport' only. A report from serve_tool_bridge.py also needs that run's

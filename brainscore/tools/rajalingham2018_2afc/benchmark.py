@@ -1,4 +1,6 @@
-"""Faithful 2-AFC Rajalingham2018 — score any per-trial choice stream against humans.
+"""For a study of the Rajalingham2018 choice task as a two-choice trial. The engine (loading and scoring) and the registered benchmarks do not need it.
+
+Faithful 2-AFC Rajalingham2018 — score any per-trial choice stream against humans.
 
 The original ``Rajalingham2018-i2n`` reconstructs the binary task post-hoc from a
 global 24-way classifier softmax. This variant scores models that make the *actual*

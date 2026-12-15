@@ -1,4 +1,6 @@
-"""Record exposed reasoning from a synthetic subject; no model download."""
+"""For maintainers: a check of recording and interventions in experiments before a release. The engine (loading and scoring) does not need it.
+
+Record exposed reasoning from a synthetic subject; no model download."""
 import argparse
 from contextlib import contextmanager
 from pathlib import Path

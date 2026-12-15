@@ -1,4 +1,6 @@
-"""Model-free CPU checks for long runs, tool effects and independent workers.
+"""For maintainers: a check of recording and interventions in experiments before a release. The engine (loading and scoring) does not need it.
+
+Model-free CPU checks for long runs, tool effects and independent workers.
 
 This exercises a fixed-weight fixture, not a trained policy or scientific benchmark.
 Run from an installed UMI environment: python run.py --out results --steps 1000.

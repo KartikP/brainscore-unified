@@ -1,4 +1,6 @@
-"""Fit one contrastive direction and reuse signed doses with probes on a CPU fixture."""
+"""For maintainers: a check of the interpretability tools before a release. The engine (loading and scoring) does not need it.
+
+Fit one contrastive direction and reuse signed doses with probes on a CPU fixture."""
 import argparse
 from contextlib import contextmanager
 from pathlib import Path

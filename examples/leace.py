@@ -1,4 +1,6 @@
-"""Fit, save, reload and apply LEACE alongside probes; CPU fixture, no downloads."""
+"""For maintainers: a check of the interpretability tools before a release. The engine (loading and scoring) does not need it.
+
+Fit, save, reload and apply LEACE alongside probes; CPU fixture, no downloads."""
 import argparse
 from contextlib import contextmanager
 from pathlib import Path

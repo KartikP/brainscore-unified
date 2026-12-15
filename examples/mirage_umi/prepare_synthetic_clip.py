@@ -1,4 +1,6 @@
-"""Create an explicit synthetic audiovisual/text input, without human data."""
+"""For maintainers: a check of the MIRAGE route against its own command line. The engine (loading and scoring) does not need it.
+
+Create an explicit synthetic audiovisual/text input, without human data."""
 
 import argparse
 import json

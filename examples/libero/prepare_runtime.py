@@ -1,4 +1,6 @@
-"""Generate a build-only repair for the pinned upstream LIBERO Dockerfile.
+"""For maintainers: a check of the LIBERO robot policy route against its own evaluator. The engine (loading and scoring) does not need it.
+
+Generate a build-only repair for the pinned upstream LIBERO Dockerfile.
 
 Keep the upstream checkout clean so the evaluator can verify its revision.
 The repair pins source-package build tools and installs missing transitive

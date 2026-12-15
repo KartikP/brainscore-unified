@@ -1,4 +1,6 @@
-"""Serve a recorded reference or UMI route using OpenPI's websocket protocol.
+"""For maintainers: a check of the LIBERO robot policy route against its own evaluator. The engine (loading and scoring) does not need it.
+
+Serve a recorded reference or UMI route using OpenPI's websocket protocol.
 
 The record is a transport capture, not evidence that an evaluation finished.
 It closes 'complete' only if exactly one evaluator session connected and closed

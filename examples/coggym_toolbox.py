@@ -1,4 +1,6 @@
-"""Qualify CogGym recording and intervention with a cached, small trained model.
+"""For maintainers: a check of recording and interventions in experiments before a release. The engine (loading and scoring) does not need it.
+
+Qualify CogGym recording and intervention with a cached, small trained model.
 
 This CPU smoke run uses Hu2023Fine/exp1; it is not a leaderboard reproduction.
 It needs a ready CogGym folder (made by Brain-Score at a first load) and a model snapshot,

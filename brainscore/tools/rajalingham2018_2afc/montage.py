@@ -1,4 +1,6 @@
-"""Compose one 2-AFC trial into a single image — exactly what the model sees.
+"""For a study of the Rajalingham2018 choice task as a two-choice trial. The engine (loading and scoring) and the registered benchmarks do not need it.
+
+Compose one 2-AFC trial into a single image — exactly what the model sees.
 
 Layout mirrors the human match-to-sample screen: the briefly-shown SAMPLE image
 on top, then the two object choice tokens side by side (LEFT / RIGHT). The model

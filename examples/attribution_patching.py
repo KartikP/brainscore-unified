@@ -1,4 +1,6 @@
-"""Check attribution and exact patches on a cached GPT-2 model, on CPU.
+"""For maintainers: a check of the interpretability tools before a release. The engine (loading and scoring) does not need it.
+
+Check attribution and exact patches on a cached GPT-2 model, on CPU.
 
 This one-pair example tests the tools. It does not discover a general circuit,
 measure held-out performance, or reproduce the arithmetic paper.

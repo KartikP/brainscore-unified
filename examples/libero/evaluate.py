@@ -1,4 +1,6 @@
-"""Run the pinned OpenPI evaluator with per-trial receipts and visible errors.
+"""For maintainers: a check of the LIBERO robot policy route against its own evaluator. The engine (loading and scoring) does not need it.
+
+Run the pinned OpenPI evaluator with per-trial receipts and visible errors.
 
 Run in the LIBERO environment (Python 3.8 is supported). UMI runs in a separate
 bridge process. Task logic, initial states, preprocessing, and scoring are

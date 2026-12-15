@@ -1,4 +1,6 @@
-"""Rerun saved OpenPI requests through UMI's common experiment runner.
+"""For maintainers: a check of the LIBERO robot policy route against its own evaluator. The engine (loading and scoring) does not need it.
+
+Rerun saved OpenPI requests through UMI's common experiment runner.
 
 Requires a freshly initialized policy server and the same checkpoint/runtime
 profile as the source. This does not run LIBERO physics or reproduce task scores.

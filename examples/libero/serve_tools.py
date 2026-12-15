@@ -1,4 +1,6 @@
-"""Serve a trained OpenPI JAX policy with request-scoped experiment tools.
+"""For maintainers: a check of the LIBERO robot policy route against its own evaluator. The engine (loading and scoring) does not need it.
+
+Serve a trained OpenPI JAX policy with request-scoped experiment tools.
 
 Run in the pinned OpenPI environment with the four UMI repositories on
 PYTHONPATH. The checkpoint and its normalization files must already be local.
