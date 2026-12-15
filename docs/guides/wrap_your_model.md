@@ -323,7 +323,7 @@ model_registry['my-video-model'] = declares(load_video_model, inputs={'vision:vi
                                             outputs={'neural:IT'})
 ```
 
-The factory works as before. `score('my-video-model', ...)` and `score('unified/my-video-model', ...)` read the statement; the N/A answer has the same `status`, `reason` and `missing_channels` as after a load. A pair that the statement accepts loads and runs as usual. `load_model` compares the statement with the loaded model and raises `LoadError` when they differ. The benchmark is still built first, and some benchmarks read data then. Write the channels of the loaded model, `control` too when the model takes it.
+The factory works as before. `score('my-video-model', ...)` and `score('unified/my-video-model', ...)` read the statement. It answers N/A before the load only for a missing input, or a missing output that no wired part can derive; that answer has the same `status`, `reason` and `missing_channels` as after a load. A missing `behavior:choice` or `behavior:probabilities` waits for the load, because the loaded model can name the `behavior_map` line to write. A pair that the statement accepts loads and runs as usual. `load_model` compares the statement with the loaded model and raises `LoadError` when they differ. The benchmark is still built first, and some benchmarks read data then. Write the channels of the loaded model, `control` too when the model takes it.
 
 ## A person as the subject
 

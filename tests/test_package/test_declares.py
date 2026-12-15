@@ -78,3 +78,26 @@ def test_the_statement_of_each_declared_model_is_the_channels_of_its_model(folde
                             extractor={'video': _Extractor()})
     stated = model_registry[key]
     assert stated.inputs == frozenset(model.in_channels) and stated.outputs == frozenset(model.out_channels)
+
+
+def test_a_refusal_that_the_loaded_model_can_explain_waits_for_the_load(factory):
+    """A readout derives ``behavior:choice``; only the loaded model gives the line to write, so the statement gives no
+    early answer and the answer is the one after the load."""
+    from tests.test_package.test_score_not_applicable import _ChoiceBenchmark, _CountingExtractor
+
+    def make():
+        factory.calls.append(1)
+        return BrainScoreModel(KEY, extractor={'text': _CountingExtractor()}, region_layer_map={},
+                               behavioral_readout_layer='late')
+    model = make()
+    model_registry[KEY] = declares(make, inputs=model.in_channels, outputs=model.out_channels)
+    result = brainscore.score(KEY, _ChoiceBenchmark(), check_mem=False)
+    assert factory.calls == [1, 1] and result.attrs['status'] == 'N/A'
+    assert "state it: behavior_map={'behavior:choice': ('readout', 'argmax')}" in result.attrs['reason']
+
+
+def test_a_missing_input_is_still_answered_before_the_load(factory):
+    from tests.test_package.test_score_not_applicable import _ChoiceBenchmark
+    model_registry[KEY] = declares(factory, inputs={'vision:image'}, outputs={'behavior:choice'})
+    result = brainscore.score(KEY, _ChoiceBenchmark(), check_mem=False)
+    assert factory.calls == [] and result.attrs['status'] == 'N/A' and result.attrs['missing_channels'] == ['text']

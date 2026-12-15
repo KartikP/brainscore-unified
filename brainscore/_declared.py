@@ -51,9 +51,15 @@ def statement(model_identifier: str):
 
 def refusal(name: str, stated: _Declared, benchmark):
     """The ``CompatibilityError`` of core's check for a model with the stated channels, or None. Only a refusal
-    of channels counts: the statement has no traits, so any other refusal is left to the check after the load."""
+    of channels counts: the statement has no traits, so any other refusal is left to the check after the load.
+    A refusal that names a format which a wired part can derive (``statement_hint`` of ``_model/owners.py``,
+    for example ``behavior:choice`` by a readout's argmax) is also left to that check: only the loaded model tells
+    whether the answer adds the line to write, and the early answer must be the same as the late one."""
     from brainscore_core.compatibility import CompatibilityError, check_compatibility
     from brainscore_core.contract import Subject
+    from brainscore._model.owners import _PART_FORMATS
+    derivable = {channel for formats in _PART_FORMATS.values() for channel, how in formats.items()
+                 if how not in (None, 'link')}
 
     class Stated(Subject):
         identifier = name
@@ -65,7 +71,7 @@ def refusal(name: str, stated: _Declared, benchmark):
     try:
         check_compatibility(Stated(), benchmark)
     except CompatibilityError as error:
-        if error.channels:
+        if error.channels and not error.channels & derivable:
             return error
     return None
 
