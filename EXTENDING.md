@@ -118,6 +118,23 @@ Factories that fetch multi-gigabyte checkpoints should use the local pre-downloa
 guard of `brainscore.model_helpers.downloads` before any loader call; see [model downloads](docs/reference/model_downloads.md) and
 `brainscore/models/blip2_opt_2_7b/model.py` for the pattern.
 
+A plugin that fetches one file itself (weights or a data file) uses `download` of the same module: it
+continues a cut download, retries, runs your check, and gives the file its final name only when it is complete.
+
+```python
+import hashlib
+from brainscore.model_helpers.downloads import download
+
+SHA256 = '<the recorded sha256>'
+
+
+def fetch_weights(folder):
+    def check(part):
+        if hashlib.sha256(part.read_bytes()).hexdigest() != SHA256:
+            raise OSError(f'{part}: the sha256 is not the recorded one')
+    return download('https://example.org/my-weights.bin', folder / 'my-weights.bin', check=check, resume=True)
+```
+
 A custom extractor should expose output-affecting state through `cache_config()`.
 Disable result caching if that state cannot be represented. Make `.data` alias or
 NumPy weight edits only between scoring runs, because they bypass within-run change

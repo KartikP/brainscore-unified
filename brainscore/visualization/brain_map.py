@@ -197,7 +197,7 @@ def fetch_schaefer_fsaverage_annot(n_parcels: int = 1000, networks: int = 7,
     """
     import os
     import nibabel as nib
-    from brainscore._download import download
+    from brainscore.model_helpers.downloads import download
 
     os.makedirs(cache_dir, exist_ok=True)
     base = ("https://raw.githubusercontent.com/ThomasYeoLab/CBIG/master/"

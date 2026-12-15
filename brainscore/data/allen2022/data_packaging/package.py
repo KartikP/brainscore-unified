@@ -35,7 +35,7 @@ from pathlib import Path
 import numpy as np
 from brainscore_core.supported_data_standards import sha1_hash
 
-from brainscore.data._download import download
+from brainscore.model_helpers.downloads import download
 
 STORE = 'https://natural-scenes-dataset.s3.amazonaws.com/'
 SESSIONS = {1: 40, 2: 40, 3: 32, 4: 30, 5: 40, 6: 32, 7: 40, 8: 30}     # the sessions of the NSD store

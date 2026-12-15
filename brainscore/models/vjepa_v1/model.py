@@ -112,7 +112,7 @@ def _download_checkpoint(url: str, dest: Path, identifier: str = 'vjepa1-vitl') 
     file_preflight(identifier, url, dest, approximate_gb=5.2)       # a training checkpoint, larger than the model
     if dest.exists() and dest.stat().st_size > 0:
         return dest
-    from brainscore.models._download import download
+    from brainscore.model_helpers.downloads import download
     return download(url, dest, resume='etag')
 
 

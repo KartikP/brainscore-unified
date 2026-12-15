@@ -1,12 +1,13 @@
-"""The one file download of ``brainscore._download``, against a local HTTP server: a cut download continues, a
+"""The one file download, ``brainscore.model_helpers.downloads.download``, against a local HTTP server: a cut download continues, a
 file gets its name only when it is complete, and a part file of an earlier run continues only when allowed."""
 import http.server
 import threading
 
 import pytest
 
-from brainscore import _download
-from brainscore._download import download
+import time
+
+from brainscore.model_helpers.downloads import download
 
 CONTENT = bytes(range(256)) * 64
 
@@ -79,7 +80,7 @@ def server():
 @pytest.fixture(autouse=True)
 def no_wait(monkeypatch):
     waited = []
-    monkeypatch.setattr(_download.time, 'sleep', waited.append)
+    monkeypatch.setattr(time, 'sleep', waited.append)
     return waited
 
 

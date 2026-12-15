@@ -49,7 +49,7 @@ from pathlib import Path
 
 import numpy as np
 
-from brainscore.data._download import download
+from brainscore.model_helpers.downloads import download
 from brainscore.data.things_eeg2.data import sha256
 
 PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))
@@ -83,7 +83,7 @@ def fetch(name: str, source: Path, work: Path, read: list) -> Path:
     """The source file ``name``: from ``source/osf/`` when there, else downloaded from OSF into ``work``; either is
     checked against its recorded sha256 and bytes. A download that ends short is continued from its last byte;
     3 attempts in a row that pass no byte beyond the largest size reached stop it, with the waits of
-    ``brainscore._download`` between them; it gets its name only after the check. Each file read is added to ``read`` (name, place, bytes, sha256)."""
+    ``brainscore.model_helpers.downloads.download`` between them; it gets its name only after the check. Each file read is added to ``read`` (name, place, bytes, sha256)."""
     row = _record()[name]
     given = source / 'osf' / name
     if given.is_file():
