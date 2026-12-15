@@ -285,3 +285,32 @@ def test_update_refuses_a_state_file_that_setup_did_not_write(installed):
     result = run_setup(installed, '--update', environments=['umi-test'])
     assert result.returncode == 1 and 'not a file that setup.sh wrote' in result.stderr
     assert heads(installed) == before
+
+
+FAILING_WRITE = '''#!/bin/sh
+# With FAKE_WRITE_FAIL set, the write of a file fails after it truncated the file (tee) or
+# before the rename (mv); else the real command runs.
+if [ -n "$FAKE_WRITE_FAIL" ]; then
+    [ "$(basename "$0")" = tee ] && : > "$1"
+    exit 1
+fi
+exec "$(basename "$0" | sed 's,^,/usr/bin/,;s,/usr/bin/mv,/bin/mv,')" "$@"
+'''
+
+
+def test_a_failed_manifest_write_keeps_the_manifest_and_a_second_update_passes(installed):
+    tmp = installed.parent
+    for name in ('tee', 'mv'):
+        (tmp / 'bin' / name).write_text(FAILING_WRITE)
+        (tmp / 'bin' / name).chmod(0o755)
+    before, recorded = heads(installed), manifest(installed)
+    targets = update_peers_and_unified(tmp, before)
+    failed = run_setup(installed, '--update', environments=['umi-test'], FAKE_WRITE_FAIL='1')
+    assert failed.returncode != 0 and 'Setup complete' not in failed.stdout
+    assert manifest(installed) == recorded
+    assert sorted(path.name for path in installed.iterdir() if path.name.startswith('install-manifest')) \
+        == ['install-manifest.txt']
+    done = run_setup(installed, '--update', environments=['umi-test'])
+    assert done.returncode == 0, done.stderr
+    assert heads(installed) == targets
+    assert f'unified   {BRANCH} {targets["unified"]}' in manifest(installed)

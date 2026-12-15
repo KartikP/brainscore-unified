@@ -105,14 +105,22 @@ peer() {    # the commit that a peer-revisions.json on stdin pins for a peer rep
 
 write_manifest() {
     # Record the exact commit of each repo so a run is reproducible / citable
-    # (branches move; this pins what was actually installed).
-    {
-        echo "# Brain-Score UMI install manifest"
-        echo "# environment $ENV_NAME (setup.sh$([[ "$LOCK" == 1 ]] && echo ' --lock'))"
-        for r in core vision language unified; do
-            printf '%-9s %s %s\n' "$r" "$BRANCH" "$(git -C "$WORKDIR/$r" rev-parse HEAD)"
-        done
-    } | tee "$MANIFEST"
+    # (branches move; this pins what was actually installed). Each commit is read first,
+    # then a complete file in the same folder replaces the manifest: a failed write leaves
+    # the old manifest whole.
+    local r commit lines="" mode="" temporary="$MANIFEST.tmp.$$"
+    for r in core vision language unified; do
+        commit="$(git -C "$WORKDIR/$r" rev-parse HEAD)"
+        lines="$lines$(printf '%-9s %s %s' "$r" "$BRANCH" "$commit")"$'\n'
+    done
+    if [[ "$LOCK" == 1 ]]; then mode=" --lock"; fi
+    if ! printf '%s\n%s\n%s' "# Brain-Score UMI install manifest" \
+            "# environment $ENV_NAME (setup.sh$mode)" "$lines" > "$temporary" \
+        || ! mv -f "$temporary" "$MANIFEST"; then
+        rm -f "$temporary"
+        fail "Error: could not write $MANIFEST; the previous one is unchanged."
+    fi
+    cat "$MANIFEST"
 }
 
 keep_unified_tip() {
