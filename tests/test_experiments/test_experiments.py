@@ -1,5 +1,5 @@
 """Lifecycle, compatibility and domain-neutral payload tests; no model downloads."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 from types import SimpleNamespace
 import numpy as np
@@ -10,6 +10,7 @@ from brainscore.experiments import (Experiment, SessionProtocol, CallableProtoco
 from brainscore.run_record import RunRecord
 from brainscore_core.contract import Subject
 from brainscore_core.streaming import Session, StreamEvent
+from brainscore_core.events import Selection
 pytestmark = pytest.mark.unit
 
 
@@ -875,3 +876,103 @@ def test_session_protocol_relies_on_the_declared_contract(tmp_path):
                                  requested_output_channels=('behavior',))
     with pytest.raises(TypeError, match='must return a Session'):
         Experiment(subject=FixtureSubject(), protocol=undeclared, output_dir=tmp_path / 'run').run()
+
+
+@pytest.mark.parametrize('axis,expected_count', [(None, 1), (-1, 6), (1, 12)])
+def test_record_and_ablate_share_tensor_coordinates(axis, expected_count):
+    module = torch.nn.Identity()
+    provider = TorchInstrumentation({'layer': module})
+    selection = Selection(layer='layer', indices=[1], axis=axis)
+    inputs = torch.arange(1., 25.).reshape(1, 2, 3, 4)
+    captured = []
+    with provider.record([selection], lambda name, value: captured.append(value['array'])):
+        with provider.ablate([selection]):
+            output = module(inputs)
+    assert (output == 0).sum().item() == expected_count
+    # The recorder was attached before the intervention and saw the original values.
+    assert captured[0].size == expected_count
+    assert not module._forward_hooks
+    torch.testing.assert_close(module(inputs), inputs)
+
+
+@pytest.mark.parametrize('operation', ['record', 'ablate', 'scale'])
+def test_noncontiguous_flat_selection_preserves_layout_and_source(operation):
+    module = torch.nn.Identity()
+    provider = TorchInstrumentation({'layer': module})
+    inputs = torch.arange(1., 25.).reshape(1, 2, 3, 4).transpose(1, 3)
+    original = inputs.clone()
+    target = Selection(layer='layer', indices=[1], axis=None, expected_shape=tuple(inputs.shape[1:]))
+    seen = []
+    scope = (provider.record([target], lambda name, value: seen.append(value['array']))
+             if operation == 'record' else provider.ablate([target]) if operation == 'ablate'
+             else provider.scale([target], factor=0.5))
+    with scope:
+        output = module(inputs)
+    torch.testing.assert_close(inputs, original)
+    if operation == 'record':
+        np.testing.assert_equal(seen[0], original.reshape(1, -1)[:, [1]].numpy())
+    else:
+        expected = original.reshape(1, -1).clone()
+        expected[:, 1] *= 0 if operation == 'ablate' else 0.5
+        torch.testing.assert_close(output, expected.reshape(inputs.shape))
+    assert not module._forward_hooks
+
+
+def test_unsupported_coordinate_system_is_rejected_before_attaching_tools():
+    target = Selection(layer='layer', indices=[1], axis=None)
+    provider = TorchInstrumentation({'layer': torch.nn.Identity()})
+    with pytest.raises(ValueError, match='last-axis'):
+        provider.validate('attribute', [target])
+    from brainscore.experiments.backends.openpi_remote import RemoteOpenPIInstrumentation
+    with pytest.raises(ValueError, match='last-axis'):
+        RemoteOpenPIInstrumentation._scope('record', [target])
+
+
+def test_resnet_notebook_subject_works_in_experiments_and_scoring(tmp_path):
+    """Execute the notebook's actual adapter with a tiny network, without weights."""
+    import ast
+    import json
+    from pathlib import Path
+    from brainscore import score
+    from brainscore_core import Benchmark, Score, Subject
+    from brainscore_core.streaming import StreamEvent
+    from brainscore.experiments import Experiment
+    notebook = json.loads((Path(__file__).parents[2] / 'notebooks/experiments/09_recording_and_silencing_resnet18.ipynb').read_text())
+    source = next(''.join(cell['source']) for cell in notebook['cells']
+                  if 'class ImageSubject(Subject):' in ''.join(cell.get('source', [])))
+    tree = ast.parse(source)
+    adapter = next(node for node in tree.body if isinstance(node, ast.ClassDef))
+    from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly
+    from PIL import Image
+    # The notebook prepares each photo for the network; a tiny stand-in keeps the test free of weights.
+    namespace = dict(Subject=Subject, torch=torch, np=np, StreamEvent=StreamEvent,
+                     BehavioralAssembly=BehavioralAssembly, Image=Image,
+                     preprocess=lambda image: torch.from_numpy(np.asarray(image)).permute(2, 0, 1))
+    exec(compile(ast.Module(body=[adapter], type_ignores=[]), '<notebook-adapter>', 'exec'), namespace)
+    class ToFloat(torch.nn.Module):
+        def forward(self, pixels):
+            return torch.nn.functional.linear(pixels.flatten(1).float(), torch.ones(2, 3))
+    subject = namespace['ImageSubject'](ToFloat().eval())
+    inputs = np.ones((1, 1, 1, 3), dtype=np.uint8)  # one 1x1 uint8 photo with 3 colour channels
+    def session():
+        return Session([StreamEvent(channel='vision:image', payload=inputs.copy(), t_ms=0)], ['behavior'])
+    class SessionBenchmark(Benchmark):
+        identifier = 'notebook-channel-transfer'
+        parent = 'behavior'
+        required_input_channels = {'vision:image'}
+        requested_output_channels = {'behavior'}
+        def __call__(self, subject):
+            run = session()
+            subject.participate(run)
+            return Score(float(run.collect(channel='behavior').sum()))
+    result = score(subject, SessionBenchmark(), check_mem=False)
+    assert float(result) == pytest.approx(1)
+    experiment = Experiment(
+        subject=subject,
+        protocol=SessionProtocol(
+            identifier='notebook-channels', session_factory=lambda repetition: nullcontext(session()),
+            required_input_channels=['vision:image'], requested_output_channels=['behavior'],
+        ),
+        output_dir=tmp_path / 'experiment',
+    )
+    assert experiment.run().manifest['status'] == 'complete'

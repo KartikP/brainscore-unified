@@ -20,6 +20,7 @@ from brainscore_core.streaming import StreamEvent
 from brainscore_core.streaming_helpers import stimulus_session
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+from tests.brainscore_model.routing_stand_ins import Extractor, choice_answer
 
 pytestmark = pytest.mark.unit
 
@@ -170,3 +171,44 @@ def test_an_api_answer_part_sends_the_request_it_always_sent(provider, image_fir
     text = next(part['text'] for part in content if part['type'] == 'text')
     assert text == 'Real?\n\nAnswer with exactly one of: real, pseudo.'
     assert {k: v for k, v in request.items() if k in ('max_tokens', 'temperature')} == settings
+
+
+@pytest.mark.parametrize('parts', ['answer and readout', 'readout'])
+def test_the_model_parts_choose_the_behavioral_path(parts):
+    """The path is a property of the model: a model built without answer= uses its readout."""
+    import warnings
+    from brainscore_core.contract import TaskContext
+    from brainscore_core.responses import Choice
+    answer = {'answer': lambda **kwargs: 'yes'} if parts == 'answer and readout' else {}
+    model = BrainScoreModel(
+        identifier='dual-path', in_channels={'text'}, behavioral_readout_layer='layer',
+        extractor={'text': Extractor()}, **answer,
+        behavior_map={} if answer
+                           else {'behavior:choice': ('readout', 'argmax')},
+    )
+    fitting = StimulusSet({'stimulus_id': ['a', 'b'], 'sentence': ['hello', 'bye'],
+                           'label': ['yes', 'no']})
+    fitting.identifier = 'dual-path-fitting'
+    with warnings.catch_warnings(record=True) as notices:
+        warnings.simplefilter('always')
+        result = choice_answer(model, TaskContext(instruction='Choose yes.', response=Choice(['yes', 'no']),
+                                            fitting_stimuli=fitting))
+    assert not [notice for notice in notices if issubclass(notice.category, UserWarning)]
+    assert result.attrs['response']['method'] == ('generation' if answer else 'readout')
+
+
+def test_named_readout_layer_without_extractor_is_not_a_second_path():
+    import warnings
+    from brainscore_core.contract import TaskContext
+    from brainscore_core.responses import Choice
+    model = BrainScoreModel(
+        identifier='answer-only', in_channels={'text'},
+        answer=lambda **kwargs: 'yes', behavioral_readout_layer='features',
+    )
+    fitting = StimulusSet({'stimulus_id': ['a'], 'sentence': ['hello'], 'label': ['yes']})
+    fitting.identifier = 'answer-only-fitting'
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', UserWarning)
+        result = choice_answer(model, TaskContext(instruction='Choose yes.', response=Choice(['yes', 'no']),
+                                            fitting_stimuli=fitting))
+    assert result.attrs['response']['method'] == 'generation'

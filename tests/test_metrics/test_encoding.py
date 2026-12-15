@@ -698,3 +698,17 @@ def test_without_himalaya_what_a_banded_score_states_is_an_error_that_names_the_
     monkeypatch.setitem(sys.modules, 'himalaya', None)        # the import fails
     with pytest.raises(ImportError, match='pip install himalaya==0.4.11'):
         banded_ridge_stated([1.0])          # a benchmark calls it when it is made: before any model pass
+
+
+def test_feature_projection_validates_basis_and_preserves_no_compression():
+    from brainscore.metrics.encoding import FeatureProjection
+    projection = FeatureProjection(5)
+    features = np.eye(2, dtype=np.float32)
+    with pytest.raises(ValueError, match='training data'):
+        projection.transform(features)
+    np.testing.assert_array_equal(projection.fit(features, ['a', 'b']).transform(
+        features, ['a', 'b']), features)
+    with pytest.raises(ValueError, match='identities/order'):
+        projection.transform(features, ['b', 'a'])
+    with pytest.raises(ValueError, match='width'):
+        projection.transform(np.ones((2, 3)))

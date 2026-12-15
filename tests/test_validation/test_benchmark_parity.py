@@ -18,7 +18,7 @@ from brainscore.validation.benchmark_parity import (
     adapter_score_tolerance,
     assert_pereira_activations, assert_pereira_score_drift, fp32_ulp_tolerance, validate_case,
 )
-from tests.test_package.test_umi_review_regressions import language_pair, _stimuli
+from tests.text_pair_stand_ins import language_pair, _stimuli
 
 pytestmark = pytest.mark.integration
 

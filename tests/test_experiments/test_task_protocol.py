@@ -3,7 +3,7 @@
 The subject's network counts forward passes, so these check that each
 stimulus is presented once per trial for both measurements.
 """
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 import numpy as np
 import pytest
@@ -20,6 +20,9 @@ from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 from brainscore.experiments import (Experiment, Intervene, RecordBehavior, RecordNeural,
                                     TaskProtocol)
 from brainscore.model_helpers.text_wrapper import TextWrapper
+from brainscore.experiments import Repetition, SessionProtocol
+from brainscore_core.streaming import Session
+from types import SimpleNamespace
 
 pytestmark = pytest.mark.unit
 
@@ -928,3 +931,57 @@ def test_each_event_of_a_tool_states_the_tool_identifier_of_the_plan(tmp_path):
     assert any(event['source'] == 'silence' for event in tool_events)
     assert all(event['tool_identifier'] == planned[event['source']] for event in tool_events)
     assert all(event['tool_identifier'] is None for event in events if event['source'] == 'protocol')
+
+
+@pytest.mark.parametrize('conditions', [None, ['normal'], ['normal', 'changed']])
+def test_factory_argument_does_not_change_when_conditions_are_added(conditions):
+    requests = []
+    @contextmanager
+    def factory(repetition):
+        requests.append(repetition)
+        yield Session(())
+    protocol = SessionProtocol(identifier='stable', session_factory=factory, conditions=conditions)
+    subject = SimpleNamespace(reset=lambda: None, participate=lambda session: None)
+    context = SimpleNamespace(repetition=lambda *a, **k: nullcontext(), publish=lambda *a: None,
+                              experiment=SimpleNamespace(tools=()))
+    protocol.run(subject, context)
+    assert all(isinstance(request, Repetition) and request.identifier == 0 for request in requests)
+
+
+def test_identifier_factory_is_an_explicit_compatibility_option():
+    requests = []
+    @contextmanager
+    def factory(identifier):
+        requests.append(identifier)
+        yield Session(())
+    protocol = SessionProtocol(identifier='old', session_factory=factory, factory_argument='identifier')
+    protocol.run(SimpleNamespace(reset=lambda: None, participate=lambda session: None),
+                 SimpleNamespace(repetition=lambda *a, **k: nullcontext(), publish=lambda *a: None,
+                              experiment=SimpleNamespace(tools=())))
+    assert requests == [0]
+
+
+def test_experiment_refuses_unregistered_channels_as_scoring_does():
+    """An experiment uses the compatibility rule of score(): a channel must be registered."""
+    from brainscore_core.contract import Subject
+    from tests.unregistered import unregistered_family
+    family = unregistered_family()
+
+    class Exploratory(Subject):
+        identifier = 'exploratory'
+        in_channels = {family}
+        out_channels = {'behavior'}
+
+        def participate(self, session):
+            pass
+
+    subject = Exploratory()
+    protocol = SessionProtocol(
+        identifier='exploratory', session_factory=lambda repetition: None,
+        required_input_channels=[family], requested_output_channels=['behavior'],
+    )
+    with pytest.raises(ValueError, match=family):
+        protocol.validate(subject)
+    subject.in_channels = {'behavior'}
+    with pytest.raises(ValueError, match='registry marks'):
+        protocol.validate(subject)
