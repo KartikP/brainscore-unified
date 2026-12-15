@@ -47,7 +47,7 @@ def test_the_registered_variants_read_the_regions_of_the_record():
     assert 'Yeatman2021-lexical_decision-image' not in loaders     # the old names are removed
 
 
-def _noisy_model(calls=None, statement=True, time_bins=0, answered=None):
+def _noisy_model(calls=None, statement=True, time_bins=0, answered=None, plain=lambda n: False):
     """A subject whose layer carries the label only weakly, so its accuracy is neither 0 nor 1
     (deterministic: seeded by each word's number). The layer is its language_system region and
     its readout layer."""
@@ -68,6 +68,8 @@ def _noisy_model(calls=None, statement=True, time_bins=0, answered=None):
         values, dims = np.array(rows), ['presentation', 'neuroid']
         coords = {'stimulus_id': ('presentation', ids), 'sentence': ('presentation', list(stimuli['sentence'])),
                   'neuroid_id': ('neuroid', [f'n{i}' for i in range(4)]), 'layer': ('neuroid', [layers[0]] * 4)}
+        if plain(len(ids)):                      # stimulus_id alone: the plain presentation index
+            del coords['sentence']
         if time_bins:
             values, dims = np.repeat(values[:, :, None], time_bins, axis=2), dims + ['time_bin']
             coords.update({'time_bin_start': ('time_bin', [10 * b for b in range(time_bins)]),
@@ -150,6 +152,15 @@ def test_the_readout_variant_refuses_a_subject_that_does_not_answer_each_word_ex
 
 def test_the_readout_variant_accepts_the_words_in_any_order(synthetic_roar):
     assert _readout()(_noisy_model(answered=lambda n: slice(None, None, -1))).attrs['raw'] == _readout()(_noisy_model()).attrs['raw']
+
+
+@pytest.mark.parametrize('n', [400, 100])
+@pytest.mark.parametrize('order', [slice(None), slice(None, None, -1)])
+def test_the_readout_variant_reads_the_ids_of_a_response_with_stimulus_id_as_its_only_coordinate(
+        synthetic_roar, n, order):
+    """The fitting response or the test response in this form, in either order, gives the normal raw value."""
+    model = _noisy_model(answered=lambda count: order, plain=lambda count: count == n)
+    assert _readout()(model).attrs['raw'] == _readout()(_noisy_model()).attrs['raw']
 
 
 def test_the_readout_variant_refuses_a_recording_with_two_time_bins(synthetic_roar):
