@@ -61,6 +61,7 @@ The experiment sends inputs to the subject on named channels; the subject answer
 
 - [Core concepts](02_core_concepts.md): the words that every other page uses, what each one is responsible for and how they connect.
 - [Lessons](../notebooks/README.md#lessons): one concept per notebook, starting with [your first subject](../notebooks/lessons/01_your_first_subject.ipynb); then the [experiments](../notebooks/README.md#experiments), worked studies that use them.
+- [Example scripts](../examples/README.md): scripts that show a tool, test the tools on real models, or compare with the original software.
 
 ## Look up
 
