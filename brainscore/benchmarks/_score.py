@@ -38,7 +38,9 @@ trial (``response_state``) and writes:
   that no trial was answered; ``'valid'`` otherwise. Such a result is returned, not
   raised.
 
-A metric selects its valid rows with ``answer['response_state'].values == 'valid'``.
+A metric selects its valid rows with ``answer['response_state'].values == 'valid'``;
+:func:`chosen_labels` gives the label of each trial of a choice answer (``None`` for an
+invalid or a missing one).
 
 ``score()`` adds ``benchmark_identifier``, ``model_identifier``,
 ``compatibility``, ``trial_memory`` and the channel provenance. A benchmark keeps
@@ -190,6 +192,17 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
         raise TypeError('answer_policy and invalid_limit describe the answers; pass answers=')
     score.attrs.update(attrs)
     return score
+
+
+def chosen_labels(answers) -> list:
+    """The label of each trial of a stored choice answer (one row per trial, a ``choice``
+    column for each label): the label whose column holds the largest value for a valid trial
+    (the first one at a tie; a NaN is never the largest), ``None`` for an invalid or a missing
+    trial (its ``response_state``, set by core)."""
+    labels = list(answers['choice'].values)
+    valid = answers['response_state'].values == 'valid'
+    picked = np.nan_to_num(answers.values, nan=-1).argmax(axis=1)
+    return [labels[index] if ok else None for index, ok in zip(picked, valid)]
 
 
 def noise_ceiling(responses: np.ndarray, image: np.ndarray, viewing: np.ndarray, n: int = 3) -> tuple:
