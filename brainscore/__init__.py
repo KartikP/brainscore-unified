@@ -385,7 +385,8 @@ _ISSUES = {'vision': 'https://github.com/brain-score/vision/issues',
            'language': 'https://github.com/brain-score/language/issues'}
 _GONE_STATUS = {403, 404, 410}
 _GONE_CODES = {'403', '404', 'NoSuchKey', 'NoSuchBucket', 'AccessDenied'}
-_GONE_CLASSES = {'RepositoryNotFoundError', 'EntryNotFoundError', 'RevisionNotFoundError',
+# huggingface_hub 2 names a file that the Hub does not have RemoteEntryNotFoundError (0.36: EntryNotFoundError).
+_GONE_CLASSES = {'RepositoryNotFoundError', 'EntryNotFoundError', 'RemoteEntryNotFoundError', 'RevisionNotFoundError',
                  'GatedRepoError', 'FileURLRetrievalError'}
 
 
@@ -406,7 +407,8 @@ def _gone(error) -> bool:
 
 # A request to a server got no answer: an error in the chain whose class comes from a request library and names a
 # connection or a timeout. The same error class of other code (a simulator or a policy server here) is not one.
-_REQUEST_LIBRARIES = {'botocore', 'requests', 'urllib3', 'httpx', 'httpcore', 'huggingface_hub'}
+# huggingface_hub 2 requests through httpx2 and httpcore2 (0.36: requests; 1.x: httpx).
+_REQUEST_LIBRARIES = {'botocore', 'requests', 'urllib3', 'httpx', 'httpcore', 'httpx2', 'httpcore2', 'huggingface_hub'}
 
 
 def _connection_failure(error):

@@ -82,6 +82,13 @@ def test_missing_weights_are_found_through_wrapping_errors():
         assert 'no longer at the address' in _raise_inside(wrapped)
 
 
+def test_a_file_that_the_hub_does_not_have_counts_as_gone():
+    """huggingface_hub 2 names it RemoteEntryNotFoundError, 0.36 EntryNotFoundError; the class name counts."""
+    for name in ('EntryNotFoundError', 'RemoteEntryNotFoundError'):
+        assert 'weights are no longer at the address' in _raise_inside(
+            _library_error('huggingface_hub.errors', name)('404 Client Error: Entry Not Found'))
+
+
 def test_s3_missing_key_counts_as_gone():
     class ClientError(Exception):
         response = {'Error': {'Code': 'NoSuchKey'}}
@@ -147,12 +154,14 @@ def _offline(kind):
     return {'botocore': lambda: botocore.exceptions.EndpointConnectionError(endpoint_url='https://s3.amazonaws.com/x'),
             'proxy': lambda: botocore.exceptions.ProxyConnectionError(proxy_url='http://127.0.0.1:9', error='refused'),
             'requests': lambda: _library_error('requests.exceptions', 'ConnectionError')('Max retries exceeded'),
-            'httpx': lambda: _library_error('httpx', 'ConnectError')('[Errno 61] Connection refused')}[kind]()
+            'httpx': lambda: _library_error('httpx', 'ConnectError')('[Errno 61] Connection refused'),
+            'httpx2': lambda: _library_error('httpx2._exceptions', 'ConnectError')('[Errno 61] Connection refused'),
+            'httpcore2': lambda: _library_error('httpcore2._exceptions', 'ConnectTimeout')('timed out')}[kind]()
 
 
 @pytest.mark.parametrize('domain, files', [('vision', 'data'), ('language', 'data'),
                                            ('unified', 'neural or behavioral data'), ('unified', 'weights')])
-@pytest.mark.parametrize('kind', ['botocore', 'proxy', 'requests', 'httpx'])
+@pytest.mark.parametrize('kind', ['botocore', 'proxy', 'requests', 'httpx', 'httpx2', 'httpcore2'])
 def test_a_request_that_gets_no_answer_gives_a_load_error(domain, files, kind):
     from botocore.exceptions import NoCredentialsError
     offline = _offline(kind)
