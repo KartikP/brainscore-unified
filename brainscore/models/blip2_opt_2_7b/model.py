@@ -214,6 +214,9 @@ def load_blip2(identifier: str):
         torch_dtype=torch.float16,
         **download,
     )
+    # The Q-Former's attention named eager: transformers 5 gives it sdpa by default. On 4.57 the Q-Former
+    # computes its attention itself and reads no setting, so the name changes nothing there.
+    blip_model.qformer.set_attn_implementation('eager')
     # Pin the image-processor implementation: transformers 5 rebinds the class
     # names, moving the default from PIL to torchvision and shifting pixels.
     blip_processor = AutoProcessor.from_pretrained('Salesforce/blip2-opt-2.7b', **download)

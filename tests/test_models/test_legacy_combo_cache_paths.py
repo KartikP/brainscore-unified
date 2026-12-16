@@ -40,10 +40,18 @@ class _Tower(torch.nn.Module):
         return x
 
 
+class _QFormer(torch.nn.Module):
+    """The BLIP-2 Q-Former stand-in: its attention setting is named at the load."""
+
+    def set_attn_implementation(self, name):
+        pass
+
+
 class _Checkpoint(torch.nn.Module):
     def __init__(self):
         super().__init__()
         self.vision_model = _Tower()
+        self.qformer = _QFormer()
 
 
 class _Processor:
