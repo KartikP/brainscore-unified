@@ -4,7 +4,6 @@ synthetic data behind the registered loaders (``tests/lahner_synthetic.py``): a 
 is scored through ``participate``; no model, no download.
 """
 import numpy as np
-import pytest
 from sklearn.decomposition import TruncatedSVD
 
 from brainscore.benchmarks.lahner2024.benchmark_timeresolved import (

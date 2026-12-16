@@ -1,0 +1,66 @@
+name: plugin lint
+# Read the plugin folders that a pull request changes with python -m brainscore.lint,
+# and their changed Python files with ruff (rules: [tool.ruff.lint] in pyproject.toml).
+# Every plugin is read on a manual start and when a file in FULL of
+# tools/changed_plugins.py changed. With no plugin changed the job ends green
+# before any install (no paths filter: a required check would wait for ever).
+# Pull requests from forks are untrusted: no secret, a read-only token, and file
+# names go from git to the linters through NUL-separated files, never a shell.
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lint:
+    name: plugin lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Find the changed plugins
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          changed="$RUNNER_TEMP/changed"
+          if [ "$EVENT" = pull_request ]; then
+            git diff -z --name-only --no-renames "$BASE_SHA...$HEAD_SHA" > "$changed"
+            all=()
+          else
+            : > "$changed"
+            all=(--all)
+          fi
+          python3 -I tools/changed_plugins.py folders "${all[@]}" < "$changed" > "$RUNNER_TEMP/folders"
+          python3 -I tools/changed_plugins.py files "${all[@]}" < "$changed" > "$RUNNER_TEMP/files"
+          if [ -s "$RUNNER_TEMP/folders" ]; then
+            tr '\0' '\n' < "$RUNNER_TEMP/folders"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No plugin folder changed: nothing to lint."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.scope.outputs.run == 'true'
+        with:
+          python-version: '3.11'
+      - name: Install core at its pin and ruff
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          core=$(python -I -c 'import json; print(json.load(open("install/peer-revisions.json"))["core"])')
+          if ! [[ "$core" =~ ^[0-9a-f]{40}$ ]]; then echo "The core pin is not a full SHA."; exit 1; fi
+          python -m pip install --disable-pip-version-check \
+            "brainscore_core @ git+https://github.com/brain-score/core@$core" "ruff==0.17.7"
+      - name: python -m brainscore.lint
+        if: steps.scope.outputs.run == 'true'
+        run: xargs -0 -r python -m brainscore.lint < "$RUNNER_TEMP/folders"
+      - name: ruff check
+        if: steps.scope.outputs.run == 'true' && !cancelled()
+        run: xargs -0 -r ruff check --no-cache --output-format=concise < "$RUNNER_TEMP/files"

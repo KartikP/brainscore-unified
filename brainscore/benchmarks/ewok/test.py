@@ -1,6 +1,5 @@
 """Local data preparation, protocol fidelity and ordinary UMI tool integration."""
 import json
-from pathlib import Path
 import subprocess
 import sys
 
@@ -580,7 +579,6 @@ def test_an_empty_context_is_refused_as_ewok_cannot_score_it(tiny_lm):
 
 def test_a_subject_without_a_likelihood_part_is_na(prepared):
     """Raw scores come only from a likelihood part; no softmax and no guess."""
-    from brainscore_core.compatibility import CompatibilityError
     benchmark = brainscore.load_benchmark('EWoK-core-1.0-logprobs', root=prepared)
     for subject in (chooser(), BrainScoreModel('answers', in_channels={'text'},
                                                  answer=lambda stimulus_row, instruction, label_set: '1')):
@@ -904,7 +902,6 @@ def test_stated_change_a_finite_log_probability_row_with_no_raw_answer_raises(pr
             while session.next_input() is not None:
                 pass
             ids = list(session.stimuli['stimulus_id'])
-            options = [list(o) for o in session.stimuli['options']]
             session.respond(StreamEvent('behavior:log_probabilities', BehavioralAssembly(
                 np.array([[-1.0, -2.0]] * len(ids)), dims=['presentation', 'choice'], coords={
                     'stimulus_id': ('presentation', ids), 'choice': [0, 1],

@@ -126,7 +126,7 @@ def read(reply: str, form: str, pointer, size) -> tuple:
     """The reply's ``computer_use`` calls as motor acts of ``form`` (positions: pixels of a ``size`` picture), and
     the problems (None acts when there is one). ``pointer`` is where the pointer is, in pixels."""
     width, height = size
-    acts, problems, at = [], [], list(pointer)
+    acts, problems = [], []
     calls = CALL.findall(reply)
     if not calls:
         return None, ['the reply holds no <tool_call> of computer_use']
@@ -154,13 +154,13 @@ def read(reply: str, form: str, pointer, size) -> tuple:
             elif action in ('mouse_move', 'left_click_drag'):
                 return None, [f'call {number}: {action} needs a coordinate']
             if action == 'mouse_move':
-                acts.append({'act': 'move', 'x': point[0], 'y': point[1]}); at = point
+                acts.append({'act': 'move', 'x': point[0], 'y': point[1]})
             elif action in ('left_click', 'double_click', 'triple_click'):
                 if coordinate is not None:
-                    acts.append({'act': 'move', 'x': point[0], 'y': point[1]}); at = point
+                    acts.append({'act': 'move', 'x': point[0], 'y': point[1]})
                 acts += [{'act': 'down'}, {'act': 'up'}] * {'left_click': 1, 'double_click': 2, 'triple_click': 3}[action]
             elif action == 'left_click_drag':
-                acts += [{'act': 'down'}, {'act': 'stroke', 'points': [point]}, {'act': 'up'}]; at = point
+                acts += [{'act': 'down'}, {'act': 'stroke', 'points': [point]}, {'act': 'up'}]
             elif action == 'key':
                 keys = arguments.get('keys')
                 keys = [keys] if isinstance(keys, str) else keys

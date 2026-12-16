@@ -1,4 +1,3 @@
-import pytest
 from brainscore import load_model
 
 
