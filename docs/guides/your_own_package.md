@@ -115,7 +115,7 @@ status = json.loads((result.directory / 'experiment.json').read_text())['status'
 print(status, counter.count)   # complete 2
 ```
 
-The session checks each answer against the catalog entry: a gaze of the wrong shape is refused (`payload failed shape_validator`). The experiment keeps the outputs only when a recorder saves them, for example `RecordInputsOutputs` ([Experiments](experiments.md#tools)).
+The session checks each answer against the catalog entry: a gaze of the wrong shape is refused (`payload failed shape_validator`). The experiment keeps the outputs only when a recorder saves them, for example `RecordInputsOutputs` ([Tools](../reference/tools.md#tools-of-an-experiment)).
 
 ## Test it
 
