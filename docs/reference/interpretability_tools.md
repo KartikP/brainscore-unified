@@ -1,7 +1,8 @@
 # Interpretability tools
 
 Four tools read or change the activity of a model during a run. Each works inside an `Experiment` or around
-sessions that you run yourself (`attach_tools`), and none changes the `Subject` contract or a benchmark score.
+sessions that you run yourself (`attach_tools`). None changes the `Subject` contract or the code and formula of a
+benchmark; a tool that changes activity can change the score.
 In a run record, `.identifier` is the tool identifier (the first argument of `load_tool`) and identifies the tool;
 `.name` (the `name=` argument) is the label of this instance, so one tool can run two times with two labels.
 
@@ -29,7 +30,7 @@ A linear probe measures which labels can be decoded from activity. It does not
 change the model, and high accuracy alone does not establish that the model uses
 the decoded information. Select discovery and evaluation examples separately.
 
-This tool lives in `unified`. It uses the existing experiment instrumentation,
+It uses the existing experiment instrumentation,
 layer selections, assemblies, records, and cleanup. It adds no subject methods
 or channels and does not change the existing behavioral readout.
 
@@ -42,7 +43,7 @@ for LEACE and steering. It runs on a CPU with the bundled weights and images.
 ```
 from brainscore import load_tool
 
-probe = load_tool("linear-probe", target="layers.20", name="gender")   # a layer name
+probe = load_tool("linear-probe", target="language", name="gender")   # a layer name
 probe = probe.fit(
     discovery_activity,
     labels=discovery_labels,
@@ -137,6 +138,7 @@ these measurements. Probes do not accumulate a second in-memory history.
 
 ```
 from brainscore.tools import attach_tools
+from brainscore_core.streaming_helpers import behavioral_response
 
 with attach_tools(
     subject,
@@ -147,7 +149,7 @@ with attach_tools(
     responses = behavioral_response(subject, stimuli, task)
 ```
 
-This scope uses the experiment runner's validation, records and cleanup. It
+Here `stimuli` is a `StimulusSet` and `task` a `TaskContext`, as a benchmark gives them. This scope uses the experiment runner's validation, records and cleanup. It
 does not own model execution or resets and does not intercept session inputs or
 outputs. It records emitted tool measurements and lifecycle events. Use
 `SessionProtocol` for recordings that also capture session inputs/outputs and
@@ -189,8 +191,8 @@ specified categorical labels. Fitting delegates to the
 The tool does not establish that every representation of a concept has been
 removed or that a behavioral change is specific to that concept.
 
-Install the fitting dependency with `pip install 'brainscore[interpretability]'`
-in your coordinated UMI environment. Loading a learner or applying a saved map
+Install the fitting dependency from the folder that holds the four checkouts:
+`python -m pip install -c unified/install/v2-constraints.txt -e "./unified[interpretability]"`. Loading a learner or applying a saved map
 offline does not import the fitter, PyTorch, or transformers.
 
 [Lesson 12](../../notebooks/lessons/12_read_and_change_information.ipynb) erases "animal or vehicle" from one SqueezeNet layer,

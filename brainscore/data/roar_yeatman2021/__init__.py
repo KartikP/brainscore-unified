@@ -17,8 +17,7 @@ ASSEMBLY_VERSION_ID = 'zAOrOdPgYFoyklSkOXgqg.uW8oDqR7lj'
 data_builder_registry['Yeatman2021'] = lambda: DataBuilder(
     folder='yeatman2021',
     source='not stated. The benchmark cites the ROAR lexical decision task of Yeatman et al. 2021 '
-           'and the protocol of Honarmand et al. 2026; the files were put on the Brain-Score bucket '
-           'in unified commit e1085ba0 (2026-07-02) with no packaging script. No address and no licence '
+           'and the protocol of Honarmand et al. 2026. No packaging script, no address and no licence '
            'are recorded.',
     access='not known for the source. The hosted files are for the Brain-Score organization only: a request '
            'without access is refused (403), and no local build exists.',
@@ -30,7 +29,7 @@ data_builder_registry['Yeatman2021'] = lambda: DataBuilder(
     sha1={f'stimulus_{STIMULUS_SET_ID}.csv': STIMULUS_CSV_SHA1,
           f'stimulus_{STIMULUS_SET_ID}.zip': STIMULUS_ZIP_SHA1,
           f'assy_{ASSEMBLY_ID}.nc': ASSEMBLY_SHA1},
-    cannot='No public source is known, so no rebuild exists. A maintainer needs: the source of the '
+    cannot='No public source is known, so no rebuild exists. A rebuild needs the source of the '
            'images and the trials, and its terms, from the ROAR authors (Yeatman lab); then a script in '
            '`data_packaging/` that writes the three files, and a comparison with the registered sha1.',
 )

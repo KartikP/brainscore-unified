@@ -42,4 +42,4 @@ python -m brainscore.doctor     # checks that the folder is writable
 
 Scoring checks writable result storage before constructing either the benchmark or the model. The unified entry point also checks local assets declared for that benchmark. Data errors raised by benchmark construction therefore occur before model loading.
 
-This does not guarantee every failure is knowable in advance. Lazy or undeclared data needs, remote availability, and model compatibility without lightweight model metadata can still require later checks. Preflight does not download data to prove access or qualify scientific correctness.
+This does not guarantee every failure is knowable in advance. Lazy or undeclared data needs, remote availability, and model compatibility without lightweight model metadata can still require later checks. Preflight does not download data to prove access. The checks do not test the scientific validity of the experiment.

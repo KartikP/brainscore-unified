@@ -111,7 +111,7 @@ python -m brainscore.doctor
 
 This checks package versions, the imports and that the result cache is writable, and prints the environment fingerprint and the math threads that every score records. On Linux x86_64 with Python 3.11, in an install from the checkouts, it also gives the number of packages that differ from the full lock. This number is information, not a problem: the normal install holds only the tested versions of `v2-constraints.txt`. To compare with the scoring platform, install with `bash setup.sh --lock` and run `python -m brainscore.doctor --lock`. That lists each difference as a problem; on a platform with no lock it stops with a message. `setup.sh --lock` runs this check. A cache variable that you set (`RESULTCACHING_HOME`, `BRAINIO_HOME`, `BRAINSCORE_DATA_HOME`, `HF_HOME`, `TORCH_HOME`) to a folder on a drive that is not there (`/Volumes/<name>`, `/mnt/<name>`, `/media/<user>/<name>`) is a problem here, and `score()` refuses it; no folder is made on the system disk. Connect the drive, or set the variable to a folder on a drive that is there before you start Python. For the result cache, `RESULTCACHING_DISABLE=1` turns caching off. An empty mount folder on Linux looks like a normal folder, so this check does not see it.
 
-Lesson 1 uses images and weights committed with the lessons and downloads nothing; it is the first local result:
+Lesson 1 gives response times for four words from a small synthetic subject and downloads nothing; it is the first local result:
 
 ```bash
 cd unified/notebooks/lessons
@@ -146,7 +146,7 @@ Brain-Score works with none of these variables set. Set a variable before you st
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY` | not set | The key of each API model provider. |
 | `EWOK_ARCHIVE_PASSWORD` | not set | The password of the protected EWoK archive, from the terms of use of its authors. Only the EWoK local build reads it. |
 
-`BRAINSCORE_ENVIRONMENTS_HOME`, `AWS_REGION`, the four API key names and `EWOK_ARCHIVE_PASSWORD` are needed only for the plugins that the table names. The plugins that need an access that a new user does not have are listed in [Existing models](existing_models.md#plugins-that-need-access).
+`BRAINSCORE_ENVIRONMENTS_HOME`, `AWS_REGION`, the four API key names and `EWOK_ARCHIVE_PASSWORD` are needed only for the plugins that the table names. The plugins that need an access that the install does not give are listed in [Existing models](existing_models.md#plugins-that-need-access).
 
 ## Hardware
 

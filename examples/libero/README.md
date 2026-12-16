@@ -1,8 +1,8 @@
 # Reproduce a trained policy on LIBERO
 
-Transport results: both routes passed 10/10 smoke trials and 221 saved requests matched exactly. The full Spatial run later completed: reference 496/500 successes, UMI 488/500. Those closed-loop outcomes were not equivalent.
+Transport results: both routes passed 10/10 smoke trials and 221 saved requests matched exactly. The full Spatial run gave reference 496/500 successes, UMI 488/500. Those closed-loop outcomes were not equivalent.
 
-Historical internal-tools check (October 6, 2026): a separate ten-task check passed after a GPU recording fix. Baseline, recording and ablation each succeeded on 10/10 tasks; baseline and recording matched all 223 observations/action chunks exactly.
+Internal-tools check: in a separate ten-task check, baseline, recording and ablation each succeeded on 10/10 tasks; baseline and recording matched all 223 observations/action chunks exactly.
 
 Use the public `pi05_libero` checkpoint with OpenPI's LIBERO evaluator. The
 reference evaluator keeps control of tasks, initial states, image preprocessing,
@@ -49,7 +49,7 @@ source bundle's manifest, image IDs, dependency freezes, and GPU/driver details.
 ## Prepare on Linux with NVIDIA Docker support
 
 Stage the four repositories under one directory (`core`, `vision`, `language`,
-`unified`), including this uncommitted candidate. Keep OpenPI separately.
+`unified`). Keep OpenPI separately.
 Run these commands from the directory containing the four repositories:
 
 ```bash
@@ -249,7 +249,7 @@ Transport limits. Operational defaults, not measured budgets.
 - These limits cover transport only. They do not cancel an inference already running on the policy server, and a request that timed out may still have been processed there. Nothing bounds model inference, record or artifact writing, or a whole experiment.
 - `evaluate.py` and the helper it loads are checked for Python 3.8 syntax only; they have not been run under Python 3.8. To run the evaluator subprocess tests with another interpreter, set `UMI_EVALUATOR_PYTHON` (default: the test interpreter). It receives only the pinned `openpi-client` on `PYTHONPATH` and needs numpy, pytest, websockets, msgpack and Pillow.
 
-Qualify a tool-bridge run in the UMI environment, passing each tool run's experiment directory:
+Check a tool-bridge run in the UMI environment, passing each tool run's experiment directory:
 
 ```bash
 python examples/libero/compare.py --reference baseline-eval --umi recording-eval \
@@ -263,7 +263,7 @@ This verifies the manifests, artifact hashes, call record, receipt and report di
 
 For matched GPU processes, preserve baseline compilation choices with `XLA_FLAGS=--xla_gpu_dump_autotune_results_to=/path/to/autotune.textproto`. Subsequent conditions load that file with `--xla_gpu_load_autotune_results_from=/path/to/autotune.textproto --xla_gpu_require_complete_aot_autotune_results=true`. Set these before starting the policy process and retain the file with the run evidence.
 
-`qualify_remote_tools.py` takes the same `--checkpoint`, `--record`, `--report` and `--out` paths as the local qualification script, and tests direct-versus-remote inference before simulator use. Both scripts record the checkpoint content hash and the source evidence, write `qualification.json` with `status: failed` and the error when a check fails, and use explicit checks that still run under `python -O`.
+`qualify_remote_tools.py` takes the same `--checkpoint`, `--record`, `--report` and `--out` paths as `qualify_tools.py`, and tests direct-versus-remote inference before simulator use. Both scripts record the checkpoint content hash and the source evidence, write `qualification.json` with `status: failed` and the error when a check fails, and use explicit checks that still run under `python -O`.
 
 The `run_tools.sh` baseline is the UMI tool route without tools, not the native
 reference from `run_pair.sh`. Its intervention targets unit 0 of `action_out_proj`

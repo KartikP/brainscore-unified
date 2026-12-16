@@ -1,6 +1,7 @@
 # LeBel2023 story-listening fMRI (UTS03)
 
-With the default settings no preparation is needed: `brainscore.load_dataset("LeBel2023-UTS03")`
+The hosted files are for the Brain-Score organization only; without that access, build locally from the source pickle (below).
+With access and the default settings, `brainscore.load_dataset("LeBel2023-UTS03")`
 and `brainscore.load_stimulus_set("LeBel2023-UTS03")` / `("LeBel2023-UTS03-words")` fetch the
 hosted files from `brainscore-storage/brainscore-language/data/LeBel2023-UTS03/` and check them
 against their sha1 (`hosted.py`). The recordings are from OpenNeuro ds003020 (LeBel et al., 2023,
@@ -39,8 +40,8 @@ assert len(stimuli) == responses.sizes["presentation"]
 ```
 
 The source pickle is approximately 3 GB; conversion also needs room for cached
-outputs and more RAM than the source file size. Full conversion runtime and peak
-memory have not been qualified for this release.
+outputs and more RAM than the source file size. No measured value exists for the
+time or the peak memory of a full conversion.
 
 Each stimulus row contains the text preceding one fMRI sample. The default
 context spans five TRs. Response alignment trims ten TRs from the start and five
