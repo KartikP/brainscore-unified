@@ -1,6 +1,6 @@
 # Wrap your model
 
-This page adds a model to Brain-Score. Everything on it runs offline, on a laptop, in a few minutes.
+This page adds a model to Brain-Score. Its examples run offline, on a laptop, in a few minutes; only the CLIP example needs a download.
 
 ## The plain path
 
@@ -220,7 +220,7 @@ To choose layers from data, score each layer against measured responses. For a m
 
 ### Models with several inputs
 
-Give each input type its own wrapper. One network that takes several input types in one forward pass goes under a tuple key, `extractor={('vision', 'text'): fused}`: it declares each type and takes a stimulus that brings several of them at once. If two wrappers of different input types have the same layer names, name the input of each region with `LayerSelector`; two wrappers of one input family (an image and a video wrapper of one network) need no name. A wrapper that cannot list its layers (a plain callable) counts as having every layer, so next to another wrapper every region names its input. This example needs a network with an image part and a text part, such as CLIP (`clip`, with one wrapper for each part):
+Give each input type its own wrapper. One network that takes several input types in one forward pass goes under a tuple key, `extractor={('vision', 'text'): fused}`: it declares each type and takes a stimulus that brings several of them at once. If two wrappers of different input types have the same layer names, name the input of each region with `LayerSelector`; two wrappers of one input family (an image and a video wrapper of one network) need no name. A wrapper that cannot list its layers (a plain callable) counts as having every layer, so next to another wrapper every region names its input. This example does not run alone: it needs a loaded CLIP as `clip` and one wrapper for each part, `image_wrapper` and `text_wrapper`. The [CLIP registration](../../brainscore/models/clip_vit_b_32/model.py) makes all three:
 
 ```python
 from brainscore import LayerSelector
@@ -237,8 +237,6 @@ model = BrainScoreModel(
     },
 )
 ```
-
-The [CLIP registration](../../brainscore/models/clip_vit_b_32/model.py) is a complete example.
 
 In a network where a picture also reaches a text part's layer (the picture tokens of Qwen-VL enter its language model), write `LayerSelector(name='layers.28', modality=('text', 'vision'))`: the region is then recorded from a picture during an answer. Nothing checks this claim before a run; a wrong claim fails at the first pass with `No forward pass reached ...`.
 

@@ -104,14 +104,14 @@ print([KINDS[step['kind']] for step in actions], reason)   # ['run', 'run', 'cli
 
 **Scoring.** A benchmark runs the episodes and compares what the subject did with what people did on the same screens: the sequence of actions, or the outcome (solved, number of steps). The grid game benchmark (`GridGame-reach-5x5`, `brainscore/benchmarks/grid_game/`) is the complete registered closed-loop example; it scores task success against an oracle and a random floor, not against human data. `brainscore.harnesses.human_replay.HumanAgreementBenchmark` shows the human comparison: it replays the states people saw and scores agreement with their choices. See [Write a benchmark](write_a_benchmark.md) for the declarations.
 
-**A model that reads pictures and writes text.** `build_api_policy` (`brainscore.model_helpers.api_behavioral`) makes a hosted model a policy, but it answers with one integer from a menu of legal actions: give the environment a `DiscreteSpec` over a fixed list of actions to use it. For a local vision-language model there is no policy helper. The reply part of `chat_parts` takes a `Prompt`, so a few lines turn it into a policy:
+**A model that reads pictures and writes text.** `build_api_policy` (`brainscore.model_helpers.api_behavioral`) makes a hosted model a policy, but it answers with one integer from a menu of legal actions: give the environment a `DiscreteSpec` over a fixed list of actions to use it. For a local vision-language model there is no policy helper. The reply part of `chat_parts` takes a `Prompt`, so a few lines turn it into a policy. This part needs a loaded model as `vlm` and its processor as `processor`, for example `vlm, processor, _ = load_qwen('qwen2.5-vl-3b', 'qwen2.5-vl-3b')` from `brainscore.models.qwen25_vl_3b.model` (a [download](../reference/model_downloads.md)):
 
 ```python
 import io
 from brainscore.model_helpers.replies import chat_parts
 from brainscore_core.responses import Prompt, Text
 
-reply, _ = chat_parts(vlm, processor)   # a Hugging Face vision-language model and its processor
+reply, _ = chat_parts(vlm, processor)
 ASK = 'Answer with four numbers: the kind (0 move, 1 click, 2 key, 3 wait, 4 run), x, y, key.'
 
 # Policy: show the screen, read four numbers back

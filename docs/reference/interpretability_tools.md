@@ -42,7 +42,7 @@ for LEACE and steering. It runs on a CPU with the bundled weights and images.
 ```
 from brainscore import load_tool
 
-probe = load_tool("linear-probe", target="layers.20", name="gender")   # a layer name
+probe = load_tool("linear-probe", target="language", name="gender")   # a layer name
 probe = probe.fit(
     discovery_activity,
     labels=discovery_labels,
@@ -137,6 +137,7 @@ these measurements. Probes do not accumulate a second in-memory history.
 
 ```
 from brainscore.tools import attach_tools
+from brainscore_core.streaming_helpers import behavioral_response
 
 with attach_tools(
     subject,
@@ -147,7 +148,7 @@ with attach_tools(
     responses = behavioral_response(subject, stimuli, task)
 ```
 
-This scope uses the experiment runner's validation, records and cleanup. It
+Here `stimuli` is a `StimulusSet` and `task` a `TaskContext`, as a benchmark gives them. This scope uses the experiment runner's validation, records and cleanup. It
 does not own model execution or resets and does not intercept session inputs or
 outputs. It records emitted tool measurements and lifecycle events. Use
 `SessionProtocol` for recordings that also capture session inputs/outputs and

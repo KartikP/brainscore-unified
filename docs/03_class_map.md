@@ -68,6 +68,7 @@ Each `BrainScoreModel` part is a slot. Fill it with the class that matches your 
 from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
 from brainscore.model_helpers.video_wrapper import VideoWrapper
+from brainscore.model_helpers.vlm_video_wrapper import VLMVideoWrapper
 from brainscore.model_helpers.text_wrapper import TextWrapper
 from brainscore.model_helpers.audio_wrapper import AudioWrapper
 ```

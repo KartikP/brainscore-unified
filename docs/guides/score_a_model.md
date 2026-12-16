@@ -65,6 +65,7 @@ They download nothing.
 ## No download? Check your install
 
 ```python
+import brainscore
 from brainscore import BrainScoreModel
 from brainscore.harnesses.grid_game import random_action_policy
 
