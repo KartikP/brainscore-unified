@@ -58,7 +58,7 @@ An intervention changes the subject while it runs: a lesion, a stimulation or a 
 | --- | --- |
 | `Selection(layer, indices=None, axis=-1)` | Which units. `indices=None` means the whole layer. |
 | `Perturbation(kind='zero' \| 'scale' \| 'drive' \| 'replace', scale=..., amount=...)` | How to change them. An ablation of activity takes `zero`, `scale` or `drive`; `replace` changes weights or attention heads only, and an activity ablation with it fails at the first forward pass. |
-| `StateChange(kind='ablation', target=..., perturbation=...)` | The intervention. `StateChange(kind='reset', handle_id=...)` undoes one. |
+| `StateChange(kind='ablation', target=..., perturbation=...)` | The intervention. `kind='weights'` changes a parameter and `kind='attention_heads'` the heads of an attention module (below). `StateChange(kind='reset', handle_id=...)` undoes one. |
 
 A `BrainScoreModel` applies an intervention with its `intervention` parts, a mapping of channel (`lesion`, `stimulation`, `pharmacological`) to part: it declares the channels it names. A change on another channel is refused before a part runs, and so is a target that is not a layer of `region_layer_map` or a module or parameter under one. A region layer with `:input` declares that input only, and a call name (`-t<n>`) is refused. A subject with no region layer declares no intervention channel. For PyTorch networks, build the part with forward hooks. There is one way to send an intervention: a session on the declared channel. `apply_state_change` builds that session:
 
@@ -96,6 +96,16 @@ In an experiment with several conditions, attach the `Intervene` tool: it sends 
 | Record of the change | the subject answers on `perturbation`; `Intervene` adds an `intervention` event with the handle | the tool adds `intervention_start` and `intervention_end` events with its description; `PatchActivity` also saves its reference |
 
 **Axes.** `axis=-1` indexes the last tensor axis (units of a linear layer). For convolution outputs `(batch, channels, height, width)`, `axis=1` selects channels and `axis=None` indexes the flattened features.
+
+**A weight change.** `StateChange(kind='weights')` changes a parameter: the target layer is the path of the parameter, and `replace` is permitted. Count its axes from the end: `-1` is the last axis, `-2` the one before it. `axis=0` is refused for every `Selection`, because axis 0 of an activity is the batch. An index out of range, also a negative one, is refused before any change. `StateChange(kind='attention_heads')` takes head numbers from 0 in the same way; a negative head number is refused:
+
+```python
+# Zero output channels 0 and 3 of the convolution weight of layer3 (out, in, height, width)
+applied = apply_state_change(model, StateChange(kind='weights',
+                             target=Selection(layer='layer3.weight', indices=[0, 3], axis=-4),
+                             perturbation=Perturbation(kind='zero')))
+apply_state_change(model, StateChange(kind='reset', handle_id=applied.handle_id))  # the weight is as before
+```
 
 **A custom intervention part.** A part of `intervention=` is any function `StateChange -> (PerturbationApplied, cleanup)`. The model does the following around it:
 
