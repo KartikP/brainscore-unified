@@ -77,7 +77,7 @@ print(float(majority_agreement(session.collect('behavior:choice'), people)))   #
 The third answer is invalid ('unsure' is not an option), so it counts as wrong. In a
 benchmark, pass the answer to `benchmark_score(..., answers=answer, answer_policy=...)`, which
 also writes `n_valid`, `n_invalid` and `n_missing`; see "Trial states on a score" in
-[Behavior](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/behavior.md) (`docs/guides/behavior.md`) and the worked benchmark in
+[Answers](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/reference/answers.md#trial-states-on-a-score) (`docs/reference/answers.md`) and the worked benchmark in
 [External libraries](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/external_libraries.md) (`docs/guides/external_libraries.md`).
 
 ## Worked reference

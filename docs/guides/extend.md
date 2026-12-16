@@ -68,7 +68,7 @@ The experiment calls `on_event` with one dict per event. A tool keeps its result
 | Key | Value |
 | --- | --- |
 | `kind` | what happened: `repetition_start`, `session_context`, `input`, `output`, `error`, `repetition_end`; tools add `intervention`, `intervention_start`, `intervention_end`, `activity`, `patch_reference` |
-| `payload` | for `input` and `output` of a session, the `StreamEvent` (`channel`, `payload`, `t_ms`, `meta`); for the other kinds, a dict. The `payload` of a `StreamEvent` on `behavior:<format>` is an assembly with a `choice` axis for a readout model, or one checked row (a dict) for a one-trial answer ([Behavior](behavior.md#how-an-answer-was-given)) |
+| `payload` | for `input` and `output` of a session, the `StreamEvent` (`channel`, `payload`, `t_ms`, `meta`); for the other kinds, a dict. The `payload` of a `StreamEvent` on `behavior:<format>` is an assembly with a `choice` axis for a readout model, or one checked row (a dict) for a one-trial answer ([Answers](../reference/answers.md#how-an-answer-was-given)) |
 | `source` | who published it: `'protocol'`, or the `name` of a tool |
 | `tool_identifier` | the tool identifier of the tool that published it; `None` for the protocol |
 | `condition`, `repetition_id` | the condition and the repetition the event belongs to |

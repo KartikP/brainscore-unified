@@ -161,7 +161,7 @@ A subject declares what it can take and give; a benchmark, a protocol and a tool
 | Benchmark | `required_input_channels`, or read from its `stimulus_set` and `task` | `requested_output_channels` |
 | `SessionProtocol`, `Tool` | `required_input_channels` | `requested_output_channels` |
 
-**Traits.** A benchmark can list traits that a subject must declare (`required_traits`), such as the choice traits `choice:any_labels` and `choice:imagenet_labels`. A subject without them is N/A there before any compute. A behavior benchmark can have an `_answer` variant (the subject answers the task itself) and a `_readout` variant (the benchmark fits its own readout on the region it names); [Behavior](guides/behavior.md) explains both.
+**Traits.** A benchmark can list traits that a subject must declare (`required_traits`), such as the choice traits `choice:any_labels` and `choice:imagenet_labels`. A subject without them is N/A there before any compute. A behavior benchmark can have an `_answer` variant (the subject answers the task itself) and a `_readout` variant (the benchmark fits its own readout on the region it names); [Answers](reference/answers.md#which-part-answers) explains both.
 
 **Pictures and clips.** A subject says which visual forms it takes natively: `vision:image` (pictures) and `vision:video` (video). A benchmark shows each subject the stimulus in the form people saw it when the subject has that form, and adapts it only when it doesn't (for example, frames from each clip for a picture-only model), recording the adaptation on the score as `attrs['input_adaptation']`.
 

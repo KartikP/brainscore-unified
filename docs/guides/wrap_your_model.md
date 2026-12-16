@@ -173,7 +173,7 @@ print(sorted(model.out_channels))                # the declared outputs
 # Without that line, 'behavior:choice' is not in the list.
 ```
 
-**Which part gives an answer: `behavior_map`.** It answers "which part of my model gives this kind of answer?". You need it only when a part does not give the answer directly, or when two parts could give it. In the example above, the readout gives probabilities, and `('readout', 'argmax')` says that the choice is the most probable option. A wrong statement is refused with what to write. [Behavior](behavior.md) has every part and conversion.
+**Which part gives an answer: `behavior_map`.** It answers "which part of my model gives this kind of answer?". You need it only when a part does not give the answer directly, or when two parts could give it. In the example above, the readout gives probabilities, and `('readout', 'argmax')` says that the choice is the most probable option. A wrong statement is refused with what to write. [Answers](../reference/answers.md#how-an-answer-was-given) has every part and conversion.
 
 Pass the same `net` object to the wrapper and to `model=`, so recording and interventions act on the same network. Layer paths are relative to the module the wrapper wraps (`extractor.layer_names()` lists them).
 
@@ -314,7 +314,7 @@ print(sorted(model.out_channels))
 # ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']
 ```
 
-For a hosted API, `build_api_reply(provider, model_id)` and `build_api_answer(provider, model_id)` build both ([Behavior](behavior.md)). The key goes in the environment variable of the provider (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` or `OPENROUTER_API_KEY`; `bedrock` uses your AWS credentials), never in the model file. Such a model takes part in behavioral benchmarks; on neural benchmarks it is N/A. Write a native `Subject` (below) only when the system must run the session itself: it reads several inputs before it answers, or it gives an output that no part of `BrainScoreModel` produces.
+For a hosted API, `build_api_reply(provider, model_id)` and `build_api_answer(provider, model_id)` build both ([Hosted models](../reference/answers.md#hosted-models)). The key goes in the environment variable of the provider (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` or `OPENROUTER_API_KEY`; `bedrock` uses your AWS credentials), never in the model file. Such a model takes part in behavioral benchmarks; on neural benchmarks it is N/A. Write a native `Subject` (below) only when the system must run the session itself: it reads several inputs before it answers, or it gives an output that no part of `BrainScoreModel` produces.
 
 ### A subject of your own
 
