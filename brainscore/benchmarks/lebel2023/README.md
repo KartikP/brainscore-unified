@@ -14,7 +14,7 @@ page offers this pickle; the LITCoder release offers only a script that makes su
 |---|---|---|---|
 | `LeBel2023-UTS03-encoding` | per word, Lanczos-resampled | all 20484 | the benchmark |
 | `LeBel2023-UTS03-encoding-smoke` | per word, Lanczos-resampled | random 2000 | pipeline checks only |
-| `LeBel2023-UTS03-encoding-contextwindow` | one context window per TR, last token | all 20484 | retained for comparison |
+| `LeBel2023-UTS03-encoding-contextwindow` | one context window per TR, last token | all 20484 | for comparison |
 | `LeBel2023-UTS03-encoding-languagemask` | same as the benchmark | all 20484, summarised inside the LanA mask | the reference pipeline's statistic (needs the LanA atlas, see below) |
 
 The smoke variant's number is not comparable to a full run. Full runs take ~70 s
@@ -170,14 +170,14 @@ left-hemisphere, as a left-lateralised language network should be.
 
 ### Comparison to LITcoder
 
-With the mask in place the comparison is finally like-for-like. LITcoder reports ~0.21 for
+With the mask the comparison is like-for-like. LITcoder reports ~0.21 for
 GPT-2 as a mean within LanA; we get 0.1926, within 8%.
 
-All four protocol rows that once separated the two numbers are now matched: mask,
+The four protocol rows are matched: mask,
 statistic, within-TR pooling and FIR delays. Extending the delays from 2-8 s to 2-12 s to
 cover their 9-12 s plateau moved the masked mean by -0.0002 (whole-cortex median 0.1013 to
-0.1038, both at `h.11`), so the delay row, which was the leading suspect, is not the
-explanation.
+0.1038, both at `h.11`), so the delays do not explain the
+difference.
 
 The residual 8% is smaller than the one parameter still unknown. Their mask file is
 bring-your-own, and the top-10% convention here is read off its *filename*, not a stated
@@ -218,8 +218,8 @@ model with no stimulus information scored 0.054 against GPT-2's 0.063. The test 
   whole-surface LeBel analyses are fsaverage5, ~22k vertices, participant UTS03, which is this data.
   Adding a region coord needs an atlas projected to that surface, not a resolution of any
   ambiguity.
-- Per-target ridge penalties are not validated here. Earlier measurements (not stored in
-  the repository) found one penalty per vertex, the reference pipelines' default, below a
+- Per-target ridge penalties are not validated here. Measurements that are not stored in
+  the repository found one penalty per vertex, the reference pipelines' default, below a
   single shared penalty; the notes disagree on the size of the loss and on whether nesting
   the choice over four inner folds recovers it. Available as `per_voxel_alpha=True`; off by
   default.

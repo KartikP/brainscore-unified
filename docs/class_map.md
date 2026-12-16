@@ -114,6 +114,8 @@ A callable extractor returns a `NeuroidAssembly` with one row per stimulus, in t
 | `intervention` | a mapping `{channel: part}` (`lesion`, `stimulation`, `pharmacological`); each part is `StateChange -> (PerturbationApplied, undo_function)` | `build_pytorch_intervention(net)`, one part: `intervention={'lesion': build_pytorch_intervention(net)}` |
 | `behavioral_readout_layer` | a layer path; to answer a choice, add `behavior_map={'behavior:choice': ('readout', 'argmax')}` | |
 
+Each helper of `brainscore.model_helpers`, by job: [Model helpers](../brainscore/model_helpers/README.md).
+
 ## Events
 
 | Direction | Payload | Channel |
