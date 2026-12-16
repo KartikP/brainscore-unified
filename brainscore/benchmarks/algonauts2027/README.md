@@ -12,12 +12,14 @@ Reference: the Algonauts 2027 challenge, arXiv 2612.12155v1, and the official ch
 
 ## Data and media
 
-1. Package the game: `python -m brainscore.data package Algonauts2027-mario` (or `-mario3`, `-shinobi`); see `brainscore/data/algonauts2027/README.md`. The benchmark reads the packaged folder `$BRAINSCORE_DATA_HOME/algonauts2027-<game>` (`root=` in a test).
-2. Make the media of each participant and role from the play videos of the release:
+1. Package the game from the release root `RELEASE`, which holds `mario/`, `mario3/` and `shinobi/`: `python -m brainscore.data package Algonauts2027-mario --source "$RELEASE"` (or `-mario3`, `-shinobi`); see `brainscore/data/algonauts2027/README.md`. The benchmark reads the packaged folder `$BRAINSCORE_DATA_HOME/algonauts2027-<game>` (`root=` in a test).
+2. Make the media of each participant and role from the play videos of the release. This step alone needs PyAV, in the release range of the `test` extra; the supported installation already gives OpenCV through `brainscore-vision`. The build, the load and `audit` need no PyAV.
 
 ```
-python -m brainscore.benchmarks.algonauts2027.media prepare --source <folder with <game>/gamelogs> \
-    --package $BRAINSCORE_DATA_HOME/algonauts2027-mario --game mario --participant sub-01 --role fit
+pip install "av>=18.1.1,<19"
+RELEASE=/path/to/algonauts2027      # holds mario/, mario3/ and shinobi/
+python -m brainscore.benchmarks.algonauts2027.media prepare --source "$RELEASE" \
+    --package "$BRAINSCORE_DATA_HOME/algonauts2027-mario" --game mario --participant sub-01 --role fit
 ```
 
 The files go to `<package>/media/<participant>/<role>/` with `manifest.csv`: for each measured interval a clip (`.mkv`, FFV1, the source frames of the interval), the frame nearest the middle of the interval (`.png`) and the mono sound (`.wav`, native rate). `audit` checks them. A registered run needs the `fit` and `test` media; a validation run needs the `fit` and `validation` media only.
