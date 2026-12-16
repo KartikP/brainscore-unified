@@ -90,14 +90,22 @@ def test_assembly_and_stimulus_set_agree():
     That is the shape of a half-finished data conversion, so check for it exactly.
     """
     import brainscore
-    stimuli = brainscore.load_stimulus_set('your-stimuli')
-    assembly = brainscore.load_dataset('your-measurements')
+    check_agrees(brainscore.load_stimulus_set('your-stimuli'), brainscore.load_dataset('your-measurements'))
 
+
+def check_agrees(stimuli, assembly):
+    """One row per stimulus, or one row per trial with a `repetition` coord, and the same ids."""
     in_stimuli = list(np.asarray(stimuli['stimulus_id'].values).astype(str))
     in_assembly = list(np.asarray(assembly['stimulus_id'].values).astype(str))
 
     assert len(set(in_stimuli)) == len(in_stimuli), 'duplicate stimulus_id in the stimulus set'
-    assert len(set(in_assembly)) == len(in_assembly), 'duplicate stimulus_id in the assembly'
+    try:            # repeated trials: one row per (stimulus_id, repetition)
+        rows = list(zip(in_assembly, np.asarray(assembly['repetition'].values).tolist()))
+    except KeyError:
+        rows = in_assembly
+    assert len(set(rows)) == len(rows), (
+        'duplicate stimulus_id in the assembly. For repeated trials, give each row a '
+        '`repetition` coord on presentation (0, 1, ...); each (stimulus_id, repetition) once')
     assert set(in_assembly) == set(in_stimuli), (
         f'stimulus_id sets differ — measured but not shown: '
         f'{sorted(set(in_assembly) - set(in_stimuli))[:5]}; '

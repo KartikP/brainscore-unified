@@ -6,7 +6,7 @@ The six folders go into the kind folders of a made-up package laid out like ``br
 ``brainscore`` are swapped for registries of that package, so each plugin is found by its
 registry line, as a folder in ``brainscore/<kind>/`` is. The tests then run in one pytest
 process, as an author runs them: the ``test.py`` of each plugin folder. No made file keeps a ``your-`` name of
-any template.
+any template, except in the path of a page of ``docs/`` (``docs/guides/wrap_your_model.md`` is a page's name).
 """
 import os
 import re
@@ -47,7 +47,7 @@ def test_the_copied_templates_pass_their_own_tests(tmp_path):
     folders = [make(kind, identifier, package=package, templates=TEMPLATES) for kind, identifier in MADE]
     for folder in folders:              # no name of a template stays, of its own kind or another
         assert not [path for path in folder.rglob('*') if path.suffix in ('.py', '.md')
-                    and re.search(r'your[-_]|Your[A-Z]', path.read_text())]
+                    and re.search(r'your[-_]|Your[A-Z]', re.sub(r'docs/[\w/.-]+\.md', '', path.read_text()))]
     (tmp_path / 'conftest.py').write_text(CONFTEST.format(root=str(tmp_path)))
     environment = dict(os.environ, RESULTCACHING_DISABLE='1', BRAINSCORE_DATA_HOME=str(tmp_path / 'home'))
     result = subprocess.run(

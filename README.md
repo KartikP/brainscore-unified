@@ -2,7 +2,7 @@
 
 A Brain-Score benchmark is an experiment with brain or behavior data from people and animals, and a metric that compares a model with that data. With UMI an experimenter writes the experiment once and it runs on every model that fits, and a modeler adapts a model once and it takes part in every experiment that fits, with recording and experiment tools for both. A `Subject` connects the model to the experiment; `BrainScoreModel` supplies extraction and task helpers. Use `Experiment` to combine a protocol with recording and intervention tools.
 
-**Start here:** [Install](docs/guides/install.md), then [Score a model](docs/guides/score_a_model.md): it scores a first pair with no download and no credentials. To learn the concepts, work through the [lessons](notebooks/README.md#lessons), from [your first subject](notebooks/lessons/01_your_first_subject.ipynb) to [a whole study in one notebook](notebooks/lessons/10_run_an_experiment.ipynb). The [manual](docs/README.md) says what UMI is and lists every page.
+**Start here:** [Install](docs/guides/install.md), then [Score a model](docs/guides/score_a_model.md): its first pair needs no GPU and no credentials, and downloads 0.79 GB; its install check needs no download. To learn the concepts, work through the [lessons](notebooks/README.md#lessons), from [your first subject](notebooks/lessons/01_your_first_subject.ipynb) to [a whole study in one notebook](notebooks/lessons/10_run_an_experiment.ipynb). The [manual](docs/README.md) says what UMI is and lists every page.
 
 ## Layout
 

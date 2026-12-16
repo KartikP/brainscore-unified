@@ -152,8 +152,33 @@ Behavioral data (what participants answered) is a `BehavioralAssembly` with one 
 (participant, trial): `stimulus_id` and `participant` on `presentation`, the chosen label as
 the value.
 
+**Repeated trials.** Store one row per trial: `stimulus_id` and a `repetition` number
+(0, 1, ...) on `presentation`, each pair once. Keep the trials in the assembly. A
+split-half ceiling such as `internal_consistency` reads them and splits them by
+`repetition`. The target of the metric is the mean of the trials of each stimulus, grouped
+by every `presentation` coord except `repetition`:
+
+```python
+rng = np.random.RandomState(0)
+signal = rng.randn(6, 4)                          # 6 images x 4 sites
+trials = np.concatenate([signal + 0.3 * rng.randn(6, 4) for repetition in range(4)])
+ids = [f'image{i}' for i in range(6)]
+responses = NeuroidAssembly(trials, dims=['presentation', 'neuroid'],
+                            coords={'stimulus_id': ('presentation', ids * 4),
+                                    'object_name': ('presentation', ['cat', 'dog'] * 12),
+                                    'repetition': ('presentation', np.repeat(range(4), 6)),
+                                    'neuroid_id': ('neuroid', ['n0', 'n1', 'n2', 'n3']),
+                                    'region': ('neuroid', ['IT'] * 4)})
+ceiling = brainscore.load_metric('internal_consistency')(responses)
+target = responses.multi_groupby(['stimulus_id', 'object_name']).mean(dim='presentation')
+print(target.shape, round(float(ceiling), 2))     # one row per image
+# (6, 4) 0.97
+```
+
 `templates/new_data/` is a complete data plugin with loaders for stimuli, recordings and
 participant choices, image files and tests. Its test is `test.py` in the plugin folder.
+Run it after each change to your data: it finds a missing image file, a missing
+coordinate and a NaN in the measurements, with a message that names each.
 
 Say how your files are built from the source: register a factory of a `DataBuilder` beside the registry lines, with your `data_packaging/` script as its command. `package_data` fills in `{source}` and `{output}`, runs the script, and prints the sha1 and counts of what it wrote.
 

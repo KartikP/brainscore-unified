@@ -23,7 +23,7 @@ It writes a new folder, `brainscore/benchmarks/my_it_test/`, into your unified c
 **2. Fill in the `TODO` places.**
 
 - `standin_data.py`: replace it with your data: `load_assembly()` returns your measurements, with the stimulus set in `attrs['stimulus_set']`, and `BIBTEX` is the citation of the data.
-- `benchmark.py`: the region you request (`requested_output_channels`), the time window, the metric, and the ceiling. Until you have a ceiling, keep `not_estimated(reference)` and write what the raw value is read against.
+- `benchmark.py`: the region you request (`requested_output_channels`), the time window, the metric, and the ceiling. Until you have a ceiling, keep `not_estimated(reference)` and write what the raw value is read against. With a correlation and a reliability ceiling, give the value `sign(r) * r ** 2 / reliability` to `benchmark_score` ([the score](#inside-benchmarkpy)).
 
 **3. Test it.** Run the test command that step 1 printed:
 
@@ -73,7 +73,7 @@ class MyITBenchmark(BenchmarkBase):
     requested_output_channels = {'neural:IT'}     # what it needs back
 
     def __init__(self, stimuli, measured, metric, ceiling):
-        # ceiling: a Score
+        # ceiling: a Score, the split-half reliability of the data
         super().__init__(identifier='MyLab2026.IT-pls', version=1,
                          ceiling=ceiling, parent='neural', bibtex='')
         # what it shows: the inputs are read from its columns
@@ -85,9 +85,12 @@ class MyITBenchmark(BenchmarkBase):
         responses = neural_response(
             subject, self.stimulus_set,
             sorted(self.requested_output_channels), time_bins=[(70, 170)])
-        # Compare with the measured data
+        # Compare with the measured data: raw is a correlation r
         raw = self._metric(responses, self._measured)
-        return benchmark_score(self, raw=raw, metric='pls')
+        # sign(r) * r ** 2 / reliability: both are shares of variance
+        r = float(raw)
+        return benchmark_score(self, raw=raw, metric='pls',
+                               value=abs(r) * r / float(self.ceiling))
 ```
 
 `BenchmarkBase` holds the identifier, version and ceiling. To try the class, give it six stimuli, made-up measurements, a correlation as the metric and a subject that answers each image with its position in the table. In your benchmark, these are your stimuli, your recorded data, a metric such as `brainscore.load_metric('pls')` and the model to test:
@@ -148,9 +151,9 @@ print(round(float(score), 3), round(float(score.attrs['raw']), 3),
 # 1.25 1.0 True
 ```
 
-The counter matches the made-up data exactly (raw 1.0), and dividing by a ceiling of 0.8 gives 1.25: a ceiled score can exceed 1.
+The counter matches the made-up data exactly (raw r = 1.0), and `1.0 ** 2 / 0.8` gives 1.25: a ceiled score can exceed 1.
 
-**The score.** `benchmark_score` writes the attributes that every score carries: `raw` (the metric value), `ceiling`, `normalized` (whether the score is made from `raw` and a measured ceiling), `metric` and `benchmark_version`. Keyword arguments after these are your own attributes. With no ceiling, give the benchmark `ceiling=not_estimated(reference)` (from `brainscore.benchmarks`): the score is then the raw value, `normalized` is `False`, and `reference` says what the raw value is read against (human data, a criterion or reference models). Never use `Score(1.0)` to mean "no ceiling". A benchmark builds no `Score` itself, except its ceiling; the linter refuses a helper that returns `Score(raw)`. A voxel, vertex or parcel benchmark with a reliability for each target builds its score with `voxel_score` (from `brainscore.benchmarks`).
+**The score.** `benchmark_score` writes the attributes that every score carries: `raw` (the metric value), `ceiling`, `normalized` (whether the score is made from `raw` and a measured ceiling), `metric` and `benchmark_version`. Keyword arguments after these are your own attributes. Its value is `raw / ceiling`, which is right for an accuracy against people. For a raw correlation r and a ceiling that is a reliability (split-half, Spearman-Brown), give `value=sign(r) * r ** 2 / reliability`, as above: r squared and a reliability are both shares of variance. This is the Brain-Score 2.0 formula, with the sign of r kept. With no ceiling, give the benchmark `ceiling=not_estimated(reference)` (from `brainscore.benchmarks`): the score is then the raw value, `normalized` is `False`, and `reference` says what the raw value is read against (human data, a criterion or reference models). Never use `Score(1.0)` to mean "no ceiling". A benchmark builds no `Score` itself, except its ceiling; the linter refuses a helper that returns `Score(raw)`. A voxel, vertex or parcel benchmark with a reliability for each target builds its score with `voxel_score` (from `brainscore.benchmarks`).
 
 **What the benchmark declares.** It keeps the table it shows as `stimulus_set` (and a behavioral task as `task`): Brain-Score reads the inputs from their columns, before any compute. It names the outputs it needs in `requested_output_channels`. A benchmark without one kept table declares `required_input_channels`. Optional: `essential_input_channels`, the inputs a subject must take (without one, the pair is N/A), and `required_traits`, such as `memory:trial_history`. Channels match by exact name.
 

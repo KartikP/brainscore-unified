@@ -46,6 +46,7 @@ A raw score and a normalized score are not on one scale. Two benchmarks have oth
 | `status == 'N/A'`, a missing output | The model has no part that gives it. | Add the part: a region in `region_layer_map`, an `answer` or `reply` part, or a `policy`. |
 | `status == 'N/A'`, the reason names a registration line | A part can derive the answer, but the model does not say which. | Add that line to the model. |
 | `brainscore.LoadError` with 403 | The data is private. | Build it locally with the command in the message, or choose a public benchmark ([Data](data.md)). |
+| `brainscore.LoadError`, a request to a server got no answer | No network, a wrong proxy, or no answer from the server that the plugin connects to. | Check the connection, the proxy setting or that server, then run again. |
 | `brainscore.LoadError`, absent local data or a large checkpoint | A file is not on the machine. | Do the step that the message gives. Catch `LoadError` to go on with the next pair. |
 | `MemoryError`, or a memory check refusal | The pair needs more memory than the machine has. | Choose a smaller pair from [Laptop](laptop.md), or use a GPU machine. |
 

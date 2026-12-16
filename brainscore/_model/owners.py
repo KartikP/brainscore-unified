@@ -219,8 +219,11 @@ def by_answer(model, task) -> bool:
             and not isinstance(response.labels, str) and owner._memory != 'trial_history')
 
 
-def _owner_serving(model, output, can, task, settings) -> Optional[str]:
+def _owner_serving(model, output, can, task, settings, missing=None) -> Optional[str]:
     """The owner of the answer format ``output``, when it can serve ``task`` (rule 4.11).
+
+    ``missing``: for a part that the task leaves without what it needs, ``(what is absent, what
+    to add)``; a refusal of that owner says both.
 
     The owner is the stated part, or the one part that gives the format natively
     (``behavior_map``). A part that only derives the format owns it only by a
@@ -245,12 +248,15 @@ def _owner_serving(model, output, can, task, settings) -> Optional[str]:
         return None          # no part can serve it: the caller names what each needs
     # A stated answer method is refused by name: the paths of the caller do not apply.
     if not can.get(owner):
+        absent, add = (missing or {}).get(owner, (None, None))
+        steps = ' and '.join(['remove the named settings from the task'] * bool(settings) + [add] * bool(add))
         raise ExecutionNotFeasibleError(
             f"Subject '{model.identifier}': {output!r} is owned by {stated or owner!r}, which "
             f"cannot serve this task"
             + (f" (task settings: {', '.join(settings)})" if settings else '')
+            + (f": {absent}" if absent else '')
             + '; no other part answers it. '
-            + ('Remove the named settings from the task' if settings else 'Change the task')
+            + (steps[:1].upper() + steps[1:] if steps else 'Change the task')
             + f', or use a registration whose owner of {output!r} serves it.',
             task_type=task.task_type)
     return owner
@@ -323,6 +329,12 @@ def choose_part(model, task, formats=(), recording: bool = False) -> Tuple[str, 
         return 'likelihood', None
     readout_wired = (owner._behavioral_readout_layer is not None
                      and bool(owner._extractors) and task.fitting_stimuli is not None)
+    # A readout that only the task leaves unfitted: its refusal names the absent fitting stimuli.
+    missing = ({'readout': ('the task has no fitting_stimuli, the stimuli that the readout is fitted on',
+                            "add fitting_stimuli with a 'label' column to the task")}
+               if owner._behavioral_readout_layer is not None and owner._extractors
+               and task.fitting_stimuli is None else {})
+    unfitted = ' Here {}; {}.'.format(*missing['readout']) if missing else ''
     requested = set(formats)
     log_probabilities = isinstance(response, Choice) and LOG_PROBABILITIES in requested
     if log_probabilities and owner._likelihood is None:
@@ -367,19 +379,19 @@ def choose_part(model, task, formats=(), recording: bool = False) -> Tuple[str, 
     if isinstance(response, Choice) and wanted and not log_probabilities:
         source = _owner_serving(model, 'behavior:probabilities', {
             'likelihood': owner._likelihood is not None,
-            'readout': readout_wired and not per_row}, task, settings)
+            'readout': readout_wired and not per_row}, task, settings, missing)
         if source is None:
             raise ExecutionNotFeasibleError(
                 f"Subject '{owner.identifier}' cannot give implied probabilities: "
                 'it needs likelihood= or a readout (behavioral_readout_layer=, '
-                'fitting_stimuli).', task_type=task.task_type)
+                'fitting_stimuli).' + unfitted, task_type=task.task_type)
         if not requested - _PROBABILITY_SIDE and unread:
             # Only the probability side is requested, no region is recorded and no later
             # trial reads this one: nothing reads an answer of the choice owner, so it
             # needs none and only the probability owner runs (ADR-0063 decision 1,
             # ADR-0073 decision 5).
             return source, source
-    path = _owner_serving(model, answer_format, can, task, settings)
+    path = _owner_serving(model, answer_format, can, task, settings, missing)
     if path is None:
         needs = {'generation': 'reply= (or answer= for a plain Choice with none of the settings '
                                'verbatim, present)',
@@ -388,7 +400,8 @@ def choose_part(model, task, formats=(), recording: bool = False) -> Tuple[str, 
         raise ExecutionNotFeasibleError(
             f"Subject '{owner.identifier}' cannot give a {type(response).__name__} answer"
             + (f" with the task settings {', '.join(settings)}" if settings else '')
-            + '. Paths tried: ' + '; '.join(f'{p} needs {need}' for p, need in needs.items()),
+            + '. Paths tried: ' + '; '.join(f'{p} needs {need}' for p, need in needs.items()) + ('.' + unfitted
+                                                                                         if unfitted else ''),
             task_type=task.task_type)
     if log_probabilities and not (requested == {LOG_PROBABILITIES} and unread):
         # The task's choice format keeps an owner that can serve the task; the likelihood

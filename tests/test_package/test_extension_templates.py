@@ -374,6 +374,28 @@ def test_data_template_check_accepts_a_text_stimulus_set():
             StimulusSet(pd.DataFrame({'stimulus_id': ['s0'], 'sentence': ['  ']})))
 
 
+def test_data_template_check_accepts_repeated_trials_with_a_repetition_coord():
+    """The form of repeated trials that docs/guides/data.md gives: one row per trial and a `repetition`
+    coord. A repeated stimulus_id without that coord, or a pair twice, is refused with the fix."""
+    import pandas as pd
+    from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    template_tests = _load('new_data/test.py', 'umi_template_data_tests')
+    stimuli = StimulusSet(pd.DataFrame({'stimulus_id': ['s0', 's1'], 'sentence': ['a cat', 'a dog']}))
+
+    def assembly(repetition):
+        coords = {'stimulus_id': ('presentation', ['s0', 's1', 's0', 's1']),
+                  'object_name': ('presentation', ['cat', 'dog', 'cat', 'dog']),
+                  'neuroid_id': ('neuroid', ['n0']), 'region': ('neuroid', ['IT'])}
+        if repetition is not None:
+            coords['repetition'] = ('presentation', repetition)
+        return NeuroidAssembly(np.zeros((4, 1)), dims=['presentation', 'neuroid'], coords=coords)
+    template_tests.check_agrees(stimuli, assembly([0, 0, 1, 1]))
+    for repetition in (None, [0, 0, 0, 1]):
+        with pytest.raises(AssertionError, match='give each row a `repetition` coord'):
+            template_tests.check_agrees(stimuli, assembly(repetition))
+
+
 def test_data_template_choices_are_one_row_per_participant_and_trial():
     data = _load('new_data/data.py', 'umi_template_data')
     choices = data.load_choices()

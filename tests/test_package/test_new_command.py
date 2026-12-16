@@ -160,3 +160,20 @@ def test_each_plugin_kind_folder_of_a_checkout_holds_the_conftest_of_the_offline
     root = Path(brainscore.__file__).resolve().parent
     assert [kind for kind in ('benchmarks', 'metrics', 'data', 'tools', 'capabilities')
             if not (root / kind / 'conftest.py').is_file()] == []
+
+
+@pytest.mark.parametrize('kind', ['model', 'benchmark', 'metric', 'data', 'tool', 'capability'])
+def test_the_links_of_a_new_folder_name_pages_that_exist_and_its_text_says_where_it_is(kind, package):
+    """A template name inside the path of a page stays (wrap_your_model.md is not wrap_my_cnn.md), and no text asks
+    to copy the folder to the place where the command wrote it."""
+    import re
+    folder = new.make(kind, 'my-cnn', package=package, templates=TEMPLATES)
+    for path in folder.rglob('*'):
+        if path.suffix in ('.py', '.md'):
+            text = path.read_text()
+            assert 'copy this folder' not in text, path
+            for page in re.findall(r'docs/[\w/.-]+\.md', text):
+                assert (TEMPLATES.parent / page).is_file(), f'{path.name} names {page}, which does not exist'
+    if kind == 'model':
+        assert 'docs/guides/wrap_your_model.md' in (folder / 'README.md').read_text()
+        assert "model_registry['my-cnn']" in (folder / '__init__.py').read_text()

@@ -130,12 +130,94 @@ def test_a_refusal_alone_counts_as_private_not_a_missing_credential_or_network()
     assert _private(_raise_from(lambda: _core_fetch(NoCredentialsError(), refused)))
     assert not _private(NoCredentialsError())
     assert not _private(_raise_from(lambda: _core_fetch(NoCredentialsError(), offline)))
-    for error in (NoCredentialsError(), _raise_from(lambda: _core_fetch(NoCredentialsError(), offline))):
-        with pytest.raises(type(error)), _explained('things-eeg2', 'unified', 'neural or behavioral data'):
-            raise error                     # a unified load keeps the error: it is not a private file
-    with pytest.raises(Exception) as caught, _explained('some-data', 'vision', 'data'):
-        raise _raise_from(lambda: _core_fetch(NoCredentialsError(), offline))
-    assert not isinstance(caught.value, LoadError)          # neither "private" nor "gone"
+    for domain in ('unified', 'vision'):
+        with pytest.raises(NoCredentialsError), _explained('things-eeg2', domain, 'neural or behavioral data'):
+            raise NoCredentialsError()      # a missing credential alone: neither private, gone nor offline
+
+
+def _library_error(module, name):
+    """A stand-in error class of a request library: only its module and its name count. requests and httpx are no
+    dependency of the package, so the test does not import them."""
+    return type(name, (Exception,), {'__module__': module})
+
+
+def _offline(kind):
+    """A connection or timeout error of a request library: what a request raises when a server gives no answer."""
+    import botocore.exceptions          # botocore comes with boto3, a dependency of brainscore_core
+    return {'botocore': lambda: botocore.exceptions.EndpointConnectionError(endpoint_url='https://s3.amazonaws.com/x'),
+            'proxy': lambda: botocore.exceptions.ProxyConnectionError(proxy_url='http://127.0.0.1:9', error='refused'),
+            'requests': lambda: _library_error('requests.exceptions', 'ConnectionError')('Max retries exceeded'),
+            'httpx': lambda: _library_error('httpx', 'ConnectError')('[Errno 61] Connection refused')}[kind]()
+
+
+@pytest.mark.parametrize('domain, files', [('vision', 'data'), ('language', 'data'),
+                                           ('unified', 'neural or behavioral data'), ('unified', 'weights')])
+@pytest.mark.parametrize('kind', ['botocore', 'proxy', 'requests', 'httpx'])
+def test_a_request_that_gets_no_answer_gives_a_load_error(domain, files, kind):
+    from botocore.exceptions import NoCredentialsError
+    offline = _offline(kind)
+    with pytest.raises(LoadError) as caught, _explained('MajajHong2015public.IT-pls', domain, files):
+        _core_fetch(NoCredentialsError(), offline)
+    assert str(caught.value) == (
+        f"'MajajHong2015public.IT-pls' can't load: a request to a server got no answer while its {files} loaded "
+        f"({type(offline).__name__}; the error above has the address). Next step: check the network connection and "
+        f"any proxy setting (HTTPS_PROXY, HTTP_PROXY), or the server that the plugin connects to, then load it again.")
+    assert caught.value.__cause__ is not None and not isinstance(caught.value.__cause__, LoadError)
+
+
+@pytest.mark.parametrize('domain', ['vision', 'unified'])
+@pytest.mark.parametrize('error', [TimeoutError('simulator startup'), ConnectionRefusedError(61, 'policy server'),
+                                   OSError('disk'), __import__('socket').gaierror(8, 'no name')],
+                         ids=['timeout', 'refused', 'oserror', 'gaierror'])
+def test_the_same_error_of_other_code_passes_through_unchanged(domain, error):
+    with pytest.raises(type(error)) as caught, _explained('some-model', domain, 'weights'):
+        raise error
+    assert caught.value is error
+
+
+def _no_answer_cases():
+    return {
+        'relative signed path': _library_error('requests.exceptions', 'ConnectionError')(
+            "HTTPSConnectionPool(host='bucket.s3.amazonaws.com', port=443): Max retries exceeded with url: "
+            "/assy.nc?X-Amz-Signature=0123abcd&X-Amz-Credential=AKIA%2F"),
+        'long text with a password': _library_error('requests.exceptions', 'ConnectionError')(
+            'Unable to connect ' + 'x' * 500 + " (Caused by ProxyError('http://someone:hunter2@proxy:8080'))"),
+        'local policy server': _library_error('httpx', 'ReadTimeout')('timed out waiting for http://127.0.0.1:8000/act?token=hunter2'),
+    }
+
+
+@pytest.mark.parametrize('case', ['relative signed path', 'long text with a password', 'local policy server'])
+def test_the_text_shows_only_the_class_of_the_cause_and_the_cause_is_kept(case):
+    error = _no_answer_cases()[case]
+    with pytest.raises(LoadError) as caught, _explained('some-model', 'unified', 'weights'):
+        raise error
+    message = str(caught.value)
+    assert f'({type(error).__name__}; the error above has the address)' in message
+    for secret in ('X-Amz', '0123abcd', 'someone', 'hunter2', '127.0.0.1', 'xxxx', 'download'):
+        assert secret not in message
+    assert caught.value.__cause__ is error
+
+
+def test_a_unified_model_or_benchmark_whose_request_gets_no_answer_gives_a_load_error():
+    from brainscore import benchmark_registry, model_registry
+
+    def offline():
+        raise _offline('botocore')
+
+    def nested():                       # a data set of the benchmark that already gave a LoadError: unchanged
+        raise LoadError("'some-data' can't load: ...")
+    model_registry['offline-model-x7'] = benchmark_registry['offline-benchmark-x7'] = offline
+    benchmark_registry['nested-benchmark-x7'] = nested
+    try:
+        with pytest.raises(LoadError, match=r"^'offline-model-x7' can't load: a request to a server got no answer while its weights"):
+            brainscore.load_model('offline-model-x7')
+        with pytest.raises(LoadError, match=r"^'offline-benchmark-x7' can't load: a request to a server got no answer while its data"):
+            brainscore.load_benchmark('offline-benchmark-x7')
+        with pytest.raises(LoadError, match=r"^'some-data' can't load"):
+            brainscore.load_benchmark('nested-benchmark-x7')
+    finally:
+        del model_registry['offline-model-x7'], benchmark_registry['offline-benchmark-x7']
+        del benchmark_registry['nested-benchmark-x7']
 
 
 def test_a_things_eeg2_file_without_credentials_is_asked_unsigned_and_a_refusal_reads_as_private(tmp_path,
