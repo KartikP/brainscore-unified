@@ -234,7 +234,8 @@ class NodeKitEnvironment:
         if not (self.program / 'program.json').is_file():
             raise ValueError(f'{self.program} is not an nkl bundle: it holds no program.json.')
         if form not in SCREEN_FORMS:
-            raise ValueError(f'A NodeKit subject acts on {sorted(SCREEN_FORMS)}, not {form!r} (Contract Rules 5.15).')
+            raise ValueError(f'A NodeKit subject acts on {sorted(SCREEN_FORMS)}, not {form!r} (Contract Rule 5.15: a '
+                             'benchmark asks for the act form that its human participants used).')
         if pacing not in PACINGS:
             raise ValueError(f'pacing is one of {PACINGS} (nkl\'s Frozen, Realtime and Dense), not {pacing!r}.')
         if not (isinstance(dense_step_ms, (int, float)) and not isinstance(dense_step_ms, bool) and dense_step_ms > 0):

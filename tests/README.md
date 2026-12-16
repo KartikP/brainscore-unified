@@ -50,11 +50,11 @@ PYTHONPATH="$PWD:$PWD/../core" python -m pytest tests/test_experiments/test_open
 
 These tests use real local WebSockets with fixture policies. Every selected case must run: no skips are allowed. No JAX, Torch, GPU, trained checkpoint or simulator is needed. The CPU flag has no effect when Torch is absent.
 
-The main profile's 27 missing-client exemptions do not apply to this job. Local JAX instrumentation and trained-policy comparisons have separate requirements in the matrix.
+The main profile's 27 missing-client exemptions do not apply to this job. This job does not check JAX instrumentation on a machine or a comparison with a trained policy.
 
 ## Real models and data
 
-Run the matrix's integration/qualification selections only after staging their data and checkpoints. `pytest -m slow` is not a complete release check. Scientific compatibility uses all six cases (four MajajHong2015 PLS, two Pereira2018 ridge) in `RESULTCACHING_DISABLE=1 python -m brainscore.validation.run_parity`; the matrix records the other required domain comparisons.
+Run the tests marked `slow` or `qualification` only after you put their data and checkpoints in place. `pytest -m slow` is not a complete release check. Scientific compatibility uses all six cases (four MajajHong2015 PLS, two Pereira2018 ridge) in `RESULTCACHING_DISABLE=1 python -m brainscore.validation.run_parity`.
 
 Keep submission/database tests in isolated services without production credentials. Save failed runs alongside successful results.
 

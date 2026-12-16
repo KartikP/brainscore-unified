@@ -38,9 +38,97 @@ or channels and does not change the existing behavioral readout.
 images against a probe fitted on shuffled labels, and uses it as a fixed reader
 for LEACE and steering. It runs on a CPU with the bundled weights and images.
 
+### Stand-ins for the examples
+
+The examples on this page run in order, with these stand-ins: a network whose layer `language` has 8 units, a subject
+that answers from it, eight images and a protocol, and the activity of the 8 units with a label for each example.
+With a real model, record the activity (`RecordActivity`, or a session that requests a region) and use your own labels.
+
+```python
+import os
+import tempfile
+from contextlib import contextmanager
+
+import numpy as np
+import pandas as pd
+import torch
+from PIL import Image
+from brainscore import BrainScoreModel
+from brainscore.experiments import SessionProtocol
+from brainscore_core import TaskContext
+from brainscore_core.responses import Choice
+from brainscore_core.streaming_helpers import stimulus_session
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
+
+
+class Net(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.language = torch.nn.Sequential(torch.nn.Flatten(), torch.nn.Linear(3 * 8 * 8, 8))
+        self.head = torch.nn.Linear(8, 2)
+
+    def forward(self, x):
+        return self.head(self.language(x))
+
+
+def preprocess(paths):
+    images = [np.asarray(Image.open(path).convert('RGB'), np.float32) / 255 for path in paths]
+    return torch.from_numpy(np.stack(images)).permute(0, 3, 1, 2)
+
+
+torch.manual_seed(0)
+net = Net().eval()
+language_module = net.language
+folder = tempfile.mkdtemp()
+rows = []
+for index in range(8):
+    path = os.path.join(folder, f'{index}.png')
+    Image.fromarray(np.random.RandomState(index).randint(0, 256, (8, 8, 3), dtype=np.uint8)).save(path)
+    rows.append({'stimulus_id': f'image{index}', 'image_path': path})
+stimuli = StimulusSet(pd.DataFrame(rows))
+stimuli.identifier = 'stand-in-images'
+
+
+def answer(*, stimulus_row, instruction, label_set):
+    images = preprocess([stimulus_row['image_path']]).to(next(net.parameters()).device)
+    with torch.no_grad():
+        return label_set[int(net(images)[0].argmax())]
+
+
+subject = BrainScoreModel(identifier='stand-in', model=net, region_layer_map={'IT': 'language'},
+                          extractor={'vision': PytorchWrapper(identifier='stand-in', model=net,
+                                                              preprocessing=preprocess)},
+                          answer=answer)
+task = TaskContext(instruction='Which one?', response=Choice(['first', 'second']))
+
+
+@contextmanager
+def make_session(repetition):
+    yield stimulus_session(stimuli, ['behavior:choice'], task)
+
+
+protocol = SessionProtocol(identifier='stand-in-protocol', session_factory=make_session,
+                           conditions=['intact', 'lesioned'], repetitions=[0],
+                           required_input_channels=['vision:image'], requested_output_channels=['behavior:choice'])
+
+
+def activity(n, seed):
+    """n examples of the 8 units of `language`, with the coordinates that the tools need."""
+    values = np.random.RandomState(seed).randn(n, 8)
+    return NeuroidAssembly(values, dims=['presentation', 'neuroid'], coords={
+        'stimulus_id': ('presentation', [f'example{seed}-{i}' for i in range(n)]),
+        'unit_index': ('neuroid', np.arange(8)), 'layer': ('neuroid', ['language'] * 8)})
+
+
+discovery_activity, evaluation_activity = activity(40, 0), activity(20, 1)
+discovery_labels = ['truthful', 'untruthful'] * 20
+```
+
 ### Fit, save, and reload
 
-```
+```python
 from brainscore import load_tool
 
 probe = load_tool("linear-probe", target="language", name="gender")   # a layer name
@@ -77,15 +165,15 @@ when reusing the artifact. Existing files are never overwritten.
 
 ### Get the network of a loaded model
 
-```
+```python
 import brainscore
 from brainscore.experiments import TorchInstrumentation
-subject = brainscore.load_model("<model identifier>")
-net = subject.model  # the network its author gave as model=
-instrumentation = TorchInstrumentation(net)
+loaded_subject = brainscore.load_model("<model identifier>")
+loaded_net = loaded_subject.model  # the network its author gave as model=
+loaded_instrumentation = TorchInstrumentation(loaded_net)
 ```
 
-Without `model=`, a `BrainScoreModel`'s `AttributeError` says so; another `Subject`'s does not. For one layer of a Brain-Score 2.0 vision model (`brainscore.load_model("legacy/<name>")`), use `subject.legacy_model.activations_model.get_layer(name)`.
+Without `model=`, a `BrainScoreModel`'s `AttributeError` says so; another `Subject`'s does not. For one layer of a Brain-Score 2.0 vision model (`brainscore.load_model("legacy/<name>")`), use `loaded_subject.legacy_model.activations_model.get_layer(name)`. This example needs a registered model and its weights; the other examples on this page go on with the stand-ins.
 
 ### Use several tools in a protocol
 
@@ -93,7 +181,7 @@ Bind instrumentation to the actual network once, using its named modules or an
 explicit mapping from logical population names to modules. This avoids private
 model inspection. Reuse that provider for subsequent experiments.
 
-```
+```python
 from brainscore.experiments import (
     Ablate, Experiment, RecordInputsOutputs, TorchInstrumentation,
 )
@@ -136,7 +224,7 @@ these measurements. Probes do not accumulate a second in-memory history.
 
 ### Attach around an existing procedure
 
-```
+```python
 from brainscore.tools import attach_tools
 from brainscore_core.streaming_helpers import behavioral_response
 
@@ -199,7 +287,7 @@ offline does not import the fitter, PyTorch, or transformers.
 compares it with an eraser fitted on shuffled labels, and runs a benchmark with
 and without the eraser. It is one demonstration on 120 images, not a validation.
 
-```
+```python
 from brainscore import load_tool
 
 eraser = load_tool("leace", target="language").fit(
@@ -231,7 +319,7 @@ does not silently apply PCA or remove units to fit a memory budget.
 
 ### Apply inside an experiment or benchmark
 
-```
+```python
 tools = [
     load_tool("record-io"),
     load_tool("record-activity", targets=["language"], name="before", when="before"),
@@ -289,7 +377,7 @@ groups can encode nuisance differences. Design those controls in the protocol.
 reads the effect with a fixed probe, and shows why a benchmark whose readout is
 fitted again on the steered layer does not change.
 
-```
+```python
 from brainscore import load_tool
 
 direction = load_tool("contrastive-steering", target="language", strength=0.5).fit(
@@ -316,7 +404,7 @@ direction are fixed in the saved artifact. No extra fitter is required.
 
 ### Compose inside a protocol or benchmark
 
-```
+```python
 tools = [
     load_tool("record-io"),
     load_tool("record-activity", targets=["language"], name="before", when="before"),
@@ -385,6 +473,44 @@ OpenPI/JAX and remote providers do not implement these two operations.
 
 ### Estimate effects
 
+The examples of this section use a stand-in with the module path of a GPT-2 layer, two token inputs that differ
+in the final token (the stand-in has no attention), and an objective that prefers the first of two answer tokens:
+
+```python
+class Mlp(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.fc, self.act = torch.nn.Linear(64, 64), torch.nn.GELU()
+
+    def forward(self, x):
+        return self.act(self.fc(x))
+
+
+class StandInGPT2(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.embedding = torch.nn.Embedding(10, 64)
+        self.transformer = torch.nn.Module()
+        self.transformer.h = torch.nn.ModuleList(torch.nn.ModuleDict({'mlp': Mlp()}) for _ in range(6))
+        self.logits = torch.nn.Linear(64, 10)
+
+    def forward(self, input_ids):
+        x = self.embedding(input_ids)
+        for block in self.transformer.h:
+            x = x + block['mlp'](x)
+        return self.logits(x)
+
+
+model = StandInGPT2()
+reference_inputs = {'input_ids': torch.tensor([[1, 2, 3]])}
+comparison_inputs = {'input_ids': torch.tensor([[1, 2, 4]])}
+
+
+def answer_preference(logits):
+    """Answer token 5 against answer token 6, after the final token."""
+    return logits[0, -1, 5] - logits[0, -1, 6]
+```
+
 Prepare two matched inputs: a **reference** and a **comparison**. For example,
 change the operation in an arithmetic question while preserving token alignment.
 Define one scalar objective, such as the log-probability of answer A minus that
@@ -394,7 +520,7 @@ The callbacks below return the model's raw outputs. They are backend analysis
 calls, not ordinary detached UMI predictions. `answer_preference` must return a
 scalar tensor connected to the comparison forward pass.
 
-```
+```python
 from brainscore.experiments import TorchInstrumentation
 
 model.eval()  # Disable training behavior; gradients remain available.
@@ -427,7 +553,7 @@ Freeze unit selection using discovery examples. On independent validation
 examples, collect reference activity and patch the same unit IDs into their
 matched comparison calls. Select units again only for a new discovery study.
 
-```
+```python
 from brainscore.experiments import PatchActivity, RecordInputsOutputs
 from brainscore_core.events import Selection
 
@@ -454,7 +580,7 @@ support repeated calls, including CogGym evaluation.
 
 For direct verification without an experiment:
 
-```
+```python
 with instrumentation.patch(
     [Selection("transformer.h.5.mlp.act", [12, 47])],
     reference=analysis["reference"],

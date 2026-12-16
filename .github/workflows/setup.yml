@@ -1,10 +1,30 @@
 name: setup
-# Runs the real install/setup.sh on a new Linux machine, as the install page tells a
-# user: setup.sh and environment-unified.yml beside the repositories, conda from the
-# runner. The unified repository is the checked-out commit; setup.sh clones the peers.
-# Not a required check.
+# Runs the real install/setup.sh on a new machine, as the install page tells a user:
+# setup.sh and environment-unified.yml beside the repositories. The unified repository
+# is the checked-out commit; setup.sh clones the peers. Linux uses the conda of the
+# runner; on the Apple-silicon Mac the job installs Miniforge, as the page tells a user
+# without conda. The macOS leg runs, as in offline-tests.yml, after a merge into v2, on a manual
+# start (gh workflow run setup.yml --ref <branch>) and on pull requests that carry the
+# run-macos label. Not a required check.
 on:
+  push:
+    branches: [unified-model-interface-v2]
+    paths:
+      - 'install/**'
+      - 'pyproject.toml'
+      - 'brainscore/doctor.py'
+      # the documents whose shell blocks the checkout tests read (documents() of test_build_commands_in_texts.py)
+      - 'README.md'
+      - 'EXTENDING.md'
+      - 'docs/**'
+      - 'brainscore/**/README.md'
+      - 'tests/test_package/test_build_commands_in_texts.py'
+      - 'tests/test_package/test_new_command.py'
+      - 'brainscore/new.py'
+      - 'templates/**'
+      - '.github/workflows/setup.yml'
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'install/**'
       - 'pyproject.toml'
@@ -27,8 +47,12 @@ permissions:
   contents: read
 jobs:
   setup:
-    name: setup (ubuntu-24.04)
-    runs-on: ubuntu-24.04
+    name: setup (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'run-macos')) && '["ubuntu-24.04", "macos-26"]' || '["ubuntu-24.04"]') }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
       UMI_ENV_NAME: brainscore-unified
@@ -43,9 +67,18 @@ jobs:
       - name: Put setup.sh and the environment file beside the repositories
         run: cp workspace/unified/install/setup.sh workspace/unified/install/environment-unified.yml workspace/
       - name: Use the conda of the runner
+        if: runner.os == 'Linux'
         run: |
           echo "$CONDA/bin" >> "$GITHUB_PATH"
           "$CONDA/bin/conda" --version
+      - name: Install Miniforge as the install page tells a user without conda
+        if: runner.os == 'macOS'
+        run: |
+          uname -sm
+          curl -fsSLO "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-$(uname)-$(uname -m).sh"
+          bash "Miniforge3-$(uname)-$(uname -m).sh" -b -p "$HOME/miniforge3"
+          echo "$HOME/miniforge3/bin" >> "$GITHUB_PATH"
+          "$HOME/miniforge3/bin/conda" --version
       - name: Run setup.sh
         working-directory: workspace
         run: bash setup.sh
@@ -65,7 +98,7 @@ jobs:
           conda run --name "$UMI_ENV_NAME" --no-capture-output bash -e doctor.sh
           conda run --name "$UMI_ENV_NAME" --no-capture-output bash -e lesson1.sh
       - name: Print the full doctor report, with each difference from the full lock
-        if: always()
+        if: always() && runner.os == 'Linux'
         working-directory: workspace
         run: conda run --name "$UMI_ENV_NAME" --no-capture-output python -m brainscore.doctor --lock || true
       - name: Run the tests that need a checkout (the templates, the conftest of the kind folders, the shell blocks)
