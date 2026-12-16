@@ -458,3 +458,23 @@ def test_a_readout_without_fitting_stimuli_says_so_and_what_to_add():
         "readout is fitted on; add fitting_stimuli with a 'label' column to the task.")
     assert calls == []
 
+
+@pytest.mark.parametrize('parts, output, step, response', [
+    (('likelihood',), 'behavior:rating',
+     "'behavior:rating' needs reply= or a readout (behavioral_readout_layer=) with fitting_stimuli in the task",
+     Scale(1, 7)),
+    (('reply',), 'neural:IT', "'neural:IT' needs an extractor and region_layer_map={'IT': <layer>}",
+     Choice(['cat', 'dog'])),
+    (('behavioral_readout_layer',), 'behavior:text', "'behavior:text' needs reply=", Text()),
+])
+def test_a_session_start_refusal_names_the_part_to_add_and_claims_no_check(parts, output, step, response):
+    """A subject called directly (no compatibility check ran) is refused with the part to add for the output."""
+    calls = []
+    model = _model(*parts, calls=calls)
+    with pytest.raises(ExecutionNotFeasibleError) as raised:
+        _run(model, [output], TaskContext(instruction='Which?', response=response))
+    message = str(raised.value)
+    assert f"cannot answer ['{output}'] in one session: it does not produce ['{output}']" in message
+    assert f' Next step: add the part to the BrainScoreModel: {step}.' in message
+    assert 'The pair passed' not in message and 'When the pair passed the declared compatibility check' in message
+    assert calls == []

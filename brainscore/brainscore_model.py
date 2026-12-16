@@ -37,6 +37,18 @@ def _channels(channels) -> Set[str]:
     return channels
 
 
+def _part_to_add(channel: str) -> Optional[str]:
+    """The part of a ``BrainScoreModel`` that gives the output ``channel``; None when the model has no such part."""
+    readout = 'a readout (behavioral_readout_layer=) with fitting_stimuli in the task'
+    if channel.startswith('neural:'):
+        return f"an extractor and region_layer_map={{{channel.partition(':')[2]!r}: <layer>}}"
+    return {'behavior': f'answer=, reply=, likelihood= or {readout}',
+            'behavior:choice': f'answer=, reply=, likelihood= or {readout}',
+            'behavior:probabilities': f'likelihood= or {readout}', 'behavior:rt': f'likelihood= or {readout}',
+            'behavior:rating': f'reply= or {readout}', 'behavior:text': 'reply=',
+            'behavior:log_probabilities': 'likelihood='}.get(channel)
+
+
 class BrainScoreModel(Subject):
     """The one concrete subject, assembled from parts (extractors, region map,
     answer, reply, likelihood, policy, intervention, capabilities). Evaluated
@@ -289,14 +301,18 @@ class BrainScoreModel(Subject):
                     'part(state_change) -> (PerturbationApplied, undo_function), and a '
                     'region_layer_map, whose layers are the targets.'
                     if 'perturbation' in missing else '') + statement_hint(self, missing)
+            # The part to add for each missing output that no wired part derives (a derived one has its statement).
+            steps = [f'{channel!r} needs {_part_to_add(channel)}' for channel in missing
+                     if _part_to_add(channel) and not statement_hint(self, [channel])]
             raise ExecutionNotFeasibleError(
                 f"Subject {self.identifier!r} cannot answer {sorted(channels)} in one session: "
                 + (f"it does not produce {missing}" if missing
                    else 'no one part of it answers these outputs together')
                 + f"; out_channels: {sorted(self.out_channels)}.{hint}"
-                + ' The pair passed the declared compatibility check, so this limit is not'
-                ' expressed in the declarations of the subject or the benchmark; the session'
-                ' was refused and there is no result.',
+                + (f" Next step: add the part to the BrainScoreModel: {'; '.join(steps)}." if steps else '')
+                + ' The session was refused and there is no result. When the pair passed the declared'
+                ' compatibility check, this limit is not expressed in the declarations of the subject'
+                ' or the benchmark.',
                 channels=missing or channels)
         # An added capability that claims the session runs it, before a built-in one.
         winners = [c for c in claims if c in self._capabilities] or claims

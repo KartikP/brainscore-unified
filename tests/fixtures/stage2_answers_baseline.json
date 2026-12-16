@@ -574,13 +574,13 @@
    "ewok log scores": {
     "error": [
      "ExecutionNotFeasibleError",
-     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:log_probabilities'] in one session: it does not produce ['behavior:log_probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:probabilities', 'behavior:rating', 'behavior:rt']. The pair passed the declared compatibility check, so this limit is not expressed in the declarations of the subject or the benchmark; the session was refused and there is no result."
+     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:log_probabilities'] in one session: it does not produce ['behavior:log_probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:probabilities', 'behavior:rating', 'behavior:rt']. Next step: add the part to the BrainScoreModel: 'behavior:log_probabilities' needs likelihood=. The session was refused and there is no result. When the pair passed the declared compatibility check, this limit is not expressed in the declarations of the subject or the benchmark."
     ]
    },
    "log probabilities": {
     "error": [
      "ExecutionNotFeasibleError",
-     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:choice', 'behavior:log_probabilities'] in one session: it does not produce ['behavior:log_probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:probabilities', 'behavior:rating', 'behavior:rt']. The pair passed the declared compatibility check, so this limit is not expressed in the declarations of the subject or the benchmark; the session was refused and there is no result."
+     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:choice', 'behavior:log_probabilities'] in one session: it does not produce ['behavior:log_probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:probabilities', 'behavior:rating', 'behavior:rt']. Next step: add the part to the BrainScoreModel: 'behavior:log_probabilities' needs likelihood=. The session was refused and there is no result. When the pair passed the declared compatibility check, this limit is not expressed in the declarations of the subject or the benchmark."
     ]
    },
    "probabilities only": {
@@ -809,19 +809,19 @@
    "choice": {
     "error": [
      "ExecutionNotFeasibleError",
-     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:choice', 'behavior:probabilities'] in one session: it does not produce ['behavior:probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']. The pair passed the declared compatibility check, so this limit is not expressed in the declarations of the subject or the benchmark; the session was refused and there is no result."
+     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:choice', 'behavior:probabilities'] in one session: it does not produce ['behavior:probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']. Next step: add the part to the BrainScoreModel: 'behavior:probabilities' needs likelihood= or a readout (behavioral_readout_layer=) with fitting_stimuli in the task. The session was refused and there is no result. When the pair passed the declared compatibility check, this limit is not expressed in the declarations of the subject or the benchmark."
     ]
    },
    "choice with reaction time evidence_margin": {
     "error": [
      "ExecutionNotFeasibleError",
-     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:choice', 'behavior:probabilities', 'behavior:rt'] in one session: it does not produce ['behavior:probabilities', 'behavior:rt']; out_channels: ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']. The pair passed the declared compatibility check, so this limit is not expressed in the declarations of the subject or the benchmark; the session was refused and there is no result."
+     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:choice', 'behavior:probabilities', 'behavior:rt'] in one session: it does not produce ['behavior:probabilities', 'behavior:rt']; out_channels: ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']. Next step: add the part to the BrainScoreModel: 'behavior:probabilities' needs likelihood= or a readout (behavioral_readout_layer=) with fitting_stimuli in the task; 'behavior:rt' needs likelihood= or a readout (behavioral_readout_layer=) with fitting_stimuli in the task. The session was refused and there is no result. When the pair passed the declared compatibility check, this limit is not expressed in the declarations of the subject or the benchmark."
     ]
    },
    "choice with reaction time surprisal": {
     "error": [
      "ExecutionNotFeasibleError",
-     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:choice', 'behavior:probabilities', 'behavior:rt'] in one session: it does not produce ['behavior:probabilities', 'behavior:rt']; out_channels: ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']. The pair passed the declared compatibility check, so this limit is not expressed in the declarations of the subject or the benchmark; the session was refused and there is no result."
+     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:choice', 'behavior:probabilities', 'behavior:rt'] in one session: it does not produce ['behavior:probabilities', 'behavior:rt']; out_channels: ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']. Next step: add the part to the BrainScoreModel: 'behavior:probabilities' needs likelihood= or a readout (behavioral_readout_layer=) with fitting_stimuli in the task; 'behavior:rt' needs likelihood= or a readout (behavioral_readout_layer=) with fitting_stimuli in the task. The session was refused and there is no result. When the pair passed the declared compatibility check, this limit is not expressed in the declarations of the subject or the benchmark."
     ]
    },
    "ewok choice": {
@@ -908,19 +908,19 @@
    "ewok log scores": {
     "error": [
      "ExecutionNotFeasibleError",
-     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:log_probabilities'] in one session: it does not produce ['behavior:log_probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']. The pair passed the declared compatibility check, so this limit is not expressed in the declarations of the subject or the benchmark; the session was refused and there is no result."
+     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:log_probabilities'] in one session: it does not produce ['behavior:log_probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']. Next step: add the part to the BrainScoreModel: 'behavior:log_probabilities' needs likelihood=. The session was refused and there is no result. When the pair passed the declared compatibility check, this limit is not expressed in the declarations of the subject or the benchmark."
     ]
    },
    "log probabilities": {
     "error": [
      "ExecutionNotFeasibleError",
-     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:choice', 'behavior:log_probabilities'] in one session: it does not produce ['behavior:log_probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']. The pair passed the declared compatibility check, so this limit is not expressed in the declarations of the subject or the benchmark; the session was refused and there is no result."
+     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:choice', 'behavior:log_probabilities'] in one session: it does not produce ['behavior:log_probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']. Next step: add the part to the BrainScoreModel: 'behavior:log_probabilities' needs likelihood=. The session was refused and there is no result. When the pair passed the declared compatibility check, this limit is not expressed in the declarations of the subject or the benchmark."
     ]
    },
    "probabilities only": {
     "error": [
      "ExecutionNotFeasibleError",
-     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:probabilities'] in one session: it does not produce ['behavior:probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']. The pair passed the declared compatibility check, so this limit is not expressed in the declarations of the subject or the benchmark; the session was refused and there is no result."
+     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:probabilities'] in one session: it does not produce ['behavior:probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']. Next step: add the part to the BrainScoreModel: 'behavior:probabilities' needs likelihood= or a readout (behavioral_readout_layer=) with fitting_stimuli in the task. The session was refused and there is no result. When the pair passed the declared compatibility check, this limit is not expressed in the declarations of the subject or the benchmark."
     ]
    },
    "rating": {
@@ -2838,13 +2838,13 @@
    "ewok log scores": {
     "error": [
      "ExecutionNotFeasibleError",
-     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:log_probabilities'] in one session: it does not produce ['behavior:log_probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:probabilities', 'behavior:rating', 'behavior:rt']. The pair passed the declared compatibility check, so this limit is not expressed in the declarations of the subject or the benchmark; the session was refused and there is no result."
+     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:log_probabilities'] in one session: it does not produce ['behavior:log_probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:probabilities', 'behavior:rating', 'behavior:rt']. Next step: add the part to the BrainScoreModel: 'behavior:log_probabilities' needs likelihood=. The session was refused and there is no result. When the pair passed the declared compatibility check, this limit is not expressed in the declarations of the subject or the benchmark."
     ]
    },
    "log probabilities": {
     "error": [
      "ExecutionNotFeasibleError",
-     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:choice', 'behavior:log_probabilities'] in one session: it does not produce ['behavior:log_probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:probabilities', 'behavior:rating', 'behavior:rt']. The pair passed the declared compatibility check, so this limit is not expressed in the declarations of the subject or the benchmark; the session was refused and there is no result."
+     "Session refused (task type 'choice'): Subject 'owned' cannot answer ['behavior:choice', 'behavior:log_probabilities'] in one session: it does not produce ['behavior:log_probabilities']; out_channels: ['behavior', 'behavior:choice', 'behavior:probabilities', 'behavior:rating', 'behavior:rt']. Next step: add the part to the BrainScoreModel: 'behavior:log_probabilities' needs likelihood=. The session was refused and there is no result. When the pair passed the declared compatibility check, this limit is not expressed in the declarations of the subject or the benchmark."
     ]
    },
    "probabilities only": {
