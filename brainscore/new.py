@@ -62,6 +62,20 @@ def _replacements(kind: str, identifier: str, name: str, package: str) -> list:
     return sorted(own.items(), key=lambda pair: -len(pair[0]))
 
 
+# The path of a page of the documents: the template names in it are part of the page's name.
+_PAGE = re.compile(r'(docs/[\w/.-]+\.md)')
+
+
+def _replaced(text: str, pairs: list) -> str:
+    """``text`` with each template name of ``pairs`` replaced, except in the path of a page of ``docs/``: a link
+    to ``docs/guides/wrap_your_model.md`` keeps naming that page."""
+    pieces = _PAGE.split(text)
+    for index in range(0, len(pieces), 2):         # the odd pieces are page paths
+        for old, new in pairs:
+            pieces[index] = pieces[index].replace(old, new)
+    return ''.join(pieces)
+
+
 def _taken(kind: str, identifier: str) -> list:
     """Where ``identifier`` (and the other identifiers that the template registers) is on a registry line."""
     import brainscore
@@ -110,10 +124,7 @@ def make(kind: str, identifier: str, package: Path | None = None, templates: Pat
         pairs = _replacements(kind, identifier, name, root.name)
         for path in building.rglob('*'):
             if path.is_file() and path.suffix in ('.py', '.md'):
-                text = path.read_text()
-                for old, new in pairs:
-                    text = text.replace(old, new)
-                path.write_text(text)
+                path.write_text(_replaced(path.read_text(), pairs))
         if target.exists():
             raise SystemExit(f'{target} exists now (made while this command ran): choose another identifier, '
                              'or remove the folder.')
