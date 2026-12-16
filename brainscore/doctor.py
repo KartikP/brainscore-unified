@@ -120,6 +120,30 @@ def _installed_distributions():
     return {name: version for name, (version, _distribution) in environment_distributions().items()}
 
 
+# The four Brain-Score packages: (module, distribution).
+PACKAGES = (('brainscore', 'brainscore'), ('brainscore_core', 'brainscore-core'),
+            ('brainscore_vision', 'brainscore_vision'), ('brainscore_language', 'brainscore_language'))
+
+
+def _package_rows():
+    """``(module, version, commit)`` of each Brain-Score package; None for what is not known. The commit
+    comes from ``code_commit``, which also gives the ``code_commits`` of each score: the commit of the
+    checkout that holds the package, or None for an install that is not a checkout (a wheel)."""
+    import importlib.metadata
+    import importlib.util
+    from brainscore_core.environment_check import code_commit
+    rows = []
+    for module, distribution in PACKAGES:
+        try:
+            version = importlib.metadata.version(distribution)
+        except importlib.metadata.PackageNotFoundError:
+            version = None
+        spec = importlib.util.find_spec(module)     # finds the files without an import of the package
+        origin = spec.origin if spec is not None else None
+        rows.append((module, version, code_commit(Path(origin).resolve().parent) if origin else None))
+    return rows
+
+
 def _asset_rows():
     from brainscore.data import local
     return local.status()
@@ -138,6 +162,13 @@ def report(*, lock=False):
     parts = sys.executable.split('/')
     if 'envs' in parts:
         lines.append(f'environment  {parts[parts.index("envs") + 1]}')
+    lines.append('')
+
+    # What a report of a problem names: the version and the commit that runs.
+    lines.append('packages (version, commit of the checkout)')
+    for module, version, commit in _package_rows():
+        lines.append(f'  {module:<20s} {version or "not installed":<12s} '
+                     f'{commit or "commit not known: not a git checkout (an installed package)"}')
     lines.append('')
 
     lines.append('dependencies (versions scoring is verified against)')

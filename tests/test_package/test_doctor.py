@@ -49,6 +49,30 @@ class TestReport:
         line = next(l for l in out.splitlines() if l.startswith('environment fingerprint'))
         assert line.split()[-1] == _score_environment()['software']['environment_fingerprint']
 
+    def test_prints_the_version_and_the_commit_of_each_of_the_four_packages(self):
+        """The commit is the one a score states in its code_commits."""
+        import importlib
+        from pathlib import Path
+        from brainscore_core.environment_check import code_commit
+        lines = doctor.report()[0].splitlines()
+        for module, distribution in doctor.PACKAGES:
+            row = next(line for line in lines if line.split()[:1] == [module])
+            path = Path(importlib.import_module(module).__file__).resolve().parent
+            assert importlib.metadata.version(distribution) in row
+            assert (code_commit(path) or 'commit not known') in row
+
+    def test_a_package_that_is_not_a_checkout_says_that_its_commit_is_not_known(self, monkeypatch):
+        """An installed wheel has no checkout: the report says so and does not guess a commit."""
+        from brainscore_core import environment_check
+        monkeypatch.setattr(environment_check, 'code_commit', lambda directory: None)
+        text, problems = doctor.report()
+        assert text.count('commit not known: not a git checkout') == len(doctor.PACKAGES)
+
+    def test_the_package_version_is_the_installed_version(self):
+        import importlib.metadata
+        import brainscore
+        assert brainscore.__version__ == importlib.metadata.version('brainscore')
+
     def test_an_unavailable_fingerprint_is_printed_and_the_report_finishes(self, monkeypatch):
         from brainscore_core import environment_check
         monkeypatch.setattr(environment_check, 'environment_fingerprint',
