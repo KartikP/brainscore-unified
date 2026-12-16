@@ -135,15 +135,19 @@ def test_a_refusal_alone_counts_as_private_not_a_missing_credential_or_network()
             raise NoCredentialsError()      # a missing credential alone: neither private, gone nor offline
 
 
+def _library_error(module, name):
+    """A stand-in error class of a request library: only its module and its name count. requests and httpx are no
+    dependency of the package, so the test does not import them."""
+    return type(name, (Exception,), {'__module__': module})
+
+
 def _offline(kind):
     """A connection or timeout error of a request library: what a request raises when a server gives no answer."""
-    import botocore.exceptions
-    import httpx
-    import requests
+    import botocore.exceptions          # botocore comes with boto3, a dependency of brainscore_core
     return {'botocore': lambda: botocore.exceptions.EndpointConnectionError(endpoint_url='https://s3.amazonaws.com/x'),
             'proxy': lambda: botocore.exceptions.ProxyConnectionError(proxy_url='http://127.0.0.1:9', error='refused'),
-            'requests': lambda: requests.exceptions.ConnectionError('Max retries exceeded'),
-            'httpx': lambda: httpx.ConnectError('[Errno 61] Connection refused')}[kind]()
+            'requests': lambda: _library_error('requests.exceptions', 'ConnectionError')('Max retries exceeded'),
+            'httpx': lambda: _library_error('httpx', 'ConnectError')('[Errno 61] Connection refused')}[kind]()
 
 
 @pytest.mark.parametrize('domain, files', [('vision', 'data'), ('language', 'data'),
@@ -172,15 +176,13 @@ def test_the_same_error_of_other_code_passes_through_unchanged(domain, error):
 
 
 def _no_answer_cases():
-    import httpx
-    import requests
     return {
-        'relative signed path': requests.exceptions.ConnectionError(
+        'relative signed path': _library_error('requests.exceptions', 'ConnectionError')(
             "HTTPSConnectionPool(host='bucket.s3.amazonaws.com', port=443): Max retries exceeded with url: "
             "/assy.nc?X-Amz-Signature=0123abcd&X-Amz-Credential=AKIA%2F"),
-        'long text with a password': requests.exceptions.ConnectionError(
+        'long text with a password': _library_error('requests.exceptions', 'ConnectionError')(
             'Unable to connect ' + 'x' * 500 + " (Caused by ProxyError('http://someone:hunter2@proxy:8080'))"),
-        'local policy server': httpx.ReadTimeout('timed out waiting for http://127.0.0.1:8000/act?token=hunter2'),
+        'local policy server': _library_error('httpx', 'ReadTimeout')('timed out waiting for http://127.0.0.1:8000/act?token=hunter2'),
     }
 
 
