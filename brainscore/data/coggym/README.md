@@ -43,8 +43,9 @@ How the folder is made:
 
 To switch this off, set `BS_INSTALL_DEPENDENCIES=no`. A CogGym load with no ready
 folder then stops before any compute, with one error that names the benchmark, the
-folder and what to run. The setting covers only this folder; what Brain-Score guarantees for
-every such folder is in `brainscore/harnesses/README.md`.
+folder and what to run. The setting covers only this folder: Brain-Score never
+installs into the scoring environment ([What Brain-Score guarantees](../../harnesses/README.md#what-brain-score-guarantees)
+for every such folder).
 
 Every score carries the record of CogGym's environment (commit, requirements hash,
 hash of its package list) in `configuration['evaluator_environment']`; the

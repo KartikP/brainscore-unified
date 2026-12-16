@@ -1,8 +1,17 @@
 # Large model downloads
 
-The factories of BLIP-2, Qwen2.5-VL, Qwen2.5-0.5B-Instruct, Qwen3.6-27B and V-JEPA look in their local checkpoint
-cache before they download. Their multimodal and ablation variants do too; the random V-JEPA v1 variants also load
-a checkpoint before they make it random. Smaller models and the factories of Brain-Score 2.0 have no such check.
+The factory of a model decides whether the check runs, not the size of the model: a factory that calls `hf_preflight`
+or `file_preflight` of `brainscore.model_helpers.downloads` looks in its local checkpoint cache before it downloads.
+These factories call it: BLIP-2 OPT-2.7B, Qwen2.5-VL (`brainscore/models/qwen25_vl_3b`), Qwen2.5-0.5B-Instruct,
+Qwen3.6-27B, V-JEPA 2 (`vjepa2-vitl`, `vjepa2-vitl-16f`), V-JEPA v1, and every model of the study in
+`brainscore/models/umi_dev_models` (also the small `smolvlm2-256m_UMI-dev`). Their multimodal and ablation variants
+do too; the random V-JEPA v1 variants also load a checkpoint before they make it random. A factory that calls
+neither has no such check; the factories of Brain-Score 2.0 call neither.
+
+First, a memory check compares the checkpoint size with the memory of the machine, also for a cached checkpoint
+and also with the opt-out below. A size above the free memory, or above the total memory of host and GPU, gives a
+warning. For a model that loads its checkpoint as stored (V-JEPA 2), a size above the total memory raises
+`brainscore_core.memory.MemoryError`; that error then comes before the download error.
 
 A cache that is empty or not complete raises `ModelDownloadRequired` before the first download. Like the message
 for local data ([Data](../guides/data.md)), it names the model, why it needs the download, where to get it, where
@@ -16,7 +25,7 @@ For a managed CI/EC2 run where the download is intended, set this before the loa
 export BRAINSCORE_SKIP_MODEL_DOWNLOAD_CHECK=1
 ```
 
-This skips both the check and the disk estimate; the loader then downloads what it needs. Hugging Face offline
+This skips the download check and the disk estimate, not the memory check; the loader then downloads what it needs. Hugging Face offline
 settings still apply. Unset the variable to turn the check on again. Or fill the checkpoint cache yourself.
 
 ## Where the checkpoints go
@@ -52,7 +61,8 @@ server states the same strong ETag again.
 
 ## Sizes that the check uses
 
-Approximate checkpoint sizes (decimal GB):
+Approximate checkpoint sizes (decimal GB); each model of the study states its own in `download_gb` of
+`brainscore/models/umi_dev_models/model_configs.json`:
 
 | Checkpoint | GB | Basis |
 | --- | ---: | --- |

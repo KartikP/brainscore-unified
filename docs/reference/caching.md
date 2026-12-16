@@ -1,6 +1,6 @@
 # Activation caching
 
-Brain-Score stores the activations that a wrapper extracts, and uses them again for the same model and the same inputs. A model name and an input path are not enough to say that two runs are the same: the same model name can have new weights, and the same path can contain a new image. So the key of each stored activation holds the contents.
+Brain-Score stores the activations that a wrapper extracts, and can use them again for the same model and the same inputs. A model name and an input path are not enough to say that two runs are the same: the same model name can have new weights, and the same path can contain a new image. So the key of each stored activation holds the contents.
 
 ## Turn it off, or move it
 
@@ -24,11 +24,11 @@ python -m brainscore.doctor     # checks that the folder is writable
 - The text contents, or the file bytes of an image, audio or video input.
 - The stimulus identifier, and the channel where one is declared.
 
-A change of any of these is a cache miss. Identical contents use the same entries, also across model instances.
+A change of any of these is a cache miss. Identical contents can use the same entries, also across model instances.
 
 Vision's `PytorchWrapper` also keys by its model or backbone identifier and the source of its classes. It keeps its `backbone_id` argument, because that argument names the path of its stored activations; registrations that pass it keep their paths.
 
-The text, VLM, audio and video wrappers of this package use an explicit key: the wrapper class, the `_VERSION` in its class body, its settings (`CACHE_FIELDS`, batch size included), the model state above, the input device, and the inputs. The identifier and the source text are not part of it, so two registrations with the same weights and settings share one entry, and an edit that keeps values keeps the key. A change that moves the values a wrapper extracts must raise `_VERSION` in its class body; `tests/test_model_helpers/test_wrapper_cache_guard.py` fails when values move under an unchanged `_VERSION`. The version is read only from the body of the wrapper's own class, never inherited and never from its module: a subclass without `_VERSION` in its own class body extracts every time and warns once, wherever it is defined; with it, it is cached under its own key, and it needs its own guard test.
+The text, VLM, audio and video wrappers of this package use an explicit key: the wrapper class, the `_VERSION` in its class body, its settings (`CACHE_FIELDS`, batch size included), the model state above, the input device, and the inputs. The identifier and the source text are not part of it, so two registrations with the same weights and settings share one entry, and an edit that keeps values keeps the key. These wrappers use the cache only when the input has a stimulus identifier (a `StimulusSet` with an `identifier`, or `stimuli_identifier=`); with no identifier they extract each time. A change that moves the values a wrapper extracts must raise `_VERSION` in its class body; `tests/test_model_helpers/test_wrapper_cache_guard.py` fails when values move under an unchanged `_VERSION`. The version is read only from the body of the wrapper's own class, never inherited and never from its module: a subclass without `_VERSION` in its own class body extracts every time and warns once, wherever it is defined; with it, it is cached under its own key, and it needs its own guard test.
 
 These keys apply to vision's standard `PytorchWrapper` and to the text, VLM, audio and `VideoWrapper` extraction of this package. Vision's separate `activations.temporal` extractor keys by name only, and it removes its hooks only on success. Turn result caching off when you use that extractor with weights or inputs that change.
 

@@ -196,8 +196,8 @@ Brain-Score package.
 Installation:
 
 - Nothing is installed into the scoring environment. pip runs only inside the folder's
-  environment (`--require-virtualenv`), with no pip configuration file and an allowlisted
-  set of variables.
+  environment (`--require-virtualenv`), with no pip configuration file. git and pip get only
+  an allowlisted set of variables.
 - A folder is made completely or not at all: in a temporary folder next to it, checked,
   then published by one rename that never replaces. A folder that exists, or appears
   meanwhile, is never changed.
