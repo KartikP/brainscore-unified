@@ -55,8 +55,11 @@ class Model:
     def eval(self):
         return self
 
-    def get_image_features(self, pixel_values):
-        return torch.ones(1, 4)
+    def vision_model(self, pixel_values):
+        return types.SimpleNamespace(pooler_output=torch.ones(1, 4))
+
+    def visual_projection(self, pooled):
+        return pooled
 
 
 @pytest.fixture
