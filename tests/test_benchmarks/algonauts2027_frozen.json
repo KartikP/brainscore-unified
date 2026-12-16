@@ -1,0 +1,1129 @@
+{
+ "made_by": "the class at 4bc2f97f (before the move onto VoxelBenchmark), real ridge",
+ "platform": "darwin arm64 numpy 1.26.4 scipy 1.17.1 scikit-learn 1.7.2",
+ "cases": {
+  "shinobi-test-video-audio": {
+   "fits": [
+    {
+     "x": "1e2f31a66b3dc3f7",
+     "y": "09f2f2eb8ff92b94",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "f39762fd96ff5946",
+     "y": "ae4424ac93402047",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "2ac5e7ca53cafc89",
+     "y": "1e4c7435afb1d744",
+     "alpha": "0x1.3880000000000p+13"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 100,
+    "feature_width": null,
+    "metric_observations": 40,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "video_path",
+      "audio_path"
+     ],
+     1,
+     "['sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.mkv', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.wav']"
+    ]
+   },
+   "score": "-0x1.265f2aaaaaaabp-17",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.c865900000000p-10",
+     "r": "787b315fbbd8b2bc",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.b747640000000p-11",
+     "r": "fca7047344df2b04",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.e750320000000p-11",
+     "r": "2ea829276f1f0c4a",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:video",
+     "audio"
+    ],
+    "input_adaptation": null,
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "test"
+   },
+   "requests": "62dffa4db35713f0",
+   "n_requests": 6
+  },
+  "shinobi-test-image": {
+   "fits": [
+    {
+     "x": "1e2f31a66b3dc3f7",
+     "y": "09f2f2eb8ff92b94",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "f39762fd96ff5946",
+     "y": "ae4424ac93402047",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "2ac5e7ca53cafc89",
+     "y": "1e4c7435afb1d744",
+     "alpha": "0x1.3880000000000p+13"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 100,
+    "feature_width": null,
+    "metric_observations": 40,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "image_path"
+     ],
+     1,
+     "['sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.png']"
+    ]
+   },
+   "score": "-0x1.265f2aaaaaaabp-17",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.c865900000000p-10",
+     "r": "787b315fbbd8b2bc",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.b747640000000p-11",
+     "r": "fca7047344df2b04",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.e750320000000p-11",
+     "r": "2ea829276f1f0c4a",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:image"
+    ],
+    "input_adaptation": {
+     "kind": "frames_from_clip",
+     "sample_times_ms": [
+      745.0
+     ],
+     "aggregate": "frame nearest the middle"
+    },
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "test"
+   },
+   "requests": "2dbece30ba54ccb3",
+   "n_requests": 6
+  },
+  "shinobi-test-video": {
+   "fits": [
+    {
+     "x": "1e2f31a66b3dc3f7",
+     "y": "09f2f2eb8ff92b94",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "f39762fd96ff5946",
+     "y": "ae4424ac93402047",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "2ac5e7ca53cafc89",
+     "y": "1e4c7435afb1d744",
+     "alpha": "0x1.3880000000000p+13"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 100,
+    "feature_width": null,
+    "metric_observations": 40,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "video_path"
+     ],
+     1,
+     "['sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.mkv']"
+    ]
+   },
+   "score": "-0x1.265f2aaaaaaabp-17",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.c865900000000p-10",
+     "r": "787b315fbbd8b2bc",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.b747640000000p-11",
+     "r": "fca7047344df2b04",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.e750320000000p-11",
+     "r": "2ea829276f1f0c4a",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:video"
+    ],
+    "input_adaptation": null,
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "test"
+   },
+   "requests": "7fdfff2918011207",
+   "n_requests": 6
+  },
+  "shinobi-test-image-video": {
+   "fits": [
+    {
+     "x": "1e2f31a66b3dc3f7",
+     "y": "09f2f2eb8ff92b94",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "f39762fd96ff5946",
+     "y": "ae4424ac93402047",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "2ac5e7ca53cafc89",
+     "y": "1e4c7435afb1d744",
+     "alpha": "0x1.3880000000000p+13"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 100,
+    "feature_width": null,
+    "metric_observations": 40,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "video_path"
+     ],
+     1,
+     "['sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.mkv']"
+    ]
+   },
+   "score": "-0x1.265f2aaaaaaabp-17",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.c865900000000p-10",
+     "r": "787b315fbbd8b2bc",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.b747640000000p-11",
+     "r": "fca7047344df2b04",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.e750320000000p-11",
+     "r": "2ea829276f1f0c4a",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:video"
+    ],
+    "input_adaptation": null,
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "test"
+   },
+   "requests": "7fdfff2918011207",
+   "n_requests": 6
+  },
+  "shinobi-test-shuffled": {
+   "fits": [
+    {
+     "x": "1e2f31a66b3dc3f7",
+     "y": "09f2f2eb8ff92b94",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "f39762fd96ff5946",
+     "y": "ae4424ac93402047",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "2ac5e7ca53cafc89",
+     "y": "1e4c7435afb1d744",
+     "alpha": "0x1.3880000000000p+13"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 100,
+    "feature_width": null,
+    "metric_observations": 40,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "video_path",
+      "audio_path"
+     ],
+     1,
+     "['sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.mkv', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.wav']"
+    ]
+   },
+   "score": "-0x1.265f2aaaaaaabp-17",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.c865900000000p-10",
+     "r": "787b315fbbd8b2bc",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.b747640000000p-11",
+     "r": "fca7047344df2b04",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.e750320000000p-11",
+     "r": "2ea829276f1f0c4a",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:video",
+     "audio"
+    ],
+    "input_adaptation": null,
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "test"
+   },
+   "requests": "62dffa4db35713f0",
+   "n_requests": 6
+  },
+  "shinobi-test-two-bins": {
+   "fits": [
+    {
+     "x": "3b3d25a965834e8c",
+     "y": "09f2f2eb8ff92b94",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "3b61a1668964378a",
+     "y": "ae4424ac93402047",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "114cae2a7f792bff",
+     "y": "1e4c7435afb1d744",
+     "alpha": "0x1.3880000000000p+13"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 100,
+    "feature_width": null,
+    "metric_observations": 40,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "video_path",
+      "audio_path"
+     ],
+     1,
+     "['sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.mkv', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.wav']"
+    ]
+   },
+   "score": "-0x1.26642aaaaaaabp-17",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.c8656c0000000p-10",
+     "r": "5baa259838571334",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.b747740000000p-11",
+     "r": "80b755b3f934e875",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.e750160000000p-11",
+     "r": "9e2c576d5fc5c0c9",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:video",
+     "audio"
+    ],
+    "input_adaptation": null,
+    "time_bins_averaged": 2,
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "test"
+   },
+   "requests": "62dffa4db35713f0",
+   "n_requests": 6
+  },
+  "shinobi-test-float64": {
+   "fits": [
+    {
+     "x": "ba0308fd4ad46aba",
+     "y": "09f2f2eb8ff92b94",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "d74041ee5e9eba7b",
+     "y": "ae4424ac93402047",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "cebcc7747de259f7",
+     "y": "1e4c7435afb1d744",
+     "alpha": "0x1.f400000000000p+9"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 100,
+    "feature_width": null,
+    "metric_observations": 40,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "video_path",
+      "audio_path"
+     ],
+     1,
+     "['sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.mkv', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.wav']"
+    ]
+   },
+   "score": "-0x1.db5baaaaaaaabp-17",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.c6f4600000000p-10",
+     "r": "2de072c8a3eddb86",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.bb95640000000p-11",
+     "r": "2bd7e01e21432a89",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.f400000000000p+9",
+     "mean_r": "-0x1.e89ba80000000p-11",
+     "r": "c061a7c5fef8a486",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:video",
+     "audio"
+    ],
+    "input_adaptation": null,
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "test"
+   },
+   "requests": "62dffa4db35713f0",
+   "n_requests": 6
+  },
+  "shinobi-test-float64-two-bins": {
+   "fits": [
+    {
+     "x": "5bd0c7c6d187a5fb",
+     "y": "09f2f2eb8ff92b94",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "da08774ba89e0d9d",
+     "y": "ae4424ac93402047",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "83ac8cea29e56223",
+     "y": "1e4c7435afb1d744",
+     "alpha": "0x1.f400000000000p+9"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 100,
+    "feature_width": null,
+    "metric_observations": 40,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "video_path",
+      "audio_path"
+     ],
+     1,
+     "['sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.mkv', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.wav']"
+    ]
+   },
+   "score": "-0x1.db5a800000000p-17",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.c6f4580000000p-10",
+     "r": "ec2b7829a97bc354",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.bb95460000000p-11",
+     "r": "59aef306d8d200c9",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.f400000000000p+9",
+     "mean_r": "-0x1.e89ba80000000p-11",
+     "r": "38ae043b2ee3e978",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:video",
+     "audio"
+    ],
+    "input_adaptation": null,
+    "time_bins_averaged": 2,
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "test"
+   },
+   "requests": "62dffa4db35713f0",
+   "n_requests": 6
+  },
+  "shinobi-test-small-sessions": {
+   "fits": [
+    {
+     "x": "1e2f31a66b3dc3f7",
+     "y": "09f2f2eb8ff92b94",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "f39762fd96ff5946",
+     "y": "ae4424ac93402047",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "2ac5e7ca53cafc89",
+     "y": "1e4c7435afb1d744",
+     "alpha": "0x1.3880000000000p+13"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 100,
+    "feature_width": null,
+    "metric_observations": 40,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "video_path",
+      "audio_path"
+     ],
+     1,
+     "['sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.mkv', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.wav']"
+    ]
+   },
+   "score": "-0x1.265f2aaaaaaabp-17",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.c865900000000p-10",
+     "r": "787b315fbbd8b2bc",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.b747640000000p-11",
+     "r": "fca7047344df2b04",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.e750320000000p-11",
+     "r": "2ea829276f1f0c4a",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:video",
+     "audio"
+    ],
+    "input_adaptation": null,
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "test"
+   },
+   "requests": "6d07962f7b962543",
+   "n_requests": 43
+  },
+  "shinobi-validation": {
+   "fits": [
+    {
+     "x": "1e2f31a66b3dc3f7",
+     "y": "09f2f2eb8ff92b94",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "f39762fd96ff5946",
+     "y": "ae4424ac93402047",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "2ac5e7ca53cafc89",
+     "y": "1e4c7435afb1d744",
+     "alpha": "0x1.3880000000000p+13"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 100,
+    "feature_width": null,
+    "metric_observations": 40,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "video_path",
+      "audio_path"
+     ],
+     1,
+     "['sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.mkv', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.wav']"
+    ]
+   },
+   "score": "0x1.5bba242aaaaabp-8",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.66869a0000000p-7",
+     "r": "f2fd9bfcac84ddb9",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.97d4600000000p-8",
+     "r": "7d73c1d7853500be",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.46cc9e0000000p-10",
+     "r": "ce15209d5283f305",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:video",
+     "audio"
+    ],
+    "input_adaptation": null,
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "validation"
+   },
+   "requests": "9a42920926c5ea16",
+   "n_requests": 6
+  },
+  "shinobi-validation-image-audio-two-bins-small": {
+   "fits": [
+    {
+     "x": "3b3d25a965834e8c",
+     "y": "09f2f2eb8ff92b94",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "3b61a1668964378a",
+     "y": "ae4424ac93402047",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "114cae2a7f792bff",
+     "y": "1e4c7435afb1d744",
+     "alpha": "0x1.3880000000000p+13"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 100,
+    "feature_width": null,
+    "metric_observations": 40,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "image_path",
+      "audio_path"
+     ],
+     1,
+     "['sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.png', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.wav']"
+    ]
+   },
+   "score": "0x1.5bba218000000p-8",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.6686960000000p-7",
+     "r": "23c50288fdde8c2d",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.97d45c0000000p-8",
+     "r": "0b7767ad2851335b",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.46cc8e0000000p-10",
+     "r": "46d89da71d1250e5",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:image",
+     "audio"
+    ],
+    "input_adaptation": {
+     "kind": "frames_from_clip",
+     "sample_times_ms": [
+      745.0
+     ],
+     "aggregate": "frame nearest the middle"
+    },
+    "time_bins_averaged": 2,
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "validation"
+   },
+   "requests": "65d0021164515eba",
+   "n_requests": 43
+  },
+  "mario-test": {
+   "fits": [
+    {
+     "x": "9bc4f3bced628d35",
+     "y": "6855888d2fe69538",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "2c45f928f3ded9ec",
+     "y": "2e9626ef840a559d",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "1826522553e795b6",
+     "y": "7b1198bdafd1721f",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "d4bf8169e5aee3b0",
+     "y": "aa5370d3fd62548b",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "50c88915da8cbdac",
+     "y": "dc4d20beadbd1655",
+     "alpha": "0x1.3880000000000p+13"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 240,
+    "feature_width": null,
+    "metric_observations": 96,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "video_path",
+      "audio_path"
+     ],
+     1,
+     "['sub-01_ses-001_task-mario_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-001/sub-01_ses-001_task-mario_run-01_level-1_rep-000_recording_0000.mkv', '<root>/media/sub-01/fit/ses-001/sub-01_ses-001_task-mario_run-01_level-1_rep-000_recording_0000.wav']"
+    ]
+   },
+   "score": "0x1.472540999999ap-8",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-03",
+    "sub-05",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.7486ec0000000p-8",
+     "r": "4b23559482cf67a2",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.a8d8420000000p-9",
+     "r": "b64e81283e87f88e",
+     "undefined": 0
+    },
+    "sub-03": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.c067ee0000000p-8",
+     "r": "3ab8b44614e8068e",
+     "undefined": 0
+    },
+    "sub-05": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.b48ce80000000p-8",
+     "r": "2b3d9ba4073cfd7f",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.03bb0c0000000p-6",
+     "r": "c1ca20fc08c2d935",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:video",
+     "audio"
+    ],
+    "input_adaptation": null,
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "test"
+   },
+   "requests": "990598bbc8813374",
+   "n_requests": 10
+  },
+  "mario3-validation": {
+   "fits": [
+    {
+     "x": "2fbd756d0ee85ff0",
+     "y": "ce85cf0ad6365bd5",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "e94746345e6d4bb0",
+     "y": "1a1bbe28fc663288",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "d4de9a1558f3538f",
+     "y": "2d2ba4a61f4ef92c",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "e46442d9e1fb3ef7",
+     "y": "599f12ddec45eab1",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "a405db97cf79f962",
+     "y": "6f0a2176889e8ec0",
+     "alpha": "0x1.3880000000000p+13"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 190,
+    "feature_width": null,
+    "metric_observations": 76,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "video_path",
+      "audio_path"
+     ],
+     1,
+     "['sub-01_ses-002_task-mario3_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-mario3_run-01_level-1_rep-000_recording_0000.mkv', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-mario3_run-01_level-1_rep-000_recording_0000.wav']"
+    ]
+   },
+   "score": "0x1.7a80140000000p-9",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-03",
+    "sub-05",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.5aafc40000000p-7",
+     "r": "c7b9505522e7dfb0",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.58f5240000000p-9",
+     "r": "cab61ffcfe2c0a20",
+     "undefined": 0
+    },
+    "sub-03": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.0355d60000000p-6",
+     "r": "b567204b5f7d3759",
+     "undefined": 0
+    },
+    "sub-05": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.8ca6ca0000000p-6",
+     "r": "c4600d8db14d429b",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.3ad4f40000000p-7",
+     "r": "1c08943528916a6c",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:video",
+     "audio"
+    ],
+    "input_adaptation": null,
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "validation"
+   },
+   "requests": "785e247866fd6811",
+   "n_requests": 10
+  }
+ }
+}

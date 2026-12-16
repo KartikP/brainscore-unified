@@ -12,7 +12,7 @@ import xarray as xr
 
 import brainscore
 from brainscore.benchmarks.algonauts2027 import media, scoring, splits
-from brainscore.benchmarks.algonauts2027.benchmark import Algonauts2027Game, WindowPlan
+from brainscore.benchmarks.algonauts2027.benchmark import Algonauts2027Game
 from brainscore.data.algonauts2027.data_packaging.package import GAMES, INTERVAL_COLUMNS, align_run
 from brainscore.data.local import LocalDataMissing
 from brainscore_core.contract import Subject
@@ -133,6 +133,8 @@ class Player(Subject):
             response = NeuroidAssembly(values, dims=['presentation', 'neuroid'], coords=coords)
         else:
             spread = np.stack([values - 1, values + 1] if self.bins == 2 else [values], axis=2)
+            if self.mode in ('pad', 'pad-reference'):     # the second bin of the first row: a pad, or its first bin
+                spread[0, :, 1] = np.nan if self.mode == 'pad' else spread[0, :, 0]
             end = 1490 if self.mode != 'late-bin' else 3000
             response = NeuroidAssembly(spread, dims=['presentation', 'neuroid', 'time_bin'], coords={
                 **coords, 'time_bin_start': ('time_bin', [0, 745][:self.bins]),
@@ -207,8 +209,8 @@ def test_the_registered_score_fits_on_fit_and_scores_the_test_visits(package, st
     assert len(set(names)) == len(names) == 2 * len(splits.participants(GAME))
     for name, ids in player.shown:
         participant, role = ids[0].split('_')[0], 'fit' if '-fit-' in name else 'test'
-        assert name.startswith(f'Algonauts2027-shinobi-{participant}-{role}-video_path-audio_path-')
-        assert name.endswith('-batch0001of0001') and {i.split('_')[1] for i in ids} <= set(
+        assert name.startswith(f'Algonauts2027-shinobi-{participant}-{role}-')
+        assert name.endswith('-2000-video_path-audio_path') and {i.split('_')[1] for i in ids} <= set(
             splits.visits(GAME, participant, role))
 
 
@@ -247,7 +249,7 @@ def test_rows_in_another_order_and_small_batches_give_the_same_score(package):
     player = Player()
     assert float(Algonauts2027Game(GAME, identifier=IDENTIFIER, root=package, rows_per_session=7)(player)) == whole
     names = [name for name, _ in player.shown]
-    assert len(set(names)) == len(names) and any(name.endswith('-batch0002of0012') for name in names)
+    assert len(set(names)) == len(names) and any(name.endswith('-7-video_path-audio_path-7') for name in names)
 
 
 @pytest.mark.parametrize('mode, message', [('other-id', 'exactly once'), ('renamed', 'differ in identity'),
@@ -262,8 +264,16 @@ def test_time_bins_inside_the_scan_are_averaged_and_stated(package):
     score = benchmark(Player(bins=2))
     assert score.attrs['time_bins_averaged'] == 2      # float32 mean of the two bins: roundoff only
     assert float(score) == pytest.approx(float(benchmark(Player())), rel=1e-5)
-    with pytest.raises(ValueError, match='outside the scan'):
+    with pytest.raises(ValueError, match=r'outside the asked time bins \(0 to 1490 ms\)'):
         benchmark(Player(bins=2, mode='late-bin'))
+
+
+def test_a_pad_time_bin_is_left_out_of_the_mean_as_in_each_voxel_benchmark(package):
+    """A bin with every unit NaN (a pad, which core accepts) is left out of the mean (the rule of VoxelBenchmark);
+    the class before the move refused such an answer and gave no score."""
+    benchmark = Algonauts2027Game(GAME, identifier=IDENTIFIER, root=package)
+    padded, reference = benchmark(Player(bins=2, mode='pad')), benchmark(Player(bins=2, mode='pad-reference'))
+    assert float(padded) == float(reference) and padded.attrs['time_bins_averaged'] == 2
 
 
 def test_an_absent_visit_or_interval_is_refused(fresh):
@@ -344,9 +354,10 @@ def test_the_plan_counts_the_largest_participant_and_four_times_the_width(packag
     plan = benchmark.execution_plan
     sessions = max(len(splits.visits(GAME, p, 'fit')) + len(splits.visits(GAME, p, 'test'))
                    for p in splits.participants(GAME))
-    assert isinstance(plan, WindowPlan) and plan.resolved_metric_feature_width(300) == 1200
+    assert plan.resolved_metric_feature_width(300) == 1200
     assert (plan.n_extraction_presentations, plan.metric_observations) == (10 * sessions, RESPONSES * sessions)
     assert (plan.n_targets, plan.metric_category, plan.runs_ceiling_metric) == (1134, 'ridgecv', False)
     probe = plan.probe_stimuli(Player(inputs=('vision:image', 'audio')))
     assert list(probe.columns) == ['stimulus_id', 'image_path', 'audio_path'] and len(probe) == 1
-    assert probe.identifier.startswith('Algonauts2027-shinobi-sub-01-fit-image_path-audio_path-')
+    assert probe.identifier.startswith('Algonauts2027-shinobi-sub-01-fit-')
+    assert probe.identifier.endswith('-image_path-audio_path')
