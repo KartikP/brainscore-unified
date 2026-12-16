@@ -591,10 +591,10 @@ def test_a_response_that_does_not_answer_each_stimulus_once_is_refused():
 
 # A response with a value that is not a number is an error of the run (Contract Rule 6.2).
 
-def _binned_model(time_bins=None, spoil=None, times=True):
+def _binned_model(time_bins=None, spoil=None, times=True, starts=None):
     """The made-up model; ``time_bins=2`` answers with two equal time bins (their mean is the answer without a
     time axis, bit for bit), ``time_bins=0`` with an empty time axis; ``spoil(values)`` writes on the answer of the
-    layer 'late'; ``times=False`` gives the bins no start and end."""
+    layer 'late'; ``times=False`` gives the bins no start and end; ``starts`` replaces their starts."""
     from brainscore.selection import CompositeSelector
 
     class Binned(_Extractor):
@@ -607,7 +607,7 @@ def _binned_model(time_bins=None, spoil=None, times=True):
             if time_bins is not None:
                 values, dims = np.repeat(values[:, :, None], time_bins, axis=2), dims + ['time_bin']
             if time_bins is not None and times:
-                coords.update(time_bin_start=('time_bin', [70 + 50 * i for i in range(time_bins)]),
+                coords.update(time_bin_start=('time_bin', starts or [70 + 50 * i for i in range(time_bins)]),
                               time_bin_end=('time_bin', [120 + 50 * i for i in range(time_bins)]))
             if spoil is not None and 'late' in layers:
                 spoil(values)
@@ -1055,6 +1055,12 @@ def test_a_response_bin_must_lie_inside_the_union_of_the_asked_bins():
         assert float(score).hex() == float(plain).hex()
     with pytest.raises(ValueError, match=r'outside the asked time bins \(70 to 100, 101 to 170 ms\)'):
         brainscore.score(_binned_model(2), benchmark([(70, 100), (101, 170)]), check_mem=False)
+    # A reversed bin (start after end) with its start past the asked span: an error, as in the class of 4bc2f97f.
+    with pytest.raises(ValueError, match=r'outside the asked time bins \(70 to 170 ms\)'):
+        brainscore.score(_binned_model(2, starts=[200, 120]), benchmark([(70, 170)]), check_mem=False)
+    # Reversed with both edges inside one span: accepted.
+    score = brainscore.score(_binned_model(2, starts=[120, 170]), benchmark([(70, 170)]), check_mem=False)
+    assert float(score).hex() == float(plain).hex()
 
 
 def test_a_response_whose_bins_state_no_times_is_not_bounded():
