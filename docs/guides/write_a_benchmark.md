@@ -250,7 +250,7 @@ Load a shipped metric with `brainscore.load_metric(metric_identifier, **argument
 
 The folders of `brainscore_vision/metrics/` hold more specialized metrics. A metric of your own starts with `python -m brainscore.new metric <identifier>` ([the metric template](../../templates/new_metric/README.md)).
 
-**Cross-validation and data size.** By default the cross-validated regression metrics make 10 splits, each with 90 % of the stimuli to fit and 10 % to test, balanced by the `presentation` coordinate `object_name`. A correlation on two stimuli is always +1 or -1, so each test fold needs at least three stimuli. The balanced split also needs one test stimulus for each object, else it fails with `ValueError`. With the default split, that is at least 21 stimuli for up to three objects, and 10 more for each further object. These metrics warn when a fold holds fewer than three stimuli, and score it anyway. With fewer stimuli, give a larger test fold:
+**Cross-validation and data size.** By default the cross-validated regression metrics make 10 splits, each with 90 % of the stimuli to fit and 10 % to test, balanced by the `presentation` coordinate `object_name`. A correlation on two stimuli is always +1 or -1, so each test fold needs at least three stimuli. The balanced split also needs one test stimulus for each object, else it fails with `ValueError`. With the default split, that is at least 21 stimuli for up to three objects, and 10 more for each further object. These metrics warn when a fold holds fewer than three, and score it anyway. With fewer stimuli, give a larger test fold:
 
 ```python
 import brainscore

@@ -54,7 +54,7 @@ The main profile's 27 missing-client exemptions do not apply to this job. Local 
 
 ## Real models and data
 
-Run the matrix's integration/qualification selections only after staging their data and checkpoints. `pytest -m slow` is not a complete release qualification command. Scientific compatibility uses all six cases (four MajajHong2015 PLS, two Pereira2018 ridge) in `RESULTCACHING_DISABLE=1 python -m brainscore.validation.run_parity`; the matrix records the other required domain comparisons.
+Run the matrix's integration/qualification selections only after staging their data and checkpoints. `pytest -m slow` is not a complete release check. Scientific compatibility uses all six cases (four MajajHong2015 PLS, two Pereira2018 ridge) in `RESULTCACHING_DISABLE=1 python -m brainscore.validation.run_parity`; the matrix records the other required domain comparisons.
 
 Keep submission/database tests in isolated services without production credentials. Save failed runs alongside successful results.
 
@@ -87,7 +87,7 @@ python unified/install/check_pins.py --root /path/to/siblings
 python unified/install/check_pins.py --core <sha> --vision my-branch --language ../language
 ```
 
-Run every lesson and experiments 04 and 08 in a fresh kernel, without a change to the source. The kernel uses the installed packages: the runner removes `PYTHONPATH`. The other notebooks need a download or a GPU and are listed as excluded in `brainscore/validation/notebooks.py`:
+Run every lesson and experiments 04 and 08 in a fresh kernel with the installed packages (the runner removes `PYTHONPATH`), without a change to the source. The other notebooks need a download or a GPU (`EXCLUDED` in `brainscore/validation/notebooks.py`):
 
 ```bash
 python -m brainscore.validation.notebooks --source unified/notebooks --out /path/to/new-folder

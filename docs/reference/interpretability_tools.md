@@ -30,7 +30,7 @@ A linear probe measures which labels can be decoded from activity. It does not
 change the model, and high accuracy alone does not establish that the model uses
 the decoded information. Select discovery and evaluation examples separately.
 
-This tool lives in `unified`. It uses the existing experiment instrumentation,
+It uses the existing experiment instrumentation,
 layer selections, assemblies, records, and cleanup. It adds no subject methods
 or channels and does not change the existing behavioral readout.
 
