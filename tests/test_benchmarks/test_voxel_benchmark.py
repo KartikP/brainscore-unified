@@ -591,10 +591,10 @@ def test_a_response_that_does_not_answer_each_stimulus_once_is_refused():
 
 # A response with a value that is not a number is an error of the run (Contract Rule 6.2).
 
-def _binned_model(time_bins=None, spoil=None):
+def _binned_model(time_bins=None, spoil=None, times=True):
     """The made-up model; ``time_bins=2`` answers with two equal time bins (their mean is the answer without a
     time axis, bit for bit), ``time_bins=0`` with an empty time axis; ``spoil(values)`` writes on the answer of the
-    layer 'late'."""
+    layer 'late'; ``times=False`` gives the bins no start and end."""
     from brainscore.selection import CompositeSelector
 
     class Binned(_Extractor):
@@ -606,6 +606,7 @@ def _binned_model(time_bins=None, spoil=None):
             values, dims = answer.values.astype(float), ['presentation', 'neuroid']
             if time_bins is not None:
                 values, dims = np.repeat(values[:, :, None], time_bins, axis=2), dims + ['time_bin']
+            if time_bins is not None and times:
                 coords.update(time_bin_start=('time_bin', [70 + 50 * i for i in range(time_bins)]),
                               time_bin_end=('time_bin', [120 + 50 * i for i in range(time_bins)]))
             if spoil is not None and 'late' in layers:
@@ -1054,6 +1055,15 @@ def test_a_response_bin_must_lie_inside_the_union_of_the_asked_bins():
         assert float(score).hex() == float(plain).hex()
     with pytest.raises(ValueError, match=r'outside the asked time bins \(70 to 100, 101 to 170 ms\)'):
         brainscore.score(_binned_model(2), benchmark([(70, 100), (101, 170)]), check_mem=False)
+
+
+def test_a_response_whose_bins_state_no_times_is_not_bounded():
+    benchmark = VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {}, bibtex='', consume=_by_layer, time_bins=[(0, 50)])
+    plain = brainscore.score(_binned_model(), _parts_benchmark(None), check_mem=False)
+    score = brainscore.score(_binned_model(2, times=False), benchmark, check_mem=False)
+    assert float(score).hex() == float(plain).hex() and score.attrs['time_bins_averaged'] == 2
 
 
 def test_a_form_for_the_subject_is_shown_for_each_table_probed_and_stated():

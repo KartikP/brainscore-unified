@@ -310,7 +310,10 @@ class VoxelBenchmark(BenchmarkBase):
                 edges.append(np.asarray(response[edge].values, dtype=float))
             except KeyError:
                 continue
-        for start, end in zip(*edges) if len(edges) == 2 else ((time, time) for time in edges[0] if edges):
+        if not edges:                   # bins with no stated times: nothing to bound
+            return
+        bins = zip(*edges) if len(edges) == 2 else ((time, time) for time in edges[0])
+        for start, end in bins:
             if not any(low <= start and end <= high for low, high in spans):
                 raise ValueError(f'{channel}: a time bin lies outside the asked time bins '
                                  f'({", ".join(f"{low} to {high}" for low, high in spans)} ms)')
