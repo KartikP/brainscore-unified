@@ -6,8 +6,8 @@ A Brain-Score benchmark is an experiment with brain or behavior data from people
 
 ## Status: beta
 
-UMI is in a beta test. Public names, behavior and the scores of existing pairs are frozen: a change of one of them is
-a bug. What can still change: the features under "Experimental" in
+UMI is in a beta test. From the first beta version on, a change of a public name, of behavior or of the score of an
+existing pair is a bug. What can still change: the features under "Experimental" in
 [Features](docs/reference/features.md#experimental-usable-but-interfaces-may-change), and the name "UMI".
 A score that you make on your own machine stays there: nothing sends it to the Brain-Score website or its leaderboard.
 
