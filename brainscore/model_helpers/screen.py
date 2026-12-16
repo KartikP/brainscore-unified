@@ -69,7 +69,8 @@ def requested_act_form() -> str:
     forms = [channel for channel in serving if channel in SCREEN_FORMS]
     if len(forms) > 1:
         raise ValueError(f'the session requests both act forms {forms}; this policy writes the acts of one form a '
-                         'step, so a session requests one of them (Contract Rules 3.7).')
+                         'step, so a session requests one of them (Contract Rule 3.7: each act form is its own '
+                         'channel, and a channel matches only the same name).')
     if not forms:
         raise ValueError(f'this policy acts on the act form its session requests ({" or ".join(SCREEN_FORMS)}), '
                          f'and the call serves {list(serving) or "no output (outside a session)"}: run a task with '
@@ -218,7 +219,8 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
         screen, video = pictures.get('screen'), row.get('vision:video')
         if form == 'motor:pointer' and screen is None:
             raise ValueError('a pointer act is placed on the picture of the screen, and this turn sends none: the '
-                             'part answers motor:pointer only from vision:image (Contract Rules 2.5).')
+                             'part answers motor:pointer only from vision:image (Contract Rule 2.5: a model answers an '
+                             'output only from the inputs that it lists for it).')
         pointer = seen.get('pointer')
         if position_grid and screen is not None and isinstance(pointer, (list, tuple)) and len(pointer) == 2:
             seen['pointer'] = [round(pointer[0] * position_grid / screen.shape[1], 1),

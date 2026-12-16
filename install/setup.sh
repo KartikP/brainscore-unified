@@ -31,6 +31,10 @@ if [[ "$LOCK" == 1 && ( "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ) 
     echo "Run bash setup.sh without --lock here." >&2
     exit 2
 fi
+if [[ "$(uname -s)" == "Darwin" && "$(uname -m)" != "arm64" ]]; then
+    echo "Error: on macOS UMI needs Apple silicon (arm64), because the pinned torch has no wheel for $(uname -m)." >&2
+    exit 2
+fi
 
 WORKDIR="$(cd "$(dirname "$0")" && pwd)"
 BRANCH="unified-model-interface-v2"

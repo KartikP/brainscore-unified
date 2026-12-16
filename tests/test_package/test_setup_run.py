@@ -329,3 +329,24 @@ def test_update_keeps_a_user_file_with_a_temporary_manifest_name_and_the_normal_
     assert [path.read_text() for path in kept] == ['personal notes\n']
     assert f'unified   {BRANCH} {targets["unified"]}' in manifest(installed)
     assert (installed / 'install-manifest.txt').stat().st_mode & 0o777 == 0o644
+
+
+@pytest.mark.parametrize('machine, stops', [('x86_64', True), ('arm64', False)])
+def test_an_intel_mac_stops_the_setup_at_the_start(workspace, machine, stops):
+    """The pinned torch has macOS wheels for arm64 only: an Intel Mac stops before a clone, with one sentence."""
+    fake_uname = workspace.parent / 'bin' / 'uname'
+    fake_uname.write_text(f'#!/bin/sh\ncase "$1" in -s) echo Darwin ;; -m) echo {machine} ;; *) echo Darwin ;; esac\n')
+    fake_uname.chmod(0o755)
+    result = run_setup(workspace, environments=['umi-test'])
+    assert result.returncode == (2 if stops else 1)
+    assert ('needs Apple silicon (arm64)' in result.stderr) == stops
+    assert sorted(path.name for path in workspace.iterdir()) == ['environment-unified.yml', 'setup.sh']
+
+
+def test_the_setup_job_starts_on_the_same_files_after_a_merge_as_in_a_pull_request():
+    """The macOS leg runs after a merge into v2; the paths of the two triggers must not drift apart."""
+    import yaml
+    triggers = yaml.safe_load((INSTALL.parent / '.github' / 'workflows' / 'setup.yml').read_text())[True]
+    assert triggers['push']['branches'] == ['unified-model-interface-v2']
+    assert triggers['push']['paths'] == triggers['pull_request']['paths']
+    assert 'labeled' in triggers['pull_request']['types']      # the run-macos label starts the macOS leg

@@ -335,6 +335,8 @@ def test_a_refused_request_of_each_unified_data_name_names_the_command_that_writ
                 str(caught.value) and 'package ' not in str(caught.value), name
         elif command is None:
             assert 'It has no local build' in str(caught.value) and 'package ' not in str(caught.value), name
+        if command is None:     # the request for access goes to the issues of the unified repository
+            assert 'maintainers for access: https://github.com/KartikP/brainscore-unified/issues' in str(caught.value)
         else:
             assert f'Build it locally with: python -m brainscore.data package {command} (' in str(caught.value), name
             assert command in data_builder_registry and data_builder_registry[command]().build, name

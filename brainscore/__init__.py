@@ -9,6 +9,7 @@ registry lookup.
 """
 
 import logging
+from importlib.metadata import PackageNotFoundError as _PackageNotFoundError, version as _version
 from pathlib import Path
 from brainscore_core.plugin_management.import_plugin import PluginNotFoundError
 from typing import Dict, Any, Callable, Optional
@@ -34,6 +35,11 @@ __all__ = [
 ]
 
 _logger = logging.getLogger(__name__)
+
+try:
+    __version__ = _version('brainscore')    # the version of the installed package
+except _PackageNotFoundError:               # files on the path that pip did not install
+    __version__ = None
 
 class _Registry(dict):
     """A registry of one kind, filled on request, that refuses a second registration under a
@@ -383,6 +389,7 @@ class LoadError(RuntimeError):
 
 _ISSUES = {'vision': 'https://github.com/brain-score/vision/issues',
            'language': 'https://github.com/brain-score/language/issues'}
+_UNIFIED_ISSUES = 'https://github.com/KartikP/brainscore-unified/issues'     # also in README.md
 _GONE_STATUS = {403, 404, 410}
 _GONE_CODES = {'403', '404', 'NoSuchKey', 'NoSuchBucket', 'AccessDenied'}
 _GONE_CLASSES = {'RepositoryNotFoundError', 'EntryNotFoundError', 'RevisionNotFoundError',
@@ -433,7 +440,7 @@ _HOSTED_STIMULI = {'allen2022-nsd', 'allen2022-nsd-1000'}
 # The stimulus sets that also read the THINGS images, which the things-images builder puts in place.
 _THINGS_IMAGES = {'cneuromod-things', 'things-eeg2'}
 _NO_BUILD = ("It has no local build: docs/guides/data.md names the data sets that are for the Brain-Score "
-             "organization only. Ask the Brain-Score maintainers for access.")
+             f"organization only. Ask the Brain-Score maintainers for access: {_UNIFIED_ISSUES}")
 # The assemblies that load with a stimulus set that is for the Brain-Score organization only and has no local build:
 # their own build does not make them load.
 _PRIVATE_STIMULI = {'Lahner2024-fMRI-timeresolved': 'BOLDMoments'}
@@ -450,7 +457,7 @@ def _local_build(identifier: str, files: str = 'neural or behavioral data', comm
     if identifier in _PRIVATE_STIMULI:
         return (f'A local build does not make it load: it loads with the stimulus set {_PRIVATE_STIMULI[identifier]}, '
                 f'which is for the Brain-Score organization only and has no local build. Ask the Brain-Score '
-                f'maintainers for access.')
+                f'maintainers for access: {_UNIFIED_ISSUES}')
     if identifier in data_builder_registry:
         name, builder = identifier, data_builder_registry[identifier]()
     else:
