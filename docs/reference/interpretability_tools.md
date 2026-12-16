@@ -190,8 +190,8 @@ specified categorical labels. Fitting delegates to the
 The tool does not establish that every representation of a concept has been
 removed or that a behavioral change is specific to that concept.
 
-Install the fitting dependency with `pip install 'brainscore[interpretability]'`
-in your coordinated UMI environment. Loading a learner or applying a saved map
+Install the fitting dependency from the folder that holds the four checkouts:
+`python -m pip install -c unified/install/v2-constraints.txt -e "./unified[interpretability]"`. Loading a learner or applying a saved map
 offline does not import the fitter, PyTorch, or transformers.
 
 [Lesson 12](../../notebooks/lessons/12_read_and_change_information.ipynb) erases "animal or vehicle" from one SqueezeNet layer,

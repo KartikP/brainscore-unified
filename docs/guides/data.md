@@ -13,7 +13,7 @@ stimuli = brainscore.load_stimulus_set('hvm-public')              # what was sho
 responses = brainscore.load_dataset('MajajHong2015.public')       # what was recorded
 ```
 
-`load_dataset` looks in the unified registry first, then in the vision and language registries; `load_stimulus_set` looks in the unified registry, then in the vision registry. The data sets of the unified package load the same way, by the names of the table below.
+`load_dataset` looks in the unified registry first, then in the vision and language registries; `load_stimulus_set` looks in the unified registry, then in the vision registry. The data sets of the unified package load by the names of the table below. Three need arguments: `load_dataset('things-eeg2', 'sub-01', 'test')` (a participant and a split), and `allen2022-nsd` and its `-means` and `-noise-ceiling` forms (a participant, `'subj01'`).
 
 To present your own images instead, build a stimulus set from a table with `stimulus_id` and `image_path` columns ([Wrap your model](wrap_your_model.md#try-it-on-your-own-images)).
 

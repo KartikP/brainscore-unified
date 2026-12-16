@@ -5,8 +5,8 @@ spoken stories. No anatomical mask is applied: every vertex is a target, includi
 majority that are not language-responsive.
 
 Source: [LeBel et al. 2023, *Scientific Data*](https://doi.org/10.1038/s41597-023-02437-z),
-supplied as a per-participant pickle from the Huth-lab `encoding` package (as redistributed by
-LITCoder).
+as the UTS03 pickle `assembly_lebel_uts03.pkl` of the Huth-lab `encoding` package. No public
+page offers this pickle; the LITCoder release offers only a script that makes such pickles.
 
 ## Registered identifiers
 
@@ -22,7 +22,7 @@ and peak near 8 GB.
 
 ## Data
 
-With the default settings the loaders fetch hosted files and check their sha1. For other context settings, build the data from the source pickle: place it
+The hosted files are for the Brain-Score organization only. With that access and the default settings, the loaders fetch them and check their sha1. For other context settings, build the data from the source pickle: place it
 at `$BRAINSCORE_DATA_HOME/sources/lebel2023/assembly_lebel_uts03.pkl` (default data home `~/brainscore-data`). The first load converts it to a
 `NeuroidAssembly` and caches the result under `$BRAINSCORE_DATA_HOME/lebel2023-converted`
 (`~/brainscore-data/lebel2023-converted` by default); later loads take under a second. See the [data README](../../data/lebel2023/README.md).

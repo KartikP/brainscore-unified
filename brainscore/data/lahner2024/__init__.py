@@ -76,9 +76,8 @@ _TIMESERIES_SOURCE = (f'{_OPENNEURO} The fMRIPrep derivatives `derivatives/versi
 
 data_builder_registry['Lahner2024-fMRI'] = data_builder_registry['BOLDMoments'] = lambda: DataBuilder(
     folder='lahner2024',
-    source=f'{_OPENNEURO} The hosted files ({STIMULUS_ID} stimuli and {ASSEMBLY_ID} GLM responses) '
-           'came from vision pull request #1249 (YingtianDt), whose packaging code is not in any '
-           'repository read so far.',
+    source=f'{_OPENNEURO} No packaging code of the hosted files ({STIMULUS_ID} stimuli and '
+           f'{ASSEMBLY_ID} GLM responses) is known.',
     access='public, no account (the OpenNeuro data). The hosted GLM responses and BOLDMoments stimuli are for the '
            'Brain-Score organization only: a request without access is refused (403), and no local build exists. '
            f'{ASSEMBLY_ID} and {TIMERESOLVED_ASSEMBLY_ID} load with the {STIMULUS_ID} stimuli: without that '
@@ -89,10 +88,9 @@ data_builder_registry['Lahner2024-fMRI'] = data_builder_registry['BOLDMoments'] 
            'Use the hosted files: `brainscore.load_dataset` fetches them.',
     sha1={f'stimulus_{STIMULUS_ID}.csv': STIMULUS_CSV_SHA1, f'stimulus_{STIMULUS_ID}.zip': STIMULUS_ZIP_SHA1,
           f'assy_{ASSEMBLY_ID}.nc': ASSEMBLY_SHA1},
-    cannot='No script builds the GLM responses and the BOLDMoments stimuli from OpenNeuro. A maintainer '
-           'needs: the packaging code of vision pull request #1249, or a new script from the ds005165 '
-           'GLM betas and clips; the rule that keeps 1,026 of the 1,102 videos (933 training-set, 93 '
-           'test-set), which is not written anywhere found; then a cloud run that compares the rebuilt '
+    cannot='No script builds the GLM responses and the BOLDMoments stimuli from OpenNeuro: the rule that '
+           'keeps 1,026 of the 1,102 videos (933 training-set, 93 test-set) is not known. A rebuild needs '
+           'that rule, a script from the ds005165 GLM betas and clips, and a comparison of the rebuilt '
            'files with the registered sha1 or, for the netCDF file, with the hosted values.',
 )
 

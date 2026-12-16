@@ -6,7 +6,7 @@ Models and benchmarks written for classic Brain-Score keep working. Nothing need
 import brainscore
 
 model = brainscore.load_model('legacy/alexnet')                       # a classic vision plugin
-score = brainscore.score('legacy/alexnet', 'MajajHong2015.IT-pls')    # a classic benchmark
+score = brainscore.score('legacy/alexnet', 'MajajHong2015public.IT-pls')    # a classic benchmark, public data
 ```
 
 A name can be registered both here and in the vision or language registry (`alexnet` is one). The plain name and `unified/<name>` then load the unified registration, and `legacy/<name>` loads the classic one. A name that only a classic registry has needs no prefix.
