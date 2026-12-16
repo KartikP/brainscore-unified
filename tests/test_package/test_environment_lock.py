@@ -178,3 +178,16 @@ def test_each_extra_accepts_the_lock_version_of_each_package_it_names():
             if not requirement.specifier.contains(version.split('+')[0], prereleases=True):
                 refused.append(f'{extra}: {text} refuses the lock version {version}')
     assert checked and not refused, refused
+
+
+def test_the_openpi_instrumentation_list_names_the_constraint_version_of_each_package_both_name():
+    """run_candidate.sh installs that list with -c v2-constraints.txt: a different version stops pip."""
+    install = LOCK.parent
+    constraints, openpi = _pins(install / 'v2-constraints.txt'), _pins(install / 'openpi-instrumentation-tests.txt')
+    script = (install / 'run_candidate.sh').read_text(encoding='utf-8')
+    install_line = ('-c unified/install/v2-constraints.txt ./core \\\n'
+                    '        -r unified/install/openpi-instrumentation-tests.txt')
+    assert install_line in script
+    differing = {name: (version, constraints[name]) for name, version in openpi.items()
+                 if name in constraints and constraints[name] != version}
+    assert openpi and not differing, differing
