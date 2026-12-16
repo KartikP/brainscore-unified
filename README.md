@@ -4,6 +4,16 @@ A Brain-Score benchmark is an experiment with brain or behavior data from people
 
 **Start here:** [Install](docs/guides/install.md), then [Score a model](docs/guides/score_a_model.md): its first pair needs no GPU and no credentials, and downloads 0.79 GB; its install check needs no download. To learn the concepts, work through the [lessons](notebooks/README.md#lessons), from [your first subject](notebooks/lessons/01_your_first_subject.ipynb) to [a whole study in one notebook](notebooks/lessons/10_run_an_experiment.ipynb). The [manual](docs/README.md) says what UMI is and lists every page.
 
+## Status: beta
+
+UMI is in a beta test. Public names, behavior and the scores of existing pairs are frozen: a change of one of them is
+a bug. What can still change: the features under "Experimental" in
+[Features](docs/reference/features.md#experimental-usable-but-interfaces-may-change), and the name "UMI".
+A score that you make on your own machine stays there: nothing sends it to the Brain-Score website or its leaderboard.
+
+Report a problem, or ask for access to data, in the [issues of this repository](https://github.com/KartikP/brainscore-unified/issues).
+Paste the output of `python -m brainscore.doctor`: it names the version and the commit of each of the four packages.
+
 ## Layout
 
 - `brainscore/model_helpers/`: extraction wrappers for image, text, VLM vision, video and audio.

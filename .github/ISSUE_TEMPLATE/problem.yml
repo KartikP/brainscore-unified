@@ -1,0 +1,18 @@
+name: A problem
+description: Something that does not work as a page says, or a request for access to data.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command or code that you ran, what you expected, and what you got (the full error).
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of python -m brainscore.doctor
+      description: It names the version and the commit of each of the four packages.
+      render: text
+    validations:
+      required: true
