@@ -27,6 +27,7 @@ BEHAVIORAL_READOUT_LAYER = 'classifier'
 
 def get_model():
     # The heavy packages are imported here: __init__.py imports this file, and a registration loads none.
+    import torch
     from torch import nn
     from transformers import MobileNetV2ForImageClassification
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper, load_preprocess_images
@@ -41,7 +42,9 @@ def get_model():
         def forward(self, features):
             return nn.functional.linear(features, self.weight, self.bias)[:, 1:]
 
-    model = MobileNetV2ForImageClassification.from_pretrained("Matthijs/mobilenet_v2_1.4_224")
+    # float32 named: transformers 5 loads the checkpoint dtype by default, 4.57 loads float32.
+    model = MobileNetV2ForImageClassification.from_pretrained("Matthijs/mobilenet_v2_1.4_224",
+                                                              dtype=torch.float32)
     # This network was trained with 1001 classes where index 0 is the background class: the classifier is put in
     # a module that drops that class, so the layers 'classifier' and 'logits' give the 1000 ImageNet classes.
     model.classifier = _DropBackgroundClass(model.classifier)

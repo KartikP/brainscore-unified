@@ -29,12 +29,14 @@ BEHAVIORAL_READOUT_LAYER = 'layernorm'
 
 def get_model():
     # The heavy packages are imported here: __init__.py imports this file, and a registration loads none.
+    import torch
     from transformers import CvtForImageClassification
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 
     # https://huggingface.co/models?sort=downloads&search=cvt
     image_size = 384
-    model = CvtForImageClassification.from_pretrained('microsoft/cvt-w24-384-22k')
+    # float32 named: transformers 5 loads the checkpoint dtype by default, 4.57 loads float32.
+    model = CvtForImageClassification.from_pretrained('microsoft/cvt-w24-384-22k', dtype=torch.float32)
     # The torchvision preprocessing (standard ImageNet normalization), not the HuggingFace processor.
     preprocessing = functools.partial(load_preprocess_images, processor=None, image_size=image_size)
     # Batches of 8 images: at 384 pixels the first stage needs about 0.25 GB of attention for each image, and

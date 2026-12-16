@@ -16,7 +16,7 @@ Reference: the Algonauts 2027 challenge, arXiv 2612.12155v1, and the official ch
 2. Make the media of each participant and role from the play videos of the release. This step alone needs PyAV, in the release range of the `test` extra; the supported installation already gives OpenCV through `brainscore-vision`. The build, the load and `audit` need no PyAV.
 
 ```
-pip install "av>=18.1.1,<19"
+pip install "av>=17.1,<19"
 RELEASE=/path/to/algonauts2027      # holds mario/, mario3/ and shinobi/
 python -m brainscore.benchmarks.algonauts2027.media prepare --source "$RELEASE" \
     --package "$BRAINSCORE_DATA_HOME/algonauts2027-mario" --game mario --participant sub-01 --role fit

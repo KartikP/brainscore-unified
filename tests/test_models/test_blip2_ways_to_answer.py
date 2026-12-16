@@ -98,6 +98,7 @@ class _Blip2(_Network):
         self.vision_model = 'vision model'
         self.language_model = _Network(calls, 'language model', replies)
         self.language_model.model = types.SimpleNamespace(decoder='decoder')
+        self.qformer = types.SimpleNamespace(set_attn_implementation=lambda name: None)
 
 
 class _Extractor:

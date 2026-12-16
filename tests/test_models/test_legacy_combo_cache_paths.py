@@ -40,10 +40,18 @@ class _Tower(torch.nn.Module):
         return x
 
 
+class _QFormer(torch.nn.Module):
+    """The BLIP-2 Q-Former stand-in: its attention setting is named at the load."""
+
+    def set_attn_implementation(self, name):
+        pass
+
+
 class _Checkpoint(torch.nn.Module):
     def __init__(self):
         super().__init__()
         self.vision_model = _Tower()
+        self.qformer = _QFormer()
 
 
 class _Processor:
@@ -108,6 +116,7 @@ def test_clip_combination_keeps_its_legacy_cache_path(identifier, tmp_path, monk
 
     with patch.object(family, 'CLIPModel', _CLIPModel), \
             patch.object(family, 'CLIPConfig', MagicMock()), \
+            patch.object(family, '_random_clip_state', side_effect=lambda config: _Checkpoint().state_dict()), \
             patch.object(family.CLIPProcessor, 'from_pretrained', return_value=_Processor()), \
             patch.object(family, 'pin_image_processor', side_effect=lambda p, *a, **k: p), \
             patch.object(family, 'text_extractor', return_value=_text('encoder.layers.10')), \

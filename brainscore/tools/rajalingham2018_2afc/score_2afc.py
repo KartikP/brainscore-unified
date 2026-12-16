@@ -206,6 +206,12 @@ def build_generation_chooser(model_id, prompt_mode='cot', demos=None):
     return choose, stats, instr
 
 
+def _image_features(model, inputs):
+    """The projected pooled output of the CLIP picture tower: the value of ``get_image_features`` on
+    transformers 4, which returns it as a tensor (5 returns an output object)."""
+    return model.visual_projection(model.vision_model(**inputs).pooler_output)
+
+
 def build_similarity_chooser(model_id):
     """Vision-only 2-AFC: pick the token whose image embedding is nearest the
     sample's, in a CLIP-family feature space (no trained classifier — pure
@@ -215,7 +221,8 @@ def build_similarity_chooser(model_id):
     from transformers import CLIPModel, CLIPProcessor
     device = select_device().type          # CUDA, else MPS, else CPU
     mid = model_id or 'openai/clip-vit-base-patch32'
-    model = CLIPModel.from_pretrained(mid).to(device).eval()
+    # float32 named: transformers 5 loads the checkpoint dtype by default, 4.57 loads float32.
+    model = CLIPModel.from_pretrained(mid, dtype=torch.float32).to(device).eval()
     proc = CLIPProcessor.from_pretrained(mid)
     proc = pin_image_processor(proc, mid)
     cache = {}
@@ -226,7 +233,7 @@ def build_similarity_chooser(model_id):
         img = Image.open(path).convert('RGB')
         inputs = proc(images=img, return_tensors='pt').to(device)
         with torch.no_grad():
-            f = model.get_image_features(**inputs)
+            f = _image_features(model, inputs)
         f = (f / f.norm(dim=-1, keepdim=True)).cpu().numpy().ravel()
         cache[path] = f
         return f

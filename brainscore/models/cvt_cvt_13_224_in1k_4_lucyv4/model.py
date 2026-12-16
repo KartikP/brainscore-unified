@@ -32,6 +32,7 @@ BEHAVIORAL_READOUT_LAYER = 'layernorm'
 
 def get_model():
     # The heavy packages are imported here: __init__.py imports this file, and a registration loads none.
+    import torch
     from transformers import AutoImageProcessor, CvtForImageClassification
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 
@@ -40,7 +41,8 @@ def get_model():
     # The slow ConvNextImageProcessor: the class that the legacy AutoFeatureExtractor gives, without the
     # deprecated feature-extractor name.
     processor = AutoImageProcessor.from_pretrained('microsoft/cvt-13', use_fast=False)
-    model = CvtForImageClassification.from_pretrained('microsoft/cvt-13')
+    # float32 named: transformers 5 loads the checkpoint dtype by default, 4.57 loads float32.
+    model = CvtForImageClassification.from_pretrained('microsoft/cvt-13', dtype=torch.float32)
     preprocessing = functools.partial(load_preprocess_images, processor=processor, image_size=image_size)
     wrapper = PytorchWrapper(identifier='cvt_cvt-13-224-in1k_4_LucyV4', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True

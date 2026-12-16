@@ -38,12 +38,14 @@ REGION_LAYER_MAP = {
 def get_model(identifier: str) -> BrainScoreModel:
     assert identifier == 'gpt2-small'
 
+    import torch
     from transformers import GPT2LMHeadModel, GPT2Tokenizer
     from brainscore.model_helpers.causal_lm import CausalLMParts
     from brainscore.model_helpers.text_wrapper import TextWrapper
 
     # The language head scores the options; its transformer is the network that is recorded.
-    language_model = GPT2LMHeadModel.from_pretrained('gpt2')
+    # float32 named: transformers 5 loads the checkpoint dtype by default, 4.57 loads float32.
+    language_model = GPT2LMHeadModel.from_pretrained('gpt2', dtype=torch.float32)
     gpt2 = language_model.transformer
     tokenizer = GPT2Tokenizer.from_pretrained('gpt2')
     # GPT-2 has no pad token; set one so batching works
