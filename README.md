@@ -14,16 +14,6 @@ A score that you make on your own machine stays there: nothing sends it to the B
 Report a problem, or ask for access to data, in the [issues of this repository](https://github.com/KartikP/brainscore-unified/issues).
 Paste the output of `python -m brainscore.doctor`: it names the version and the commit of each of the four packages.
 
-## Layout
-
-- `brainscore/model_helpers/`: extraction wrappers for image, text, VLM vision, video and audio.
-- `brainscore/harnesses/`: environment and subject harnesses (robotics environment harness, a prototype human subject `HumanSubject`), and the adapters for external experiment libraries (`adapter.py` holds what every adapter shares; `coggym/`, `ewok.py`).
-- `brainscore/models/`: registered models (CLIP, Qwen-VL, BLIP-2, V-JEPA, null controls and others).
-- `brainscore/benchmarks/`: registered benchmarks (ROAR, Lahner2024, LeBel2023, Algonauts2025, CogGym, EWoK, the grid game). MajajHong2015, Pereira2018 and the other Brain-Score 2.0 benchmarks are registered in the vision and language packages; `brainscore.score` runs them for any subject that fits.
-- `brainscore/metrics/`: scoring metrics.
-- `brainscore/data/`: data plugins (stimuli, recorded responses, and the packaging scripts that build them).
-- `brainscore/tools/`: tools to fit, apply and register (linear probe, LEACE, steering, layer mapping, auto-register, Algonauts prediction export).
-
 ## What you can do
 
 - [Install](docs/guides/install.md) (the short form is below).
@@ -32,6 +22,7 @@ Paste the output of `python -m brainscore.doctor`: it names the version and the 
 - [Add a benchmark](docs/guides/write_a_benchmark.md).
 - Add [data](docs/guides/data.md), a [metric](templates/new_metric/README.md) or a [tool](docs/guides/extend.md#a-new-tool); run on a [laptop](docs/guides/laptop.md) with 16 GB and no GPU.
 - Go further, understand, look up: the [manual](docs/README.md), with [Core concepts](docs/02_core_concepts.md), the [lessons](notebooks/README.md#lessons) and every kind of plugin in [one table](EXTENDING.md#extension-points).
+- Run an experiment on a model, or use a tool on it (a probe, a lesion, steering): [Experiments](docs/guides/experiments.md), [Perturb and select units](docs/guides/perturb_and_select_units.md).
 - Open a pull request: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Install
