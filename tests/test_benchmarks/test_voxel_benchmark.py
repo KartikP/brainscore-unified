@@ -1040,6 +1040,22 @@ def test_the_asked_time_bins_go_to_each_session_and_the_memory_probe_and_bound_t
     assert benchmark([(70, 170)]).timebins == [(70, 170)] and not hasattr(_parts_benchmark(None), 'timebins')
 
 
+def test_a_response_bin_must_lie_inside_the_union_of_the_asked_bins():
+    benchmark = lambda time_bins: VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {}, bibtex='', consume=_by_layer, time_bins=time_bins)
+    plain = brainscore.score(_binned_model(), _parts_benchmark(None), check_mem=False)
+    # The answer's bins (70 to 120 and 120 to 170 ms) lie in the gap between two asked bins: an error.
+    with pytest.raises(ValueError, match=r'outside the asked time bins \(0 to 50, 200 to 250 ms\)'):
+        brainscore.score(_binned_model(2), benchmark([(0, 50), (200, 250)]), check_mem=False)
+    # Asked bins that touch or overlap are one span: the bin 70 to 120 ms crosses the edge at 100 ms.
+    for asked in ([(100, 170), (70, 100)], [(70, 130), (110, 170)]):
+        score = brainscore.score(_binned_model(2), benchmark(asked), check_mem=False)
+        assert float(score).hex() == float(plain).hex()
+    with pytest.raises(ValueError, match=r'outside the asked time bins \(70 to 100, 101 to 170 ms\)'):
+        brainscore.score(_binned_model(2), benchmark([(70, 100), (101, 170)]), check_mem=False)
+
+
 def test_a_form_for_the_subject_is_shown_for_each_table_probed_and_stated():
     seen, subjects = [], []
 

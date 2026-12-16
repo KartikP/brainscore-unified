@@ -298,14 +298,22 @@ class VoxelBenchmark(BenchmarkBase):
                              'those of the first session')
         if self._time_bins is None or 'time_bin' not in response.dims:
             return
-        low, high = min(pair[0] for pair in self._time_bins), max(pair[1] for pair in self._time_bins)
+        spans = []                      # the union of the asked bins: bins that touch or overlap are one span
+        for low, high in sorted(self._time_bins):
+            if spans and low <= spans[-1][1]:
+                spans[-1][1] = max(spans[-1][1], high)
+            else:
+                spans.append([low, high])
+        edges = []
         for edge in ('time_bin_start', 'time_bin_end'):     # a coordinate or a level of the time_bin index
             try:
-                times = np.asarray(response[edge].values, dtype=float)
+                edges.append(np.asarray(response[edge].values, dtype=float))
             except KeyError:
                 continue
-            if not ((times >= low) & (times <= high)).all():
-                raise ValueError(f'{channel}: a time bin lies outside the asked time bins ({low} to {high} ms)')
+        for start, end in zip(*edges) if len(edges) == 2 else ((time, time) for time in edges[0] if edges):
+            if not any(low <= start and end <= high for low, high in spans):
+                raise ValueError(f'{channel}: a time bin lies outside the asked time bins '
+                                 f'({", ".join(f"{low} to {high}" for low, high in spans)} ms)')
 
     def _per_pass(self):
         """The layers per pass of the sessions: the setting, or the count chosen for this run (1 before it is)."""
