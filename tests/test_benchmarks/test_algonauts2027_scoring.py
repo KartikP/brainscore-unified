@@ -229,7 +229,8 @@ class _Spy:
 class TestFit:
     @pytest.fixture
     def roles(self, monkeypatch):
-        monkeypatch.setattr(scoring, 'RidgeCV', _Spy)
+        import sklearn.linear_model
+        monkeypatch.setattr(sklearn.linear_model, 'RidgeCV', _Spy)     # where the encoding factory looks it up
         intervals = make_intervals(all_visits(count=10))
         return build(intervals, 'fit'), build(intervals, 'validation')
 
@@ -256,6 +257,46 @@ class TestFit:
         mixed = RoleData(GAME, PERSON, 'validation', fit.x, fit.y, fit.targets)
         with pytest.raises(ValueError, match='another role'):
             score_participant(fit, mixed)
+
+
+def test_the_fit_and_the_memory_plan_use_one_new_ridge_each_time():
+    from sklearn.linear_model import RidgeCV
+    from brainscore.benchmarks.algonauts2027.benchmark import Algonauts2027Game
+    from brainscore_core.memory import _get_n_alphas
+    benchmark = Algonauts2027Game(GAME, identifier=f'Algonauts2027-fMRI-{GAME}-cortex')
+    planned, again = benchmark._similarity_metric, benchmark._similarity_metric
+    assert type(planned) is RidgeCV and planned is not again and not hasattr(planned, 'alpha_')
+    assert list(planned.alphas) == scoring.ALPHAS == [0.1, 1, 10, 100, 1000, 10000]
+    assert _get_n_alphas(benchmark) == 6
+    assert planned.get_params()['fit_intercept'] is True and planned.scoring == 'r2'
+    assert planned.cv.get_n_splits() == 5 and planned.cv.shuffle is False
+    rng = np.random.default_rng(0)
+    x, y = rng.standard_normal((40, 3)).astype(np.float32), rng.standard_normal((40, 2)).astype(np.float32)
+    first, second = scoring.fit_ridge(x, y), scoring.fit_ridge(x, y)
+    assert first is not second and first is not planned and first.coef_.dtype == np.float64
+    assert list(first.alphas) == list(planned.alphas) and first.alpha_ in scoring.ALPHAS
+    assert first.get_params(deep=False).keys() == planned.get_params(deep=False).keys()
+    assert {k: v for k, v in first.get_params(deep=False).items() if k != 'cv'} == {
+        k: v for k, v in planned.get_params(deep=False).items() if k != 'cv'}
+
+
+def test_the_rows_build_with_no_brain_score(tmp_path):
+    """``scoring.py`` and ``splits.py`` alone in a folder ``algonauts2027/``: import and build the rows."""
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+    folder = tmp_path / 'algonauts2027'
+    folder.mkdir()
+    (folder / '__init__.py').write_text('')
+    for name in ('scoring.py', 'splits.py'):
+        shutil.copy(Path(scoring.__file__).parent / name, folder / name)
+    code = (f'import sys; sys.path.insert(0, {str(tmp_path)!r}); from algonauts2027 import scoring; '
+            'print(sorted(m for m in sys.modules if m.split(".")[0] in ("brainscore", "brainscore_core", '
+            '"sklearn")), scoring.ALPHAS, scoring.N_PARCELS)')
+    out = subprocess.run([sys.executable, '-I', '-c', code], capture_output=True, text=True,
+                         check=True).stdout.split(maxsplit=1)
+    assert out[0] == '[]' and out[1].split() == ['[0.1,', '1,', '10,', '100,', '1000,', '10000]', '1134']
 
 
 def test_an_undefined_r_stays_nan_and_counted():

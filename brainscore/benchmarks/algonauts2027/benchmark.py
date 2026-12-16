@@ -235,6 +235,11 @@ class Algonauts2027Game(BenchmarkBase):
         return probe
 
     @property
+    def _similarity_metric(self):
+        """A new, unfitted ridge of the fit (``scoring._ridge``): the memory plan reads its penalty grid."""
+        return scoring._ridge()
+
+    @property
     def execution_plan(self) -> WindowPlan:
         """The largest single participant of the registered score (fit and test intervals held, their responses
         fitted), the 1134 parcels and a ``RidgeCV`` on four times the raw width; no ceiling run. Reads the interval

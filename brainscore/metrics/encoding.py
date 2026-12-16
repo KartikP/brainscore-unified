@@ -179,6 +179,15 @@ class _SklearnFit:
         return Ridge(alpha=penalties[0]).fit(self._X, Y).predict(self._X_test)
 
 
+def _consecutive_fold_ridgecv(alphas: Sequence[float], n_splits: int):
+    """A new, unfitted scikit-learn ``RidgeCV`` with an intercept: one penalty for all targets from ``alphas`` by
+    the mean R2 over ``n_splits`` consecutive, unshuffled row folds, then refitted on all rows (Algonauts2027, the
+    authors' kit). The caller gives float64 rows."""
+    from sklearn.linear_model import RidgeCV
+    from sklearn.model_selection import KFold
+    return RidgeCV(alphas=list(alphas), cv=KFold(n_splits=n_splits, shuffle=False), scoring='r2')
+
+
 class NormalEquations:
     """Ridge solved in closed form, ``(XᵀX + diag(λ)) W = XᵀY``, with one λ per band.
 

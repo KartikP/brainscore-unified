@@ -1,8 +1,10 @@
 """The score of the three Algonauts 2027 within-game benchmarks, for one game and one participant at a time.
 
 This module needs only numpy, pandas, scipy and scikit-learn, and no model and no files: the benchmark gives it the
-packaged intervals, the packaged scans and the feature rows of a subject. To run it outside Brain-Score, put this
-file and ``splits.py`` in one folder ``algonauts2027/`` and import ``algonauts2027.scoring``.
+packaged intervals, the packaged scans and the feature rows of a subject. To build the rows outside Brain-Score, put
+this file and ``splits.py`` in one folder ``algonauts2027/`` and import ``algonauts2027.scoring``. The fit takes its
+ridge from ``brainscore.metrics.encoding``, the one encoding fit of the library, so ``fit_ridge`` and
+``score_participant`` need Brain-Score.
 
 1. ``assemble`` builds the rows of one role (``fit``, ``validation`` or ``test``, see ``splits.py``): the
    packaged intervals of that role's visits, in the order session, run, trial and ``video_scan``. Response ``t`` of
@@ -22,8 +24,6 @@ from typing import Sequence
 import numpy as np
 import pandas as pd
 from scipy.stats import pearsonr
-from sklearn.linear_model import RidgeCV
-from sklearn.model_selection import KFold
 
 from .splits import EVALUATION_ROLES, ROLES, participants, visits
 
@@ -171,11 +171,16 @@ def assemble(intervals: pd.DataFrame, scans, features: np.ndarray, feature_ids: 
     return RoleData(game, participant, role, x, y, targets)
 
 
-def fit_ridge(x: np.ndarray, y: np.ndarray) -> RidgeCV:
-    """The ridge of the authors' kit: float64, intercept, one penalty for all parcels from ``ALPHAS`` by mean R2
-    over ``CV_FOLDS`` consecutive unshuffled row folds, refitted on all rows (``alpha_``)."""
-    return RidgeCV(alphas=ALPHAS, cv=KFold(n_splits=CV_FOLDS, shuffle=False), scoring='r2').fit(
-        np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64))
+def _ridge():
+    """A new, unfitted ridge of the authors' kit: one penalty for all parcels from ``ALPHAS`` by mean R2 over
+    ``CV_FOLDS`` consecutive unshuffled row folds, with an intercept. The fit and the memory plan use it."""
+    from brainscore.metrics.encoding import _consecutive_fold_ridgecv
+    return _consecutive_fold_ridgecv(ALPHAS, CV_FOLDS)
+
+
+def fit_ridge(x: np.ndarray, y: np.ndarray):
+    """The ridge of the authors' kit (``_ridge``) fitted in float64 on all rows, refitted with ``alpha_``."""
+    return _ridge().fit(np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64))
 
 
 def pearson_per_parcel(y: np.ndarray, prediction: np.ndarray) -> np.ndarray:
