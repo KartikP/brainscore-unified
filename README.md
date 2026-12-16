@@ -21,7 +21,7 @@ Paste the output of `python -m brainscore.doctor`: it names the version and the 
 - [Add a model](docs/guides/wrap_your_model.md).
 - [Add a benchmark](docs/guides/write_a_benchmark.md).
 - Add [data](docs/guides/add_data.md), a [metric](templates/new_metric/README.md) or a [tool](docs/guides/extend.md#a-new-tool); run on a [laptop](docs/guides/laptop.md) with 16 GB and no GPU.
-- Go further, understand, look up: the [manual](docs/README.md), with [Core concepts](docs/02_core_concepts.md), the [lessons](notebooks/README.md#lessons) and every kind of plugin in [one table](docs/guides/extend.md#kinds-of-plugin).
+- Go further, understand, look up: the [manual](docs/README.md), with [Core concepts](docs/concepts.md), the [lessons](notebooks/README.md#lessons) and every kind of plugin in [one table](docs/guides/extend.md#kinds-of-plugin).
 - Run an experiment on a model, or use a tool on it (a probe, a lesion, steering): [Experiments](docs/guides/experiments.md), [Perturb and select units](docs/guides/perturb_and_select_units.md).
 - Open a pull request: [CONTRIBUTING.md](CONTRIBUTING.md).
 

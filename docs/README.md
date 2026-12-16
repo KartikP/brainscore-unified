@@ -60,14 +60,13 @@ The experiment sends inputs to the subject on named channels; the subject answer
 
 ## Understand
 
-- [Core concepts](02_core_concepts.md): the words that every other page uses, what each one is responsible for and how they connect.
+- [Core concepts](concepts.md): the words that every other page uses, what each one is responsible for and how they connect, then the other terms, one line each.
 - [Lessons](../notebooks/README.md#lessons): one concept per notebook, starting with [your first subject](../notebooks/lessons/01_your_first_subject.ipynb); then the [experiments](../notebooks/README.md#experiments), worked studies that use them.
 - [Example scripts](../examples/README.md): scripts that show a tool or test the tools on real models.
 
 ## Look up
 
-- [Class map](03_class_map.md): which class to use and which method to call.
-- [Glossary](04_glossary.md): the terms that Core concepts does not define, one line each.
+- [Class map](class_map.md): which class to use and which method to call.
 - [Feature status](reference/features.md): what is core, what is advanced, and what is still experimental.
 - [Answers](reference/answers.md): each response and its channels, how an answer is given and recorded, and the parts of a model that answer.
 - [How a score is made and recorded](reference/scores.md): the steps inside `score`, the memory check, how each metric makes one number, and the record of each score.

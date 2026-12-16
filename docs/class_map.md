@@ -1,6 +1,6 @@
 # Class map
 
-This page connects the [core concepts](02_core_concepts.md) to the classes you write and the methods you call.
+This page connects the [core concepts](concepts.md) to the classes you write and the methods you call.
 
 ## Which method do I call?
 
@@ -48,6 +48,23 @@ classDiagram
 | `BrainScoreModel` | You have a network and want recording, behavior, intervention and closed-loop parts without writing a loop. | The parts below |
 | `VisionModelAdapter`, `LanguageModelAdapter` | You have a classic Brain-Score model. `brainscore.load_model` applies these automatically. | Nothing |
 
+## The parts of `BrainScoreModel`
+
+Each part you supply adds channels.
+
+| Part | What it does | Adds |
+| --- | --- | --- |
+| `extractor={'vision': ..., 'text': ...}` | Prepares inputs, runs the network, returns the activity of requested layers. One per input type. | input channels |
+| `region_layer_map={'IT': 'layer4'}` | Says which layer stands in for which brain region. | `neural:<region>` outputs |
+| `behavioral_readout_layer` | Fits a classifier on one layer. It gives probabilities; its choice is the most probable option, a conversion the registration names with `behavior_map={'behavior:choice': ('readout', 'argmax')}`. | `behavior`, `behavior:probabilities`, `behavior:rating`, `behavior:rt`, and `behavior:choice` when the registration names it |
+| `answer` | Your function that words a prompt for one stimulus and returns the generated text; `BrainScoreModel` parses it. Answers a plain choice. | `behavior`, `behavior:choice` |
+| `reply` | Your function that returns the model's raw reply to one trial's prompt; the task parses it. | `behavior:choice`, `behavior:rating`, `behavior:text` |
+| `likelihood` | Your function that scores each option as the reply, without generating. It gives each option's log probability; the probabilities and the choice are conversions the registration names, for example `behavior_map={'behavior:probabilities': ('likelihood', 'softmax')}`. | `behavior:log_probabilities`; `behavior:probabilities` (with `behavior:rt`) and `behavior:choice` when the registration names them |
+| `policy` | Your function that maps an environment observation to an action. | `observation` in, `motor` out |
+| `intervention` | A mapping of channel to your function, for example `{'lesion': part}`; the function applies an intervention and returns how to undo it. Send changes with `apply_state_change` or the `Intervene` tool. | `lesion`, `stimulation`, `pharmacological` in; `perturbation` out |
+
+**`behavior_map`.** It states which part owns an answer format that a part only derives, or that two parts give. A statement names a part and a conversion, such as `('readout', 'argmax')` or `('likelihood', 'softmax_argmax')`, or a method that an `answer` part states in place of generation: `similarity` (the answer is the option most similar to the input, as zero-shot CLIP does) or `classifier` (the answer is read from the network's own ImageNet classes, as `build_imagenet_answer` gives). The owner of `behavior:choice` decides the choice traits ([Compatibility](concepts.md#6-compatibility)). A registration with `build_imagenet_answer` states `behavior_map={'behavior:choice': 'classifier'}`.
+
 ## From an abstract part to a concrete class
 
 Each `BrainScoreModel` part is a slot. Fill it with the class that matches your model.
@@ -73,7 +90,7 @@ from brainscore.model_helpers.text_wrapper import TextWrapper
 from brainscore.model_helpers.audio_wrapper import AudioWrapper
 ```
 
-Each wrapper is named after what it wraps; pick the one for your model. A model with two towers, such as CLIP, gets two entries: `extractor={'vision': image_wrapper, 'text': text_wrapper}`.
+Each wrapper is named after what it wraps; pick the one for your model. A tower is the part of a network that takes one kind of input: CLIP has an image tower and a text tower. A model with two towers, such as CLIP, gets two entries: `extractor={'vision': image_wrapper, 'text': text_wrapper}`.
 
 A callable extractor returns a `NeuroidAssembly` with one row per stimulus, in the order of `stimuli`. It cannot list its layers, so it counts as having every layer: next to another extractor, every region then names its input with `LayerSelector(name=..., modality=...)`.
 

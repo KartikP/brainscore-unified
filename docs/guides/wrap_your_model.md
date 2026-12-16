@@ -39,7 +39,7 @@ The command refuses an identifier that another plugin has, and an identifier wit
 **2. Fill in `model.py`.** Each `TODO` line names one place. Three things make your model:
 
 - the network: replace `backbone` with your network, loaded with its trained weights;
-- the wrapper that runs it (`extractor={'vision': ...}`): `PytorchWrapper` for images; the other input types are in the [class map](../03_class_map.md#extractor-one-per-input-type);
+- the wrapper that runs it (`extractor={'vision': ...}`): `PytorchWrapper` for images; the other input types are in the [class map](../class_map.md#extractor-one-per-input-type);
 - `region_layer_map`: which layer stands for which brain region, such as `{'IT': 'layer4'}`.
 
 Keep the imports of torch and of the wrappers inside `get_model`: `__init__.py` imports `model.py` when Brain-Score looks for an identifier, and that look must stay fast.
@@ -134,7 +134,7 @@ print([name for name, _ in net.named_modules() if name])
 # ['layer1', 'layer3', 'layer4', 'layer4.0', 'layer4.1', 'layer4.2', 'layer4.3']
 ```
 
-**2. Build one wrapper for each input type.** Pick the wrapper from the [class map](../03_class_map.md#extractor-one-per-input-type).
+**2. Build one wrapper for each input type.** Pick the wrapper from the [class map](../class_map.md#extractor-one-per-input-type).
 
 ```python
 from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper

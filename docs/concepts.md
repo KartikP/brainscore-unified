@@ -1,6 +1,6 @@
 # Core concepts
 
-This page defines the words that every other page uses. The first section has no code: for each concept, what it is, what it is responsible for, and how it connects to the others. The numbered sections after it give the details and a few lines of code; the [lessons](../notebooks/README.md#lessons) run the same code end to end. The [glossary](04_glossary.md) has the other terms.
+This page defines the words that every other page uses. The first section has no code: for each concept, what it is, what it is responsible for, and how it connects to the others. The numbered sections after it give the details and a few lines of code; the [lessons](../notebooks/README.md#lessons) run the same code end to end. The code, the error messages and these documents use one word for one thing.
 
 ## The concepts
 
@@ -27,6 +27,40 @@ This page defines the words that every other page uses. The first section has no
 **Part and capability.** A part is what you give `BrainScoreModel`: a wrapper, a `reply`, a `policy`, an `intervention`; each part adds its channels. A capability is the code in a model that runs one kind of session (record a region, answer a task, act in a loop, take an intervention). It calls the parts that you gave. `BrainScoreModel` has one built-in capability for each of these four kinds, so an author gives parts and rarely writes a capability. A capability is not a check and not a kind of plugin: it has no registry and no identifier. You give one of your own to one model with `BrainScoreModel(..., capabilities=[...])`.
 
 **N/A (not applicable).** The answer for a pair that does not fit: the benchmark asks for an output that the subject does not declare, or shows no input that the subject takes. It is decided from the declarations, before any compute. It is not a zero score: the number is NaN, and the reason says what is missing.
+
+The other terms, one line per term, alphabetical:
+
+| Term | Meaning |
+| --- | --- |
+| **Ablate** | An experiment tool that sets selected unit outputs of a network that is not a subject to zero during chosen conditions; a subject is changed with `Intervene`. |
+| **Act form** | How a subject acts on a screen, as a person does: `motor:key` (key acts) or `motor:pointer` (pointer acts), each a list of acts such as `[{'act': 'press', 'key': 'Space'}]`. |
+| **Adapter** | A permanent wrapper that presents a classic Brain-Score vision or language model as a subject. |
+| **`CallableProtocol`** | A protocol that wraps an existing evaluator and keeps its loop, resets and scoring. |
+| **`CompositeSelector`** | A region defined by units from several layers. |
+| **Data plugin** | A folder `brainscore/data/<name>/` that registers the stimuli and recorded responses of one study. |
+| **`ExecutionNotFeasibleError`** | The error of a compatible pair whose run is refused when a session or the benchmark starts, before model computation. |
+| **Generation settings** | `max_tokens`, `temperature`, `top_p` and `seed` on a `Text` response; a `reply` part reads them from `prompt.response`. |
+| **`independent_layers`** | What an extractor declares when it can record several layers in one call with the same result as one call for each layer. |
+| **Layer path** | A module's name in the network, such as `layer3.0.conv1`; list them with `named_modules()`. |
+| **`LayerSelector`** | One layer as a region; `modality=` picks the extractor when two input families have a layer of that name. |
+| **Modality** | A kind of sensory input (`vision`, `video`, `text`, `audio`); not a channel. |
+| **Null baseline** | A reference without the signal of interest, such as chance or random features. |
+| **`outputs`** | The channels a session requests, such as `['neural:IT']`; a session rejects a response on another channel. |
+| **Participant** | A person whose data a benchmark holds. |
+| **`Perturbation`** | How an intervention changes selected units: `zero`, `scale` or `drive`, and `replace` for weights and attention heads. |
+| **Prompt** | One trial as a replying model sees it: the instruction, the stimulus parts, then the response's directive. |
+| **`record`** | To read activity from a subject, requested as an output (`neural:<region>`); a saved run is a `RunRecord`. |
+| **Response** | An event a subject sends with `session.respond`; `TaskContext.response` is the form of the answer. |
+| **Response record** | The record on every answer and score (`attrs['response']`): format, origin, method, conversion and parameters. |
+| **`RunRecord`** | Reads a saved experiment without running the model. |
+| **`Selection`** | A concrete set of units (layer path, optional indices, axis), shared by recording and interventions. |
+| **`SessionProtocol`** | A protocol that creates a fresh session for each repetition and resets the subject around it. |
+| **`StateChange`** | The payload of an intervention: apply a change to a selection, or undo one by its handle. |
+| **Task** | The `TaskContext` of a session, given as `task`: what the subject is asked to do. |
+| **`TaskContext`** | The instruction (or `task_type='passive'`), the form of the answer (`Choice`, `Scale`, `Text`) and the `fitting_stimuli` for a readout. |
+| **`UnitSelection`** | A recipe for choosing units (`IndexSelection`, `RandomSelection`, `FunctionalSelection`) that resolves to a `Selection`. |
+| **Verbatim, log probabilities** | `Choice(verbatim=True)` shows the trial text exactly as given; `behavior:log_probabilities` gives each option's summed log probability from a `likelihood` part. |
+| **Wrapper** | An extractor shipped with Brain-Score: `PytorchWrapper`, `VLMVisionWrapper`, `VLMVideoWrapper`, `VideoWrapper`, `TextWrapper`, `AudioWrapper`. |
 
 ## 1. Subject
 
@@ -177,18 +211,7 @@ print(round(float(score), 2))   # 0.97
 
 Writing `participate` by hand works for anything. For neural networks, `BrainScoreModel` is a ready-made subject assembled from parts. Each part you supply adds channels.
 
-| Part | What it does | Adds |
-| --- | --- | --- |
-| `extractor={'vision': ..., 'text': ...}` | Prepares inputs, runs the network, returns the activity of requested layers. One per input type. | input channels |
-| `region_layer_map={'IT': 'layer4'}` | Says which layer stands in for which brain region. | `neural:<region>` outputs |
-| `behavioral_readout_layer` | Fits a classifier on one layer. It gives probabilities; its choice is the most probable option, a conversion the registration names with `behavior_map={'behavior:choice': ('readout', 'argmax')}`. | `behavior`, `behavior:probabilities`, `behavior:rating`, `behavior:rt`, and `behavior:choice` when the registration names it |
-| `answer` | Your function that words a prompt for one stimulus and returns the generated text; `BrainScoreModel` parses it. Answers a plain choice. | `behavior`, `behavior:choice` |
-| `reply` | Your function that returns the model's raw reply to one trial's prompt; the task parses it. | `behavior:choice`, `behavior:rating`, `behavior:text` |
-| `likelihood` | Your function that scores each option as the reply, without generating. It gives each option's log probability; the probabilities and the choice are conversions the registration names, for example `behavior_map={'behavior:probabilities': ('likelihood', 'softmax')}`. | `behavior:log_probabilities`; `behavior:probabilities` (with `behavior:rt`) and `behavior:choice` when the registration names them |
-| `policy` | Your function that maps an environment observation to an action. | `observation` in, `motor` out |
-| `intervention` | A mapping of channel to your function, for example `{'lesion': part}`; the function applies an intervention and returns how to undo it. Send changes with `apply_state_change` or the `Intervene` tool. | `lesion`, `stimulation`, `pharmacological` in; `perturbation` out |
-
-**`behavior_map`.** It states which part owns an answer format that a part only derives, or that two parts give. A statement names a part and a conversion, such as `('readout', 'argmax')` or `('likelihood', 'softmax_argmax')`, or a method that an `answer` part states in place of generation: `similarity` (the answer is the option most similar to the input, as zero-shot CLIP does) or `classifier` (the answer is read from the network's own ImageNet classes, as `build_imagenet_answer` gives). The owner of `behavior:choice` decides the choice traits (section 6). A registration with `build_imagenet_answer` states `behavior_map={'behavior:choice': 'classifier'}`.
+The parts, what each does and the channels it adds: [The parts of `BrainScoreModel`](class_map.md#the-parts-of-brainscoremodel).
 
 `net` is your network and `preprocess` turns image files into its input batch. Here a
 two-layer network stands in, and no image is loaded:
@@ -228,5 +251,5 @@ print(sorted(model.out_channels))   # ['neural:IT', 'neural:V4']
 | **Experiment** | A protocol plus a subject plus **tools** (recorders, interventions) plus an output folder. | A saved record. |
 | **Benchmark** | A fixed experiment with a metric and measured data. | A score. |
 
-See [Experiments](guides/experiments.md) and [Lesson 10](../notebooks/lessons/10_run_an_experiment.ipynb). The [class map](03_class_map.md) shows which class to use for each concept and which method to call.
+See [Experiments](guides/experiments.md) and [Lesson 10](../notebooks/lessons/10_run_an_experiment.ipynb). The [class map](class_map.md) shows which class to use for each concept and which method to call.
 
