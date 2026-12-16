@@ -154,7 +154,6 @@ SCRIPT = re.compile(r'(?:^|[\s;&|(])(?:bash|sh|python|pytest|source)[ \t]+((?:\.
 # The blocks that download or package data, or install: the setup job runs none of them; the reason for each.
 NOT_RUN = {
     ('README.md', 'mkdir brainscore-umi'): 'clones the four repositories and installs; the setup job runs setup.sh itself',
-    ('README.md', 'cd <workspace-root>'): 'installs packages with pip; the setup job runs setup.sh itself',
     ('docs/guides/install.md', 'mkdir brainscore-umi'): 'clones the four repositories and installs; the setup job runs setup.sh itself',
     ('docs/guides/install.md', 'bash setup.sh --update'): 'the setup job runs setup.sh --update in its own step',
     ('docs/guides/install.md', '# From the folder that holds'): 'installs a second environment',

@@ -199,7 +199,7 @@ print(activations.dims, activations.shape)
 # ('presentation', 'neuroid') (2, 8)
 ```
 
-`neural_response` runs the model as a benchmark does. The image columns that a wrapper reads, in order, are `image_file_name`, `image_path`, `filename`, `image`, `vision`; for sound `audio_path`, `audio_file_name`, `audio_file`, `audio`; for clips `video_path`, `video_file_name`, `video` (`brainscore_core.io_catalog.stimulus_columns`).
+`neural_response` runs the model as a benchmark does. The columns that a wrapper reads, in order, are the columns of its input in `brainscore_core.io_catalog.stimulus_columns()`, for example `image_path` for images and `video_path` for clips.
 
 ## Special cases
 

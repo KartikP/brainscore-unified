@@ -41,17 +41,7 @@ bash setup.sh
 conda activate brainscore-unified
 ```
 
-**With the four repositories already checked out side by side:**
-
-```bash
-cd <workspace-root>          # the directory holding core/ vision/ language/ unified/
-conda create -y -n brainscore-unified --override-channels -c conda-forge python=3.11
-conda activate brainscore-unified
-# Install the four checkouts together, at the tested versions
-python -m pip install -c unified/install/v2-constraints.txt -e ./core -e ./vision -e ./language -e "./unified[notebooks,test]"
-python -m pip check
-python -m brainscore.doctor
-```
+**With the four repositories already checked out side by side:** see [With the four repositories already side by side](docs/guides/install.md#with-the-four-repositories-already-side-by-side).
 
 Several installs on one machine, the full lock of the scoring platform and troubleshooting
 are on [the install page](docs/guides/install.md).

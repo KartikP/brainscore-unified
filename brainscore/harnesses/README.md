@@ -202,7 +202,8 @@ Installation:
   then published by one rename that never replaces. A folder that exists, or appears
   meanwhile, is never changed.
 - `BS_INSTALL_DEPENDENCIES=no` forbids making a folder: a load with no ready folder stops
-  with one error that names the folder and the next step.
+  with one error that names the folder and the next step. `yes` (the default) and `newenv`
+  let a plugin make its folder.
 
 Identity:
 

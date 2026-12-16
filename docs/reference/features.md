@@ -28,9 +28,9 @@ Features are grouped by how much you need to know to use them, and by how settle
 | Unit selection: `IndexSelection`, `RandomSelection`, `FunctionalSelection` | same |
 | Closed loop: `policy`, rows, `EnvironmentSource`, specs | [Closed loop](../guides/closed_loop.md) |
 | `Experiment`, `TaskProtocol`, `SessionProtocol`, `CallableProtocol`, conditions, trials | [Experiments](../guides/experiments.md) |
-| Recorders: `RecordNeural`, `RecordBehavior` (one presentation for both); `Intervene` | same |
-| Tools: `RecordInputsOutputs`, `RecordActivity`, `Ablate`, `ScaleActivity`, `PatchActivity` | same |
-| `TorchInstrumentation`, `RunRecord`, `replay_sessions`, `compare_outputs` | same |
+| Recorders: `RecordNeural`, `RecordBehavior` (one presentation for both); `Intervene` | [Tools](tools.md#tools-of-an-experiment) |
+| Tools: `RecordInputsOutputs`, `RecordActivity`, `Ablate`, `ScaleActivity`, `PatchActivity`; `list_tools()` names each tool identifier | [Tools](tools.md#tools-of-an-experiment) |
+| `TorchInstrumentation`, `RunRecord`, `replay_sessions`, `compare_outputs` | [Experiments](../guides/experiments.md) |
 | Timed delivery: `stimulus_session(..., streaming=True)`, a `Session` over any event source | [Core concepts 4](../concepts.md#4-session) |
 | Temporal helpers: `temporal_bin`, HRF convolution, contiguous-block cross-validation | `brainscore.temporal`, [Experiment 10](../../notebooks/experiments/10_story_listening_fmri.ipynb) |
 | Score provenance and status (`score.attrs`, N/A scores) | [How a score is made and recorded](scores.md) |
