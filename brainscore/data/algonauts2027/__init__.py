@@ -20,6 +20,7 @@ MARIO = local.register(local.LocalAsset(
            '$BRAINSCORE_DATA_HOME/sources/algonauts2027/mario; the command below then writes the files that '
            'the loaders read (see brainscore/data/algonauts2027/README.md).',
     prepare='python -m brainscore.data package Algonauts2027-mario',
+    used_by=['Algonauts2027-fMRI-mario-cortex'],
 ))
 
 data_builder_registry['Algonauts2027-mario'] = lambda: DataBuilder(
@@ -54,6 +55,7 @@ MARIO3 = local.register(local.LocalAsset(
            '$BRAINSCORE_DATA_HOME/sources/algonauts2027-mario3/mario3; the command below then writes the files that '
            'the loaders read (see brainscore/data/algonauts2027/README.md).',
     prepare='python -m brainscore.data package Algonauts2027-mario3',
+    used_by=['Algonauts2027-fMRI-mario3-cortex'],
 ))
 
 data_builder_registry['Algonauts2027-mario3'] = lambda: DataBuilder(
@@ -89,6 +91,7 @@ SHINOBI = local.register(local.LocalAsset(
            '$BRAINSCORE_DATA_HOME/sources/algonauts2027-shinobi/shinobi; the command below then writes the files '
            'that the loaders read (see brainscore/data/algonauts2027/README.md).',
     prepare='python -m brainscore.data package Algonauts2027-shinobi',
+    used_by=['Algonauts2027-fMRI-shinobi-cortex'],
 ))
 
 data_builder_registry['Algonauts2027-shinobi'] = lambda: DataBuilder(

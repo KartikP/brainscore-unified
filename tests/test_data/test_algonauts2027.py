@@ -205,6 +205,53 @@ def test_the_loader_names_the_build_command_when_nothing_is_packaged(tmp_path, m
         brainscore.load_dataset('Algonauts2027-mario', 'sub-01')
 
 
+DATASETS = ('Algonauts2027-mario', 'Algonauts2027-mario3', 'Algonauts2027-shinobi')
+
+
+@pytest.mark.parametrize('empty', ['no game folder', 'empty game folder'])
+@pytest.mark.parametrize('name', DATASETS)
+def test_each_loader_states_missing_prepared_files_as_local_data_missing(name, empty, tmp_path, monkeypatch):
+    from brainscore import LoadError
+    from brainscore.data.local import LocalDataMissing
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
+    if empty == 'empty game folder':
+        (tmp_path / name.lower()).mkdir()
+    for load in (brainscore.load_dataset, brainscore.load_stimulus_set):
+        with pytest.raises(LocalDataMissing, match=f'python -m brainscore.data package {name}') as caught:
+            load(name, 'sub-01')
+        assert isinstance(caught.value, LoadError)
+        if empty == 'empty game folder':
+            assert str(tmp_path / name.lower()) in str(caught.value)
+
+
+def test_a_packaged_table_without_the_participant_stays_a_data_error(tmp_path, monkeypatch):
+    from brainscore import LoadError
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
+    (tmp_path / 'algonauts2027-mario').mkdir()
+    pd.DataFrame({'participant': ['sub-02'], 'stimulus_id': ['a_0']}).to_csv(
+        tmp_path / 'algonauts2027-mario' / 'intervals.csv', index=False)
+    with pytest.raises(ValueError, match='has no interval of sub-01') as caught:
+        brainscore.load_stimulus_set('Algonauts2027-mario', 'sub-01')
+    assert not isinstance(caught.value, (LoadError, FileNotFoundError))
+
+
+def test_each_local_asset_belongs_to_its_own_registered_benchmark_only(tmp_path, monkeypatch):
+    from brainscore.data import local
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
+    games = {'mario': 'algonauts2027-mario', 'mario3': 'algonauts2027-mario3', 'shinobi': 'algonauts2027-shinobi'}
+    for game, asset in games.items():
+        assert local.REGISTRY[asset].used_by == [f'Algonauts2027-fMRI-{game}-cortex']
+    for game, asset in games.items():
+        with pytest.raises(local.LocalDataMissing, match=f'python -m brainscore.data package Algonauts2027-{game}'):
+            local.check_benchmark_assets(f'Algonauts2027-fMRI-{game}-cortex')
+        (tmp_path / asset).mkdir()
+        local.check_benchmark_assets(f'Algonauts2027-fMRI-{game}-cortex')
+        for other in set(games) - {game}:
+            if not (tmp_path / games[other]).exists():
+                with pytest.raises(local.LocalDataMissing):
+                    local.check_benchmark_assets(f'Algonauts2027-fMRI-{other}-cortex')
+
+
 def test_package_data_builds_from_the_source_folder_into_the_folder_the_loaders_read(tmp_path, monkeypatch):
     from brainscore.data import package_data
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))

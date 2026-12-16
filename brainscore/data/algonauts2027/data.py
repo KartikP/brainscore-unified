@@ -17,8 +17,9 @@ def load_timeseries(participant: str, root=None, name='Algonauts2027-mario'):
     folder = _folder(root, name) / participant
     paths = sorted(folder.glob('ses-*.nc'))
     if not paths:
-        raise FileNotFoundError(f'no ses-*.nc under {folder}: package the data first '
-                                f'(`python -m brainscore.data package {name}`).')
+        from brainscore.data.local import LocalDataMissing
+        raise LocalDataMissing(f'no ses-*.nc under {folder}: package the data first '
+                               f'(`python -m brainscore.data package {name}`).')
     sessions = []
     for path in paths:
         with xr.open_dataarray(path) as session:
@@ -38,8 +39,9 @@ def load_intervals(participant: str, root=None, name='Algonauts2027-mario'):
     from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
     path = _folder(root, name) / 'intervals.csv'
     if not path.is_file():
-        raise FileNotFoundError(f'{path} does not exist: package the data first '
-                                f'(`python -m brainscore.data package {name}`).')
+        from brainscore.data.local import LocalDataMissing
+        raise LocalDataMissing(f'{path} does not exist: package the data first '
+                               f'(`python -m brainscore.data package {name}`).')
     table = pd.read_csv(path, keep_default_na=False, dtype={name: str for name in (
         'stimulus_id', 'participant', 'session', 'scan_id', 'video', 'level', 'marker', 'link', 'start_video',
         'stim_file')})

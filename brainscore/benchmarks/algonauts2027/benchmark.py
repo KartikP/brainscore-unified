@@ -27,7 +27,7 @@ import numpy as np
 from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
-from brainscore.benchmarks._score import benchmark_score, not_estimated
+from brainscore.benchmarks import benchmark_score, not_estimated
 from . import media, scoring, splits
 
 DATASETS = {'mario': 'Algonauts2027-mario', 'mario3': 'Algonauts2027-mario3', 'shinobi': 'Algonauts2027-shinobi'}
@@ -120,7 +120,15 @@ class Algonauts2027Game(BenchmarkBase):
 
     def _shown(self, participant: str, role: str, columns: tuple, table):
         """The audited media of ``role`` with only ``columns``, after a check that they cover ``table`` in order."""
-        paths = media.audit(self._folder(), self._game, participant, role)
+        from brainscore.data.local import LocalDataMissing
+        try:
+            paths = media.audit(self._folder(), self._game, participant, role)
+        except FileNotFoundError as missing:    # the audit raises it only for an absent prepared file
+            raise LocalDataMissing(
+                f'{missing}. Prepare the media of {participant} {role} from the play videos of the release: '
+                f'`python -m brainscore.benchmarks.algonauts2027.media prepare --source <folder with {self._game}/'
+                f'gamelogs> --package {self._folder()} --game {self._game} --participant {participant} '
+                f'--role {role}` (README.md).') from missing
         if list(paths['stimulus_id']) != list(table['stimulus_id']):
             raise ValueError(f'{self._dataset} {participant} {role}: the media do not cover the intervals in order')
         manifest = self._folder() / 'media' / participant / role / 'manifest.csv'
@@ -134,8 +142,9 @@ class Algonauts2027Game(BenchmarkBase):
         for session in sorted(session for role in roles for session in splits.visits(self._game, participant, role)):
             path = self._folder() / participant / f'{session}.nc'
             if not path.is_file():
-                raise FileNotFoundError(f'{path} does not exist: the visit is not packaged '
-                                        f'(`python -m brainscore.data package {self._dataset}`).')
+                from brainscore.data.local import LocalDataMissing
+                raise LocalDataMissing(f'{path} does not exist: the visit is not packaged '
+                                       f'(`python -m brainscore.data package {self._dataset}`).')
             with xr.open_dataarray(path) as scans:
                 parts.append(scans.load())
         return xr.concat(parts, dim='presentation')

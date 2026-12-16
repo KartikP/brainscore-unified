@@ -14,6 +14,7 @@ import brainscore
 from brainscore.benchmarks.algonauts2027 import media, scoring, splits
 from brainscore.benchmarks.algonauts2027.benchmark import Algonauts2027Game, WindowPlan
 from brainscore.data.algonauts2027.data_packaging.package import GAMES, INTERVAL_COLUMNS, align_run
+from brainscore.data.local import LocalDataMissing
 from brainscore_core.contract import Subject
 from brainscore_core.streaming import StreamEvent
 from brainscore_core.streaming_helpers import drain_session_inputs, session_stimuli
@@ -171,7 +172,7 @@ def test_the_folder_registers_three_benchmarks_lazily_and_builds_with_no_data(tm
         assert benchmark.required_input_channels == {'vision:video', 'vision:image', 'audio'}
         with pytest.raises(TypeError):
             brainscore.benchmark_registry[identifier](root=tmp_path)
-        with pytest.raises(FileNotFoundError):
+        with pytest.raises(LocalDataMissing):
             benchmark(Player())
 
 
@@ -227,7 +228,7 @@ def test_validation_reads_no_test_file_and_is_not_the_registered_score(fresh):
     assert benchmark.identifier == IDENTIFIER
     shown = {tuple(i.split('_')[:2]) for _, ids in player.shown for i in ids}
     assert not shown & {(p, s) for p in splits.participants(GAME) for s in splits.visits(GAME, p, 'test')}
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(LocalDataMissing):
         benchmark(Player())
 
 
@@ -273,9 +274,69 @@ def test_an_absent_visit_or_interval_is_refused(fresh):
         fresh / 'intervals.csv', index=False)
     with pytest.raises(ValueError, match='no interval of the visits'):
         benchmark.validate(Player())
-    (fresh / 'sub-01' / f'{splits.visits(GAME, "sub-01", "fit")[0]}.nc').unlink()
-    with pytest.raises(FileNotFoundError, match='not packaged'):
+    path = fresh / 'sub-01' / f'{splits.visits(GAME, "sub-01", "fit")[0]}.nc'
+    path.unlink()
+    with pytest.raises(LocalDataMissing, match='not packaged') as caught:
         benchmark(Player())
+    assert str(path) in str(caught.value) and f'python -m brainscore.data package Algonauts2027-{GAME}' in str(
+        caught.value)
+
+
+@pytest.mark.parametrize('empty', ['no game folder', 'empty game folder'])
+@pytest.mark.parametrize('identifier', IDENTIFIERS)
+def test_each_registered_benchmark_states_missing_prepared_files_as_local_data_missing(identifier, empty, tmp_path,
+                                                                                         monkeypatch):
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
+    dataset = f'Algonauts2027-{identifier.split("-")[2]}'
+    if empty == 'empty game folder':
+        (tmp_path / dataset.lower()).mkdir()
+    benchmark = brainscore.benchmark_registry[identifier]()
+    for step in (benchmark, benchmark.validate, lambda subject: benchmark.execution_plan):
+        with pytest.raises(LocalDataMissing, match=f'python -m brainscore.data package {dataset}') as caught:
+            step(Player())
+        assert isinstance(caught.value, brainscore.LoadError)
+
+
+def _remove_manifest(package, role):
+    (package / 'media' / 'sub-01' / role / 'manifest.csv').unlink()
+
+
+def _remove_one_clip(package, role):
+    next((package / 'media' / 'sub-01' / role).rglob('*.mkv')).unlink()
+
+
+@pytest.mark.parametrize('remove, match', [(_remove_manifest, 'manifest.csv does not exist'),
+                                           (_remove_one_clip, '1 video_path files are absent')])
+@pytest.mark.parametrize('role', ['fit', 'test'])
+def test_missing_prepared_media_name_the_command_that_makes_them(fresh, remove, match, role):
+    remove(fresh, role)
+    benchmark = Algonauts2027Game(GAME, identifier=IDENTIFIER, root=fresh)
+    with pytest.raises(LocalDataMissing, match=match) as caught:
+        benchmark(Player())
+    text = str(caught.value)
+    assert 'python -m brainscore.benchmarks.algonauts2027.media prepare' in text
+    assert f'--package {fresh} --game {GAME} --participant sub-01 --role {role}' in text
+    if role == 'test':      # validation reads no test media
+        assert benchmark.validate(Player()).attrs['role'] == 'validation'
+    with pytest.raises(FileNotFoundError, match=match) as plain:     # the media command stays independent
+        media.audit(fresh, GAME, 'sub-01', role)
+    assert not isinstance(plain.value, brainscore.LoadError)
+
+
+def test_a_malformed_manifest_stays_a_data_error(fresh):
+    path = fresh / 'media' / 'sub-01' / 'fit' / 'manifest.csv'
+    pd.read_csv(path, dtype=str, keep_default_na=False).drop(columns='fps').to_csv(path, index=False)
+    with pytest.raises(ValueError, match='has no column fps') as caught:
+        Algonauts2027Game(GAME, identifier=IDENTIFIER, root=fresh)(Player())
+    assert not isinstance(caught.value, (brainscore.LoadError, FileNotFoundError))
+
+
+def test_the_media_module_imports_no_brainscore_package():
+    import ast
+    tree = ast.parse(open(media.__file__, encoding='utf-8').read())
+    modules = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names} | {
+        node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.level == 0}
+    assert not {module.split('.')[0] for module in modules} & {'brainscore', 'brainscore_core'}
 
 
 def test_the_plan_counts_the_largest_participant_and_four_times_the_width(package):
