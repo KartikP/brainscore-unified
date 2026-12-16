@@ -66,7 +66,8 @@ def load_clip(random_init: bool = False):
         clip_model = CLIPModel(config)
         clip_model.load_state_dict(_random_clip_state(config))
         return clip_model, clip_processor
-    return CLIPModel.from_pretrained('openai/clip-vit-base-patch32'), clip_processor
+    # float32 named: transformers 5 loads the checkpoint dtype by default, 4.57 loads float32.
+    return CLIPModel.from_pretrained('openai/clip-vit-base-patch32', dtype=torch.float32), clip_processor
 
 
 def _random_clip_state(config: CLIPConfig, seed: int = 0) -> dict:

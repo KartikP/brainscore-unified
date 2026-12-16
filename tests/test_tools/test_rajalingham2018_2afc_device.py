@@ -108,6 +108,6 @@ def test_the_similarity_chooser_puts_the_model_and_its_inputs_on_the_selected_de
     choose, _ = score_2afc.build_similarity_chooser(None)
     answer = choose({name + '_path': str(tmp_path / f'{name}.png') for name in ('sample', 'left', 'right')})
     assert asked == [None] and answer == 'LEFT'
-    assert Model.loads == [{}] and [model.devices for model in Model.made] == [[device]]
+    assert Model.loads == [{'dtype': torch.float32}] and [model.devices for model in Model.made] == [[device]]
     inputs = [item for processor in Processor.made for item in processor.inputs]
     assert len(inputs) == 3 and all(item.devices == [device] for item in inputs)

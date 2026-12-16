@@ -128,7 +128,7 @@ def test_similarity_chooser_picks_the_token_that_is_the_sample(monkeypatch, tmp_
             array = np.asarray(images, dtype=np.float32) / 255
             return _Pixels(pixel_values=torch.from_numpy(array).permute(2, 0, 1)[None])
 
-    monkeypatch.setattr(transformers.CLIPModel, 'from_pretrained', staticmethod(lambda _: network))
+    monkeypatch.setattr(transformers.CLIPModel, 'from_pretrained', staticmethod(lambda _, **kwargs: network))
     monkeypatch.setattr(transformers.CLIPProcessor, 'from_pretrained', staticmethod(lambda _: _Processor()))
     monkeypatch.setattr(score_2afc, 'pin_image_processor', lambda processor, _: processor)
     monkeypatch.setattr(score_2afc, 'select_device', lambda device=None: torch.device('cpu'))

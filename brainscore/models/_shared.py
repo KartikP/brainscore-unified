@@ -37,7 +37,8 @@ def build_audio_wrapper(combo_identifier: str, random_init: bool = False):
         model.load_state_dict(_random_wav2vec2_state(config))
         model = model.eval()
     else:
-        model = Wav2Vec2Model.from_pretrained(AUDIO_HF_ID).eval()
+        # float32 named: transformers 5 loads the checkpoint dtype by default, 4.57 loads float32.
+        model = Wav2Vec2Model.from_pretrained(AUDIO_HF_ID, dtype=torch.float32).eval()
     processor = Wav2Vec2FeatureExtractor.from_pretrained(AUDIO_HF_ID)
 
     def _wav_loader(audio_path: str, target_rate: int) -> np.ndarray:

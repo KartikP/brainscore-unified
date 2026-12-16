@@ -221,7 +221,8 @@ def build_similarity_chooser(model_id):
     from transformers import CLIPModel, CLIPProcessor
     device = select_device().type          # CUDA, else MPS, else CPU
     mid = model_id or 'openai/clip-vit-base-patch32'
-    model = CLIPModel.from_pretrained(mid).to(device).eval()
+    # float32 named: transformers 5 loads the checkpoint dtype by default, 4.57 loads float32.
+    model = CLIPModel.from_pretrained(mid, dtype=torch.float32).to(device).eval()
     proc = CLIPProcessor.from_pretrained(mid)
     proc = pin_image_processor(proc, mid)
     cache = {}
