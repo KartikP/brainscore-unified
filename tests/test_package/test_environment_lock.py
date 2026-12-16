@@ -157,3 +157,24 @@ def test_every_constraint_names_the_lock_version_without_its_local_tag():
     script = (install / 'run_candidate.sh').read_text(encoding='utf-8')
     assert f"TORCH_VERSION={constraints['torch']}\n" in script
     assert f"TORCHVISION_VERSION={constraints['torchvision']}\n" in script
+
+
+def test_each_extra_accepts_the_lock_version_of_each_package_it_names():
+    """An extra installed into the locked environment keeps the lock's version: each requirement of each
+    extra in pyproject.toml whose package is in the lock accepts that version (without its local tag)."""
+    import tomllib
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+    pyproject = tomllib.loads((LOCK.parents[1] / 'pyproject.toml').read_text(encoding='utf-8'))
+    lock = {canonicalize_name(name): version for name, version in doctor.read_lock(LOCK).items()}
+    refused, checked = [], 0
+    for extra, requirements in pyproject['project']['optional-dependencies'].items():
+        for text in requirements:
+            requirement = Requirement(text)
+            version = lock.get(canonicalize_name(requirement.name))
+            if version is None:          # not in the lock, or pinned to a git commit
+                continue
+            checked += 1
+            if not requirement.specifier.contains(version.split('+')[0], prereleases=True):
+                refused.append(f'{extra}: {text} refuses the lock version {version}')
+    assert checked and not refused, refused
