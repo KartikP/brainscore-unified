@@ -19,7 +19,7 @@ interventions. This page is the reference for what they use.
 ## The pieces
 
 The code on this page runs as written. A small network with an `answer` part and an
-`intervention` part stands in for your subject, eight random images with a `noise`
+`intervention` part stands in for your subject, eight random images with a `brightness`
 column for your stimuli, and a lesion of `layer3` for your intervention:
 
 ```python
@@ -62,10 +62,11 @@ workspace = tempfile.TemporaryDirectory()      # removed when the script ends
 folder = workspace.name
 rows = []
 for index in range(8):
+    pixels = np.random.RandomState(index).randint(0, 256, (8, 8, 3), dtype=np.uint8)
     path = os.path.join(folder, f'{index}.png')
-    Image.fromarray(np.random.RandomState(index).randint(0, 256, (8, 8, 3), dtype=np.uint8)).save(path)
+    Image.fromarray(pixels).save(path)
     rows.append({'stimulus_id': f'image{index}', 'image_path': path,
-                 'noise': [0.0, 0.5][index % 2]})            # a stimulus factor: noise level
+                 'brightness': 'bright' if pixels.mean() > 128 else 'dark'})   # a stimulus factor
 stimuli = StimulusSet(pd.DataFrame(rows))
 stimuli.identifier = 'my-images'
 
@@ -258,7 +259,7 @@ it = result.neural('IT', condition='lesioned')
 ```
 
 `trials()` has one row for each trial answer: `condition`, `repetition` and
-`stimulus_id`, then the stimulus set's own columns (a noise level, a word length), then
+`stimulus_id`, then the stimulus set's own columns (a brightness, a word length), then
 each saved answer: `choice`, `p(<label>)`, `rt`, `rating`, `text`. For each answer,
 `<answer>_state` and `<answer>_reason` are the state Brain-Score stored for the trial
 (`valid`, `invalid` or `missing`) and why; `<answer>_raw`, `<answer>_valid` and
@@ -275,8 +276,8 @@ state:
 
 ```python
 valid = trials[trials['choice_state'] == 'valid']
-# Share of 'animal' answers per condition and noise level
-print(valid.groupby(['condition', 'noise'])['choice'].apply(lambda c: (c == 'animal').mean()))
+# Share of 'animal' answers per condition and brightness
+print(valid.groupby(['condition', 'brightness'])['choice'].apply(lambda c: (c == 'animal').mean()))
 ```
 
 ## Read and replay

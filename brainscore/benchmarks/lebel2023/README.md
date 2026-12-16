@@ -5,8 +5,8 @@ spoken stories. No anatomical mask is applied: every vertex is a target, includi
 majority that are not language-responsive.
 
 Source: [LeBel et al. 2023, *Scientific Data*](https://doi.org/10.1038/s41597-023-02437-z),
-supplied as a per-participant pickle from the Huth-lab `encoding` package (as redistributed by
-LITCoder).
+as the UTS03 pickle `assembly_lebel_uts03.pkl` of the Huth-lab `encoding` package. No public
+page offers this pickle; the LITCoder release offers only a script that makes such pickles.
 
 ## Registered identifiers
 
@@ -22,7 +22,7 @@ and peak near 8 GB.
 
 ## Data
 
-With the default settings the loaders fetch hosted files and check their sha1. For other context settings, build the data from the source pickle: place it
+The hosted files are for the Brain-Score organization only. With that access and the default settings, the loaders fetch them and check their sha1. For other context settings, build the data from the source pickle: place it
 at `$BRAINSCORE_DATA_HOME/sources/lebel2023/assembly_lebel_uts03.pkl` (default data home `~/brainscore-data`). The first load converts it to a
 `NeuroidAssembly` and caches the result under `$BRAINSCORE_DATA_HOME/lebel2023-converted`
 (`~/brainscore-data/lebel2023-converted` by default); later loads take under a second. See the [data README](../../data/lebel2023/README.md).
@@ -36,9 +36,11 @@ Two properties of the source drive `data.py`:
   reference pipeline hardcodes this as `downsampled[10:-5]`. The count does not
   determine the direction. Both splits satisfy `len(tr_times) == n_tr + 15`, which is
   all the loader can assert, and getting it backwards places features five samples early.
-  That inversion made the regression fit BOLD from words up to six seconds in the future
-  and roughly halved every score here before it was caught; it is now pinned by
-  `tests/test_data/test_lebel2023_data.py::TestTrimDirection`.
+  Backwards, the regression fits BOLD from words up to six seconds in the future and the
+  median r is about half (0.0511 against 0.1013 for GPT-2 `h.11`). With the trim of 10 TRs
+  at the start and 5 at the end, the FIR-delay curve rises to a 9-12 s plateau, as in
+  LITcoder's Figure 3B.
+  `tests/test_data/test_lebel2023_data.py::TestTrimDirection` keeps the direction.
 
 BOLD arrives as raw uncentered intensity (mean ≈ 27000) and is standardised per vertex per
 story during scoring.
@@ -119,25 +121,10 @@ best-of-sweep, so this benchmark reports the layer chosen elsewhere and stays he
 For Qwen the sweep gains only +0.0003 over the registered `layers.40`: the plateau is broad
 (0.1306 ± 0.0013 across L30-L50).
 
-### How this number moved
-
-| pipeline | median r |
-|---|---|
-| per-TR context, last token, inverted trim | 0.0422 |
-| + word-level features, Lanczos-resampled | 0.0511 |
-| + corrected 10/5 trim alignment | 0.1013 |
-
-(GPT-2 at `h.11` throughout, so the rows differ only in the pipeline change named.)
-
-The alignment fix is worth about 2x on its own. Two independent checks support it rather
-than an argmax over candidate splits: the reference pipeline hardcodes `[10:-5]`, and the
-FIR-delay curve only rises to a 9-12 s plateau (reproducing LITcoder's Figure 3B) once
-the alignment is right. At the inverted trim that curve fell monotonically.
-
 ### Within-TR pooling
 
-Scored on 2000 vertices with GPT-2, comparable to each other but not to the table above,
-and measured before the alignment fix:
+Scored on 2000 vertices with GPT-2 and the trim reversed, comparable to each other but
+not to the full scores:
 
 | pooling | median r |
 |---|---|
@@ -213,16 +200,13 @@ Run these before trusting any new result on this benchmark.
 | timing-shuffled | +0.0032 |
 | constant features | undefined (no varying prediction) |
 
-(2000-vertex subset.) Re-run after the alignment fix, since a change that doubles a score
-is exactly when the floor needs rechecking. The shuffled null sits at zero and 95.1% of
-vertices are positive, so the increase is signal rather than an artifact.
+(2000-vertex subset.) The shuffled null sits at zero and 95.1% of vertices are positive,
+so the score is signal rather than an artifact.
 
-The constant null caught a real design error. An earlier version zero-padded the opening
-TRs of each story where the delayed copies had no history. That padding was identical
-across stories and aligned with the large BOLD response to a story starting, so a model
-carrying no stimulus information scored 0.054 against GPT-2's 0.063. The benchmark was
-mostly measuring story onsets. Those TRs are now excluded rather than padded
-(`_delay_within_stories` returns a `has_full_history` mask), which is regression-tested in
+The opening TRs of each story, where the delayed copies have no history, are excluded, not
+zero-padded (`_delay_within_stories` returns a `has_full_history` mask). Zero padding is the
+same in every story and lines up with the large BOLD response to a story start: with it, a
+model with no stimulus information scored 0.054 against GPT-2's 0.063. The test is
 `brainscore/benchmarks/lebel2023/test.py::TestDelays::test_constant_features_carry_no_signal_after_masking`.
 
 ## Known limits

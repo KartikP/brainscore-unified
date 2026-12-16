@@ -4,6 +4,14 @@ The registered BOLDMoments stimulus and Lahner2024 response loaders download
 versioned assets from Brain-Score storage. Expected hashes and versions are
 in `__init__.py`.
 
+The hosted `BOLDMoments` stimulus set is for the Brain-Score organization only. The
+`Lahner2024-fMRI` assembly and the `Lahner2024-fMRI-timeresolved` assembly load with it,
+so a user with no access to it cannot load these two assemblies yet. Such a user can build
+the events and the motion data from OpenNeuro
+(`python -m brainscore.data package Lahner2024-fMRI-timeresolved-events` and
+`python -m brainscore.data package Lahner2024-fMRI-timeresolved-motion`); the time-resolved
+loaders then read the built files (see the end of the next section).
+
 ```python
 import brainscore
 
@@ -12,14 +20,6 @@ stimuli = brainscore.load_stimulus_set("BOLDMoments")
 responses = brainscore.load_dataset("Lahner2024-fMRI")
 print(len(stimuli), responses.sizes)
 ```
-
-The hosted `BOLDMoments` stimulus set is for the Brain-Score organization only. The
-`Lahner2024-fMRI` assembly and the `Lahner2024-fMRI-timeresolved` assembly load with it,
-so a user with no access to it cannot load these two assemblies yet. Such a user can build
-the events and the motion data from OpenNeuro
-(`python -m brainscore.data package Lahner2024-fMRI-timeresolved-events` and
-`python -m brainscore.data package Lahner2024-fMRI-timeresolved-motion`); the time-resolved
-loaders then read the built files (see the end of the next section).
 
 These are separate assets: movie access does not imply permission to redistribute
 human responses, or vice versa. Confirm the applicable terms before sharing.
@@ -65,10 +65,10 @@ A local build can also agree with a reference record in `data_packaging/expected
 
 ### Lahner2024-fMRI, BOLDMoments
 
-- Source: BOLD Moments (Lahner et al. 2024), OpenNeuro ds005165 v1.0.4, https://openneuro.org/datasets/ds005165; licence as OpenNeuro states it for ds005165 (not recorded in this plugin). The hosted files (BOLDMoments stimuli and Lahner2024-fMRI GLM responses) came from vision pull request #1249 (YingtianDt), whose packaging code is not in any repository read so far.
+- Source: BOLD Moments (Lahner et al. 2024), OpenNeuro ds005165 v1.0.4, https://openneuro.org/datasets/ds005165; licence as OpenNeuro states it for ds005165 (not recorded in this plugin). No packaging code of the hosted files (BOLDMoments stimuli and Lahner2024-fMRI GLM responses) is known.
 - Access: public, no account (the OpenNeuro data). The hosted GLM responses and BOLDMoments stimuli are for the Brain-Score organization only: a request without access is refused (403), and no local build exists. Lahner2024-fMRI and Lahner2024-fMRI-timeresolved load with the BOLDMoments stimuli: without that access, a user cannot load these assemblies yet.
 - Needs: not known.
-- Command: none yet. No script builds the GLM responses and the BOLDMoments stimuli from OpenNeuro. A maintainer needs: the packaging code of vision pull request #1249, or a new script from the ds005165 GLM betas and clips; the rule that keeps 1,026 of the 1,102 videos (933 training-set, 93 test-set), which is not written anywhere found; then a cloud run that compares the rebuilt files with the registered sha1 or, for the netCDF file, with the hosted values.
+- Command: none yet. No script builds the GLM responses and the BOLDMoments stimuli from OpenNeuro: the rule that keeps 1,026 of the 1,102 videos (933 training-set, 93 test-set) is not known. A rebuild needs that rule, a script from the ds005165 GLM betas and clips, and a comparison of the rebuilt files with the registered sha1 or, for the netCDF file, with the hosted values.
 - Writes: `stimulus_BOLDMoments.csv`, `stimulus_BOLDMoments.zip`, `assy_Lahner2024-fMRI.nc`. Use the hosted files: `brainscore.load_dataset` fetches them.
 - Check: sha1 of `stimulus_BOLDMoments.csv` is `0b27388f5898c908f58cd1f21f8f5cb3eda8536e`; sha1 of `stimulus_BOLDMoments.zip` is `dc9c3bf631632cd433d02f2f1847fd33c01ae0b3`; sha1 of `assy_Lahner2024-fMRI.nc` is `2c7f1d2e5724b8cc3c5cf47986e956c4f13001e4`
 

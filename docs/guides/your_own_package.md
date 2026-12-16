@@ -87,7 +87,7 @@ from contextlib import contextmanager
 import json
 import pandas as pd
 from brainscore.experiments import Experiment, SessionProtocol
-from brainscore import load_tool
+from brainscore import load_model, load_tool
 from brainscore_core.streaming_helpers import stimulus_session
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
@@ -107,7 +107,7 @@ protocol = SessionProtocol(identifier='gaze-on-words', session_factory=make_sess
                            requested_output_channels=['eye_position'])
 # Load the subject and the tool by name, then run
 counter = load_tool('mylab-count-outputs')
-experiment = Experiment(subject=brainscore.load_model('mylab-reader'), protocol=protocol,
+experiment = Experiment(subject=load_model('mylab-reader'), protocol=protocol,
                         tools=[counter])
 experiment.validate()          # checks channels and tools; runs nothing
 result = experiment.run()

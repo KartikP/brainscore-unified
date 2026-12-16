@@ -27,10 +27,8 @@ text to a text prompt (`use_default_system_prompt` in the checkpoint's settings)
   most 12 blocks (`CORTEX_BANDS`); each band is the MLP hidden layer of its block (`cortex_module`
   of the configuration: the output of the activation of the block's feed-forward part; for the gated
   MLP of Qwen2.5-VL, `gated_mlp`, the product of its two branches, as an added module `mlp.hidden`
-  with equal outputs). The version word is `depth hypothesis v3` (`DEPTH_TABLE` in `model.py`; v2 added
-  V3, the fLoc regions and `cortex`, v3 the MLP hidden layer of `cortex`; the depths hold); each score's
-  provenance names it. No
-  data chose a layer, so a score is a lower bound for the model, and a difference between two
+  with equal outputs). The version word is `depth hypothesis v3` (`DEPTH_TABLE` in `model.py`); each score's
+  provenance names it. No data chose a layer, so a score is a lower bound for the model, and a difference between two
   models can come from the layer and not from the model.
 - **Precision:** bfloat16. Activity is exported as float32.
 - **Answers:** written replies give choices, ratings and text; the likelihood of each option gives

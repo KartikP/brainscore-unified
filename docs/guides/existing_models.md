@@ -6,7 +6,7 @@ Models and benchmarks written for classic Brain-Score keep working. Nothing need
 import brainscore
 
 model = brainscore.load_model('legacy/alexnet')                       # a classic vision plugin
-score = brainscore.score('legacy/alexnet', 'MajajHong2015.IT-pls')    # a classic benchmark
+score = brainscore.score('legacy/alexnet', 'MajajHong2015public.IT-pls')    # a classic benchmark, public data
 ```
 
 A name can be registered both here and in the vision or language registry (`alexnet` is one). The plain name and `unified/<name>` then load the unified registration, and `legacy/<name>` loads the classic one. A name that only a classic registry has needs no prefix.
@@ -24,7 +24,7 @@ A listed model may still fail to load in your environment. `load_model` then rai
 
 | Reason | What to do |
 | --- | --- |
-| Its weights (or a benchmark's data) are no longer at their recorded address | Nothing on your side; report it to a maintainer with the message. |
+| Its weights (or a benchmark's data) are no longer at their recorded address | Nothing on your side; report it with the message. |
 | A request to a server got no answer while its weights (or a benchmark's data) loaded | Check the network connection and the proxy setting (`HTTPS_PROXY`), or the server that the plugin connects to, then load it again. The error above the message has the address. |
 | The request for a benchmark's data is refused (403): the file is private | The message names the part (the stimulus set, or the neural or behavioral data) and gives the command that builds it locally from the source, or says that it has no local build. |
 | Its requirements conflict with the packages this environment is pinned to (numpy, torch, transformers, ...) | Nothing is installed. Clone the environment and install the plugin's `requirements.txt` there, as the message shows. |
@@ -35,7 +35,7 @@ Requirements files sometimes list Python's own modules (`imp`, `collections`); t
 
 ## Plugins that need access
 
-Most plugins load and score with no account. The plugins below need an access, a key, a file or a package that a new user does not have. The variables are in the [install page](install.md#environment-variables).
+Most plugins load and score with no account. The plugins below need an access, a key, a file or a package that the install does not give. The variables are in the [install page](install.md#environment-variables).
 
 | Plugin | What it needs | Where you get it |
 | --- | --- | --- |
