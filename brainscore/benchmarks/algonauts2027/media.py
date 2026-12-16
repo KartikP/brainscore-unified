@@ -21,14 +21,17 @@ source, never a frame rate or a rounded second. For each interval it writes, in 
   native rate of the source (``audio_rate``), sample ``i`` of the sound at ``first audio timestamp + i / rate``.
 
 A frame gap over 1.5 frame periods, a timestamp that repeats or goes back, a sound gap or overlap over one sample,
-and an interval that the source does not cover are errors. The files go into a temporary folder and move to
-``<package>/media/<participant>/<role>/`` only when all are made; a failure removes them. ``manifest.csv`` there
-has one row for each interval in role order (``MANIFEST_COLUMNS``). A complete folder is kept and only audited; an
-incomplete one is an error and is never removed. Each source is decoded once for its frames and once for its sound,
-and only one interval is held in memory. ``prepare`` and ``audit`` return ``stimulus_id``, ``video_path``,
-``image_path`` and ``audio_path`` (absolute paths) in role order.
+and an interval that the source does not cover are errors. One stated exception (``_SHORT_END``): the last
+interval of one Super Mario Bros. validation video of sub-03, whose sound ends 44 samples before the interval ends,
+keeps its 65665 measured samples; ``audit`` requires that count there and the whole interval everywhere else. The
+files go into a temporary folder and move to ``<package>/media/<participant>/<role>/`` only when all are made; a
+failure removes them. ``manifest.csv`` there has one row for each interval in role order (``MANIFEST_COLUMNS``).
+A complete folder is kept and only audited; an incomplete one is an error and is never removed. Each source is
+decoded once for its frames and once for its sound, and only one interval is held in memory. ``prepare`` and
+``audit`` return ``stimulus_id``, ``video_path``, ``image_path`` and ``audio_path`` (absolute paths) in role order.
 """
 import argparse
+import hashlib
 import math
 import re
 import shutil
@@ -43,7 +46,7 @@ import numpy as np
 import pandas as pd
 
 from .scoring import role_intervals
-from .splits import GAMES, ROLES
+from .splits import GAMES, ROLES, visits
 
 TR = Decimal('1.49')
 TIMING_TOLERANCE = Decimal('0.000001')      # packaged offset against scan * TR - onset (float text in the CSV)
@@ -57,6 +60,22 @@ MANIFEST_COLUMNS = ('game', 'participant', 'role') + IDENTITY + (
 _SAFE = {'participant': re.compile(r'sub-\d+'), 'session': re.compile(r'ses-\d+'),
          'video': re.compile(r'[A-Za-z0-9_-]+'), 'stimulus_id': re.compile(r'[A-Za-z0-9_-]+')}
 Window = Tuple[Fraction, Fraction]
+# The one interval whose sound the source does not cover to its end: the last interval (video_scan 40) of one
+# Super Mario Bros. validation video of sub-03, named by the SHA-256 of its UTF-8 stimulus_id. Its 44100 Hz sound
+# ends 44 samples before the interval ends (the stop minus the first absent sample is 0.990930 ms); the WAV keeps
+# the 65665 measured samples, with no fill. Every other incomplete interval is an error.
+_SHORT_END = {'digest': 'baab9830866f7073e9480fe9e5632d6889ce29519a1171cf7175bf5f7820af9e', 'game': 'mario',
+              'participant': 'sub-03', 'role': 'validation', 'rate': 44100, 'samples': 65665, 'absent': 44,
+              'absent_ms': 0.99093}
+
+
+class _IncompleteSound(ValueError):
+    """The end-of-sound refusal of ``cut_sound``: the open window, the first time, the decoded sample count and the
+    decoded samples of the open window."""
+
+    def __init__(self, index: int, base, total: int, samples: np.ndarray):
+        super().__init__(f'the sound ends before interval {index} ends: incomplete sound')
+        self.index, self.base, self.total, self.samples = index, base, total, samples
 
 
 def role_table(package, game: str, participant: str, role: str) -> pd.DataFrame:
@@ -159,7 +178,33 @@ def cut_sound(chunks: Iterable, rate: int, windows: Sequence[Window]) -> Iterato
         drop = min(max(0, (bounds[index][0] if index < len(windows) else total) - kept), len(buffer))
         buffer, kept = buffer[drop:], kept + drop
     if index < len(windows):
-        raise ValueError(f'the sound ends before interval {index} ends: incomplete sound')
+        measured = buffer[max(0, bounds[index][0] - kept):].copy() if bounds else buffer[:0]
+        raise _IncompleteSound(index, base, total, measured)
+
+
+def _short_end(game: str, participant: str, role: str, session: str, stimulus_id: str, rate: int) -> Optional[int]:
+    """The measured sample count of the one interval of ``_SHORT_END`` when the arguments name it, else None."""
+    end = _SHORT_END
+    if (hashlib.sha256(str(stimulus_id).encode('utf-8')).hexdigest() != end['digest'] or game != end['game']
+            or participant != end['participant'] or role != end['role'] or rate != end['rate']
+            or session not in visits(game, participant, role)):
+        return None
+    return end['samples']
+
+
+def _measured_end(error: _IncompleteSound, rows: list, windows: Sequence[Window], rate: int, game: str,
+                  participant: str, role: str) -> np.ndarray:
+    """The measured samples of the interval of ``_SHORT_END``, when ``error`` is its refusal at the last window of
+    its video with the stated count and time; else ``error`` again."""
+    (start, stop), row, end = windows[-1], rows[-1], _SHORT_END
+    named = _short_end(game, participant, role, row['session'], row['stimulus_id'], rate) is not None
+    if named and error.base is not None and error.index == len(windows) - 1:
+        first, last = math.ceil((start - error.base) * rate), math.ceil((stop - error.base) * rate)
+        absent_ms = round(float((stop - error.base - Fraction(error.total, rate)) * 1000), 6)
+        if (last - error.total == end['absent'] and absent_ms == end['absent_ms'] and first < error.total
+                and last - first == end['samples'] + end['absent'] and len(error.samples) == end['samples']):
+            return error.samples
+    raise error
 
 
 def center(times: Sequence[Fraction], window: Window) -> int:
@@ -240,7 +285,8 @@ class Codec:
             raise RuntimeError(f'OpenCV cannot write {path}')
 
 
-def _cut_video(codec, path: Path, group: pd.DataFrame, folder: Path, relative: str) -> list:
+def _cut_video(codec, path: Path, group: pd.DataFrame, folder: Path, relative: str, game: str, participant: str,
+               role: str) -> list:
     """The manifest rows of the intervals ``group`` of one play video, written into ``folder``."""
     windows = [(Fraction(start), Fraction(stop)) for start, stop in zip(group['start'], group['stop'])]
     rows = [dict(row, source=relative, **{name: f'{row["session"]}/{row["stimulus_id"]}{SUFFIXES[name]}'
@@ -257,9 +303,15 @@ def _cut_video(codec, path: Path, group: pd.DataFrame, folder: Path, relative: s
         row.update(frames=len(images), first_time=float(times[0]), last_time=float(times[-1]), fps=float(1 / period),
                    width=shape[1], height=shape[0], image_time=float(times[middle]))
     rate, chunks = codec.sound(path)
-    for index, samples in cut_sound(chunks, rate, windows):
+
+    def write(index, samples):
         write_wav(folder / rows[index]['audio_path'], samples, rate)
         rows[index].update(audio_rate=rate, audio_samples=len(samples))
+    try:
+        for index, samples in cut_sound(chunks, rate, windows):
+            write(index, samples)
+    except _IncompleteSound as error:
+        write(error.index, _measured_end(error, rows, windows, rate, game, participant, role))
     return rows
 
 
@@ -282,7 +334,7 @@ def prepare(source, package, game: str, participant: str, role: str, codec=None)
         rows = []
         for video, group in table.groupby('video', sort=False):
             relative = paths[video].relative_to(Path(source)).as_posix()
-            rows += _cut_video(codec, paths[video], group, work, relative)
+            rows += _cut_video(codec, paths[video], group, work, relative, game, participant, role)
         manifest = pd.DataFrame(rows).assign(game=game, participant=participant, role=role)
         manifest = manifest.set_index('stimulus_id').loc[table['stimulus_id']].reset_index()
         manifest[list(MANIFEST_COLUMNS)].to_csv(work / 'manifest.csv', index=False)
@@ -336,6 +388,13 @@ def check(folder: Path, table: pd.DataFrame, game: str, participant: str, role: 
             if (sound.getnchannels(), sound.getsampwidth(), str(sound.getframerate()), str(sound.getnframes())) != (
                     1, 2, row.audio_rate, row.audio_samples) or not int(row.frames) > 0:
                 raise ValueError(f'{path}: the files of {row.stimulus_id} differ from its manifest row')
+        rate = int(row.audio_rate)
+        whole = (Fraction(row.stop) - Fraction(row.start)) * rate
+        short = _short_end(game, participant, role, row.session, row.stimulus_id, rate)
+        counts = {short} if short is not None else {math.floor(whole), math.ceil(whole)}
+        if int(row.audio_samples) not in counts:
+            raise ValueError(f'{path}: the sound of {row.stimulus_id} has {row.audio_samples} samples, not '
+                             f'{" or ".join(map(str, sorted(counts)))} at {rate} Hz')
     return pd.DataFrame(out)
 
 
