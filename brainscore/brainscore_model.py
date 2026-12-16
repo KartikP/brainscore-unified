@@ -86,7 +86,7 @@ class BrainScoreModel(Subject):
         """A model assembled from parts; each part you give lets it take part in more benchmarks.
 
         Only ``identifier`` is required. All arguments after ``region_layer_map`` are keywords.
-        How to use each part: docs/guides/wrap_your_model.md; answers: docs/guides/behavior.md.
+        How to use each part: docs/guides/wrap_your_model.md; answers: docs/reference/answers.md.
 
         What the model is
         :param identifier: the model's unique name; for a registered model, its registry key.

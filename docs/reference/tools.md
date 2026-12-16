@@ -1,4 +1,66 @@
-# Interpretability tools
+# Tools
+
+A tool observes or changes an experiment. This page lists the tools of an experiment, says which ones change the model, and shows the four interpretability tools. [Extend UMI](../guides/extend.md#a-new-tool) shows how to write one.
+
+## Tools of an experiment
+
+| Tool | Does |
+| --- | --- |
+| `RecordNeural(regions)` | Requests `neural:<region>` from the subject and saves it. Read with `result.neural(region, condition=...)`. |
+| `RecordBehavior(formats=None)` | Requests the answer in the task's first format (the choice of a `Choice`) and saves it; `RecordBehavior(['choice', 'probabilities'])` names more. A format the task's response does not name is refused before the run. Read with `result.behavior(condition=..., measure=...)`. |
+| `Intervene(change, conditions=...)` | Sends an intervention (a `StateChange`) to the subject with `apply_state_change`, undone after each repetition. |
+| `RecordInputsOutputs` | Saves every input, output and lifecycle event with its condition and repetition. Needs no access to model internals. |
+| `RecordActivity(targets)` | Records layer outputs through instrumentation. |
+| `Ablate(targets, conditions=...)` | Zeros layer outputs or a `Selection` of units of a network that is not a subject, in chosen conditions. |
+| `ScaleActivity(targets, factor=0.5)` | Multiplies outputs of a network that is not a subject by a factor. |
+| `PatchActivity` | Replaces activity with activity recorded on another input. |
+
+Each tool also loads by its tool identifier, in the order of the table: `load_tool('record-neural', regions=[...])`, `'record-behavior'`, `'intervene'`, `'record-io'`, `'record-activity'`, `'ablate'`, `'scale-activity'`, `'patch-activity'`. [Which tool changes the model](#which-tool-changes-the-model) says which tools change the subject and which change layers outside it.
+
+A tool watches a run in two places only: the session (`on_event`, `RecordInputsOutputs`,
+and `observed(session, sink)` from `brainscore.instrumentation` outside an experiment) for
+inputs and outputs, and `TorchInstrumentation` (`RecordActivity`) for layers. No experiment
+tool wraps a method of the subject. `Witness` (`brainscore.witness`), an observer used
+outside experiments, is the exception: inside its `with` block it replaces the subject's
+`participate` with one that watches the session, and it restores the method at the end.
+
+Targets are layer paths or `Selection` objects, the same ones used in [Perturb and select units](../guides/perturb_and_select_units.md).
+
+## Which tool changes the model
+
+| Tool identifier | How it changes the model |
+| --- | --- |
+| `ablate`, `scale-activity`, `patch-activity` (also `leace`, `contrastive-steering`) | Put hooks on layer outputs through the experiment's `TorchInstrumentation`, outside the subject. They work on each network that the instrumentation reaches: the layers of a subject, or a network that is not a subject. |
+| `intervene` | Sends one `StateChange` (lesion, stimulation or pharmacological) with `apply_state_change` to the subject's own `intervention` part, and undoes it at the end of each matching repetition. The subject must declare that channel (`BrainScoreModel(intervention={'lesion': part})`); other subjects are refused before the run. |
+| `record-io`, `record-activity`, `record-neural`, `record-behavior`, `record-reasoning`, `record-percept`, `linear-probe` | Change nothing; they record. |
+
+Load each with `load_tool('<tool identifier>', **configuration)`; `list_tools()` names them all. [Two ways to change activity](#two-ways-to-change-activity) compares the two ways in more detail.
+
+### Two ways to change activity
+
+`Intervene` sends a `StateChange` to the subject's `intervention` part. The `Ablate`, `ScaleActivity` and `PatchActivity` tools put hooks on a network through `TorchInstrumentation`, outside the subject: on a model that is not a subject (an OpenPI policy server), or on the network inside a subject when no `StateChange` says the change (patching activity from another input has no `StateChange` form). Use `Intervene` for a subject whenever a `StateChange` says the change. The two ways differ in who owns each consequence:
+
+| | `Intervene` on a subject | A network tool on a network inside a subject |
+| --- | --- | --- |
+| Undo | the subject, by the handle, at the end of the repetition; `reset()` of the subject also undoes it | the tool, when its repetition ends, also after an error; `reset()` of the subject does not undo it |
+| Readout | fits again after each apply and undo; `readout_fit='intact'` fits with the change switched off | not told; the experiment resets the subject at each repetition, so the readout fits on the changed network; `readout_fit='intact'` with a network tool is refused before any compute |
+| Stored activations | not read or stored while the change is active | the key holds the network's forward hooks, so a hooked pass gets its own entry; `PatchActivity` refuses a pass served from storage |
+| Record of the change | the subject answers on `perturbation`; `Intervene` adds an `intervention` event with the handle | the tool adds `intervention_start` and `intervention_end` events with its description; `PatchActivity` also saves its reference |
+
+### The readout during a change
+
+A readout is fitted on the network as it is during the run (`readout_fit='current'`,
+the default). `TaskContext(..., readout_fit='intact')` fits it with every change switched
+off and tests the changed network, as an animal trained before a lesion is tested after it.
+Each change stays in place during the fit, so the order of the hooks on the network does
+not change. Only a change made by `build_pytorch_intervention` can be switched off; with
+another intervention part active, the fit stops with `ExecutionNotFeasibleError`. A change made by a network
+tool (`Ablate`, `ScaleActivity`, `PatchActivity`) is not the subject's and cannot be switched
+off: the experiment refuses a network tool with `readout_fit='intact'` before any compute
+(`ExecutionNotFeasibleError`). Send the change with `Intervene`, or use `readout_fit='current'`.
+Only `intervene` can be switched off for that fit: the experiment refuses a tool of the first row of [Which tool changes the model](#which-tool-changes-the-model) with that fit before any compute.
+
+## Interpretability tools
 
 Four tools read or change the activity of a model during a run. Each works inside an `Experiment` or around
 sessions that you run yourself (`attach_tools`). None changes the `Subject` contract or the code and formula of a
@@ -12,17 +74,6 @@ In a run record, `.identifier` is the tool identifier (the first argument of `lo
 | [LEACE](#fit-and-apply-leace-concept-erasure) | Removes linearly accessible information about labels | `load_tool("leace", ...)` |
 | [Contrastive steering](#fit-and-apply-contrastive-steering) | Adds a scaled mean-difference direction to activity | `load_tool("contrastive-steering", ...)` |
 | [Attribution and activation patching](#find-and-verify-influential-units) | Estimates which units affect an answer, then patches them to measure the effect | `TorchInstrumentation.attribute`, `PatchActivity` |
-
-## Which tool changes the model
-
-| Tool identifier | How it changes the model |
-| --- | --- |
-| `ablate`, `scale-activity`, `patch-activity` (also `leace`, `contrastive-steering`) | Put hooks on layer outputs through the experiment's `TorchInstrumentation`, outside the subject. They work on each network that the instrumentation reaches: the layers of a subject, or a network that is not a subject. |
-| `intervene` | Sends one `StateChange` (lesion, stimulation or pharmacological) with `apply_state_change` to the subject's own `intervention` part, and undoes it at the end of each matching repetition. The subject must declare that channel (`BrainScoreModel(intervention={'lesion': part})`); other subjects are refused before the run. |
-| `record-io`, `record-activity`, `record-neural`, `record-behavior`, `record-reasoning`, `record-percept`, `linear-probe` | Change nothing; they record. |
-
-Set `readout_fit='intact'` on the task to fit the readout with the subject's own changes switched off. Only `intervene` can be switched off for that fit: the experiment refuses a tool of the first row with that fit before any compute. That fit can switch off only changes made by `build_pytorch_intervention`; with another change of the subject active, that fit stops with `ExecutionNotFeasibleError`.
-Load each with `load_tool('<tool identifier>', **configuration)`; `list_tools()` names them all. [Perturb and select units](../guides/perturb_and_select_units.md#interventions) compares the two ways in more detail.
 
 ## Fit and attach a linear probe
 

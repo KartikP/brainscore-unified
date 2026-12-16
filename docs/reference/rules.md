@@ -8,7 +8,7 @@ is on it.
 ## Contract rules
 
 The contract is what a subject (a model in the place of a participant) and a benchmark agree on: `Subject`, `Session`,
-the channels and the declarations ([Core concepts](../02_core_concepts.md)).
+the channels and the declarations ([Core concepts](../concepts.md)).
 
 | Rule | What it says | Where it is checked |
 | --- | --- | --- |

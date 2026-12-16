@@ -4,8 +4,8 @@
 `66285546d2b821cf421d4f5eb2576359d3770cd3`. Load it with
 `brainscore.load_model('qwen2.5-vl-3b-bf16')`.
 
-The original `qwen2.5-vl-3b`, `qwen2.5-vl-7b` and their `-vwfa` variants retain
-their float16 loading, checkpoint selection, cache identifiers and behavior.
+`qwen2.5-vl-3b`, `qwen2.5-vl-7b` and their `-vwfa` variants load in float16, with
+their own checkpoint selection, cache identifiers and behavior.
 The BF16 registration has its own model and extraction-cache identity. It
 declares the base 3B model's channels; it does not enable VWFA interventions.
 
@@ -16,10 +16,10 @@ Face and UMI reproduce the same float16 failure on one image: the final visual
 block's down-projection overflows before the merger propagates NaNs into the
 language network. The BF16 control remains finite; the measured projection
 magnitude of 75,776 exceeds float16's maximum of 65,504. The checkpoint declares
-bfloat16, while the historical registration explicitly narrows it to float16.
+bfloat16, while the float16 registration explicitly narrows it to float16.
 
-Changing precision can change valid answers too. A new identifier keeps earlier
-scores and cached recordings reproducible. These two images do not show that
+Changing precision can change valid answers too. A separate identifier keeps the
+scores and cached recordings of the float16 registration reproducible. These two images do not show that
 benchmark scores, CUDA, every backend, or every future stimulus are free of the failure.
 
 ## Provenance and resources

@@ -227,7 +227,7 @@ print(float(score.attrs['raw']), float(score.attrs['ceiling']),
 # 0.25 0.75 3 1
 ```
 
-A choice benchmark whose answer can come from the model's own answer or from a fitted readout is two variants: `_answer` (the task has no `fitting_stimuli`; list `required_traits = frozenset({'choice:any_labels'})` when the labels are your own choice) and `_readout` (request the region you name, fit `brainscore.metrics.readout.ProbabilitiesClassifier` on the region's responses to the fitting stimuli, the same way for every subject, and state the region on the score). The Yeatman2021 lexical decision is the example ([Behavior](behavior.md)).
+A choice benchmark whose answer can come from the model's own answer or from a fitted readout is two variants: `_answer` (the task has no `fitting_stimuli`; list `required_traits = frozenset({'choice:any_labels'})` when the labels are your own choice) and `_readout` (request the region you name, fit `brainscore.metrics.readout.ProbabilitiesClassifier` on the region's responses to the fitting stimuli, the same way for every subject, and state the region on the score). The Yeatman2021 lexical decision is the example ([Answers](../reference/answers.md#which-part-answers)).
 
 ## Variants
 

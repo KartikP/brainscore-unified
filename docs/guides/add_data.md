@@ -1,0 +1,152 @@
+# Add a data plugin
+
+A data plugin lets a benchmark load the files of a study by a data identifier. To load data that is there already, and for the access each data set needs, see [Data](data.md).
+
+## What a data plugin provides
+
+What was shown and what was measured, each registered under a data identifier:
+
+| | What it is | Registry |
+| --- | --- | --- |
+| StimulusSet | what was shown, one row per stimulus | `stimulus_set_registry` |
+| DataAssembly, neural | what was measured, `(presentation, neuroid)` | `data_registry` |
+| DataAssembly, behavior | what participants answered, one row per (participant, trial) | `data_registry` |
+
+Neither scores anything. A benchmark loads both and compares a model against them.
+
+## The folder
+
+```
+brainscore/data/<name>/
+    __init__.py          registration: data identifiers, loader functions and local assets, no I/O until called
+    README.md            where the data come from, their license, how to cite them
+    data_packaging/      the script that builds the plugin's files from the source data
+```
+
+The folder registers by its presence: a subpackage of `brainscore/data/` is imported when one of its data identifiers is asked for (an identifier on no literal registry line imports nothing; a read of the local assets, `brainscore.data.local.REGISTRY`, imports every data plugin folder). One exception: a plugin whose builder states `build=` (see below) also adds a tiny made-up source to the `SOURCES` mapping in `tests/test_data/test_data_packaging.py`, so that the packaging test runs the build; `test_every_builder_has_a_made_up_source_here` fails until you add it. A plugin in another package (another repository) registers when you import that package before you load it.
+
+## Loaders
+
+Register a loader for each assembly and each stimulus set:
+
+```python
+import numpy as np
+import pandas as pd
+import brainscore
+from brainscore import data_registry, stimulus_set_registry
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+
+
+def load_stimuli():                 # read your stimulus table here
+    return StimulusSet(pd.DataFrame({'stimulus_id': ['s0', 's1'],
+                                     'image_path': ['s0.png', 's1.png']}))
+
+
+def load_responses():               # read your recordings here
+    return NeuroidAssembly(np.zeros((2, 3)), dims=['presentation', 'neuroid'],
+                           coords={'stimulus_id': ('presentation', ['s0', 's1']),
+                                   'condition': ('presentation', ['a', 'a']),
+                                   'neuroid_id': ('neuroid', [0, 1, 2])})
+
+
+# Register both under one data identifier, then load
+data_registry['MyStudy2026'] = load_responses           # returns a DataAssembly
+stimulus_set_registry['MyStudy2026'] = load_stimuli     # returns a StimulusSet
+print(brainscore.load_dataset('MyStudy2026').shape)      # (2, 3)
+```
+
+Behavioral data (what participants answered) is a `BehavioralAssembly` with one row per
+(participant, trial): `stimulus_id` and `participant` on `presentation`, the chosen label as
+the value.
+
+**Repeated trials.** Store one row per trial: `stimulus_id` and a `repetition` number
+(0, 1, ...) on `presentation`, each pair once. Keep the trials in the assembly. A
+split-half ceiling such as `internal_consistency` reads them and splits them by
+`repetition`. The target of the metric is the mean of the trials of each stimulus, grouped
+by every `presentation` coord except `repetition`:
+
+```python
+rng = np.random.RandomState(0)
+signal = rng.randn(6, 4)                          # 6 images x 4 sites
+trials = np.concatenate([signal + 0.3 * rng.randn(6, 4) for repetition in range(4)])
+ids = [f'image{i}' for i in range(6)]
+responses = NeuroidAssembly(trials, dims=['presentation', 'neuroid'],
+                            coords={'stimulus_id': ('presentation', ids * 4),
+                                    'object_name': ('presentation', ['cat', 'dog'] * 12),
+                                    'repetition': ('presentation', np.repeat(range(4), 6)),
+                                    'neuroid_id': ('neuroid', ['n0', 'n1', 'n2', 'n3']),
+                                    'region': ('neuroid', ['IT'] * 4)})
+ceiling = brainscore.load_metric('internal_consistency')(responses)
+target = responses.multi_groupby(['stimulus_id', 'object_name']).mean(dim='presentation')
+print(target.shape, round(float(ceiling), 2))     # one row per image
+# (6, 4) 0.97
+```
+
+`templates/new_data/` is a complete data plugin with loaders for stimuli, recordings and
+participant choices, image files and tests. Its test is `test.py` in the plugin folder.
+Run it after each change to your data: it finds a missing image file, a missing
+coordinate and a NaN in the measurements, with a message that names each.
+
+## How the files are built
+
+Say how your files are built from the source: register a factory of a `DataBuilder` beside the registry lines, with your `data_packaging/` script as its command. `package_data` fills in `{source}` and `{output}`, runs the script, and prints the sha1 and counts of what it wrote.
+
+```python
+from brainscore import data_builder_registry
+from brainscore.data import DataBuilder
+
+# In brainscore/data/mystudy2026/__init__.py, beside the registry lines: a factory of the facts, under each
+# data identifier that the build makes, in one statement
+data_builder_registry['MyStudy2026'] = lambda: DataBuilder(
+    source='https://example.org/mystudy2026; licence CC-BY 4.0',
+    access='public, no account',
+    layout='responses.mat and the stimuli/ folder, as the download unpacks',
+    needs='scipy; 2 GB of disk; minutes',
+    writes='assy_MyStudy2026.nc, stimulus_MyStudy2026.csv',
+    reads='brainio',      # hosted files; or the name of a local asset; or empty for no local read place
+    build='python -m brainscore.data.mystudy2026.data_packaging.package --source {source} --out {output}',
+    requires=('responses.mat', 'stimuli'),
+    sha1={'assy_MyStudy2026.nc': '<the sha1 your loader pins>'},
+)
+
+# The README section is generated from the same facts; paste it under "## Rebuild"
+print(data_builder_registry['MyStudy2026']().readme('MyStudy2026'))
+```
+
+`requires` names what the source folder must hold; a source that lacks it gets the error with the facts above. A script reads the source and never changes it: it writes into `{output}`, and downloads or intermediate files go into `{work}`, a private folder removed after the build. A dataset that cannot be rebuilt yet states `cannot=` (what is known, what a maintainer needs); one that is read as published leaves out `build`. `tests/test_data/test_data_packaging.py` fails a data plugin without a declaration or with a README that differs from it, and prints the block to paste.
+
+## Hosted files and data you may not share
+
+Hosted files are fetched once, checked against a sha1 and cached (see `brainscore/data/lebel2023/hosted.py`). Data you may not redistribute stays local: declare it as a `LocalAsset` in your plugin's `__init__.py`, so users get instructions instead of a missing-file error, and `python -m brainscore.data` lists it. Name the command that prepares it in `prepare`. Its place follows from its name: `$BRAINSCORE_DATA_HOME/<asset name>`. Read the location with `local.path(...)` when the data is needed, not at import. A second asset with the same name is refused.
+
+```python
+from brainscore.data import local
+
+# In brainscore/data/mystudy2026/__init__.py, beside the registry lines.
+MY_FILMS = local.register(local.LocalAsset(
+    name='mystudy2026-films',                  # read at $BRAINSCORE_DATA_HOME/mystudy2026-films
+    kind='stimuli',
+    why_local='The films are licensed to each lab; Brain-Score may not share them.',
+    source='https://example.org/mystudy2026',
+    obtain='The 12 film files, about 4 GB.',
+    prepare='python -m brainscore.data package MyStudy2026',
+))
+
+try:
+    films = local.path(MY_FILMS.name)          # the folder, when it is there
+except local.LocalDataMissing as missing:
+    print(missing)                             # where to get it, where to put it, the command
+```
+
+Registered datasets in this repository pull from hosted storage with pinned checksums so everyone scores
+against byte-identical data. See the note at the bottom of `templates/new_data/data.py`, and
+`brainscore/data/lahner2024/` for a complete worked example: hosted files loaded with their
+pinned sha1, and the declaration of `Lahner2024-fMRI-timeresolved-motion`, whose one packaging
+command builds its file from the public OpenNeuro source with `reads='brainio'`.
+
+Pin the checksums. An unpinned dataset can change underneath a published score.
+
+## What a benchmark reads
+
+A benchmark reaches its data only through `load_dataset` / `load_stimulus_set`, or the identifiers and constants a plugin's package exports. It never imports a plugin's modules; `tests/test_package/test_data_boundaries.py` checks this.
