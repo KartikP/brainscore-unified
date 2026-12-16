@@ -10,8 +10,9 @@ pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / 'docs' / 'reference' / 'rules.md'
-# "Contract Rules 5.1, 5.2 and 5.12", "rule 2.5", "Communication Rule 2.4", "Rule R18"; a citation can go over a line.
-NUMBER = r'(?:\d+\.\d+|[A-Z]\d+)'
+# "Contract Rules 5.1, 5.2 and 5.12", "rule 5.1a", "Communication Rule 2.4", "Rule R18"; a citation can go over a line.
+# A letter after the number is part of it: 5.1a is another rule than 5.1.
+NUMBER = r'(?:\d+\.\d+[a-z]?(?![a-z])|[A-Z]\d+)'
 CITATION = re.compile(rf'(?i:(communication\s+)?\brules?)\s+({NUMBER}(?:(?:,\s*|\s+and\s+){NUMBER})*)')
 
 
@@ -44,12 +45,21 @@ def page():
     return sections
 
 
-def test_each_rule_that_the_code_cites_is_on_the_page():
-    sections = page()
+def missing(citations_, sections):
+    """The cited rules that are not rows of the page."""
     others = sections['Contract rules'] | sections['Names of checks']
-    missing = sorted(f'{section or "Contract rules"} {number}' for section, number in cited()
-                     if number not in (sections[section] if section else others))
-    assert cited() and missing == [], f'not on {PAGE.relative_to(ROOT)}: {missing}'
+    return sorted(f'{section or "Contract rules"} {number}' for section, number in citations_
+                  if number not in (sections[section] if section else others))
+
+
+def test_each_rule_that_the_code_cites_is_on_the_page():
+    assert cited() and missing(cited(), page()) == [], f'not on {PAGE.relative_to(ROOT)}: {missing(cited(), page())}'
+
+
+def test_a_rule_with_a_letter_is_not_the_rule_without_it():
+    assert citations('(Contract Rule 5.1a), rule 5.1 and rule 4.10 b') == {(None, '5.1a'), (None, '5.1'), (None, '4.10')}
+    rows = {'Contract rules': {'5.1'}, 'Names of checks': set(), 'Communication rules': set()}
+    assert missing({(None, '5.1a')}, rows) == ['Contract rules 5.1a']
 
 
 def test_the_check_reads_a_citation_over_two_lines_and_a_communication_rule():

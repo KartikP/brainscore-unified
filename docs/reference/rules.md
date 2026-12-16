@@ -32,6 +32,7 @@ the channels and the declarations ([Core concepts](../02_core_concepts.md)).
 | 4.11 | How a model gives an answer is a property of the model, not of the task. A derived answer format needs a stated conversion. | `BrainScoreModel`, when it is built |
 | 4.12 | What counts as an answer is a property of the experiment: the benchmark states what its metric does with an invalid or a missing trial. | the linter (`4.12`: pass `answers=` and `answer_policy=` to `benchmark_score`) |
 | 5.1 | A benchmark declares all the inputs that its human participants received and the outputs it requests, in exactly one input format. | the linter (`5.1`); the compatibility check of core |
+| 5.1a | A benchmark names each output it requests: each session requests only named outputs, and its sessions together request all of them. A measurement that names no brain region (scalp EEG, MEG sensors) asks for `neural:cortex` and states a limit. | the conformance test of the registered benchmarks (`tests/test_benchmarks/test_benchmark_conformance.py`); review |
 | 5.2 | A pair is compatible when the subject gives each requested output, takes in at least one benchmark input, and finds each of its required channels among the inputs. | the compatibility check of core (pre-flight) |
 | 5.4 | Pre-flight gives the match as data (inputs taken in, inputs dropped, `full` or `partial`), and the score states it. | the compatibility check of core |
 | 5.5 | A full and a partial match both run. A subject gets only the inputs it declares. | `Subject` in core |
