@@ -9,8 +9,9 @@ Start with the lessons. Read the [manual](../docs/README.md) alongside them when
 
 ## Set up
 
+The [install](../docs/guides/install.md) puts the packages of the notebooks in the environment. From the workspace root:
+
 ```bash
-python -m pip install -e './unified[notebooks]'      # from the workspace root
 jupyter notebook unified/notebooks/
 ```
 
@@ -22,12 +23,12 @@ If the result cache points to an unmounted drive, set `RESULTCACHING_HOME` to a 
 | --- | --- | --- |
 | 1 | [Your first subject](lessons/01_your_first_subject.ipynb) | Subjects, channels, events, sessions, `participate` |
 | 2 | [Your first benchmark](lessons/02_your_first_benchmark.ipynb) | Benchmarks, metrics, scores, compatibility and N/A |
-| 3 | [Wrap a PyTorch model](lessons/03_wrap_a_pytorch_model.ipynb) | `BrainScoreModel`, `extractor`, `region_layer_map`; `participate` versus `process` |
+| 3 | [Wrap a PyTorch model](lessons/03_wrap_a_pytorch_model.ipynb) | `BrainScoreModel`, `extractor`, `region_layer_map`; record a region; a null from shuffled labels |
 | 4 | [Bring an existing Brain-Score model](lessons/04_bring_an_existing_model.ipynb) | Adapters; translating a classic registration |
-| 5 | [Layers and regions](lessons/05_layers_and_regions.ipynb) | Layer paths, several regions in one pass, multi-tower routing |
+| 5 | [Layers and regions](lessons/05_layers_and_regions.ipynb) | Several regions in one pass; decode on held-out images; a trained network against the same network untrained |
 | 6 | [Behavior](lessons/06_behavior.ipynb) | `TaskContext` and its `response` (`Choice`, `Scale`, `Text`); reported versus implied answers |
 | 7 | [Perturb a model](lessons/07_perturb_a_model.ipynb) | `Selection`, `Perturbation`, `StateChange`, `intervention`, undo |
-| 8 | [Choose units](lessons/08_choose_units.ipynb) | Functional localizers, matched random controls, `CompositeSelector` |
+| 8 | [Choose units](lessons/08_choose_units.ipynb) | Functional localizers (`FunctionalSelection`), matched random controls (`RandomSelection`) |
 | 9 | [Closed loop](lessons/09_closed_loop.ipynb) | Environments, rows, `policy`, `environment_session` |
 | 10 | [From an experiment to a benchmark](lessons/10_run_an_experiment.ipynb) | Choose a model, design a task, attach recorders, run, inspect and reuse the protocol in a benchmark |
 | 11 | [Interventions in an experiment](lessons/11_interventions_in_an_experiment.ipynb) | `Intervene` per condition, functional and matched random lesions, recording activity and answers together |
