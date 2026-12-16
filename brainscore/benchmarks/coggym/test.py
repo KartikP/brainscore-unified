@@ -7,7 +7,6 @@ import pytest
 
 import brainscore
 from brainscore.benchmarks.coggym import EXPERIMENTS
-from brainscore.benchmarks.coggym.benchmark import CogGymBenchmark
 from brainscore.experiments import Experiment, RecordInputsOutputs
 from brainscore.harnesses import coggym
 from brainscore_core.compatibility import CompatibilityError
@@ -16,7 +15,7 @@ from brainscore_core.contract import Subject
 from brainscore import LoadError
 
 from tests.coggym_stand_in import ANALYZE_ROW, default_place, write_ready_folder
-from tests.test_harnesses.test_coggym import image_part, reference, make_subject, reply_with_trial
+from tests.test_harnesses.test_coggym import image_part, reference, make_subject, reply_with_trial  # noqa: F401  (reference is a fixture)
 
 pytestmark = pytest.mark.unit
 

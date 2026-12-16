@@ -20,7 +20,6 @@ themselves live in ``score_2afc.py`` (they need model weights / a GPU).
 """
 import numpy as np
 import pandas as pd
-import xarray as xr
 
 from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly
 from brainscore_vision import load_dataset, load_metric

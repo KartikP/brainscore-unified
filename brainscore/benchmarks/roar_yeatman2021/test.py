@@ -151,7 +151,7 @@ class TestRoarYeatman2021:
         """End-to-end: the benchmark fits its readout on CLIP's IT layer, measures
         test accuracy, check metric structure."""
         import brainscore
-        import brainscore_vision  # register CLIP
+        import brainscore_vision  # noqa: F401  (registers CLIP)
         model = brainscore.load_model('clip-vit-b-32')
         score = benchmark(model)
 

@@ -18,8 +18,6 @@ Usage:
 """
 import argparse
 import hashlib
-import io
-import sys
 from pathlib import Path
 from typing import List
 
