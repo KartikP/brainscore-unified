@@ -494,3 +494,52 @@ def test_each_cortex_layer_is_the_mlp_hidden_layer_of_a_vision_block_with_no_wei
         network = transformers.CLIPVisionModel(transformers.CLIPVisionConfig()).vision_model   # ViT-B/32
     modules = dict(network.named_modules())
     assert all(layer.endswith('.mlp.activation_fn') and layer in modules for layer in CORTEX_LAYERS)
+
+
+
+def _random_tiny_clip(monkeypatch):
+    """``load_clip(random_init=True)`` with a tiny config (two blocks per tower, so the order of the layers
+    counts) in place of the checkpoint's; nothing is downloaded."""
+    from transformers import CLIPConfig
+    from . import model as family
+    config = CLIPConfig(
+        text_config=dict(vocab_size=32, hidden_size=8, intermediate_size=16, num_hidden_layers=2,
+                         num_attention_heads=2, max_position_embeddings=32),
+        vision_config=dict(image_size=8, patch_size=4, hidden_size=8, intermediate_size=16,
+                           num_hidden_layers=2, num_attention_heads=2),
+        projection_dim=4)
+    monkeypatch.setattr(family.CLIPConfig, 'from_pretrained', classmethod(lambda cls, *a, **k: config))
+    monkeypatch.setattr(family.CLIPProcessor, 'from_pretrained', classmethod(lambda cls, *a, **k: object()))
+    monkeypatch.setattr(family, 'pin_image_processor', lambda processor, name: processor)
+    network, _ = family.load_clip(random_init=True)
+    return config, network
+
+
+def test_the_random_weights_do_not_depend_on_the_transformers_release(monkeypatch):
+    """The untrained weights are those of ``CLIPModel(config)`` on transformers 4.57.6 with seed 0.
+
+    The digest was taken from that release's own initialisation; the plugin makes the weights
+    itself, so the digest holds on every release that loads the state.
+    """
+    import hashlib
+    _, network = _random_tiny_clip(monkeypatch)
+    state = network.state_dict()
+    digest = hashlib.sha256()
+    for key in sorted(state):
+        digest.update(key.encode())
+        digest.update(state[key].detach().cpu().contiguous().numpy().tobytes())
+    assert digest.hexdigest()[:16] == '1f894985e89c9f04'
+
+
+def test_the_random_weights_are_those_of_the_4_57_initialisation(monkeypatch):
+    """On transformers 4 the plugin's weights equal the release's own draws, tensor for tensor."""
+    import torch
+    import transformers
+    if int(transformers.__version__.split('.')[0]) >= 5:
+        pytest.skip('the reference draws are those of transformers 4')
+    config, network = _random_tiny_clip(monkeypatch)
+    state = network.state_dict()
+    torch.manual_seed(0)
+    reference = transformers.CLIPModel(config).state_dict()
+    assert state.keys() == reference.keys()
+    assert all(torch.equal(state[key], reference[key]) for key in reference)

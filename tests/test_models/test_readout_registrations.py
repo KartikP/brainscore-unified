@@ -30,7 +30,8 @@ class _Extractor:
 
 
 def _network(*args, **kwargs):
-    return SimpleNamespace(vision_model=object(), text_model=object())
+    # load_state_dict takes the untrained weights; the stand-in keeps none.
+    return SimpleNamespace(vision_model=object(), text_model=object(), load_state_dict=lambda state: None)
 
 
 def _loader(make):
@@ -55,6 +56,7 @@ def _clip(monkeypatch, module_name):
     monkeypatch.setattr(family, 'PytorchWrapper', _Extractor)
     monkeypatch.setattr(family, 'CLIPConfig', _loader(object))
     monkeypatch.setattr(family, 'CLIPModel', _CLIPModel)
+    monkeypatch.setattr(family, '_random_clip_state', lambda config: {})
     monkeypatch.setattr(family, 'TextWrapper', _Extractor)
     return module
 

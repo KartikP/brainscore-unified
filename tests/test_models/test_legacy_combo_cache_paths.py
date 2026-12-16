@@ -108,6 +108,7 @@ def test_clip_combination_keeps_its_legacy_cache_path(identifier, tmp_path, monk
 
     with patch.object(family, 'CLIPModel', _CLIPModel), \
             patch.object(family, 'CLIPConfig', MagicMock()), \
+            patch.object(family, '_random_clip_state', side_effect=lambda config: _Checkpoint().state_dict()), \
             patch.object(family.CLIPProcessor, 'from_pretrained', return_value=_Processor()), \
             patch.object(family, 'pin_image_processor', side_effect=lambda p, *a, **k: p), \
             patch.object(family, 'text_extractor', return_value=_text('encoder.layers.10')), \
