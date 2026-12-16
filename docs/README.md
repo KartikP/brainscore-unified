@@ -47,7 +47,8 @@ The experiment sends inputs to the subject on named channels; the subject answer
 
 **Add data, a metric or an output**
 
-- [Data](guides/data.md): load or add a dataset.
+- [Data](guides/data.md): load a dataset, the data sets of the unified package, and the access that each plugin needs.
+- [Add a data plugin](guides/add_data.md): add a dataset of your own.
 - [The metric template](../templates/new_metric/README.md): add a metric.
 - [A new kind of output](guides/new_output.md): get a new kind of output from a subject (an action, a measurement).
 

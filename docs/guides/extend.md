@@ -18,7 +18,7 @@ Each kind of plugin is one folder with one registry line in its `__init__.py`. `
 | **Model** | `brainscore/models/<name>/` | `get_model() -> BrainScoreModel`, or a `Subject` subclass with `participate(session)` | `load_model('id')` | [Wrap your model](wrap_your_model.md) |
 | **Benchmark** | `brainscore/benchmarks/<name>/` | a `BenchmarkBase` subclass, `__call__(subject) -> Score` | `load_benchmark('id')` | [Write a benchmark](write_a_benchmark.md) |
 | **Metric** | `brainscore/metrics/<name>/` | a `Metric` subclass, `__call__(assembly1, assembly2) -> Score` | `load_metric('id')` | [`templates/new_metric/`](../../templates/new_metric/README.md) |
-| **Data / Stimulus set** | `brainscore/data/<name>/` | loaders that return a `StimulusSet` and a `DataAssembly` | `load_stimulus_set('id')` / `load_dataset('id')` | [Data](data.md), [`templates/new_data/`](../../templates/new_data/README.md) |
+| **Data / Stimulus set** | `brainscore/data/<name>/` | loaders that return a `StimulusSet` and a `DataAssembly` | `load_stimulus_set('id')` / `load_dataset('id')` | [Add a data plugin](add_data.md), [`templates/new_data/`](../../templates/new_data/README.md) |
 | **Tool** | `brainscore/tools/<name>/` | a `Tool` subclass with `on_event(event)` | `load_tool('id')` | [Extend UMI](#a-new-tool), [`templates/new_tool/`](../../templates/new_tool/README.md) |
 | **Capability** | your own package (not a plugin folder; no registry) | a `Capability` subclass, the code that runs one kind of session by calling the model's parts; you give it to one model. Most models need only parts (`answer`, `reply`, `policy`, `intervention`) | `capabilities=[...]` on a model | [Extend UMI](#a-new-capability), [`templates/new_capability/`](../../templates/new_capability/README.md) |
 

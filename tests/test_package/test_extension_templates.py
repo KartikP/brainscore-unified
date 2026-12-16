@@ -376,7 +376,7 @@ def test_data_template_check_accepts_a_text_stimulus_set():
 
 
 def test_data_template_check_accepts_repeated_trials_with_a_repetition_coord():
-    """The form of repeated trials that docs/guides/data.md gives: one row per trial and a `repetition`
+    """The form of repeated trials that docs/guides/add_data.md gives: one row per trial and a `repetition`
     coord. A repeated stimulus_id without that coord, or a pair twice, is refused with the fix."""
     import pandas as pd
     from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly

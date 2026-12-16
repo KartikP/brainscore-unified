@@ -48,6 +48,25 @@ A data set has one public name, its data identifier. `load_dataset` and `load_st
 - `python -m brainscore.data` lists each unified data identifier: its loaders or `build only`, its build command, and whether its source and its local files are found.
 - `python -m brainscore.data <data identifier>` prints how to get its files.
 
+## Plugins that need access
+
+Most plugins load and score with no account. The plugins below need an access, a key, a file or a package that the install does not give. The variables are in the [install page](install.md#environment-variables).
+
+| Plugin | What it needs | Where you get it |
+| --- | --- | --- |
+| NodeKit benchmarks (`NodeKit.DriftingGabor`, `NodeKit.TripletSimilarity`, `NodeKit.FaceArrangement`) | Read access to NodeKit's task repository on GitHub (`intelligence-observatory/umi-nkl`), which the plugin states is private, and git credentials for github.com. The first load clones it into `$BRAINSCORE_DATA_HOME/sources/nodekit/umi-nkl`. | Ask the owners of the repository for read access. |
+| EWoK benchmarks (`EWoK-core-1.0-logprobs`, `EWoK-core-1.0-choice`) | The EWoK text, built locally; Brain-Score does not host it. Its source is the Hugging Face data set `ewok-core/ewok-core-1.0`, which needs approved access and a Hugging Face login, or the authors' paper checkout with the password of its archive (`EWOK_ARCHIVE_PASSWORD`). | Ask for access on the data set page, or get the password under the authors' terms; then follow the [EWoK data page](../../brainscore/data/ewok/README.md). |
+| The Gemma 3 models of the study (`gemma-3-4b_UMI-dev`, `gemma-3-12b_UMI-dev`, `gemma-3-27b_UMI-dev`) | The weights of `google/gemma-3-4b-it`, `-12b-it` and `-27b-it` from Hugging Face. If the model page is gated, the download needs the token of a Hugging Face account that accepted its terms. | On the model page, accept the terms of use if it asks you to; then log in with `hf auth login`, or set `HF_TOKEN`. |
+| API models (`brainscore/models/api_closed`: the names that end in `-behavioral` or `-bedrock`) | A `-behavioral` model needs the key of its provider: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` or `OPENROUTER_API_KEY`. A `-bedrock` model needs AWS credentials with access to that model on Amazon Bedrock, in the region of `AWS_REGION` or of the AWS configuration. A load needs no key. A score sends a request for each answer that is not in the plugin's answer cache, and each request needs the key; an Anthropic answer is never cached. | An account with the provider; for Bedrock, access to the model in the AWS account. |
+| VOneNet (`voneresnet-50-non_stochastic`) | The VOneNet package (GPL-3.0), which Brain-Score does not ship. The plugin loads its weights from the Brain-Score storage (`brainscore-storage`). | Install it by hand with the line of its `requirements.txt`: `pip install "vonenet @ git+https://github.com/dicarlolab/vonenet@3c3a0b24a4996dc9339e384bad7b97545c570cbb"`. The load error gives the same command. |
+| The Mario environment (`brainscore.harnesses.mario`, `play_level`) | The Super Mario Bros. (NES) ROM, a file that you own. Brain-Score never downloads or stores it, and checks its SHA1. `play_level` also fetches the state of the level from the CNeuroMod store with DataLad, into `$BRAINSCORE_DATA_HOME/sources/cneuromod`: it needs DataLad and git-annex 10.20230126 or later, installed by hand. | Your own copy of the game; give its path as `rom`. For DataLad and git-annex, see the [CNeuroMod data page](../../brainscore/data/cneuromod/README.md). |
+| CNeuroMod benchmarks (`StLaurent2026-fMRI-things-*`, `Paugam2025-*`) | DataLad and git-annex 10.20230126 or later, installed by hand; the build downloads the CNeuroMod repositories and makes the files locally. `StLaurent2026-fMRI-things-*` also needs the THINGS images (next row). | The build command checks both first and its message says how to install them; see the [CNeuroMod data page](../../brainscore/data/cneuromod/README.md). |
+| THINGS images (`StLaurent2026-fMRI-things-*`, `Gifford2022-EEG-things`, `Gifford2022-EEG-things-3000`) | The images of the THINGS database (Hebart et al. 2019): a licensed, password-protected archive, `images_THINGS.zip` on https://osf.io/jum2f. Neither the CNeuroMod DataLad download nor the public THINGS EEG2 download has them. The benchmarks read them at `$BRAINSCORE_DATA_HOME/things-images`. Brain-Score hosts the Gifford2022 files with their images for its organization only, so a user outside the organization needs them for all three families. | Get the archive and its password under the terms of its OSF page; [Package a dataset from its source](#package-a-dataset-from-its-source) says how to put the images in place. |
+| Algonauts2025 friends benchmarks (`Algonauts2025-friends-sub01`, `-sub02`, `-sub03`, `-sub05`, `-sub01-video`, `-sub01-video-audio`) | The Algonauts 2025 competition data (about 140 GB), which you download by hand with DataLad into `$BRAINSCORE_DATA_HOME/sources/algonauts2025` and then package locally. It needs DataLad, git-annex, ffmpeg and ffprobe, installed by hand. | The DataLad instructions of https://github.com/courtois-neuromod/algonauts_2025.competitors; then the [Algonauts2025 data page](../../brainscore/data/algonauts2025/README.md). |
+| Allen2022 benchmarks (`Allen2022-fMRI-nsd-cortex-*`) | Agreement to the NSD Terms and Conditions and the NSD Data Access form. The download needs no account. | The [Allen2022 data page](../../brainscore/data/allen2022/README.md) links the form. |
+| Benchmarks on data that is hosted for the Brain-Score organization only | `Yeatman2021-lexical_decision_*` and `Lahner2024-fMRI-naturalistic*` have no local build, so a user outside the organization cannot run them. `LeBel2023-UTS03-encoding*` has a local build from a source that is on no public page. `Gifford2022-EEG-things` and `Gifford2022-EEG-things-3000` build locally from the public EEG files and the THINGS images (row above). | The access of each data set is in the [table of data sets](#datasets-in-the-unified-package). |
+| `LeBel2023-UTS03-encoding-languagemask` | In addition to the LeBel2023 files, the LanA language atlas (Lipkin et al. 2022), a separate download from https://osf.io/kzwbh under its own terms, read at `$BRAINSCORE_DATA_HOME/lana-atlas`. | `python -m brainscore.data lana-atlas` prints how to obtain it; see the [LeBel2023 data page](../../brainscore/data/lebel2023/README.md). |
+
 ## Package a dataset from its source
 
 One variable places all local unified data: `BRAINSCORE_DATA_HOME`. It is an absolute path or one that starts with `~` (default `~/brainscore-data`); an empty or relative value is refused. It holds:
@@ -64,18 +83,6 @@ To keep one data set on another drive, put a link at its place. Hosted files sta
 3. **It checks the files** (see below).
 4. **It moves the build into place** only when it is complete and checked, so an output that exists is complete. The place is where the plugin's benchmarks read the data: a local folder `$BRAINSCORE_DATA_HOME/<folder>` (for example `~/brainscore-data/ewok-core-1.0`), or, for a hosted file, `$BRAINIO_HOME/<sha1>/<file name>`, where the loader reads it in place of the download. The `output` argument (`--output`) writes elsewhere.
 5. **It says what remains.** The success message names any step that remains before the benchmark runs. For example, the tool of `rajalingham2018-2afc` reads the files in the plugin folder, so its build is a check of them.
-
-Rules for an output that exists:
-
-- A run into an output that exists is refused. To build again, delete the folder, then run the command again.
-- To add one part, run `package <data identifier> --part <part>`. The part must not be in the output's `build.json`. A file that the parts share must have the same content as the copy in the output; else the run is refused before any change.
-- `build.json` is written last. A part is complete when it lists it; a part that it does not list is built again over the files of a stopped run. `build.json` is a receipt for a person; no loader reads it.
-
-When a build fails:
-
-- If the check fails or stops, nothing reaches the output. The built files stay in the private folder (mode 0700), and the error gives its absolute path. No command reads, publishes or deletes that folder; delete it when you no longer need it.
-- A build that fails before the check, or a step after the check that fails, keeps nothing.
-- A hosted file is published last, only when it is the registered file, and never over an existing entry. If a later step fails, the published hosted files stay (they are the files that the loader would download), and the error names them.
 
 ```python
 from brainscore.data import package_data
@@ -97,6 +104,18 @@ python -m brainscore.data package EWoK-core-1.0  # build one
 
 When the source is missing, the error says what data is needed and from where, the access it needs, the folder and the files to put in it, and the tools and disk space.
 
+Rules for an output that exists:
+
+- A run into an output that exists is refused. To build again, delete the folder, then run the command again.
+- To add one part, run `package <data identifier> --part <part>`. The part must not be in the output's `build.json`. A file that the parts share must have the same content as the copy in the output; else the run is refused before any change.
+- `build.json` is written last. A part is complete when it lists it; a part that it does not list is built again over the files of a stopped run. `build.json` is a receipt for a person; no loader reads it.
+
+When a build fails:
+
+- If the check fails or stops, nothing reaches the output. The built files stay in the private folder (mode 0700), and the error gives its absolute path. No command reads, publishes or deletes that folder; delete it when you no longer need it.
+- A build that fails before the check, or a step after the check that fails, keeps nothing.
+- A hosted file is published last, only when it is the registered file, and never over an existing entry. If a later step fails, the published hosted files stay (they are the files that the loader would download), and the error names them.
+
 After a build, `package_data` prints the size, sha1 and counts (rows, dimension sizes, items) of the first 20 files; `build.json` lists them for every file. It then checks each file against the plugin's expected record: the registered sha1, or the `data_packaging/expected.json` that a cloud run copied from its `build.json`. The first rule that applies decides:
 
 | Result | When |
@@ -114,123 +133,4 @@ After a build, `package_data` prints the size, sha1 and counts (rows, dimension 
 - The last lines say where the data is now, whether the benchmarks read it there (or the one step that remains), and the result of the check.
 - A script reads the source and never changes it, and nothing is uploaded. Each plugin README's `## Rebuild` section states the same facts.
 
-## Add a data plugin
-
-```
-brainscore/data/<name>/
-    __init__.py          registration: data identifiers, loader functions and local assets, no I/O until called
-    README.md            where the data come from, their license, how to cite them
-    data_packaging/      the script that builds the plugin's files from the source data
-```
-
-The folder registers by its presence: a subpackage of `brainscore/data/` is imported when one of its data identifiers is asked for (an identifier on no literal registry line imports nothing; a read of the local assets, `brainscore.data.local.REGISTRY`, imports every data plugin folder). One exception: a plugin whose builder states `build=` (see below) also adds a tiny made-up source to the `SOURCES` mapping in `tests/test_data/test_data_packaging.py`, so that the packaging test runs the build; `test_every_builder_has_a_made_up_source_here` fails until you add it. A plugin in another package (another repository) registers when you import that package before you load it.
-
-Register a loader for each assembly and each stimulus set:
-
-```python
-import numpy as np
-import pandas as pd
-import brainscore
-from brainscore import data_registry, stimulus_set_registry
-from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
-from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-
-
-def load_stimuli():                 # read your stimulus table here
-    return StimulusSet(pd.DataFrame({'stimulus_id': ['s0', 's1'],
-                                     'image_path': ['s0.png', 's1.png']}))
-
-
-def load_responses():               # read your recordings here
-    return NeuroidAssembly(np.zeros((2, 3)), dims=['presentation', 'neuroid'],
-                           coords={'stimulus_id': ('presentation', ['s0', 's1']),
-                                   'condition': ('presentation', ['a', 'a']),
-                                   'neuroid_id': ('neuroid', [0, 1, 2])})
-
-
-# Register both under one data identifier, then load
-data_registry['MyStudy2026'] = load_responses           # returns a DataAssembly
-stimulus_set_registry['MyStudy2026'] = load_stimuli     # returns a StimulusSet
-print(brainscore.load_dataset('MyStudy2026').shape)      # (2, 3)
-```
-
-Behavioral data (what participants answered) is a `BehavioralAssembly` with one row per
-(participant, trial): `stimulus_id` and `participant` on `presentation`, the chosen label as
-the value.
-
-**Repeated trials.** Store one row per trial: `stimulus_id` and a `repetition` number
-(0, 1, ...) on `presentation`, each pair once. Keep the trials in the assembly. A
-split-half ceiling such as `internal_consistency` reads them and splits them by
-`repetition`. The target of the metric is the mean of the trials of each stimulus, grouped
-by every `presentation` coord except `repetition`:
-
-```python
-rng = np.random.RandomState(0)
-signal = rng.randn(6, 4)                          # 6 images x 4 sites
-trials = np.concatenate([signal + 0.3 * rng.randn(6, 4) for repetition in range(4)])
-ids = [f'image{i}' for i in range(6)]
-responses = NeuroidAssembly(trials, dims=['presentation', 'neuroid'],
-                            coords={'stimulus_id': ('presentation', ids * 4),
-                                    'object_name': ('presentation', ['cat', 'dog'] * 12),
-                                    'repetition': ('presentation', np.repeat(range(4), 6)),
-                                    'neuroid_id': ('neuroid', ['n0', 'n1', 'n2', 'n3']),
-                                    'region': ('neuroid', ['IT'] * 4)})
-ceiling = brainscore.load_metric('internal_consistency')(responses)
-target = responses.multi_groupby(['stimulus_id', 'object_name']).mean(dim='presentation')
-print(target.shape, round(float(ceiling), 2))     # one row per image
-# (6, 4) 0.97
-```
-
-`templates/new_data/` is a complete data plugin with loaders for stimuli, recordings and
-participant choices, image files and tests. Its test is `test.py` in the plugin folder.
-Run it after each change to your data: it finds a missing image file, a missing
-coordinate and a NaN in the measurements, with a message that names each.
-
-Say how your files are built from the source: register a factory of a `DataBuilder` beside the registry lines, with your `data_packaging/` script as its command. `package_data` fills in `{source}` and `{output}`, runs the script, and prints the sha1 and counts of what it wrote.
-
-```python
-from brainscore import data_builder_registry
-from brainscore.data import DataBuilder
-
-# In brainscore/data/mystudy2026/__init__.py, beside the registry lines: a factory of the facts, under each
-# data identifier that the build makes, in one statement
-data_builder_registry['MyStudy2026'] = lambda: DataBuilder(
-    source='https://example.org/mystudy2026; licence CC-BY 4.0',
-    access='public, no account',
-    layout='responses.mat and the stimuli/ folder, as the download unpacks',
-    needs='scipy; 2 GB of disk; minutes',
-    writes='assy_MyStudy2026.nc, stimulus_MyStudy2026.csv',
-    reads='brainio',      # hosted files; or the name of a local asset; or empty for no local read place
-    build='python -m brainscore.data.mystudy2026.data_packaging.package --source {source} --out {output}',
-    requires=('responses.mat', 'stimuli'),
-    sha1={'assy_MyStudy2026.nc': '<the sha1 your loader pins>'},
-)
-
-# The README section is generated from the same facts; paste it under "## Rebuild"
-print(data_builder_registry['MyStudy2026']().readme('MyStudy2026'))
-```
-
-`requires` names what the source folder must hold; a source that lacks it gets the error with the facts above. A script reads the source and never changes it: it writes into `{output}`, and downloads or intermediate files go into `{work}`, a private folder removed after the build. A dataset that cannot be rebuilt yet states `cannot=` (what is known, what a maintainer needs); one that is read as published leaves out `build`. `tests/test_data/test_data_packaging.py` fails a data plugin without a declaration or with a README that differs from it, and prints the block to paste.
-
-Hosted files are fetched once, checked against a sha1 and cached (see `brainscore/data/lebel2023/hosted.py`). Data you may not redistribute stays local: declare it as a `LocalAsset` in your plugin's `__init__.py`, so users get instructions instead of a missing-file error, and `python -m brainscore.data` lists it. Name the command that prepares it in `prepare`. Its place follows from its name: `$BRAINSCORE_DATA_HOME/<asset name>`. Read the location with `local.path(...)` when the data is needed, not at import. A second asset with the same name is refused.
-
-```python
-from brainscore.data import local
-
-# In brainscore/data/mystudy2026/__init__.py, beside the registry lines.
-MY_FILMS = local.register(local.LocalAsset(
-    name='mystudy2026-films',                  # read at $BRAINSCORE_DATA_HOME/mystudy2026-films
-    kind='stimuli',
-    why_local='The films are licensed to each lab; Brain-Score may not share them.',
-    source='https://example.org/mystudy2026',
-    obtain='The 12 film files, about 4 GB.',
-    prepare='python -m brainscore.data package MyStudy2026',
-))
-
-try:
-    films = local.path(MY_FILMS.name)          # the folder, when it is there
-except local.LocalDataMissing as missing:
-    print(missing)                             # where to get it, where to put it, the command
-```
-
-A benchmark reaches its data only through `load_dataset` / `load_stimulus_set`, or the identifiers and constants a plugin's package exports. It never imports a plugin's modules; `tests/test_package/test_data_boundaries.py` checks this.
+To add a data set of your own: [Add a data plugin](add_data.md).

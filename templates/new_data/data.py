@@ -115,7 +115,7 @@ def load_assembly() -> NeuroidAssembly:
       * per-neuroid provenance: which subject, which region, which unit
       * repeated trials: one row per trial, with a `repetition` coord on presentation
         (0, 1, ...). The ceiling reads the trials; the target of the metric is their
-        mean for each stimulus (docs/guides/data.md, "Repeated trials").
+        mean for each stimulus (docs/guides/add_data.md, "Repeated trials").
     """
     stimulus_set = load_stimulus_set()
     stimulus_ids = list(stimulus_set['stimulus_id'].values)
