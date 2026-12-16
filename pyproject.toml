@@ -65,6 +65,7 @@ test = [
     "minigrid",
     "nibabel>=5,<6",     # the CNeuroMod data-packaging tests write NIfTI files
     "nilearn>=0.13,<1",  # and resample a mask to the trial grid
+    "av>=18.1.1,<19",    # the Algonauts 2027 media test decodes a small real video
 ]
 
 notebooks = [
@@ -134,6 +135,7 @@ filterwarnings = [
 brainscore = ["data/rajalingham2018_2afc/*.csv", "data/*/data_packaging/expected.json", "data/*/README.md",
               "data/cneuromod/*.csv", "data/allen2022/*.csv", "data/things_eeg2/osf_source.csv",
               "data/things_eeg2/packaged.sha256", "benchmarks/*/test_*.txt",
+              "benchmarks/algonauts2027/README.md",
               "models/umi_dev_models/model_configs.json", "models/*/requirements.txt"]
 
 "brainscore.models.vjepa_v1.backbone" = ["LICENSE", "NOTICE.md"]
