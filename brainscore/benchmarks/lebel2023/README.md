@@ -37,8 +37,9 @@ Two properties of the source drive `data.py`:
   determine the direction. Both splits satisfy `len(tr_times) == n_tr + 15`, which is
   all the loader can assert, and getting it backwards places features five samples early.
   Backwards, the regression fits BOLD from words up to six seconds in the future and the
-  median r is about half (0.0511 against 0.1013 for GPT-2 `h.11`). With this direction the
-  FIR-delay curve rises to a 9-12 s plateau, as in LITcoder's Figure 3B.
+  median r is about half (0.0511 against 0.1013 for GPT-2 `h.11`). With the trim of 10 TRs
+  at the start and 5 at the end, the FIR-delay curve rises to a 9-12 s plateau, as in
+  LITcoder's Figure 3B.
   `tests/test_data/test_lebel2023_data.py::TestTrimDirection` keeps the direction.
 
 BOLD arrives as raw uncentered intensity (mean ≈ 27000) and is standardised per vertex per
