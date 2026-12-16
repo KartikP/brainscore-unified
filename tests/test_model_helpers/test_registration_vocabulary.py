@@ -176,6 +176,7 @@ def build(monkeypatch):
 
     torch = types.ModuleType('torch')
     torch.float16 = _Part('torch.float16')
+    torch.float32 = _Part('torch.float32')     # the CLIP load names float32
     torch.bfloat16 = _Part('torch.bfloat16')
     torch.no_grad = contextlib.nullcontext
     transformers = types.ModuleType('transformers')
@@ -375,7 +376,7 @@ def test_clip_keeps_its_wrappers_and_preprocessing(build, tmp_path):
     assert [(kind, args, kwargs) for kind, args, kwargs, _ in module.loads] == [
         ('CLIPProcessor', ('openai/clip-vit-base-patch32',), {}),
         ('AutoImageProcessor', ('openai/clip-vit-base-patch32',), {'use_fast': False}),
-        ('CLIPModel', ('openai/clip-vit-base-patch32',), {}),
+        ('CLIPModel', ('openai/clip-vit-base-patch32',), {'dtype': module.torch.float32}),
     ]
     processor, clip = module.loads[0][3], module.loads[2][3]
     assert processor.image_processor == 'pinned-image-processor'
