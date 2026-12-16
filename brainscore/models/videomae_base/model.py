@@ -84,16 +84,17 @@ _videomae_post_hook = functools.partial(tubelet_spatial_mean, temporal_steps=NUM
 def get_model(identifier: str) -> BrainScoreModel:
     assert identifier == 'videomae-base'
 
-    from transformers import VideoMAEModel, VideoMAEImageProcessor
+    from transformers import AutoImageProcessor, VideoMAEModel
     from brainscore.model_helpers.video_wrapper import VideoWrapper
 
     videomae = VideoMAEModel.from_pretrained(
         'MCG-NJU/videomae-base',
         torch_dtype=torch.float32,  # FP32 is fine for 86M params
     )
-    # Pin the image-processor implementation (see brainscore_core.hf_compat).
-    processor = VideoMAEImageProcessor.from_pretrained(
-        'MCG-NJU/videomae-base', use_fast=False)
+    # Pin the image-processor implementation (see brainscore_core.hf_compat): the PIL one, through the
+    # auto class. On transformers 5 the class VideoMAEImageProcessor is the torchvision one and ignores
+    # use_fast; on 4.57 the auto class gives that same class, the only one there.
+    processor = AutoImageProcessor.from_pretrained('MCG-NJU/videomae-base', use_fast=False)
 
     preprocessing = _make_preprocessing(processor)
 

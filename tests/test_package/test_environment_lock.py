@@ -27,7 +27,7 @@ def test_the_lock_parses_with_every_line_pinned_and_no_duplicate():
             name, version = line.split('==', 1)
             assert re.fullmatch(r'[0-9][0-9A-Za-z.+!-]*', version), line
         names.append(doctor._normalized(name))
-    assert len(names) == len(set(names)) == packages == 230
+    assert len(names) == len(set(names)) == packages == 245
     lock = doctor.read_lock(LOCK)
     assert lock['torch'] == '2.6.0+cu124' and lock['quickbrain'] is None
     assert (lock['pip'], lock['setuptools'], lock['wheel']) == ('26.0.1', '82.0.1', '0.46.3')
@@ -157,3 +157,37 @@ def test_every_constraint_names_the_lock_version_without_its_local_tag():
     script = (install / 'run_candidate.sh').read_text(encoding='utf-8')
     assert f"TORCH_VERSION={constraints['torch']}\n" in script
     assert f"TORCHVISION_VERSION={constraints['torchvision']}\n" in script
+
+
+def test_each_extra_accepts_the_lock_version_of_each_package_it_names():
+    """An extra installed into the locked environment keeps the lock's version: each requirement of each
+    extra in pyproject.toml whose package is in the lock accepts that version (without its local tag)."""
+    import tomllib
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+    pyproject = tomllib.loads((LOCK.parents[1] / 'pyproject.toml').read_text(encoding='utf-8'))
+    lock = {canonicalize_name(name): version for name, version in doctor.read_lock(LOCK).items()}
+    refused, checked = [], 0
+    for extra, requirements in pyproject['project']['optional-dependencies'].items():
+        for text in requirements:
+            requirement = Requirement(text)
+            version = lock.get(canonicalize_name(requirement.name))
+            if version is None:          # not in the lock, or pinned to a git commit
+                continue
+            checked += 1
+            if not requirement.specifier.contains(version.split('+')[0], prereleases=True):
+                refused.append(f'{extra}: {text} refuses the lock version {version}')
+    assert checked and not refused, refused
+
+
+def test_the_openpi_instrumentation_list_names_the_constraint_version_of_each_package_both_name():
+    """run_candidate.sh installs that list with -c v2-constraints.txt: a different version stops pip."""
+    install = LOCK.parent
+    constraints, openpi = _pins(install / 'v2-constraints.txt'), _pins(install / 'openpi-instrumentation-tests.txt')
+    script = (install / 'run_candidate.sh').read_text(encoding='utf-8')
+    install_line = ('-c unified/install/v2-constraints.txt ./core \\\n'
+                    '        -r unified/install/openpi-instrumentation-tests.txt')
+    assert install_line in script
+    differing = {name: (version, constraints[name]) for name, version in openpi.items()
+                 if name in constraints and constraints[name] != version}
+    assert openpi and not differing, differing

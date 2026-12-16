@@ -33,10 +33,12 @@ def build_audio_wrapper(combo_identifier: str, random_init: bool = False):
 
     if random_init:
         config = Wav2Vec2Config.from_pretrained(AUDIO_HF_ID)
-        torch.manual_seed(0)
-        model = Wav2Vec2Model(config).eval()
+        model = Wav2Vec2Model(config)
+        model.load_state_dict(_random_wav2vec2_state(config))
+        model = model.eval()
     else:
-        model = Wav2Vec2Model.from_pretrained(AUDIO_HF_ID).eval()
+        # float32 named: transformers 5 loads the checkpoint dtype by default, 4.57 loads float32.
+        model = Wav2Vec2Model.from_pretrained(AUDIO_HF_ID, dtype=torch.float32).eval()
     processor = Wav2Vec2FeatureExtractor.from_pretrained(AUDIO_HF_ID)
 
     def _wav_loader(audio_path: str, target_rate: int) -> np.ndarray:
@@ -60,6 +62,86 @@ def build_audio_wrapper(combo_identifier: str, random_init: bool = False):
         audio_loader=_wav_loader,
     )
     return wrapper, model
+
+
+def _random_wav2vec2_state(config, seed: int = 0) -> dict:
+    """The untrained Wav2Vec2 weights (the ``random_init`` null), made here so that they do not depend on the
+    transformers release.
+
+    The draws are those of ``Wav2Vec2Model(config)`` after ``torch.manual_seed(seed)`` on transformers 4.57.6, in
+    the same order: each layer is built (the torch default draws), then the model initialises each layer once,
+    children before parents (the draws of its ``_init_weights``). Two of those draws leave no value: the
+    projection's normal draw, which its parent's uniform draw replaces, and the two draws into the weight that
+    the weight norm of the positional convolution computes. They are made all the same, so the later draws stay
+    the same. Only the layout of the registered checkpoint is made: group norm in the first convolution, the norm
+    after each encoder layer, no adapter.
+    """
+    import math
+    import torch
+    from torch import nn
+
+    if config.feat_extract_norm != 'group' or config.do_stable_layer_norm or config.add_adapter:
+        raise ValueError('_random_wav2vec2_state makes the layout of wav2vec2-base only: group norm, '
+                         'the norm after each encoder layer, no adapter.')
+    torch.manual_seed(seed)
+    width, modules, extra = config.hidden_size, {}, {}
+
+    def built(name, module):
+        modules[name] = module
+        return module
+
+    # The build: the torch default draws of each layer, in the order of the model's constructors.
+    for index in range(config.num_feat_extract_layers):
+        channels = config.conv_dim[index]
+        built(f'feature_extractor.conv_layers.{index}.conv', nn.Conv1d(
+            config.conv_dim[index - 1] if index else 1, channels, kernel_size=config.conv_kernel[index],
+            stride=config.conv_stride[index], bias=config.conv_bias))
+        if index == 0:
+            built('feature_extractor.conv_layers.0.layer_norm', nn.GroupNorm(channels, channels, affine=True))
+    built('feature_projection.layer_norm', nn.LayerNorm(config.conv_dim[-1]))
+    projection = built('feature_projection.projection', nn.Linear(config.conv_dim[-1], width))
+    if config.mask_time_prob > 0.0 or config.mask_feature_prob > 0.0:
+        extra['masked_spec_embed'] = torch.empty(width).uniform_()
+    positional = built('encoder.pos_conv_embed.conv', nn.utils.parametrizations.weight_norm(nn.Conv1d(
+        width, width, kernel_size=config.num_conv_pos_embeddings, padding=config.num_conv_pos_embeddings // 2,
+        groups=config.num_conv_pos_embedding_groups), name='weight', dim=2))
+    built('encoder.layer_norm', nn.LayerNorm(width))
+    linears = []
+    for layer in range(config.num_hidden_layers):
+        block = f'encoder.layers.{layer}'
+        linears += [built(f'{block}.attention.{name}', nn.Linear(width, width))
+                    for name in ('k_proj', 'v_proj', 'q_proj', 'out_proj')]
+        built(f'{block}.layer_norm', nn.LayerNorm(width))
+        linears.append(built(f'{block}.feed_forward.intermediate_dense', nn.Linear(width, config.intermediate_size)))
+        linears.append(built(f'{block}.feed_forward.output_dense', nn.Linear(config.intermediate_size, width)))
+        built(f'{block}.final_layer_norm', nn.LayerNorm(width))
+
+    def conv_init(conv):
+        nn.init.kaiming_normal_(conv.weight)
+        if conv.bias is not None:
+            k = math.sqrt(conv.groups / (conv.in_channels * conv.kernel_size[0]))
+            nn.init.uniform_(conv.bias, a=-k, b=k)
+
+    def linear_init(linear):
+        linear.weight.data.normal_(mean=0.0, std=config.initializer_range)
+        linear.bias.data.zero_()
+
+    # The initialisation, children before parents (the norms keep their built values: weight 1, bias 0).
+    with torch.no_grad():
+        for index in range(config.num_feat_extract_layers):
+            conv_init(modules[f'feature_extractor.conv_layers.{index}.conv'])
+        linear_init(projection)
+        k = math.sqrt(1 / projection.in_features)
+        nn.init.uniform_(projection.weight, a=-k, b=k)
+        nn.init.uniform_(projection.bias, a=-k, b=k)
+        conv_init(positional)
+        nn.init.normal_(positional.weight, mean=0,
+                        std=2 * math.sqrt(1 / (positional.kernel_size[0] * positional.in_channels)))
+        nn.init.constant_(positional.bias, 0)
+        for linear in linears:
+            linear_init(linear)
+    state = {f'{name}.{key}': value for name, module in modules.items() for key, value in module.state_dict().items()}
+    return {**state, **extra}
 
 
 def one_layer_pca():

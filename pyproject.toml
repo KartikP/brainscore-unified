@@ -44,7 +44,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # PyArrow 26 requires NumPy 2; the shared UMI environment uses NumPy 1.26.
-ewok-data = ["pyzipper>=0.3.6,<1", "pyarrow>=14,<26", "huggingface-hub>=0.26,<2"]
+ewok-data = ["pyzipper>=0.3.6,<1", "pyarrow>=14,<26", "huggingface-hub>=0.26,<3"]
 robotics-data = ["tensorflow-datasets>=4.9,<5"]
 api = ["openai>=1,<3", "anthropic>=0.40,<1"]
 interpretability = ["concept-erasure>=0.2.4,<0.3"]
@@ -65,7 +65,7 @@ test = [
     "minigrid",
     "nibabel>=5,<6",     # the CNeuroMod data-packaging tests write NIfTI files
     "nilearn>=0.13,<1",  # and resample a mask to the trial grid
-    "av>=18.1.1,<19",    # the Algonauts 2027 media test decodes a small real video
+    "av>=17.1,<19",      # the Algonauts 2027 media test decodes a small real video
 ]
 
 notebooks = [

@@ -179,7 +179,7 @@ def test_vision_extractor_keeps_its_identifier_and_cache_key(monkeypatch):
 
 
 def test_a_transformers_without_the_class_names_the_model_and_both_versions(monkeypatch):
-    """The reference environment (transformers 4.57.6) has no Qwen3_5ForConditionalGeneration."""
+    """Transformers 4 (here 4.57.6) has no Qwen3_5ForConditionalGeneration."""
     monkeypatch.setitem(sys.modules, 'transformers', types.SimpleNamespace(
         __version__='4.57.6', AutoProcessor=object()))
     monkeypatch.setattr(downloads, 'hf_preflight', lambda *a, **k: {})

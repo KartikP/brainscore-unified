@@ -5,6 +5,9 @@ wrapper extracts. The tests here pin the rest: a recording through the Qwen-VL
 defaults of ``VLMVisionWrapper``, and each shared model helper against a frozen
 copy of the code it replaced.
 """
+import re
+from pathlib import Path
+
 import numpy as np
 import pytest
 import torch
@@ -115,23 +118,43 @@ def tiny_wav2vec2(monkeypatch):
     return config
 
 
-def test_the_random_null_has_the_weights_of_its_old_copy(tiny_wav2vec2):
-    """The old ``random_wav2vec2`` builder also seeded numpy; Wav2Vec2 initialises from torch only."""
-    from transformers import Wav2Vec2Model
+# The frozen reference: transformers' own ``Wav2Vec2Model(config)`` after ``torch.manual_seed(0)`` on 4.57.6
+# (Darwin arm64, torch 2.6.0), both tiny configs; the file says how it was made.
+WAV2VEC2_REFERENCE = Path(__file__).resolve().parents[1] / 'fixtures' / 'wav2vec2-tiny-seed0.json'
+# The tensors that torch's normal sampler draws (Kaiming normal of the convolutions, normal of the linear weights).
+WAV2VEC2_NORMAL_DRAWS = re.compile(r'feature_extractor\.conv_layers\.\d+\.conv\.weight'
+                                   r'|encoder\.layers\.\d+\.(attention\.[qkv]_proj|attention\.out_proj'
+                                   r'|feed_forward\.intermediate_dense|feed_forward\.output_dense)\.weight')
+
+
+@pytest.mark.parametrize('conv_bias', [False, True])
+def test_the_random_null_has_the_weights_of_the_4_57_initialisation_on_every_release(tiny_wav2vec2, conv_bias):
+    """The untrained weights are those of ``Wav2Vec2Model(config)`` on transformers 4.57.6 with seed 0, whatever the
+    installed release and the numpy state (the old builder also seeded numpy). The normal draws may differ by 1e-6:
+    torch's normal sampler rounds differently per CPU type (at most 3.9e-7 between arm64 and x86_64); the uniform
+    draws, the constants and the weight norm are equal bit for bit."""
+    import json
     from brainscore.models._shared import build_audio_wrapper
+    reference = json.loads(WAV2VEC2_REFERENCE.read_text())
+    assert all((list(getattr(tiny_wav2vec2, key)) if isinstance(value, list) else getattr(tiny_wav2vec2, key)) == value
+               for key, value in reference['config'].items())     # the fixture's config is the reference's
+    tiny_wav2vec2.conv_bias = conv_bias
     numpy_state = np.random.get_state()
     try:
-        with torch.random.fork_rng():
-            np.random.seed(123)
-            _, shared = build_audio_wrapper('random-wav2vec2-base', random_init=True)
-            torch.manual_seed(0)
-            np.random.seed(0)
-            old = Wav2Vec2Model(tiny_wav2vec2).eval()               # frozen copy of the old builder
+        np.random.seed(123)
+        _, network = build_audio_wrapper('random-wav2vec2-base', random_init=True)
     finally:
         np.random.set_state(numpy_state)
-    assert shared.state_dict().keys() == old.state_dict().keys()
-    for name, tensor in old.state_dict().items():
-        assert torch.equal(shared.state_dict()[name], tensor), name
+    state, expected = network.state_dict(), reference['states'][f'conv_bias={conv_bias}']
+    assert state.keys() == expected.keys()
+    normal = [key for key in state if WAV2VEC2_NORMAL_DRAWS.fullmatch(key)]
+    assert len(normal) == 14
+    for key, tensor in state.items():
+        frozen = torch.tensor(expected[key]['values'], dtype=tensor.dtype).reshape(expected[key]['shape'])
+        if key in normal:
+            assert torch.allclose(tensor, frozen, rtol=0, atol=1e-6), key
+        else:
+            assert torch.equal(tensor, frozen), key
 
 
 def _old_wav_loader(audio_path, target_rate):
