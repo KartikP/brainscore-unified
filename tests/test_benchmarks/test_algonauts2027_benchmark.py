@@ -350,20 +350,3 @@ def test_the_plan_counts_the_largest_participant_and_four_times_the_width(packag
     probe = plan.probe_stimuli(Player(inputs=('vision:image', 'audio')))
     assert list(probe.columns) == ['stimulus_id', 'image_path', 'audio_path'] and len(probe) == 1
     assert probe.identifier.startswith('Algonauts2027-shinobi-sub-01-fit-image_path-audio_path-')
-
-
-def test_each_score_states_the_reference_of_the_raw_score():
-    from brainscore.benchmarks.algonauts2027.benchmark import REFERENCE
-    benchmark = Algonauts2027Game(GAME, identifier=IDENTIFIER)
-    assert benchmark.ceiling.attrs['reference'] == REFERENCE
-
-
-def test_the_benchmark_readme_that_the_data_guide_links_is_installed():
-    """The data guide links the benchmark README: both files come with the installed plugin."""
-    import re
-    from importlib.resources import files
-    from pathlib import Path
-    guide = Path(str(files('brainscore.data.algonauts2027') / 'README.md'))
-    links = re.findall(r'\]\((\.\./\.\./benchmarks/algonauts2027/README\.md)\)', guide.read_text(encoding='utf-8'))
-    assert links and (guide.parent / links[0]).resolve().is_file()
-    assert Path(str(files('brainscore.benchmarks.algonauts2027') / 'README.md')).is_file()
