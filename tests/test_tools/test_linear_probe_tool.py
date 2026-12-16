@@ -312,3 +312,11 @@ def test_missing_forward_is_an_explicit_failure_with_hooks_removed(tmp_path):
             assert cached_response.shape == (1, 2)
     assert not subject.layer._forward_hooks
     assert RunRecord(tmp_path / 'scope').manifest['status'] == 'failed'
+
+
+def test_a_target_that_is_a_region_name_is_refused_with_the_layer_of_the_activity():
+    features, labels = discovery()
+    with pytest.raises(ValueError, match=r"^Activity must come from target 'IT'; its layer coordinate holds "
+                                         r"\['population'\]\. The target is the name of the layer whose activity "
+                                         r"is read, not a region\.$"):
+        load_tool('linear-probe', target='IT').fit(features, labels, provenance={'checkpoint': 'fixture-revision'})

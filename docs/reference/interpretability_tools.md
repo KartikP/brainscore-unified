@@ -42,7 +42,7 @@ for LEACE and steering. It runs on a CPU with the bundled weights and images.
 ```
 from brainscore import load_tool
 
-probe = load_tool("linear-probe", target="language", name="gender")
+probe = load_tool("linear-probe", target="layers.20", name="gender")   # a layer name
 probe = probe.fit(
     discovery_activity,
     labels=discovery_labels,
@@ -54,8 +54,9 @@ loaded = load_tool("linear-probe", artifact="gender-probe.json", name="gender")
 probabilities = loaded.predict(evaluation_activity)
 ```
 
-`fit` returns a new fitted tool; the original learner is unchanged. Activity must
-have dimensions `(presentation, neuroid)`, a `layer` coordinate matching the
+`fit` returns a new fitted tool; the original learner is unchanged. The target is
+the name of the layer whose activity the probe reads, not a region. Activity must
+have dimensions `(presentation, neuroid)`, a `layer` coordinate equal to the
 target, and original integer unit addresses in `unit_index`,
 `neuron_number_in_layer`, or `neuroid_num`. MultiIndex coordinates are supported.
 An explicit subset `Selection` must match these addresses in order.
