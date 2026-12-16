@@ -4,7 +4,7 @@ import json
 import re
 from typing import Optional
 from decimal import ROUND_HALF_UP, Decimal
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 
 from brainscore.model_helpers.screen import screen_and_grid_parts
@@ -197,10 +197,48 @@ def _part_device(identifier, module, part):
 
 
 def _blocks(model, part):
-    """``(the part's module, the paths of its blocks relative to that module)``."""
+    """``(the part's module, the paths of its blocks relative to that module)``.
+
+    When the part has its block path without the first name of that path (transformers 5 merges SigLIP's
+    ``vision_model`` into the model that holds it: Gemma 3's ``vision_tower.vision_model.encoder.layers`` is
+    ``vision_tower.encoder.layers`` there), the part is given under that name by ``_Holder``: the stated paths,
+    the layer names and the names of the weights stay those of transformers 4.57."""
     root, blocks = part
-    count = len(list(model.get_submodule(f'{root}.{blocks}').children()))
-    return model.get_submodule(root), [f'{blocks}.{index}' for index in range(count)]
+    module = model.get_submodule(root)
+    try:
+        listed = module.get_submodule(blocks)
+    except AttributeError:
+        first, rest = blocks.split('.', 1)
+        listed = module.get_submodule(rest)          # neither path: the error names the shorter one
+        module = _holder_class()(first, module)
+    count = len(list(listed.children()))
+    return module, [f'{blocks}.{index}' for index in range(count)]
+
+
+@lru_cache(maxsize=None)
+def _holder_class():
+    """``_Holder``, made at the first use: this file imports no torch when the registrations are read."""
+    import sys
+    import torch
+
+    class _Holder(torch.nn.Module):
+        """A part under one child name, called as the part. Its configuration is the part's, and its cache
+        values name the part's class and library version, so the extraction fingerprint keeps both."""
+
+        def __init__(self, name, part):
+            super().__init__()
+            self.add_module(name, part)
+            self._name, self.config = name, getattr(part, 'config', None)
+
+        def forward(self, *args, **kwargs):
+            return getattr(self, self._name)(*args, **kwargs)
+
+        def cache_config(self):
+            part = type(getattr(self, self._name))
+            library = sys.modules.get(part.__module__.split('.')[0])
+            return {'part': f'{part.__module__}.{part.__qualname__}',
+                    'version': getattr(library, '__version__', None)}
+    return _Holder
 
 
 def _whole_images(paths, image_processor, settings):

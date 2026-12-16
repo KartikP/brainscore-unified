@@ -687,8 +687,9 @@ def test_the_stated_paths_are_block_lists_of_the_real_classes(model_class):
     with torch.device('meta'):
         network = network_class(SMALL_CONFIGS[model_class](live))
     for row in (c for c in study.MODEL_CONFIGS.values() if c['model_class'] == model_class):
-        for root, blocks in (row['vision'], row['language']):
-            assert isinstance(network.get_submodule(f'{root}.{blocks}'), torch.nn.ModuleList)
+        for part in (row['vision'], row['language']):
+            module, paths = study._blocks(network, part)    # a stated path, also when the release merged a level
+            assert isinstance(module.get_submodule(part[1]), torch.nn.ModuleList) and paths
         # A lesion names a layer under the first name of its block path: the two names differ.
         assert row['vision'][1].split('.')[0] != row['language'][1].split('.')[0]
 
@@ -932,3 +933,49 @@ def test_the_hidden_module_of_a_gated_mlp_keeps_every_value_and_a_deep_copy_its_
         copied = copy.deepcopy(mlp)
         mlp.up_proj.weight.add_(1.0)
         assert torch.equal(copied(x), before)
+
+
+def _tiny_siglip_tower():
+    import transformers
+    config = transformers.SiglipVisionConfig(hidden_size=16, intermediate_size=32, num_hidden_layers=3,
+                                             num_attention_heads=2, image_size=28, patch_size=14)
+    torch.manual_seed(0)
+    return transformers.SiglipVisionModel(config).eval()
+
+
+def test_a_part_without_the_first_name_of_its_path_keeps_its_layer_names_weights_and_activations():
+    """Gemma 3's tower path ``vision_model.encoder.layers``: on transformers 4.57 the SigLIP model holds a
+    ``vision_model``, on 5 it is merged into the model. The merged layout is built here from the 4.57 parts
+    (the ``vision_model`` alone has ``encoder.layers``); the holder gives it the layer names, the weight names
+    and contents, the activations and the module names of the extraction fingerprint of the model as loaded."""
+    from brainscore_core.extraction_cache import model_config
+    tower = _tiny_siglip_tower()
+    part = ('model.vision_tower', 'vision_model.encoder.layers')
+    stated = torch.nn.Module()
+    stated.model = torch.nn.Module()
+    stated.model.vision_tower = tower
+    merged = torch.nn.Module()
+    merged.model = torch.nn.Module()
+    merged.model.vision_tower = tower.vision_model                 # embeddings, encoder, post_layernorm
+    as_loaded, names = study._blocks(stated, part)
+    held, held_names = study._blocks(merged, part)
+    assert as_loaded is tower and type(held).__name__ == '_Holder'  # the stated layout is used as it is
+    assert held_names == names == [f'vision_model.encoder.layers.{i}' for i in range(3)]
+    assert held.state_dict().keys() == as_loaded.state_dict().keys()
+    assert all(torch.equal(held.state_dict()[k], v) for k, v in as_loaded.state_dict().items())
+    configs = model_config(as_loaded), model_config(held)
+    assert [name for name, _, _ in configs[0]['structure']] == [name for name, _, _ in configs[1]['structure']]
+    assert held.config is tower.config and held.cache_config()['part'].endswith('SiglipVisionTransformer')
+
+    def recorded(module):
+        found = {}
+        def keep(name):
+            return lambda _, __, output: found.__setitem__(name, output[0] if isinstance(output, tuple) else output)
+        handles = [module.get_submodule(name).register_forward_hook(keep(name)) for name in names]
+        with torch.no_grad():
+            module(torch.rand(2, 3, 28, 28, generator=torch.Generator().manual_seed(1)))
+        for handle in handles:
+            handle.remove()
+        return found
+    first, second = recorded(as_loaded), recorded(held)
+    assert all(torch.equal(first[name], second[name]) for name in names)
