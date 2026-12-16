@@ -6,8 +6,8 @@ request must also keep. The rules that the linter and the code name by number ar
 
 ## A pull request
 
-- Make your branch from `unified-model-interface-v2`, and open the pull request against it:
-  `gh pr create --base unified-model-interface-v2`. The default branch of this repository holds older code.
+- Make your branch from `unified-model-interface-v2`, the default branch of this repository, and open the pull
+  request against it.
 - Before you open it, run the two commands of [Before a pull request](EXTENDING.md#before-a-pull-request) on each
   plugin folder that you changed: `python -m brainscore.lint <folder>`, then the tests of that folder with `pytest`.
 - Write each commit as `type(scope): subject` (types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`): the
