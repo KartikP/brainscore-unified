@@ -383,14 +383,19 @@ def check(folder: Path, table: pd.DataFrame, game: str, participant: str, role: 
         if bad:
             raise FileNotFoundError(f'{path}: {len(bad)} {name} files are absent or empty, the first is {bad[0]}')
         out[name] = [str(file.resolve()) for file in files]
-    for row in manifest.itertuples(index=False):
+    ends = manifest['video'].ne(manifest['video'].shift(-1))       # the last interval of each video (role order)
+    for row, end in zip(manifest.itertuples(index=False), ends):
         with wave.open(str(Path(folder) / row.audio_path)) as sound:
             if (sound.getnchannels(), sound.getsampwidth(), str(sound.getframerate()), str(sound.getnframes())) != (
                     1, 2, row.audio_rate, row.audio_samples) or not int(row.frames) > 0:
                 raise ValueError(f'{path}: the files of {row.stimulus_id} differ from its manifest row')
+            if sound.getnframes():
+                sound.setpos(sound.getnframes() - 1)
+                if len(sound.readframes(1)) != sound.getsampwidth():
+                    raise ValueError(f'{path}: the WAV of {row.stimulus_id} ends before its last sample')
         rate = int(row.audio_rate)
         whole = (Fraction(row.stop) - Fraction(row.start)) * rate
-        short = _short_end(game, participant, role, row.session, row.stimulus_id, rate)
+        short = _short_end(game, participant, role, row.session, row.stimulus_id, rate) if end else None
         counts = {short} if short is not None else {math.floor(whole), math.ceil(whole)}
         if int(row.audio_samples) not in counts:
             raise ValueError(f'{path}: the sound of {row.stimulus_id} has {row.audio_samples} samples, not '

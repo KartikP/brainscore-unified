@@ -428,6 +428,48 @@ def test_every_other_short_end_is_refused(mario, monkeypatch, change, message):
     assert not (package / 'media' / M_PERSON).exists() or not any((package / 'media' / M_PERSON).iterdir())
 
 
+def _truncate(path, size=2):
+    with open(path, 'r+b') as file:
+        file.truncate(file.seek(0, 2) - size)
+
+
+@pytest.mark.parametrize('which', ['short', 'complete'])
+def test_audit_refuses_a_wav_whose_last_frame_is_cut(mario, monkeypatch, which):
+    """The header and the manifest still state the full count, but the file lacks the bytes of the last frame."""
+    package, source, table, stops, last = mario
+    video = _short_video(last)
+    _admit(monkeypatch, last.loc[video, 'stimulus_id'])
+    paths = prepare(source, package, M_GAME, M_PERSON, M_ROLE, ShortCodec(stops, short=video))
+    position = len(table) - 1 if which == 'short' else 0
+    assert table['stimulus_id'].iloc[-1] == last.loc[video, 'stimulus_id']        # the short interval is last
+    _truncate(paths['audio_path'].iloc[position])
+    with wave.open(paths['audio_path'].iloc[position]) as sound:
+        assert sound.getnframes() == (65665 if which == 'short' else 65709)     # the header is unchanged
+    with pytest.raises(ValueError, match='last sample'):
+        media.audit(package, M_GAME, M_PERSON, M_ROLE)
+
+
+def test_audit_refuses_the_short_end_when_a_complete_interval_follows_it(mario, monkeypatch):
+    """Consistent tables and files in which the admitted interval is not the last of its video: an interior gap."""
+    package, source, table, stops, last = mario
+    paths = prepare(source, package, M_GAME, M_PERSON, M_ROLE, ShortCodec(stops))
+    video = _short_video(last)
+    position = int(np.flatnonzero(table['video'].to_numpy() == video)[-2])
+    stimulus_id = table['stimulus_id'].iloc[position]
+    _admit(monkeypatch, stimulus_id)
+    audio = paths['audio_path'].iloc[position]
+    with wave.open(audio) as sound:
+        samples = np.frombuffer(sound.readframes(sound.getnframes()), '<i2')
+    media.write_wav(audio, samples[:65665], M_RATE)
+    manifest_path = package / 'media' / M_PERSON / M_ROLE / 'manifest.csv'
+    manifest = pd.read_csv(manifest_path, dtype=str, keep_default_na=False)
+    manifest.loc[manifest['stimulus_id'] == stimulus_id, 'audio_samples'] = '65665'
+    manifest.to_csv(manifest_path, index=False)
+    assert media._short_end(M_GAME, M_PERSON, M_ROLE, table['session'].iloc[position], stimulus_id, M_RATE) == 65665
+    with pytest.raises(ValueError, match='samples, not'):
+        media.audit(package, M_GAME, M_PERSON, M_ROLE)
+
+
 def test_a_missing_sound_stream_is_refused(mario, monkeypatch):
     package, source, table, stops, last = mario
     _admit(monkeypatch, last.loc[_short_video(last), 'stimulus_id'])
