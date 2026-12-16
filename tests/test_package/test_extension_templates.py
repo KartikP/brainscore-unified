@@ -170,6 +170,7 @@ NEEDS_DOWNLOADS = {
     ('docs/guides/data.md', 1): 'the EWoK native table and the LeBel source pickle',
     ('docs/guides/wrap_your_model.md', 6): 'CLIP and its image and text wrappers',
     ('docs/guides/new_output.md', 3): 'a Hugging Face vision-language model and its processor',
+    ('docs/reference/interpretability_tools.md', 2): 'a registered model of your choice and its weights',
 }
 
 
