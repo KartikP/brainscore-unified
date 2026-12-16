@@ -341,3 +341,12 @@ def test_an_intel_mac_stops_the_setup_at_the_start(workspace, machine, stops):
     assert result.returncode == (2 if stops else 1)
     assert ('needs Apple silicon (arm64)' in result.stderr) == stops
     assert sorted(path.name for path in workspace.iterdir()) == ['environment-unified.yml', 'setup.sh']
+
+
+def test_the_setup_job_starts_on_the_same_files_after_a_merge_as_in_a_pull_request():
+    """The macOS leg runs after a merge into v2; the paths of the two triggers must not drift apart."""
+    import yaml
+    triggers = yaml.safe_load((INSTALL.parent / '.github' / 'workflows' / 'setup.yml').read_text())[True]
+    assert triggers['push']['branches'] == ['unified-model-interface-v2']
+    assert triggers['push']['paths'] == triggers['pull_request']['paths']
+    assert 'labeled' in triggers['pull_request']['types']      # the run-macos label starts the macOS leg
