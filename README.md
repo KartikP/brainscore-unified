@@ -32,6 +32,7 @@ Paste the output of `python -m brainscore.doctor`: it names the version and the 
 - [Add a benchmark](docs/guides/write_a_benchmark.md).
 - Add [data](docs/guides/data.md), a [metric](templates/new_metric/README.md) or a [tool](docs/guides/extend.md#a-new-tool); run on a [laptop](docs/guides/laptop.md) with 16 GB and no GPU.
 - Go further, understand, look up: the [manual](docs/README.md), with [Core concepts](docs/02_core_concepts.md), the [lessons](notebooks/README.md#lessons) and every kind of plugin in [one table](EXTENDING.md#extension-points).
+- Open a pull request: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Install
 
