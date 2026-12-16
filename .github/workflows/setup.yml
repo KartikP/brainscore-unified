@@ -15,7 +15,7 @@ on:
       - 'brainscore/doctor.py'
       # the documents whose shell blocks the checkout tests read (documents() of test_build_commands_in_texts.py)
       - 'README.md'
-      - 'EXTENDING.md'
+      - 'CONTRIBUTING.md'
       - 'docs/**'
       - 'brainscore/**/README.md'
       - 'tests/test_package/test_build_commands_in_texts.py'
@@ -31,7 +31,7 @@ on:
       - 'brainscore/doctor.py'
       # the documents whose shell blocks the checkout tests read (documents() of test_build_commands_in_texts.py)
       - 'README.md'
-      - 'EXTENDING.md'
+      - 'CONTRIBUTING.md'
       - 'docs/**'
       - 'brainscore/**/README.md'
       - 'tests/test_package/test_build_commands_in_texts.py'
