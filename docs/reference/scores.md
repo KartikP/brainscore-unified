@@ -37,7 +37,8 @@ for model in ['chance-baseline']:
 | --- | --- |
 | Brain-Score 2.0 vision, neural (MajajHong2015 and others) | `raw ** 2 / ceiling`: `raw` is a correlation and `ceiling` the split-half reliability. The RDM benchmarks use `raw / ceiling`. |
 | Brain-Score 2.0 language | `raw / ceiling`, limited to 0 to 1. |
-| This package (`benchmark_score`) | `raw / ceiling`, which can exceed 1, or `raw` with no ceiling. |
+| This package (`benchmark_score`) | `raw / ceiling`, which can exceed 1, or `raw` with no ceiling. Right for an accuracy against people. |
+| This package, a correlation with a reliability ceiling | `sign(raw) * raw ** 2 / ceiling`, given to `benchmark_score` as `value=`: `raw` is a correlation and `ceiling` a reliability (split-half, Spearman-Brown). r squared and a reliability are both shares of variance. It is the Brain-Score 2.0 formula with the sign kept. |
 | This package, voxel benchmarks | `sign(m) * m ** 2 / C` for each participant, then a mean (below). |
 
 ## Memory check

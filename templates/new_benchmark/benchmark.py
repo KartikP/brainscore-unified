@@ -36,6 +36,10 @@ class YourBenchmark(BenchmarkBase):
         # TODO: estimate the data ceiling (e.g. split-half reliability) and pass it as
         # Score(estimate). Until then the ceiling is not estimated and the score is the raw
         # value (normalized=False), which is not comparable to a ceiled score.
+        # With a raw correlation r and a ceiling that is a reliability (split-half,
+        # Spearman-Brown), the value is sign(r) * r ** 2 / reliability, as in Brain-Score
+        # 2.0 with the sign kept: r squared and a reliability are both shares of variance.
+        # Give that value to benchmark_score in __call__ (see there).
         super().__init__(identifier='your-benchmark',
                          ceiling=not_estimated('TODO: what the raw value is read against: '
                                                'human data, a criterion or reference models'),
@@ -83,5 +87,10 @@ class YourBenchmark(BenchmarkBase):
         # 3) score against the target
         raw = self._metric(predictions, self._assembly)
         # benchmark_score divides by a measured ceiling (the score is raw otherwise) and
-        # writes raw, ceiling, normalized, metric and benchmark_version.
+        # writes raw, ceiling, normalized, metric and benchmark_version. raw / ceiling is
+        # right for an accuracy against people. For a correlation and a reliability ceiling,
+        # give the value yourself once the ceiling is measured (it needs one):
+        #   r = float(raw)
+        #   value = abs(r) * r / float(self.ceiling)   # sign(r) * r ** 2 / reliability
+        #   return benchmark_score(self, raw=raw, metric='linear_predictivity', value=value)
         return benchmark_score(self, raw=raw, metric='linear_predictivity')

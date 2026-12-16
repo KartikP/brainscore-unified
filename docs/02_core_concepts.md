@@ -14,7 +14,7 @@ This page defines the words that every other page uses. The first section has no
 
 **Metric.** The calculation that compares the model's response with the data and gives one number. For example, a regression metric predicts each measured unit from the model's units on some stimuli and correlates the prediction with the data on other stimuli. A benchmark chooses its metric.
 
-**Ceiling.** How well the data can be predicted at all, estimated from the data (for example from the agreement of two halves of the trials). A benchmark measures it, or states that it has none (`not_estimated`). The score is made from the raw value and the ceiling; the formula depends on the benchmark.
+**Ceiling.** How well the data can be predicted at all, estimated from the data (for example from the agreement of two halves of the trials). A benchmark measures it, or states that it has none (`not_estimated`). The score is made from the raw value and the ceiling; the formula depends on the benchmark. For a correlation r and a ceiling that is a reliability, the score is `sign(r) * r ** 2 / reliability`, because r squared and a reliability are both shares of variance; for an accuracy against people, it is `raw / ceiling` ([the formulas](reference/scores.md#how-the-number-is-made-from-raw-and-ceiling)).
 
 **Score.** The result of one model on one benchmark. It holds the raw metric value, the ceiling, and, on a benchmark of this package, whether the number is made from the ceiling (`normalized`). [Score a model](guides/score_a_model.md#what-the-number-means) says how to read it.
 
