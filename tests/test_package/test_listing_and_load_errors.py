@@ -308,12 +308,13 @@ _NO_LOAD_AFTER_BUILD = {'Lahner2024-fMRI-timeresolved'}
 _REGISTERED = {
     'neural or behavioral data': {
         *(f'Algonauts2025-{part}-sub0{n}' for part in ('friends', 'friends-s7', 'ood') for n in (1, 2, 3, 5)),
-        'EWoK-core-1.0', 'Lahner2024-fMRI', 'Lahner2024-fMRI-timeresolved', 'Lahner2024-fMRI-timeresolved-events',
+        'Algonauts2027-mario', 'Algonauts2027-mario3', 'Algonauts2027-shinobi', 'EWoK-core-1.0', 'Lahner2024-fMRI', 'Lahner2024-fMRI-timeresolved', 'Lahner2024-fMRI-timeresolved-events',
         'Lahner2024-fMRI-timeresolved-motion', 'LeBel2023-UTS03', 'Sun2025-second-order-motion', 'Yeatman2021',
         'allen2022-nsd', 'allen2022-nsd-means', 'allen2022-nsd-noise-ceiling', 'cneuromod-mario', 'cneuromod-things',
         'things-eeg2'},
     'stimulus set': {
-        'Algonauts2025-friends', 'Algonauts2025-friends-s7', 'Algonauts2025-ood', 'BOLDMoments', 'EWoK-core-1.0',
+        'Algonauts2025-friends', 'Algonauts2025-friends-s7', 'Algonauts2025-ood', 'Algonauts2027-mario',
+        'Algonauts2027-mario3', 'Algonauts2027-shinobi', 'BOLDMoments', 'EWoK-core-1.0',
         'LeBel2023-UTS03', 'LeBel2023-UTS03-words', 'Sun2025-second-order-motion', 'Yeatman2021', 'allen2022-nsd',
         'allen2022-nsd-1000', 'allen2022-nsd-images', 'cneuromod-mario', 'cneuromod-things', 'things-eeg2'},
 }

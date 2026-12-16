@@ -47,7 +47,7 @@ from brainscore_core.metrics import per_unit_pearson
 
 __all__ = [
     'FeatureProjection', 'NormalEquations', 'SklearnRidge',
-    'cross_validated_r', 'grid_search', 'group_kfold',
+    'consecutive_fold_ridgecv', 'cross_validated_r', 'grid_search', 'group_kfold',
     'held_out_r', 'penalty_grid', 'prepare_bands', 'random_group_split',
     'banded_ridge', 'banded_ridge_bytes', 'banded_ridge_stated', 'layer_products', 'ridge', 'row_kfold', 'summarize',
 ]
@@ -177,6 +177,21 @@ class _SklearnFit:
         from sklearn.linear_model import Ridge
         Y = self._Y if columns is None else self._Y[:, columns]
         return Ridge(alpha=penalties[0]).fit(self._X, Y).predict(self._X_test)
+
+
+def consecutive_fold_ridgecv(alphas: Sequence[float], n_splits: int):
+    """A new, unfitted scikit-learn ``RidgeCV`` with an intercept, for a fit that chooses its penalty by R2 on
+    consecutive row folds (the Algonauts 2027 authors' kit).
+
+    ``alphas``: the candidate penalties; one is chosen for all targets together.
+    ``n_splits``: the number of consecutive, unshuffled row folds (``KFold(shuffle=False)``) of the fit rows.
+
+    ``fit`` chooses the penalty with the highest mean R2 over the folds, then refits on all rows with it. Each call
+    gives a fresh estimator, so a fit never changes the estimator of another caller. The caller gives float64 rows.
+    This is not ``grid_search``, which chooses by Pearson r."""
+    from sklearn.linear_model import RidgeCV
+    from sklearn.model_selection import KFold
+    return RidgeCV(alphas=list(alphas), cv=KFold(n_splits=n_splits, shuffle=False), scoring='r2')
 
 
 class NormalEquations:
