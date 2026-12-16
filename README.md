@@ -25,8 +25,8 @@ A Brain-Score benchmark is an experiment with brain or behavior data from people
 
 ## Install
 
-Requires `conda` (Miniforge or Miniconda; [how to get it](docs/guides/install.md#requirements)), which installs
-Python 3.11, and `git` (on macOS, from the Xcode Command Line Tools: `xcode-select --install`).
+Runs on Linux, or on macOS with Apple silicon (not on an Intel Mac). Requires `conda` (Miniforge or
+Miniconda; [how to get it](docs/guides/install.md#requirements)), which installs Python 3.11, and `git` (on macOS, from the Xcode Command Line Tools: `xcode-select --install`).
 The four packages are installed from their checkouts; they are not on PyPI.
 
 **On a new machine:** the set-up clones all four repositories, builds the environment and checks it:
