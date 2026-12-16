@@ -117,6 +117,9 @@ def tiny_wav2vec2(monkeypatch):
 
 def test_the_random_null_has_the_weights_of_its_old_copy(tiny_wav2vec2):
     """The old ``random_wav2vec2`` builder also seeded numpy; Wav2Vec2 initialises from torch only."""
+    import transformers
+    if int(transformers.__version__.split('.')[0]) >= 5:
+        pytest.skip('the old builder drew the weights of transformers 4')
     from transformers import Wav2Vec2Model
     from brainscore.models._shared import build_audio_wrapper
     numpy_state = np.random.get_state()
@@ -132,6 +135,27 @@ def test_the_random_null_has_the_weights_of_its_old_copy(tiny_wav2vec2):
     assert shared.state_dict().keys() == old.state_dict().keys()
     for name, tensor in old.state_dict().items():
         assert torch.equal(shared.state_dict()[name], tensor), name
+
+
+
+@pytest.mark.parametrize('conv_bias, expected', [(False, '05c292e7f2cf4e8f'), (True, 'e5b82e03c3cb2000')])
+def test_the_random_null_does_not_depend_on_the_transformers_release(tiny_wav2vec2, conv_bias, expected):
+    """The untrained weights are those of ``Wav2Vec2Model(config)`` on transformers 4.57.6 with seed 0.
+
+    The digests were taken from that release's own initialisation (two encoder layers, two convolutions,
+    with and without their biases); the plugin makes the weights itself, so they hold on every release
+    that loads the state.
+    """
+    import hashlib
+    from brainscore.models._shared import build_audio_wrapper
+    tiny_wav2vec2.conv_bias = conv_bias
+    _, network = build_audio_wrapper('random-wav2vec2-base', random_init=True)
+    state = network.state_dict()
+    digest = hashlib.sha256()
+    for key in sorted(state):
+        digest.update(key.encode())
+        digest.update(state[key].detach().cpu().contiguous().numpy().tobytes())
+    assert digest.hexdigest()[:16] == expected
 
 
 def _old_wav_loader(audio_path, target_rate):
