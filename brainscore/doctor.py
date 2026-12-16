@@ -126,9 +126,10 @@ PACKAGES = (('brainscore', 'brainscore'), ('brainscore_core', 'brainscore-core')
 
 
 def _package_rows():
-    """``(module, version, commit)`` of each Brain-Score package; None for what is not known. The commit
-    comes from ``code_commit``, which also gives the ``code_commits`` of each score: the commit of the
-    checkout that holds the package, or None for an install that is not a checkout (a wheel)."""
+    """``(module, version, commit, found)`` of each Brain-Score package: None for a version or a commit that
+    is not known; ``found`` is False when Python finds no files of the package. The commit comes from
+    ``code_commit``, which also gives the ``code_commits`` of each score: the commit of the checkout that
+    holds the package, or None (an installed wheel, or a checkout whose commit cannot be read)."""
     import importlib.metadata
     import importlib.util
     from brainscore_core.environment_check import code_commit
@@ -140,7 +141,8 @@ def _package_rows():
             version = None
         spec = importlib.util.find_spec(module)     # finds the files without an import of the package
         origin = spec.origin if spec is not None else None
-        rows.append((module, version, code_commit(Path(origin).resolve().parent) if origin else None))
+        rows.append((module, version, code_commit(Path(origin).resolve().parent) if origin else None,
+                     spec is not None))
     return rows
 
 
@@ -166,9 +168,11 @@ def report(*, lock=False):
 
     # What a report of a problem names: the version and the commit that runs.
     lines.append('packages (version, commit of the checkout)')
-    for module, version, commit in _package_rows():
-        lines.append(f'  {module:<20s} {version or "not installed":<12s} '
-                     f'{commit or "commit not known: not a git checkout (an installed package)"}')
+    for module, version, commit, found in _package_rows():
+        if version is None and not found:
+            lines.append(f'  {module:<20s} not installed')
+        else:
+            lines.append(f'  {module:<20s} {version or "version not known":<12s} {commit or "commit not known"}')
     lines.append('')
 
     lines.append('dependencies (versions scoring is verified against)')
