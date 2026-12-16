@@ -159,3 +159,8 @@ files = [
     "brainscore/extractor.py",
     "brainscore/_model",
 ]
+
+[tool.ruff.lint]
+# Only probable errors (undefined names, unused imports, syntax errors), no style rule. The plugin lint
+# workflow runs ruff with this choice on the plugin files that a pull request changes.
+select = ["F", "E9"]

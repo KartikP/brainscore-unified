@@ -49,6 +49,12 @@ python -m brainscore.lint                                # every plugin folder
 
 It finds what a read of the source can find, such as an ability found by `hasattr`, a private name imported from the library, a heavy import that the registration loads, a registry line that cannot be read, a missing `test.py`, or a benchmark that builds its own `Score`. It cannot see what needs a run: that a declaration is true, or a score.
 
+The `plugin lint` check of a pull request runs the linter on the plugin folders that the pull request changes, and `ruff check` on their changed Python files, with only the rules in `[tool.ruff.lint]` of `pyproject.toml` (undefined names, unused imports, syntax errors). To run the second one by hand, install the ruff version that `.github/workflows/plugin-lint.yml` names and run:
+
+```bash
+ruff check brainscore/models/<name>
+```
+
 Then run the tests of each plugin you changed, from the root of the checkout, with `RESULTCACHING_DISABLE=1`. They need the `test` extra (it adds `pytest-check`), which the new-machine install does not give: install the four checkouts with `"./unified[notebooks,test]"` as in [With the four repositories already side by side](docs/guides/install.md#with-the-four-repositories-already-side-by-side).
 
 ```bash
