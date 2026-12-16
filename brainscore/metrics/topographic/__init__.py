@@ -7,8 +7,8 @@ from .metric import (
     spatial_smoothness,
     topographic_alignment,
     selectivity_topographic_alignment,
-    selectivity_maps,           # importable from this path as before; not in __all__
-    selectivity_centroids,
+    selectivity_maps,  # noqa: F401  (a re-export, importable from this path; not in __all__)
+    selectivity_centroids,  # noqa: F401  (a re-export, as selectivity_maps)
 )
 
 __all__ = [

@@ -24,7 +24,7 @@ profile is directly computable. A model only has a meaningful profile if its
 units carry tissue positions (``tissue_x`` / ``tissue_y`` neuroid coords); for a
 TDANN these come from the model, for a conv feature map from the spatial grid.
 """
-from typing import Optional, Tuple
+from typing import Tuple
 
 import numpy as np
 

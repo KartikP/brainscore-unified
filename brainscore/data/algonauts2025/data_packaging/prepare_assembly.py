@@ -39,7 +39,7 @@ from __future__ import annotations
 import argparse
 import re
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -207,7 +207,6 @@ def _build_ood_stim_set(stimuli_root: Path) -> pd.DataFrame:
     for movie_dir in sorted(ood_dir.iterdir()):
         if not movie_dir.is_dir():
             continue
-        movie = movie_dir.name
         # Per-split files have pattern task-{movie}{N}_video.mkv;
         # the unsplit task-{movie}_video.mkv exists too — skip it.
         for video_path in sorted(movie_dir.glob('task-*_video.mkv')):
@@ -267,8 +266,6 @@ def _build_train_assembly(algonauts_root: Path, subject: int,
     """
     import h5py
     import xarray as xr
-    from brainscore_core.supported_data_standards.brainio.assemblies import (
-        NeuronRecordingAssembly)
 
     func_dir = algonauts_root / 'fmri' / f'sub-{subject:02d}' / 'func'
     h5_files = []

@@ -11,8 +11,6 @@ no model weights, video or BOLD data.
 import numpy as np
 import pytest
 
-from brainscore_core.compatibility import ExecutionNotFeasibleError
-
 import brainscore
 from brainscore_core.streaming import StreamEvent
 from brainscore_core.streaming_helpers import drain_session_inputs, session_stimuli
