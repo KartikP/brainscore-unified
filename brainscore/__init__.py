@@ -404,6 +404,22 @@ def _gone(error) -> bool:
                for name, status, code in _chain(error))
 
 
+# A request to a server got no answer: an error in the chain whose class comes from a request library and names a
+# connection or a timeout. The same error class of other code (a simulator or a policy server here) is not one.
+_REQUEST_LIBRARIES = {'botocore', 'requests', 'urllib3', 'httpx', 'httpcore', 'huggingface_hub'}
+
+
+def _connection_failure(error):
+    """The first error in the chain of ``error`` that says a request to a server got no answer, or None. A
+    missing credential alone is not one: core's fetch tries again unsigned, and only that try needs the network."""
+    while error is not None:
+        kind = type(error)
+        if kind.__module__.split('.')[0] in _REQUEST_LIBRARIES and ('Connect' in kind.__name__ or 'Timeout' in kind.__name__):
+            return error
+        error = error.__cause__ or error.__context__
+    return None
+
+
 def _private(error) -> bool:
     """Whether a request for a file was refused: a 403, with or without credentials. A file that the
     request reaches is public; a refused one is private. A missing credential or network with no
@@ -480,7 +496,14 @@ class _explained:
                 f"({type(error).__name__}: {str(error).splitlines()[0][:200]}), so the file is private. "
                 f"{_local_build(self.identifier, self.files, getattr(error, 'command', None), self.domain)}"
             ) from error
-        if self.domain == 'unified':        # a unified data load: only the private-data text
+        failure = _connection_failure(error)
+        if failure is not None and not _gone(error):
+            raise LoadError(   # no text of the cause, which can hold a signed address or a password
+                f"'{self.identifier}' can't load: a request to a server got no answer while its {self.files} loaded "
+                f"({type(failure).__name__}; the error above has the address). Next step: check the network "
+                f"connection and any proxy setting (HTTPS_PROXY, HTTP_PROXY), or the server that the plugin connects "
+                f"to, then load it again.") from error
+        if self.domain == 'unified':        # a unified data load: only the private-data and connection texts
             return False
         if _gone(error) and 'NoCredentialsError' not in repr(error):   # no credentials: not gone
             verb = 'is' if self.files == 'stimulus set' else 'are'
@@ -664,7 +687,8 @@ def _unified_model(name: str) -> Subject:
     its provenance name one model; a statement of its channels must fit it."""
     from ._declared import check_loaded
     factory = model_registry[name]
-    subject = factory()
+    with _explained(name, 'unified', 'weights'):     # a download that does not reach the server
+        subject = factory()
     identifier = getattr(subject, 'identifier', None)
     if identifier != name:
         raise LoadError(f"the registration '{name}' makes a model with the identifier '{identifier}'. Give the "
@@ -683,7 +707,8 @@ def load_benchmark(benchmark_identifier: str, **configuration: Any) -> Benchmark
     from brainscore_core.compatibility import ensure_legacy_benchmark_modalities
 
     if benchmark_identifier in benchmark_registry:
-        return benchmark_registry[benchmark_identifier](**configuration)
+        with _explained(benchmark_identifier, 'unified', 'data'):
+            return benchmark_registry[benchmark_identifier](**configuration)
 
     if configuration:
         raise TypeError('Benchmark configuration is supported only by unified registry factories')

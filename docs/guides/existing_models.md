@@ -25,6 +25,7 @@ A listed model may still fail to load in your environment. `load_model` then rai
 | Reason | What to do |
 | --- | --- |
 | Its weights (or a benchmark's data) are no longer at their recorded address | Nothing on your side; report it to a maintainer with the message. |
+| A request to a server got no answer while its weights (or a benchmark's data) loaded | Check the network connection and the proxy setting (`HTTPS_PROXY`), or the server that the plugin connects to, then load it again. The error above the message has the address. |
 | The request for a benchmark's data is refused (403): the file is private | The message names the part (the stimulus set, or the neural or behavioral data) and gives the command that builds it locally from the source, or says that it has no local build. |
 | Its requirements conflict with the packages this environment is pinned to (numpy, torch, transformers, ...) | Nothing is installed. Clone the environment and install the plugin's `requirements.txt` there, as the message shows. |
 | A package it needs has no release for your platform | Try it on Linux. |
