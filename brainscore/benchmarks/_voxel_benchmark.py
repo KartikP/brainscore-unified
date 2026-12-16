@@ -313,8 +313,8 @@ class VoxelBenchmark(BenchmarkBase):
         if not edges:                   # bins with no stated times: nothing to bound
             return
         bins = zip(*edges) if len(edges) == 2 else ((time, time) for time in edges[0])
-        for start, end in bins:         # both edges in one span, also for a bin with its edges reversed
-            if not any(low <= min(start, end) and max(start, end) <= high for low, high in spans):
+        for start, end in bins:         # each edge in the same span (a reversed bin too; a NaN edge is in none)
+            if not any(low <= start <= high and low <= end <= high for low, high in spans):
                 raise ValueError(f'{channel}: a time bin lies outside the asked time bins '
                                  f'({", ".join(f"{low} to {high}" for low, high in spans)} ms)')
 

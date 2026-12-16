@@ -1,4 +1,5 @@
 """The voxel benchmark class through one made-up benchmark: made-up data, a made-up model, ``score()``."""
+import types
 import zlib
 
 import numpy as np
@@ -1070,6 +1071,48 @@ def test_a_response_whose_bins_state_no_times_is_not_bounded():
     plain = brainscore.score(_binned_model(), _parts_benchmark(None), check_mem=False)
     score = brainscore.score(_binned_model(2, times=False), benchmark, check_mem=False)
     assert float(score).hex() == float(plain).hex() and score.attrs['time_bins_averaged'] == 2
+
+
+# Each input class of the bin edges, with the result of the Algonauts 2027 class of 4bc2f97f (its scan, 0 to 1490 ms,
+# is the one asked span here): each edge must lie in the span; a NaN or infinite edge is outside it.
+_NAN, _INF = float('nan'), float('inf')
+
+
+@pytest.mark.parametrize('starts, ends, accepted', [
+    (None, None, True),                                 # no stated times
+    ([0, 745], None, True), ([0, 1500], None, False),   # one edge only: inside, outside
+    (None, [745, 1490], True), (None, [745, 1491], False),
+    ([0, 745], [745, 1490], True),                      # both edges inside
+    ([745, 1490], [0, 745], True),                      # reversed, inside
+    ([1500, 745], [745, 1490], False), ([0, 745], [-5, 0], False),     # reversed, one edge outside
+    ([_NAN, 745], [745, 1490], False), ([0, 745], [745, _NAN], False), ([_NAN, 745], [_NAN, 1490], False),
+    ([0, 745], [745, _INF], False), ([-_INF, 745], [745, 1490], False),
+    ([1500, 1600], [1600, 1700], False), ([-1, 745], [745, 1490], False),     # outside
+    ([0, 1490], [0, 1490], True),                       # on the limits
+])
+def test_each_class_of_bin_edges_is_bounded_as_by_the_algonauts_class_before_the_move(starts, ends, accepted):
+    import xarray as xr
+    benchmark = VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {}, bibtex='', consume=_by_layer, time_bins=[(0, 1490)])
+    coords = {'stimulus_id': ('presentation', ['a', 'b']), 'neuroid_id': ('neuroid', ['u0', 'u1', 'u2'])}
+    coords.update({name: ('time_bin', np.asarray(times, float)) for name, times in
+                   (('time_bin_start', starts), ('time_bin_end', ends)) if times is not None})
+    response = xr.DataArray(np.ones((2, 3, 2)), dims=('presentation', 'neuroid', 'time_bin'), coords=coords)
+    check = lambda: benchmark._check(response, types.SimpleNamespace(identifier='made-up'), None)  # noqa: E731
+    if accepted:
+        check()
+    else:
+        with pytest.raises(ValueError, match=r'outside the asked time bins \(0 to 1490 ms\)'):
+            check()
+
+
+def test_an_empty_time_axis_with_asked_bins_is_an_error_of_the_run():
+    benchmark = VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {}, bibtex='', consume=_by_layer, time_bins=[(0, 1490)])
+    with pytest.raises(ValueError, match=r'has no time bin'):
+        brainscore.score(_binned_model(0), benchmark, check_mem=False)
 
 
 def test_a_form_for_the_subject_is_shown_for_each_table_probed_and_stated():
