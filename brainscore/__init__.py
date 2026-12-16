@@ -9,6 +9,7 @@ registry lookup.
 """
 
 import logging
+from importlib.metadata import PackageNotFoundError as _PackageNotFoundError, version as _version
 from pathlib import Path
 from brainscore_core.plugin_management.import_plugin import PluginNotFoundError
 from typing import Dict, Any, Callable, Optional
@@ -34,6 +35,11 @@ __all__ = [
 ]
 
 _logger = logging.getLogger(__name__)
+
+try:
+    __version__ = _version('brainscore')    # the version of the installed package
+except _PackageNotFoundError:               # files on the path that pip did not install
+    __version__ = None
 
 class _Registry(dict):
     """A registry of one kind, filled on request, that refuses a second registration under a
