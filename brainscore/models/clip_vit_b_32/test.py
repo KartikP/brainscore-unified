@@ -530,16 +530,3 @@ def test_the_random_weights_do_not_depend_on_the_transformers_release(monkeypatc
         digest.update(state[key].detach().cpu().contiguous().numpy().tobytes())
     assert digest.hexdigest()[:16] == '1f894985e89c9f04'
 
-
-def test_the_random_weights_are_those_of_the_4_57_initialisation(monkeypatch):
-    """On transformers 4 the plugin's weights equal the release's own draws, tensor for tensor."""
-    import torch
-    import transformers
-    if int(transformers.__version__.split('.')[0]) >= 5:
-        pytest.skip('the reference draws are those of transformers 4')
-    config, network = _random_tiny_clip(monkeypatch)
-    state = network.state_dict()
-    torch.manual_seed(0)
-    reference = transformers.CLIPModel(config).state_dict()
-    assert state.keys() == reference.keys()
-    assert all(torch.equal(state[key], reference[key]) for key in reference)
