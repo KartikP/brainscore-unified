@@ -81,7 +81,9 @@ class Algonauts2027Game(VoxelBenchmark):
                             'metric_observations': lambda: max(count[1] for count in counts()),
                             'metric_category': 'ridgecv', 'n_targets': scoring.N_PARCELS,
                             'metric_width_factor': scoring.WINDOW})
-        self._ceiling = not_estimated(REFERENCE)
+        self._ceiling = not_estimated(      # the same text as REFERENCE (the plugin test compares them)
+            'The fMRI of each participant on the test visits of the game. Measure: the mean over the participants, '
+            'each with equal weight, of the mean Pearson r over the 1134 parcels. No ceiling: none is measured.')
 
     def __call__(self, subject) -> Score:
         """The registered score: fit on the fit visits, score the test visits."""
