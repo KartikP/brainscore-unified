@@ -47,7 +47,8 @@ The experiment sends inputs to the subject on named channels; the subject answer
 
 **Add data, a metric or an output**
 
-- [Data](guides/data.md): load or add a dataset.
+- [Data](guides/data.md): load a dataset, the data sets of the unified package, and the access that each plugin needs.
+- [Add a data plugin](guides/add_data.md): add a dataset of your own.
 - [The metric template](../templates/new_metric/README.md): add a metric.
 - [A new kind of output](guides/new_output.md): get a new kind of output from a subject (an action, a measurement).
 
@@ -59,18 +60,18 @@ The experiment sends inputs to the subject on named channels; the subject answer
 
 ## Understand
 
-- [Core concepts](02_core_concepts.md): the words that every other page uses, what each one is responsible for and how they connect.
+- [Core concepts](concepts.md): the words that every other page uses, what each one is responsible for and how they connect, then the other terms, one line each.
 - [Lessons](../notebooks/README.md#lessons): one concept per notebook, starting with [your first subject](../notebooks/lessons/01_your_first_subject.ipynb); then the [experiments](../notebooks/README.md#experiments), worked studies that use them.
 - [Example scripts](../examples/README.md): scripts that show a tool or test the tools on real models.
 
 ## Look up
 
-- [Class map](03_class_map.md): which class to use and which method to call.
-- [Glossary](04_glossary.md): the terms that Core concepts does not define, one line each.
+- [Class map](class_map.md): which class to use and which method to call.
 - [Feature status](reference/features.md): what is core, what is advanced, and what is still experimental.
+- [Answers](reference/answers.md): each response and its channels, how an answer is given and recorded, and the parts of a model that answer.
 - [How a score is made and recorded](reference/scores.md): the steps inside `score`, the memory check, how each metric makes one number, and the record of each score.
 - [Activation caching](reference/caching.md): what the activation cache key holds, its limits, and how to turn it off.
 - [Large model downloads](reference/model_downloads.md): the download check of the large checkpoints and how to allow the download.
-- [Interpretability tools](reference/interpretability_tools.md): linear probe, LEACE, contrastive steering, and attribution and activation patching.
+- [Tools](reference/tools.md): each tool of an experiment and which ones change the model; linear probe, LEACE, contrastive steering, and attribution and activation patching.
 - [Rules that the code cites](reference/rules.md): each rule that the linter, an error or a comment names by number, and where it is checked.
-- [Plugin kinds](../EXTENDING.md#extension-points): every kind of plugin, where it goes and its template, in one table.
+- [Plugin kinds](guides/extend.md#kinds-of-plugin): every kind of plugin, where it goes and its template, in one table.

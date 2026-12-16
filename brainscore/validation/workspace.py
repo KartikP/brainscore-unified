@@ -142,7 +142,7 @@ def stage_tests(checkout: Path, destination: Path) -> None:
             shutil.copytree(source, destination / name,
                             ignore=shutil.ignore_patterns('__pycache__', '.pytest_cache', '*.pyc'))
     # The documentation pages are test inputs: their code blocks run as tests.
-    for name in ('pyproject.toml', 'pytest.ini', 'setup.cfg', 'README.md', 'EXTENDING.md', 'CONTRIBUTING.md'):
+    for name in ('pyproject.toml', 'pytest.ini', 'setup.cfg', 'README.md', 'CONTRIBUTING.md'):
         source = checkout / name
         if source.is_file():
             shutil.copy2(source, destination / name)

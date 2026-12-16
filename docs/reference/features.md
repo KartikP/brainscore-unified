@@ -6,13 +6,13 @@ Features are grouped by how much you need to know to use them, and by how settle
 
 | Feature | Where |
 | --- | --- |
-| `Subject`, `participate`, `reset` | [Core concepts 1](../02_core_concepts.md#1-subject), [Lesson 1](../../notebooks/lessons/01_your_first_subject.ipynb) |
-| Channels, `StreamEvent`, the channel catalog | [Core concepts 2-3](../02_core_concepts.md#2-channel) |
-| `Session`, `stimulus_session`, `EnvironmentSource`, control events, trial memory | [Core concepts 4](../02_core_concepts.md#4-session) |
+| `Subject`, `participate`, `reset` | [Core concepts 1](../concepts.md#1-subject), [Lesson 1](../../notebooks/lessons/01_your_first_subject.ipynb) |
+| Channels, `StreamEvent`, the channel catalog | [Core concepts 2-3](../concepts.md#2-channel) |
+| `Session`, `stimulus_session`, `EnvironmentSource`, control events, trial memory | [Core concepts 4](../concepts.md#4-session) |
 | `StimulusSet` (stimuli with a column for each input channel) | [Write a benchmark](../guides/write_a_benchmark.md) |
 | `Benchmark`, `Score`, compatibility and N/A | [Lesson 2](../../notebooks/lessons/02_your_first_benchmark.ipynb) |
 | `BrainScoreModel` with `extractor` and `region_layer_map` | [Wrap your model](../guides/wrap_your_model.md) |
-| `PytorchWrapper`, `VLMVisionWrapper`, `VideoWrapper`, `TextWrapper`, `AudioWrapper` | [Class map](../03_class_map.md#extractor-one-per-input-type) |
+| `PytorchWrapper`, `VLMVisionWrapper`, `VideoWrapper`, `TextWrapper`, `AudioWrapper` | [Class map](../class_map.md#extractor-one-per-input-type) |
 | Adapters for classic vision and language models; classic benchmarks on any subject | [Existing models](../guides/existing_models.md) |
 | `load_model`, `load_benchmark`, `score`, the unified registry | [Score a model](../guides/score_a_model.md) |
 | Image-processor pinning (`pin_image_processor`) so preprocessing does not drift between library versions | `brainscore_core.hf_compat` |
@@ -22,16 +22,16 @@ Features are grouped by how much you need to know to use them, and by how settle
 | Feature | Where |
 | --- | --- |
 | `LayerSelector`, `CompositeSelector`, several regions per run | [Models with several inputs](../guides/wrap_your_model.md#models-with-several-inputs), [Regions from several layers](../guides/perturb_and_select_units.md#regions-from-several-layers), [Lesson 5](../../notebooks/lessons/05_layers_and_regions.ipynb) |
-| Native input forms: `vision:image`, `vision:video`, `VLMVideoWrapper`, `attrs['input_adaptation']` | [Core concepts 6](../02_core_concepts.md#6-compatibility) |
+| Native input forms: `vision:image`, `vision:video`, `VLMVideoWrapper`, `attrs['input_adaptation']` | [Core concepts 6](../concepts.md#6-compatibility) |
 | Behavior: `TaskContext` responses (`Choice`, `Scale`, `Text`), reported and implied answers, `reply`, `likelihood`, readout | [Behavior](../guides/behavior.md) |
 | Perturbation: `Selection`, `StateChange`, `intervention` | [Perturb and select units](../guides/perturb_and_select_units.md) |
 | Unit selection: `IndexSelection`, `RandomSelection`, `FunctionalSelection` | same |
 | Closed loop: `policy`, rows, `EnvironmentSource`, specs | [Closed loop](../guides/closed_loop.md) |
 | `Experiment`, `TaskProtocol`, `SessionProtocol`, `CallableProtocol`, conditions, trials | [Experiments](../guides/experiments.md) |
-| Recorders: `RecordNeural`, `RecordBehavior` (one presentation for both); `Intervene` | same |
-| Tools: `RecordInputsOutputs`, `RecordActivity`, `Ablate`, `ScaleActivity`, `PatchActivity` | same |
-| `TorchInstrumentation`, `RunRecord`, `replay_sessions`, `compare_outputs` | same |
-| Timed delivery: `stimulus_session(..., streaming=True)`, a `Session` over any event source | [Core concepts 4](../02_core_concepts.md#4-session) |
+| Recorders: `RecordNeural`, `RecordBehavior` (one presentation for both); `Intervene` | [Tools](tools.md#tools-of-an-experiment) |
+| Tools: `RecordInputsOutputs`, `RecordActivity`, `Ablate`, `ScaleActivity`, `PatchActivity`; `list_tools()` names each tool identifier | [Tools](tools.md#tools-of-an-experiment) |
+| `TorchInstrumentation`, `RunRecord`, `replay_sessions`, `compare_outputs` | [Experiments](../guides/experiments.md) |
+| Timed delivery: `stimulus_session(..., streaming=True)`, a `Session` over any event source | [Core concepts 4](../concepts.md#4-session) |
 | Temporal helpers: `temporal_bin`, HRF convolution, contiguous-block cross-validation | `brainscore.temporal`, [Experiment 10](../../notebooks/experiments/10_story_listening_fmri.ipynb) |
 | Score provenance and status (`score.attrs`, N/A scores) | [How a score is made and recorded](scores.md) |
 | Activation caching keyed by weights, settings and inputs | [Activation caching](caching.md) |

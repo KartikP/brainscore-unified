@@ -64,8 +64,8 @@ text to a text prompt (`use_default_system_prompt` in the checkpoint's settings)
 
 ## Needs a general change
 
-The study leaves out the language layer during an answer by its own rule, for every family (on v2
-it would run for SmolVLM, InternVL3 and Qwen2.5-VL). These abilities also need a change of shared
+The study leaves out the language layer during an answer by its own rule, for every family (the general rule
+of the package would run it for SmolVLM, InternVL3 and Qwen2.5-VL). These abilities also need a change of shared
 code before a later study could declare them:
 
 - Qwen3-VL and Gemma 3: the language layer during an answer. Qwen3-VL's language model gets
@@ -102,7 +102,7 @@ Add one entry to `model_configs.json` and one registry line to `__init__.py`. Th
   of one accelerator.
 - `packages`: the packages the model's processor or forward imports beyond the reference
   environment, by name; each is stated once, as a line of `requirements.txt` (the run environment of
-  the study installs that file; the line holds no version yet). A load without one names it before
+  the study installs that file; the line holds no version). A load without one names it before
   any download.
 
 Then prove that the model complies, in three steps from the folder `unified`:

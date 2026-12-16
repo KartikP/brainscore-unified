@@ -130,7 +130,7 @@ the paper's image counts and maxima for sub-01, 02 and 03. sub-06 has no pRF mas
 EBA and PPA are the Kanwisher group parcels. The script writes the figure and the tables to the folder given
 with `--out`.
 With one mask set per region the check on sub-01 gives the same image count (3247), maximum
-(56.51) and region medians; `voxels` in `fig2a_voxels.csv` counts an earlier packaging, with the group parcels beside the own masks (sub-01 now: 12417 unique voxels).
+(56.51) and region medians, and `fig2a_voxels.csv` gives 12417 unique voxels for sub-01.
 
 ## Stimuli and terms
 

@@ -102,9 +102,6 @@ Measured on a cloud machine with 4 CPUs, 16 GB of memory and no GPU, with no env
 | `random-vit-b-32` | off: the response came in parts | 0.044640 | 12 | 127 min | 12.6 GB |
 | `alexnet` | not changed by this run (on) | 0.237667 | 1 | 78 min | 13.1 GB |
 
-Before this rule, with the store on, the operating system stopped the run of `random-vit-b-32` on that machine for
-memory during the model passes; the memory check before the run did not refuse it.
-
 ## Limits
 
 - The fit keeps the kernels of the bands on the host and one copy of each on the GPU: about 1 GiB of GPU memory and

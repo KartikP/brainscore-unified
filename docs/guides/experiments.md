@@ -14,7 +14,7 @@ session    : trial, trial, trial, ...        (or one continuous stream)
 [Lesson 10](../../notebooks/lessons/10_run_an_experiment.ipynb) builds one study three
 ways (a session run by hand, an experiment, a benchmark), and
 [Lesson 11](../../notebooks/lessons/11_interventions_in_an_experiment.ipynb) adds
-interventions. This page is the reference for what they use.
+interventions. This page shows what they use; the tables of tools are in [Tools](../reference/tools.md).
 
 ## The pieces
 
@@ -141,14 +141,8 @@ For interventions, attach `Intervene(change, conditions=[...])` after the record
 It sends the intervention with `apply_state_change` at the start of each matching
 repetition and undoes it by its handle at the end. This is the way to change a
 subject through its intervention part ([Perturb and select units](perturb_and_select_units.md) compares it with the network tools). A readout is fitted on the network as it is during the run (`readout_fit='current'`,
-the default). `TaskContext(..., readout_fit='intact')` fits it with every change switched
-off and tests the changed network, as an animal trained before a lesion is tested after it.
-Each change stays in place during the fit, so the order of the hooks on the network does
-not change. Only a change made by `build_pytorch_intervention` can be switched off; with
-another intervention part active, the fit stops with an error. A change made by a network
-tool (`Ablate`, `ScaleActivity`, `PatchActivity`) is not the subject's and cannot be switched
-off: the experiment refuses a network tool with `readout_fit='intact'` before any compute
-(`ExecutionNotFeasibleError`). Send the change with `Intervene`, or use `readout_fit='current'`.
+the default); to fit it with every change switched off, see
+[The readout during a change](../reference/tools.md#the-readout-during-a-change).
 
 For models that generate answers, `RecordNeural(..., during='prompt')` keeps the prompt
 forward pass. The extractor must support recording during answers. Declared channels
@@ -163,11 +157,9 @@ See [Lesson 10](../../notebooks/lessons/10_run_an_experiment.ipynb) for the exec
 version and [Write a benchmark](write_a_benchmark.md) for benchmark authoring details.
 The bundled [asset notes](../../notebooks/assets/lessons/README.md) record data and weight sources.
 
-# Reference
-
 ## Lower-level tools
 
-When the recorders do not cover what you need, build sessions yourself and attach tools that reach into the network. A subject is changed with `Intervene`, as here. `Ablate`, `ScaleActivity` and `PatchActivity` hook the network outside the subject: for a model that is not a subject (an OpenPI policy server, a bare network), or for a change that no `StateChange` says, such as patching activity. [Perturb and select units](perturb_and_select_units.md#interventions) lists who undoes the change, refits the readout and keeps the record in each case.
+When the recorders do not cover what you need, build sessions yourself and attach tools that reach into the network. A subject is changed with `Intervene`, as here. `Ablate`, `ScaleActivity` and `PatchActivity` hook the network outside the subject: for a model that is not a subject (an OpenPI policy server, a bare network), or for a change that no `StateChange` says, such as patching activity. [Two ways to change activity](../reference/tools.md#two-ways-to-change-activity) lists who undoes the change, refits the readout and keeps the record in each case.
 
 ```python
 from contextlib import contextmanager
@@ -200,29 +192,7 @@ result = experiment.run()
 
 List tools in this order: recorders, activity recorded *before* an intervention, interventions, activity recorded *after*.
 
-## Tools
-
-| Tool | Does |
-| --- | --- |
-| `RecordNeural(regions)` | Requests `neural:<region>` from the subject and saves it. Read with `result.neural(region, condition=...)`. |
-| `RecordBehavior(formats=None)` | Requests the answer in the task's first format (the choice of a `Choice`) and saves it; `RecordBehavior(['choice', 'probabilities'])` names more. A format the task's response does not name is refused before the run. Read with `result.behavior(condition=..., measure=...)`. |
-| `Intervene(change, conditions=...)` | Sends an intervention (a `StateChange`) to the subject with `apply_state_change`, undone after each repetition. |
-| `RecordInputsOutputs` | Saves every input, output and lifecycle event with its condition and repetition. Needs no access to model internals. |
-| `RecordActivity(targets)` | Records layer outputs through instrumentation. |
-| `Ablate(targets, conditions=...)` | Zeros layer outputs or a `Selection` of units of a network that is not a subject, in chosen conditions. |
-| `ScaleActivity(targets, factor=0.5)` | Multiplies outputs of a network that is not a subject by a factor. |
-| `PatchActivity` | Replaces activity with activity recorded on another input. |
-
-Each tool also loads by its tool identifier, in the order of the table: `load_tool('record-neural', regions=[...])`, `'record-behavior'`, `'intervene'`, `'record-io'`, `'record-activity'`, `'ablate'`, `'scale-activity'`, `'patch-activity'`. [Which tool changes the model](../reference/interpretability_tools.md#which-tool-changes-the-model) says which tools change the subject and which change layers outside it.
-
-A tool watches a run in two places only: the session (`on_event`, `RecordInputsOutputs`,
-and `observed(session, sink)` from `brainscore.instrumentation` outside an experiment) for
-inputs and outputs, and `TorchInstrumentation` (`RecordActivity`) for layers. No experiment
-tool wraps a method of the subject. `Witness` (`brainscore.witness`), an observer used
-outside experiments, is the exception: inside its `with` block it replaces the subject's
-`participate` with one that watches the session, and it restores the method at the end.
-
-Targets are layer paths or `Selection` objects, the same ones used in [Perturb and select units](perturb_and_select_units.md).
+Each tool, its tool identifier and what it does: [Tools](../reference/tools.md#tools-of-an-experiment).
 
 ## See what the network took in
 

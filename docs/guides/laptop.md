@@ -59,7 +59,7 @@ variable, the download check stops the two large models in a process with no ter
 | Model | Load | One image | Peak memory | Download | Note |
 |---|---|---|---|---|---|
 | `pnasnet_large_halfPrecision` | 55 s | answered | 1.7 GB | 0.35 GB | the full `MajajHong2015public.IT-pls` is then refused by the memory check (estimate 39.6 GB) |
-| `qwen2.5-vl-3b` | 84 s | answered in 27 s | 11.9 GB | 7.5 GB | |
+| [`qwen2.5-vl-3b`](../../brainscore/models/qwen25_vl_3b/README.md) | 84 s | answered in 27 s | 11.9 GB | 7.5 GB | |
 | `blip2-opt-2.7b` | 6.4 min | answered, 38.6 s for each image | 15.6 GB | 15.0 GB, and a 9.8 GB ImageNet file for its 1,024-image pass | not usable on a CPU: the pass did not end in 150 min |
 
 ## Larger benchmarks

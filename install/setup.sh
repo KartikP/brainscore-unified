@@ -289,7 +289,7 @@ environment is the wrong one — easy to do on a machine with several.
 
 Then, in order:
 
-1. [Manual](unified/docs/README.md) and [core concepts](unified/docs/02_core_concepts.md):
+1. [Manual](unified/docs/README.md) and [core concepts](unified/docs/concepts.md):
    the vocabulary. Twenty minutes, and it makes everything else legible.
 2. [Lessons](unified/notebooks/README.md#lessons): twelve short notebooks, each building on
    the last; then the [experiments](unified/notebooks/README.md#experiments), which use them

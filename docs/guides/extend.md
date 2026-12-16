@@ -1,6 +1,30 @@
 # Extend UMI
 
-You can add channels, tools and capabilities from your own package, without editing Brain-Score. Import your registration module before building models. [Your own package](your_own_package.md) shows the whole path, with a table of what goes where. Parts of this are still evolving; see [Feature status](../reference/features.md).
+You can add channels, tools and capabilities from your own package, without editing Brain-Score. Import your registration module before building models. [Your own package](your_own_package.md) shows the whole path, with a table of what goes where. Parts of this are still evolving; see [Feature status](../reference/features.md). The [interactive contract map](https://brain-score.github.io/public/UMI/architecture.html) shows how the parts connect.
+
+## How Brain-Score finds a plugin
+
+- **By its registry line.** A folder of `brainscore/{models,benchmarks,data,metrics,tools}/` whose name does not start with `_` is imported when an identifier on a registry line of its `__init__.py` is asked for. Write each identifier as a literal (`model_registry['my-model'] = ...`): a key made in a loop or from a constant is not found. `import brainscore` imports no plugin folder, and a registration imports no heavy package.
+- **The order of the search.** `load_model`, `load_benchmark` and `load_dataset` look in `brainscore` first, then in `brainscore_vision` and `brainscore_language`; `load_metric` and `load_stimulus_set` fall back to `brainscore_vision` only; `load_tool` has no fallback. `list_models()`, `list_benchmarks()`, `list_metrics()`, `list_data()` and `list_tools()` list the identifiers and import no plugin.
+- **Another package.** A package that names itself in the entry point group `brainscore.plugins` is searched after `brainscore`, in the same way ([Your own package](your_own_package.md)). An identifier on a line of two packages is an error that names both. A package that is named but not installed, or a folder that fails to import, is an error only when one of its identifiers is asked for.
+- **The registries.** All seven are in `brainscore/__init__.py`, and each refuses a second registration of a key from another source: `model_registry`, `benchmark_registry`, `metric_registry`, `data_registry`, `stimulus_set_registry`, `data_builder_registry` (how each data plugin is packaged) and `tool_registry` (called with the tool's configuration).
+
+## Kinds of plugin
+
+Each kind of plugin is one folder with one registry line in its `__init__.py`. `python -m brainscore.new <kind> <identifier>` makes the folder from its template, writes the identifier on the registry line and in the class names, and prints the test command and the `TODO` places. `--package <folder>` writes into your own package. Nothing else registers a plugin. Each template, and one script that loads all six, is in [`templates/`](../../templates/README.md).
+
+| Kind | Folder | You write | Load with | Page |
+|------|--------|-----------|-----------|------|
+| **Model** | `brainscore/models/<name>/` | `get_model() -> BrainScoreModel`, or a `Subject` subclass with `participate(session)` | `load_model('id')` | [Wrap your model](wrap_your_model.md) |
+| **Benchmark** | `brainscore/benchmarks/<name>/` | a `BenchmarkBase` subclass, `__call__(subject) -> Score` | `load_benchmark('id')` | [Write a benchmark](write_a_benchmark.md) |
+| **Metric** | `brainscore/metrics/<name>/` | a `Metric` subclass, `__call__(assembly1, assembly2) -> Score` | `load_metric('id')` | [`templates/new_metric/`](../../templates/new_metric/README.md) |
+| **Data / Stimulus set** | `brainscore/data/<name>/` | loaders that return a `StimulusSet` and a `DataAssembly` | `load_stimulus_set('id')` / `load_dataset('id')` | [Add a data plugin](add_data.md), [`templates/new_data/`](../../templates/new_data/README.md) |
+| **Tool** | `brainscore/tools/<name>/` | a `Tool` subclass with `on_event(event)` | `load_tool('id')` | [Extend UMI](#a-new-tool), [`templates/new_tool/`](../../templates/new_tool/README.md) |
+| **Capability** | your own package (not a plugin folder; no registry) | a `Capability` subclass, the code that runs one kind of session by calling the model's parts; you give it to one model. Most models need only parts (`answer`, `reply`, `policy`, `intervention`) | `capabilities=[...]` on a model | [Extend UMI](#a-new-capability), [`templates/new_capability/`](../../templates/new_capability/README.md) |
+
+A benchmark reads registered data with `load_dataset` and `load_stimulus_set`.
+
+The interface evaluates checkpoints; it does not train. For an analysis that produces no `Score`, run an [experiment](experiments.md) ([Lesson 10](../../notebooks/lessons/10_run_an_experiment.ipynb)).
 
 ## A new channel
 
@@ -44,7 +68,7 @@ The experiment calls `on_event` with one dict per event. A tool keeps its result
 | Key | Value |
 | --- | --- |
 | `kind` | what happened: `repetition_start`, `session_context`, `input`, `output`, `error`, `repetition_end`; tools add `intervention`, `intervention_start`, `intervention_end`, `activity`, `patch_reference` |
-| `payload` | for `input` and `output` of a session, the `StreamEvent` (`channel`, `payload`, `t_ms`, `meta`); for the other kinds, a dict. The `payload` of a `StreamEvent` on `behavior:<format>` is an assembly with a `choice` axis for a readout model, or one checked row (a dict) for a one-trial answer ([Behavior](behavior.md#how-an-answer-was-given)) |
+| `payload` | for `input` and `output` of a session, the `StreamEvent` (`channel`, `payload`, `t_ms`, `meta`); for the other kinds, a dict. The `payload` of a `StreamEvent` on `behavior:<format>` is an assembly with a `choice` axis for a readout model, or one checked row (a dict) for a one-trial answer ([Answers](../reference/answers.md#how-an-answer-was-given)) |
 | `source` | who published it: `'protocol'`, or the `name` of a tool |
 | `tool_identifier` | the tool identifier of the tool that published it; `None` for the protocol |
 | `condition`, `repetition_id` | the condition and the repetition the event belongs to |
@@ -116,10 +140,3 @@ def fetch_weights(folder):
             raise OSError(f'{part}: the sha256 is not the recorded one')
     return download('https://example.org/my-weights.bin', folder / 'my-weights.bin', check=check, resume=True)
 ```
-
-## How Brain-Score finds a plugin
-
-- **By its registry line.** A folder of `brainscore/{models,benchmarks,data,metrics,tools}/` whose name does not start with `_` is imported when an identifier on a registry line of its `__init__.py` is asked for. Write each identifier as a literal (`model_registry['my-model'] = ...`): a key made in a loop or from a constant is not found. `import brainscore` imports no plugin folder, and a registration imports no heavy package.
-- **The order of the search.** `load_model`, `load_benchmark` and `load_dataset` look in `brainscore` first, then in `brainscore_vision` and `brainscore_language`; `load_metric` and `load_stimulus_set` fall back to `brainscore_vision` only; `load_tool` has no fallback. `list_models()`, `list_benchmarks()`, `list_metrics()`, `list_data()` and `list_tools()` list the identifiers and import no plugin.
-- **Another package.** A package that names itself in the entry point group `brainscore.plugins` is searched after `brainscore`, in the same way ([Your own package](your_own_package.md)). An identifier on a line of two packages is an error that names both. A package that is named but not installed, or a folder that fails to import, is an error only when one of its identifiers is asked for.
-- **The registries.** All seven are in `brainscore/__init__.py`, and each refuses a second registration of a key from another source: `model_registry`, `benchmark_registry`, `metric_registry`, `data_registry`, `stimulus_set_registry`, `data_builder_registry` (how each data plugin is packaged) and `tool_registry` (called with the tool's configuration).

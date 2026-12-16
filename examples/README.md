@@ -1,10 +1,10 @@
 # Example scripts
 
-New to Brain-Score? Start with the [lessons](../notebooks/README.md#lessons). You can load and score models without any script in this folder.
+The [lessons](../notebooks/README.md#lessons) teach the concepts. You can load and score models without any script in this folder. The scripts are in two groups: scripts that show a tool, and scripts that test the tools on real models.
 
-## Learn a tool
+## Scripts that show a tool
 
-To learn the linear probe, LEACE and contrastive steering, use [Lesson 12](../notebooks/lessons/12_read_and_change_information.ipynb).
+The linear probe, LEACE and contrastive steering are shown in [Lesson 12](../notebooks/lessons/12_read_and_change_information.ipynb).
 
 | Script | What it shows | What it needs |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ To learn the linear probe, LEACE and contrastive steering, use [Lesson 12](../no
 | `partner_integration.py` | Connect your own robot environment and tool | CPU, no download |
 | [`partner_tool/`](partner_tool/README.md), with `experiment_toolbox/` | Build a tool in a package of your own (`partner_tool.py`, `run.py`), and record the reasoning of a subject (`reasoning.py`) | CPU, no download |
 
-## Test the tools on real models
+## Scripts that test the tools on real models
 
 | Script | What it tests |
 | --- | --- |

@@ -170,12 +170,12 @@ NEEDS_DOWNLOADS = {
     ('docs/guides/data.md', 1): 'the EWoK native table and the LeBel source pickle',
     ('docs/guides/wrap_your_model.md', 6): 'CLIP and its image and text wrappers',
     ('docs/guides/new_output.md', 3): 'a Hugging Face vision-language model and its processor',
-    ('docs/reference/interpretability_tools.md', 2): 'a registered model of your choice and its weights',
+    ('docs/reference/tools.md', 2): 'a registered model of your choice and its weights',
 }
 
 
 def _documented_pages():
-    pages = [DOCUMENTS / 'README.md', DOCUMENTS / 'EXTENDING.md']
+    pages = [DOCUMENTS / 'README.md', DOCUMENTS / 'CONTRIBUTING.md']
     for folder in ('docs', 'docs/guides', 'docs/reference'):
         pages += sorted((DOCUMENTS / folder).glob('*.md'))
     pages += sorted(TEMPLATES.glob('**/README.md'))
@@ -199,7 +199,7 @@ def test_new_output_episode_ends_as_documented():
 def test_documented_code_blocks_run(page, tmp_path):
     """Each page's python blocks run in order, as written, in a fresh interpreter.
 
-    The template READMEs and EXTENDING.md import the templates by folder name, so they
+    The template READMEs import the templates by folder name, so they
     run from templates/; every other page runs in an empty folder. Blocks that need a
     download are left out (NEEDS_DOWNLOADS, with the reason).
     """
@@ -211,7 +211,7 @@ def test_documented_code_blocks_run(page, tmp_path):
                         flags=re.S | re.M)
     code, expected = _with_output_markers([block for index, block in enumerate(blocks)
                                            if (relative, index) not in NEEDS_DOWNLOADS])
-    in_templates = relative.startswith('templates/') or relative == 'EXTENDING.md'
+    in_templates = relative.startswith('templates/')
     environment = dict(os.environ, RESULTCACHING_DISABLE='1', MPLBACKEND='Agg')
     result = subprocess.run([sys.executable, '-'], input=code, capture_output=True, text=True,
                             cwd=TEMPLATES if in_templates else tmp_path, env=environment,
@@ -376,7 +376,7 @@ def test_data_template_check_accepts_a_text_stimulus_set():
 
 
 def test_data_template_check_accepts_repeated_trials_with_a_repetition_coord():
-    """The form of repeated trials that docs/guides/data.md gives: one row per trial and a `repetition`
+    """The form of repeated trials that docs/guides/add_data.md gives: one row per trial and a `repetition`
     coord. A repeated stimulus_id without that coord, or a pair twice, is refused with the fix."""
     import pandas as pd
     from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
