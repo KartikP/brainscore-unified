@@ -15,24 +15,28 @@ __all__ = [
 # Benchmark plugins keep their tests in their own folders. An installed run takes
 # them from the installed package, not from a copy: a copy would import as source.
 PLUGIN_TESTS = 'brainscore/benchmarks'
+# The plugin kinds whose test.py runs in the offline tier (a model's test.py loads weights).
+_PLUGIN_TEST_FOLDERS = (PLUGIN_TESTS, 'brainscore/metrics', 'brainscore/data', 'brainscore/tools',
+                        'brainscore/capabilities')
 
 
 def installed_argument(argument):
-    """The installed copy of a benchmark plugin test path; any other argument unchanged."""
-    if argument != PLUGIN_TESTS and not argument.startswith(PLUGIN_TESTS + '/'):
+    """The installed copy of a plugin test path; any other argument unchanged."""
+    if not any(argument == folder or argument.startswith(folder + '/') for folder in _PLUGIN_TEST_FOLDERS):
         return argument
     return str(metadata.distribution('brainscore').locate_file(argument))
 
 
 def plugin_nodeid(path):
-    """The test ID of a benchmark plugin test file: its path from ``brainscore/benchmarks/`` on.
+    """The test ID of a plugin test file: its path from ``brainscore/<kind>/`` on.
 
     An installed run collects the plugin tests from site-packages, outside the
     rootdir, so pytest names them relative to a different folder. The file path
     gives the same name in every run. None for a file outside the plugins.
     """
     parts = Path(path).parts
-    starts = [i for i in range(len(parts) - 1) if parts[i:i + 2] == ('brainscore', 'benchmarks')]
+    kinds = {tuple(folder.split('/')) for folder in _PLUGIN_TEST_FOLDERS}
+    starts = [i for i in range(len(parts) - 1) if parts[i:i + 2] in kinds]
     return '/'.join(parts[starts[-1]:]) if starts else None
 
 

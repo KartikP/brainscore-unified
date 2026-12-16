@@ -11,16 +11,14 @@ The interpreter path is printed first for that reason: knowing *which* env
 answered is usually the whole question.
 """
 
+import argparse
 import platform
 import re
 import sys
 from pathlib import Path
 
 
-__all__ = [
-    'IMPORT_CHECKS', 'LOCKS', 'read_lock', 'read_lock_python', 'python_difference', 'lock_differences', 'report',
-    'main',
-]
+__all__ = ['report', 'main']
 
 
 def _dependency_rows():
@@ -127,8 +125,12 @@ def _asset_rows():
     return local.status()
 
 
-def report():
-    """Human-readable environment report. Returns (text, n_problems)."""
+def report(*, lock=False):
+    """Human-readable environment report. Returns (text, n_problems).
+
+    Without ``lock``, a difference from the full lock of this platform is information: only
+    the count is printed. With ``lock``, each difference is listed and counted as a problem."""
+    strict = lock
     lines, problems = [], 0
 
     lines.append(f'interpreter  {sys.executable}')
@@ -179,9 +181,13 @@ def report():
         if python:
             differences.insert(0, python)
         lines.append(f'full lock    {lock.name}: {len(differences)} package(s) differ')
-        for difference in differences:
-            lines.append(f'  XX {difference}')
-        problems += len(differences)
+        if strict:
+            for difference in differences:
+                lines.append(f'  XX {difference}')
+            problems += len(differences)
+        else:
+            lines.append('             information, not a problem: a comparison with the scoring platform '
+                         'needs an install with `bash setup.sh --lock` and `python -m brainscore.doctor --lock`')
 
     lines.append('')
     lines.append('user-supplied data (benchmarks needing it will say so)')
@@ -192,12 +198,18 @@ def report():
 
     dependency_problems = problems
     from brainscore_core.preflight import check_cache_directory
-    try:
-        cache = check_cache_directory()
-        lines.append(f'result cache  {cache if cache is not None else "disabled"}')
-    except OSError as error:
-        lines.append(f'result cache  XX {error}')
+    from ._cache_drives import absent_drive_problems
+    absent = absent_drive_problems()
+    for text in absent.values():
+        lines.append(f'cache folder  XX {text}')
         problems += 1
+    if 'RESULTCACHING_HOME' not in absent:      # the check below would make the folder
+        try:
+            cache = check_cache_directory()
+            lines.append(f'result cache  {cache if cache is not None else "disabled"}')
+        except OSError as error:
+            lines.append(f'result cache  XX {error}')
+            problems += 1
     lines.append('')
 
     if problems:
@@ -206,7 +218,7 @@ def report():
             lines.append('Dependency mismatches can make scoring wrong rather than merely broken: '
                          'install with the pinned versions (unified/install/setup.sh, or pip install '
                          'with -c unified/install/v2-constraints.txt; see the unified README).')
-        if lock is not None:
+        if lock is not None and strict:
             lines.append('On this platform `bash setup.sh --lock` installs every package at the '
                          'version of the full lock (unified/docs/guides/install.md).')
     else:
@@ -217,10 +229,19 @@ def report():
 
 
 def main(argv=None):
-    text, problems = report()
+    parser = argparse.ArgumentParser(prog='python -m brainscore.doctor', description='Is this environment able to score?')
+    parser.add_argument('--lock', action='store_true',
+                        help='list each difference from the full lock of this platform as a problem')
+    arguments = parser.parse_args([] if argv is None else argv)
+    if arguments.lock and _lock_file() is None:
+        print('--lock compares with a full lock, and this install has none: a full lock exists only for '
+              f'{", ".join(" ".join(key) for key in LOCKS)}, in an install from the unified checkout. '
+              'Run python -m brainscore.doctor without --lock.', file=sys.stderr)
+        return 2
+    text, problems = report(lock=arguments.lock)
     print(text)
     return 1 if problems else 0
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

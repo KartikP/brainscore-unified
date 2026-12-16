@@ -39,7 +39,9 @@ def _activity(value: Any, target: Selection, *, label: str = 'Probe') -> tuple[n
             or np.any(units < 0) or len(np.unique(units)) != len(units)):
         raise ValueError('unit_index must contain distinct, nonnegative original integer addresses')
     if layer_coord.dims != ('neuroid',) or np.any(layer_coord.values != target.layer):
-        raise ValueError(f'Activity must come from target {target.layer!r}')
+        found = sorted({str(layer) for layer in np.asarray(layer_coord.values).ravel()})
+        raise ValueError(f'Activity must come from target {target.layer!r}; its layer coordinate holds {found[:5]}. '
+                         'The target is the name of the layer whose activity is read, not a region.')
     units = tuple(int(i) for i in units)
     if target.indices is not None and units != tuple(target.indices):
         raise ValueError('Activity units or their order differ from the fitted target')

@@ -4,7 +4,7 @@ To install, read [the install page](../docs/guides/install.md). This folder hold
 
 | File | What it is |
 | --- | --- |
-| `setup.sh` | The set-up for a machine with no checkout: clones the four repositories, builds the conda environment, checks it. `--lock` installs the full lock. |
+| `setup.sh` | The set-up for a machine with no checkout: clones the four repositories, builds the conda environment, checks it. `--lock` installs the full lock; `--update` brings an install to the newest version. |
 | `environment-unified.yml` | The conda environment that `setup.sh` builds (conda-forge only). Its `-e ./core` entries are relative: put the file beside the repositories before you use it. |
 | `v2-constraints.txt` | The tested versions of the shared dependencies; give it to pip with `-c`. |
 | `lock-linux-py311-cu124.txt` | Every package at one version for Linux x86_64, Python 3.11 and CUDA 12.4 (`setup.sh --lock`). |

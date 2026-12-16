@@ -1,7 +1,7 @@
 """Registers your stimuli and measurements so benchmarks can load them by data identifier.
 
-To install: copy this folder to ``brainscore/data/your_name/``; it registers by
-its presence (no other file changes).
+``python -m brainscore.new data <identifier>`` makes this folder in ``brainscore/data/``;
+it registers by its presence there (no other file changes).
 
 Then anywhere (typically inside a benchmark):
 

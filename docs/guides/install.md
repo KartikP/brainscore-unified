@@ -34,9 +34,30 @@ conda activate brainscore-unified
 
 1. Clones `unified/` at the `unified-model-interface-v2` branch, and `core/`, `vision/` and `language/` at the commits that `unified/install/peer-revisions.json` names. A repository that is already there must be on that branch or at its pinned commit, else the script stops.
 2. Writes `install-manifest.txt` (the commit of each repository; keep it) and a short `README.md` in the folder.
-3. Creates the conda environment from `environment-unified.yml`. It refuses an environment name that exists: give another with `UMI_ENV_NAME=<name> bash setup.sh`.
+3. Creates the conda environment from `environment-unified.yml`. It refuses an environment name that exists, and it checks this before the first clone: give another name with `UMI_ENV_NAME=<name> bash setup.sh`.
 4. Installs the four repositories as editable packages, with the notebook extras, against `v2-constraints.txt`.
-5. Runs `pip check`, imports the four packages, checks the Transformers cache operation that language scoring uses, and runs `python -m brainscore.doctor`.
+5. Runs `pip check`, imports the four packages, checks the Transformers cache operation that language scoring uses, and runs `python -m brainscore.doctor` (`--lock` runs `python -m brainscore.doctor --lock`).
+
+### Update an install
+
+From the workspace folder:
+
+```bash
+bash setup.sh --update     # for another environment name: UMI_ENV_NAME=<name> bash setup.sh --update
+```
+
+`setup.sh --update`:
+
+1. Checks the install before it changes anything. The environment must exist and be the one that `install-manifest.txt` names. Each of the four repositories must have no changed files and be at the commit of `install-manifest.txt`. If a check fails, the script stops and changes nothing.
+2. Moves `unified/` to the tip of the `unified-model-interface-v2` branch, and `core/`, `vision/` and `language/` to the commits that the new `unified/install/peer-revisions.json` names.
+3. Runs the same `pip install` with `v2-constraints.txt` in the existing environment, then the same checks as the set-up.
+4. Writes `install-manifest.txt` and `README.md` again. Other files in the workspace folder do not change.
+
+If a step fails after a repository moved, `install-manifest.txt` still names the installed commits, and the file `unified/.git/brainscore-update` names the new ones. Repair the cause, then run `bash setup.sh --update` again.
+
+`--update` runs the copy of `setup.sh` in the workspace folder. The new `unified/install/` can hold a newer `setup.sh` or `environment-unified.yml`; the script then tells you. Copy the two files into the workspace folder and run `bash setup.sh --update` again. The update does not apply a change of the environment file: for that, make a new environment from the same folder with `UMI_ENV_NAME=<new name> bash setup.sh`.
+
+`--update` does not update an install made with `--lock`. Make a new install with `bash setup.sh --lock` in a new folder.
 
 ### Several installs on one machine
 
@@ -88,7 +109,7 @@ Code without `.git` (an archive) names its commit in a file `COMMIT` in the fold
 python -m brainscore.doctor
 ```
 
-This checks package versions and that the result cache is writable, and prints the environment fingerprint and the math threads that every score records. On Linux x86_64 with Python 3.11 it also lists each package that differs from the full lock. If the cache points to a drive that is not mounted, set `RESULTCACHING_HOME=/some/writable/folder` before starting Python, or `RESULTCACHING_DISABLE=1` to turn caching off.
+This checks package versions, the imports and that the result cache is writable, and prints the environment fingerprint and the math threads that every score records. On Linux x86_64 with Python 3.11, in an install from the checkouts, it also gives the number of packages that differ from the full lock. This number is information, not a problem: the normal install holds only the tested versions of `v2-constraints.txt`. To compare with the scoring platform, install with `bash setup.sh --lock` and run `python -m brainscore.doctor --lock`. That lists each difference as a problem; on a platform with no lock it stops with a message. `setup.sh --lock` runs this check. A cache variable that you set (`RESULTCACHING_HOME`, `BRAINIO_HOME`, `BRAINSCORE_DATA_HOME`, `HF_HOME`, `TORCH_HOME`) to a folder on a drive that is not there (`/Volumes/<name>`, `/mnt/<name>`, `/media/<user>/<name>`) is a problem here, and `score()` refuses it; no folder is made on the system disk. Connect the drive, or set the variable to a folder on a drive that is there before you start Python. For the result cache, `RESULTCACHING_DISABLE=1` turns caching off. An empty mount folder on Linux looks like a normal folder, so this check does not see it.
 
 Lesson 1 uses images and weights committed with the lessons and downloads nothing; it is the first local result:
 
@@ -105,6 +126,7 @@ Brain-Score works with none of these variables set. Set a variable before you st
 | --- | --- | --- |
 | `RESULTCACHING_HOME` | `~/.result_caching` | The folder of cached results and activations. |
 | `RESULTCACHING_DISABLE` | not set (caching on) | `1` turns the result cache off; a comma-separated list of name prefixes turns it off only for those. |
+| `RESULTCACHING_CACHEDONLY` | not set (results are computed when not cached) | `1` gives cached results only, and a result that is not cached is an error; a comma-separated list of name prefixes does so only for those. |
 | `BRAINIO_HOME` | `~/.brainio` | The folder of hosted data downloads, and of local builds that are identical to a hosted file. |
 | `BRAINIO_CHUNKS` | `{}` | The `chunks` with which a hosted assembly opens in xarray when Dask is installed, as a Python dict literal (`{'presentation': 1000}`). Brain-Score Core reads it. |
 | `BRAINSCORE_HOME` | `~/.brain-score` | The folder of model files that Brain-Score Core downloads from the Brain-Score storage, such as the HMAX patch set and the VOneNet weights. Brain-Score Core reads it. |
@@ -136,7 +158,8 @@ Brain-Score works with none of these variables set. Set a variable before you st
 
 | Symptom | Cause and remedy |
 | --- | --- |
-| `Error: conda environment '...' already exists` | `setup.sh` does not change an environment. Remove it, or choose another name with `UMI_ENV_NAME`. |
+| `Error: conda environment '...' already exists` | `setup.sh` does not change an environment, and stops before the first clone. To bring that install to a newer version, run `bash setup.sh --update`. Else remove the environment, or choose another name with `UMI_ENV_NAME`. |
+| `Error: ... has local changes` or `... not at the commit of install-manifest.txt` | `setup.sh --update` changed nothing. Commit or remove the changes, or move the repository back to the commit of `install-manifest.txt`, then run it again. |
 | `CondaValueError: prefix already exists` | That environment name is taken; use `-n` with another name. |
 | `PackagesNotFoundError: install/environment-unified.yml` | `conda create -f` means force. Use `conda env create -f`. |
 | `./core is not a valid editable requirement` | Copy the environment file beside the repositories first (see above). |

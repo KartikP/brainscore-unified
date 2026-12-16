@@ -152,7 +152,7 @@ class LeBel2023Encoding(BenchmarkBase):
     # The vertices of the responses (fsaverage5, both hemispheres; module docstring): the targets of the fit.
     _vertices = 20484
 
-    def __init__(self, identifier='LeBel2023-UTS03-encoding', region='language_system',
+    def __init__(self, identifier='LeBel2023-UTS03-encoding-contextwindow', region='language_system',
                  delays=DEFAULT_DELAYS, alpha_grid=DEFAULT_ALPHA_GRID,
                  n_splits=5, context_window_tr=5, max_targets=None,
                  per_voxel_alpha=False, random_state=0, ceiling=None):
@@ -246,19 +246,21 @@ class LeBel2023Encoding(BenchmarkBase):
             groups=story_ids)
         # One value per fold: the penalty, or the median over targets.
         chosen_alphas = [np.median(fold.per_target()[:, 0]).item() for fold in chosen]
-        per_vertex, median_r, mean_r = summarize(per_vertex)
+        finite, median_r, mean_r = summarize(per_vertex)
 
         reported, extra_attrs = self._summarize(per_vertex, median_r, mean_r)
         # No ceiling is estimable (single presentation per story): the score is
         # the raw correlation.
         score = benchmark_score(self, raw=reported, metric=self.metric, **extra_attrs)
-        # The score of each target, in target order, for a cortical surface.
+        # The score of each target, in target order, for a cortical surface. A vertex
+        # with no finite r stays NaN; the median, the mean and the error use the others.
         score.attrs['per_vertex_r'] = per_vertex
         score.attrs['mean_r'] = mean_r
         score.attrs['n_targets'] = int(Y.shape[1])
+        score.attrs['n_vertices_scored'] = int(finite.size)
         score.attrs['target_index'] = target_index
         score.attrs['alphas'] = chosen_alphas
-        score.attrs['error'] = float(np.std(per_vertex) / np.sqrt(len(per_vertex)))
+        score.attrs['error'] = float(np.std(finite) / np.sqrt(len(finite)))
         return score
 
     def _summarize(self, per_vertex, median_r, mean_r):
@@ -314,11 +316,11 @@ class LeBel2023EncodingWordLevel(LeBel2023Encoding):
 
     VALID_POOLING = ('lanczos', 'average', 'sum', 'last')
 
-    def __init__(self, pooling='lanczos', context_words=32, **kwargs):
+    def __init__(self, pooling='lanczos', context_words=32, identifier='LeBel2023-UTS03-encoding', **kwargs):
         if pooling not in self.VALID_POOLING:
             raise ValueError(
                 f'pooling must be one of {self.VALID_POOLING}; got {pooling!r}')
-        super().__init__(**kwargs)
+        super().__init__(identifier=identifier, **kwargs)
         self._pooling = pooling
         self._context_words = context_words
         self._word_cached = self._words = None

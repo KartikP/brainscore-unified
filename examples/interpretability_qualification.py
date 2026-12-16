@@ -1,4 +1,4 @@
-"""Qualify tool mechanics on pinned pretrained encoders, offline on CPU float32.
+"""Test the linear probe, LEACE and contrastive steering on real pretrained models, on a CPU, offline.
 
 Stage the files in interpretability_models.json first. No causal ground truth or
 minimum probe accuracy is assumed. Reports distinguish checks from diagnostics.
@@ -19,8 +19,8 @@ import torch
 from brainscore.experiments import Experiment, SessionProtocol, Tool, TorchInstrumentation
 from brainscore.model_helpers.text_wrapper import TextWrapper
 from brainscore.run_record import RunRecord
-from brainscore.tools import attach_tools, load_tool
-from brainscore import BrainScoreModel
+from brainscore import BrainScoreModel, load_tool
+from brainscore.tools import attach_tools
 from brainscore_core.events import Selection
 from brainscore_core.streaming import Session
 from brainscore_core.streaming_helpers import stimulus_session

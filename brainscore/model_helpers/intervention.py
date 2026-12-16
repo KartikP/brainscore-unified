@@ -49,7 +49,7 @@ import numpy as np
 from brainscore.model_helpers.sites import split_site
 from brainscore_core.events import Perturbation, PerturbationApplied, Selection, StateChange
 
-__all__ = ['INTERVENTION_CHANNELS', 'build_pytorch_intervention']
+__all__ = ['build_pytorch_intervention']
 
 # The catalog's intervention input channels; the target is in the payload (rule 3.1).
 INTERVENTION_CHANNELS = ('lesion', 'stimulation', 'pharmacological')
@@ -63,6 +63,38 @@ _SWITCHES = weakref.WeakKeyDictionary()
 # The kinds an activation change takes, and the kinds a head change takes.
 _ACTIVATION_KINDS = ('zero', 'scale', 'drive')
 _HEAD_KINDS = ('zero', 'scale', 'drive', 'replace')
+
+
+def _put(tensor: Any, axis: int, index: Any, values: Any) -> None:
+    """``tensor.index_copy_(axis, index, values)`` by indexed assignment: the Apple GPU (mps)
+    has no index_copy. ``axis`` may be negative. A tensor of rank zero (a scalar parameter, whose
+    index the caller's index_select has checked) takes ``values`` whole, as index_copy_ did."""
+    if tensor.dim() == 0:
+        tensor.copy_(values.reshape(()))
+        return
+    position = [slice(None)] * tensor.dim()
+    position[axis] = index
+    tensor[tuple(position)] = values
+
+
+def _checked_indices(indices: Any, size: int, where: str, noun: str = 'indices') -> list:
+    """``indices`` as a list of integers in ``0 .. size - 1``, else a ValueError that names
+    ``where`` (the parameter or module and its axis), the size, the wrong numbers and the
+    permitted range. It reads no tensor, so the answer is the same on every device."""
+    import operator
+    numbers = []
+    for i in indices:
+        try:
+            numbers.append(operator.index(i))   # an int or a NumPy integer; not a float or a str
+        except TypeError:
+            raise ValueError(f"Selection.indices must be integers; got {i!r} ({type(i).__name__}) "
+                             f"for {where}.") from None
+    wrong = [i for i in numbers if not 0 <= i < size]
+    if wrong:
+        permitted = f"0 to {size - 1}" if size else "none: the axis is empty"
+        raise ValueError(f"Selection {noun} {wrong} are out of range for {where} (size {size}); "
+                         f"the permitted {noun} are {permitted}. Nothing was changed.")
+    return numbers
 
 
 def _hooked(module, hook, site: str) -> Callable[[], None]:
@@ -113,6 +145,13 @@ def build_pytorch_intervention(model: Any) -> Callable:
       slice of the input to its output projection. Heads take the kinds
       ``'zero'``, ``'scale'``, ``'drive'`` and ``'replace'``; ``'replace'``
       needs ``perturbation.replacement``.
+
+    For both, an index or a head number out of range, or an axis that the
+    parameter does not have, is refused before any change, with the same text
+    on every device. Negative indices and negative head numbers are refused:
+    count from 0. The heads are counted in the width that the projection gets:
+    its ``in_features`` when it has one, else the width of its input, checked in
+    the hook before any edit.
 
     For ``kind='ablation'`` (the canonical case), the hook is installed on
     the layer named by ``state_change.target.layer``. The layer path is
@@ -222,11 +261,10 @@ def build_pytorch_intervention(model: Any) -> Callable:
                 modified.index_fill_(axis, idx, 0)
             elif kind == 'scale':
                 vals = modified.index_select(axis, idx) * scale
-                # in-place scatter back
-                modified.index_copy_(axis, idx, vals)
+                _put(modified, axis, idx, vals)
             elif kind == 'drive':
                 vals = modified.index_select(axis, idx) + _amount_like(tensor)
-                modified.index_copy_(axis, idx, vals)
+                _put(modified, axis, idx, vals)
             else:
                 raise ValueError(f"Unknown perturbation kind {kind!r}")
             return modified.reshape(tensor.shape)
@@ -290,16 +328,30 @@ def build_pytorch_intervention(model: Any) -> Callable:
             raise ValueError(f"{state_change.target.layer!r} is not a parameter of the model.")
         indices, axis = state_change.target.indices, state_change.target.axis
         perturbation = state_change.perturbation
+        if indices is not None:
+            # Checked here, before any change: torch refuses a wrong index on the CPU with a
+            # bare IndexError, and on the Apple GPU (mps) it writes wrong elements silently.
+            # A scalar parameter has one element on its only axis, -1.
+            rank = parameter.dim()
+            axes = list(range(-max(rank, 1), 0)) + list(range(1, rank))
+            if axis is not None and axis not in axes:
+                raise ValueError(
+                    f"Selection axis {axis} is not an axis of {state_change.target.layer!r} (shape "
+                    f"{tuple(parameter.shape)}); the permitted axes are {axes}, counted from the end "
+                    "when negative, or None for the last axis. Nothing was changed.")
+            dim = rank - 1 if axis in (None, -1) else axis
+            size = parameter.shape[dim] if rank else 1
+            indices = _checked_indices(indices, size,
+                                       f"axis {-1 if axis is None else axis} of {state_change.target.layer!r}")
 
         def write(parameter):
             if indices is None:
                 _apply(parameter.data, perturbation)
             else:
-                index = torch.tensor(list(indices), device=parameter.device)
-                dim = parameter.dim() - 1 if axis in (None, -1) else axis
+                index = torch.tensor(indices, device=parameter.device)
                 part = parameter.data.index_select(dim, index)
                 _apply(part, perturbation)
-                parameter.data.index_copy_(dim, index, part)
+                _put(parameter.data, dim, index, part)
 
         key = id(parameter)
         if key not in edited:
@@ -346,8 +398,16 @@ def build_pytorch_intervention(model: Any) -> Callable:
         heads = list(state_change.target.indices or ())
         if not heads:
             raise ValueError("kind='attention_heads' needs Selection.indices: the heads to change.")
+        # A head number out of range gives an empty or a wrong slice, which changes nothing or
+        # the wrong columns silently. The heads are counted in the width that the projection gets.
+        width = getattr(projection, 'in_features', None)
+        where = f"the head axis of {state_change.target.layer!r}"
+        if width:
+            heads = _checked_indices(heads, width // head_dim, where, 'head numbers')
 
         def hook(_module, args):
+            if not width:           # the width is known only from the input
+                _checked_indices(heads, args[0].shape[-1] // head_dim, where, 'head numbers')
             hidden = args[0].clone()
             for head in heads:
                 _apply(hidden[..., head * head_dim:(head + 1) * head_dim], state_change.perturbation)

@@ -16,6 +16,7 @@ from brainscore_core.contract import TaskContext
 from brainscore_core.responses import Choice
 from brainscore_core.streaming import Session, StreamEvent
 from tests.brainscore_model.test_session_plan_recordings import _Recordable
+from tests.brainscore_model.routing_stand_ins import Extractor
 
 pytestmark = pytest.mark.unit
 
@@ -94,3 +95,11 @@ def test_a_picture_and_a_text_without_present_are_refused_as_in_a_table():
     with pytest.raises(ValueError, match=r"Each stimulus has several parts \['image', 'text'\]"):
         model.participate(Session(events, ['behavior:choice'], task))
     assert seen == []
+
+
+def test_neural_events_work_without_a_stimulus_table():
+    model = BrainScoreModel(identifier='events', region_layer_map={'language': 'x'},
+                            extractor={'text': Extractor()})
+    session = Session([StreamEvent(channel='text', payload='hello', t_ms=0)], ['neural:language'])
+    model.participate(session)
+    assert session.collect().shape == (1, 4)

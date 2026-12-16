@@ -1,0 +1,103 @@
+# How a score is made and recorded
+
+[Score a model](../guides/score_a_model.md) gives the first score and what it means. This page gives the details: the steps inside `score`, the memory check, how each metric makes one number, and what each score records.
+
+## The steps inside `score`
+
+`score` takes registered names or objects that you built yourself. The two arguments also have names: `brainscore.score(model_identifier=..., benchmark_identifier=...)`. A subject with a random policy keeps its random state between runs, so build a new subject for each score.
+
+1. **Compatibility check.** The channels that the subject declares are compared with what the benchmark sends and requests. A pair that does not fit gets the N/A result before any compute: `attrs['reason']` says why, and `attrs['missing_channels']` names the channels. A reason can name the registration line to add, for example `behavior_map={'behavior:choice': ('readout', 'argmax')}`. See [Core concepts, section 6](../02_core_concepts.md#6-compatibility).
+2. **Memory check.** One stimulus runs, to estimate the memory that the full benchmark needs. See [Memory check](#memory-check).
+3. **The benchmark runs** the subject through sessions and returns a `Score`. Three cases give no score:
+   - A subject that refuses a session when it starts raises `ExecutionNotFeasibleError`. For example, it cannot give the requested outputs together, or it has no part for the task. The pair passed the declared check, so the declarations do not yet state that limit. On an old benchmark, a refusal before any input reached the subject is N/A, with the refusal as the reason; a refusal after an input is an error.
+   - A malformed declaration raises `ValueError`.
+   - A benchmark that leaves an intervention active on the subject makes `score` fail.
+
+A benchmark with no measured ceiling has `normalized` `False`: `attrs['ceiling']` is NaN with the status `'not_estimated'`.
+
+### A model or benchmark that cannot load here
+
+`brainscore.LoadError` is the one error for "this cannot load here". Its message says what is absent, where it is expected, and the next command. Absent local data (`LocalDataMissing`) and a checkpoint that needs a download (`ModelDownloadRequired`) are kinds of it. They are also a `FileNotFoundError` and a `RuntimeError`, so older `except` lines still catch them. A large checkpoint stops before the download ([Large model downloads](model_downloads.md)); private data is refused ([Data](../guides/data.md)). To go on with the next pair, catch `LoadError`:
+
+```python
+import brainscore
+
+scores = {}
+for model in ['chance-baseline']:
+    try:
+        scores[model] = brainscore.score(model, 'my-benchmark-that-is-not-here')
+    # KeyError: an identifier that is not registered
+    except (brainscore.LoadError, KeyError) as error:
+        print(f'{model}: skipped: {error}')
+```
+
+## How the number is made from raw and ceiling
+
+| Kind of benchmark | Formula |
+| --- | --- |
+| Brain-Score 2.0 vision, neural (MajajHong2015 and others) | `raw ** 2 / ceiling`: `raw` is a correlation and `ceiling` the split-half reliability. The RDM benchmarks use `raw / ceiling`. |
+| Brain-Score 2.0 language | `raw / ceiling`, limited to 0 to 1. |
+| This package (`benchmark_score`) | `raw / ceiling`, which can exceed 1, or `raw` with no ceiling. Right for an accuracy against people. |
+| This package, a correlation with a reliability ceiling | `sign(raw) * raw ** 2 / ceiling`, given to `benchmark_score` as `value=`: `raw` is a correlation and `ceiling` a reliability (split-half, Spearman-Brown). r squared and a reliability are both shares of variance. It is the Brain-Score 2.0 formula with the sign kept. |
+| This package, voxel benchmarks | `sign(m) * m ** 2 / C` for each participant, then a mean (below). |
+
+## Memory check
+
+- Pass `check_mem=False` to `score` to skip it.
+- Every score that runs records the result in `attrs['memory_check']`: `'estimated'`, or `'not run: <reason>'`. An N/A result has none.
+- The probe needs a neural region. If the benchmark names no `neural:<region>` output, no `region` and no feature width, there is no estimate. One line says so, and memory is not guarded for the run. To estimate anyway, declare the width: `check_memory(model, benchmark, feature_dim=...)`, or `feature_width` in the benchmark's execution plan.
+- If the probe fails, one line gives its error.
+- A model that loads a large checkpoint compares its stated size with the memory of the machine, also when the checkpoint is cached. A size above the total of host and GPU memory, or above the free memory, gives a warning.
+- It is a refusal (`brainscore_core.memory.MemoryError`) only for a model whose code states `loaded_as_stored=True`: it loads the whole checkpoint at its stored precision, with no conversion and no offload to the disk (`vjepa2-vitl`, `vjepa2-vitl-16f`). A model that converts its weights, for example to float16, can need less memory than its download.
+- On Apple computers the GPU uses the host memory, so that memory counts once.
+- If the GPU runs out of memory during the run, `score` raises the same `MemoryError`, with the next step.
+- A benchmark that you call directly (`benchmark(model)`, without `score`) gets no memory check. Call `check_memory(model, benchmark)` from `brainscore_core.memory` first.
+
+## How a regression metric makes one number
+
+The shipped regression metrics are `pls`, `ridge`, `linear_predictivity` and `neuron_to_neuron`. In each split, they fit the model units to each measured unit on the training stimuli. They correlate the prediction with the measured unit on the test stimuli (Pearson r).
+
+- For each split, they take the median r over the measured units. The number is the mean of these medians over the splits (10 by default).
+- `score.attrs['raw'].attrs['raw']` holds every r (`split` by `neuroid`). `score.attrs['raw'].attrs['error']` is the standard error of the mean over the splits.
+- `neuron_to_neuron` predicts each measured unit with the one model unit that correlates best on the training stimuli.
+- The `_split` forms (`pls_split` and the others) have one split that you give, and take the median over the units.
+
+## How a voxel benchmark makes one number
+
+Five benchmarks predict many targets: voxels, vertices, parcels or sensors. Each correlates the prediction of each target with the measured responses on held-out rows. It takes the median r over the targets that count: a finite r and, where a reliability is given, a reliability above 0. With a ceiling, a value is `sign(m) * m ** 2 / C`, with m that median r and C the median reliability of the same targets. Then each benchmark averages in its own way:
+
+- Lahner2024: the data is the mean of the 10 participants. One held-out split gives one value.
+- StLaurent2026: one held-out split for each participant gives one value. The number is the mean over the participants.
+- Allen2022, the forms with shared images: 5 folds for each participant. A value, a median r and a ceiling are made for each fold. Their means over the folds are the participant's value, median r and ceiling. The number is the mean over the participants. The forms with each participant's own images have one fit and no folds.
+- Gifford2022: one held-out split. For each participant, a value is made at each time point; the participant's value is the mean over the time points. The number is the mean over the participants.
+- Paugam2025: no ceiling. The participant's value is the median r over the parcels, on one held-out split of runs. The number is the mean over the participants.
+
+`raw` and `ceiling` are means in the same way as the number, so the number is not `raw ** 2 / ceiling`. `attrs['per_participant']` holds each participant's values.
+
+## How a score was produced
+
+Every score from `score` names the pair and its check: `model_identifier`, `benchmark_identifier`, `entry_point`, `compatibility`, `requested_outputs`, `subject_traits` and `trial_memory`. It also records how it was made:
+
+| Attribute | What it holds |
+| --- | --- |
+| `delivery` | `'listed'` when the sessions sent a list known before the run, `'stream'` when they sent one event at a time, both as a tuple, or None when no session answered. |
+| `regions_per_pass` | The `BRAINSCORE_REGIONS_PER_PASS` setting of the sessions. |
+| `software` | The versions of python, numpy, torch, transformers, scikit-learn, xarray and the four Brain-Score packages, and the three entries below. |
+| `software['environment_fingerprint']` | A hash of the Python version, the platform and each installed package that an import can use, with its version and, where the installer recorded it, its commit or editable location. `'unavailable: <reason>'` when package metadata cannot be read. |
+| `software['accelerator']` | The device that torch can use. |
+| `software['math_threads']` | The thread counts of torch and of each BLAS or OpenMP pool, as a sorted string such as `'openblas=16,openmp=8,torch=8'`. `'not stated'` for a part that cannot be read. |
+| `code_commits` | The commit of each imported Brain-Score package, from git or from a `COMMIT` file in an archive. `'not imported'` for a package that the run did not import; None when the commit is unknown. |
+| `provenance` | For each subject that took part: the parts that its sessions used and what each part states about itself (settings fingerprint; for a hosted API its provider, model and generation settings; where its parameters are, their dtypes, batch size), and the activation store state. `'not stated'` where a part cannot say; `parts: 'not stated'` for a subject that states no parts. |
+
+The fingerprint reads the `sys.path` entries known at start: the `PYTHONPATH` entries, the site-packages folders, the user site and the folders that their `.pth` files name. The first entry of a name counts. These settings can change the last digits of a score.
+
+## Comparing two scores
+
+Compare two scores bit for bit only when all of these are true:
+
+- their `environment_fingerprint` values are equal and not unavailable;
+- their `accelerator` values are equal and stated;
+- their `math_threads` values are equal and stated (the default follows the CPU count, and the count changes the last digits);
+- every entry of `code_commits` is known (not None) and equal. `'not imported'` is equal only to `'not imported'`.
+
+Otherwise compare them within the benchmark's stated tolerance; a missing commit is never equality. `bit_for_bit_comparable(first, second, commits_left_out=...)` in `brainscore_core.environment_check` applies this rule to two score `attrs`. `commits_left_out` names packages whose commits it leaves out. Equal fingerprints do not prove that every imported file is equal: a module with no package metadata that shadows an installed package is not in the fingerprint.

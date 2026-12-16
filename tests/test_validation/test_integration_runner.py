@@ -200,7 +200,7 @@ def test_native_profile_dispatch_assertions_with_small_assemblies(kind):
     # Check the new assertion paths offline; trained-model qualification is separate.
     import numpy as np
     from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-    from tests.test_package.test_umi_review_regressions import _Extractor
+    from tests.text_pair_stand_ins import _Extractor
     from tests.test_model_helpers import test_text_wrapper, test_vlm_vision_wrapper
 
     wrapper = _Extractor(np.arange(12).reshape(3, 4))

@@ -1,10 +1,67 @@
 # Write a benchmark
 
-A benchmark presents stimuli, requests outputs, and compares them with measured data. It is a `Benchmark` subclass with declarations and a `__call__(subject)` that returns a `Score`.
+This page adds a benchmark to Brain-Score: stimuli that a model is shown, the outputs that it is asked for, the data that people or animals gave, and a metric that compares the two. Everything on it runs offline.
 
-Already have a `TaskProtocol`? Follow the [experiment-to-benchmark walkthrough](../../notebooks/lessons/10_run_an_experiment.ipynb) (its last section, "Make it a benchmark"): keep the protocol and recorders, run them inside `Benchmark.__call__`, and compare the saved assembly with reference data. `Experiment` continues to own session creation and resets. The examples below drive the subject directly: the first with `neural_response`, the second with a session and a task.
+## The plain path
 
-Mapping the experiments of an existing library (as CogGym and EWoK are mapped)? See [External libraries](external_libraries.md).
+**1. Make the folder.** From any folder, with the `brainscore-unified` environment active:
+
+```bash
+python -m brainscore.new benchmark my-it-test
+```
+
+It writes a new folder, `brainscore/benchmarks/my_it_test/`, into your unified checkout, and prints the files, the test command and each `TODO` place, as for a model ([Wrap your model](wrap_your_model.md)).
+
+| File | What it holds |
+| --- | --- |
+| `__init__.py` | The one registry line, `benchmark_registry['my-it-test'] = MyItTestBenchmark`. |
+| `benchmark.py` | The benchmark class: what it requests, its ceiling, its metric and `__call__(subject)`, which shows the stimuli, records the response and returns the score. |
+| `standin_data.py` | Made-up data, so that everything runs now: 32 images in 4 categories and 16 made-up IT units. On the first load it writes the images once to the Brain-Score data home (`BRAINSCORE_DATA_HOME`, default `~/brainscore-data`). |
+| `test.py` | The tests of the benchmark, with a small stand-in subject. |
+| `README.md` | A short note in the new folder: what each file is, and where this page is. |
+
+**2. Fill in the `TODO` places.**
+
+- `standin_data.py`: replace it with your data: `load_assembly()` returns your measurements, with the stimulus set in `attrs['stimulus_set']`, and `BIBTEX` is the citation of the data.
+- `benchmark.py`: the region you request (`requested_output_channels`), the time window, the metric, and the ceiling. Until you have a ceiling, keep `not_estimated(reference)` and write what the raw value is read against. With a correlation and a reliability ceiling, give the value `sign(r) * r ** 2 / reliability` to `benchmark_score` ([the score](#inside-benchmarkpy)).
+
+**3. Test it.** Run the test command that step 1 printed:
+
+```bash
+pytest <unified checkout>/brainscore/benchmarks/my_it_test/test.py
+```
+
+You see `6 passed, 1 skipped`. One test scores the registered `pixels` model (no weights, no download) on the stand-in data. The skipped test scores a real model on your data: enable it when you have both.
+
+**4. Score a model on it.** With the model of [Wrap your model](wrap_your_model.md):
+
+```bash
+python -c "import brainscore
+print(float(brainscore.score('my-cnn', 'my-it-test')))"
+```
+
+You see one number near zero: a model with random weights on made-up data. [Score a model](score_a_model.md) says what the number means.
+
+**5. Check it before you share it.**
+
+```bash
+python -m brainscore.lint <unified checkout>/brainscore/benchmarks/my_it_test
+```
+
+It prints `no finding`, or one line for each finding. Then go through the [checklist](#checklist).
+
+## What nothing checks for you
+
+- **Rows are joined by `stimulus_id`.** The metric pairs each model response with the measured row of the same `stimulus_id` label that the model returns, not by position (the row number): response row 1, labeled `image7`, goes with the measured row labeled `image7`, not with measured row 1. With correct labels the order of the rows does not matter. With wrong labels (the measured rows of one stimulus under the `stimulus_id` of another) the score is plausible and wrong, and nothing can detect it.
+- **The identifier is the same in two places**: the key of the registry line and `identifier=` in `super().__init__(...)`. The command writes both. Only `test.py` compares them.
+- **Two coordinates on each axis.** Give the `presentation` axis of your data `stimulus_id` and at least one more coordinate (a category, a condition), and the `neuroid` axis two as well (`neuroid_id` and `region`). With one coordinate on an axis, the array keeps the values without the coordinate's name, and the metric fails later with `no stimulus_id on the presentation axis`.
+- **The coordinate the metric splits on.** The cross-validated metrics balance their folds by the `presentation` coordinate `object_name`. The template copies it from the stimulus set to the model's response; keep that line.
+- **The metric name is written twice**: in `load_metric(...)` and in `benchmark_score(..., metric=...)`. Keep them equal.
+- **The image paths must exist.** The tests use a stand-in subject that opens no file; a real model opens each one.
+
+## Inside `benchmark.py`
+
+A benchmark is a `BenchmarkBase` subclass with declarations and a `__call__(subject)` that returns a `Score`:
 
 ```python
 from brainscore_core.benchmarks import BenchmarkBase
@@ -16,37 +73,43 @@ class MyITBenchmark(BenchmarkBase):
     requested_output_channels = {'neural:IT'}     # what it needs back
 
     def __init__(self, stimuli, measured, metric, ceiling):
-        super().__init__(identifier='MyLab2026.IT-pls', version=1, ceiling=ceiling,  # ceiling: a Score
-                         parent='neural', bibtex='')
-        self.stimulus_set = stimuli                # what it provides: pre-flight reads the inputs here
+        # ceiling: a Score, the split-half reliability of the data
+        super().__init__(identifier='MyLab2026.IT-pls', version=1,
+                         ceiling=ceiling, parent='neural', bibtex='')
+        # what it shows: the inputs are read from its columns
+        self.stimulus_set = stimuli
         self._measured, self._metric = measured, metric
 
     def __call__(self, subject):
         # Record IT, 70 to 170 ms after image onset
-        responses = neural_response(subject, self.stimulus_set, sorted(self.requested_output_channels),
-                                    time_bins=[(70, 170)])
-        # Compare with the measured data
+        responses = neural_response(
+            subject, self.stimulus_set,
+            sorted(self.requested_output_channels), time_bins=[(70, 170)])
+        # Compare with the measured data: raw is a correlation r
         raw = self._metric(responses, self._measured)
-        return benchmark_score(self, raw=raw, metric='pls')
+        # sign(r) * r ** 2 / reliability: both are shares of variance
+        r = float(raw)
+        return benchmark_score(self, raw=raw, metric='pls',
+                               value=abs(r) * r / float(self.ceiling))
 ```
 
-`BenchmarkBase` holds the identifier, version and ceiling. To try the class, give it six
-stimuli, made-up measurements, a correlation as the metric and a subject that answers
-each image with its position in the table. In your benchmark, these are your stimuli,
-your recorded data, a metric such as `brainscore.load_metric('pls')` and the model to test:
+`BenchmarkBase` holds the identifier, version and ceiling. To try the class, give it six stimuli, made-up measurements, a correlation as the metric and a subject that answers each image with its position in the table. In your benchmark, these are your stimuli, your recorded data, a metric such as `brainscore.load_metric('pls')` and the model to test:
 
 ```python
 import numpy as np
 import pandas as pd
 from brainscore_core import Score, Subject
 from brainscore_core.streaming import StreamEvent
-from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+from brainscore_core.supported_data_standards.brainio.assemblies import (
+    NeuroidAssembly)
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 # Six images, made-up IT data (6 images x 2 sites)
 ids = [f'image{i}' for i in range(6)]
-stimuli = StimulusSet(pd.DataFrame({'stimulus_id': ids, 'image_path': [f'{i}.png' for i in ids]}))
-measured = NeuroidAssembly(np.arange(6.0)[:, None] * [1, 2], dims=['presentation', 'neuroid'],
+stimuli = StimulusSet(pd.DataFrame({'stimulus_id': ids,
+                                    'image_path': [f'{i}.png' for i in ids]}))
+measured = NeuroidAssembly(np.arange(6.0)[:, None] * [1, 2],
+                           dims=['presentation', 'neuroid'],
                            coords={'stimulus_id': ('presentation', ids),
                                    'condition': ('presentation', ['a'] * 6),
                                    'neuroid_id': ('neuroid', [0, 1])})
@@ -54,7 +117,8 @@ measured = NeuroidAssembly(np.arange(6.0)[:, None] * [1, 2], dims=['presentation
 
 # Metric: correlation of the means across images
 def correlation(predicted, measured):
-    return Score(np.corrcoef(predicted.values.mean(1), measured.values.mean(1))[0, 1])
+    return Score(np.corrcoef(predicted.values.mean(1),
+                             measured.values.mean(1))[0, 1])
 
 
 # Subject: one unit, its activity is the image's row
@@ -67,27 +131,31 @@ class Counter(Subject):
     def participate(self, session):
         while (event := session.next_input()) is not None:
             position = event.meta['stimulus_index']
-            response = NeuroidAssembly([[float(position)]], dims=['presentation', 'neuroid'],
-                                       coords={'stimulus_id': ('presentation', [event.meta['stimulus_id']]),
-                                               'stimulus_index': ('presentation', [position]),
-                                               'neuroid_id': ('neuroid', ['IT.0'])})
-            session.respond(StreamEvent('neural:IT', response, t_ms=event.t_ms, meta=dict(event.meta)))
+            stimulus_id = event.meta['stimulus_id']
+            response = NeuroidAssembly(
+                [[float(position)]], dims=['presentation', 'neuroid'],
+                coords={'stimulus_id': ('presentation', [stimulus_id]),
+                        'stimulus_index': ('presentation', [position]),
+                        'neuroid_id': ('neuroid', ['IT.0'])})
+            session.respond(StreamEvent('neural:IT', response, t_ms=event.t_ms,
+                                        meta=dict(event.meta)))
 
 
 import brainscore
 
-benchmark = MyITBenchmark(stimuli=stimuli, measured=measured, metric=correlation, ceiling=Score(0.8))
+benchmark = MyITBenchmark(stimuli=stimuli, measured=measured,
+                          metric=correlation, ceiling=Score(0.8))
 score = brainscore.score(Counter(), benchmark)
-print(round(float(score), 3), round(float(score.attrs['raw']), 3), score.attrs['normalized'])
+print(round(float(score), 3), round(float(score.attrs['raw']), 3),
+      score.attrs['normalized'])
 # 1.25 1.0 True
 ```
 
-The counter matches the made-up data exactly (raw 1.0), and dividing by a ceiling of 0.8
-gives 1.25: a ceiled score can exceed 1.
+The counter matches the made-up data exactly (raw r = 1.0), and `1.0 ** 2 / 0.8` gives 1.25: a ceiled score can exceed 1.
 
-`benchmark_score` writes the attributes every unified score carries: `raw` (the metric value before normalization), `ceiling` (a `Score`), `normalized` (whether the score is `raw` normalized by a measured ceiling: `raw / ceiling`, or for a voxel score the unit of `voxel_score`, stated in its `unit`), `metric` and `benchmark_version`. Keyword arguments after these are your own attributes. The score is `raw / ceiling` when the ceiling is measured. With no ceiling, pass `ceiling=not_estimated(reference)` (from `brainscore.benchmarks`) to the benchmark: the score is then the raw value, `normalized` is `False`, and the score states `reference`: what the raw value is read against (human data, a criterion or reference models), in your words. Never use `Score(1.0)` to mean "no ceiling". Pass `value=` only when the value is not `raw / ceiling`. A voxel, vertex or parcel benchmark with a reliability per target builds its score with `voxel_score` (from `brainscore.benchmarks`): the median r, squared with its sign, over the median reliability, the one unit of a normalized voxel score (`Allen2022-fMRI-nsd-cortex` gives this unit from its own code, because it keeps a vertex with a reliability of 0). `score()` adds `benchmark_identifier`, `model_identifier`, `compatibility` and `trial_memory`.
+**The score.** `benchmark_score` writes the attributes that every score carries: `raw` (the metric value), `ceiling`, `normalized` (whether the score is made from `raw` and a measured ceiling), `metric` and `benchmark_version`. Keyword arguments after these are your own attributes. Its value is `raw / ceiling`, which is right for an accuracy against people. For a raw correlation r and a ceiling that is a reliability (split-half, Spearman-Brown), give `value=sign(r) * r ** 2 / reliability`, as above: r squared and a reliability are both shares of variance. This is the Brain-Score 2.0 formula, with the sign of r kept. With no ceiling, give the benchmark `ceiling=not_estimated(reference)` (from `brainscore.benchmarks`): the score is then the raw value, `normalized` is `False`, and `reference` says what the raw value is read against (human data, a criterion or reference models). Never use `Score(1.0)` to mean "no ceiling". A benchmark builds no `Score` itself, except its ceiling; the linter refuses a helper that returns `Score(raw)`. A voxel, vertex or parcel benchmark with a reliability for each target builds its score with `voxel_score` (from `brainscore.benchmarks`).
 
-**A benchmark builds no `Score` itself, except its ceiling.** The only `Score(...)` call a benchmark file may hold is the one inside `ceiling=` (or the return of a `ceiling` property). Build the score with `benchmark_score`. Do not write a helper that returns `Score(raw)`: `python -m brainscore.lint brainscore/benchmarks/<name>` and `tests/test_package/test_responsibility_owners.py` fail on it (rule R15) and print this remedy.
+**What the benchmark declares.** It keeps the table it shows as `stimulus_set` (and a behavioral task as `task`): Brain-Score reads the inputs from their columns, before any compute. It names the outputs it needs in `requested_output_channels`. A benchmark without one kept table declares `required_input_channels`. Optional: `essential_input_channels`, the inputs a subject must take (without one, the pair is N/A), and `required_traits`, such as `memory:trial_history`. Channels match by exact name.
 
 ## A behavior benchmark
 
@@ -108,59 +176,66 @@ LABELS = ['real', 'pseudo']
 
 
 def words(items, labels):
-    return StimulusSet(pd.DataFrame({'stimulus_id': items, 'sentence': items, 'label': labels}))
+    return StimulusSet(pd.DataFrame({'stimulus_id': items, 'sentence': items,
+                                     'label': labels}))
 
 
 class MyWordBenchmark(BenchmarkBase):
     requested_output_channels = frozenset({'behavior:choice'})
 
-    def __init__(self, participants):             # participants: {name: [label for each test word]}
-        self.stimulus_set = words(['river', 'snarp', 'cloud', 'glorb'], ['real', 'pseudo', 'real', 'pseudo'])
-        self.task = TaskContext(instruction='Is this a real word?', response=Choice(LABELS),
-                                fitting_stimuli=words(['house', 'blick', 'table', 'florp'],
-                                                      ['real', 'pseudo', 'real', 'pseudo']))
+    # participants: {name: [label for each test word]}
+    def __init__(self, participants):
+        self.stimulus_set = words(['river', 'snarp', 'cloud', 'glorb'],
+                                  ['real', 'pseudo', 'real', 'pseudo'])
+        self.task = TaskContext(
+            instruction='Is this a real word?', response=Choice(LABELS),
+            fitting_stimuli=words(['house', 'blick', 'table', 'florp'],
+                                  ['real', 'pseudo', 'real', 'pseudo']))
         self._human = np.array(participants['p1'])
         first, second = (np.array(labels) for labels in participants.values())
-        super().__init__(identifier='MyLab2026.word-choice', version=1, parent='behavior', bibtex='',
-                         ceiling=Score(float(np.mean(first == second))))   # the one Score(...) a benchmark builds
+        # the one Score(...) a benchmark builds
+        super().__init__(identifier='MyLab2026.word-choice', version=1,
+                         parent='behavior', bibtex='',
+                         ceiling=Score(float(np.mean(first == second))))
 
     def __call__(self, subject):
-        session = stimulus_session(self.stimulus_set, sorted(self.requested_output_channels), self.task)
+        session = stimulus_session(self.stimulus_set,
+                                   sorted(self.requested_output_channels),
+                                   self.task)
         subject.participate(session)
         answers = session.collect()       # presentation x choice
-        valid = answers['response_state'].values == 'valid'   # an invalid or missing row is all NaN
+        # an invalid or missing row is all NaN
+        valid = answers['response_state'].values == 'valid'
         chosen = np.array(LABELS)[np.nan_to_num(answers.values).argmax(axis=1)]
-        raw = float(np.mean(valid & (chosen == self._human)))   # agreement with participant p1; a trial that is not valid is wrong
-        return benchmark_score(self, raw=raw, metric='agreement', answers=answers,
-                               answer_policy='invalid: wrong, counted; missing: wrong, counted')
+        # agreement with participant p1; a trial that is not valid is wrong
+        raw = float(np.mean(valid & (chosen == self._human)))
+        return benchmark_score(
+            self, raw=raw, metric='agreement', answers=answers,
+            answer_policy='invalid: wrong, counted; missing: wrong, counted')
 
 
 benchmark = MyWordBenchmark({'p1': ['real', 'pseudo', 'real', 'pseudo'],
                              'p2': ['real', 'pseudo', 'real', 'real']})
-score = benchmark(BrainScoreModel(identifier='always-real', in_channels={'text'},
-                                  reply=lambda prompt: 'unsure' if 'cloud' in prompt.text() else 'real'))
-print(float(score.attrs['raw']), float(score.attrs['ceiling']), score.attrs['n_valid'], score.attrs['n_invalid'])
+def reply(prompt):
+    return 'unsure' if 'cloud' in prompt.text() else 'real'
+
+
+score = benchmark(BrainScoreModel(identifier='always-real',
+                                  in_channels={'text'}, reply=reply))
+print(float(score.attrs['raw']), float(score.attrs['ceiling']),
+      score.attrs['n_valid'], score.attrs['n_invalid'])
 # 0.25 0.75 3 1
 ```
 
-## The parts
+A choice benchmark whose answer can come from the model's own answer or from a fitted readout is two variants: `_answer` (the task has no `fitting_stimuli`; list `required_traits = frozenset({'choice:any_labels'})` when the labels are your own choice) and `_readout` (request the region you name, fit `brainscore.metrics.readout.ProbabilitiesClassifier` on the region's responses to the fitting stimuli, the same way for every subject, and state the region on the score). The Yeatman2021 lexical decision is the example ([Behavior](behavior.md)).
 
-| Part | What to provide |
-| --- | --- |
-| Stimuli | A `StimulusSet` (one row per stimulus, a `stimulus_id` column, and a column per input type such as `image_path` or `sentence`), or your own list of `StreamEvent`s. |
-| Declarations | `requested_output_channels`, and any `required_traits` such as `memory:trial_history`. The inputs: keep the table as `stimulus_set` (and a behavioral `TaskContext` as `task`) and pre-flight reads them from its columns and the task's instruction; a benchmark without one kept table declares `required_input_channels`. Name in `essential_input_channels` the inputs a subject must take (for example `{'vision:video'}`): a subject without one of them never sees the stimulus, so the pair is N/A; every other input is optional. Channels match by exact name. Compatibility compares these with the subject's declarations. |
-| Session | Usually `stimulus_session(stimuli, outputs)`. Add a `TaskContext(...)` as the third argument for behavior; `TaskContext(trial_memory='history')` keeps the subject's history across trials. With the default `trial_memory`, a second answer to one trial is an error; an answer belongs to the trial named by the row identity in its metadata. For closed-loop tasks, use `run_environment` ([Closed loop](closed_loop.md)). |
-| Metric | Any function of model output and measured data, or a shipped metric loaded with `brainscore.load_metric` (see [Metrics](#metrics)). |
-| Ceiling | An estimate of how well the data can be predicted, for example split-half reliability. With none, use `not_estimated(reference)`, which states what the raw value is read against; the score is then the raw value (`normalized=False`). |
-| Reference data | Measured responses in an assembly whose `presentation` dimension carries `stimulus_id` and at least one more coordinate (a condition, a category, a subject). A dimension with only one coordinate keeps its values as the dimension's index and loses the coordinate's name, so `reference['stimulus_id']` would fail. |
-| Memory estimate (optional) | Before a run, `score()` estimates the memory a pair needs from what the benchmark has: the stimulus count from `stimulus_set`, the requested regions from `requested_output_channels`, and the shapes of the run from an `execution_plan` (`brainscore_core.execution_plan.ExecutionPlan`): the rows it holds, the width the fit sees, and the target count of one fit (`n_targets`; not stated, the check assumes 100 and says so in its message). When the input a subject is shown depends on the subject (clips or frames, sound), give the plan's `probe_stimuli` as a function of the subject that returns one row in that form (Lahner2024 does). Set the ones you know; a missing one gives a rougher estimate, not an error. Brain-Score 2.0 benchmarks are read through their private `_assembly` and `_similarity_metric` as well; a unified benchmark gives its sizes through the names above. |
+## Variants
+
+A variant is one more registry line: `benchmark_registry['<id>-<suffix>'] = partial(YourBenchmark, <arguments>)`, with the identifier among the arguments (`identifier='<id>-<suffix>'`), as ROAR and Algonauts2025 do. When an argument changes what the variant requests, set `self.requested_output_channels` in `__init__` before `super().__init__(...)`. Write a subclass only when it adds behavior. The identifier of a variant stays fixed once registered.
 
 ## Metrics
 
-Load a shipped metric with `brainscore.load_metric(metric_identifier, **arguments)`. It looks in
-the unified registry, then in the vision registry. `brainscore.list_metrics()` lists the metric
-identifiers. The first argument of a metric is the
-model's response, the second the measured data.
+Load a shipped metric with `brainscore.load_metric(metric_identifier, **arguments)`; `brainscore.list_metrics()` lists them. The first argument of a metric is the model's response, the second the measured data. [Score a model](score_a_model.md#what-the-number-means) says how each one combines units and splits into one number.
 
 | Identifier | Compares | Arguments |
 | --- | --- | --- |
@@ -173,59 +248,33 @@ model's response, the second the measured data.
 | `direct-comparison` | each model unit with the measured unit of the same position; needs identical shapes | `shuffle_seed=0` |
 | `topographic-alignment` | spatial layout of model units against cortical topography | `n_bins=15` |
 
-The folders of `brainscore_vision/metrics/` hold more specialized metrics.
+The folders of `brainscore_vision/metrics/` hold more specialized metrics. A metric of your own starts with `python -m brainscore.new metric <identifier>` ([the metric template](../../templates/new_metric/README.md)).
 
-**Cross-validation and data size.** The cross-validated regression metrics (`pls`,
-`ridge`, `linear_predictivity`, `neuron_to_neuron`) compute a Pearson r inside
-each test fold and average over folds. By default they make 10 folds, each with 90 % of
-the stimuli to fit and 10 % to test, stratified by the presentation coordinate
-`object_name`. A correlation on two stimuli is always +1 or -1, so each test fold needs at
-least three stimuli; these metrics warn when a fold is that small and score it anyway. With the default split that means at
-least 30 stimuli. With fewer, give a larger test fold:
+**Cross-validation and data size.** By default the cross-validated regression metrics make 10 splits, each with 90 % of the stimuli to fit and 10 % to test, balanced by the `presentation` coordinate `object_name`. A correlation on two stimuli is always +1 or -1, so each test fold needs at least three stimuli: with the default split, at least 30 stimuli. These metrics warn when a fold is smaller, and score it anyway. With fewer stimuli, give a larger test fold:
 
 ```python
 import brainscore
 
 # 10 splits, half the stimuli to fit
-metric = brainscore.load_metric('linear_predictivity',
-                                crossvalidation_kwargs=dict(splits=10, train_size=0.5))
+metric = brainscore.load_metric(
+    'linear_predictivity',
+    crossvalidation_kwargs=dict(splits=10, train_size=0.5))
 ```
 
-Keys of `crossvalidation_kwargs`: `splits` (10), `train_size` (0.9) or `test_size`,
-`stratification_coord` (`'object_name'`; `None` for no stratification), `split_coord`
-(`'stimulus_id'`), `kfold` (`False`; `True` for k-fold with `splits` folds) and
-`random_state` (1).
+Keys of `crossvalidation_kwargs`: `splits` (10), `train_size` (0.9) or `test_size`, `stratification_coord` (`'object_name'`; `None` for no stratification), `split_coord` (`'stimulus_id'`), `kfold` (`False`; `True` for k-fold with `splits` folds) and `random_state` (1).
 
-A benchmark that fits a ridge from model features to many targets (voxels, parcels)
-composes the regression kit in `brainscore.metrics.encoding` instead: `cross_validated_r`
-with `row_kfold` or `group_kfold` folds and a `ridge` fit. It pools the held-out
-predictions of all folds before it correlates, so a small outer fold is allowed. A
-penalty chosen with `grid_search` is scored on inner check folds; a check fold with fewer
-than three rows is refused with a `ValueError`. `brainscore/benchmarks/lahner2024` and
-`brainscore/benchmarks/lebel2023` use it.
-
-A whole-brain benchmark (one that predicts every cortex vertex, voxel or parcel) fits with
-`banded_ridge` of the same module: the banded ridge of the himalaya package, one band per layer the model names,
-each band scaled to the same total variance on the training rows, no scale applied to the units, and the band
-weights and the penalty chosen per target on 5 inner folds of the training rows (`groups=` keeps a group, for
-example a run or a category, on one side). Give it the products of the rows of each layer (`layer_products`,
-the benchmark's `consume`) when the rows are few, or the bands themselves when the rows are many. State
-`banded_ridge_stated(alphas)` on the score. `brainscore/benchmarks/allen2022`, `stlaurent2026` (the cortex form)
-and `paugam2025` (the cortex form) use it. A measurement that names no brain region (scalp EEG, MEG sensors) asks
-for `neural:cortex`, states a `Limit:` sentence and fits the same way: `brainscore/benchmarks/gifford2022` predicts
-each sensor at each time point and scores each time point against its own ceiling.
+**Many targets (voxels, parcels).** A benchmark that fits a ridge from model features to many targets uses the regression kit in `brainscore.metrics.encoding`: `cross_validated_r` with `row_kfold` or `group_kfold` folds and a `ridge` fit. It pools the held-out predictions of all folds before it correlates, so a small outer fold is allowed; a penalty chosen with `grid_search` refuses an inner fold with fewer than three rows. `brainscore/benchmarks/lahner2024` and `brainscore/benchmarks/lebel2023` use it. A whole-brain benchmark fits with `banded_ridge` of the same module (one band for each layer, the band weights and the penalty chosen for each target on 5 inner folds of the training rows) and states `banded_ridge_stated(alphas)` on the score; `brainscore/benchmarks/allen2022` uses it. A measurement that names no brain region (scalp EEG, MEG sensors) asks for `neural:cortex` and states a `Limit:` sentence (`brainscore/benchmarks/gifford2022`). For time-resolved data, `brainscore/temporal.py` has `temporal_bin`, `hrf_convolve`, `contiguous_block_cv` and `window_plan`.
 
 ## Checklist
 
 - Score the null model that fits your benchmark first. A model result is only meaningful above that floor, and a null on which the benchmark is N/A tells you nothing.
   - `random-vit-b-32` (CLIP ViT-B/32 with random weights; it downloads the CLIP configuration and processor, not the trained weights) takes images and text and gives the regions of CLIP's map and a readout. Use it for neural benchmarks with images or text and for behavioral tasks answered by a readout.
   - Offline, for a first run: your own network with untrained (randomly initialized) weights, wrapped like the model you test, is a valid floor. Fix its random seed, and report the registered null once you have the download.
-  - `chance-baseline` gives `behavior:probabilities` (uniform rows over the labels of a `Choice`; an old probabilities benchmark asks there through the legacy facade), `behavior:choice` (the first label of a `Choice`, derived from uniform rows by core's `argmax`, with a record that says so) and, on the plain `behavior` channel, uniform rows over the labels of a `Choice` (no old benchmark asks there: the old label task with a list of labels is asked on `behavior:choice`, and the ImageNet label task and odd-one-out name no labels, so chance-baseline refuses them). Use it for a choice task such as `Yeatman2021-lexical_decision_answer-image`, where it scores the chance floor. It is N/A on neural benchmarks, on tasks that request other formats (text, ratings) and on closed-loop benchmarks.
+  - `chance-baseline` answers a choice task by chance (`behavior`, `behavior:choice`, `behavior:probabilities`). Use it for a choice task such as `Yeatman2021-lexical_decision_answer-image`. It is N/A on neural benchmarks, on tasks that request other formats (text, ratings) and on closed-loop benchmarks.
   - For a closed-loop benchmark, score a random policy: `BrainScoreModel(identifier='random-moves', policy=random_action_policy(seed=0), policy_in_channels=('observation', 'vision:image'))`, with `random_action_policy` from `brainscore.harnesses.grid_game` ([Score a model](score_a_model.md)).
 - Fit any readout or regression on different stimuli from the ones you test on.
 - Build the score with `benchmark_score`, so it says whether the value is raw or ceiled (`normalized`) and carries its `ceiling`; record how the ceiling was computed.
-- How a model answers (its answer function or its readout) is a property of the model; the task names no answer path. A choice benchmark whose answer can come by the model's own answer or by a fitted readout is two variants: `_answer` (the task has no `fitting_stimuli`; list `required_traits = frozenset({'choice:any_labels'})` when the labels are your own choice, so a model that answers only ImageNet labels is N/A) and `_readout` (request the region you name, fit `brainscore.metrics.readout.ProbabilitiesClassifier` on the region's responses to the fitting stimuli in the benchmark, the same way for every subject, and state the region on the score). The Yeatman2021 lexical decision is the example ([Behavior](behavior.md)).
+- Mark a test that needs real data or weights with `pytest.mark.slow`. More test files for the same benchmark go beside `test.py` as `test_<topic>.py`.
+- Optional: give the benchmark an `execution_plan` (`brainscore_core.execution_plan.ExecutionPlan`) with the rows, the width the fit sees and the target count (`n_targets`), so that the memory check before a run is closer.
 
-The test of a benchmark is `test.py` in its folder, `brainscore/benchmarks/<name>/test.py`; more files for the same benchmark go beside it as `test_<topic>.py`. The plugin checks run these files with `-m "not slow"`, and the offline checks collect them with the `tests` folder; mark a test that needs real data or weights with `pytest.mark.slow`. `templates/new_benchmark/test.py` is the start.
-
-[Lesson 2](../../notebooks/lessons/02_your_first_benchmark.ipynb) builds a complete toy benchmark. Registered examples live in `brainscore/benchmarks/`.
+[Lesson 2](../../notebooks/lessons/02_your_first_benchmark.ipynb) builds a complete toy benchmark. [External libraries](external_libraries.md) maps the experiments of an existing library. Registered examples live in `brainscore/benchmarks/`.

@@ -12,8 +12,8 @@ Every image that ``image_metadata.npy`` names must be there: the script refuses 
 lists the missing images. The EEG files come from the source folder when it has them (``osf/image_metadata.npy``, ``osf/sub-XX.zip``,
 read where they are), else from OSF into ``--work`` (deleted after the build). A download and a file of the source
 folder are checked against the bytes and the sha256 in ``osf_source.csv`` (as OSF states them) before they are
-read. The EEG files are NumPy pickles (``allow_pickle``): read only files
-you trust.
+read; a download that ends short of those bytes is continued from its last byte. The EEG files are NumPy
+pickles (``allow_pickle``): read only files you trust.
 
 The source (OSF 3jk45, "Preprocessed EEG data", node anp5v) already applied these steps (Gifford et al. 2022,
 section 2.4, and the authors' ``02_eeg_preprocessing`` code, github.com/gifale95/eeg_encoding): epochs from
@@ -43,14 +43,13 @@ Output (``--out``):
 """
 import argparse
 import csv
-import shutil
 import sys
-import urllib.request
 import zipfile
 from pathlib import Path
 
 import numpy as np
 
+from brainscore.model_helpers.downloads import download
 from brainscore.data.things_eeg2.data import sha256
 
 PARTICIPANTS = tuple(f'sub-{index:02d}' for index in range(1, 11))
@@ -70,34 +69,30 @@ def _record() -> dict:
     return data.osf_record()
 
 
-def _checked(path: Path, row: dict) -> str:
-    """The sha256 of ``path`` when it and the byte count are those that ``osf_source.csv`` records for its file."""
+def _checked(path: Path, row: dict, shown: Path | None = None) -> str:
+    """The sha256 of ``path`` when it and the byte count are those that ``osf_source.csv`` records for its file;
+    ``shown`` names the file in the error (the final place of a download that is checked before it gets its name)."""
     have, size = sha256(path), path.stat().st_size
     if have != row['sha256'] or size != int(row['bytes']):
-        raise RuntimeError(f'{path}: sha256 {have} and {size} bytes, not the recorded {row["sha256"]} and '
+        raise RuntimeError(f'{shown or path}: sha256 {have} and {size} bytes, not the recorded {row["sha256"]} and '
                            f'{row["bytes"]} bytes of osf_source.csv: use the file of OSF ({row["url"]}) unchanged.')
     return have
 
 
 def fetch(name: str, source: Path, work: Path, read: list) -> Path:
     """The source file ``name``: from ``source/osf/`` when there, else downloaded from OSF into ``work``; either is
-    checked against its recorded sha256 and bytes. Each file read is added to ``read`` (name, place, bytes, sha256)."""
+    checked against its recorded sha256 and bytes. A download that ends short is continued from its last byte;
+    3 attempts in a row that pass no byte beyond the largest size reached stop it, with the waits of
+    ``brainscore.model_helpers.downloads.download`` between them; it gets its name only after the check. Each file read is added to ``read`` (name, place, bytes, sha256)."""
     row = _record()[name]
     given = source / 'osf' / name
     if given.is_file():
         read.append((name, 'source folder', given.stat().st_size, _checked(given, row)))
         return given
     path = work / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(row['url'], timeout=120) as response, path.open('wb') as handle:
-                shutil.copyfileobj(response, handle, 1 << 22)
-            break
-        except OSError as error:
-            if attempt == 2:
-                raise RuntimeError(f'download of {name} from {row["url"]} failed: {error}') from None
-    read.append((name, row['url'], path.stat().st_size, _checked(path, row)))
+    path.unlink(missing_ok=True)        # no byte of an earlier run is trusted
+    download(row['url'], path, name=name, expected_bytes=int(row['bytes']), check=lambda part: _checked(part, row, path))
+    read.append((name, row['url'], path.stat().st_size, row['sha256']))
     return path
 
 

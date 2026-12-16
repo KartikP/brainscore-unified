@@ -36,6 +36,18 @@ preparing locally or an explicit opt-out.
 V-JEPA v1 uses `vjepa_v1/vitl16.pth.tar` under `HF_HOME`, otherwise
 `XDG_CACHE_HOME`, otherwise `~/.cache`. Its existing nonempty checkpoint is reused.
 
+A file that is not on Hugging Face is fetched with `brainscore.model_helpers.downloads.download(url, path, *,
+name=None, expected_bytes=None, check=None, resume=False)`, as V-JEPA v1, THINGS EEG2, NSD and the brain map do. It
+writes `<name>.part`, continues a cut download from its last byte, retries an attempt with no new byte after 5 s and
+20 s, runs `check(part)` and gives the file its final name only when it is complete: without a `check` that passes,
+only when all its bytes are of one version of the server's file and its whole size is proved. A recorded size that
+the server contradicts publishes nothing (`OSError` that names both sizes), and a 206 that was not asked for is never
+written. One caller writes a target at a time: a second caller waits for the lock (`<name>.lock`), then returns the
+file of the first after its own check, with no request. HTTP 401, 403, 404 and 410 are
+raised at once; three attempts in a row with no new byte raise `RuntimeError`. `resume=True` continues a part file
+of an earlier run (give a `check`); `resume='etag'` continues it only when the server states the same strong ETag
+again. [EXTENDING](../../EXTENDING.md) has an example.
+
 Approximate checkpoint sizes used by the guard (decimal GB):
 
 | Checkpoint | GB | Basis |

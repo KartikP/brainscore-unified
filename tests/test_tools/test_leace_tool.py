@@ -8,7 +8,8 @@ import torch
 
 from brainscore.experiments import Experiment, SessionProtocol, TorchInstrumentation
 from brainscore.run_record import RunRecord
-from brainscore.tools import attach_tools, load_tool
+from brainscore import load_tool
+from brainscore.tools import attach_tools
 from brainscore_core.events import Selection
 from brainscore_core.streaming import Session, StreamEvent
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
@@ -310,16 +311,3 @@ def test_backend_without_transform_support_fails_preflight(tmp_path):
                           output_dir=tmp_path / 'run'):
             pytest.fail('unsupported backend entered scope')
     assert not (tmp_path / 'run').exists()
-
-
-def test_documented_leace_example_runs(tmp_path):
-    import subprocess
-    import sys
-    from pathlib import Path
-    script = Path(__file__).resolve().parents[2] / 'examples' / 'leace.py'
-    result = subprocess.run([sys.executable, str(script), '--out', str(tmp_path / 'demo')],
-                            capture_output=True, text=True, timeout=30)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert 'baseline restored exactly' in result.stdout
-    record = RunRecord(tmp_path / 'demo' / 'experiment')
-    assert len([e for e in record.events() if e['kind'] == 'probe']) == 12

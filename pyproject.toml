@@ -68,6 +68,7 @@ test = [
 ]
 
 notebooks = [
+    "concept-erasure>=0.2.4,<0.3",  # lesson 12 fits LEACE
     "ipython",
     "jupyter",
     "matplotlib",
@@ -109,9 +110,10 @@ markers = [
     "qualification: documented examples and qualification runs; push to v2 and a manual full run only",
 ]
 python_files = ["test_*.py", "*_test.py", "test.py"]
-# A plain `pytest` collects the suite and the benchmark plugin tests; a model plugin's test.py
+# A plain `pytest` collects the suite and the test.py of each plugin kind; a model plugin's test.py
 # loads real weights and runs only when its folder is named.
-testpaths = ["tests", "brainscore/benchmarks"]
+testpaths = ["tests", "brainscore/benchmarks", "brainscore/metrics", "brainscore/data", "brainscore/tools",
+             "brainscore/capabilities"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 # templates/ holds fill-me-in scaffolds (Ellipsis/TODO placeholders), not real

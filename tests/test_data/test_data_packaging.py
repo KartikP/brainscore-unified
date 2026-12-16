@@ -490,7 +490,7 @@ def test_a_staging_unlink_error_after_a_link_names_the_published_file(tmp_path, 
     unlink = os.unlink
 
     def refuse(path, *args, **kwargs):
-        if '.brainscore-build-' in str(path) and not str(path).endswith('.lock'):    # the lock file is removed
+        if '.brainscore-build-' in str(path) and not str(path).endswith('.lock'):    # not the lock file
             raise OSError('staging unlink denied')
         return unlink(path, *args, **kwargs)
     monkeypatch.setattr(os, 'unlink', refuse)

@@ -5,9 +5,7 @@ import sys
 import pytest
 import torch
 
-import brainscore
-from brainscore import tool_registry
-from brainscore.tools import list_tools, load_tool
+from brainscore import list_tools, load_tool, tool_registry
 from brainscore_core import Perturbation, Selection, StateChange
 from tests.heavy_import import heavy_import_message
 
@@ -49,10 +47,6 @@ def test_an_unknown_tool_raises_and_names_the_listing():
     with pytest.raises(KeyError) as raised:
         load_tool('no-such-tool')
     assert 'brainscore.list_tools() lists them all' in str(raised.value)
-
-
-def test_brainscore_and_brainscore_tools_give_the_same_two_functions():
-    assert (brainscore.load_tool, brainscore.list_tools) == (load_tool, list_tools)
 
 
 class _CountOutputs:

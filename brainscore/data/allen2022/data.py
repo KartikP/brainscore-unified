@@ -4,13 +4,15 @@ from pathlib import Path
 
 import numpy as np
 
+from brainscore.data.local import LocalDataMissing
+
 NAME = 'allen2022-nsd'
 REPETITIONS = 3     # the released noise ceiling is converted for the mean of 3 repetitions
 
 
 def packaged(root=None, name: str = NAME) -> Path:
     """The folder that the build wrote: ``root``, or its default place."""
-    from brainscore.data.local import LocalDataMissing, data_home
+    from brainscore.data.local import data_home
     folder = Path(root) if root is not None else data_home() / 'packaged' / name
     if not folder.is_dir():
         raise LocalDataMissing(f"{folder} does not exist. Package the data first: `brainscore.data.package_data("
@@ -31,7 +33,7 @@ def load_trials(participant: str, noise_ceiling: float = 0.0, root=None):
     import xarray as xr
     folder = packaged(root) / participant
     if not (folder / 'done.json').is_file():
-        raise FileNotFoundError(f"{folder} is not a packaged participant: `package_data('{NAME}', part='{participant}')`.")
+        raise LocalDataMissing(f"{folder} is not a packaged participant: `package_data('{NAME}', part='{participant}')`.")
     ceiling = noise_ceilings(participant, root)
     kept = np.flatnonzero(ceiling > noise_ceiling)
     by_repetition = np.load(folder / 'shared_per_rep.npy', mmap_mode='r')
@@ -55,7 +57,7 @@ def noise_ceilings(participant: str, root=None) -> np.ndarray:
     0 for a vertex without one), from ``ncsnr.npy`` alone: no response is read."""
     folder = packaged(root) / participant
     if not (folder / 'done.json').is_file():
-        raise FileNotFoundError(f"{folder} is not a packaged participant: `package_data('{NAME}', part='{participant}')`.")
+        raise LocalDataMissing(f"{folder} is not a packaged participant: `package_data('{NAME}', part='{participant}')`.")
     ncsnr = np.load(folder / 'ncsnr.npy')
     return np.nan_to_num(100 * ncsnr ** 2 / (ncsnr ** 2 + 1 / REPETITIONS))
 
@@ -68,7 +70,7 @@ def load_image_means(participant: str, noise_ceiling: float = 0.0, root=None):
     import xarray as xr
     folder = packaged(root) / participant
     if not (folder / 'done.json').is_file():
-        raise FileNotFoundError(f"{folder} is not a packaged participant: `package_data('{NAME}', part='{participant}')`.")
+        raise LocalDataMissing(f"{folder} is not a packaged participant: `package_data('{NAME}', part='{participant}')`.")
     ceiling = noise_ceilings(participant, root)
     kept = np.flatnonzero(ceiling > noise_ceiling)
     means = np.load(folder / 'betas_mean.npy', mmap_mode='r')
@@ -97,7 +99,7 @@ def load_own_stimulus_set(participant: str, root=None):
     from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
     folder = packaged(root, IMAGES)
     if not (folder / participant / 'done.json').is_file():
-        raise FileNotFoundError(f"{folder} has no images of {participant}: `package_data('{IMAGES}', part='{participant}')`.")
+        raise LocalDataMissing(f"{folder} has no images of {participant}: `package_data('{IMAGES}', part='{participant}')`.")
     table = pd.read_csv(folder / participant / 'stimuli.csv')
     table['image_path'] = [str(folder / file) for file in table.pop('image_file')]
     stimuli = StimulusSet(table.drop(columns='pixels_sha1'))

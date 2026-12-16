@@ -1,7 +1,7 @@
 """Registers your tool in brainscore.tool_registry so load_tool('your-tool') works.
 
-To install: copy this folder to ``brainscore/tools/your_name/``; it registers by
-its presence (no other file changes).
+``python -m brainscore.new tool <identifier>`` makes this folder in ``brainscore/tools/``;
+it registers by its presence there (no other file changes).
 """
 from brainscore import tool_registry
 from .tool import YourTool

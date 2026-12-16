@@ -3,6 +3,7 @@ import pytest
 from brainscore_core.compatibility import CompatibilityError, ExecutionNotFeasibleError
 
 from brainscore import BrainScoreModel
+from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 
 def test_brainscore_model_gets_channel_identity_from_extractors():
@@ -55,3 +56,25 @@ def test_a_text_only_benchmark_asking_for_a_vision_region_is_na_at_preflight():
     with pytest.raises(CompatibilityError, match="answers 'neural:IT' only from the inputs"):
         check_compatibility(model, vision_region)
     assert check_compatibility(model, text_region).kind == "full"
+
+
+def test_generation_declares_instruction_input_for_replay():
+    model = BrainScoreModel(identifier='answers', answer=lambda *args: 'yes')
+    assert 'instruction' in model.in_channels
+
+
+def test_generation_inputs_need_no_placeholder_extractors():
+    from brainscore_core.contract import TaskContext
+    model = BrainScoreModel(
+        identifier='output-only', in_channels={'text'},
+        answer=lambda stimulus_row, instruction, label_set: label_set[0],
+    )
+    assert model.in_channels == {'text', 'instruction', 'control'}
+    assert model.region_layer_map == {}
+    from brainscore_core.streaming_helpers import behavioral_response
+    stimuli = StimulusSet({'stimulus_id': ['s0'], 'sentence': ['hello']})
+    stimuli.identifier = 'output-only'
+    from brainscore_core.responses import Choice
+    result = behavioral_response(model, stimuli, TaskContext(instruction='Choose yes.',
+                                                             response=Choice(['yes', 'no'])))
+    assert result.values.tolist() == [[1.0, 0.0]]

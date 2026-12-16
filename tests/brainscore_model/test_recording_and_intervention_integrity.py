@@ -23,6 +23,7 @@ from brainscore_core.streaming import Session
 from brainscore_core.streaming_helpers import apply_state_change, stimulus_session
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+from tests.brainscore_model.routing_stand_ins import Extractor
 
 pytestmark = pytest.mark.unit
 
@@ -650,7 +651,7 @@ def test_a_reset_refused_inside_intact_leaves_every_state_as_it_was():
 
     def state():
         return (net.weight.item(), list(subject._interventions.active_interventions), subject._behavioral.task,
-                subject._behavioral.response_path, list(subject._behavioral.history),
+                list(subject._behavioral.history),
                 subject._recording_request.snapshot(), owner.resets)
     with subject._interventions.intact():
         before = state()
@@ -704,3 +705,61 @@ def test_a_task_no_part_can_answer_is_refused_before_any_pass(task_kind, parts, 
     with pytest.raises(ExecutionNotFeasibleError, match='cannot'):
         subject.participate(stimulus_session(stimuli, outputs, task))
     assert calls == [] and subject._behavioral.task is None
+
+
+class _CountingPolicy:
+    """Answers with the number of steps it remembers; reset() forgets them."""
+    def __init__(self):
+        self.history = []
+
+    def reset(self):
+        self.history.clear()
+
+    def __call__(self, row):
+        action = len(self.history)
+        self.history.append((row['observation'], action))
+        return {'motor': action}
+
+
+def test_model_reset_clears_policy_history():
+    model = BrainScoreModel('policy', policy=_CountingPolicy())
+    assert model.process({'observation': {}}) == {'motor': 0}
+    assert model.process({'observation': {}}) == {'motor': 1}
+    model.reset()
+    assert model.process({'observation': {}}) == {'motor': 0}
+
+
+def test_the_owner_of_a_bound_method_part_is_reset():
+    """A part given as a bound method has its object reset, as a part with reset() is."""
+    policy = _CountingPolicy()
+    model = BrainScoreModel('policy', policy=policy.__call__)
+    model.process({'observation': {}})
+    model.reset()
+    assert model.process({'observation': {}}) == {'motor': 0}
+
+
+def test_provider_reset_attempts_remaining_providers_after_failure():
+    class Provider:
+        def __init__(self, fail=False):
+            self.fail, self.calls = fail, 0
+        def __call__(self, *args, **kwargs):
+            return None
+        def reset(self):
+            self.calls += 1
+            if self.fail:
+                raise ValueError('reset failed')
+    first, second = Provider(True), Provider()
+    model = BrainScoreModel('providers', policy=first, answer=second,
+                            extractor={'text': second})
+    with pytest.raises(RuntimeError, match='not clean'):
+        model.reset()
+    assert first.calls == second.calls == 1
+
+
+def test_shared_extractor_resets_once_across_modalities():
+    extractor = Extractor()
+    resets = []
+    extractor.reset = lambda: resets.append(True)
+    model = BrainScoreModel(identifier='shared', extractor={'vision': extractor, 'text': extractor})
+    model.reset()
+    assert resets == [True]

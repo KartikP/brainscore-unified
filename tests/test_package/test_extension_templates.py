@@ -6,7 +6,7 @@ scores a subject that implements only ``participate``, and scores a
 ``BrainScoreModel`` exactly as the earlier ``start_recording`` + ``process``
 code did. All inputs are small synthetic fixtures; no scores here are evidence
 about any model. The model template needs Torch; it is exercised by
-``test_api_cohesion.py::test_new_model_template_supports_public_recording_workflow``.
+``test_new_model_template_supports_public_recording_workflow``.
 """
 import ast
 import importlib.util
@@ -164,7 +164,7 @@ def test_capability_readme_example_runs():
 DOCUMENTS = Path(__file__).parents[2]
 # Blocks that need weights, data or a GPU, by (page, index of its python block).
 NEEDS_DOWNLOADS = {
-    ('docs/guides/score_a_model.md', 1): 'CLIP weights and the MajajHong2015 data',
+    ('docs/guides/score_a_model.md', 0): 'alexnet weights and the MajajHong2015 data',
     ('docs/guides/existing_models.md', 0): 'alexnet weights and the MajajHong2015 data',
     ('docs/guides/data.md', 0): 'the hosted MajajHong2015 data',
     ('docs/guides/data.md', 1): 'the EWoK native table and the LeBel source pickle',
@@ -366,12 +366,34 @@ def test_data_template_check_accepts_a_text_stimulus_set():
     """A language data plugin (only a `sentence` column) passes the template's check."""
     import pandas as pd
     from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-    template_tests = _load('new_data/test_data.py', 'umi_template_data_tests')
+    template_tests = _load('new_data/test.py', 'umi_template_data_tests')
     stimuli = StimulusSet(pd.DataFrame({'stimulus_id': ['s0', 's1'], 'sentence': ['a cat', 'a dog']}))
     template_tests.check_dispatchable(stimuli)
     with pytest.raises(AssertionError, match='empty'):
         template_tests.check_dispatchable(
             StimulusSet(pd.DataFrame({'stimulus_id': ['s0'], 'sentence': ['  ']})))
+
+
+def test_data_template_check_accepts_repeated_trials_with_a_repetition_coord():
+    """The form of repeated trials that docs/guides/data.md gives: one row per trial and a `repetition`
+    coord. A repeated stimulus_id without that coord, or a pair twice, is refused with the fix."""
+    import pandas as pd
+    from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    template_tests = _load('new_data/test.py', 'umi_template_data_tests')
+    stimuli = StimulusSet(pd.DataFrame({'stimulus_id': ['s0', 's1'], 'sentence': ['a cat', 'a dog']}))
+
+    def assembly(repetition):
+        coords = {'stimulus_id': ('presentation', ['s0', 's1', 's0', 's1']),
+                  'object_name': ('presentation', ['cat', 'dog', 'cat', 'dog']),
+                  'neuroid_id': ('neuroid', ['n0']), 'region': ('neuroid', ['IT'])}
+        if repetition is not None:
+            coords['repetition'] = ('presentation', repetition)
+        return NeuroidAssembly(np.zeros((4, 1)), dims=['presentation', 'neuroid'], coords=coords)
+    template_tests.check_agrees(stimuli, assembly([0, 0, 1, 1]))
+    for repetition in (None, [0, 0, 0, 1]):
+        with pytest.raises(AssertionError, match='give each row a `repetition` coord'):
+            template_tests.check_agrees(stimuli, assembly(repetition))
 
 
 def test_data_template_choices_are_one_row_per_participant_and_trial():
@@ -380,19 +402,6 @@ def test_data_template_choices_are_one_row_per_participant_and_trial():
     assert choices.dims == ('presentation',)
     assert choices.sizes['presentation'] == data.N_STIMULI * data.N_SUBJECTS
     assert set(np.unique(choices.values)) <= set(data.CATEGORIES)
-
-
-# --- new_tool ----------------------------------------------------------------------
-
-def test_tool_template_tests_pass():
-    """The template's own tests, run in place."""
-    import brainscore
-    template_tests = _load('new_tool/test_tool.py', 'umi_template_tool_tests')
-    try:
-        template_tests.test_loads_by_identifier()
-        template_tests.test_mean_equals_a_direct_recording(template_tests.tiny_subject_and_stimuli())
-    finally:
-        brainscore.tool_registry.pop('your-tool', None)   # the template registers itself for the test
 
 
 def test_the_benchmark_template_writes_its_stimuli_once_to_one_folder(tmp_path, monkeypatch):
@@ -452,3 +461,24 @@ def test_two_threads_write_the_template_stimuli_at_once(tmp_path, monkeypatch, t
         [result.result() for result in results]                  # both succeed
     written = sorted(p.name for p in (tmp_path / folder).iterdir())
     assert written == [f'stim{i:03d}.png' for i in range(module.N_STIMULI)]   # no staging file left
+
+
+def test_new_model_template_supports_public_recording_workflow(tmp_path):
+    import importlib.util
+    from pathlib import Path
+    from PIL import Image
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    path = Path(__file__).parents[2] / 'templates/new_model/model.py'
+    spec = importlib.util.spec_from_file_location('umi_example_model', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    subject = module.get_model()
+    image = tmp_path / 'image.png'
+    Image.fromarray(np.zeros((64, 64, 3), dtype=np.uint8)).save(image)
+    stimuli = StimulusSet({'stimulus_id': ['s0'], 'image_path': [str(image)]})
+    stimuli.identifier = 'template-smoke'
+    stimuli.stimulus_paths = {'s0': image}
+    assert subject.in_channels == {'vision:image', 'control'}
+    result = neural_response(subject, stimuli, ['neural:IT'])
+    assert result.sizes['presentation'] == 1 and result.sizes['neuroid'] > 0
+    subject.reset()

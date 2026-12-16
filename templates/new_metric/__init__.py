@@ -1,8 +1,8 @@
 """Registers your metric in brainscore.metric_registry so load_metric('your-metric') works.
 
-To install: copy this folder to ``brainscore/metrics/your_name/``; it registers by
-its presence (no other file changes). Put the
-test in ``tests/test_metrics/test_<your_name>.py``.
+``python -m brainscore.new metric <identifier>`` makes this folder in ``brainscore/metrics/``;
+it registers by its presence there (no other file changes). Put the
+test in ``test.py`` beside this file.
 """
 from brainscore import metric_registry
 from .metric import YourMetric

@@ -8,7 +8,7 @@ for your own machine; they are not limits that the code checks.
 ## How to read the columns
 
 - **Result**: the value of `float(score)`, or the reason that the pair gives no value. N/A is the result of a pair
-  that does not fit (see [Score a model](score_a_model.md#a-model-on-brain-data), step 1): the value is NaN.
+  that does not fit (see [Score a model](score_a_model.md#when-there-is-no-score)): the value is NaN.
 - **Wall time**: the time of the process of the pair, from start to end: imports, downloads and the score.
 - **Peak memory**: the largest resident memory (RSS) of that process.
 - **Download**: the size of the files (model weights and data) that the pair wrote into the empty home.
@@ -17,7 +17,7 @@ for your own machine; they are not limits that the code checks.
 
 | Kind | Model | Benchmark | Result | Wall time | Peak memory | Download |
 |---|---|---|---|---|---|---|
-| closed loop | the random-move subject of [Score a model](score_a_model.md#a-first-score-with-no-download) (seed 0) | `GridGame-reach-5x5` | 0.5333 | 45 s | 0.2 GB | 0 |
+| closed loop | the random-move subject of [Score a model](score_a_model.md#no-download-check-your-install) (seed 0) | `GridGame-reach-5x5` | 0.5333 | 45 s | 0.2 GB | 0 |
 | text | `distilgpt2` | `Futrell2018-pearsonr` | 0.4113 | 14 min | 2.6 GB | 0.36 GB |
 | text | `gpt2-small` | `Pereira2018.243sentences-ridge` | 0.8353 | 84 s | 2.2 GB | 0.61 GB |
 | behavior | `alexnet` | `Geirhos2021colour-top1` | 0.8641 | 8.2 min | 1.3 GB | 0.39 GB |
@@ -65,6 +65,13 @@ variable, the download check stops the two large models in a process with no ter
 ## Larger benchmarks
 
 `Gifford2022-EEG-things-3000`, the small form of the THINGS EEG2 benchmark, needs 11.4 to 11.9 GB of host memory
-for `alexnet` and `pixels`. For `random-vit-b-32` it needs 94.6 GB with the activation store on; not measured with
-the store off. See
+for `alexnet` and `pixels` on a large machine. For `random-vit-b-32` it needs 94.6 GB with the activation store on.
+The benchmark turns the store off when the response comes in parts of layers, and keeps it on for one part only when
+5 copies of the response fit in memory. On this machine (16 GB, no GPU): `random-vit-b-32` 0.044640 in 12 parts with
+the store off, 127 min, 12.6 GB peak; `alexnet` 0.237667 with the store on, 78 min, 13.1 GB peak. A later run of the
+same model and stimuli in parts computes the model passes again. See
 [its README](../../brainscore/benchmarks/gifford2022/README.md#the-small-form).
+It reads the data of the full form. Brain-Score hosts them for its organization only; without that access, build
+them first with `python -m brainscore.data package things-images --accept-licence` (the THINGS images), then
+`python -m brainscore.data package things-eeg2` (the EEG files). The
+[data README](../../brainscore/data/things_eeg2/README.md#rebuild) states the source, the terms and the disk space.

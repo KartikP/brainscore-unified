@@ -1,24 +1,19 @@
 # Template: a new metric
 
-A metric compares two assemblies and returns a `Score`. See `EXTENDING.md` (Seam 3) for the
-full contract.
+A metric compares two assemblies and returns a `Score`. `python -m brainscore.new metric <identifier>` makes a
+metric folder from this template: `__init__.py` holds the one registry line, `metric.py` the metric
+(`__call__(assembly1, assembly2) -> Score`; state the coordinates each assembly must carry, and fail on a
+mismatch), and `test.py` its tests. The shipped metrics are listed in
+[Write a benchmark](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/write_a_benchmark.md#metrics) (`docs/guides/write_a_benchmark.md`).
 
-## Use it
-
-1. Copy this folder to `brainscore/metrics/<your_name>/`.
-2. Edit `metric.py`. Implement `__call__(assembly1, assembly2) -> Score`. Document the coords
-   each assembly must carry, and fail loudly on a mismatch.
-3. Edit `__init__.py`. Pick your metric identifier in `metric_registry['<your-id>']`.
-4. Nothing else to edit: the folder registers by its presence.
-5. Move `test_metric.py` to `tests/test_metrics/test_<your_name>.py`, adapt it and run it (`pytest tests/test_metrics/test_<your_name>.py`).
-
-From the `templates/` folder, with the data template for an assembly:
+From the `templates/` folder, with the toy assembly of the metric test:
 
 ```python
 import brainscore
-import new_data, new_metric          # registers 'your-measurements' and 'your-metric'
+import new_metric                    # registers 'your-metric'
+from new_metric.test import _toy_assembly
 
-measured = brainscore.load_dataset('your-measurements')
+measured = _toy_assembly()
 metric = brainscore.load_metric('your-metric')
 print(round(float(metric(measured, measured)), 6))   # identical assemblies: 1.0
 ```
@@ -82,17 +77,9 @@ print(float(majority_agreement(session.collect('behavior:choice'), people)))   #
 The third answer is invalid ('unsure' is not an option), so it counts as wrong. In a
 benchmark, pass the answer to `benchmark_score(..., answers=answer, answer_policy=...)`, which
 also writes `n_valid`, `n_invalid` and `n_missing`; see "Trial states on a score" in
-[Behavior](../../docs/guides/behavior.md) and the worked benchmark in
-[External libraries](../../docs/guides/external_libraries.md).
+[Behavior](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/behavior.md) (`docs/guides/behavior.md`) and the worked benchmark in
+[External libraries](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/external_libraries.md) (`docs/guides/external_libraries.md`).
 
 ## Worked reference
 
-`brainscore/metrics/topographic/` (`load_metric('topographic-alignment')`) is a complete,
-non-trivial example: it scores a model's spatial unit layout against cortical topography via the
-correlation-vs-distance profile. Read it alongside this template.
-
-## Keep axes separate
-
-Don't overload one metric to mean several things. Predictivity, RSA, topographic alignment, and
-SCA-style representational alignment are *distinct* metrics that answer distinct questions; register
-them separately.
+`brainscore/metrics/topographic/` (`load_metric('topographic-alignment')`) is a complete example. Register predictivity, RSA, topographic alignment and other comparisons as separate metrics; do not make one metric mean several things.

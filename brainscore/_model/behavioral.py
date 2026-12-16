@@ -1,9 +1,11 @@
 """How a BrainScoreModel answers a behavioral task.
 
-One chooser (``_choose_path``) picks the part that answers: ``generation``
-(the ``reply`` part, or the ``answer`` part), ``likelihood`` or ``readout``.
-One entry (``respond``) answers the stimuli and records regions during the
-same presentation. A task states its ``response`` (Choice, Scale, Text); the
+This module only answers. The session's plan (``plan``) chose the part that
+answers, once, with ``owners.choose_part``: ``generation`` (the ``reply`` part,
+or the ``answer`` part), ``likelihood`` or ``readout``. ``start_task`` fits the
+readout when the plan names it; one entry (``respond``) reads the plan, answers
+the stimuli and records regions during the same presentation. Outside a session
+both refuse. A task states its ``response`` (Choice, Scale, Text); the
 bare ``behavior`` channel carries the same answer as the response's first
 format. The packaging is in ``answers``; the recording during the answering
 pass is in ``recording``; the owner of each answer format is in ``owners``.
@@ -22,7 +24,7 @@ import numpy as np
 from . import answers, parts
 from .dispatch import detect_modalities, extract_for_modality, pick_modality, record
 from .answers import VERBATIM_IN_TEMPLATE, VERBATIM_LOG_PROBABILITIES, _on_scale_steps
-from .owners import ANSWER_METHODS, LOG_PROBABILITIES, _formats_by_part, statement_hint
+from .owners import ANSWER_METHODS, LOG_PROBABILITIES, _PROBABILITY_SIDE
 from .recording import gather_region, openable_paths, per_stimulus, region_modality, region_selector
 
 
@@ -61,10 +63,6 @@ class BehavioralReadout:
         # With memory='trial_history': the episode's earlier trials as (prompt, reply),
         # kept from begin until end (BrainScoreModel._begin_episode empties it).
         self.history: list = []
-        # The part that answers ('generation', 'likelihood' or 'readout') and, for
-        # a Choice that asks for them, where its implied probabilities come from.
-        self.response_path: Optional[str] = None
-        self.probability_source: Optional[str] = None
         # The last configuration that completed (mark_configured), so the same
         # task can reuse it after a session gave the caller's task back.
         # Dropped when the model changes or is reset.
@@ -76,8 +74,7 @@ class BehavioralReadout:
         self._resets = 0    # counts resets, so a session does not undo one
 
     _STATE = ('task', 'readout_classifier',
-              'configured_from', '_configured_as', '_stale', 'history',
-              'response_path', 'probability_source')
+              'configured_from', '_configured_as', '_stale', 'history')
 
     @staticmethod
     def _fitting_content(fitting) -> Any:
@@ -217,12 +214,12 @@ class BehavioralReadout:
         self._restore(current)
         return False
 
-    def start_task(self, task: TaskContext, formats) -> None:
-        """Configure ``task``; fit the readout when it serves the requested ``formats``.
+    def start_task(self, task: TaskContext) -> None:
+        """Configure ``task`` for the running session; fit the readout when its plan names it.
 
-        ``formats`` are the outputs a session requests; a later session that
-        requests a format the readout serves fits it then (``fit_for``).
-        Fitting stimuli reach the readout with only the input modalities the
+        A later session whose plan names the readout fits it then (``fit_for``).
+        Outside a session it is refused (``RuntimeError``): answers come only
+        from a session, whose plan chose the part that answers. Fitting stimuli reach the readout with only the input modalities the
         model declares (rule 5.5); the caller's table is never changed. The
         same TaskContext object sent again, as a facade session does for every
         measurement, keeps the fitted readout; a new task, an edited one,
@@ -230,8 +227,9 @@ class BehavioralReadout:
         configuration that completed is recalled for the same unchanged
         task after a session gave the caller's task back.
         """
+        self._plan()
         if self.is_configured_for(task) or self.recall(task):
-            if self.fit_for(formats):
+            if self.fit_for():
                 self.mark_configured(self.configured_from or task)
             return
         from dataclasses import replace
@@ -242,14 +240,9 @@ class BehavioralReadout:
         try:
             self.task = declared
             self.validate_task(declared)
-            self.response_path = self.probability_source = self.readout_classifier = None
+            self.readout_classifier = None
             if declared.response is not None or declared.task_type != 'passive':
-                # A session chose the answering part once, in its plan.
-                planned = self._planned(declared, formats)
-                picks = [planned] if planned is not None else self._eligible_picks(declared)
-                self.response_path = picks[0][0]
-                self.probability_source = next((source for _, source in picks if source), None)
-                self.fit_for(formats, picks)
+                self.fit_for()
         except BaseException:
             self.abandon()   # a half-built task is never reused
             raise
@@ -273,69 +266,30 @@ class BehavioralReadout:
                 f"for example TaskContext(response=Choice(labels), fitting_stimuli=...), or "
                 f"task_type='passive'.")
 
-    def by_answer(self, task) -> bool:
-        """Within generation, whether the ``answer`` part answers ``task`` (else the ``reply`` part).
-
-        A plain Choice goes to answer= when it is wired: the call a
-        registration makes for a choice. The reply, which receives the full prompt,
-        answers task settings (verbatim, present, options per row), a Scale or a
-        Text, trial history, or when answer= is absent. A session decides it once,
-        in its plan. When the registration states a method of ``ANSWER_METHODS`` for the choice, the
-        answer part answers every Choice; a setting it cannot serve is refused.
-        """
-        from brainscore_core.responses import Choice
-        owner, response = self.owner, task.response
-        if self.owners.get('behavior:choice') in ANSWER_METHODS:
-            # The stated owner is the answer part: no reply stands in (rule 4.11).
-            return owner._answer is not None and isinstance(response, Choice)
-        return (owner._answer is not None and isinstance(response, Choice)
-                and not response.verbatim and task.present is None
-                and not isinstance(response.labels, str) and owner._memory != 'trial_history')
-
-    def _planned(self, task, formats):
-        """The answering part the running session's plan chose for ``task`` and ``formats``, or None."""
+    def _plan(self):
+        """The running session's plan; outside a session, a refusal."""
         plan = self.owner._session_plan
-        return None if plan is None or formats is None else plan.pick_for(task, formats)
+        if plan is None:
+            raise RuntimeError(f"Subject '{self.owner.identifier}' was asked to answer outside a "
+                               "session; answers come only from a session (participate).")
+        return plan
 
-    def _eligible_picks(self, task) -> list:
-        """The selection of each format ``task`` can be answered in, one format at a time.
+    def fit_for(self) -> bool:
+        """Fit the readout of the configured task once, when the session's plan names it.
 
-        The setup and its reuse both use it. The setup is keyed by the task alone:
-        a single format never crosses two parts, so every refusal comes before the
-        fit. A probability or log-probability format that no part serves is skipped: a session that
-        requests it is refused by its own selection, before any compute.
+        The plan names the readout when it answers the task or gives its
+        probabilities. Returns whether it fitted.
         """
-        from brainscore_core.compatibility import ExecutionNotFeasibleError
-        from brainscore_core.responses import response_channels
-        picks = []
-        for output in response_channels(task.response):
-            try:
-                picks.append(self._choose_path(task, [output]))
-            except ExecutionNotFeasibleError:
-                if output not in self._PROBABILITY_SIDE | {LOG_PROBABILITIES}:
-                    raise
-        return picks
-
-    def fit_for(self, formats=None, picks=None) -> bool:
-        """Fit the readout of the configured task once, when ``formats`` need it.
-
-        The readout is needed when it answers the task or owns a requested
-        format (``formats=None``: any format of the task). Returns whether it fitted.
-        """
+        plan = self._plan()
         if self.task is None or self.readout_classifier is not None:
             return False
-        if formats is None:
-            picks = picks or self._eligible_picks(self.task)
-        else:
-            picks = [self._planned(self.task, formats) or self._choose_path(self.task, formats)]
-        if not any('readout' in pick for pick in picks):
+        if 'readout' not in (plan.answer_part, plan.probability_part):
             return False
         self.fit_behavioral_readout(self.task.fitting_stimuli)
         return True
 
     def _clear_task(self) -> None:
         self.history = []
-        self.response_path = self.probability_source = None
         self.task = None
         self.readout_classifier = None
         self.configured_from = None
@@ -419,204 +373,6 @@ class BehavioralReadout:
             features = features.transpose('presentation', 'neuroid')
         return features
 
-    def _owner_serving(self, output, can, task, settings) -> Optional[str]:
-        """The owner of the answer format ``output``, when it can serve ``task`` (rule 4.11).
-
-        The owner is the stated part, or the one part that gives the format natively
-        (``behavior_map``). A part that only derives the format owns it only by a
-        statement. When the owner cannot serve the task form, the task is refused before
-        any compute: no other part answers a format it does not own. ``None``: no part gives it.
-
-        Limit: a subject whose only choice-giving part derives the choice (a likelihood-only
-        part set) and that states no choice owner is refused, with the statement to write, also
-        when it records a region with probabilities; write the statement the error names.
-        """
-        from brainscore_core.compatibility import ExecutionNotFeasibleError
-        formats = _formats_by_part(self.owner)
-        givers = sorted(p for p, given in formats.items() if output in given)
-        stated = self.owners.get(output)
-        owner = 'generation' if stated in ANSWER_METHODS else stated
-        if owner is None and givers:
-            raise ExecutionNotFeasibleError(
-                f"Subject '{self.owner.identifier}': the parts {givers} derive {output!r} and no "
-                f"owner is stated." + statement_hint(self.owner, [output]), task_type=task.task_type)
-        if owner is None or (stated not in ANSWER_METHODS
-                             and not (can.get(owner) or any(can.get(p) for p in givers))):
-            return None          # no part can serve it: the caller names what each needs
-        # A stated answer method is refused by name: the paths of the caller do not apply.
-        if not can.get(owner):
-            raise ExecutionNotFeasibleError(
-                f"Subject '{self.owner.identifier}': {output!r} is owned by {stated or owner!r}, which "
-                f"cannot serve this task"
-                + (f" (task settings: {', '.join(settings)})" if settings else '')
-                + '; no other part answers it. '
-                + ('Remove the named settings from the task' if settings else 'Change the task')
-                + f', or use a registration whose owner of {output!r} serves it.',
-                task_type=task.task_type)
-        return owner
-
-    # The formats of a response task on each side of a crossed likelihood/readout pair.
-    _CHOICE_SIDE = frozenset({'behavior', 'behavior:choice'})
-    _PROBABILITY_SIDE = frozenset({'behavior:probabilities', 'behavior:rt'})
-    _ANSWER_FORMATS = (('Choice', 'behavior:choice'), ('Scale', 'behavior:rating'),
-                       ('Text', 'behavior:text'))
-
-    def _choose_path(self, task, formats=(), recording: bool = False) -> Tuple[str, Optional[str]]:
-        """The part that answers ``task`` on the requested ``formats`` and the probability source.
-
-        The task decides what the subject does; the requested outputs decide what
-        is measured (Contract Rule 4.5). Under a choice task the owner of the
-        choice gives its answer, except that a session that requests only
-        probabilities or a reaction time, records no region (``recording``), has
-        trial memory ``'none'`` and a subject that keeps no trial history runs only
-        their owner: nothing reads that answer. The
-        owner of the probabilities runs when, and only when, the session requests
-        probabilities or a reaction time. A format that the session does not request needs no owner:
-        a reaction-time link names the rt format; it is no setting of the choice.
-
-        A session that requests ``behavior:log_probabilities`` is answered by the
-        likelihood, its only native owner: for a ``Segments`` task by its ``segment``
-        layout, else only for a verbatim Choice; the
-        choice and the probabilities it also requests come from that same pass
-        (``softmax_argmax``, ``softmax``), so the likelihood runs once. The owner
-        of the task's choice must also be able to serve the task, except in a
-        session that requests only the log probabilities, records no region, has
-        trial memory ``'none'`` and a subject that keeps no trial history.
-
-        A task with a response is answered by the owner of its answer format
-        (the response kind's own format: choice, rating or text) and, when
-        ``formats`` request probabilities or a reaction time, its implied
-        probabilities by the owner of ``behavior:probabilities`` (rule 4.11,
-        ``behavior_map``); an owner that cannot serve the task's settings
-        (``can`` below) is refused, no other part stands in. When the choice and the
-        probabilities have two owners, a likelihood and a readout, one pass
-        cannot give both: formats on one side are answered by that side's
-        owner, formats on both sides are refused.
-
-        A task that no part of the model can answer raises
-        ``ExecutionNotFeasibleError`` before any compute. Sessions refuse with
-        this choice; the refusal is an error of the run. A session makes it
-        once, in its plan (``_model/plan.py``).
-        """
-        return self._choose(task, formats, recording)
-
-    def _choice_owner_serves(self, task) -> None:
-        """Refuse a task whose choice format has no owner that can serve it (part of one choice)."""
-        self._choose(task, ['behavior:choice'])
-
-    def _choose(self, task, formats, recording=False):
-        from brainscore_core.compatibility import ExecutionNotFeasibleError
-        from brainscore_core.responses import Choice, Scale, Segments
-        owner, response = self.owner, task.response
-        if isinstance(response, Segments):
-            # Only a likelihood part that states the segment layout answers it (ADR-0075).
-            if owner._segment_likelihood is None:
-                raise ExecutionNotFeasibleError(
-                    f"Subject '{owner.identifier}' cannot give {LOG_PROBABILITIES} for a "
-                    "Segments task: its likelihood= part states no 'segment' layout "
-                    "(likelihood={'continuation': ..., 'segment': ...}).", task_type=task.task_type)
-            # The segment part scores the row's parts only: no instruction (it could stand in
-            # for the row's text) and no earlier trials. The parts each trial shows are checked
-            # before any call (_segment_answers).
-            shown = [name for name, on in (('an instruction', bool((task.instruction or '').strip())),
-                                           ("earlier trials (trial_memory='history')",
-                                            task.trial_memory != 'none')) if on]
-            if shown:
-                raise ExecutionNotFeasibleError(
-                    f"Subject '{owner.identifier}' scores the parts of a Segments row only; it "
-                    f"cannot show {' or '.join(shown)}.", task_type=task.task_type)
-            return 'likelihood', None
-        readout_wired = (owner._behavioral_readout_layer is not None
-                         and bool(owner._extractors) and task.fitting_stimuli is not None)
-        requested = set(formats)
-        log_probabilities = isinstance(response, Choice) and LOG_PROBABILITIES in requested
-        if log_probabilities and owner._likelihood is None:
-            # Log probabilities come only from a likelihood part: no readout, no guess.
-            raise ExecutionNotFeasibleError(
-                f"Subject '{owner.identifier}' cannot give {LOG_PROBABILITIES}: it comes only "
-                'from a likelihood= part.', task_type=task.task_type)
-        per_row = isinstance(response, Choice) and isinstance(response.labels, str)
-        verbatim = isinstance(response, Choice) and response.verbatim
-        if log_probabilities and not verbatim:
-            # The record's tokenization is known only for plain-text scoring.
-            raise ExecutionNotFeasibleError(
-                f"Subject '{owner.identifier}' gives {LOG_PROBABILITIES} only for a verbatim "
-                'Choice (Choice(..., verbatim=True)): its tokenization is then the plain text.',
-                task_type=task.task_type)
-        presented = task.present is not None
-        # A stated answer method is the answer part alone: the reply does not stand in.
-        answer_only = isinstance(response, Choice) and self.owners.get('behavior:choice') in ANSWER_METHODS
-        can = {
-            'generation': not log_probabilities and (owner._reply is not None and not answer_only or (
-                owner._answer is not None and isinstance(response, Choice) and not verbatim
-                and not presented and not (answer_only and owner._memory == 'trial_history'))),
-            'likelihood': owner._likelihood is not None and isinstance(response, Choice),
-            'readout': (readout_wired and isinstance(response, (Choice, Scale))
-                        and not log_probabilities and not per_row),
-        }
-        # The answer format: the log probabilities when the session requests them,
-        # else the response's first format. Its owner answers; a task form the owner
-        # cannot serve is refused (no other part stands in).
-        settings = [name for name, on in (('verbatim', verbatim), ('present', presented),
-                                          ('labels per row', per_row)) if on]
-        answer_format = (LOG_PROBABILITIES if log_probabilities
-                         else dict(self._ANSWER_FORMATS)[type(response).__name__])
-        source = None
-        wanted = requested & self._PROBABILITY_SIDE
-        # Nothing reads the answer of the choice owner: no region is recorded and no later trial reads this one.
-        unread = (not recording and task.trial_memory == 'none'
-                  and owner._memory != 'trial_history')
-        # The requested formats decide the passes: the probability owner runs (first,
-        # for a reply, so a recording comes from its pass) only when the session
-        # requests probabilities or a reaction time.
-        if isinstance(response, Choice) and wanted and not log_probabilities:
-            source = self._owner_serving('behavior:probabilities', {
-                'likelihood': owner._likelihood is not None,
-                'readout': readout_wired and not per_row}, task, settings)
-            if source is None:
-                raise ExecutionNotFeasibleError(
-                    f"Subject '{owner.identifier}' cannot give implied probabilities: "
-                    'it needs likelihood= or a readout (behavioral_readout_layer=, '
-                    'fitting_stimuli).', task_type=task.task_type)
-            if not requested - self._PROBABILITY_SIDE and unread:
-                # Only the probability side is requested, no region is recorded and no later
-                # trial reads this one: nothing reads an answer of the choice owner, so it
-                # needs none and only the probability owner runs (ADR-0063 decision 1,
-                # ADR-0073 decision 5).
-                return source, source
-        path = self._owner_serving(answer_format, can, task, settings)
-        if path is None:
-            needs = {'generation': 'reply= (or answer= for a plain Choice with none of the settings '
-                                   'verbatim, present)',
-                     'likelihood': 'likelihood= and a Choice',
-                     'readout': 'behavioral_readout_layer=, an extractor and fitting_stimuli'}
-            raise ExecutionNotFeasibleError(
-                f"Subject '{owner.identifier}' cannot give a {type(response).__name__} answer"
-                + (f" with the task settings {', '.join(settings)}" if settings else '')
-                + '. Paths tried: ' + '; '.join(f'{p} needs {need}' for p, need in needs.items()),
-                task_type=task.task_type)
-        if log_probabilities and not (requested == {LOG_PROBABILITIES} and unread):
-            # The task's choice format keeps an owner that can serve the task, as the setup
-            # of the task always checked (``_eligible_picks``); the likelihood answers it here.
-            # A session that requests only the log probabilities and that nothing else reads
-            # needs no choice owner (as the probability-only pass below).
-            self._choice_owner_serves(task)
-        if log_probabilities:
-            # One likelihood pass gives the log probabilities and what derives from them.
-            return path, (path if wanted else None)
-        if wanted and not requested - self._PROBABILITY_SIDE and unread:
-            # A probability-only session of a response with no implied probabilities.
-            return source, source
-        if {path, source} != {'likelihood', 'readout'}:
-            return path, source
-        if requested & self._CHOICE_SIDE and wanted:
-            raise ExecutionNotFeasibleError(
-                f"Subject '{owner.identifier}' cannot give choices from its {path} part "
-                f"and probabilities from its {source} part in one session; request one format "
-                "in the session, or state one owner for both outputs.",
-                task_type=task.task_type)
-        return (source, source) if wanted else (path, None)
-
     def respond(self, stimuli, channels, regions=()):
         """Answer a response task; return ``({channel: assembly}, {region: NeuroidAssembly})``.
 
@@ -627,10 +383,8 @@ class BehavioralReadout:
         so the recording is still the prompt pass.
         """
         from brainscore_core.responses import Choice, Scale, Segments, Text, labels_of
-        owner, task = self.owner, self.task
-        response, path, probability_source = task.response, self.response_path, self.probability_source
-        planned = self._planned(task, channels)
-        path, probability_source = planned or self._choose_path(task, channels, bool(regions))
+        owner, task, plan = self.owner, self.task, self._plan()
+        response, path, probability_source = task.response, plan.answer_part, plan.probability_part
         layers = {region: list(region_selector(owner, region).layer_paths) for region in regions}
         labels = labels_of(response)
         # Every trial's prompt is built first, so a bad layout fails before any compute
@@ -645,8 +399,8 @@ class BehavioralReadout:
         rt_source = None   # (float64 probabilities, row validity, record) for a reaction time
 
         # The outputs each part answers here: what the code below writes from its result.
-        probability_side = [c for c in channels if c in self._PROBABILITY_SIDE]
-        answer_side = [c for c in channels if c not in self._PROBABILITY_SIDE and c != LOG_PROBABILITIES]
+        probability_side = [c for c in channels if c in _PROBABILITY_SIDE]
+        answer_side = [c for c in channels if c not in _PROBABILITY_SIDE and c != LOG_PROBABILITIES]
         if path == 'readout':
             with parts.serving(channels):
                 values, neural = self._read_out_and_record(stimuli, layers)
@@ -676,20 +430,14 @@ class BehavioralReadout:
                         outputs, answers.in_order(values, labels), stimuli)
         else:
             score_first = path == 'generation' and probability_source == 'likelihood'
-            # Trial history without a reply or likelihood part: a session's plan refused it
-            # before any set-up; a direct call with no matching plan is refused here.
+            # Trial history without a reply or likelihood part: the session's plan refused it.
             remember = owner._memory == 'trial_history'
-            if planned is None and remember and owner._reply is None and owner._likelihood is None:
-                raise ValueError("memory='trial_history' needs reply= or likelihood=; answer= cannot see "
-                                 'earlier trials.')
 
             def with_history(prompt):
                 return replace(prompt, history=tuple(self.history)) if remember else prompt
 
             # Within generation: the answer part or the reply part (the plan's decision).
-            by_answer = (self.owner._session_plan.by_answer if planned is not None
-                         else self.by_answer(task))
-            by_reply = owner._reply is not None and not by_answer
+            by_reply = owner._reply is not None and not plan.by_answer
             if path == 'likelihood':
                 def call(row, prompt):
                     parts.note('likelihood', owner._likelihood, serves=channels)
@@ -954,8 +702,7 @@ class BehavioralReadout:
         # region in one session).
         from brainscore.model_helpers.extractors import LayerDtypesDiffer
         joint = None
-        plan = owner._session_plan
-        if (plan.regions_per_pass if plan is not None else 'all') == 'all':
+        if owner._session_plan.regions_per_pass == 'all':
             all_layers = self._readout_requests(layers, 'all')[0]
             try:
                 joint = extract(all_layers)

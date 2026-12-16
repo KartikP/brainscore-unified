@@ -10,7 +10,8 @@ from brainscore.experiments import (
     SessionProtocol, TorchInstrumentation,
 )
 from brainscore.run_record import RunRecord
-from brainscore.tools import attach_tools, list_tools, load_tool
+from brainscore import list_tools, load_tool
+from brainscore.tools import attach_tools
 from brainscore_core.contract import Subject
 from brainscore_core.events import Selection
 from brainscore_core.streaming import Session, StreamEvent

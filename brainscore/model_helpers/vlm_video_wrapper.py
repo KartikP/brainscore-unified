@@ -23,7 +23,7 @@ from brainscore.model_helpers.device import input_device
 from brainscore.model_helpers.extractors import CachingExtractor, LiveRecording, as_array, value
 
 
-__all__ = ['read_clip', 'clip_metadata', 'VLMVideoWrapper']
+__all__ = ['VLMVideoWrapper']
 
 
 def read_clip(path):

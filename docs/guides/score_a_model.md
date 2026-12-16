@@ -1,90 +1,86 @@
 # Score a model
 
-## A first score, with no download
+This page scores a real model on real brain data and says what the number means.
 
-`GridGame-reach-5x5` is a closed-loop benchmark: the subject moves on a 5 x 5 grid to
-reach a goal, on 15 boards that the benchmark generates from fixed seeds. It needs no
-data file and no model weights, so it runs on any machine in a few seconds. `GridGame-reach-5x5-text` is the same game with the board as text. It has no
-measured brain or behavior data: the score is the success rate divided by that of a
-greedy oracle (the ceiling). It shows the scoring path, not alignment with the brain.
+## Your first score
 
-A subject that moves at random is the floor of this benchmark:
-
-```python
-import brainscore
-from brainscore import BrainScoreModel
-from brainscore.harnesses.grid_game import random_action_policy
-
-# Subject with a random-move policy; it takes the rows of the picture board (the frame and the legal moves)
-subject = BrainScoreModel(identifier='random-moves', policy=random_action_policy(seed=0),
-                          policy_in_channels=('observation', 'vision:image'))
-score = brainscore.score(subject, 'GridGame-reach-5x5')
-print(float(score), score.attrs['success_rate'], score.attrs['random_floor'])
-# 0.5333333333333333 0.5333333333333333 0.3711111111111112
-```
-
-This random subject (seed 0) reaches the goal on more boards than the floor, which is the
-mean success rate of 30 random seeds (one seed gives 0.2 to 0.6). Score a different seed and
-the score moves; the floor does not. A subject with no `policy` part,
-such as `chance-baseline`, does not give the `motor` output, so this pair is N/A.
-
-## A model on brain data
-
-This example downloads the CLIP weights and the public MajajHong2015 data (no credentials
-needed), and a full run is slow on a laptop. [Laptop](laptop.md) gives the measured time and memory of pairs on a
-machine with 16 GB and no GPU:
+This scores the activity of AlexNet against recordings from macaque IT cortex:
 
 ```python
 import brainscore
 
-score = brainscore.score('clip-vit-b-32', 'MajajHong2015public.IT-pls')  # macaque IT recordings
-print(float(score), score.attrs.get('raw'))
+score = brainscore.score('alexnet', 'MajajHong2015public.IT-pls')
+print(float(score), float(score.attrs['raw']), float(score.attrs['ceiling']))
 ```
 
-The `Yeatman2021` behavior benchmarks need hosted files that are for the Brain-Score organization only, and they have no local build; [Data](data.md#datasets-in-the-unified-package) states for each data set whether a user without access can load it or build it.
+It needs no GPU and no credentials. On a machine with 16 GB of memory it downloads 0.79 GB, takes about 6 minutes and uses 2.1 GB of memory ([Laptop](laptop.md)). The first number is 0.4118.
 
-`score` accepts registered names or objects you built yourself. The random policy
-keeps its random state between runs, so build a new subject for a new score:
+## What the number means
 
-```python
-benchmark = brainscore.load_benchmark('GridGame-reach-5x5')
-subject = BrainScoreModel(identifier='random-moves', policy=random_action_policy(seed=0),  # a new subject
-                          policy_in_channels=('observation', 'vision:image'))
-score = brainscore.score(subject, benchmark)
-```
+`float(score)` is the number. `score.attrs` says what it is:
 
-The two arguments also have names: `brainscore.score(model_identifier=..., benchmark_identifier=...)`
-takes the same registered names or objects.
+| Attribute | Meaning |
+| --- | --- |
+| `raw` | How close the model came to the data, before the ceiling. |
+| `ceiling` | How well the data can be predicted at all, for example from the agreement of two halves of the data. |
+| `normalized` | Only on the benchmarks of this package, not on Brain-Score 2.0 benchmarks such as the first example. `True`: the number is made from `raw` and `ceiling`. `False`: there is no ceiling, the number is `raw`, and `attrs['reference']` says what it is read against. |
+| `status` | `'N/A'` only on a pair that does not fit. The number is then NaN, never zero. |
 
-What happens:
+For MajajHong2015, the metric fits the model units to each recorded unit on part of the images. It correlates the prediction with the recording on the other images. It takes the median correlation over the recorded units, and the mean of these medians over 10 splits: that is `raw`. The number is `raw` squared, divided by `ceiling`: the square of a correlation is the share of the variance that the model explains. Other benchmarks use other formulas ([How the number is made](../reference/scores.md#how-the-number-is-made-from-raw-and-ceiling)).
 
-1. **Compatibility check.** The subject's declared channels are compared with what the benchmark provides and requests. For an incompatible pair, known from the declarations, `score` returns the N/A result before any compute: the value is NaN (never zero), `attrs['status']` is `'N/A'`, `attrs['reason']` says why and `attrs['missing_channels']` names the channels. When a `BrainScoreModel` has a wired part that derives a missing answer format, the reason also names the registration line to write (for example `behavior_map={'behavior:choice': ('readout', 'argmax')}`). See [Core concepts, section 6](../02_core_concepts.md#6-compatibility).
-2. **Memory check.** One stimulus is run to estimate the memory the full benchmark needs. Pass `check_mem=False` to skip it. When no neural region is available for that probe (the benchmark names no `neural:<region>` output and no `region`, and no feature width is declared), the estimate is not made: one line says so and that memory is not guarded for the run. To estimate anyway, declare the width: `check_memory(model, benchmark, feature_dim=...)` or `feature_width` in the benchmark's execution plan. When the probe itself fails, one line gives its error. Every score of a pair that runs records the outcome in `attrs['memory_check']`: `'estimated'`, or `'not run: <reason>'`. An N/A result stops before the memory check and has no `memory_check`.
-3. **The benchmark runs** the subject through sessions and returns a `Score`. A subject that refuses a session when it starts (it cannot answer the requested outputs together, or has no part for the task) raises `ExecutionNotFeasibleError`: the pair passed the declared check, so the declarations do not yet express that limit, and there is no result. On an old benchmark, a refusal before any input reached the subject is N/A, with the refusal as the reason; a refusal after an input is an error. A malformed declaration also raises (`ValueError`). If the benchmark leaves an intervention active on the subject, `score` fails.
+## When two scores cannot be compared
 
-Every unified benchmark score carries the same attributes: `raw` (the metric value before any ceiling normalization), `ceiling` (the reference, a `Score`), `normalized` (whether the score is `raw` divided by a measured ceiling; when it is `False` the score is the raw value, and the ceiling is NaN with `attrs['status'] == 'not_estimated'`), `metric`, `benchmark_version`, `benchmark_identifier` and `compatibility`. A raw score and a normalized score are not on one scale.
+A raw score and a normalized score are not on one scale. Two benchmarks have other data, units and ceilings, so their numbers are not on one scale either. Before you interpret a score, compare it with a **null baseline** on the same benchmark:
 
-Every score from `score` also records how it was produced: `delivery` (`'listed'` when the sessions sent a list known up front, `'stream'` when they sent one event at a time, both as a tuple, or None when no session answered), `regions_per_pass` (the `BRAINSCORE_REGIONS_PER_PASS` setting the sessions ran under), `software` (the versions of python, numpy, torch, transformers, scikit-learn, xarray and the four Brain-Score packages; `environment_fingerprint`, a hash of the Python version, the platform and each installed package an import uses (the `sys.path` entries known at start: the `PYTHONPATH` entries, the site-packages folders, the user site and the folders their `.pth` files name; the first entry of a name counts) with its version and, where the installer recorded it, its repository commit or editable location, or `'unavailable: <reason>'` when package metadata cannot be read; `accelerator`, the device torch can use; and `math_threads`, the thread counts of torch and of each BLAS or OpenMP pool that `threadpoolctl` reports, as a sorted string such as `'openblas=16,openmp=8,torch=8'`, with `'not stated'` for a part that cannot be read) and `code_commits` (the commit of each imported Brain-Score package's checkout, from git or from a `COMMIT` file in an archive; `'not imported'` for a package the run did not import; None when the commit of an imported package is unknown). These settings can change the last digits of a score.
+- `random-vit-b-32` for image or text benchmarks: CLIP ViT-B/32 with random weights. It scores 0.1039 on this benchmark.
+- `chance-baseline` for a choice task.
+- A random policy for a closed-loop benchmark (see the install check below).
 
-`provenance` lists, for each subject that took part, the parts its sessions used and what each part states about itself (settings fingerprint, or for a hosted model API its provider, model and generation settings; where its parameters are, their dtypes, batch size; `'not stated'` where a part cannot say), and the activation store state. A subject that states no parts has `parts: 'not stated'`.
+[Lesson 5](../../notebooks/lessons/05_layers_and_regions.ipynb) shows why. Two runs of one pair can differ in the last digits.
 
-**Comparing two scores.** Two scores may be compared bit for bit only when their `environment_fingerprint` values are equal and not unavailable, their `accelerator` values are equal and stated, their `math_threads` records are equal and stated (the default follows the CPU count, and the count changes the last digits of a score), and every entry of `code_commits` is known (not None) and equal (`'not imported'` is a stated value: equal only to `'not imported'`). `bit_for_bit_comparable(first, second, commits_left_out=...)` in `brainscore_core.environment_check` applies this rule to two score `attrs`; `commits_left_out` names packages whose commits it does not compare, for a caller that compares them itself. Otherwise they are compared within the benchmark's stated tolerance; a missing commit is never equality. Equal fingerprints are necessary for a bit-for-bit comparison, not a proof that every imported file is equal: a module with no package metadata that shadows an installed package is not in the fingerprint.
+## When there is no score
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| `status == 'N/A'`, a missing input in `attrs['missing_channels']` | The benchmark sends something that the model does not read. | Choose a benchmark that sends an input of the model, or give the model a wrapper for it. |
+| `status == 'N/A'`, a missing output | The model has no part that gives it. | Add the part: a region in `region_layer_map`, an `answer` or `reply` part, or a `policy`. |
+| `status == 'N/A'`, the reason names a registration line | A part can derive the answer, but the model does not say which. | Add that line to the model. |
+| `brainscore.LoadError` with 403 | The data is private. | Build it locally with the command in the message, or choose a public benchmark ([Data](data.md)). |
+| `brainscore.LoadError`, a request to a server got no answer | No network, a wrong proxy, or no answer from the server that the plugin connects to. | Check the connection, the proxy setting or that server, then run again. |
+| `brainscore.LoadError`, absent local data or a large checkpoint | A file is not on the machine. | Do the step that the message gives. Catch `LoadError` to go on with the next pair. |
+| `MemoryError`, or a memory check refusal | The pair needs more memory than the machine has. | Choose a smaller pair from [Laptop](laptop.md), or use a GPU machine. |
 
 ## Find models and benchmarks
 
 ```python
-brainscore.list_models()         # identifier and source (unified, vision or language)
+import brainscore
+
+# identifier and source (unified, vision or language)
+brainscore.list_models()
 brainscore.list_benchmarks()
 ```
 
-These list every model identifier and benchmark identifier that `load_model` and `load_benchmark` can find, across the unified, vision and language codebases. Listing downloads nothing and imports no plugin.
+They download nothing.
 
-## Downloads and runtime
+## No download? Check your install
 
-The first run downloads model weights and benchmark data. Hosted data comes from Amazon S3: Brain-Score first tries your AWS credentials, from the places boto3 reads (`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or `aws configure`), then an anonymous request. Public files (for example `MajajHong2015public`) need no credentials. The rule for a hosted file is simple: a file that the request reaches is public; a refused request (403, with or without credentials) means the file is private. A load of a private file fails with `brainscore.LoadError`, which names the part that was refused (the stimulus set, or the neural or behavioral data) and gives the command that builds it locally from the source (`python -m brainscore.data package <data identifier>`), or says that it has no local build. Large checkpoints stop before downloading and report their size; set `BRAINSCORE_SKIP_MODEL_DOWNLOAD_CHECK=1` to allow them. Full benchmark runs of large models need a GPU machine.
+```python
+from brainscore import BrainScoreModel
+from brainscore.harnesses.grid_game import random_action_policy
 
-## Reading a score
+subject = BrainScoreModel(identifier='random-moves',
+                          policy=random_action_policy(seed=0),
+                          policy_in_channels=('observation', 'vision:image'))
+score = brainscore.score(subject, 'GridGame-reach-5x5')
+print(float(score), score.attrs['random_floor'])
+# 0.5333333333333333 0.3711111111111112
+```
 
-- **Raw** is the metric value. **Ceiled** divides by the benchmark's ceiling and can exceed 1.
-- Compare a model with a **null baseline** that fits the benchmark before interpreting it: a random policy for a closed-loop benchmark (above), `random-vit-b-32` (CLIP ViT-B/32 with random weights; it downloads the CLIP configuration and processor) for image or text benchmarks, `chance-baseline` for a choice task (`behavior`, `behavior:choice`, `behavior:probabilities`). [Lesson 5](../../notebooks/lessons/05_layers_and_regions.ipynb) shows why.
-- The score's `attrs` record provenance: compatibility result, behavioral path, model and benchmark identifiers, the subject's traits (`subject_traits`) and the trial memory (`trial_memory`). `requested_outputs` names the outputs the benchmark requested (a subject's `out_channels` are the outputs it can give), `model_identifier` the scored subject and `entry_point` the `score()` that made the score (`'brainscore'`, `'brainscore_vision'` or `'brainscore_language'`).
+A subject that moves at random plays a grid game. It has no brain data and tests only the scoring path.
+
+## Details
+
+- [How a score is made and recorded](../reference/scores.md): the metrics of each benchmark, the memory check, the steps inside `score`, and the record of each score.
+- [Laptop](laptop.md): measured time and memory of pairs on 16 GB with no GPU.
+- [Data](data.md): public and private data, and local builds.
+- [Existing models](existing_models.md): the models of Brain-Score 2.0.

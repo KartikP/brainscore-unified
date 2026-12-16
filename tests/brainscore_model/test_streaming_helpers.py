@@ -6,7 +6,7 @@ from brainscore import BrainScoreModel, LayerSelector
 from brainscore_core.responses import Choice
 from brainscore_core.contract import TaskContext
 from brainscore_core.events import Perturbation, PerturbationApplied, Selection, StateChange
-from brainscore_core.streaming import StreamEvent
+from brainscore_core.streaming import StreamEvent, Session
 from brainscore_core._sessions.buffered import _state_change_session
 from brainscore_core.streaming_helpers import (
     apply_state_change,
@@ -37,6 +37,8 @@ from .test_state_change import (
     _counting_state_change_fn,
     _make_model as _make_state_change_model,
 )
+import pytest
+from tests.brainscore_model.routing_stand_ins import Extractor
 
 
 def _metadata_stimulus_set():
@@ -517,3 +519,51 @@ def test_a_state_change_session_produces_handle_and_ack_event():
     assert applied.handle_id in state["installed"]
     assert session.emitted[0].meta["handle_id"] == applied.handle_id
     assert session.emitted[0].payload is applied
+
+
+def test_common_session_collects_neural_output_without_helper_class():
+    model = BrainScoreModel(identifier='session', region_layer_map={'IT': 'x'},
+                            extractor={'vision': Extractor()})
+    session = stimulus_session(StimulusSet({'image_path': ['x']}), ('neural:IT',))
+    model.participate(session)
+    assert session.collect().shape == (1, 4)
+
+
+def test_common_session_keeps_catalog_events_and_refuses_unknown_channels():
+    session = Session([StreamEvent('text', 'hello', 0)])
+    session.respond(StreamEvent('motor', 7, 0))          # a harness-defined payload
+    assert session.collect()[0].payload == 7
+    with pytest.raises(ValueError, match='failed the channel catalog'):
+        session.respond(StreamEvent('custom', 7, 0))     # not in the catalog
+
+
+def test_explicit_source_is_independent_of_behavioral_task_configuration():
+    from brainscore_core.contract import TaskContext
+    from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly
+    seen = []
+    def generate(model, stimuli, task):
+        seen.extend(stimuli.sentence)
+        return BehavioralAssembly(np.ones((len(stimuli),)), dims=['presentation'],
+                                  coords={'stimulus_id': ('presentation', list(stimuli.stimulus_id))})
+    task = TaskContext(task_type='label', instruction='choose',
+                       metadata={'stimulus_set': StimulusSet({'sentence': ['wrong']})})
+    explicit = StimulusSet({'sentence': ['actual'], 'stimulus_id': ['1']})
+    # Check the driver directly, so this test isolates task/source composition.
+    from brainscore_core.session_drivers import drive_behavior_session
+    from types import SimpleNamespace
+    subject = SimpleNamespace(start_task=lambda context: None,
+                              process=lambda stimuli: generate(None, stimuli, task))
+    session = stimulus_session(explicit, ['behavior'], task=task)
+    drive_behavior_session(subject, session)
+    assert seen == ['actual']
+    assert session.collect().shape == (1,)
+
+
+@pytest.mark.parametrize('streaming', [False, True])
+def test_common_session_collects_batch_and_streamed_assemblies(streaming):
+    model = BrainScoreModel(identifier='delivery', region_layer_map={'language': 'x'},
+                            extractor={'text': Extractor()})
+    session = stimulus_session(StimulusSet({'sentence': ['one', 'two'], 'stimulus_id': ['1', '2']}),
+                            ['neural:language'], streaming=streaming)
+    model.participate(session)
+    assert session.collect().shape == (2, 4)

@@ -13,7 +13,7 @@ from brainscore.model_helpers.text_wrapper import TextWrapper
 from brainscore.model_helpers.vlm_vision_wrapper import VLMVisionWrapper
 from brainscore.model_helpers.video_wrapper import VideoWrapper
 from brainscore.model_helpers.audio_wrapper import AudioWrapper
-from tests.test_package.test_umi_review_regressions import language_pair, _stimuli
+from tests.text_pair_stand_ins import language_pair, _stimuli
 
 
 class Settings:

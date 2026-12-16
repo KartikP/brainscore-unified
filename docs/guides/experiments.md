@@ -232,7 +232,7 @@ hooks are on only inside the `with` block, and it adds no forward pass.
 
 ```python
 import torch
-from brainscore.tools import load_tool
+from brainscore import load_tool
 
 network = torch.nn.Conv2d(3, 4, kernel_size=3)
 with load_tool('record-percept', target=network, denorm=([0.5] * 3, [0.25] * 3)) as window:

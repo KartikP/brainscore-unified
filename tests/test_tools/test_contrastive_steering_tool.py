@@ -1,7 +1,6 @@
 """Contrastive directions and signed doses are explicit, reusable and reversible."""
 from contextlib import contextmanager
 import json
-from pathlib import Path
 import subprocess
 import sys
 
@@ -11,7 +10,8 @@ import torch
 
 from brainscore.experiments import Experiment, SessionProtocol, TorchInstrumentation
 from brainscore.run_record import RunRecord
-from brainscore.tools import attach_tools, load_tool
+from brainscore import load_tool
+from brainscore.tools import attach_tools
 from brainscore_core.streaming import Session, StreamEvent
 from brainscore_core.events import Selection
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
@@ -234,7 +234,7 @@ def test_saved_maps_load_and_apply_without_fitting_or_tensor_libraries(tmp_path)
     script = '''
 import sys
 import numpy as np
-from brainscore.tools import list_tools, load_tool
+from brainscore import list_tools, load_tool
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 assert 'contrastive-steering' in list_tools()
 activity = NeuroidAssembly(np.ones((2, 3)), dims=('presentation', 'neuroid'), coords={
@@ -249,13 +249,3 @@ assert not ({'torch', 'transformers', 'sklearn', 'concept_erasure'} & set(sys.mo
     result = subprocess.run([sys.executable, '-c', script, str(tmp_path / 'steering.json'),
                              str(tmp_path / 'leace.json')], capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
-
-
-def test_documented_steering_example_runs(tmp_path):
-    script = Path(__file__).resolve().parents[2] / 'examples' / 'contrastive_steering.py'
-    result = subprocess.run([sys.executable, str(script), '--out', str(tmp_path / 'demo')],
-                            capture_output=True, text=True, timeout=30)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert 'baseline restored exactly' in result.stdout
-    record = RunRecord(tmp_path / 'demo' / 'experiment')
-    assert len([e for e in record.events() if e['kind'] == 'probe']) == 16

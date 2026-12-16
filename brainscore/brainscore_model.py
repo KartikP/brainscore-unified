@@ -37,6 +37,18 @@ def _channels(channels) -> Set[str]:
     return channels
 
 
+def _part_to_add(channel: str) -> Optional[str]:
+    """The part of a ``BrainScoreModel`` that gives the output ``channel``; None when the model has no such part."""
+    readout = 'a readout (behavioral_readout_layer=) with fitting_stimuli in the task'
+    if channel.startswith('neural:'):
+        return f"an extractor and region_layer_map={{{channel.partition(':')[2]!r}: <layer>}}"
+    return {'behavior': f'answer=, reply=, likelihood= or {readout}',
+            'behavior:choice': f'answer=, reply=, likelihood= or {readout}',
+            'behavior:probabilities': f'likelihood= or {readout}', 'behavior:rt': f'likelihood= or {readout}',
+            'behavior:rating': f'reply= or {readout}', 'behavior:text': 'reply=',
+            'behavior:log_probabilities': 'likelihood='}.get(channel)
+
+
 class BrainScoreModel(Subject):
     """The one concrete subject, assembled from parts (extractors, region map,
     answer, reply, likelihood, policy, intervention, capabilities). Evaluated
@@ -71,154 +83,52 @@ class BrainScoreModel(Subject):
         behavior_map: Optional[Mapping[str, Any]] = None,
         output_inputs: Optional[Mapping[str, Iterable[str]]] = None,
     ) -> None:
-        """A model (or, in principle, a human) evaluated through the unified interface.
+        """A model assembled from parts; each part you give lets it take part in more benchmarks.
 
-        Only ``identifier`` is always required; a feature-extraction model also
-        needs ``region_layer_map`` and an ``extractor`` (a modality -> extractor
-        mapping). Every other part is optional; each one enables another
-        evaluation path. All arguments after ``region_layer_map`` are keywords.
+        Only ``identifier`` is required. All arguments after ``region_layer_map`` are keywords.
+        How to use each part: docs/guides/wrap_your_model.md; answers: docs/guides/behavior.md.
 
-        :param identifier: unique model name.
-        :param model: the object intervention hooks and recording during a task
-            run against (e.g. the torch module); may be ``None`` for a
-            feature-extraction model whose extractors hold their own modules.
-        :param region_layer_map: brain region -> layer path (or a ``UnitSelector``).
-            With several extractor objects, a region that names none is
-            recorded from the input family (pictures and clips are one family)
-            whose extractors have its layer. A region names its extractor with
-            ``LayerSelector(name=..., modality=...)`` only when its layer name
-            is found in extractors of two input families; an extractor that
-            cannot list its layers (no ``layer_names()``) counts as having
-            every layer, so it can cause that. Two extractors of one family
-            with the same layers (an image and a video wrapper of one tower)
-            need no name, and neither does a model with one extractor object.
-        :param extractor: a modality -> extractor mapping. Each extractor is
-            called as ``extractor(stimuli, layers=...)`` and prepares its own
-            inputs. Image, text, audio and video wrappers all use this slot; the
-            keys declare the input modalities (a ``video`` key takes clips). A
-            fused extractor goes under a tuple of input types,
-            ``{('vision', 'text'): fused}``: one forward pass over all of a
-            stimulus's parts. It declares each type, and takes any stimulus that
-            brings several of them at once. An extractor keys its own activation
-            cache.
-        :param behavioral_readout_layer: layer on which to fit a behavioral readout.
-        :param answer: ``(stimulus_row, instruction, label_set) -> str``; the
-            model's reply to one choice trial. The model author words the prompt
-            (``instruction`` may be ``None``; core's ``Choice(label_set).directive()``
-            gives the answer line). It returns the generated text exactly, with
-            at most the echo of its own prompt removed: no change of case or
-            spaces. ``BrainScoreModel`` parses it with core's ``Choice.parse``, as
-            it parses a reply, and stores the text as the raw answer. A function
-            that returns a label still works: a label is a text that parses to
-            itself. As a reply may, it can return a ``StreamEvent`` with the text
-            as payload and extra data as meta; the meta goes into the answer
-            event.
-        :param reply: ``(prompt) -> str``; the model's raw reply to one trial.
-            ``prompt`` is a ``brainscore_core.responses.Prompt``: the trial's parts
-            in order (instruction, stimulus parts, the response's directive).
-            Parsing is the task's. Gives choices, ratings
-            and written answers. As a policy does, a reply may return a
-            ``StreamEvent`` instead, with the text as payload and extra data
-            (for example ``reasoning``, ``token_usage``) as meta; the meta goes
-            into the answer event. When the event holds several trials, each
-            key holds a list with one value per trial.
-        :param likelihood: ``(prompt, candidates) -> {candidate: log
-            probability}``; scores candidate replies without generating. Gives
-            choices and their implied probabilities. Run the prompt on its own
-            before any candidate, so a recording during scoring is the prompt pass.
-            Or a mapping by layout, ``{'continuation': that callable, 'segment':
-            (prompt) -> (values, parameters)}``: the ``segment`` entry answers a
-            ``Segments`` task on ``behavior:log_probabilities`` with one log
-            probability for each of the row's parts (``prompt.response.segments``),
-            given the earlier parts (``None`` for a part with no scored token), and
-            the record's parameters of what it computed (layout, context,
-            tokenization, aggregation, units). A plain callable states the
-            continuation layout only; a ``Segments`` task is then refused before
-            any call.
-        :param policy: ``row -> {output channel: payload}``; chooses an action for
-            closed-loop / embodied evaluation. A row is a mapping of channel ->
-            payload for one step; the policy needs no Brain-Score import. A value
-            may be a ``StreamEvent`` to attach meta (telemetry). A policy that keeps
-            episode state defines ``reset()``; it runs when an episode begins.
-        :param policy_in_channels: the input channels the policy reads (default
-            ``('observation',)``); a session sends it only these.
-        :param policy_out_channels: the output channels the policy answers on
-            (default ``('motor',)``); a benchmark may request any of them. Each
-            is a registered output channel; another name is refused here.
-        :param intervention: a mapping of intervention channel (``lesion``,
-            ``stimulation``, ``pharmacological``) to its part, a
-            ``StateChange -> (PerturbationApplied, cleanup)`` that applies a change
-            and returns its undo function. It declares the channels it names and
-            the ``perturbation`` output; a change on another channel, or on a
-            target outside the layers of ``region_layer_map`` and the modules and
-            parameters under them, is refused before the part runs. With no region
-            layer it declares nothing. Send changes with ``apply_state_change``.
-        :param memory: ``'trial_history'``: the model keeps earlier trials, earlier
-            steps and its responses from ``begin`` until ``end``; each trial's
-            prompt and reply reach ``reply`` and ``likelihood`` as
-            ``prompt.history``. It declares the ``memory:trial_history`` trait.
-            A stateful extractor (a recurrent model) keeps its own state the same
-            way. A ``begin`` clears that history and the episode state of every
-            part; it leaves interventions and the task setup. Under the
-            ``none`` trial memory every trial is its own episode, so
-            the history is empty at each trial; under ``history`` it grows
-            until ``end`` and never carries over to the next episode, session,
-            repetition or condition. ``None`` (default): the model keeps no
-            history, so every trial starts empty under either trial memory.
-            ``reset()`` also clears the task setup and the interventions.
-        :param in_channels: input channels taken without an extractor, for
-            example by a closed-weight ``answer`` function (``'text'``,
-            ``'vision:image'``). Extractor mappings already declare their
-            inputs; do not repeat them here. An intervention channel comes
-            only from ``intervention``.
-        :param required_channels: leave it out. State it only for one network
-            that cannot run unless it gets all of the listed inputs together
-            (for example a joint extractor); a model made of separate
-            extractors requires nothing, because each one runs alone. The
-            constructor checks only that each listed channel is declared, not
-            this claim.
-        :param capabilities: added capabilities (``brainscore.capabilities.Capability``
-            instances), each with its own settings; give each model its own
-            instances. An added capability runs a session that a built-in part
-            also claims.
-        :param visual_degrees: the visual field legacy vision benchmarks place
-            stimuli in; ignored by other benchmarks.
-        :param behavior_map: the owner of answer formats, for example ``{'behavior:rating':
-            'generation', 'behavior:probabilities': ('likelihood', 'softmax')}``. A part (``'generation'``, which is
-            ``answer``/``reply``; ``'likelihood'``; ``'readout'``; ``'similarity'``,
-            an ``answer`` that chooses by the similarity of an input to each
-            option; ``'classifier'``, an ``answer`` read from the network's own
-            fixed output classes, which answers only labels that map to its
-            classes; these two read no instruction) owns a format it gives natively; ``(part, conversion)`` owns a format the
-            part derives: the readout gives ``behavior:choice`` by
-            ``'argmax'``, the likelihood gives ``behavior:probabilities`` by
-            ``'softmax'`` and ``behavior:choice`` by ``'softmax_argmax'``. A
-            format with one native part is owned by it without a statement; a
-            format with two native parts (``behavior:rating``: ``reply`` and the
-            readout) needs one. ``behavior:rt`` follows the owner of
-            ``behavior:probabilities`` and is not stated. Bare ``behavior``
-            carries the answer of a response task under its first format, given
-            by the owner of that format; it is declared when ``answer`` or a
-            readout with an extractor is wired and takes no statement (a
-            statement that names it is refused);
-            ``behavior:choice`` is the choice of a ``Choice`` response. They
-            are different channels: neither is shorthand for the other. A
-            wrong statement is refused here with a message that says what to
-            write. The owner answers its channel. When the owner cannot serve a
-            task form, the session is refused before any compute: no other part
-            stands in. Log probabilities come only from ``likelihood``.
-            Limit: a registration that states ``similarity`` or ``classifier`` and also wires
-            ``reply`` is not built: the reply answers no Choice, and a Choice
-            setting the answer part cannot serve (verbatim, present, trial
-            history) is refused before compute; register such a model without
-            ``reply``.
-        :param output_inputs: the inputs that an answer part needs, by output
-            (rule 4.11, a part states the inputs that its answer needs), for
-            example ``{'behavior:choice': {'vision:image'}}`` for a choice made by
-            the similarity of a picture to each label. Pre-flight gives N/A when a
-            benchmark sends none of them. A region states its inputs in
-            ``region_layer_map``, not here. The property ``output_inputs`` lists
-            these entries with the region entries.
+        What the model is
+        :param identifier: the model's unique name; for a registered model, its registry key.
+        :param model: the network that interventions and recording during a task act on (for example the torch
+            module); the same object the wrappers hold. ``None`` is fine for a model that only records.
+
+        How it records
+        :param extractor: ``{input type: wrapper}``, such as ``{'vision': PytorchWrapper(...)}``; each wrapper is
+            called as ``extractor(stimuli, layers=[...])``. The keys declare the inputs (``'video'`` takes clips).
+        :param region_layer_map: ``{region: layer}``, such as ``{'IT': 'layer4'}``; each region becomes the output
+            ``neural:<region>``. Use ``LayerSelector(name=..., modality=...)`` when two input types share a layer name.
+        :param behavioral_readout_layer: a layer on which the model fits a classifier to the task's fitting stimuli;
+            it gives probabilities and ratings, and choices when ``behavior_map`` names them.
+
+        How it answers
+        :param answer: ``answer(*, stimulus_row, instruction, label_set) -> str``: the text the model generated for
+            one choice trial; Brain-Score reads the choice from it.
+        :param reply: ``reply(prompt) -> str``: the model's raw reply to one trial (choices, ratings, written text).
+        :param likelihood: ``likelihood(prompt, candidates) -> {candidate: log probability}``: scores each option
+            without generating (choices, probabilities, log probabilities).
+        :param behavior_map: which part gives an answer format that two parts give or that a part only derives, such
+            as ``{'behavior:choice': ('readout', 'argmax')}``; a wrong statement is refused with what to write.
+        :param output_inputs: the inputs an answer needs, such as ``{'behavior:choice': {'vision:image'}}``; a
+            benchmark that sends none of them is N/A.
+        :param memory: ``'trial_history'`` if the model keeps earlier trials of an episode (default ``None``).
+
+        How it acts
+        :param policy: ``policy(row) -> {output channel: payload}`` for one step of a game or robot task; a row is
+            ``{channel: payload}``. A policy that keeps state defines ``reset()``.
+        :param policy_in_channels: the inputs the policy reads (default ``('observation',)``).
+        :param policy_out_channels: the outputs it gives (default ``('motor',)``); each must be a registered channel.
+
+        How it is changed
+        :param intervention: ``{channel: part}`` for ``lesion``, ``stimulation`` or ``pharmacological``; a part is
+            ``part(state_change) -> (PerturbationApplied, undo)``. It acts only on the layers of
+            ``region_layer_map`` and the modules and parameters under them.
+
+        Rare
+        :param in_channels: inputs taken without a wrapper, for a model with no layers (``{'text'}``).
+        :param required_channels: leave it out, unless one network cannot run without all of these inputs together.
+        :param capabilities: ``Capability`` objects of your own; give each model its own ones.
+        :param visual_degrees: the visual field (degrees) of Brain-Score 2.0 vision benchmarks; others ignore it.
         """
         if memory not in (None, 'trial_history'):
             raise ValueError("memory must be None or 'trial_history'")
@@ -294,6 +204,20 @@ class BrainScoreModel(Subject):
         tools that hook the wired modules; dispatch does not read it.
         """
         return MappingProxyType(self._extractors)
+
+    @property
+    def model(self) -> Any:
+        """The network given as ``model=`` (read-only), for tools that act on it.
+
+        An ``AttributeError`` if none was given, so ``getattr(subject, 'model', None)`` is ``None``.
+        """
+        if self._model is None:
+            raise AttributeError(
+                f"model {self._identifier_str!r} has no network: its author gave no model= to "
+                f"BrainScoreModel. Give model=<network> where the model is built; for one layer of a "
+                f"Brain-Score 2.0 vision model, use load_model('legacy/<name>').legacy_model"
+                f".activations_model.get_layer(layer).")
+        return self._model
 
     def _declared_capabilities(self):
         from .capabilities.built_in import built_in_capabilities
@@ -377,14 +301,18 @@ class BrainScoreModel(Subject):
                     'part(state_change) -> (PerturbationApplied, undo_function), and a '
                     'region_layer_map, whose layers are the targets.'
                     if 'perturbation' in missing else '') + statement_hint(self, missing)
+            # The part to add for each missing output that no wired part derives (a derived one has its statement).
+            steps = [f'{channel!r} needs {_part_to_add(channel)}' for channel in missing
+                     if _part_to_add(channel) and not statement_hint(self, [channel])]
             raise ExecutionNotFeasibleError(
                 f"Subject {self.identifier!r} cannot answer {sorted(channels)} in one session: "
                 + (f"it does not produce {missing}" if missing
                    else 'no one part of it answers these outputs together')
                 + f"; out_channels: {sorted(self.out_channels)}.{hint}"
-                + ' The pair passed the declared compatibility check, so this limit is not'
-                ' expressed in the declarations of the subject or the benchmark; the session'
-                ' was refused and there is no result.',
+                + (f" Next step: add the part to the BrainScoreModel: {'; '.join(steps)}." if steps else '')
+                + ' The session was refused and there is no result. When the pair passed the declared'
+                ' compatibility check, this limit is not expressed in the declarations of the subject'
+                ' or the benchmark.',
                 channels=missing or channels)
         # An added capability that claims the session runs it, before a built-in one.
         winners = [c for c in claims if c in self._capabilities] or claims

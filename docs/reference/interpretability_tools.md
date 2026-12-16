@@ -33,22 +33,16 @@ This tool lives in `unified`. It uses the existing experiment instrumentation,
 layer selections, assemblies, records, and cleanup. It adds no subject methods
 or channels and does not change the existing behavioral readout.
 
-For a self-contained CPU example with a fixed synthetic text encoder:
-
-```bash
-python examples/linear_probe.py --out /tmp/new-linear-probe-demo
-```
-
-The example fits a color probe, saves and reloads it, attaches two instances
-around an ablation, then reuses it in a direct scope and checks restoration.
-Its phrases and encoder are synthetic; it demonstrates integration only.
+[Lesson 12](../../notebooks/lessons/12_read_and_change_information.ipynb) fits a probe on SqueezeNet activity, tests it on held-out
+images against a probe fitted on shuffled labels, and uses it as a fixed reader
+for LEACE and steering. It runs on a CPU with the bundled weights and images.
 
 ### Fit, save, and reload
 
 ```
-from brainscore.tools import load_tool
+from brainscore import load_tool
 
-probe = load_tool("linear-probe", target="language", name="gender")
+probe = load_tool("linear-probe", target="layers.20", name="gender")   # a layer name
 probe = probe.fit(
     discovery_activity,
     labels=discovery_labels,
@@ -60,8 +54,9 @@ loaded = load_tool("linear-probe", artifact="gender-probe.json", name="gender")
 probabilities = loaded.predict(evaluation_activity)
 ```
 
-`fit` returns a new fitted tool; the original learner is unchanged. Activity must
-have dimensions `(presentation, neuroid)`, a `layer` coordinate matching the
+`fit` returns a new fitted tool; the original learner is unchanged. The target is
+the name of the layer whose activity the probe reads, not a region. Activity must
+have dimensions `(presentation, neuroid)`, a `layer` coordinate equal to the
 target, and original integer unit addresses in `unit_index`,
 `neuron_number_in_layer`, or `neuroid_num`. MultiIndex coordinates are supported.
 An explicit subset `Selection` must match these addresses in order.
@@ -78,6 +73,18 @@ fitting-example count and a fingerprint of discovery features, labels and unit
 addresses. Supply checkpoint and dataset provenance explicitly. Unit/layout
 checks do not establish checkpoint identity; connect the same model revision
 when reusing the artifact. Existing files are never overwritten.
+
+### Get the network of a loaded model
+
+```
+import brainscore
+from brainscore.experiments import TorchInstrumentation
+subject = brainscore.load_model("<model identifier>")
+net = subject.model  # the network its author gave as model=
+instrumentation = TorchInstrumentation(net)
+```
+
+Without `model=`, a `BrainScoreModel`'s `AttributeError` says so; another `Subject`'s does not. For one layer of a Brain-Score 2.0 vision model (`brainscore.load_model("legacy/<name>")`), use `subject.legacy_model.activations_model.get_layer(name)`.
 
 ### Use several tools in a protocol
 
@@ -186,18 +193,12 @@ Install the fitting dependency with `pip install 'brainscore[interpretability]'`
 in your coordinated UMI environment. Loading a learner or applying a saved map
 offline does not import the fitter, PyTorch, or transformers.
 
-Run a self-contained CPU fixture with:
-
-```bash
-RESULTCACHING_DISABLE=1 python examples/leace.py --out /tmp/new-leace-demo
-```
-
-It reuses a fitted eraser and two probes on a fixed synthetic text encoder,
-compares baseline/erased/restored conditions and checks restoration. It is an
-integration demonstration, not a trained-model or human validation.
+[Lesson 12](../../notebooks/lessons/12_read_and_change_information.ipynb) erases "animal or vehicle" from one SqueezeNet layer,
+compares it with an eraser fitted on shuffled labels, and runs a benchmark with
+and without the eraser. It is one demonstration on 120 images, not a validation.
 
 ```
-from brainscore.tools import load_tool
+from brainscore import load_tool
 
 eraser = load_tool("leace", target="language").fit(
     discovery_activity, discovery_labels,
@@ -282,19 +283,12 @@ not supply prompt construction, pairing, token alignment or a generation-token
 scheduler. Balanced paired examples have the same mean difference; unmatched
 groups can encode nuisance differences. Design those controls in the protocol.
 
-Run the self-contained CPU example without model downloads:
-
-```bash
-RESULTCACHING_DISABLE=1 python examples/contrastive_steering.py --out /tmp/new-steering-demo
-```
-
-It saves one direction, reloads two signed doses, observes both through before/
-after probes in one experiment, and checks exact restoration on a fixed
-synthetic encoder. This qualifies integration on that fixture, not real-model
-or human effects.
+[Lesson 12](../../notebooks/lessons/12_read_and_change_information.ipynb) steers one SqueezeNet layer at two opposite strengths,
+reads the effect with a fixed probe, and shows why a benchmark whose readout is
+fitted again on the steered layer does not change.
 
 ```
-from brainscore.tools import load_tool
+from brainscore import load_tool
 
 direction = load_tool("contrastive-steering", target="language", strength=0.5).fit(
     discovery_activity, discovery_labels,

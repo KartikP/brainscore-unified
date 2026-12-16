@@ -7,7 +7,8 @@ import torch
 from brainscore.experiments import Experiment, TorchInstrumentation
 from brainscore.experiments.runner import Tool
 from brainscore.run_record import RunRecord
-from brainscore.tools import attach_tools, list_tools, load_tool
+from brainscore import list_tools, load_tool
+from brainscore.tools import attach_tools
 from brainscore.tools.percept_window import PerceptWindow
 from tests.test_tools.test_ablation_tool_loader import FixtureSubject, protocol
 from tests.test_tools.test_patch_tool_loader import reference

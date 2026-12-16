@@ -9,7 +9,7 @@ from brainscore_core.contract import Subject
 from brainscore_core.streaming import Session
 
 
-__all__ = ['ProvenanceSubject', 'NOT_STATED', 'state_settings_as', 'session_entry']
+__all__ = ['ProvenanceSubject', 'NOT_STATED', 'state_settings_as']
 
 
 def _attach(provenance, event):
@@ -27,17 +27,18 @@ class ProvenanceSubject(Subject):
 
     Delegated: the contract declarations (``identifier``, ``in_channels``,
     ``out_channels``, ``required_channels``, ``output_inputs``, ``traits``),
-    ``participate``, ``reset``, and the optional declarations that pre-flight,
-    the memory check and the legacy facade read when a subject has them
-    (``OPTIONAL_DECLARATIONS``). An optional one the wrapped subject lacks is
-    absent here too, so a subject with no visual field still has none.
+    ``participate``, ``reset``, the optional declarations that pre-flight,
+    the memory check and the legacy facade read when a subject has them, and
+    the network ``model`` (``FORWARDED``). One the wrapped subject lacks is
+    absent here too, with the wrapped subject's own error, so a subject with
+    no visual field still has none.
 
     This adds no model ability or evaluation path. Assemblies share their data
     with the original response and receive a separate attrs dictionary. Each
     response gets its own metadata copy so consumers cannot rewrite later runs.
     """
 
-    OPTIONAL_DECLARATIONS = ('visual_degrees', 'region_layer_map', 'probe_safe_regions')
+    FORWARDED = ('visual_degrees', 'region_layer_map', 'probe_safe_regions', 'model')
 
     def __init__(self, subject: Subject, provenance: Mapping[str, Any]) -> None:
         self._subject = subject
@@ -68,7 +69,7 @@ class ProvenanceSubject(Subject):
         return self._subject.traits
 
     def __getattr__(self, name: str) -> Any:
-        if name in ProvenanceSubject.OPTIONAL_DECLARATIONS:
+        if name in ProvenanceSubject.FORWARDED:
             return getattr(self._subject, name)
         raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
 

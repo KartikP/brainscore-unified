@@ -1,10 +1,36 @@
 # Core concepts
 
-These are the eight ideas the rest of UMI is built from, in the order they depend on each other. Each section gives a definition, the reason it exists, and a few lines of code. The [lessons](../notebooks/README.md#lessons) run the same code end to end.
+This page defines the words that every other page uses. The first section has no code: for each concept, what it is, what it is responsible for, and how it connects to the others. The numbered sections after it give the details and a few lines of code; the [lessons](../notebooks/README.md#lessons) run the same code end to end. The [glossary](04_glossary.md) has the other terms.
+
+## The concepts
+
+**Subject (model).** The participant of an experiment: a model, or anything else that takes inputs and gives outputs. It is responsible for saying what it can take and give (its channels) and for answering the inputs of a session. A benchmark runs a subject through sessions; it never calls anything else on it. `BrainScoreModel` is a subject built from parts; a class of your own is a subject when it subclasses `Subject`.
+
+**Stimulus.** One thing that is shown or played to a subject: a picture, a clip, a sentence, a sound. A stimulus set is a table with one row for each stimulus. Its `stimulus_id` names the stimulus everywhere: in the model's response and in the measured data. The name of the column that holds the stimulus (`image_path`, `sentence`, `audio_path`) says what kind of input it is.
+
+**Region.** A brain area that a benchmark names, such as `IT` or `V4`. A benchmark asks for the activity of a region as the output channel `neural:<region>`. A model says which of its layers stands for each region (its `region_layer_map`). That map is a hypothesis; a benchmark tests it.
+
+**Data (assembly, unit).** What people or animals gave in the experiment: recorded activity or answers. An assembly is a labeled array: one axis for the stimuli shown (`presentation`, labeled by `stimulus_id`) and, for activity, one axis for the units (`neuroid`). A unit is one recorded thing: a neuron, an electrode site, a voxel, a parcel. A model's response is an assembly of the same form, with its own units. A data plugin loads the data; a benchmark compares with it.
+
+**Metric.** The calculation that compares the model's response with the data and gives one number. For example, a regression metric predicts each measured unit from the model's units on some stimuli and correlates the prediction with the data on other stimuli. A benchmark chooses its metric.
+
+**Ceiling.** How well the data can be predicted at all, estimated from the data (for example from the agreement of two halves of the trials). A benchmark measures it, or states that it has none (`not_estimated`). The score is made from the raw value and the ceiling; the formula depends on the benchmark. For a correlation r and a ceiling that is a reliability, the score is `sign(r) * r ** 2 / reliability`, because r squared and a reliability are both shares of variance; for an accuracy against people, it is `raw / ceiling` ([the formulas](reference/scores.md#how-the-number-is-made-from-raw-and-ceiling)).
+
+**Score.** The result of one model on one benchmark. It holds the raw metric value, the ceiling, and, on a benchmark of this package, whether the number is made from the ceiling (`normalized`). [Score a model](guides/score_a_model.md#what-the-number-means) says how to read it.
+
+**Benchmark.** A fixed test: stimuli, the outputs that it asks for, data and a metric. It is responsible for running the subject through sessions, for the comparison and for the score. It names what it shows and what it asks for, so that a pair that does not fit is known before any compute.
+
+**Session.** One run of an experiment with one subject. There is one kind of session. Its inputs arrive in one of three ways: a whole table at once, one row at a time, or from an environment in which each action of the subject changes the next input. The benchmark builds the session; the subject reads the inputs and sends its responses back; then the benchmark collects the responses. A session gives a subject only the channels that the subject declares.
+
+**Channel.** The name of one kind of input or output, such as `vision:image`, `text`, `neural:IT` or `behavior:choice`. A subject declares the channels it can take and give; a benchmark names the channels it shows and asks for. Names match exactly.
+
+**Part and capability.** A part is what you give `BrainScoreModel`: a wrapper, a `reply`, a `policy`, an `intervention`; each part adds its channels. A capability is the code in a model that runs one kind of session (record a region, answer a task, act in a loop, take an intervention). It calls the parts that you gave. `BrainScoreModel` has one built-in capability for each of these four kinds, so an author gives parts and rarely writes a capability. A capability is not a check and not a kind of plugin: it has no registry and no identifier. You give one of your own to one model with `BrainScoreModel(..., capabilities=[...])`.
+
+**N/A (not applicable).** The answer for a pair that does not fit: the benchmark asks for an output that the subject does not declare, or shows no input that the subject takes. It is decided from the declarations, before any compute. It is not a zero score: the number is NaN, and the reason says what is missing.
 
 ## 1. Subject
 
-A **subject** is the participant in an experiment. It is any Python object that subclasses `Subject` and provides:
+A subject subclasses `Subject` and provides:
 
 | Member | Meaning |
 | --- | --- |
@@ -27,21 +53,20 @@ class WordLengthReader(Subject):
     def participate(self, session):
         while (event := session.next_input()) is not None:
             # Reading time: 200 ms plus 30 ms per letter
-            session.respond(StreamEvent('behavior:rt', 200 + 30 * len(event.payload),
-                                        t_ms=event.t_ms, meta={**event.meta, 'units': 'ms'}))
+            session.respond(StreamEvent(
+                'behavior:rt', 200 + 30 * len(event.payload),
+                t_ms=event.t_ms, meta={**event.meta, 'units': 'ms'}))
 ```
-
-The experiment only sees this interface, so a CNN, a language model, a robot policy and a remote API are all handled the same way.
 
 ## 2. Channel
 
-A **channel** names one kind of information flowing into or out of a subject. Names are written `family` or `family:address`. The intervention channels `lesion`, `stimulation` and `pharmacological` take no address: the target (a layer, units) is in the `StateChange` payload, so a benchmark can choose it while it runs.
+Channel names are written `family` or `family:address`. The intervention channels `lesion`, `stimulation` and `pharmacological` take no address: the target (a layer, units) is in the `StateChange` payload, so a benchmark can choose it while it runs.
 
 | Inputs | Outputs |
 | --- | --- |
 | `vision:image` (pictures), `vision:video` (clips), `text`, `audio`, `observation` (environment state), `instruction`, `lesion`, `stimulation`, `pharmacological` | `behavior` (choices, ratings), `neural:<region>` (activity standing in for a brain region, such as `neural:IT`), `motor` (actions), `perturbation` |
 
-Channel names come from a shared catalog, and they match by exact name: `vision:image` does not stand for `vision` or for `vision:video`. You can register new families (see [Extend UMI](guides/extend.md)).
+Channel names come from a shared catalog: `vision:image` does not stand for `vision` or for `vision:video`. You can register new families (see [Extend UMI](guides/extend.md)).
 
 ## 3. Event
 
@@ -53,7 +78,7 @@ StreamEvent(channel='text', payload='elephant', t_ms=0)
 
 ## 4. Session
 
-A **session** is one run of an experiment with one subject. There is one session class, `Session`. You build it from a **source** of inputs, the outputs you request and the task. A source is a list or generator of events, or an environment. A session has two methods: `next_input()` returns the next input event or `None` when there are no more, and `respond(event)` accepts a response. `collect()` returns the responses afterwards. A subject gets only the channels it declares: the `Subject` base class narrows the session to `in_channels` before the `participate` body runs, and it refuses a second session on the same subject while one runs. A hand-written subject does neither itself.
+There is one session class, `Session`. You build it from a **source** of inputs, the outputs you request and the task. A source is a list or generator of events, or an environment. A session has two methods: `next_input()` returns the next input event or `None` when there are no more, and `respond(event)` accepts a response. `collect()` returns the responses afterwards. A subject gets only the channels it declares: the `Subject` base class narrows the session to `in_channels` before the `participate` body runs, and it refuses a second session on the same subject while one runs. A hand-written subject does neither itself.
 
 `participate` must run the whole session before it returns (no `yield`, no `async def`). Call it as `subject.participate(session)`: `type(subject).participate(subject, session)` skips both duties of the base.
 
@@ -61,7 +86,8 @@ A **session** is one run of an experiment with one subject. There is one session
 from brainscore_core.streaming import Session
 
 # Two words on 'text', 500 ms apart
-session = Session([StreamEvent('text', w, t_ms=i * 500) for i, w in enumerate(['cat', 'elephant'])])
+session = Session([StreamEvent('text', w, t_ms=i * 500)
+                   for i, w in enumerate(['cat', 'elephant'])])
 WordLengthReader().participate(session)
 session.collect()
 ```
@@ -77,13 +103,13 @@ Two builders make a session: `stimulus_session(stimuli, outputs, task)` and `env
 
 **Row.** A step of a closed-loop task is a row: a mapping of channel to payload, such as `{'observation': ..., 'reward': 0.0}`. A policy receives a row and returns a mapping of output channel to payload, such as `{'motor': action}`.
 
-**Control events.** A session also sends three events on the `control` channel. `begin` opens an episode. `respond` asks the subject to answer now. `end` closes the episode and says why: `terminal`, `truncated` or `failure`. A subject receives them only if it lists `control` among the channels it declares. A subject that does not declare `control` never sees them. A subject with the trait `memory:trial_history` must declare it, or pre-flight rejects it. A benchmark does not list `control` among its inputs.
+**Control events.** A session also sends three events on the `control` channel. `begin` opens an episode. `respond` asks the subject to answer now. `end` closes the episode and says why: `terminal`, `truncated` or `failure`. A subject receives them only if it lists `control` among the channels it declares. A subject that does not declare `control` never sees them. A subject with the trait `memory:trial_history` must declare it, or the check before the run refuses it. A benchmark does not list `control` among its inputs.
 
 **Trial memory.** A task says how long a subject keeps its trials, with `TaskContext(trial_memory=...)`. With `none` (the default), each trial is its own episode, so the subject keeps nothing from earlier trials. With `history`, all trials are one episode, so the subject keeps what it took in and answered on earlier trials (a conversation is one example). A subject that keeps this history declares the trait `memory:trial_history` (for `BrainScoreModel`, `memory='trial_history'`), and `history` needs it. `begin` clears the history; it keeps lesions and the task setup.
 
 ## 5. Benchmark, metric and score
 
-A **benchmark** is a fixed test: it presents stimuli, requests outputs, and compares them with measured data using a **metric**, returning a **`Score`**. A benchmark is called with the subject.
+A benchmark is called with the subject and returns a `Score`.
 
 ```python
 import numpy as np
@@ -97,20 +123,20 @@ class ToyReadingTimes(Benchmark):
     version = 1
     requested_output_channels = {'behavior:rt'}
     words = ['cat', 'elephant', 'dog', 'hippopotamus']
-    stimulus_set = StimulusSet({'stimulus_id': words, 'sentence': words})   # the inputs: `sentence` goes on `text`
+    # the inputs: `sentence` goes on `text`
+    stimulus_set = StimulusSet({'stimulus_id': words, 'sentence': words})
     stimulus_set.identifier = 'toy-reading-words'
-    measured_ms = [310, 390, 330, 520]       # made-up reading times, one per word
+    measured_ms = [310, 390, 330, 520]   # made-up reading times, one per word
 
     def __call__(self, subject):
-        session = stimulus_session(self.stimulus_set, ['behavior:rt'])   # show the words, request reading times
+        # show the words, request reading times
+        session = stimulus_session(self.stimulus_set, ['behavior:rt'])
         subject.participate(session)
-        predicted = session.collect('behavior:rt').values.ravel()   # one stored row per word
-        return Score(np.corrcoef(predicted, self.measured_ms)[0, 1])   # the metric
+        # one stored row per word
+        predicted = session.collect('behavior:rt').values.ravel()
+        # the metric
+        return Score(np.corrcoef(predicted, self.measured_ms)[0, 1])
 ```
-
-The benchmark keeps its stimuli as a table (`stimulus_set`, and a behavioral task as `task`); pre-flight reads its input channels from the table's columns.
-
-A **raw** score is the metric value itself. A **ceiled** score divides by the benchmark's estimate of how well the data can be predicted at all, and can exceed 1. Report which one you use.
 
 ## 6. Compatibility
 
@@ -125,7 +151,7 @@ Before a benchmark runs, Brain-Score compares declarations only:
 
 `BrainScoreModel` fills `output_inputs` for each `neural:<region>` from the extractors that can record it ([Wrap your model](guides/wrap_your_model.md) says when a region must name its extractor).
 
-A pair that fails is **not applicable** (N/A). It is not run and never scored as zero: `brainscore.score` returns a score with the value NaN, `attrs['status'] == 'N/A'`, the `reason` and the `missing_channels`. N/A is decided from the declarations, before any compute. A pair that passes this check and is then refused when a session or the benchmark run starts raises `ExecutionNotFeasibleError`, an error with no result ([Score a model](guides/score_a_model.md) lists the cases). A subject that reads only some of the provided inputs still runs; the other inputs never reach it.
+A pair that fails is N/A: `brainscore.score` returns a score with the value NaN, `attrs['status'] == 'N/A'`, the `reason` and the `missing_channels`. A pair that passes this check and is then refused when a session or the benchmark run starts raises `ExecutionNotFeasibleError`, an error with no result ([Score a model](guides/score_a_model.md) lists the cases). A subject that reads only some of the provided inputs still runs; the other inputs never reach it.
 
 A subject declares what it can take and give; a benchmark, a protocol and a tool declare what they need. A session requests its `outputs`:
 
@@ -142,7 +168,8 @@ A subject declares what it can take and give; a benchmark, a protocol and a tool
 ```python
 import brainscore
 
-score = brainscore.score(WordLengthReader(), ToyReadingTimes())   # checks compatibility, then runs
+# checks compatibility, then runs
+score = brainscore.score(WordLengthReader(), ToyReadingTimes())
 print(round(float(score), 2))   # 0.97
 ```
 
@@ -174,27 +201,25 @@ from brainscore import BrainScoreModel
 from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 
 # Two named layers (channels in, channels out, kernel size)
-net = torch.nn.Sequential(OrderedDict(layer3=torch.nn.Conv2d(3, 8, 3), layer4=torch.nn.Conv2d(8, 8, 3)))
+net = torch.nn.Sequential(OrderedDict(layer3=torch.nn.Conv2d(3, 8, 3),
+                                      layer4=torch.nn.Conv2d(8, 8, 3)))
 
 
 def preprocess(paths):
-    raise NotImplementedError('load the images at paths as the batch net expects')
+    raise NotImplementedError('load the images as the batch net expects')
 
 
 model = BrainScoreModel(
     identifier='my-cnn',
     model=net,
-    extractor={'vision': PytorchWrapper(identifier='my-cnn', model=net, preprocessing=preprocess)},
+    extractor={'vision': PytorchWrapper(identifier='my-cnn', model=net,
+                                        preprocessing=preprocess)},
     region_layer_map={'V4': 'layer3', 'IT': 'layer4'},
 )
 print(sorted(model.out_channels))   # ['neural:IT', 'neural:V4']
 ```
 
-A `region_layer_map` is a hypothesis about correspondence. Only a benchmark's comparison with measured data can support it.
-
 ## 8. Session, protocol, experiment, benchmark
-
-These four are easy to confuse:
 
 | Term | Scope | Produces |
 | --- | --- | --- |
@@ -203,8 +228,5 @@ These four are easy to confuse:
 | **Experiment** | A protocol plus a subject plus **tools** (recorders, interventions) plus an output folder. | A saved record. |
 | **Benchmark** | A fixed experiment with a metric and measured data. | A score. |
 
-See [Experiments](guides/experiments.md) and [Lesson 10](../notebooks/lessons/10_run_an_experiment.ipynb).
+See [Experiments](guides/experiments.md) and [Lesson 10](../notebooks/lessons/10_run_an_experiment.ipynb). The [class map](03_class_map.md) shows which class to use for each concept and which method to call.
 
-## Next
-
-The [class map](03_class_map.md) shows how these concepts correspond to classes and which method to call.

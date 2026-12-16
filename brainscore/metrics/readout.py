@@ -30,7 +30,7 @@ from brainscore_core.supported_data_standards.brainio.assemblies import (
 )
 
 
-__all__ = ['RatingRegressor', 'ProbabilitiesClassifier']
+__all__ = ['ProbabilitiesClassifier']
 
 
 class RatingRegressor:

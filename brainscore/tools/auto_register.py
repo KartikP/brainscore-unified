@@ -47,8 +47,7 @@ import textwrap
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 __all__ = [
-    'DEFAULT_VISION_REGIONS', 'DEFAULT_LANGUAGE_REGIONS', 'DEFAULT_AUDIO_REGIONS', 'BlockGroup',
-    'WrapperRecommendation', 'ModelProfile', 'find_block_groups', 'space_layers', 'inspect_model',
+    'BlockGroup', 'WrapperRecommendation', 'ModelProfile', 'find_block_groups', 'space_layers', 'inspect_model',
     'scaffold_registration', 'auto_register',
 ]
 

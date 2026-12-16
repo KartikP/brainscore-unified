@@ -19,6 +19,8 @@ from brainscore import BrainScoreModel
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.streaming_helpers import behavioral_response, neural_response
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+from tests.text_pair_stand_ins import _stimuli
+from tests.text_pair_stand_ins import language_pair  # noqa: F401  (fixture)
 
 
 class _Extractor:
@@ -367,3 +369,52 @@ def test_an_old_probabilities_answer_keeps_the_column_order_when_the_subject_ign
     names = list(facade.look_at(table('s')).indexes['presentation'].names)
     assert names[:2] == ['stimulus_id', 'feature_extra']                   # the readout's own coordinates
     assert names[2:] == ['image_file_name', 'image_label', 'extra', 'sentence']   # then the table's, in order
+
+
+@pytest.mark.integration
+def test_language_reset_clears_real_wrapped_measurements(language_pair):
+    _, adapter = language_pair
+    adapter.start_recording('language_system')
+    adapter.start_task(TaskContext('next_word'))
+    adapter.reset()
+    assert adapter._legacy.neural_recordings == []
+    assert adapter._legacy.behavioral_task is None
+    adapter.start_task(TaskContext('next_word'))
+    assert isinstance(adapter.process(_stimuli()), BehavioralAssembly)
+
+
+@pytest.mark.integration
+def test_vision_adapter_reset_reaches_real_commitment():
+    from brainscore_vision.compat.unified_adapter import VisionModelAdapter
+    from brainscore_vision.model_helpers.brain_transformation import ModelCommitment
+    from brainscore_vision.model_helpers.brain_transformation.behavior import (
+        BehaviorArbiter, LabelBehavior, ProbabilitiesMapping, OddOneOut,
+    )
+    from brainscore_vision.model_helpers.brain_transformation.neural import LayerMappedModel
+    from brainscore_vision.model_helpers.brain_transformation.temporal import TemporalAligned
+    legacy = ModelCommitment.__new__(ModelCommitment)
+    legacy.do_behavior = True
+    legacy.layer_model = TemporalAligned(LayerMappedModel('toy', None, {'IT': 'L'}))
+    label = LabelBehavior('toy', None)
+    probabilities = ProbabilitiesMapping('toy', None, 'L')
+    odd_one_out = OddOneOut('toy', None, 'L')
+    label.current_task, label.choice_labels = 'label', ['cat', 'dog']
+    probabilities.current_task = 'probabilities'
+    probabilities.classifier._scaler = object()
+    old_classifier = probabilities.classifier
+    odd_one_out.similarity_measure = 'cosine'
+    legacy.behavior_model = BehaviorArbiter({
+        'label': label, 'probabilities': probabilities, 'odd_one_out': odd_one_out})
+    legacy.behavior_model.current_executor = label
+    adapter = VisionModelAdapter(legacy)
+    adapter.start_recording('IT')
+    adapter.reset()
+    assert not legacy.do_behavior
+    assert legacy.layer_model._time_bins is None
+    assert legacy.layer_model._layer_model.recorded_regions == []
+    assert legacy.behavior_model.current_executor is None
+    assert label.current_task is None and label.choice_labels is None
+    assert probabilities.current_task is None
+    assert probabilities.classifier is not old_classifier
+    assert probabilities.classifier._scaler is None
+    assert odd_one_out.current_task is None and odd_one_out.similarity_measure == 'dot'

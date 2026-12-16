@@ -67,18 +67,27 @@ brainscore.model_registry['mylab-reader'] = Reader
 brainscore.tool_registry['mylab-count-outputs'] = CountOutputs
 ```
 
-The file registers everything at module level, so the registrations run once, when Python imports the package. `register_channel` refuses a second registration of a new entry with the same name, so a function that builds the entry and registers it fails when it is called a second time. A registry of `brainscore` refuses a name that another source registered.
+The file registers everything at module level, so the registrations run once, when Python imports the package. `register_channel` refuses a second registration of a new entry with the same name, so a function that builds the entry and registers it fails when it is called a second time. A registry of `brainscore` refuses a name that another source registered, and a name of a plugin of `brainscore_vision` or `brainscore_language`, which yours would hide; the error names both.
 
 ## Use it by name
 
-Brain-Score has no entry point: it finds your package only after you import it. Your script imports the package first (`import mylab_ext`), then loads by name. On this page, the block above stands for that import.
+This package registers at module level, so Brain-Score finds its names after you import it. Your script imports the package first (`import mylab_ext`), then loads by name. On this page, the block above stands for that import.
+
+A package with plugin folders needs no import. Put each plugin in a folder of its kind, as in `brainscore` (`mylab_ext/models/<name>/__init__.py` with the line `model_registry['mylab-reader'] = ...`), and name the package, by a top-level package name (no dot), in the entry point group `brainscore.plugins` of its `pyproject.toml`:
+
+```toml
+[project.entry-points."brainscore.plugins"]
+mylab_ext = "mylab_ext"
+```
+
+After `pip install -e .` of your package, `load_model('mylab-reader')` finds the line, imports only that folder and loads the model; `list_models()` lists it with `mylab_ext` as its source. The folders `models/`, `benchmarks/`, `metrics/`, `data/` and `tools/` are searched, after those of `brainscore`. An identifier that is also on a line of `brainscore`, of another package, or of `brainscore_vision` or `brainscore_language` (whose plugin it would hide) is an error that names both. `python -m brainscore.new model mylab-reader --package mylab_ext` makes such a folder from the template and prints these lines when `pyproject.toml` lacks them. `python -m brainscore.lint <folder>` checks a plugin folder of your package.
 
 ```python
 from contextlib import contextmanager
 import json
 import pandas as pd
 from brainscore.experiments import Experiment, SessionProtocol
-from brainscore.tools import load_tool
+from brainscore import load_tool
 from brainscore_core.streaming_helpers import stimulus_session
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 

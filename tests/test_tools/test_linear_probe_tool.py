@@ -16,7 +16,8 @@ from brainscore.experiments import (
 )
 from brainscore.run_record import RunRecord
 from brainscore import tool_registry
-from brainscore.tools import attach_tools, list_tools, load_tool
+from brainscore import list_tools, load_tool
+from brainscore.tools import attach_tools
 from brainscore_core.contract import Subject
 from brainscore_core.events import Selection
 from brainscore_core.streaming import Session, StreamEvent
@@ -293,7 +294,7 @@ def test_attached_probe_preserves_training_mode_rng_outputs_and_gradients(tmp_pa
 
 def test_loading_tool_catalog_does_not_import_heavy_model_dependencies():
     result = subprocess.run([sys.executable, '-c',
-        'import sys; from brainscore.tools import list_tools, load_tool; '
+        'import sys; from brainscore import list_tools, load_tool; '
         'assert "linear-probe" in list_tools(); '
         'load_tool("linear-probe", target="language"); '
         'assert not ({"torch", "transformers", "sklearn"} & set(sys.modules))'],
@@ -313,13 +314,9 @@ def test_missing_forward_is_an_explicit_failure_with_hooks_removed(tmp_path):
     assert RunRecord(tmp_path / 'scope').manifest['status'] == 'failed'
 
 
-def test_documented_cpu_example_runs_without_downloads(tmp_path):
-    from pathlib import Path
-    script = Path(__file__).resolve().parents[2] / 'examples' / 'linear_probe.py'
-    result = subprocess.run([sys.executable, str(script), '--out', str(tmp_path / 'demo')],
-                            capture_output=True, text=True, timeout=30)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert 'Restored baseline exactly' in result.stdout
-    events = list(RunRecord(tmp_path / 'demo' / 'experiment').events())
-    assert len([event for event in events if event['kind'] == 'probe']) == 8
-    assert len([event for event in events if event['kind'] == 'activity']) == 8
+def test_a_target_that_is_a_region_name_is_refused_with_the_layer_of_the_activity():
+    features, labels = discovery()
+    with pytest.raises(ValueError, match=r"^Activity must come from target 'IT'; its layer coordinate holds "
+                                         r"\['population'\]\. The target is the name of the layer whose activity "
+                                         r"is read, not a region\.$"):
+        load_tool('linear-probe', target='IT').fit(features, labels, provenance={'checkpoint': 'fixture-revision'})

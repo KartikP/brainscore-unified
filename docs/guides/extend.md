@@ -22,8 +22,7 @@ One table says which channel each column feeds: `brainscore_core.io_catalog.stim
 
 ## A new tool
 
-A tool observes or changes an experiment. Subclass `Tool` and override what you need.
-`templates/new_tool/` is a complete tool with its test.
+A tool observes or changes an experiment. Subclass `Tool` and override what you need. `templates/new_tool/` is a complete tool with its test.
 
 ```python
 from brainscore.experiments import Tool
@@ -40,8 +39,7 @@ class CountOutputs(Tool):
             self.count += 1
 ```
 
-The experiment calls `on_event` with one dict per event. A tool keeps its result on
-itself, as `count` here. Copy payloads before keeping them; never modify them.
+The experiment calls `on_event` with one dict per event. A tool keeps its result on itself, as `count` here. Copy payloads before keeping them; never modify them.
 
 | Key | Value |
 | --- | --- |
@@ -53,21 +51,9 @@ itself, as `count` here. Copy payloads before keeping them; never modify them.
 | `event_id` | one identifier per input; its outputs carry the same one |
 | `sequence`, `elapsed_s` | the order of the event in the repetition, and seconds since the run started |
 
-A tool that needs outputs from the subject names them in `requested_output_channels`
-(for example `frozenset({'neural:IT'})`); `TaskProtocol` requests them. For resources or
-saved files, override `attach(context)` as a context manager; add `validate` and
-`describe` for requirements and configuration.
+A tool that needs outputs from the subject names them in `requested_output_channels` (for example `frozenset({'neural:IT'})`); `TaskProtocol` requests them. For resources or saved files, override `attach(context)` as a context manager; add `validate` and `describe` for requirements and configuration.
 
-**Register it.** A tool registers as a model does: one line
-`tool_registry['<tool identifier>'] = <loader>` in the `__init__.py` of a plugin folder
-`brainscore/tools/<name>/` (start from [`templates/new_tool/`](../../templates/new_tool/README.md)).
-The folder is imported only when `load_tool` asks for one of its tool identifiers, and
-`list_tools()` reads the lines without an import. `load_tool(tool_identifier, **configuration)`
-calls the loader with the configuration. The tools that ship are in
-`brainscore/tools/builtin/__init__.py`: each loader imports its module at load time and, for a
-fitted tool, loads the saved tool of `artifact=`. A tool's `.identifier` is its tool
-identifier and identifies the tool; its `.name` is the label of this instance in a run record.
-A run refuses a tool whose class states no `identifier`.
+**Register it.** A tool registers as a model does: one line `tool_registry['<tool identifier>'] = <loader>` in the `__init__.py` of a plugin folder `brainscore/tools/<name>/` (start from [`templates/new_tool/`](../../templates/new_tool/README.md)). The folder is imported only when `load_tool` asks for one of its tool identifiers, and `list_tools()` reads the lines without an import. `load_tool(tool_identifier, **configuration)` calls the loader with the configuration. The tools that ship are in `brainscore/tools/builtin/__init__.py`: each loader imports its module at load time and, for a fitted tool, loads the saved tool of `artifact=`. A tool's `.identifier` is its tool identifier and identifies the tool; its `.name` is the label of this instance in a run record. A run refuses a tool whose class states no `identifier`.
 
 A tool in your own package or script is the same line, run before `load_tool`:
 
@@ -85,10 +71,55 @@ To let `RecordActivity` and `Ablate` reach a framework other than PyTorch, imple
 
 ## A new capability
 
-A `Capability` adds a new kind of input handling to `BrainScoreModel` itself, with its own channels. Subclass `Capability` (from `brainscore.capabilities`) and give an instance to the model: `BrainScoreModel(..., capabilities=[MyCapability()])`. Use this only when the behavior belongs inside the subject; for observing or changing runs, write a tool. A new output often needs no capability: see [A new kind of output](new_output.md#a-channel-or-a-capability).
+A `Capability` is the code in a model that runs one kind of session; it calls the parts that you gave. Most models need only parts; write a capability only for a kind of session that no built-in one runs. Subclass `Capability` (from `brainscore.capabilities`) and give an instance to the model: `BrainScoreModel(..., capabilities=[MyCapability()])`. Use this only when the behavior belongs inside the subject; for observing or changing runs, write a tool. A new output often needs no capability: see [A new kind of output](new_output.md#a-channel-or-a-capability).
 
 A capability runs sessions. It claims the outputs a session requests (`supports_session(subject, channels)`) and runs it (`participate(subject, session)`); `subject.participate(session)` selects it.
 
 Every method takes the model first, named `subject`. Settings go to the capability's constructor. A capability keeps its state on itself, so give each model its own instance; `reset(subject)` runs when the model resets.
 
 For each session the model selects one claimant: an added capability runs a session that a built-in one also claims; two added claimants, or two built-in ones, are an error. See `templates/new_capability/`.
+
+## Your own wrapper
+
+A wrapper (an extractor) runs the network and returns the activity of the layers it is asked for: `extractor(stimuli, layers)` returns a `NeuroidAssembly` with one row per stimulus, in the order of `stimuli`, and the `stimulus_id` of each row. The wrappers of `brainscore.model_helpers` do all of the following; a wrapper of your own does what it needs.
+
+- **Activation cache.** State every setting that changes the output in `cache_config()`. Turn result caching off when a setting cannot be stated. Change weights in place (`.data`, NumPy edits) only between runs. See [Activation caching](../reference/caching.md).
+- **Recording during a task.** Give the wrapper `record(layers, stimuli)` (see `brainscore/extractor.py`): a region is then recorded from the forward pass that another part (`reply`, `likelihood`, `answer`, `policy`) runs on `stimuli` (None for a policy step). Build it on `LiveRecording` and on the functions that your `__call__` uses to reduce and package, so the task recording equals the passive recording when the network gets the same input. A model whose answering part prepares the input in its own way (a chat processor) records what the network got. Without `record`, a region is recorded during a task only through hooks on the network passed as `model=`; otherwise `score` raises `ExecutionNotFeasibleError` before any compute.
+- **What a task recording refuses before any pass**: `AudioWrapper` clips of different lengths or longer than `max_duration_sec`; `VideoWrapper` clips that `context_window_ms` tiles into several windows, clips over `max_clip_ms`, clips of different clocks or numbers of frames; `VLMVideoWrapper` clips of different numbers of time steps; a video recording during a policy step. In its forward pre-hook it refuses a pass with several prompts or clips, and a later pass of the same presentation with other input. A generating model is recorded at its first pass, the prompt.
+- **Several regions in one pass.** A wrapper that declares `independent_layers = True` runs once for all regions of a session, and each region gets its own layers. Declare it only if its output for some layers, cut to one layer, is exactly its output for that layer alone (values, coordinates, attributes): for example, number the units of each layer from zero (`neuroid_num`). Any other wrapper runs once for each region.
+
+### Regions per pass: `BRAINSCORE_REGIONS_PER_PASS`
+
+This environment variable selects how a session that requests several regions records them. It is read when a session starts; a value other than `all` or `one` stops the session before any compute.
+
+- **`all`** (the default): one pass records every requested region of a wrapper that declares `independent_layers`. The outputs of all those regions are in memory at the same time.
+- **`one`**: each region gets its own pass. Use it when the memory check refuses a run, or when a run with many regions or large layers runs out of memory. Scores are the same under both values.
+- A task answered by a readout honors the value. A task answered by `answer`, `reply` or `likelihood`, and a policy step, records every region during the one pass that answers, under both values.
+- Layers of different dtypes cannot share one call: a wrapper of `brainscore.model_helpers` refuses such a call, and a session records each region in its own call.
+
+Set it for one run only, for example `BRAINSCORE_REGIONS_PER_PASS=one python my_run.py`. A benchmark that sets it restores the earlier value.
+
+## A file to download
+
+A plugin that fetches one file itself (weights or a data file) uses `download` of `brainscore.model_helpers.downloads`: it continues a cut download, retries, runs your check, and gives the file its final name only when it is complete. One caller at a time writes a target. A factory that fetches a checkpoint of several gigabytes first calls the local check of the same module; see [Large model downloads](../reference/model_downloads.md) and `brainscore/models/blip2_opt_2_7b/model.py`.
+
+```python
+import hashlib
+from brainscore.model_helpers.downloads import download
+
+SHA256 = '<the recorded sha256>'
+
+
+def fetch_weights(folder):
+    def check(part):
+        if hashlib.sha256(part.read_bytes()).hexdigest() != SHA256:
+            raise OSError(f'{part}: the sha256 is not the recorded one')
+    return download('https://example.org/my-weights.bin', folder / 'my-weights.bin', check=check, resume=True)
+```
+
+## How Brain-Score finds a plugin
+
+- **By its registry line.** A folder of `brainscore/{models,benchmarks,data,metrics,tools}/` whose name does not start with `_` is imported when an identifier on a registry line of its `__init__.py` is asked for. Write each identifier as a literal (`model_registry['my-model'] = ...`): a key made in a loop or from a constant is not found. `import brainscore` imports no plugin folder, and a registration imports no heavy package.
+- **The order of the search.** `load_model`, `load_benchmark` and `load_dataset` look in `brainscore` first, then in `brainscore_vision` and `brainscore_language`; `load_metric` and `load_stimulus_set` fall back to `brainscore_vision` only; `load_tool` has no fallback. `list_models()`, `list_benchmarks()`, `list_metrics()`, `list_data()` and `list_tools()` list the identifiers and import no plugin.
+- **Another package.** A package that names itself in the entry point group `brainscore.plugins` is searched after `brainscore`, in the same way ([Your own package](your_own_package.md)). An identifier on a line of two packages is an error that names both. A package that is named but not installed, or a folder that fails to import, is an error only when one of its identifiers is asked for.
+- **The registries.** All seven are in `brainscore/__init__.py`, and each refuses a second registration of a key from another source: `model_registry`, `benchmark_registry`, `metric_registry`, `data_registry`, `stimulus_set_registry`, `data_builder_registry` (how each data plugin is packaged) and `tool_registry` (called with the tool's configuration).

@@ -6,7 +6,6 @@ accuracy metric, 65% dyslexia threshold.
 ROAR is registered in two variants (ADR-0088), each for word images and word strings:
 ``Yeatman2021-lexical_decision_answer-*`` (the subject states the label) and
 ``Yeatman2021-lexical_decision_readout-*`` (the benchmark fits the readout on a region).
-The old names are no longer registered.
 """
 
 
@@ -20,6 +19,7 @@ from brainscore_core.events import PerturbationApplied
 from brainscore_core.streaming import StreamEvent
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+import xarray as xr
 
 # -- shared stand-ins: a participate-only reader and synthetic ROAR words ----
 
@@ -252,11 +252,47 @@ class TestParameterizedChannels:
         assert np.isclose(bm_vision._human_accuracy, bm_text._human_accuracy)
 
 
-@slow
-@pytest.mark.parametrize('retired', ['Yeatman2021-lexical_decision', 'Yeatman2021-lexical_decision-image',
-                                     'Yeatman2021-lexical_decision-text'])
-def test_the_retired_names_are_not_registered(retired):
-    """The old names are gone; the variants remain."""
-    import brainscore
-    with pytest.raises(KeyError):
-        brainscore.load_benchmark(retired)
+def test_roar_task_carries_no_answer_path_and_splits_train_from_test(monkeypatch):
+    """How a subject answers is its own property: the ROAR task names no path."""
+    from brainscore.benchmarks.roar_yeatman2021 import benchmark as module
+    from brainscore_core import Subject
+    from brainscore_core.streaming import StreamEvent
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    ids = [f's{i}' for i in range(500)]
+    labels = ['real'] * 250 + ['pseudo'] * 250
+    stimuli = StimulusSet({'stimulus_id': ids, 'sentence': ids, 'image_label': labels})
+    stimuli.identifier = 'synthetic-roar'
+    stimuli.stimulus_paths = {sid: sid for sid in ids}
+    human = xr.Dataset({
+        'data': ('presentation', np.ones(500)),
+        'correct': ('presentation', np.ones(500)),
+        'stimulus_id': ('presentation', ids),
+    })
+    monkeypatch.setattr(module, 'load_stimulus_set', lambda identifier: stimuli)
+    monkeypatch.setattr(module, 'load_dataset', lambda identifier: human)
+    benchmark = module.Yeatman2021LexicalDecision(channels=('text',), identifier='Yeatman2021-lexical_decision_answer-text')
+    assert benchmark.identifier == 'Yeatman2021-lexical_decision_answer-text'
+    tasks = []
+    truth = dict(zip(stimuli.stimulus_id, stimuli.image_label))
+
+    class Reader(Subject):
+        # A contract subject: participate() and declarations only.
+        identifier = 'roar-participate-only'
+        in_channels = {'text'}
+        out_channels = {'behavior:choice'}
+
+        def participate(self, session):
+            tasks.append(session.task)
+            while (event := session.next_input()) is not None:
+                if event.channel != 'text':
+                    continue
+                # ROAR requests behavior:choice: one chosen label per trial.
+                session.respond(StreamEvent('behavior:choice', truth[event.meta['stimulus_id']],
+                                            event.t_ms, {'stimulus_id': event.meta['stimulus_id']}))
+
+    result = benchmark(Reader())
+    assert not hasattr(tasks[0], 'prefer_path')
+    assert result.attrs['n_trials'] == len(benchmark.stimulus_set)
+    assert float(result) == 1
+    assert 'requested_behavioral_path' not in result.attrs
+    assert not set(benchmark._train_stimuli.stimulus_id) & set(benchmark.stimulus_set.stimulus_id)

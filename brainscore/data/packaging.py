@@ -23,6 +23,7 @@ Nothing is ever uploaded.
 import base64
 import dataclasses
 from dataclasses import dataclass, field
+import errno
 import fnmatch
 import hashlib
 import json
@@ -31,6 +32,7 @@ from pathlib import Path
 import runpy
 import shlex
 import shutil
+import stat
 import sys
 import tempfile
 import warnings
@@ -41,7 +43,7 @@ from brainscore.data._local_build import write_new
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
 from brainscore_core.supported_data_standards import sha1_hash
 
-__all__ = ['source_folder', 'TOLERANCE', 'NO_PARSER', 'brainio_home', 'listing']
+__all__ = ['source_folder', 'TOLERANCE', 'brainio_home', 'listing']
 
 _LISTED_FILES = 20      # files printed one by one; the rest are only in build.json
 
@@ -627,7 +629,7 @@ def package_data(data_identifier: str, source: str | Path | None = None,
         return _package(name, builder, native, destination, read_place, part, source is not None, identifiers)
     finally:
         for lock in locks:
-            lock.unlink(missing_ok=True)
+            os.close(lock)
 
 
 def _package(name: str, builder: DataBuilder, native: Path, destination: Path, read_place: Path,
@@ -737,15 +739,25 @@ def _of_part(relative: str, part: str) -> bool:
     return relative.startswith(part + '/') or (relative.startswith(part + '_') and '/' not in relative[len(part):])
 
 
-def _lock(lock: Path, place: Path) -> Path:
-    """Take the lock file ``lock`` of ``place``: a second run that needs it is refused while one runs."""
+def _lock(lock: Path, place: Path) -> int:
+    """Hold the kernel lock (``flock``) of the file ``lock`` of ``place``: a second run that needs it is refused while
+    one holds it. The lock ends with the close of the returned descriptor or with its process, also a killed one, and
+    a process that the build starts does not inherit it. The file is kept and never written: a removal could let two
+    runs hold two files of one name."""
+    import fcntl
     lock.parent.mkdir(parents=True, exist_ok=True)
+    handle = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     try:
-        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-    except FileExistsError:
-        raise FileExistsError(f'another run packages into {place} now, or a run was killed: when no other '
-                              f'run is active, delete {lock} and run again') from None
-    return lock
+        if not stat.S_ISREG(os.fstat(handle).st_mode):
+            raise OSError(errno.EEXIST, 'the lock is not a regular file', str(lock))
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(handle)
+        raise FileExistsError(f'another run packages into {place} now: run again when it ends') from None
+    except BaseException:
+        os.close(handle)
+        raise
+    return handle
 
 
 def _exists(destination: Path, why: str = '', parts: bool = False) -> FileExistsError:
