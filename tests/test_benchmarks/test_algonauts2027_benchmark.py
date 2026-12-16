@@ -350,3 +350,9 @@ def test_the_plan_counts_the_largest_participant_and_four_times_the_width(packag
     probe = plan.probe_stimuli(Player(inputs=('vision:image', 'audio')))
     assert list(probe.columns) == ['stimulus_id', 'image_path', 'audio_path'] and len(probe) == 1
     assert probe.identifier.startswith('Algonauts2027-shinobi-sub-01-fit-image_path-audio_path-')
+
+
+def test_each_score_states_the_reference_of_the_raw_score():
+    from brainscore.benchmarks.algonauts2027.benchmark import REFERENCE
+    benchmark = Algonauts2027Game(GAME, identifier=IDENTIFIER)
+    assert benchmark.ceiling.attrs['reference'] == REFERENCE

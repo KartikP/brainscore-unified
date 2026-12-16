@@ -85,8 +85,10 @@ class Algonauts2027Game(BenchmarkBase):
             raise ValueError(f'game {game!r} with identifier {identifier!r}: give one of {list(DATASETS)} and '
                              f'Algonauts2027-fMRI-<game>-cortex')
         self._game, self._dataset, self._root, self._rows = game, DATASETS[game], root, int(rows_per_session)
-        super().__init__(identifier=identifier, version=1, parent='neural', ceiling=not_estimated(REFERENCE),
-                         bibtex=BIBTEX)
+        super().__init__(identifier=identifier, version=1, parent='neural', ceiling=not_estimated(
+            'The fMRI of each participant on the test visits of the game. Measure: the mean over the participants, '
+            'each with equal weight, of the mean Pearson r over the 1134 parcels. No ceiling: none is measured.'),
+            bibtex=BIBTEX)
 
     def __call__(self, subject) -> Score:
         """The registered score: fit on the fit visits, score the test visits."""
