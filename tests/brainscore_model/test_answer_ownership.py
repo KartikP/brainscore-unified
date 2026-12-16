@@ -436,3 +436,25 @@ def test_a_probability_only_session_runs_their_owner_when_the_choice_owner_canno
     session = _run(model, ['behavior:probabilities'], task)
     assert session.collect('behavior:probabilities').attrs['response']['method'] == 'likelihood'
     assert 'extract' not in calls
+
+
+def test_a_readout_without_fitting_stimuli_says_so_and_what_to_add():
+    """A refusal of a readout that the task leaves unfitted names the absent fitting stimuli and the next step."""
+    calls = []
+    task = TaskContext(instruction='Which?', response=Choice(['cat', 'dog']))   # no fitting stimuli
+    owned = _model('reply', 'likelihood', 'behavioral_readout_layer', calls=calls,
+                   owners={'behavior:rating': 'generation'})
+    with pytest.raises(ExecutionNotFeasibleError) as raised:
+        _run(owned, ['behavior:choice', 'behavior:probabilities'], task)
+    assert str(raised.value) == (
+        "Subject 'owned': 'behavior:probabilities' is owned by 'readout', which cannot serve this task: the task has "
+        "no fitting_stimuli, the stimuli that the readout is fitted on; no other part answers it. Add fitting_stimuli "
+        "with a 'label' column to the task, or use a registration whose owner of 'behavior:probabilities' serves it.")
+    alone = _model('reply', 'behavioral_readout_layer', calls=calls, owners={'behavior:rating': 'generation'})
+    with pytest.raises(ExecutionNotFeasibleError) as raised:
+        _run(alone, ['behavior:choice', 'behavior:probabilities'], task)
+    assert str(raised.value).endswith(
+        "(behavioral_readout_layer=, fitting_stimuli). Here the task has no fitting_stimuli, the stimuli that the "
+        "readout is fitted on; add fitting_stimuli with a 'label' column to the task.")
+    assert calls == []
+
