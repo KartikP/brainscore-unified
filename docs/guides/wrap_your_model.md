@@ -39,7 +39,7 @@ The command refuses an identifier that another plugin has, and an identifier wit
 **2. Fill in `model.py`.** Each `TODO` line names one place. Three things make your model:
 
 - the network: replace `backbone` with your network, loaded with its trained weights;
-- the wrapper that runs it (`extractor={'vision': ...}`): `PytorchWrapper` for images; the other input types are in the [class map](../03_class_map.md#extractor-one-per-input-type);
+- the wrapper that runs it (`extractor={'vision': ...}`): `PytorchWrapper` for images; the other input types are in the [class map](../class_map.md#extractor-one-per-input-type);
 - `region_layer_map`: which layer stands for which brain region, such as `{'IT': 'layer4'}`.
 
 Keep the imports of torch and of the wrappers inside `get_model`: `__init__.py` imports `model.py` when Brain-Score looks for an identifier, and that look must stay fast.
@@ -134,7 +134,7 @@ print([name for name, _ in net.named_modules() if name])
 # ['layer1', 'layer3', 'layer4', 'layer4.0', 'layer4.1', 'layer4.2', 'layer4.3']
 ```
 
-**2. Build one wrapper for each input type.** Pick the wrapper from the [class map](../03_class_map.md#extractor-one-per-input-type).
+**2. Build one wrapper for each input type.** Pick the wrapper from the [class map](../class_map.md#extractor-one-per-input-type).
 
 ```python
 from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
@@ -173,7 +173,7 @@ print(sorted(model.out_channels))                # the declared outputs
 # Without that line, 'behavior:choice' is not in the list.
 ```
 
-**Which part gives an answer: `behavior_map`.** It answers "which part of my model gives this kind of answer?". You need it only when a part does not give the answer directly, or when two parts could give it. In the example above, the readout gives probabilities, and `('readout', 'argmax')` says that the choice is the most probable option. A wrong statement is refused with what to write. [Behavior](behavior.md) has every part and conversion.
+**Which part gives an answer: `behavior_map`.** It answers "which part of my model gives this kind of answer?". You need it only when a part does not give the answer directly, or when two parts could give it. In the example above, the readout gives probabilities, and `('readout', 'argmax')` says that the choice is the most probable option. A wrong statement is refused with what to write. [Answers](../reference/answers.md#how-an-answer-was-given) has every part and conversion.
 
 Pass the same `net` object to the wrapper and to `model=`, so recording and interventions act on the same network. Layer paths are relative to the module the wrapper wraps (`extractor.layer_names()` lists them).
 
@@ -199,7 +199,7 @@ print(activations.dims, activations.shape)
 # ('presentation', 'neuroid') (2, 8)
 ```
 
-`neural_response` runs the model as a benchmark does. The image columns that a wrapper reads, in order, are `image_file_name`, `image_path`, `filename`, `image`, `vision`; for sound `audio_path`, `audio_file_name`, `audio_file`, `audio`; for clips `video_path`, `video_file_name`, `video` (`brainscore_core.io_catalog.stimulus_columns`).
+`neural_response` runs the model as a benchmark does. The columns that a wrapper reads, in order, are the columns of its input in `brainscore_core.io_catalog.stimulus_columns()`, for example `image_path` for images and `video_path` for clips.
 
 ## Special cases
 
@@ -314,7 +314,7 @@ print(sorted(model.out_channels))
 # ['behavior', 'behavior:choice', 'behavior:rating', 'behavior:text']
 ```
 
-For a hosted API, `build_api_reply(provider, model_id)` and `build_api_answer(provider, model_id)` build both ([Behavior](behavior.md)). The key goes in the environment variable of the provider (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` or `OPENROUTER_API_KEY`; `bedrock` uses your AWS credentials), never in the model file. Such a model takes part in behavioral benchmarks; on neural benchmarks it is N/A. Write a native `Subject` (below) only when the system must run the session itself: it reads several inputs before it answers, or it gives an output that no part of `BrainScoreModel` produces.
+For a hosted API, `build_api_reply(provider, model_id)` and `build_api_answer(provider, model_id)` build both ([Hosted models](../reference/answers.md#hosted-models)). The key goes in the environment variable of the provider (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` or `OPENROUTER_API_KEY`; `bedrock` uses your AWS credentials), never in the model file. Such a model takes part in behavioral benchmarks; on neural benchmarks it is N/A. Write a native `Subject` (below) only when the system must run the session itself: it reads several inputs before it answers, or it gives an output that no part of `BrainScoreModel` produces.
 
 ### A subject of your own
 

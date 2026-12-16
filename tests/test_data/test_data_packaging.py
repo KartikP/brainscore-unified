@@ -59,7 +59,7 @@ def test_every_data_plugin_states_how_its_data_is_packaged(plugin):
         f'brainscore/data/{plugin.name}/__init__.py: data_builder_registry[<name>] = lambda: DataBuilder(...) '
         f'(the builder command, or cannot=..., or nothing to package). Then add a section '
         f"'## Rebuild' to its README.md with the text of data_builder_registry[<name>]().readme(<name>). "
-        f'See docs/guides/data.md.')
+        f'See docs/guides/add_data.md.')
     for heading, block in blocks.items():
         name = heading.split(', ')[0]
         assert name in data_builder_registry, f'{plugin.name}/README.md names {name!r}, which no plugin registers'

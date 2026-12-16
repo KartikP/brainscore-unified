@@ -78,7 +78,7 @@ fragments and a final answer. The subject answers on `behavior:text` and puts it
 the extra data of each answer event (`meta['reasoning']`), where `RecordReasoning` reads it. It
 uses `SessionProtocol` and the same record format; no model download or paid API call is
 needed. `RecordReasoning` records only the reasoning text that a subject exposes there, not
-hidden model computation ([Behavior](../../docs/guides/behavior.md)).
+hidden model computation ([Answers](../../docs/reference/answers.md#parts)).
 
 ## Test your integration
 

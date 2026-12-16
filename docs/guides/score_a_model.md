@@ -83,5 +83,5 @@ A subject that moves at random plays a grid game. It has no brain data and tests
 
 - [How a score is made and recorded](../reference/scores.md): the metrics of each benchmark, the memory check, the steps inside `score`, and the record of each score.
 - [Laptop](laptop.md): measured time and memory of pairs on 16 GB with no GPU.
-- [Data](data.md): public and private data, and local builds.
+- [Data](data.md): public and private data, the access each plugin needs, and local builds.
 - [Existing models](existing_models.md): the models of Brain-Score 2.0.

@@ -24,7 +24,7 @@ data_registry['your-choices'] = load_choices
 # How your files are packaged from the original source: `python -m brainscore.data package your-measurements`.
 # One builder registers under each data identifier that its build makes, on one line.
 # The example files are generated, so there is nothing to package. For real data, state the
-# source and give the command of your script in data_packaging/ (docs/guides/data.md). For files
+# source and give the command of your script in data_packaging/ (docs/guides/add_data.md). For files
 # that your loader fetches as hosted files pinned by their sha1, e.g.
 #     build='python -m brainscore.data.your_name.data_packaging.package --source {source} --out {output}',
 #     reads='brainio',    # an identical build goes where the loader reads the hosted file

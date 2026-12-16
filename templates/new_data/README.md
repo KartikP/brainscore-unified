@@ -7,20 +7,12 @@ This is usually the first seam a neuroscientist needs, and it is the one furthes
 ordinary software work. The template runs on synthetic files first, and you replace
 them a piece at a time.
 
-## What a data plugin provides
-
-What was shown and what was measured, each registered under a data identifier:
-
-| | What it is | Registry |
-| --- | --- | --- |
-| StimulusSet | what was shown, one row per stimulus | `stimulus_set_registry` |
-| DataAssembly, neural | what was measured, `(presentation, neuroid)` | `data_registry` |
-| DataAssembly, behavior | what participants answered, one row per (participant, trial) | `data_registry` |
+## What the template registers
 
 The template registers `your-stimuli`, `your-measurements` and `your-choices`. Keep the
 ones your study has.
 
-Neither scores anything. A benchmark loads both and compares a model against them.
+What a data plugin provides: [Add a data plugin](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/add_data.md#what-a-data-plugin-provides) (`docs/guides/add_data.md`).
 
 ## Make it
 
@@ -67,19 +59,12 @@ The column names, the two coordinates on each axis, the coordinate that a metric
 ## Data you may not share
 
 Declare it as a local asset in your `__init__.py`, beside the registry lines, and put the
-script that prepares it in `data_packaging/`. [Data](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/data.md#add-a-data-plugin) (`docs/guides/data.md`)
+script that prepares it in `data_packaging/`. [Add a data plugin](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/add_data.md#hosted-files-and-data-you-may-not-share) (`docs/guides/add_data.md`)
 shows the declaration.
 
 ## Publishing
 
-The loaders here read local files, which is right while developing. Registered datasets
-in this repository pull from hosted storage with pinned checksums so everyone scores
-against byte-identical data. See the note at the bottom of `data.py`, and
-`brainscore/data/lahner2024/` for a complete worked example: hosted files loaded with their
-pinned sha1, and the declaration of `Lahner2024-fMRI-timeresolved-motion`, whose one packaging
-command builds its file from the public OpenNeuro source with `reads='brainio'`.
-
-Pin the checksums. An unpinned dataset can change underneath a published score.
+The loaders here read local files, which is right while developing. See the note at the bottom of `data.py`, and [Hosted files](https://github.com/KartikP/brainscore-unified/blob/unified-model-interface-v2/docs/guides/add_data.md#hosted-files-and-data-you-may-not-share) (`docs/guides/add_data.md`).
 
 ## Rebuild
 

@@ -8,7 +8,7 @@ The folder of a build on the disk (``DataBuilder.folder``) that is not a data id
 module name (``packaged/lahner2024-motion``, ``brainscore.data.ewok``), or on a line that says ``folder``; elsewhere
 it reads as a public name, which it is not.
 
-The texts: ``README.md``, ``EXTENDING.md``, each file of ``docs/`` and ``templates/``, each ``README.md`` under
+The texts: ``README.md``, ``CONTRIBUTING.md``, each file of ``docs/`` and ``templates/``, each ``README.md`` under
 ``brainscore/``, and the texts that ``DataBuilder`` makes for each data identifier (the README block, the
 missing-source error of ``package_data``, and the listing with its build commands). Like ``test_document_links.py``, the files are the
 tracked files of a checkout with ``.git``, else the files that the copy holds: the installed copy of the tests holds
@@ -34,7 +34,7 @@ EXAMPLE = re.compile(r"(?:data_builder_registry|data_registry|stimulus_set_regis
 def _distributed(path: Path) -> bool:
     parts = path.parts
     return (path.suffix in SUFFIXES and not SKIPPED_FOLDERS & set(parts)
-            and (str(path) in ('README.md', 'EXTENDING.md') or parts[0] in ('docs', 'templates')
+            and (str(path) in ('README.md', 'CONTRIBUTING.md') or parts[0] in ('docs', 'templates')
                  or (parts[0] == 'brainscore' and path.name == 'README.md')))
 
 
@@ -154,7 +154,6 @@ SCRIPT = re.compile(r'(?:^|[\s;&|(])(?:bash|sh|python|pytest|source)[ \t]+((?:\.
 # The blocks that download or package data, or install: the setup job runs none of them; the reason for each.
 NOT_RUN = {
     ('README.md', 'mkdir brainscore-umi'): 'clones the four repositories and installs; the setup job runs setup.sh itself',
-    ('README.md', 'cd <workspace-root>'): 'installs packages with pip; the setup job runs setup.sh itself',
     ('docs/guides/install.md', 'mkdir brainscore-umi'): 'clones the four repositories and installs; the setup job runs setup.sh itself',
     ('docs/guides/install.md', 'bash setup.sh --update'): 'the setup job runs setup.sh --update in its own step',
     ('docs/guides/install.md', '# From the folder that holds'): 'installs a second environment',

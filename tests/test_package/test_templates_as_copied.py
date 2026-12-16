@@ -53,7 +53,7 @@ def test_the_copied_templates_pass_their_own_tests(tmp_path):
     result = subprocess.run(
         [sys.executable, '-m', 'pytest', '-q', '-rs', '-p', 'no:cacheprovider', '-m', 'not slow',
          '--import-mode=importlib', *[str(folder / 'test.py') for folder in folders],
-         # the generic suite of a model plugin, as EXTENDING.md runs it
+         # the generic suite of a model plugin, as CONTRIBUTING.md runs it
          str(Path(generic_plugin_tests.__file__)), '--plugin_directory', str(folders[0])],
         cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=600)
     assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-2000:]
