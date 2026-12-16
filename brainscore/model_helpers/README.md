@@ -1,7 +1,6 @@
 # Model helpers
 
 This folder holds the general parts that a model plugin composes into a `BrainScoreModel`.
-The reader is a person who registers a model.
 
 ## What do you want to do?
 

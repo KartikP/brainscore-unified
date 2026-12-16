@@ -49,6 +49,46 @@ class TestReport:
         line = next(l for l in out.splitlines() if l.startswith('environment fingerprint'))
         assert line.split()[-1] == _score_environment()['software']['environment_fingerprint']
 
+    def test_prints_the_version_and_the_commit_of_each_of_the_four_packages(self):
+        """The commit is the one a score states in its code_commits."""
+        import importlib
+        from pathlib import Path
+        from brainscore_core.environment_check import code_commit
+        lines = doctor.report()[0].splitlines()
+        for module, distribution in doctor.PACKAGES:
+            row = next(line for line in lines if line.split()[:1] == [module])
+            path = Path(importlib.import_module(module).__file__).resolve().parent
+            assert importlib.metadata.version(distribution) in row
+            assert (code_commit(path) or 'commit not known') in row
+
+    def test_a_commit_that_cannot_be_read_is_not_known(self, monkeypatch):
+        """An installed wheel, or a checkout whose commit cannot be read: the report guesses no commit and no cause."""
+        from brainscore_core import environment_check
+        monkeypatch.setattr(environment_check, 'code_commit', lambda directory: None)
+        lines = doctor.report()[0].splitlines()
+        rows = [line for line in lines if line.split()[:1] in [[module] for module, _ in doctor.PACKAGES]]
+        assert len(rows) == len(doctor.PACKAGES) and all(row.endswith(' commit not known') for row in rows)
+
+    def test_an_absent_package_says_only_that_it_is_not_installed(self, monkeypatch):
+        import importlib.metadata
+        import importlib.util
+        real_version, real_find_spec = importlib.metadata.version, importlib.util.find_spec
+
+        def version(name):
+            if name == 'brainscore_language':
+                raise importlib.metadata.PackageNotFoundError(name)
+            return real_version(name)
+        monkeypatch.setattr(importlib.metadata, 'version', version)
+        monkeypatch.setattr(importlib.util, 'find_spec',
+                            lambda name, *a: None if name == 'brainscore_language' else real_find_spec(name, *a))
+        row = next(line for line in doctor.report()[0].splitlines() if line.split()[:1] == ['brainscore_language'])
+        assert row.split() == ['brainscore_language', 'not', 'installed']
+
+    def test_the_package_version_is_the_installed_version(self):
+        import importlib.metadata
+        import brainscore
+        assert brainscore.__version__ == importlib.metadata.version('brainscore')
+
     def test_an_unavailable_fingerprint_is_printed_and_the_report_finishes(self, monkeypatch):
         from brainscore_core import environment_check
         monkeypatch.setattr(environment_check, 'environment_fingerprint',

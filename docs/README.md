@@ -72,4 +72,5 @@ The experiment sends inputs to the subject on named channels; the subject answer
 - [Activation caching](reference/caching.md): what the activation cache key holds, its limits, and how to turn it off.
 - [Large model downloads](reference/model_downloads.md): the download check of the large checkpoints and how to allow the download.
 - [Interpretability tools](reference/interpretability_tools.md): linear probe, LEACE, contrastive steering, and attribution and activation patching.
+- [Rules that the code cites](reference/rules.md): each rule that the linter, an error or a comment names by number, and where it is checked.
 - [Plugin kinds](../EXTENDING.md#extension-points): every kind of plugin, where it goes and its template, in one table.

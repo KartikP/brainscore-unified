@@ -120,6 +120,32 @@ def _installed_distributions():
     return {name: version for name, (version, _distribution) in environment_distributions().items()}
 
 
+# The four Brain-Score packages: (module, distribution).
+PACKAGES = (('brainscore', 'brainscore'), ('brainscore_core', 'brainscore-core'),
+            ('brainscore_vision', 'brainscore_vision'), ('brainscore_language', 'brainscore_language'))
+
+
+def _package_rows():
+    """``(module, version, commit, found)`` of each Brain-Score package: None for a version or a commit that
+    is not known; ``found`` is False when Python finds no files of the package. The commit comes from
+    ``code_commit``, which also gives the ``code_commits`` of each score: the commit of the checkout that
+    holds the package, or None (an installed wheel, or a checkout whose commit cannot be read)."""
+    import importlib.metadata
+    import importlib.util
+    from brainscore_core.environment_check import code_commit
+    rows = []
+    for module, distribution in PACKAGES:
+        try:
+            version = importlib.metadata.version(distribution)
+        except importlib.metadata.PackageNotFoundError:
+            version = None
+        spec = importlib.util.find_spec(module)     # finds the files without an import of the package
+        origin = spec.origin if spec is not None else None
+        rows.append((module, version, code_commit(Path(origin).resolve().parent) if origin else None,
+                     spec is not None))
+    return rows
+
+
 def _asset_rows():
     from brainscore.data import local
     return local.status()
@@ -138,6 +164,15 @@ def report(*, lock=False):
     parts = sys.executable.split('/')
     if 'envs' in parts:
         lines.append(f'environment  {parts[parts.index("envs") + 1]}')
+    lines.append('')
+
+    # What a report of a problem names: the version and the commit that runs.
+    lines.append('packages (version, commit of the checkout)')
+    for module, version, commit, found in _package_rows():
+        if version is None and not found:
+            lines.append(f'  {module:<20s} not installed')
+        else:
+            lines.append(f'  {module:<20s} {version or "version not known":<12s} {commit or "commit not known"}')
     lines.append('')
 
     lines.append('dependencies (versions scoring is verified against)')

@@ -4,7 +4,7 @@ UMI is four Python packages that are installed together: `core` (the interface),
 
 ## Requirements
 
-- macOS or Linux, about 10 GB of free disk, and outbound HTTPS to GitHub.
+- Linux, or macOS on Apple silicon (the pinned torch has no wheel for an Intel Mac, and `setup.sh` stops there), about 10 GB of free disk, and outbound HTTPS to GitHub.
 - `git`. On macOS, git comes with the Xcode Command Line Tools: `xcode-select --install`.
 - `conda` (Miniforge or Miniconda). The set-up uses conda-forge only: it never contacts Anaconda's default channels and accepts no terms of service for you. Without conda, install Miniforge:
 
