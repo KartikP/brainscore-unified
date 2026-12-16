@@ -210,6 +210,7 @@ To choose layers from data, score each layer against measured responses. For a m
 ### Wrapper limits
 
 - A plain image network (pictures as batch, channels, height, width) uses `PytorchWrapper`, also a Hugging Face image model such as CLIP's or BLIP-2's vision part: no wrapper of `brainscore.model_helpers` takes this form.
+- A wrapper moves the network to the GPU when it finds one: CUDA first, then the Apple GPU (`mps`), else the CPU. A network with a device map stays where it is. A part of your own that shares the network (a `reply`, a `likelihood`) puts its tensors on the device of the network, `next(net.parameters()).device`; a tensor made on the CPU fails on the GPU with an error such as `Placeholder storage has not been allocated on MPS device`.
 - `PytorchWrapper` reads float32 outputs only. For a bfloat16 network, convert it with `net.float()`, or subclass `PytorchWrapper` to export float32, as `_pixel_extractor` in `brainscore/models/umi_dev_models/model.py` does.
 - `PytorchWrapper` keeps only the last call of a module that runs more than once for one input (a looped block), without an error, and refuses the `<layer>-t<n>` form. Name a module that runs once, such as a layer inside the block. `TextWrapper`, `AudioWrapper`, `VideoWrapper` and the two VLM wrappers read the form: `'layers.6-t1'` is the second call of `layers.6`, counted from 0.
 - `VLMVisionWrapper(model=..., processor=...)` (from `brainscore.model_helpers.vlm_vision_wrapper`) is for the image part of a vision-language model whose encoder takes flattened patches, such as Qwen-VL.
