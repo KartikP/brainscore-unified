@@ -12,7 +12,7 @@ body:
     id: doctor
     attributes:
       label: Output of python -m brainscore.doctor
-      description: It names the version and the commit of each of the four packages.
+      description: It names the version and the commit of each of the four packages. Before you send it, replace your user name and other personal parts of the paths in it (for example with `~`).
       render: text
     validations:
       required: true
