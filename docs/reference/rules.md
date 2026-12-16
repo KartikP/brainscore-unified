@@ -66,8 +66,23 @@ These rules are for text about scores: pages, figures and score attributes.
 
 ## Names of checks
 
+E3 and G5 are checks of the linter. Each R check gives a responsibility one owner: the linter reads a plugin folder
+for it, and `tests/test_package/test_responsibility_owners.py` reads the library code of core and unified.
+
 | Name | What it says | Where it is checked |
 | --- | --- | --- |
 | E3 | A plugin reads a subject only through its declarations and sends it inputs only through a session. | the linter (`E3`) |
 | G5 | A plugin imports only public names. If it needs a name that is not public, ask for one in the pull request. | the linter (`G5`) |
-| R18 | One place decides whether the activation cache is used: code does not read or write `RESULTCACHING_DISABLE` itself. | `tests/test_package/test_responsibility_owners.py` |
+| R1 | Only core defines `channel_declared`, the one match of channel names. Call it; do not compare channel names yourself. | the linter (`R1`); `tests/test_package/test_responsibility_owners.py` |
+| R2 | Only core checks the declarations (`check_compatibility`, `check_channel_compatibility`, `form_problem`). Let `score()` and pre-flight check them; do not add a second check. | the linter (`R2`); `tests/test_package/test_responsibility_owners.py` |
+| R4 | Only core (`na_score`) and the `score` functions of the packages make an N/A score. Declare inputs and outputs, and pre-flight decides. | the linter (`R4`); `tests/test_package/test_responsibility_owners.py` |
+| R6 | No code, in any package, makes a subclass of `Session`. Vary the source and give it to `Session(source, outputs, task)`. | the linter (`R6`); `tests/test_package/test_responsibility_owners.py` |
+| R7 | Only the session of core checks an answer (`check_event`). Answer through `session.respond`. | the linter (`R7`); `tests/test_package/test_responsibility_owners.py` |
+| R9 | Only `BrainScoreModel` chooses the extractor of a region (`extractor_keys`). Name each extractor by its modality in the `extractor=` mapping. | the linter (`R9`); `tests/test_package/test_responsibility_owners.py` |
+| R11 | Only the extractors and the interventions of `brainscore.model_helpers`, and the experiment tools, put hooks on a network; an observer that a user attaches (`ActivationWindow`, the percept window) is a stated exception. Use an extractor or `build_pytorch_intervention`. | the linter (`R11`); `tests/test_package/test_responsibility_owners.py` |
+| R12 | In core and in the unified library (model plugins excluded), only `brainscore.model_helpers.intervention` writes the `.data` of a tensor in place. Change weights through an intervention, which applies and undoes the change. | the linter (`R12`); `tests/test_package/test_responsibility_owners.py` |
+| R14 | Only the metrics `brainscore.metrics.encoding` and `brainscore.metrics.readout` import a regression of scikit-learn. Fit through these metrics or `load_metric`. | the linter (`R14`); `tests/test_package/test_responsibility_owners.py` |
+| R15 | In benchmarks and harnesses, only `benchmark_score` makes a `Score`; a ceiling in the `ceiling=` argument or a ceiling property is not a score. Return the score with `benchmark_score`. | the linter (`R15`); `tests/test_package/test_responsibility_owners.py` |
+| R17 | Only core (`stamp_score_metadata`) and the `score` functions of the packages write the metadata of a score. Do not write it yourself. | the linter (`R17`); `tests/test_package/test_responsibility_owners.py` |
+| R18 | Only the activation cache of core reads or writes the switch `RESULTCACHING_DISABLE` and defines the cache key (`extraction_fingerprint`, `weight_fingerprint_scope`). Give the extractor a `cache_config()` and ask `store_enabled`. | the linter (`R18`); `tests/test_package/test_responsibility_owners.py` |
+| R20 | Only `brainscore/__init__.py`, the `__init__.py` of vision and of language, and the channel catalog of core define a registry (`<kind>_registry`) or a function `register_*` at module level. Register with one line in the `__init__.py` of the plugin folder. | the linter (`R20`); `tests/test_package/test_responsibility_owners.py` |
