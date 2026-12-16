@@ -157,6 +157,7 @@ brainscore | brainscore.metrics.encoding | SklearnRidge
 brainscore | brainscore.metrics.encoding | banded_ridge
 brainscore | brainscore.metrics.encoding | banded_ridge_bytes
 brainscore | brainscore.metrics.encoding | banded_ridge_stated
+brainscore | brainscore.metrics.encoding | consecutive_fold_ridgecv
 brainscore | brainscore.metrics.encoding | cross_validated_r
 brainscore | brainscore.metrics.encoding | grid_search
 brainscore | brainscore.metrics.encoding | group_kfold
