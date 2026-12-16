@@ -58,7 +58,7 @@ Run the matrix's integration/qualification selections only after staging their d
 
 Keep submission/database tests in isolated services without production credentials. Save failed runs alongside successful results.
 
-## Checks for maintainers
+## Install, pin and notebook checks
 
 The peer packages are not on PyPI at the versions UMI needs: install all four checkouts in one pip step, or build the four wheels and install them together. `install/peer-revisions.json` names the core, vision and language commits that CI uses for this unified revision; a branch in work can need later peer commits. Record the unified commit with the peer commits of a run.
 
@@ -87,7 +87,7 @@ python unified/install/check_pins.py --root /path/to/siblings
 python unified/install/check_pins.py --core <sha> --vision my-branch --language ../language
 ```
 
-Run every lesson and every CPU experiment in a fresh kernel, without a change to the source (the notebooks that need a download or a GPU are listed as excluded in `brainscore/validation/notebooks.py`):
+Run every lesson and experiments 04 and 08 in a fresh kernel, without a change to the source. The kernel uses the installed packages: the runner removes `PYTHONPATH`. The other notebooks need a download or a GPU and are listed as excluded in `brainscore/validation/notebooks.py`:
 
 ```bash
 python -m brainscore.validation.notebooks --source unified/notebooks --out /path/to/new-folder

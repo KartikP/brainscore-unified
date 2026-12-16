@@ -1,7 +1,8 @@
 # Interpretability tools
 
 Four tools read or change the activity of a model during a run. Each works inside an `Experiment` or around
-sessions that you run yourself (`attach_tools`), and none changes the `Subject` contract or a benchmark score.
+sessions that you run yourself (`attach_tools`). None changes the `Subject` contract or the code and formula of a
+benchmark; a tool that changes activity can change the score.
 In a run record, `.identifier` is the tool identifier (the first argument of `load_tool`) and identifies the tool;
 `.name` (the `name=` argument) is the label of this instance, so one tool can run two times with two labels.
 

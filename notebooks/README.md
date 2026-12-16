@@ -53,4 +53,4 @@ Results from saved runs, synthetic data or untrained networks demonstrate a proc
 
 - `assets/lessons/`: bundled SqueezeNet weights and CIFAR-10 images the lessons read.
 
-Every lesson and every CPU experiment runs in the offline checks ([tests/README.md](../tests/README.md#checks-for-maintainers)).
+Every lesson and experiments 4 and 8 run offline in the checks, with the installed packages ([tests/README.md](../tests/README.md#install-pin-and-notebook-checks)).

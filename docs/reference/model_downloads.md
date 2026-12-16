@@ -46,7 +46,7 @@ written. One caller writes a target at a time: a second caller waits for the loc
 file of the first after its own check, with no request. HTTP 401, 403, 404 and 410 are
 raised at once; three attempts in a row with no new byte raise `RuntimeError`. `resume=True` continues a part file
 of an earlier run (give a `check`); `resume='etag'` continues it only when the server states the same strong ETag
-again. [EXTENDING](../../EXTENDING.md) has an example.
+again. [Extend UMI](../guides/extend.md#a-file-to-download) has an example.
 
 Approximate checkpoint sizes used by the guard (decimal GB):
 

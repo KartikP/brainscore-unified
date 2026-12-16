@@ -4,8 +4,8 @@ One line per term, alphabetical. [Core concepts](02_core_concepts.md) defines th
 
 | Term | Meaning |
 | --- | --- |
-| **Act form** | How a subject acts on a screen, as a person does: `motor:key` (key acts) or `motor:pointer` (pointer acts), each a list of acts such as `[{'act': 'press', 'key': 'Space'}]`. |
 | **Ablate** | An experiment tool that sets selected unit outputs of a network that is not a subject to zero during chosen conditions; a subject is changed with `Intervene`. |
+| **Act form** | How a subject acts on a screen, as a person does: `motor:key` (key acts) or `motor:pointer` (pointer acts), each a list of acts such as `[{'act': 'press', 'key': 'Space'}]`. |
 | **Adapter** | A permanent wrapper that presents a classic Brain-Score vision or language model as a subject. |
 | **`CallableProtocol`** | A protocol that wraps an existing evaluator and keeps its loop, resets and scoring. |
 | **`CompositeSelector`** | A region defined by units from several layers. |
