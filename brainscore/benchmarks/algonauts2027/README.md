@@ -29,8 +29,8 @@ Each `.wav` covers its whole interval. `audit` checks the sample count of each o
 ## What the subject gets
 
 - One row for each measured interval (one whole scan inside a play video), with only the inputs that the subject takes natively: the clip on `vision:video`; else the middle frame on `vision:image` (the score records `input_adaptation`, `frames_from_clip` at 745 ms); and the sound on `audio` when the subject takes sound. Nothing else: no label, role, scan, event or controller action.
-- Output: `neural:cortex`, in one time bin of one scan (0 to 1490 ms). Several bins inside the scan are averaged with no NaN skipped (`time_bins_averaged`); a bin outside the scan or a value that is not finite is an error.
-- Passive sessions (no task), trial memory `none`, at most 2000 rows each. Each session's stimulus set has its own identifier: data set, participant, role, input columns, a hash of the media manifest and the batch number.
+- Output: `neural:cortex`, in one time bin of one scan (0 to 1490 ms). Several bins inside the scan are averaged (`time_bins_averaged`), as in each `VoxelBenchmark`: a pad bin (every unit NaN, which core accepts) is left out of the mean. A bin outside the scan or any other value that is not finite is an error.
+- Passive sessions (no task), trial memory `none`, at most 2000 rows each, and no session holds rows of two roles. Each session's stimulus set is a table of its own rows only: its row index starts at 0 and its paths name only its rows. Its identifier names the data set, participant, role, a hash of the media manifest, the rows of a session, the batch (`batch0002of0003`) and the input columns.
 - Rows are matched by `stimulus_id`. The units must have the same identity, order and count in each session and role. All units are kept: no projection and no reduction.
 
 ## The score
@@ -40,6 +40,8 @@ For each participant (`scoring.py`):
 - Response `t` of a video comes from the feature rows `t - 6` to `t - 3` of the same video, oldest first. Each video starts again at `t = 6`. There is no padding and no window across a video.
 - The fit is scikit-learn `RidgeCV` in float64, with an intercept and one penalty for all 1134 parcels. The penalty comes from 0.1, 1, 10, 100, 1000 and 10000, by the mean R2 over five contiguous, unshuffled row folds of the fit rows. The fit is then repeated on all fit rows.
 - The score keeps the Pearson r of each parcel on the evaluation rows. An undefined r stays NaN and is counted, and the participant mean is then NaN.
+
+The benchmark is a `VoxelBenchmark` (`brainscore/benchmarks/_voxel_benchmark.py`), which records, orders, averages and joins the participants; the parts of this data set are in `benchmark.py`. `tests/test_benchmarks/algonauts2027_frozen.json` holds the requests, the fit rows and the numbers of the class before that move, and a test compares the class with them.
 
 The benchmark value is the mean of the participant means. No ceiling is measured (`not_estimated`), so the value is the raw r. The score keeps the penalty, the r of each parcel, the undefined count, the visits and the counts of each participant, the protocol and the versions. It keeps no predictions and no fMRI values.
 

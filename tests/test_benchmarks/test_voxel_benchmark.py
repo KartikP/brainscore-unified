@@ -1,4 +1,5 @@
 """The voxel benchmark class through one made-up benchmark: made-up data, a made-up model, ``score()``."""
+import types
 import zlib
 
 import numpy as np
@@ -591,10 +592,10 @@ def test_a_response_that_does_not_answer_each_stimulus_once_is_refused():
 
 # A response with a value that is not a number is an error of the run (Contract Rule 6.2).
 
-def _binned_model(time_bins=None, spoil=None):
+def _binned_model(time_bins=None, spoil=None, times=True, starts=None):
     """The made-up model; ``time_bins=2`` answers with two equal time bins (their mean is the answer without a
     time axis, bit for bit), ``time_bins=0`` with an empty time axis; ``spoil(values)`` writes on the answer of the
-    layer 'late'."""
+    layer 'late'; ``times=False`` gives the bins no start and end; ``starts`` replaces their starts."""
     from brainscore.selection import CompositeSelector
 
     class Binned(_Extractor):
@@ -606,7 +607,8 @@ def _binned_model(time_bins=None, spoil=None):
             values, dims = answer.values.astype(float), ['presentation', 'neuroid']
             if time_bins is not None:
                 values, dims = np.repeat(values[:, :, None], time_bins, axis=2), dims + ['time_bin']
-                coords.update(time_bin_start=('time_bin', [70 + 50 * i for i in range(time_bins)]),
+            if time_bins is not None and times:
+                coords.update(time_bin_start=('time_bin', starts or [70 + 50 * i for i in range(time_bins)]),
                               time_bin_end=('time_bin', [120 + 50 * i for i in range(time_bins)]))
             if spoil is not None and 'late' in layers:
                 spoil(values)
@@ -976,3 +978,213 @@ def test_a_list_of_prefixes_to_turn_off_is_as_not_set_and_is_given_back_exactly(
     assert {call[1] for call in extractor.calls if call[0] == 40} == {'1'}     # every store off in the sessions
     assert {call[1] for call in extractor.calls if call[0] == 1} == {_PREFIXES}     # the probe: as the user set it
     assert os.environ['RESULTCACHING_DISABLE'] == _PREFIXES                         # given back exactly
+
+
+# The six optional additions for a benchmark of several tables per participant (Algonauts 2027).
+
+def _table(rows, name):
+    table = StimulusSet(_stimuli().iloc[rows].reset_index(drop=True))
+    table.identifier, table.stimulus_paths = name, _stimuli().stimulus_paths
+    return table
+
+
+def _buffer(part):
+    """``consume`` of own stimuli: the rows of every table of the participant, in their positions."""
+    held = {}
+
+    def add(values, layers, positions):
+        held.setdefault('values', np.zeros((40, values.shape[1])))[positions] = values
+        held['layers'] = layers
+    return add, lambda: (held['values'], held['layers'])
+
+
+def _tables_benchmark(own, **options):
+    def fit(features, layers, part):
+        order = {stimulus_id: row for row, stimulus_id in enumerate(_stimuli()['stimulus_id'])}
+        return _fit(features[[order[i] for i in part['stimulus_id']]], layers, part)
+    return VoxelBenchmark('made-up-voxel', region='IT', participants=('p1', 'p2'), participant_stimuli=own,
+                          data=options.pop('data', _data), fit=fit, value=_value, bibtex='',
+                          consume=options.pop('consume', _buffer),
+                          stated=options.pop('stated', lambda layers, fitted: {}), **options)
+
+
+def test_the_tables_of_a_participant_are_recorded_apart_in_the_positions_that_follow_each_other():
+    calls, given = [], []
+    tables = lambda participant: [_table(range(25), 'first'), _table(range(25, 40), 'second')]
+
+    def data(participant, stimuli):
+        given.append([table.identifier for table in stimuli])
+        return _data(participant, _stimuli())
+    benchmark = _tables_benchmark(tables, data=data, rows_per_session=20)
+    score = brainscore.score(_counting_model(calls), benchmark, check_mem=False)
+    assert calls == [20, 5, 15] * 2 and given == [['first', 'second']] * 2      # no session holds rows of two tables
+    assert float(score) == float(brainscore.score(_model(), _tables_benchmark(lambda p: _stimuli()), check_mem=False))
+    assert benchmark.execution_plan.n_extraction_presentations == 20 and len(benchmark.stimulus_set) == 25
+
+
+def test_the_asked_time_bins_go_to_each_session_and_the_memory_probe_and_bound_the_response(monkeypatch):
+    from brainscore_core import streaming_helpers
+    asked, real = [], streaming_helpers.neural_response
+    monkeypatch.setattr(streaming_helpers, 'neural_response',
+                        lambda *args, **kwargs: asked.append(kwargs['time_bins']) or real(*args, **kwargs))
+    plain = brainscore.score(_binned_model(), _parts_benchmark(None), check_mem=False)
+    benchmark = lambda time_bins, **options: VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {}, bibtex='', consume=_by_layer, time_bins=time_bins, **options)
+    for layers_per_pass in (None, 1):
+        score = brainscore.score(_binned_model(2), benchmark([(70, 170)], layers_per_pass=layers_per_pass),
+                                 check_mem=False)
+        assert float(score).hex() == float(plain).hex() and score.attrs['time_bins_averaged'] == 2
+        with pytest.raises(ValueError, match=r'outside the asked time bins \(0 to 150 ms\)'):
+            brainscore.score(_binned_model(2), benchmark([(0, 150)], layers_per_pass=layers_per_pass),
+                             check_mem=False)
+    assert asked[0] is None and asked[1] == [(70, 170)]
+    assert benchmark([(70, 170)]).timebins == [(70, 170)] and not hasattr(_parts_benchmark(None), 'timebins')
+
+
+def test_a_response_bin_must_lie_inside_the_union_of_the_asked_bins():
+    benchmark = lambda time_bins: VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {}, bibtex='', consume=_by_layer, time_bins=time_bins)
+    plain = brainscore.score(_binned_model(), _parts_benchmark(None), check_mem=False)
+    # The answer's bins (70 to 120 and 120 to 170 ms) lie in the gap between two asked bins: an error.
+    with pytest.raises(ValueError, match=r'outside the asked time bins \(0 to 50, 200 to 250 ms\)'):
+        brainscore.score(_binned_model(2), benchmark([(0, 50), (200, 250)]), check_mem=False)
+    # Asked bins that touch or overlap are one span: the bin 70 to 120 ms crosses the edge at 100 ms.
+    for asked in ([(100, 170), (70, 100)], [(70, 130), (110, 170)]):
+        score = brainscore.score(_binned_model(2), benchmark(asked), check_mem=False)
+        assert float(score).hex() == float(plain).hex()
+    with pytest.raises(ValueError, match=r'outside the asked time bins \(70 to 100, 101 to 170 ms\)'):
+        brainscore.score(_binned_model(2), benchmark([(70, 100), (101, 170)]), check_mem=False)
+    # A reversed bin (start after end) with its start past the asked span: an error, as in the class of 4bc2f97f.
+    with pytest.raises(ValueError, match=r'outside the asked time bins \(70 to 170 ms\)'):
+        brainscore.score(_binned_model(2, starts=[200, 120]), benchmark([(70, 170)]), check_mem=False)
+    # Reversed with both edges inside one span: accepted.
+    score = brainscore.score(_binned_model(2, starts=[120, 170]), benchmark([(70, 170)]), check_mem=False)
+    assert float(score).hex() == float(plain).hex()
+
+
+def test_a_response_whose_bins_state_no_times_is_not_bounded():
+    benchmark = VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {}, bibtex='', consume=_by_layer, time_bins=[(0, 50)])
+    plain = brainscore.score(_binned_model(), _parts_benchmark(None), check_mem=False)
+    score = brainscore.score(_binned_model(2, times=False), benchmark, check_mem=False)
+    assert float(score).hex() == float(plain).hex() and score.attrs['time_bins_averaged'] == 2
+
+
+# Each input class of the bin edges, with the result of the Algonauts 2027 class of 4bc2f97f (its scan, 0 to 1490 ms,
+# is the one asked span here): each edge must lie in the span; a NaN or infinite edge is outside it.
+_NAN, _INF = float('nan'), float('inf')
+
+
+@pytest.mark.parametrize('starts, ends, accepted', [
+    (None, None, True),                                 # no stated times
+    ([0, 745], None, True), ([0, 1500], None, False),   # one edge only: inside, outside
+    (None, [745, 1490], True), (None, [745, 1491], False),
+    ([0, 745], [745, 1490], True),                      # both edges inside
+    ([745, 1490], [0, 745], True),                      # reversed, inside
+    ([1500, 745], [745, 1490], False), ([0, 745], [-5, 0], False),     # reversed, one edge outside
+    ([_NAN, 745], [745, 1490], False), ([0, 745], [745, _NAN], False), ([_NAN, 745], [_NAN, 1490], False),
+    ([0, 745], [745, _INF], False), ([-_INF, 745], [745, 1490], False),
+    ([1500, 1600], [1600, 1700], False), ([-1, 745], [745, 1490], False),     # outside
+    ([0, 1490], [0, 1490], True),                       # on the limits
+])
+def test_each_class_of_bin_edges_is_bounded_as_by_the_algonauts_class_before_the_move(starts, ends, accepted):
+    import xarray as xr
+    benchmark = VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {}, bibtex='', consume=_by_layer, time_bins=[(0, 1490)])
+    coords = {'stimulus_id': ('presentation', ['a', 'b']), 'neuroid_id': ('neuroid', ['u0', 'u1', 'u2'])}
+    coords.update({name: ('time_bin', np.asarray(times, float)) for name, times in
+                   (('time_bin_start', starts), ('time_bin_end', ends)) if times is not None})
+    response = xr.DataArray(np.ones((2, 3, 2)), dims=('presentation', 'neuroid', 'time_bin'), coords=coords)
+    check = lambda: benchmark._check(response, types.SimpleNamespace(identifier='made-up'), None)  # noqa: E731
+    if accepted:
+        check()
+    else:
+        with pytest.raises(ValueError, match=r'outside the asked time bins \(0 to 1490 ms\)'):
+            check()
+
+
+def test_an_empty_time_axis_with_asked_bins_is_an_error_of_the_run():
+    benchmark = VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {}, bibtex='', consume=_by_layer, time_bins=[(0, 1490)])
+    with pytest.raises(ValueError, match=r'has no time bin'):
+        brainscore.score(_binned_model(0), benchmark, check_mem=False)
+
+
+def test_a_form_for_the_subject_is_shown_for_each_table_probed_and_stated():
+    seen, subjects = [], []
+
+    def form(subject):
+        subjects.append(subject)
+        return _frames, ['vision:image'], {'kind': 'two frames of each image'}
+
+    def per_image(part):
+        add, finish = _buffer(part)
+        return (lambda values, layers, positions: add(values[::2] / 2 + values[1::2] / 2, layers, positions[::2] // 2),
+                finish)
+    model = BrainScoreModel('made-up-voxel', region_layer_map={'IT': 'early'},
+                            extractor={'vision': _FrameExtractor(seen)})
+    benchmark = _tables_benchmark(lambda p: [_table(range(25), 'first'), _table(range(25, 40), 'second')],
+                                  form=form, inputs=('vision:image', 'vision:video'), consume=per_image)
+    assert list(benchmark.execution_plan.probe_stimuli(model)['stimulus_id']) == ['image_39-f0']
+    score = brainscore.score(model, benchmark, check_mem=False)
+    assert subjects[-1] is model and [len(rows) for rows in seen] == [50, 30, 50, 30]
+    assert score.attrs['scored_inputs'] == ['vision:image']
+    assert score.attrs['input_adaptation'] == {'kind': 'two frames of each image'}
+    assert benchmark.required_input_channels == {'vision:image', 'vision:video'}
+    with pytest.raises(ValueError, match='not both'):
+        _form_benchmark(form=form)
+
+
+def test_the_plan_counts_the_width_that_the_fit_sees_only_when_stated():
+    from brainscore_core.execution_plan import ExecutionPlan
+    wide = _own_benchmark(_data, execution_plan={'metric_width_factor': 4}).execution_plan
+    plain = _own_benchmark(_data).execution_plan
+    assert wide.resolved_metric_feature_width(300) == 1200 and type(plain) is ExecutionPlan
+    assert plain.resolved_metric_feature_width(300) == 300
+
+
+def test_the_raw_value_of_a_participant_takes_the_name_the_benchmark_gives():
+    facts = brainscore.score(_model(), _own_benchmark(_data, raw_name='mean_r'), check_mem=False).attrs[
+        'per_participant']
+    assert {'mean_r', 'value'} <= set(facts['p1']) and 'median_r' not in facts['p1']
+
+
+def _naming(rename=None, names=True):
+    """The made-up model; ``rename(call, names)`` changes the unit names of a later call; ``names=False`` answers
+    with no unit names."""
+    calls = []
+
+    class Naming(_Extractor):
+        def __call__(self, stimuli, layers):
+            answer = super().__call__(stimuli, layers)
+            calls.append(len(stimuli))
+            unit_names = list(answer['neuroid_id'].values)
+            if rename is not None and len(calls) > 1:
+                unit_names = rename(unit_names)
+            coords = {'stimulus_id': ('presentation', list(stimuli['stimulus_id']))}
+            if names:
+                coords['neuroid_id'] = ('neuroid', unit_names)
+            return NeuroidAssembly(answer.values[:, :len(unit_names)], dims=['presentation', 'neuroid'],
+                                   coords=coords)
+    return BrainScoreModel('made-up-voxel', region_layer_map={'IT': 'early'}, extractor={'vision': Naming()})
+
+
+@pytest.mark.parametrize('rename', [lambda names: names[::-1], lambda names: names[:-1],
+                                    lambda names: [f'{name}x' for name in names]])
+def test_a_session_whose_units_differ_from_the_first_is_refused(rename):
+    with pytest.raises(ValueError, match='differ in identity, order or count'):
+        brainscore.score(_naming(rename), _tables_benchmark(lambda p: _stimuli(), rows_per_session=20),
+                         check_mem=False)
+
+
+def test_units_without_names_are_not_refused():
+    """The parts of a response, each with other units, are not refused either (the tests of parts above)."""
+    plain = brainscore.score(_model(), _tables_benchmark(lambda p: _stimuli()), check_mem=False)
+    unnamed = brainscore.score(_naming(names=False), _tables_benchmark(lambda p: _stimuli(), rows_per_session=20),
+                               check_mem=False)
+    assert float(unnamed) == float(plain)

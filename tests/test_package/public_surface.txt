@@ -35,6 +35,7 @@ brainscore | brainscore | tool_registry
 brainscore | brainscore.activation_window | ActivationWindow
 brainscore | brainscore.benchmarks | VoxelBenchmark
 brainscore | brainscore.benchmarks | benchmark_score
+brainscore | brainscore.benchmarks | chosen_labels
 brainscore | brainscore.benchmarks | noise_ceiling
 brainscore | brainscore.benchmarks | not_estimated
 brainscore | brainscore.benchmarks | voxel_score

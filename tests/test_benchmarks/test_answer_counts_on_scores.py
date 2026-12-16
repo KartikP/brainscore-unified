@@ -92,3 +92,10 @@ def test_a_policy_is_required_and_bare_behavior_has_no_states():
         benchmark_score(_benchmark(), raw=0.5, metric='accuracy', answer_policy=POLICY, answers=bare)
     with pytest.raises(TypeError, match='writes'):
         benchmark_score(_benchmark(), raw=0.5, metric='accuracy', n_trials=3)
+
+
+def test_the_chosen_label_of_each_trial_is_none_for_an_invalid_or_missing_one():
+    from brainscore.benchmarks import chosen_labels
+    answer = _answer(['valid', 'valid', 'invalid', 'missing', 'valid'])
+    answer.values[:] = [[0, 1], [1, 0], [0, 1], [np.nan, np.nan], [np.nan, 0.5]]
+    assert chosen_labels(answer) == ['b', 'a', None, None, 'b']
