@@ -1,8 +1,21 @@
 # Algonauts 2027: game fMRI
 
-The Algonauts 2027 challenge releases Courtois NeuroMod fMRI of people who play video games. This plugin packages three games, each as its own data set: Super Mario Bros. (`Algonauts2027-mario`), Super Mario Bros. 3 (`Algonauts2027-mario3`) and Shinobi III (`Algonauts2027-shinobi`), see below. Each other game gets its own data set. No benchmark reads these data sets yet.
+The Algonauts 2027 challenge releases Courtois NeuroMod fMRI of people who play video games. This plugin packages three games, each as its own data set: Super Mario Bros. (`Algonauts2027-mario`), Super Mario Bros. 3 (`Algonauts2027-mario3`) and Shinobi III (`Algonauts2027-shinobi`), see below. Each other game gets its own data set.
 
 Get the data as the challenge page states: https://algonautsproject.com/2027/data.html. Brain-Score hosts no copy.
+
+## Build from the release
+
+The three commands below accept one root of the original challenge release. The root holds `mario/`, `mario3/` and `shinobi/`. Each game folder holds its `fmri/` HDF5 time series and its annotated `gamelogs/.../game_events/*_desc-annotated_events.tsv` files.
+
+```
+RELEASE=/path/to/algonauts2027      # holds mario/, mario3/ and shinobi/
+python -m brainscore.data package Algonauts2027-mario --source "$RELEASE"
+python -m brainscore.data package Algonauts2027-mario3 --source "$RELEASE"
+python -m brainscore.data package Algonauts2027-shinobi --source "$RELEASE"
+```
+
+Each build writes its own local folder `$BRAINSCORE_DATA_HOME/algonauts2027-<game>`. The files stay on your computer and are not uploaded. A load then gives one `NeuroidAssembly` for each participant (`load_dataset`) and its `StimulusSet` of intervals (`load_stimulus_set`), joined by `scan_id`. The media of the play videos are a separate step in [the benchmark README](../../benchmarks/algonauts2027/README.md).
 
 ## Load
 
@@ -57,7 +70,7 @@ Limits of `Algonauts2027-mario3`:
 - A build of the whole release gave 89 sessions, 332 runs, 113,463 scans, 94,264 intervals, 4,031 lives (1,574 starts and 2,457 restarts, of which 2,360 linked and 97 unknown), 358 missing videos and four partial videos with 68 unavailable intervals. All 128,667,042 values, the coordinates and the interval links matched a separate read of the source.
 - No session phase (discovery or practice) and no attempt across a lost video is given: the event files have no field for them.
 - The videos are not read, decoded or checked, and the parcel order cannot be seen in the source, as for Mario.
-- No benchmark reads this data set yet, and no score with it is verified.
+- The builder packages the data and does not evaluate models.
 
 ## Shinobi III
 
@@ -78,7 +91,7 @@ Limits of `Algonauts2027-shinobi`:
 
 - A build of the whole release gave 35 sessions, 153 runs, 66,000 scans, 54,680 intervals, 484 plays, 114 missing videos and one partial video with 103 measured and 2 unavailable intervals. All 74,844,000 values, the source column order, the scan coordinates, the play identities and the intervals matched a separate read of the source.
 - No session phase or split is given, and no interval is excluded. The videos are not read, decoded or checked, and the source holds no labels of the anatomical parcels, so their order cannot be seen, as for Mario.
-- No benchmark reads this data set yet, and no score with it is verified.
+- The builder packages the data and does not evaluate models.
 
 ## Rebuild
 
