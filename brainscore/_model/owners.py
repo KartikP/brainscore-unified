@@ -2,10 +2,13 @@
 
 The formats each part gives, the formats a model declares, and the check of the
 ``behavior_map`` statement at construction, with the line to write when a statement
-is missing.
+is missing. Also the one decision of the part that answers a session
+(``choose_part``) and, within generation, of the answer or the reply part
+(``by_answer``): the session plan (``plan.plan_session``) makes it once, and the
+answering code (``behavioral``) reads it from the plan.
 """
 
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
 
 # A likelihood part gives each option's summed log probability: the continuation
@@ -194,3 +197,217 @@ def behavior_map(subject, stated) -> Dict[str, str]:
                 + ' or '.join(repr(p) for p in native[1:]) + ').')
         owners[output] = native[0]
     return owners
+
+
+def by_answer(model, task) -> bool:
+    """Within generation, whether the ``answer`` part answers ``task`` (else the ``reply`` part).
+
+    A plain Choice goes to answer= when it is wired: the call a
+    registration makes for a choice. The reply, which receives the full prompt,
+    answers task settings (verbatim, present, options per row), a Scale or a
+    Text, trial history, or when answer= is absent. A session decides it once,
+    in its plan. When the registration states a method of ``ANSWER_METHODS`` for the choice, the
+    answer part answers every Choice; a setting it cannot serve is refused.
+    """
+    from brainscore_core.responses import Choice
+    owner, response = model, task.response
+    if model._behavioral.owners.get('behavior:choice') in ANSWER_METHODS:
+        # The stated owner is the answer part: no reply stands in (rule 4.11).
+        return owner._answer is not None and isinstance(response, Choice)
+    return (owner._answer is not None and isinstance(response, Choice)
+            and not response.verbatim and task.present is None
+            and not isinstance(response.labels, str) and owner._memory != 'trial_history')
+
+
+def _owner_serving(model, output, can, task, settings) -> Optional[str]:
+    """The owner of the answer format ``output``, when it can serve ``task`` (rule 4.11).
+
+    The owner is the stated part, or the one part that gives the format natively
+    (``behavior_map``). A part that only derives the format owns it only by a
+    statement. When the owner cannot serve the task form, the task is refused before
+    any compute: no other part answers a format it does not own. ``None``: no part gives it.
+
+    Limit: a subject whose only choice-giving part derives the choice (a likelihood-only
+    part set) and that states no choice owner is refused, with the statement to write, also
+    when it records a region with probabilities; write the statement the error names.
+    """
+    from brainscore_core.compatibility import ExecutionNotFeasibleError
+    formats = _formats_by_part(model)
+    givers = sorted(p for p, given in formats.items() if output in given)
+    stated = model._behavioral.owners.get(output)
+    owner = 'generation' if stated in ANSWER_METHODS else stated
+    if owner is None and givers:
+        raise ExecutionNotFeasibleError(
+            f"Subject '{model.identifier}': the parts {givers} derive {output!r} and no "
+            f"owner is stated." + statement_hint(model, [output]), task_type=task.task_type)
+    if owner is None or (stated not in ANSWER_METHODS
+                         and not (can.get(owner) or any(can.get(p) for p in givers))):
+        return None          # no part can serve it: the caller names what each needs
+    # A stated answer method is refused by name: the paths of the caller do not apply.
+    if not can.get(owner):
+        raise ExecutionNotFeasibleError(
+            f"Subject '{model.identifier}': {output!r} is owned by {stated or owner!r}, which "
+            f"cannot serve this task"
+            + (f" (task settings: {', '.join(settings)})" if settings else '')
+            + '; no other part answers it. '
+            + ('Remove the named settings from the task' if settings else 'Change the task')
+            + f', or use a registration whose owner of {output!r} serves it.',
+            task_type=task.task_type)
+    return owner
+
+
+# The formats of a response task on each side of a crossed likelihood/readout pair.
+_CHOICE_SIDE = frozenset({'behavior', 'behavior:choice'})
+_PROBABILITY_SIDE = frozenset({'behavior:probabilities', 'behavior:rt'})
+_ANSWER_FORMATS = (('Choice', 'behavior:choice'), ('Scale', 'behavior:rating'),
+                   ('Text', 'behavior:text'))
+
+
+def choose_part(model, task, formats=(), recording: bool = False) -> Tuple[str, Optional[str]]:
+    """The part that answers ``task`` on the requested ``formats`` and the probability source.
+
+    The task decides what the subject does; the requested outputs decide what
+    is measured (Contract Rule 4.5). Under a choice task the owner of the
+    choice gives its answer, except that a session that requests only
+    probabilities or a reaction time, records no region (``recording``), has
+    trial memory ``'none'`` and a subject that keeps no trial history runs only
+    their owner: nothing reads that answer. The
+    owner of the probabilities runs when, and only when, the session requests
+    probabilities or a reaction time. A format that the session does not request needs no owner:
+    a reaction-time link names the rt format; it is no setting of the choice.
+
+    A session that requests ``behavior:log_probabilities`` is answered by the
+    likelihood, its only native owner: for a ``Segments`` task by its ``segment``
+    layout, else only for a verbatim Choice; the
+    choice and the probabilities it also requests come from that same pass
+    (``softmax_argmax``, ``softmax``), so the likelihood runs once. The owner
+    of the task's choice must also be able to serve the task, except in a
+    session that requests only the log probabilities, records no region, has
+    trial memory ``'none'`` and a subject that keeps no trial history.
+
+    A task with a response is answered by the owner of its answer format
+    (the response kind's own format: choice, rating or text) and, when
+    ``formats`` request probabilities or a reaction time, its implied
+    probabilities by the owner of ``behavior:probabilities`` (rule 4.11,
+    ``behavior_map``); an owner that cannot serve the task's settings
+    (``can`` below) is refused, no other part stands in. When the choice and the
+    probabilities have two owners, a likelihood and a readout, one pass
+    cannot give both: formats on one side are answered by that side's
+    owner, formats on both sides are refused.
+
+    A task that no part of the model can answer raises
+    ``ExecutionNotFeasibleError`` before any compute. Sessions refuse with
+    this choice; the refusal is an error of the run. A session makes it
+    once, in its plan (``_model/plan.py``).
+    """
+    from brainscore_core.compatibility import ExecutionNotFeasibleError
+    from brainscore_core.responses import Choice, Scale, Segments
+    owner, response = model, task.response
+    if isinstance(response, Segments):
+        # Only a likelihood part that states the segment layout answers it (ADR-0075).
+        if owner._segment_likelihood is None:
+            raise ExecutionNotFeasibleError(
+                f"Subject '{owner.identifier}' cannot give {LOG_PROBABILITIES} for a "
+                "Segments task: its likelihood= part states no 'segment' layout "
+                "(likelihood={'continuation': ..., 'segment': ...}).", task_type=task.task_type)
+        # The segment part scores the row's parts only: no instruction (it could stand in
+        # for the row's text) and no earlier trials. The parts each trial shows are checked
+        # before any call (_segment_answers).
+        shown = [name for name, on in (('an instruction', bool((task.instruction or '').strip())),
+                                       ("earlier trials (trial_memory='history')",
+                                        task.trial_memory != 'none')) if on]
+        if shown:
+            raise ExecutionNotFeasibleError(
+                f"Subject '{owner.identifier}' scores the parts of a Segments row only; it "
+                f"cannot show {' or '.join(shown)}.", task_type=task.task_type)
+        return 'likelihood', None
+    readout_wired = (owner._behavioral_readout_layer is not None
+                     and bool(owner._extractors) and task.fitting_stimuli is not None)
+    requested = set(formats)
+    log_probabilities = isinstance(response, Choice) and LOG_PROBABILITIES in requested
+    if log_probabilities and owner._likelihood is None:
+        # Log probabilities come only from a likelihood part: no readout, no guess.
+        raise ExecutionNotFeasibleError(
+            f"Subject '{owner.identifier}' cannot give {LOG_PROBABILITIES}: it comes only "
+            'from a likelihood= part.', task_type=task.task_type)
+    per_row = isinstance(response, Choice) and isinstance(response.labels, str)
+    verbatim = isinstance(response, Choice) and response.verbatim
+    if log_probabilities and not verbatim:
+        # The record's tokenization is known only for plain-text scoring.
+        raise ExecutionNotFeasibleError(
+            f"Subject '{owner.identifier}' gives {LOG_PROBABILITIES} only for a verbatim "
+            'Choice (Choice(..., verbatim=True)): its tokenization is then the plain text.',
+            task_type=task.task_type)
+    presented = task.present is not None
+    # A stated answer method is the answer part alone: the reply does not stand in.
+    answer_only = isinstance(response, Choice) and model._behavioral.owners.get('behavior:choice') in ANSWER_METHODS
+    can = {
+        'generation': not log_probabilities and (owner._reply is not None and not answer_only or (
+            owner._answer is not None and isinstance(response, Choice) and not verbatim
+            and not presented and not (answer_only and owner._memory == 'trial_history'))),
+        'likelihood': owner._likelihood is not None and isinstance(response, Choice),
+        'readout': (readout_wired and isinstance(response, (Choice, Scale))
+                    and not log_probabilities and not per_row),
+    }
+    # The answer format: the log probabilities when the session requests them,
+    # else the response's first format. Its owner answers; a task form the owner
+    # cannot serve is refused (no other part stands in).
+    settings = [name for name, on in (('verbatim', verbatim), ('present', presented),
+                                      ('labels per row', per_row)) if on]
+    answer_format = (LOG_PROBABILITIES if log_probabilities
+                     else dict(_ANSWER_FORMATS)[type(response).__name__])
+    source = None
+    wanted = requested & _PROBABILITY_SIDE
+    # Nothing reads the answer of the choice owner: no region is recorded and no later trial reads this one.
+    unread = (not recording and task.trial_memory == 'none'
+              and owner._memory != 'trial_history')
+    # The requested formats decide the passes: the probability owner runs (first,
+    # for a reply, so a recording comes from its pass) only when the session
+    # requests probabilities or a reaction time.
+    if isinstance(response, Choice) and wanted and not log_probabilities:
+        source = _owner_serving(model, 'behavior:probabilities', {
+            'likelihood': owner._likelihood is not None,
+            'readout': readout_wired and not per_row}, task, settings)
+        if source is None:
+            raise ExecutionNotFeasibleError(
+                f"Subject '{owner.identifier}' cannot give implied probabilities: "
+                'it needs likelihood= or a readout (behavioral_readout_layer=, '
+                'fitting_stimuli).', task_type=task.task_type)
+        if not requested - _PROBABILITY_SIDE and unread:
+            # Only the probability side is requested, no region is recorded and no later
+            # trial reads this one: nothing reads an answer of the choice owner, so it
+            # needs none and only the probability owner runs (ADR-0063 decision 1,
+            # ADR-0073 decision 5).
+            return source, source
+    path = _owner_serving(model, answer_format, can, task, settings)
+    if path is None:
+        needs = {'generation': 'reply= (or answer= for a plain Choice with none of the settings '
+                               'verbatim, present)',
+                 'likelihood': 'likelihood= and a Choice',
+                 'readout': 'behavioral_readout_layer=, an extractor and fitting_stimuli'}
+        raise ExecutionNotFeasibleError(
+            f"Subject '{owner.identifier}' cannot give a {type(response).__name__} answer"
+            + (f" with the task settings {', '.join(settings)}" if settings else '')
+            + '. Paths tried: ' + '; '.join(f'{p} needs {need}' for p, need in needs.items()),
+            task_type=task.task_type)
+    if log_probabilities and not (requested == {LOG_PROBABILITIES} and unread):
+        # The task's choice format keeps an owner that can serve the task; the likelihood
+        # answers it here.
+        # A session that requests only the log probabilities and that nothing else reads
+        # needs no choice owner (as the probability-only pass below).
+        choose_part(model, task, ['behavior:choice'])
+    if log_probabilities:
+        # One likelihood pass gives the log probabilities and what derives from them.
+        return path, (path if wanted else None)
+    if wanted and not requested - _PROBABILITY_SIDE and unread:
+        # A probability-only session of a response with no implied probabilities.
+        return source, source
+    if {path, source} != {'likelihood', 'readout'}:
+        return path, source
+    if requested & _CHOICE_SIDE and wanted:
+        raise ExecutionNotFeasibleError(
+            f"Subject '{owner.identifier}' cannot give choices from its {path} part "
+            f"and probabilities from its {source} part in one session; request one format "
+            "in the session, or state one owner for both outputs.",
+            task_type=task.task_type)
+    return (source, source) if wanted else (path, None)

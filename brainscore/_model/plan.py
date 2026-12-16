@@ -5,7 +5,8 @@
 answering code read it instead of deciding again (Contract Rules 4.5, 5.14):
 which capability runs the session, the pass plan of
 ``BRAINSCORE_REGIONS_PER_PASS``, how the trials are delivered, and the part
-that answers. A combination that cannot run is refused here with
+that answers (``answer_part``, ``probability_part`` and ``by_answer``, decided by
+``owners.choose_part``). It is the one source of that decision. A combination that cannot run is refused here with
 ``ExecutionNotFeasibleError``, before any forward pass.
 """
 from dataclasses import dataclass
@@ -14,6 +15,8 @@ from typing import Optional, Tuple
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.streaming import parse_channel
 from brainscore_core.session_drivers import refuse_variance, session_outputs
+
+from . import owners
 
 
 @dataclass(frozen=True)
@@ -26,25 +29,11 @@ class SessionPlan:
     regions: Tuple[str, ...]            # the requested regions, in request order
     task_path: bool                     # the session drives its task (answers, or regions during it)
     delivery: str                       # 'table', 'per_trial' (one trial at a time) or 'stream'
-    pick: Optional[Tuple[str, Optional[str]]] = None    # (answering part, probability source)
-    pick_key: Optional[tuple] = None    # the task and formats the pick was made for
+    answer_part: Optional[str] = None       # the part that answers: 'generation', 'likelihood' or 'readout'
+    probability_part: Optional[str] = None  # the part that gives the probabilities, or None
     by_answer: Optional[bool] = None    # within generation: the answer part (True) or the reply part
     recordings: Optional[tuple] = None  # groups that record the regions during the answering pass or a step
     passive: Optional[tuple] = None     # without a task: (region order, shared calls, multi_modality)
-
-    def pick_for(self, task, formats) -> Optional[Tuple[str, Optional[str]]]:
-        """The planned pick when ``task`` and ``formats`` are the ones it was made for, else None."""
-        if self.pick is None or _pick_key(task, formats) != self.pick_key:
-            return None
-        return self.pick
-
-
-def _pick_key(task, formats) -> tuple:
-    """Every input of ``BehavioralReadout._choose_path`` that comes from the session."""
-    return (repr(task.response), task.instruction,
-            task.fitting_stimuli is None,
-            None if task.present is None else tuple(task.present),
-            task.task_type, tuple(formats))
 
 
 def plan_session(model, session, passes: str) -> SessionPlan:
@@ -85,7 +74,7 @@ def plan_session(model, session, passes: str) -> SessionPlan:
     else:
         task_path = False
 
-    pick = pick_key = by_answer = recordings = passive = None
+    answer_part = probability_part = by_answer = recordings = passive = None
     if task_path:
         from brainscore_core.streaming_helpers import EnvironmentSource
         if isinstance(session.source, EnvironmentSource):
@@ -96,12 +85,12 @@ def plan_session(model, session, passes: str) -> SessionPlan:
         _refuse_task_session(model, session, task, answers, regions)
         delivery = 'stream' if streaming else 'per_trial' if history else 'table'
         if task.response is not None or task.task_type != 'passive':
-            pick = _choose_answering_part(model, session, task, answers, regions, delivery, passes)
-            pick_key = _pick_key(task, answers)
+            answer_part, probability_part = _choose_answering_part(
+                model, session, task, answers, regions, delivery, passes)
             if task.response is not None:
-                by_answer = model._behavioral.by_answer(task)
+                by_answer = owners.by_answer(model, task)
             stimuli = _presented_table(session)
-            if regions and pick[0] != 'readout' and stimuli is not None:
+            if regions and answer_part != 'readout' and stimuli is not None:
                 # Regions recorded during the answering pass: refused, or grouped, before any fit.
                 recordings = plan_recordings(model, stimuli, _region_layers(model, regions))
     elif capability is _NEURAL:
@@ -130,8 +119,9 @@ def plan_session(model, session, passes: str) -> SessionPlan:
             # Regions recorded during each policy step: refused, or grouped, before the first step.
             recordings = plan_recordings(model, None, _region_layers(model, regions))
     return SessionPlan(capability=capability, regions_per_pass=passes, answers=answers, regions=regions,
-                       task_path=task_path, delivery=delivery, pick=pick, pick_key=pick_key,
-                       by_answer=by_answer, recordings=recordings, passive=passive)
+                       task_path=task_path, delivery=delivery, answer_part=answer_part,
+                       probability_part=probability_part, by_answer=by_answer,
+                       recordings=recordings, passive=passive)
 
 
 def _presented_table(session):
@@ -211,7 +201,7 @@ def _choose_answering_part(model, session, task, answers, regions, delivery, pas
     """
     readout = model._behavioral
     readout.validate_task(task)
-    pick = readout._choose_path(task, answers, bool(regions))
+    pick = owners.choose_part(model, task, answers, bool(regions))
     path = pick[0]
     if (task.response is not None and path != 'readout' and model._memory == 'trial_history'
             and model._reply is None and model._likelihood is None):
