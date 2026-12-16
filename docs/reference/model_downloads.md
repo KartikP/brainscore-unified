@@ -2,13 +2,13 @@
 
 The factories of BLIP-2, Qwen2.5-VL, Qwen2.5-0.5B-Instruct, Qwen3.6-27B and V-JEPA look in their local checkpoint
 cache before they download. Their multimodal and ablation variants do too; the random V-JEPA v1 variants also load
-a checkpoint before they randomize it. Smaller models and the factories of Brain-Score 2.0 have no such check.
+a checkpoint before they make it random. Smaller models and the factories of Brain-Score 2.0 have no such check.
 
 A cache that is empty or not complete raises `ModelDownloadRequired` before the first download. Like the message
 for local data ([Data](../guides/data.md)), it names the model, why it needs the download, where to get it, where
 it will land, and what to do next. It also reports the free disk of the cache filesystem and an approximate
 budget: the full checkpoint size plus 10% and 1 GB of headroom. It never asks for terminal input, so a job with no
-terminal fails at once and does not hang.
+terminal fails at once and does not wait.
 
 For a managed CI/EC2 run where the download is intended, set this before the load:
 

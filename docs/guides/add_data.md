@@ -1,6 +1,6 @@
 # Add a data plugin
 
-A data plugin makes the files of a study loadable by a data identifier. To load data that is there already, and for the access each data set needs, see [Data](data.md).
+A data plugin lets a benchmark load the files of a study by a data identifier. To load data that is there already, and for the access each data set needs, see [Data](data.md).
 
 ## What a data plugin provides
 

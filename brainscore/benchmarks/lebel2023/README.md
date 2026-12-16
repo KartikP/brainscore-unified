@@ -176,8 +176,8 @@ GPT-2 as a mean within LanA; we get 0.1926, within 8%.
 The four protocol rows are matched: mask,
 statistic, within-TR pooling and FIR delays. Extending the delays from 2-8 s to 2-12 s to
 cover their 9-12 s plateau moved the masked mean by -0.0002 (whole-cortex median 0.1013 to
-0.1038, both at `h.11`), so the delays do not explain the
-difference.
+0.1038, both at `h.11`), so the delays are not the
+explanation.
 
 The residual 8% is smaller than the one parameter still unknown. Their mask file is
 bring-your-own, and the top-10% convention here is read off its *filename*, not a stated

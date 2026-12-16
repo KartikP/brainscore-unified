@@ -30,7 +30,7 @@ Vision's `PytorchWrapper` also keys by its model or backbone identifier and the 
 
 The text, VLM, audio and video wrappers of this package use an explicit key: the wrapper class, the `_VERSION` in its class body, its settings (`CACHE_FIELDS`, batch size included), the model state above, the input device, and the inputs. The identifier and the source text are not part of it, so two registrations with the same weights and settings share one entry, and an edit that keeps values keeps the key. A change that moves the values a wrapper extracts must raise `_VERSION` in its class body; `tests/test_model_helpers/test_wrapper_cache_guard.py` fails when values move under an unchanged `_VERSION`. The version is read only from the body of the wrapper's own class, never inherited and never from its module: a subclass without `_VERSION` in its own class body extracts every time and warns once, wherever it is defined; with it, it is cached under its own key, and it needs its own guard test.
 
-These keys apply to vision's standard `PytorchWrapper` and to the text, VLM, audio and `VideoWrapper` extraction of this package. Vision's separate `activations.temporal` extractor keys by name only, and it removes its hooks only after a run that succeeds. Turn result caching off when you use that extractor with weights or inputs that change.
+These keys apply to vision's standard `PytorchWrapper` and to the text, VLM, audio and `VideoWrapper` extraction of this package. Vision's separate `activations.temporal` extractor keys by name only, and it removes its hooks only on success. Turn result caching off when you use that extractor with weights or inputs that change.
 
 ## Cost and limits
 
