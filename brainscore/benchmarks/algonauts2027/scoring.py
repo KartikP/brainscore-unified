@@ -174,8 +174,8 @@ def assemble(intervals: pd.DataFrame, scans, features: np.ndarray, feature_ids: 
 def _ridge():
     """A new, unfitted ridge of the authors' kit: one penalty for all parcels from ``ALPHAS`` by mean R2 over
     ``CV_FOLDS`` consecutive unshuffled row folds, with an intercept. The fit and the memory plan use it."""
-    from brainscore.metrics.encoding import _consecutive_fold_ridgecv
-    return _consecutive_fold_ridgecv(ALPHAS, CV_FOLDS)
+    from brainscore.metrics.encoding import consecutive_fold_ridgecv
+    return consecutive_fold_ridgecv(ALPHAS, CV_FOLDS)
 
 
 def fit_ridge(x: np.ndarray, y: np.ndarray):

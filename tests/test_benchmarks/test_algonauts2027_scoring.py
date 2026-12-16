@@ -1,4 +1,4 @@
-"""The Algonauts 2027 score and fixed visits on tiny synthetic data: no files, no model and no real fit."""
+"""The Algonauts 2027 score and fixed visits on tiny synthetic arrays: no files, no model and no fit on real data."""
 import hashlib
 import json
 
@@ -262,12 +262,16 @@ class TestFit:
 def test_the_fit_and_the_memory_plan_use_one_new_ridge_each_time():
     from sklearn.linear_model import RidgeCV
     from brainscore.benchmarks.algonauts2027.benchmark import Algonauts2027Game
-    from brainscore_core.memory import _get_n_alphas
+    from brainscore.metrics import encoding
     benchmark = Algonauts2027Game(GAME, identifier=f'Algonauts2027-fMRI-{GAME}-cortex')
     planned, again = benchmark._similarity_metric, benchmark._similarity_metric
     assert type(planned) is RidgeCV and planned is not again and not hasattr(planned, 'alpha_')
     assert list(planned.alphas) == scoring.ALPHAS == [0.1, 1, 10, 100, 1000, 10000]
-    assert _get_n_alphas(benchmark) == 6
+    assert len(planned.alphas) == 6 and 'consecutive_fold_ridgecv' in encoding.__all__
+    public, other = encoding.consecutive_fold_ridgecv(scoring.ALPHAS, 5), encoding.consecutive_fold_ridgecv(
+        scoring.ALPHAS, 5)
+    assert type(public) is RidgeCV and public is not other and not hasattr(public, 'alpha_')
+    assert list(public.alphas) == scoring.ALPHAS and public.alphas is not scoring.ALPHAS
     assert planned.get_params()['fit_intercept'] is True and planned.scoring == 'r2'
     assert planned.cv.get_n_splits() == 5 and planned.cv.shuffle is False
     rng = np.random.default_rng(0)
