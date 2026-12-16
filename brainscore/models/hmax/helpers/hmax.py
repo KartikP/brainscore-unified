@@ -230,8 +230,6 @@ class S2(nn.Module):
             p.requires_grad = False
 
     def forward(self, c1_outputs):
-        max = 58
-        min = 22
         s2_outputs = []
         for c1_output in c1_outputs:
             conv_output = self.conv(c1_output)

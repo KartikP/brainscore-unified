@@ -157,8 +157,6 @@ def test_a_response_for_other_frames_is_refused(benchmark):
 import xarray as xr
 
 from tests.benchmark_declarations import assert_declares, assert_preflight
-from brainscore.benchmarks.algonauts2025.benchmark import (
-    Algonauts2025)
 
 def _show(monkeypatch, table):
     """The benchmark shows ``table`` instead of the prepared files of the data plugin."""

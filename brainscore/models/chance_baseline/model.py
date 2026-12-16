@@ -18,9 +18,6 @@ which calls the typed answers of ``_UniformAnswers`` (a part of this subject, no
 from typing import Any, Dict, Set
 
 import numpy as np
-import pandas as pd
-
-from brainscore import BrainScoreModel
 
 from brainscore_core.contract import Subject, TaskContext
 from brainscore_core.supported_data_standards.brainio.assemblies import (

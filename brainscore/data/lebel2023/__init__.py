@@ -28,7 +28,7 @@ LANA_ATLAS = local.register(local.LocalAsset(
 ))
 
 from . import hosted  # noqa: E402
-from .data import DEFAULT_CONTEXT_TR, DEFAULT_CONTEXT_WORDS, IDENTIFIER, build_word_level, load  # noqa: E402
+from .data import DEFAULT_CONTEXT_TR, DEFAULT_CONTEXT_WORDS, IDENTIFIER, build_word_level, load  # noqa: E402, F401  (IDENTIFIER: a re-export)
 
 data_builder_registry['LeBel2023-UTS03'] = data_builder_registry['LeBel2023-UTS03-words'] = lambda: DataBuilder(
     folder='lebel2023',

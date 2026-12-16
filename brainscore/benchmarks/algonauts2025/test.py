@@ -152,8 +152,7 @@ def test_execution_plan_declares_TR_cardinality_and_a_band_bound(tmp_path):
     (not per video), a metric width of one reduced band per requested region,
     post-exclusion metric rows, a ridge category, no re-run ceiling, and a probe
     frame (raw width probed through one requested region)."""
-    from brainscore.benchmarks.algonauts2025.benchmark import (
-        Algonauts2025, Algonauts2025)
+    from brainscore.benchmarks.algonauts2025.benchmark import Algonauts2025
     from brainscore_core.execution_plan import ExecutionPlan
 
     b = Algonauts2025(identifier='Algonauts2025-test', participant=1, assembly_root=tmp_path)

@@ -35,7 +35,6 @@ the likelihood then scores ``f"{text} {option}"`` with no start token (after the
 picture's query tokens when the trial has a picture), as EWoK's ``score`` does.
 """
 
-import re
 from typing import List, Optional, Tuple
 
 import torch

@@ -14,8 +14,6 @@ import glob
 import importlib
 from pathlib import Path
 
-import pandas as pd
-
 from brainscore.data.cneuromod.data_packaging import extraction, shared
 from brainscore.data.local import data_home
 

@@ -18,7 +18,7 @@ Run on EC2 (GPU) for generation/similarity; the random path runs anywhere.
 import argparse
 import json
 import os
-from typing import Any, Callable, Dict
+from typing import Any, Callable
 
 import numpy as np
 import pandas as pd
