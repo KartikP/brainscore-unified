@@ -1,5 +1,6 @@
 """The three Algonauts 2027 game benchmarks on a tiny synthetic Shinobi III package: fake media, a participate-only
 subject and a stub ridge. No real data, no model and no fit."""
+import re
 import subprocess
 import sys
 import zlib
@@ -102,7 +103,7 @@ class Player(Subject):
 
     def __init__(self, inputs=('vision:video', 'audio'), mode=None, bins=None, width=3):
         self._in, self.mode, self.bins, self.width = frozenset(inputs), mode, bins, width
-        self.shown, self.columns = [], []
+        self.shown, self.columns, self.sessions = [], [], []
 
     identifier = 'player'
     in_channels = property(lambda self: self._in)
@@ -113,9 +114,12 @@ class Player(Subject):
 
     def participate(self, session):
         assert session.task is None and list(session.outputs) == ['neural:cortex']
-        table = session_stimuli(session, drain_session_inputs(session))
+        events = drain_session_inputs(session)
+        table = session_stimuli(session, events)
         ids = [str(i) for i in table['stimulus_id']]
         self.shown.append((session.stimuli.identifier, ids))
+        self.sessions.append((list(session.stimuli.index), sorted(session.stimuli.stimulus_paths),
+                              sorted({event.meta['stimulus_index'] for event in events})))
         self.columns.append(tuple(table.columns))
         width = self.width + (len(self.shown) > 1 and self.mode == 'wider')
         values = np.stack([features(i, width) for i in ids])
@@ -210,7 +214,7 @@ def test_the_registered_score_fits_on_fit_and_scores_the_test_visits(package, st
     for name, ids in player.shown:
         participant, role = ids[0].split('_')[0], 'fit' if '-fit-' in name else 'test'
         assert name.startswith(f'Algonauts2027-shinobi-{participant}-{role}-')
-        assert name.endswith('-2000-video_path-audio_path') and {i.split('_')[1] for i in ids} <= set(
+        assert name.endswith('-2000-batch0001of0001-video_path-audio_path') and {i.split('_')[1] for i in ids} <= set(
             splits.visits(GAME, participant, role))
 
 
@@ -249,7 +253,11 @@ def test_rows_in_another_order_and_small_batches_give_the_same_score(package):
     player = Player()
     assert float(Algonauts2027Game(GAME, identifier=IDENTIFIER, root=package, rows_per_session=7)(player)) == whole
     names = [name for name, _ in player.shown]
-    assert len(set(names)) == len(names) and any(name.endswith('-7-video_path-audio_path-7') for name in names)
+    assert len(set(names)) == len(names) and any(re.search(r'-7-batch0002of00\d\d-video_path-audio_path$', name)
+                                                 for name in names)
+    # As in the class before the move: each session has its own row index from 0 and the paths of its rows only.
+    for (_, ids), (index, paths, events) in zip(player.shown, player.sessions):
+        assert index == events == list(range(len(ids))) and paths == sorted(ids)
 
 
 @pytest.mark.parametrize('mode, message', [('other-id', 'exactly once'), ('renamed', 'differ in identity'),

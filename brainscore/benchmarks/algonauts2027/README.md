@@ -30,7 +30,7 @@ Each `.wav` covers its whole interval. `audit` checks the sample count of each o
 
 - One row for each measured interval (one whole scan inside a play video), with only the inputs that the subject takes natively: the clip on `vision:video`; else the middle frame on `vision:image` (the score records `input_adaptation`, `frames_from_clip` at 745 ms); and the sound on `audio` when the subject takes sound. Nothing else: no label, role, scan, event or controller action.
 - Output: `neural:cortex`, in one time bin of one scan (0 to 1490 ms). Several bins inside the scan are averaged (`time_bins_averaged`), as in each `VoxelBenchmark`: a pad bin (every unit NaN, which core accepts) is left out of the mean. A bin outside the scan or any other value that is not finite is an error.
-- Passive sessions (no task), trial memory `none`, at most 2000 rows each, and no session holds rows of two roles. Each session's stimulus set has its own identifier: data set, participant, role, a hash of the media manifest, the rows of a session, the input columns and, when a role has more than one session, the first row of the session.
+- Passive sessions (no task), trial memory `none`, at most 2000 rows each, and no session holds rows of two roles. Each session's stimulus set is a table of its own rows only: its row index starts at 0 and its paths name only its rows. Its identifier names the data set, participant, role, a hash of the media manifest, the rows of a session, the batch (`batch0002of0003`) and the input columns.
 - Rows are matched by `stimulus_id`. The units must have the same identity, order and count in each session and role. All units are kept: no projection and no reduction.
 
 ## The score

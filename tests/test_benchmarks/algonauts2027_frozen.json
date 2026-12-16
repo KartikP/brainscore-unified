@@ -1,5 +1,5 @@
 {
- "made_by": "the class at 4bc2f97f (before the move onto VoxelBenchmark), real ridge",
+ "made_by": "the class at 4bc2f97f (before the move onto VoxelBenchmark), loaded from Git, real ridge",
  "platform": "darwin arm64 numpy 1.26.4 scipy 1.17.1 scikit-learn 1.7.2",
  "cases": {
   "shinobi-test-video-audio": {
@@ -81,7 +81,7 @@
     "n_undefined_parcels": 0,
     "role": "test"
    },
-   "requests": "62dffa4db35713f0",
+   "requests": "caa1ebb2aa5b8eab",
    "n_requests": 6
   },
   "shinobi-test-image": {
@@ -167,7 +167,7 @@
     "n_undefined_parcels": 0,
     "role": "test"
    },
-   "requests": "2dbece30ba54ccb3",
+   "requests": "4297a01de9fe5576",
    "n_requests": 6
   },
   "shinobi-test-video": {
@@ -247,7 +247,7 @@
     "n_undefined_parcels": 0,
     "role": "test"
    },
-   "requests": "7fdfff2918011207",
+   "requests": "fe95be7e177c4067",
    "n_requests": 6
   },
   "shinobi-test-image-video": {
@@ -327,7 +327,7 @@
     "n_undefined_parcels": 0,
     "role": "test"
    },
-   "requests": "7fdfff2918011207",
+   "requests": "fe95be7e177c4067",
    "n_requests": 6
   },
   "shinobi-test-shuffled": {
@@ -409,7 +409,7 @@
     "n_undefined_parcels": 0,
     "role": "test"
    },
-   "requests": "62dffa4db35713f0",
+   "requests": "caa1ebb2aa5b8eab",
    "n_requests": 6
   },
   "shinobi-test-two-bins": {
@@ -492,7 +492,7 @@
     "n_undefined_parcels": 0,
     "role": "test"
    },
-   "requests": "62dffa4db35713f0",
+   "requests": "caa1ebb2aa5b8eab",
    "n_requests": 6
   },
   "shinobi-test-float64": {
@@ -574,7 +574,7 @@
     "n_undefined_parcels": 0,
     "role": "test"
    },
-   "requests": "62dffa4db35713f0",
+   "requests": "caa1ebb2aa5b8eab",
    "n_requests": 6
   },
   "shinobi-test-float64-two-bins": {
@@ -657,7 +657,7 @@
     "n_undefined_parcels": 0,
     "role": "test"
    },
-   "requests": "62dffa4db35713f0",
+   "requests": "caa1ebb2aa5b8eab",
    "n_requests": 6
   },
   "shinobi-test-small-sessions": {
@@ -739,7 +739,89 @@
     "n_undefined_parcels": 0,
     "role": "test"
    },
-   "requests": "6d07962f7b962543",
+   "requests": "6b36fffe8edccf4b",
+   "n_requests": 43
+  },
+  "shinobi-validation-index-small-sessions": {
+   "fits": [
+    {
+     "x": "feb0dbc6b6f38c01",
+     "y": "09f2f2eb8ff92b94",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "84667f20ad3521f9",
+     "y": "ae4424ac93402047",
+     "alpha": "0x1.3880000000000p+13"
+    },
+    {
+     "x": "cf707e11363c7c48",
+     "y": "1e4c7435afb1d744",
+     "alpha": "0x1.3880000000000p+13"
+    }
+   ],
+   "plan": {
+    "n_extraction_presentations": 100,
+    "feature_width": null,
+    "metric_observations": 40,
+    "metric_feature_width": null,
+    "metric_category": "ridgecv",
+    "runs_ceiling_metric": false,
+    "n_targets": 1134,
+    "activation_dtype_bytes": 4,
+    "layers_per_pass": null,
+    "data_bytes": null,
+    "data_peak_bytes": null,
+    "part_copy_bytes": null,
+    "metric_feature_width_of_300": 1200,
+    "probe": [
+     [
+      "stimulus_id",
+      "video_path",
+      "audio_path"
+     ],
+     1,
+     "['sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.mkv', '<root>/media/sub-01/fit/ses-002/sub-01_ses-002_task-shinobi_run-01_level-1_rep-000_recording_0000.wav']"
+    ]
+   },
+   "score": "-0x1.d910320000000p-8",
+   "participants": [
+    "sub-01",
+    "sub-02",
+    "sub-06"
+   ],
+   "per_participant": {
+    "sub-01": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "0x1.b3a3420000000p-8",
+     "r": "212b87882d16e316",
+     "undefined": 0
+    },
+    "sub-02": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.1543500000000p-7",
+     "r": "0bbee0bca64bb190",
+     "undefined": 0
+    },
+    "sub-06": {
+     "alpha": "0x1.3880000000000p+13",
+     "mean_r": "-0x1.45134e0000000p-6",
+     "r": "c589d45886b48d84",
+     "undefined": 0
+    }
+   },
+   "attrs": {
+    "scored_inputs": [
+     "vision:video",
+     "audio"
+    ],
+    "input_adaptation": null,
+    "feature_width": 3,
+    "units_named": true,
+    "n_undefined_parcels": 0,
+    "role": "validation"
+   },
+   "requests": "938ea9464b5771f4",
    "n_requests": 43
   },
   "shinobi-validation": {
@@ -821,7 +903,7 @@
     "n_undefined_parcels": 0,
     "role": "validation"
    },
-   "requests": "9a42920926c5ea16",
+   "requests": "b9cdf659b2822d2e",
    "n_requests": 6
   },
   "shinobi-validation-image-audio-two-bins-small": {
@@ -910,7 +992,7 @@
     "n_undefined_parcels": 0,
     "role": "validation"
    },
-   "requests": "65d0021164515eba",
+   "requests": "4b1be302bf28b0c3",
    "n_requests": 43
   },
   "mario-test": {
@@ -1016,7 +1098,7 @@
     "n_undefined_parcels": 0,
     "role": "test"
    },
-   "requests": "990598bbc8813374",
+   "requests": "41778b611a4b2451",
    "n_requests": 10
   },
   "mario3-validation": {
@@ -1122,7 +1204,7 @@
     "n_undefined_parcels": 0,
     "role": "validation"
    },
-   "requests": "785e247866fd6811",
+   "requests": "26f6e14bd8349296",
    "n_requests": 10
   }
  }

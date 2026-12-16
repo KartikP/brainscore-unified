@@ -2,8 +2,9 @@
 (``algonauts2027_frozen.json``, made at ``4bc2f97f`` by :func:`record` with the real ridge).
 
 Each case runs on a tiny synthetic package of its game with fake media and a subject that answers from the
-identifiers it is shown. The record holds what the subject was asked (rows, columns, shown values, time bins, layers
-per pass, trial memory) and the rows of each fit (digests of ``x`` and ``y``), which are equal on every machine, and
+identifiers it is shown (in mode ``index``, also from the ``stimulus_index`` of each input event). The record holds
+what the subject was asked (rows, row index, the ``stimulus_index`` of each event, columns, shown values, every key
+and value of the path map, time bins, layers per pass, trial memory) and the rows of each fit (digests of ``x`` and ``y``), which are equal on every machine, and
 the numbers of the fit (penalty, r of each parcel, mean r, score), which come from the BLAS of the machine: they are
 compared bit for bit on the machine and versions that made the file (``platform``), and elsewhere each score is
 checked against the means of its own participants.
@@ -44,6 +45,7 @@ CASES = {
     'shinobi-test-float64': {'mode': 'float64'},
     'shinobi-test-float64-two-bins': {'mode': 'float64', 'bins': 2},
     'shinobi-test-small-sessions': {'rows': 7},
+    'shinobi-validation-index-small-sessions': {'role': 'validation', 'mode': 'index', 'rows': 7},
     'shinobi-validation': {'role': 'validation'},
     'shinobi-validation-image-audio-two-bins-small': {'role': 'validation', 'inputs': ['vision:image', 'audio'],
                                                       'bins': 2, 'rows': 7},
@@ -91,7 +93,8 @@ def _digest(value) -> str:
 
 class Recorder(Subject):
     """Answers ``neural:cortex`` with values made from the identifiers it is shown, and records each request.
-    ``mode``: ``shuffled`` (rows in reverse order) or ``float64``; ``bins``: two time bins inside the scan."""
+    ``mode``: ``shuffled`` (rows in reverse order), ``float64`` or ``index`` (values from the ``stimulus_index`` of
+    each row's events, as a subject that reads the event meta); ``bins``: two time bins inside the scan."""
     identifier = 'recorder'
     out_channels = property(lambda self: frozenset({'neural:cortex'}))
     in_channels = property(lambda self: self._in)
@@ -110,17 +113,24 @@ class Recorder(Subject):
         ids = [str(i) for i in table['stimulus_id']]
         paths = getattr(table, 'stimulus_paths', None) or {}
         self.identifiers.append(table.identifier)
+        index = {}
+        for event in events:
+            index.setdefault(str(event.meta['stimulus_id']), event.meta['stimulus_index'])
         self.indexes.append(list(table.index))
         self.requests.append({
-            'rows': ids, 'columns': list(table.columns),
+            'rows': ids, 'index': [str(i) for i in table.index], 'columns': list(table.columns),
+            'event_index': [str(event.meta.get('stimulus_index')) for event in events],
             'values': _digest([[self._relative(v) for v in row] for row in table.itertuples(index=False)]),
             'events': _digest([[event.channel, self._relative(event.payload)] for event in events]),
-            'paths': _digest({i: self._relative(paths[i]) for i in ids if i in paths}),
+            'path_keys': sorted(str(key) for key in paths),
+            'paths': _digest({str(key): self._relative(value) for key, value in sorted(paths.items())}),
             'time_bins': [list(pair) for pair in session.time_bins or []], 'layers_per_pass': session.layers_per_pass,
             'task': session.task, 'one_answer_per_trial': session.one_answer_per_trial,
             'outputs': list(session.outputs)})
-        values = np.stack([np.random.default_rng(zlib.crc32(i.encode())).standard_normal(self.width).astype(
-            np.float32) for i in ids])
+        seeds = ([zlib.crc32(f'{i}{index[i]}'.encode()) for i in ids] if self.mode == 'index' else
+                 [zlib.crc32(i.encode()) for i in ids])
+        values = np.stack([np.random.default_rng(seed).standard_normal(self.width).astype(np.float32)
+                           for seed in seeds])
         if self.mode == 'float64':
             values = values.astype(np.float64) / 3
         if self.mode == 'shuffled':

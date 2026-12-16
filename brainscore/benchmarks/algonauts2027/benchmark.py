@@ -7,7 +7,8 @@ evaluation role (``test`` for the registered score, ``validation`` for :meth:`Al
 1. The packaged intervals (``load_stimulus_set``) and only the scans of the ``fit`` visits and of the evaluation
    visits (``<package>/<participant>/<session>.nc``) are read. The other role is never read.
 2. The media of each role come from ``media.audit``: the prepared files of exactly the intervals of the role, in
-   role order; the participant's stimuli are two tables, the fit intervals and then the evaluation intervals. The
+   role order; the participant's stimuli are the fit intervals and then the evaluation intervals, one table for
+   each session (row index from 0, the paths of its own rows only). The
    subject gets one row for each interval with only the inputs it takes natively: the clip (``vision:video``), else
    the frame nearest the middle of the interval (``vision:image``; the score records the adaptation), and the sound
    (``audio``) when it takes sound. No label, role, scan or event goes to the subject.
@@ -130,8 +131,10 @@ class Algonauts2027Game(VoxelBenchmark):
             frames_from_clip([TR_MS / 2], aggregate='frame nearest the middle') if visual == 'image_path' else None)
 
     def _stimuli(self, participant: str) -> list:
-        """The audited media of the fit intervals, then of the evaluation intervals, of ``participant``. Each table
-        is named by the data set, participant, role, a hash of its media manifest and the rows of a session."""
+        """The audited media of the fit intervals, then of the evaluation intervals, of ``participant``, in tables
+        of at most ``rows_per_session`` rows: one for each session, with its own row index from 0. Each table is
+        named by the data set, participant, role, a hash of its media manifest, the rows of a session and its
+        batch."""
         from brainscore.data.local import LocalDataMissing
         from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
         intervals, tables = self._intervals(participant), []
@@ -148,9 +151,12 @@ class Algonauts2027Game(VoxelBenchmark):
             if list(paths['stimulus_id']) != list(table['stimulus_id']):
                 raise ValueError(f'{self._dataset} {participant} {role}: the media do not cover the intervals in order')
             manifest = self._folder() / 'media' / participant / role / 'manifest.csv'
-            tables.append(StimulusSet(paths.reset_index(drop=True)))
-            tables[-1].identifier = (f'{self._dataset}-{participant}-{role}-'
-                                     f'{hashlib.sha1(manifest.read_bytes()).hexdigest()[:12]}-{self._rows_per_session}')
+            digest, rows = hashlib.sha1(manifest.read_bytes()).hexdigest()[:12], self._rows_per_session
+            count = -(-len(paths) // rows)
+            for batch, start in enumerate(range(0, len(paths), rows)):
+                tables.append(StimulusSet(paths.iloc[start:start + rows].reset_index(drop=True)))
+                tables[-1].identifier = (f'{self._dataset}-{participant}-{role}-{digest}-{rows}-'
+                                         f'batch{batch + 1:04d}of{count:04d}')
         return tables
 
     def _scans(self, participant: str, roles: tuple):
@@ -168,13 +174,18 @@ class Algonauts2027Game(VoxelBenchmark):
         return xr.concat(parts, dim='presentation')
 
     def _data(self, participant: str, tables: list) -> dict:
-        """The packaged intervals and the scans of the fit and evaluation visits of ``participant``."""
-        return {'participant': participant, 'role': self._role, 'intervals': self._intervals(participant),
-                'scans': self._scans(participant, ('fit', self._role)),
-                'ids': [list(table['stimulus_id']) for table in tables],
+        """The packaged intervals and the scans of the fit and evaluation visits of ``participant``; ``ids``: the
+        fit and the evaluation intervals, the rows of ``tables`` in order."""
+        intervals = self._intervals(participant)
+        ids = [list(scoring.role_intervals(intervals, self._game, participant, role)['stimulus_id'])
+               for role in ('fit', self._role)]
+        if [i for table in tables for i in table['stimulus_id']] != ids[0] + ids[1]:
+            raise ValueError(f'{self._dataset} {participant}: the sessions do not hold the intervals in role order')
+        return {'participant': participant, 'role': self._role, 'intervals': intervals,
+                'scans': self._scans(participant, ('fit', self._role)), 'ids': ids,
                 'facts': {'fit_sessions': list(splits.visits(self._game, participant, 'fit')),
                           'evaluation_sessions': list(splits.visits(self._game, participant, self._role)),
-                          'n_fit_intervals': len(tables[0]), 'n_evaluation_intervals': len(tables[1]),
+                          'n_fit_intervals': len(ids[0]), 'n_evaluation_intervals': len(ids[1]),
                           'coverage': 'every packaged interval of each visit of both roles'}}
 
     def _fit(self, features, layers, part) -> tuple:
