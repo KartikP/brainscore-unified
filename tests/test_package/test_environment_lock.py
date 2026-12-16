@@ -27,7 +27,7 @@ def test_the_lock_parses_with_every_line_pinned_and_no_duplicate():
             name, version = line.split('==', 1)
             assert re.fullmatch(r'[0-9][0-9A-Za-z.+!-]*', version), line
         names.append(doctor._normalized(name))
-    assert len(names) == len(set(names)) == packages == 230
+    assert len(names) == len(set(names)) == packages == 245
     lock = doctor.read_lock(LOCK)
     assert lock['torch'] == '2.6.0+cu124' and lock['quickbrain'] is None
     assert (lock['pip'], lock['setuptools'], lock['wheel']) == ('26.0.1', '82.0.1', '0.46.3')
