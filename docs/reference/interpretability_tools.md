@@ -168,12 +168,12 @@ when reusing the artifact. Existing files are never overwritten.
 ```python
 import brainscore
 from brainscore.experiments import TorchInstrumentation
-subject = brainscore.load_model("<model identifier>")
-net = subject.model  # the network its author gave as model=
-instrumentation = TorchInstrumentation(net)
+loaded_subject = brainscore.load_model("<model identifier>")
+loaded_net = loaded_subject.model  # the network its author gave as model=
+loaded_instrumentation = TorchInstrumentation(loaded_net)
 ```
 
-Without `model=`, a `BrainScoreModel`'s `AttributeError` says so; another `Subject`'s does not. For one layer of a Brain-Score 2.0 vision model (`brainscore.load_model("legacy/<name>")`), use `subject.legacy_model.activations_model.get_layer(name)`.
+Without `model=`, a `BrainScoreModel`'s `AttributeError` says so; another `Subject`'s does not. For one layer of a Brain-Score 2.0 vision model (`brainscore.load_model("legacy/<name>")`), use `loaded_subject.legacy_model.activations_model.get_layer(name)`. This example needs a registered model and its weights; the other examples on this page go on with the stand-ins.
 
 ### Use several tools in a protocol
 
