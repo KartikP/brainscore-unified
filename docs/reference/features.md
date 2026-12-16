@@ -21,7 +21,7 @@ Features are grouped by how much you need to know to use them, and by how settle
 
 | Feature | Where |
 | --- | --- |
-| `LayerSelector`, `CompositeSelector`, several regions per run | [Lesson 5](../../notebooks/lessons/05_layers_and_regions.ipynb), [Lesson 8](../../notebooks/lessons/08_choose_units.ipynb) |
+| `LayerSelector`, `CompositeSelector`, several regions per run | [Models with several inputs](../guides/wrap_your_model.md#models-with-several-inputs), [Regions from several layers](../guides/perturb_and_select_units.md#regions-from-several-layers), [Lesson 5](../../notebooks/lessons/05_layers_and_regions.ipynb) |
 | Native input forms: `vision:image`, `vision:video`, `VLMVideoWrapper`, `attrs['input_adaptation']` | [Core concepts 6](../02_core_concepts.md#6-compatibility) |
 | Behavior: `TaskContext` responses (`Choice`, `Scale`, `Text`), reported and implied answers, `reply`, `likelihood`, readout | [Behavior](../guides/behavior.md) |
 | Perturbation: `Selection`, `StateChange`, `intervention` | [Perturb and select units](../guides/perturb_and_select_units.md) |
