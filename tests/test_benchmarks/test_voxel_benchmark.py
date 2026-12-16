@@ -976,3 +976,140 @@ def test_a_list_of_prefixes_to_turn_off_is_as_not_set_and_is_given_back_exactly(
     assert {call[1] for call in extractor.calls if call[0] == 40} == {'1'}     # every store off in the sessions
     assert {call[1] for call in extractor.calls if call[0] == 1} == {_PREFIXES}     # the probe: as the user set it
     assert os.environ['RESULTCACHING_DISABLE'] == _PREFIXES                         # given back exactly
+
+
+# The six optional additions for a benchmark of several tables per participant (Algonauts 2027).
+
+def _table(rows, name):
+    table = StimulusSet(_stimuli().iloc[rows].reset_index(drop=True))
+    table.identifier, table.stimulus_paths = name, _stimuli().stimulus_paths
+    return table
+
+
+def _buffer(part):
+    """``consume`` of own stimuli: the rows of every table of the participant, in their positions."""
+    held = {}
+
+    def add(values, layers, positions):
+        held.setdefault('values', np.zeros((40, values.shape[1])))[positions] = values
+        held['layers'] = layers
+    return add, lambda: (held['values'], held['layers'])
+
+
+def _tables_benchmark(own, **options):
+    def fit(features, layers, part):
+        order = {stimulus_id: row for row, stimulus_id in enumerate(_stimuli()['stimulus_id'])}
+        return _fit(features[[order[i] for i in part['stimulus_id']]], layers, part)
+    return VoxelBenchmark('made-up-voxel', region='IT', participants=('p1', 'p2'), participant_stimuli=own,
+                          data=options.pop('data', _data), fit=fit, value=_value, bibtex='',
+                          consume=options.pop('consume', _buffer),
+                          stated=options.pop('stated', lambda layers, fitted: {}), **options)
+
+
+def test_the_tables_of_a_participant_are_recorded_apart_in_the_positions_that_follow_each_other():
+    calls, given = [], []
+    tables = lambda participant: [_table(range(25), 'first'), _table(range(25, 40), 'second')]
+
+    def data(participant, stimuli):
+        given.append([table.identifier for table in stimuli])
+        return _data(participant, _stimuli())
+    benchmark = _tables_benchmark(tables, data=data, rows_per_session=20)
+    score = brainscore.score(_counting_model(calls), benchmark, check_mem=False)
+    assert calls == [20, 5, 15] * 2 and given == [['first', 'second']] * 2      # no session holds rows of two tables
+    assert float(score) == float(brainscore.score(_model(), _tables_benchmark(lambda p: _stimuli()), check_mem=False))
+    assert benchmark.execution_plan.n_extraction_presentations == 20 and len(benchmark.stimulus_set) == 25
+
+
+def test_the_asked_time_bins_go_to_each_session_and_the_memory_probe_and_bound_the_response(monkeypatch):
+    from brainscore_core import streaming_helpers
+    asked, real = [], streaming_helpers.neural_response
+    monkeypatch.setattr(streaming_helpers, 'neural_response',
+                        lambda *args, **kwargs: asked.append(kwargs['time_bins']) or real(*args, **kwargs))
+    plain = brainscore.score(_binned_model(), _parts_benchmark(None), check_mem=False)
+    benchmark = lambda time_bins, **options: VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {}, bibtex='', consume=_by_layer, time_bins=time_bins, **options)
+    for layers_per_pass in (None, 1):
+        score = brainscore.score(_binned_model(2), benchmark([(70, 170)], layers_per_pass=layers_per_pass),
+                                 check_mem=False)
+        assert float(score).hex() == float(plain).hex() and score.attrs['time_bins_averaged'] == 2
+        with pytest.raises(ValueError, match=r'outside the asked time bins \(0 to 150 ms\)'):
+            brainscore.score(_binned_model(2), benchmark([(0, 150)], layers_per_pass=layers_per_pass),
+                             check_mem=False)
+    assert asked[0] is None and asked[1] == [(70, 170)]
+    assert benchmark([(70, 170)]).timebins == [(70, 170)] and not hasattr(_parts_benchmark(None), 'timebins')
+
+
+def test_a_form_for_the_subject_is_shown_for_each_table_probed_and_stated():
+    seen, subjects = [], []
+
+    def form(subject):
+        subjects.append(subject)
+        return _frames, ['vision:image'], {'kind': 'two frames of each image'}
+
+    def per_image(part):
+        add, finish = _buffer(part)
+        return (lambda values, layers, positions: add(values[::2] / 2 + values[1::2] / 2, layers, positions[::2] // 2),
+                finish)
+    model = BrainScoreModel('made-up-voxel', region_layer_map={'IT': 'early'},
+                            extractor={'vision': _FrameExtractor(seen)})
+    benchmark = _tables_benchmark(lambda p: [_table(range(25), 'first'), _table(range(25, 40), 'second')],
+                                  form=form, inputs=('vision:image', 'vision:video'), consume=per_image)
+    assert list(benchmark.execution_plan.probe_stimuli(model)['stimulus_id']) == ['image_39-f0']
+    score = brainscore.score(model, benchmark, check_mem=False)
+    assert subjects[-1] is model and [len(rows) for rows in seen] == [50, 30, 50, 30]
+    assert score.attrs['scored_inputs'] == ['vision:image']
+    assert score.attrs['input_adaptation'] == {'kind': 'two frames of each image'}
+    assert benchmark.required_input_channels == {'vision:image', 'vision:video'}
+    with pytest.raises(ValueError, match='not both'):
+        _form_benchmark(form=form)
+
+
+def test_the_plan_counts_the_width_that_the_fit_sees_only_when_stated():
+    from brainscore_core.execution_plan import ExecutionPlan
+    wide = _own_benchmark(_data, execution_plan={'metric_width_factor': 4}).execution_plan
+    plain = _own_benchmark(_data).execution_plan
+    assert wide.resolved_metric_feature_width(300) == 1200 and type(plain) is ExecutionPlan
+    assert plain.resolved_metric_feature_width(300) == 300
+
+
+def test_the_raw_value_of_a_participant_takes_the_name_the_benchmark_gives():
+    facts = brainscore.score(_model(), _own_benchmark(_data, raw_name='mean_r'), check_mem=False).attrs[
+        'per_participant']
+    assert {'mean_r', 'value'} <= set(facts['p1']) and 'median_r' not in facts['p1']
+
+
+def _naming(rename=None, names=True):
+    """The made-up model; ``rename(call, names)`` changes the unit names of a later call; ``names=False`` answers
+    with no unit names."""
+    calls = []
+
+    class Naming(_Extractor):
+        def __call__(self, stimuli, layers):
+            answer = super().__call__(stimuli, layers)
+            calls.append(len(stimuli))
+            unit_names = list(answer['neuroid_id'].values)
+            if rename is not None and len(calls) > 1:
+                unit_names = rename(unit_names)
+            coords = {'stimulus_id': ('presentation', list(stimuli['stimulus_id']))}
+            if names:
+                coords['neuroid_id'] = ('neuroid', unit_names)
+            return NeuroidAssembly(answer.values[:, :len(unit_names)], dims=['presentation', 'neuroid'],
+                                   coords=coords)
+    return BrainScoreModel('made-up-voxel', region_layer_map={'IT': 'early'}, extractor={'vision': Naming()})
+
+
+@pytest.mark.parametrize('rename', [lambda names: names[::-1], lambda names: names[:-1],
+                                    lambda names: [f'{name}x' for name in names]])
+def test_a_session_whose_units_differ_from_the_first_is_refused(rename):
+    with pytest.raises(ValueError, match='differ in identity, order or count'):
+        brainscore.score(_naming(rename), _tables_benchmark(lambda p: _stimuli(), rows_per_session=20),
+                         check_mem=False)
+
+
+def test_units_without_names_are_not_refused():
+    """The parts of a response, each with other units, are not refused either (the tests of parts above)."""
+    plain = brainscore.score(_model(), _tables_benchmark(lambda p: _stimuli()), check_mem=False)
+    unnamed = brainscore.score(_naming(names=False), _tables_benchmark(lambda p: _stimuli(), rows_per_session=20),
+                               check_mem=False)
+    assert float(unnamed) == float(plain)
