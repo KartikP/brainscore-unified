@@ -113,6 +113,9 @@ def load_assembly() -> NeuroidAssembly:
         MultiIndex, and metrics then fail with "no stimulus_id on the presentation axis"
       * whatever your metric stratifies on (here `object_name`)
       * per-neuroid provenance: which subject, which region, which unit
+      * repeated trials: one row per trial, with a `repetition` coord on presentation
+        (0, 1, ...). The ceiling reads the trials; the target of the metric is their
+        mean for each stimulus (docs/guides/data.md, "Repeated trials").
     """
     stimulus_set = load_stimulus_set()
     stimulus_ids = list(stimulus_set['stimulus_id'].values)
