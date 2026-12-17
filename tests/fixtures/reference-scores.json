@@ -11,7 +11,7 @@
     "scikit-learn": "1.7.2",
     "xarray": "2022.3.0"
    },
-   "note": "The cloud machine whose installed packages are the full lock of the Linux CUDA platform (install/lock-linux-py311-cu124.txt). Every run of the runs reference2-run1 and reference2-run2 carries this fingerprint. A row is compared bit for bit only with an equal fingerprint, accelerator and math_threads record (brainscore_core.environment_check.bit_for_bit_comparable).",
+   "note": "The cloud machine whose installed packages were the full lock of the Linux CUDA platform of 2026-11-15 (install/lock-linux-py311-cu124.txt). Every run of the runs reference2-run1 and reference2-run2 carries this fingerprint. A row is compared bit for bit only with an equal fingerprint, accelerator and math_threads record (brainscore_core.environment_check.bit_for_bit_comparable). On 2026-12-16 the rows of this table moved to the environment reference-2026-12-16 with the same values: the runs build13-image (this environment) and build13-rebuild (that one) gave equal bits for each of the 37 rows. The thread record of gpt2-small:Futrell2018-pearsonr in this environment is openblas=16,openblas=16,openmp=16,openmp=8,torch=8.",
    "accelerator": "NVIDIA A10G"
   },
   "not stated": {
@@ -21,7 +21,28 @@
   "candidate-65f0ad126f92": {
    "description": "clean machine built from the lock file, fingerprint 65f0ad12, accelerator cpu, 2026-12-08",
    "fingerprint": "65f0ad126f924a299c0309e9778036d458c91d8ca619542e3ab8850b05aad062",
-   "accelerator": "cpu"
+   "accelerator": "cpu",
+   "note": "The two legacy/pixels rows stated their exact value in this environment until 2026-12-16; they now state the same value in reference-2026-12-16-cpu (run build13-image in this environment gave the same bits)."
+  },
+  "reference-2026-12-16": {
+   "description": "reference machine, package list of 2026-12-16",
+   "fingerprint": "d1218ba2f1afbb5bd9599f944fff5bc10e33110ade2b1716b7209d11c60dead0",
+   "software": {
+    "python": "3.11.15",
+    "numpy": "1.26.4",
+    "torch": "2.6.0+cu124",
+    "transformers": "5.27.1",
+    "scikit-learn": "1.7.2",
+    "xarray": "2022.3.0"
+   },
+   "note": "The g5.4xlarge environment built from install/lock-linux-py311-cu124.txt of unified v0.3.0rc1 (transformers 5.27.1): the environment of the score regression image. The run build13-rebuild carries this fingerprint; each of the 37 rows gave the bits of run build13-image in reference-2026-11-15. A row is compared bit for bit only with an equal fingerprint, accelerator and math_threads record (brainscore_core.environment_check.bit_for_bit_comparable).",
+   "accelerator": "NVIDIA A10G"
+  },
+  "reference-2026-12-16-cpu": {
+   "description": "reference machine, package list of 2026-12-16, a score that does not import torch",
+   "fingerprint": "d1218ba2f1afbb5bd9599f944fff5bc10e33110ade2b1716b7209d11c60dead0",
+   "accelerator": "cpu",
+   "note": "The record of the two legacy/pixels rows in run build13-rebuild: the same machine as reference-2026-12-16."
   }
  },
  "runs": {
@@ -189,6 +210,28 @@
     "language": "6a47f309"
    },
    "note": "the five Lahner2024 visual-region rows again, a new store for each row, on the same machine beside one-voxel-unit-run1"
+  },
+  "build13-image": {
+   "date": "2026-12-16",
+   "commits": {
+    "core": "e99adb55",
+    "unified": "c9882f6f",
+    "vision": "172a0e3b",
+    "language": "1b83b499"
+   },
+   "environment": "reference-2026-11-15",
+   "note": "score regression build 13, mode rebuild, medium tier, on one g5.4xlarge, a new store for each row: pass 1 in the environment of the image (transformers 4.57.6); each of the 37 rows equal to the table"
+  },
+  "build13-rebuild": {
+   "date": "2026-12-16",
+   "commits": {
+    "core": "e99adb55",
+    "unified": "c9882f6f",
+    "vision": "172a0e3b",
+    "language": "1b83b499"
+   },
+   "environment": "reference-2026-12-16",
+   "note": "score regression build 13, mode rebuild, medium tier, on one g5.4xlarge, a new store for each row: pass 2, the same code, in a new environment from the lock of 2026-12-16 (transformers 5.27.1); each of the 37 rows equal bit for bit to pass 1"
   }
  },
  "scores": [
@@ -197,14 +240,16 @@
    "benchmark": "Yeatman2021-lexical_decision_readout-image",
    "value": 0.6657078282309431,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "clean16",
     "clean16-earlier-side",
     "reference2-run1",
     "reference2-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -213,7 +258,7 @@
    "benchmark": "Yeatman2021-lexical_decision_readout-image",
    "value": 0.8506266694062049,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "clean13",
@@ -221,7 +266,9 @@
     "clean16",
     "reference2-run1",
     "reference2-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -230,11 +277,13 @@
    "benchmark": "Lahner2024-fMRI-naturalistic-frames-visualROI",
    "value": 0.4634699038941978,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "one-voxel-unit-run1",
-    "one-voxel-unit-run2"
+    "one-voxel-unit-run2",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6927562217433654 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5797348909041165 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
@@ -244,11 +293,13 @@
    "benchmark": "Lahner2024-fMRI-naturalistic-visualROI",
    "value": 0.5995419391487934,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "one-voxel-unit-run1",
-    "one-voxel-unit-run2"
+    "one-voxel-unit-run2",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.7822955390935541 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.659368892150185 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
@@ -258,14 +309,16 @@
    "benchmark": "LeBel2023-UTS03-encoding-smoke",
    "value": 0.10012616962194443,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "clean13",
     "clean15",
     "reference2-run1",
     "reference2-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -274,14 +327,16 @@
    "benchmark": "LeBel2023-UTS03-encoding",
    "value": 0.10132698714733124,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "clean13",
     "clean15",
     "reference2-run1",
     "reference2-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -290,11 +345,13 @@
    "benchmark": "Lahner2024-fMRI-naturalistic-multimodal-visualROI",
    "value": 0.4650992765349497,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "one-voxel-unit-run1",
-    "one-voxel-unit-run2"
+    "one-voxel-unit-run2",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6924032267953915 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5807530534717782 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
@@ -304,14 +361,16 @@
    "benchmark": "MajajHong2015public.IT-pls",
    "value": 0.37394222899100477,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "clean13",
     "clean15",
     "reference2-run1",
     "reference2-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -320,14 +379,16 @@
    "benchmark": "MajajHong2015public.IT-pls",
    "value": 0.10386558821657678,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "clean16",
     "clean16-earlier-side",
     "reference2-run1",
     "reference2-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -336,14 +397,16 @@
    "benchmark": "Pereira2018.243sentences-ridge",
    "value": 0.8353275832482019,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "clean13",
     "clean15",
     "reference2-run1",
     "reference2-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -352,7 +415,7 @@
    "benchmark": "Yeatman2021-lexical_decision_answer-image",
    "value": 1.1095130470515717,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "clean13",
@@ -360,7 +423,9 @@
     "clean16",
     "reference2-run1",
     "reference2-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -369,12 +434,14 @@
    "benchmark": "Lahner2024-fMRI-naturalistic-multimodal-auditoryROI",
    "value": 0.0759189412101096,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "reference2-run1",
     "reference2-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -383,12 +450,14 @@
    "benchmark": "Lahner2024-fMRI-naturalistic-frames",
    "value": 0.12983359975517855,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "reference2-run1",
     "reference2-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -397,14 +466,16 @@
    "benchmark": "MajajHong2015public.IT-pls",
    "value": 0.37394222899100477,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "clean13",
     "clean15",
     "reference2-run1",
     "reference2-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -413,14 +484,16 @@
    "benchmark": "Pereira2018.243sentences-ridge",
    "value": 0.7966167125252321,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "clean16",
     "clean16-earlier-side",
     "reference2-run1",
     "reference2-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -429,11 +502,13 @@
    "benchmark": "Lahner2024-fMRI-naturalistic-visualROI",
    "value": 0.3992070929817832,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "one-voxel-unit-run1",
-    "one-voxel-unit-run2"
+    "one-voxel-unit-run2",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6398976408384953 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5380440021590411 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
@@ -443,11 +518,13 @@
    "benchmark": "Lahner2024-fMRI-naturalistic-visualROI",
    "value": 0.25468577100474954,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "one-voxel-unit-run1",
-    "one-voxel-unit-run2"
+    "one-voxel-unit-run2",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.5166633123154947 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.42975507201620844 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
@@ -457,14 +534,16 @@
    "benchmark": "MajajHong2015public.IT-pls",
    "value": 0.3336732201178536,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "clean16",
     "clean16-earlier-side",
     "reference2-run1",
     "reference2-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -484,7 +563,7 @@
    "exact": {
     "value_hex": "0x1.ab7d2104fe641p-2",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-    "environment": "reference-2026-11-15"
+    "environment": "reference-2026-12-16"
    }
   },
   {
@@ -502,7 +581,7 @@
    "exact": {
     "value_hex": "0x1.f7b8a3658fa70p-2",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-    "environment": "reference-2026-11-15"
+    "environment": "reference-2026-12-16"
    }
   },
   {
@@ -520,7 +599,7 @@
    "exact": {
     "value_hex": "0x1.85ec93219d6d8p-2",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-    "environment": "reference-2026-11-15"
+    "environment": "reference-2026-12-16"
    }
   },
   {
@@ -539,7 +618,7 @@
    "exact": {
     "value_hex": "0x1.7b18b72dd5b6dp-2",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-    "environment": "reference-2026-11-15"
+    "environment": "reference-2026-12-16"
    }
   },
   {
@@ -558,7 +637,7 @@
    "exact": {
     "value_hex": "0x1.6fe07acecbab6p-1",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-    "environment": "reference-2026-11-15"
+    "environment": "reference-2026-12-16"
    }
   },
   {
@@ -582,7 +661,7 @@
    "exact": {
     "value_hex": "0x1.84c5d6737141dp-5",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-    "environment": "reference-2026-11-15"
+    "environment": "reference-2026-12-16"
    }
   },
   {
@@ -606,7 +685,7 @@
    "exact": {
     "value_hex": "0x1.0c4904a0afc25p-5",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-    "environment": "reference-2026-11-15"
+    "environment": "reference-2026-12-16"
    }
   },
   {
@@ -626,7 +705,7 @@
    "exact": {
     "value_hex": "-0x1.7bba5fdf47dacp-5",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-    "environment": "reference-2026-11-15"
+    "environment": "reference-2026-12-16"
    }
   },
   {
@@ -644,7 +723,7 @@
    "exact": {
     "value_hex": "0x1.9e32ea31a541cp-7",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,torch=absent",
-    "environment": "candidate-65f0ad126f92"
+    "environment": "reference-2026-12-16-cpu"
    }
   },
   {
@@ -662,7 +741,7 @@
    "exact": {
     "value_hex": "0x1.f5235070820f3p-5",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,torch=absent",
-    "environment": "candidate-65f0ad126f92"
+    "environment": "reference-2026-12-16-cpu"
    }
   },
   {
@@ -680,7 +759,7 @@
    "exact": {
     "value_hex": "0x1.043c18311cd09p-2",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-    "environment": "reference-2026-11-15"
+    "environment": "reference-2026-12-16"
    }
   },
   {
@@ -698,7 +777,7 @@
    "exact": {
     "value_hex": "0x1.471b5d746e0c3p-1",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-    "environment": "reference-2026-11-15"
+    "environment": "reference-2026-12-16"
    }
   },
   {
@@ -717,7 +796,7 @@
    "exact": {
     "value_hex": "0x1.eb7af6deb8778p-6",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-    "environment": "reference-2026-11-15"
+    "environment": "reference-2026-12-16"
    }
   },
   {
@@ -736,7 +815,7 @@
    "exact": {
     "value_hex": "0x1.2869331eb2cc7p-1",
     "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-    "environment": "reference-2026-11-15"
+    "environment": "reference-2026-12-16"
    }
   },
   {
@@ -744,12 +823,14 @@
    "benchmark": "Fedorenko2016-ridge",
    "value": 5.47887608375941e-26,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "fedorenko-p27-run1",
     "fedorenko-p27-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "measured on this branch; the earlier value 1.0 of this row came from an old baseline file, not from the leaderboard, and no leaderboard value is known here"
@@ -759,12 +840,14 @@
    "benchmark": "Fedorenko2016-ridge",
    "value": 0.4132172725795751,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "fedorenko-p27-run1",
     "fedorenko-p27-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "measured on this branch; the earlier value 0.648146 of this row came from an old baseline file, not from the leaderboard, and no leaderboard value is known here"
@@ -774,12 +857,14 @@
    "benchmark": "Geirhos2021colour-top1",
    "value": 0.8640625,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "reference3-run1",
     "reference3-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -788,12 +873,14 @@
    "benchmark": "Hebart2023-match",
    "value": 0.37471702326070433,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "reference3-run1",
     "reference3-run2",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -802,15 +889,17 @@
    "benchmark": "Futrell2018-pearsonr",
    "value": 0.46510346996391205,
    "kind": "reference",
-   "environment": "reference-2026-11-15",
+   "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
     "futrell-base",
     "futrell-h157",
     "futrell-release",
-    "one-voxel-unit-run1"
+    "one-voxel-unit-run1",
+    "build13-image",
+    "build13-rebuild"
    ],
-   "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
+   "math_threads": "openblas=16,openblas=16,openmp=8,torch=8"
   }
  ]
 }

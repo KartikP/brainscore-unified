@@ -24,13 +24,15 @@ BY_ID = {regression.row_id(row): row for row in TABLE['scores']}
 REFERENCE = 'reference:gpt2-small:LeBel2023-UTS03-encoding-smoke'
 OTHER_REFERENCE = 'reference:clip-vit-b-32:MajajHong2015public.IT-pls'
 PRODUCTION = 'production:legacy/alexnet:Rajalingham2018-i2n'
+# The environment of the reference rows: the package list of 2026-12-16 (the score regression image).
+REFERENCE_KEY = 'reference-2026-12-16'
 COMMITS = {'brainscore_core': 'a' * 40, 'brainscore': 'b' * 40,
            'brainscore_vision': 'c' * 40, 'brainscore_language': 'd' * 40}
 
 
 def _environment(row, **change):
     """The software record of the row's own environment (comparable bit for bit), with changes."""
-    environment = TABLE['environments'][row.get('environment', 'reference-2026-11-15')]
+    environment = TABLE['environments'][row.get('environment', REFERENCE_KEY)]
     software = {'environment_fingerprint': environment['fingerprint'],
                 'accelerator': environment.get('accelerator'), 'math_threads': row.get('math_threads')}
     software.update(change)
@@ -53,7 +55,7 @@ def _scorer(values=None, software=None, raises=()):
     return scorer
 
 
-REFERENCE_ENVIRONMENT = TABLE['environments']['reference-2026-11-15']
+REFERENCE_ENVIRONMENT = TABLE['environments'][REFERENCE_KEY]
 
 
 def _probe(**change):
@@ -188,7 +190,7 @@ def test_equal_rows_give_exit_0_and_the_output_keys(tmp_path):
     assert code == 0 and output['lanes'] == 2
     assert [row['status'] for row in output['rows']] == ['equal', 'equal']     # bit for bit equal to value
     assert output['code_commits'] == COMMITS and output['budget_minutes'] == 600
-    assert output['environment_fingerprint'] == TABLE['environments']['reference-2026-11-15']['fingerprint']
+    assert output['environment_fingerprint'] == TABLE['environments'][REFERENCE_KEY]['fingerprint']
     assert {'accelerator', 'math_threads', 'total_runtime_sec', 'within_budget', 'counts', 'exit_code',
             'machine', 'lanes', 'planned'} <= set(output)
     row = output['rows'][0]
@@ -660,7 +662,7 @@ STATED = {'environment_fingerprint': REFERENCE_ENVIRONMENT['fingerprint'],
 
 
 def _exact(value, math_threads='torch=8'):
-    return {'value_hex': float(value).hex(), 'environment': 'reference-2026-11-15', 'math_threads': math_threads}
+    return {'value_hex': float(value).hex(), 'environment': REFERENCE_KEY, 'math_threads': math_threads}
 
 
 def _run_table(tmp_path, change, rows, scorer, *flags):
@@ -752,9 +754,9 @@ def test_a_row_that_expects_na_passes_with_na_and_is_different_with_a_value(tmp_
 
 @pytest.mark.unit
 @pytest.mark.parametrize('change', [{'expected_status': 'n/a'}, {'exact': dict(_exact(0.5), environment='other')},
-                                    {'exact': {'value_hex': 'nan', 'environment': 'reference-2026-11-15',
+                                    {'exact': {'value_hex': 'nan', 'environment': REFERENCE_KEY,
                                                'math_threads': 'torch=8'}},
-                                    {'exact': {'value_hex': (0.5).hex(), 'environment': 'reference-2026-11-15'}}])
+                                    {'exact': {'value_hex': (0.5).hex(), 'environment': REFERENCE_KEY}}])
 def test_a_row_with_an_unusable_expected_status_or_exact_exits_2_before_any_scoring(tmp_path, change):
     scorer = _scorer()
     code, output = _run_table(tmp_path, {PRODUCTION: change}, [PRODUCTION], scorer)
