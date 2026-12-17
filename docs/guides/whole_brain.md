@@ -110,7 +110,30 @@ vertex_surface_map(values, resolution='fsaverage', hemi='left', out_png='subj01_
 - `vertex_surface_map` and `cortical_surface_map` need `nilearn` (in the `[notebooks]` install). nilearn includes the fsaverage5 surface; the full fsaverage surface and the Schaefer parcels are downloaded at the first use.
 - `parcel_grid_heatmap` and `network_strip` draw with matplotlib only. [Lesson 13](../../notebooks/lessons/13_a_whole_brain_benchmark.ipynb) draws measured, predicted and accuracy maps, and bars by region.
 
-<!-- Figures from real data go here: an image with its measured and predicted maps; mean response by region; accuracy by region for a trained and an untrained model. -->
+### What it looks like
+
+`clip-vit-b-32` and the same network with random weights, `random-vit-b-32`, on `Allen2022-fMRI-nsd-cortex-shared515`, participant `subj01`. Every prediction is for an image that the fit did not see.
+
+**One image: measured and predicted.** CLIP predicts the strong responses at the back and the side of the brain; the random network predicts only a weak version of them. The predictions have a smaller colour range than the measurement.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/whole-brain-prediction-dark.webp">
+  <img src="../assets/whole-brain-prediction.webp" alt="A baseball photo, and three rows of brain maps: the measured response, the CLIP prediction and the random network prediction." width="760">
+</picture>
+
+**Accuracy by region.** CLIP keeps about the same accuracy from V1 to IT. The random network is best in V1 and loses accuracy towards IT.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/whole-brain-accuracy-dark.webp">
+  <img src="../assets/whole-brain-accuracy.webp" alt="Bars of the mean held-out r in V1, V2, V3, V4 and IT. CLIP: 0.53, 0.54, 0.52, 0.52, 0.48. Random network: 0.35, 0.27, 0.22, 0.22, 0.14." width="760">
+</picture>
+
+**Which layer carries the prediction.** The fit gives each layer a weight. For CLIP, layer 5 of 12 has the largest weight in V1 to V4, and layer 8 in IT.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/whole-brain-layers-dark.webp">
+  <img src="../assets/whole-brain-layers.webp" alt="Lines of the mean weight of each of the 12 layers in V1, V2, V3, V4 and IT. CLIP has its peak at layer 5 in V1 to V4 and at layer 8 in IT." width="760">
+</picture>
 
 ## Add your own
 
