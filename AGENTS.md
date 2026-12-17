@@ -3,7 +3,8 @@
 This file is for Claude, Codex, Gemini and other coding agents. `CLAUDE.md` and `GEMINI.md` import it.
 
 This repository is `brainscore` (the Unified Model Interface): models, benchmarks, data, metrics and tools are
-plugins under `brainscore/`, each one folder with one registry line. The manual is [docs/README.md](docs/README.md).
+plugins under `brainscore/`, each one folder with one or more registry lines in its `__init__.py`. The manual is
+[docs/README.md](docs/README.md).
 
 ## Rules for each change
 
@@ -12,6 +13,8 @@ plugins under `brainscore/`, each one folder with one registry line. The manual 
 - Existing scores do not move. A change of the science is a new benchmark version.
 - Never upload data, accept a licence or sign a form for the user. Never invent a value, a citation or a result.
 - Put no credential, token or home path (`/Users/...`, `/home/...`) in a file.
+- Run the checks of a skill from the root of the checkout, one command at a time, with `RESULTCACHING_DISABLE=1`
+  and the `test` extra installed ([Before a pull request](CONTRIBUTING.md#before-a-pull-request)).
 - Say which check you ran and its result. Name each check that you could not run; never call it passed.
 
 ## Choose a skill

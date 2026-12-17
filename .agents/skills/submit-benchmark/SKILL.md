@@ -12,8 +12,10 @@ if its data is not in Brain-Score yet, do [submit-data](../submit-data/SKILL.md)
 
 Ask the user for these. Stop and ask again if one is missing; never guess one.
 
+- The new benchmark identifier.
 - The paper (citation from the source), and the figure or number that the benchmark reproduces.
-- The data identifier, or the data to add first.
+- The data identifier of the measurements, and of the stimulus set when the assembly has none in
+  `attrs['stimulus_set']` (a data plugin often registers it apart, as `<id>-stimuli`). Or the data to add first.
 - What the model is asked for: the region or the behavior, the time window, the task.
 - The metric, the ceiling (how the paper estimates the noise ceiling) and the split that the paper uses.
 
@@ -23,8 +25,8 @@ Stop when the data cannot be loaded from a registered identifier, or the paper's
 
 1. Run `python -m brainscore.new benchmark <identifier>`
    ([The plain path](../../../docs/guides/write_a_benchmark.md#the-plain-path)).
-2. Replace `standin_data.py` with `load_dataset` and `load_stimulus_set` of the data identifier. A benchmark
-   never imports a module of a data plugin.
+2. Delete `standin_data.py`. Load the measurements with `load_dataset('<id>')`; take the stimulus set from
+   its `attrs['stimulus_set']`, else from `load_stimulus_set('<id>-stimuli')`. Never import a data plugin module.
 3. In `benchmark.py`, set `requested_output_channels`, the time window, the metric
    ([Metrics](../../../docs/guides/write_a_benchmark.md#metrics)) and the ceiling; build the score with
    `benchmark_score`.
@@ -52,7 +54,8 @@ Stop when the data cannot be loaded from a registered identifier, or the paper's
 ```bash
 python -m brainscore.lint brainscore/benchmarks/<name>
 pytest brainscore/benchmarks/<name> -m "not slow"
-pytest tests/test_package/test_plugin_registrations.py tests/test_package/test_data_boundaries.py
+pytest tests/test_package/test_data_boundaries.py
+pytest tests/test_package/test_plugin_registrations.py tests/test_data/test_data_packaging.py
 ```
 
 Run the `slow` tests where the data and the null model are; say where they ran, or that they did not run.
@@ -65,7 +68,6 @@ Run the `slow` tests where the data and the null model are; say where they ran, 
 
 ## Pull request
 
-- Branch from `unified-model-interface-v2`; the pull request targets it.
-- Title and commits: `feat(benchmarks): add <identifier>`; one change for each commit.
+- Branch from `unified-model-interface-v2`; title and commits `feat(benchmarks): add <identifier>`.
 - Fill in `.github/pull_request_template.md`. Add: the paper, the reproduction (figure, published value,
   reproduced value), the ceiling, the split, the baseline score, and each check that did not run.

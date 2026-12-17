@@ -13,9 +13,10 @@ what to ask, what to check and what to send.
 Ask the user for these. Stop and ask again if one is missing; never guess one.
 
 - The identifier (letters, digits and `. _ - + :`, a letter first).
-- The network, and where its weights come from: a URL or a hub name, the version, and the licence.
+- The network, and where its weights come from: a URL or a hub name, the version, and the licence. An API
+  model has no layers or weights: ask for the service and the model version.
 - The inputs it takes (images, text, sound, video) and the outputs: regions, behavior or both.
-- The layer for each region (`region_layer_map`), and the source of that choice (a paper, a layer selection).
+- For a model with layers: the layer for each region (`region_layer_map`), and the source of that choice.
 
 Stop when the weights need an account, a token or a licence that the user did not accept themselves.
 
@@ -50,10 +51,9 @@ Stop when the weights need an account, a token or a licence that the user did no
 python -m brainscore.lint brainscore/models/<name>
 pytest brainscore/models/<name>/test.py
 pytest brainscore/model_helpers/generic_plugin_tests.py --plugin_directory brainscore/models/<name>
-pytest tests/test_package/test_plugin_registrations.py
+pytest tests/test_package/test_plugin_registrations.py tests/test_data/test_data_packaging.py
 ```
 
-The last two need the `test` extra ([CONTRIBUTING.md](../../../CONTRIBUTING.md#before-a-pull-request)).
 If you can, score one benchmark of the model's domain and give the number.
 
 ## Done when
@@ -64,7 +64,6 @@ If you can, score one benchmark of the model's domain and give the number.
 
 ## Pull request
 
-- Branch from `unified-model-interface-v2`; the pull request targets it.
-- Title and commits: `feat(models): add <identifier>`; one change for each commit.
+- Branch from `unified-model-interface-v2`; title and commits `feat(models): add <identifier>`.
 - Fill in `.github/pull_request_template.md`. Add: the source and licence of the weights, the region map and
   its source, the output of each check, and each check that you could not run.

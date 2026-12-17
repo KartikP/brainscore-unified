@@ -30,7 +30,8 @@ Stop when a shipped metric already does the same ([Metrics](../../../docs/guides
 
 ## Requirements
 
-- Rows are paired by `stimulus_id`, never by position.
+- Rows are paired by `stimulus_id`, never by position
+  ([What nothing checks for you](../../../docs/guides/write_a_benchmark.md#what-nothing-checks-for-you)).
 - A metric that splits the data states its split, and fits on other rows than it tests on.
 - A tool that changes the network undoes the change when its repetition ends, also after an error
   ([Which tool changes the model](../../../docs/reference/tools.md#which-tool-changes-the-model)).
@@ -38,8 +39,10 @@ Stop when a shipped metric already does the same ([Metrics](../../../docs/guides
 
 ## Tests to write
 
-- Keep the template tests in `test.py`.
-- A metric: identical inputs, unrelated inputs, a missing coordinate, and the known result.
+- Keep the template tests in `test.py`. A metric: `_toy_assembly` has only `stimulus_id` on `presentation`,
+  which becomes the index, so `assembly['stimulus_id']` fails. Add a second coordinate (`object_name`).
+- A metric: identical inputs, unrelated inputs, rows in another order (the same score), a missing coordinate,
+  and the known result.
 - A tool: it loads by its identifier, and its result equals a direct computation on a small subject.
 
 ## Checks to run
@@ -47,7 +50,7 @@ Stop when a shipped metric already does the same ([Metrics](../../../docs/guides
 ```bash
 python -m brainscore.lint brainscore/metrics/<name>      # or brainscore/tools/<name>
 pytest brainscore/metrics/<name>/test.py                  # or brainscore/tools/<name>/test.py
-pytest tests/test_package/test_plugin_registrations.py
+pytest tests/test_package/test_plugin_registrations.py tests/test_data/test_data_packaging.py
 ```
 
 ## Done when
@@ -58,8 +61,7 @@ pytest tests/test_package/test_plugin_registrations.py
 
 ## Pull request
 
-- Branch from `unified-model-interface-v2`; the pull request targets it.
-- Title and commits: `feat(metrics): add <identifier>` or `feat(tools): add <identifier>`; one change for
-  each commit.
+- Branch from `unified-model-interface-v2`; title and commits `feat(metrics): add <identifier>` or
+  `feat(tools): add <identifier>`.
 - Fill in `.github/pull_request_template.md`. Add: the definition and its source, the known result, and each
   check that did not run.
