@@ -1,0 +1,24 @@
+{
+  "task": "Visual_Search",
+  "dataset": "natural_design",
+  "images_root": "${roots.vlm_datasets}/VS/natural_desgin/stimuli/stimuli",
+  "splits": {
+    "val": {
+      "stimuli_root": "${roots.vlm_datasets}/VS/natural_desgin/stimuli/stimuli",
+      "target_reference_root": "${roots.vlm_datasets}/VS/natural_desgin/targets/target",
+      "target_masks_root": "${roots.vlm_datasets}/VS/natural_desgin/gt_target_masks/gt",
+      "img_size": [
+        1280,
+        1024
+      ],
+      "low_res_size": [
+        40,
+        40
+      ],
+      "grid_size": [
+        10,
+        10
+      ]
+    }
+  }
+}
