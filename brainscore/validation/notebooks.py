@@ -30,7 +30,7 @@ SELECTED = (
     'lessons/07_perturb_a_model.ipynb', 'lessons/08_choose_units.ipynb',
     'lessons/09_closed_loop.ipynb', 'lessons/10_run_an_experiment.ipynb',
     'lessons/11_interventions_in_an_experiment.ipynb',
-    'lessons/12_read_and_change_information.ipynb',
+    'lessons/12_read_and_change_information.ipynb', 'lessons/13_a_whole_brain_benchmark.ipynb',
     'experiments/04_silencing_units_in_a_digit_classifier.ipynb',
     'experiments/08_learning_in_a_closed_loop.ipynb',
 )

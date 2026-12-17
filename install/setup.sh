@@ -291,7 +291,7 @@ Then, in order:
 
 1. [Manual](unified/docs/README.md) and [core concepts](unified/docs/concepts.md):
    the vocabulary. Twenty minutes, and it makes everything else legible.
-2. [Lessons](unified/notebooks/README.md#lessons): twelve short notebooks, each building on
+2. [Lessons](unified/notebooks/README.md#lessons): thirteen short notebooks, each building on
    the last; then the [experiments](unified/notebooks/README.md#experiments), which use them
    on scientific questions.
 3. [Manual](unified/docs/README.md): guides for scoring a model, running experiments,
