@@ -33,6 +33,7 @@ The experiment sends inputs to the subject on named channels; the subject answer
 - [Score a model](guides/score_a_model.md): score a model on a benchmark.
 - [Add a model](guides/wrap_your_model.md): add your own model, from one command to a score.
 - [Add a benchmark](guides/write_a_benchmark.md): add your own benchmark, from one command to a score.
+- [Whole-brain benchmarks](guides/whole_brain.md): score a model on every point of the cortex, see the accuracy on the brain, and add your own.
 
 ## Go further
 

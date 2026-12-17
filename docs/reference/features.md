@@ -49,7 +49,7 @@ Features are grouped by how much you need to know to use them, and by how settle
 | Reasoning records (`RecordReasoning`) | Records only reasoning text a subject exposes in the extra data of its answer events (`meta['reasoning']`). A `reply` part puts it there when it returns a `StreamEvent` with `reasoning` in its meta; an `answer` part cannot. |
 | `ActivationWindow` (hooks on a torch network; `TorchInstrumentation` uses it) and the input capture window `load_tool('record-percept', target=network)` | Prefer `RecordActivity` in experiments. Pass the network, not the subject. [Experiments](../guides/experiments.md#see-what-the-network-took-in) |
 | `Witness` (a panel per response of a subject, from its sessions) | `brainscore.witness`; inside its `with` block it replaces the subject's `participate` with one that watches each session with `observed`, and restores it at the end. |
-| Brain-surface visualization | `brainscore.visualization` |
+| Brain-surface visualization | `brainscore.visualization`; [Whole-brain benchmarks](../guides/whole_brain.md#see-it-on-the-brain) |
 | Human participants through the same session interface | Prototype, `brainscore.harnesses.human`. |
 
 ## Model entry points

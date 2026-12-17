@@ -41,7 +41,8 @@ The value is the median r over the vertices that count.
   Destrieux atlas on fsaverage5 (nilearn downloads it at the first use); the raw median r.
 
 The score keeps the r of each vertex in vertex order (`per_voxel_r`, NaN where a vertex has none), the counts
-(`n_voxels_scored`, `n_voxels_excluded`) and the fit (`fit`).
+(`n_voxels_scored`, `n_voxels_excluded`) and the fit (`fit`). [Whole-brain benchmarks](../../../docs/guides/whole_brain.md#see-it-on-the-brain)
+draws `per_voxel_r` on the cortex surface.
 
 ## Limits
 

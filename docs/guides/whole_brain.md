@@ -1,0 +1,137 @@
+# Whole-brain benchmarks
+
+A whole-brain benchmark asks a model to predict each measured point of the cortex (a surface vertex, a voxel or a parcel), not one region. The score is one number, and it also keeps the accuracy of each point, so you can see where on the brain the model predicts well.
+
+## The benchmarks
+
+| Benchmark | Stimuli | Participants | Targets | Fitted on, scored on | Data |
+| --- | --- | --- | --- | --- | --- |
+| [`Allen2022-fMRI-nsd-cortex-shared515`](../../brainscore/benchmarks/allen2022/README.md) | natural scene images (NSD) | 8 | fsaverage vertices with a noise ceiling above 30 percent | 5 folds of the 515 shared images: 412 images, 103 images | local build, after the NSD data access form |
+| `Allen2022-fMRI-nsd-cortex-shared1000` | the same | 4 | the same | 5 folds of the 1,000 shared images: 800, 200 | the same |
+| `Allen2022-fMRI-nsd-cortex-full` | the same | 4 | the same | each participant's own images (about 9,000), the 1,000 shared images | the same |
+| [`StLaurent2026-fMRI-things-cortex`](../../brainscore/benchmarks/stlaurent2026/README.md) | THINGS images | 4 | cortical voxels of each participant (native space) with a noise ceiling of at least 10 percent | 576 categories, 144 other categories | local build from CNeuroMod; THINGS images under their licence |
+| [`LeBel2023-UTS03-encoding`](../../brainscore/benchmarks/lebel2023/README.md) | 25 spoken stories | 1 | all 20,484 fsaverage5 vertices | folds of whole stories | hosted for the Brain-Score organization; else a source file that is on no public page |
+| [`Lahner2024-fMRI-naturalistic`](../../brainscore/benchmarks/lahner2024/README.md) | 3-second videos (BOLD Moments) | the mean of 10 | all 20,484 fsaverage5 vertices | 933 training-set videos, 93 test-set videos | hosted for the Brain-Score organization only |
+| [`Algonauts2025-friends-sub01`](../../brainscore/benchmarks/algonauts2025/README.md), `-sub02`, `-sub03`, `-sub05` | Friends episodes and films | 1 each | 1,000 Schaefer parcels | 5 folds of the stimuli | local build from the challenge data (CC0, about 140 GB) |
+| [`Paugam2025-fMRI-mario-cortex`](../../brainscore/benchmarks/paugam2025/README.md) | the participant's own Super Mario Bros. play: video, frame, sound | 5 | 1,134 parcels of each participant's atlas | 395 runs, 88 other runs | local build from CNeuroMod |
+| [`Algonauts2027-fMRI-mario-cortex`](../../brainscore/benchmarks/algonauts2027/README.md), `-mario3-cortex`, `-shinobi-cortex` | the participant's own play of one game | 5, 5 and 3 | 1,134 parcels | the fit visits, the test visits | local build from the challenge release |
+
+All of them except LeBel2023, Lahner2024 and Algonauts2025 ask for `neural:cortex`. LeBel2023 asks for `neural:language_system`, Lahner2024 for `neural:IT`, and Algonauts2025 for `neural:V1`, `neural:V4` and `neural:IT`: each benchmark predicts all its targets from the layers of those regions. [Data](data.md#plugins-that-need-access) says how to get each data set.
+
+## Score a model
+
+```python
+import brainscore
+
+score = brainscore.score('resnet-50-robust', 'Allen2022-fMRI-nsd-cortex-shared515')
+print(float(score), score.attrs['per_participant']['subj01']['value'])
+```
+
+A model takes part when its `region_layer_map` has a `cortex` line. The line names as many layers as you want; the fit gives each layer its own weight (one band for each layer):
+
+```python
+from brainscore import BrainScoreModel, CompositeSelector
+
+LAYERS = ['layer1.2', 'layer2.3', 'layer3.5', 'layer4.2']
+region_layer_map = {
+    'IT': 'layer4.0',
+    'cortex': CompositeSelector(tuple((layer, None) for layer in LAYERS)),   # None: every unit of the layer
+}
+```
+
+Without the line, the pair is not applicable (N/A) and nothing runs. These fits need the package `himalaya`, which the install includes.
+
+## Read the score
+
+Each benchmark correlates its prediction of each target with the measured responses on held-out stimuli. Then it takes the median r over the targets of each participant, and the mean over the participants. A benchmark with a ceiling divides the squared median r (with its sign) by the median reliability of the same targets. [How a voxel benchmark makes one number](../reference/scores.md#how-a-voxel-benchmark-makes-one-number) gives the steps of each benchmark.
+
+- `score.attrs['per_participant']` holds the value, the median r and the counts of each participant.
+- The benchmarks with no ceiling (LeBel2023, Lahner2024 without `-visualROI`, Algonauts2025, Paugam2025, Algonauts2027) give a raw r. Compare it with a null model on the same benchmark, not with a ceiling-normalized score.
+- Allen2022 also states the value of each region of the cortex (`region_values`) and the mean weight of each layer in each region (`region_band_weights`).
+
+## See it on the brain
+
+The score keeps the r of each target. Where it is, and the function that draws it:
+
+| Benchmark | Values on the score | Draw with |
+| --- | --- | --- |
+| Allen2022 | `per_vertex[<participant>]`: `vertex`, `r` (one row for each fit), `prediction`, `target`, `selected`; the form with own images has it in `per_participant[<participant>]['per_vertex']` | `vertex_surface_map(..., resolution='fsaverage')` |
+| Lahner2024 | `per_voxel_r`, 20,484 values | `vertex_surface_map(..., resolution='fsaverage5')` |
+| LeBel2023 | `per_vertex_r`, 20,484 values | `vertex_surface_map(..., resolution='fsaverage5')` |
+| Algonauts2025 | `per_parcel_r`, 1,000 values in Schaefer order | `cortical_surface_map(..., n_parcels=1000)` |
+| Paugam2025 | `per_participant[<participant>]['per_parcel_r']` and `parcel_names` | no surface function; a bar plot |
+| Algonauts2027 | `per_participant[<participant>]['r']` | no surface function; a bar plot |
+
+```python
+import numpy as np
+from brainscore.visualization import vertex_surface_map
+
+# Lahner2024 or LeBel2023: one r for each fsaverage5 vertex, the left hemisphere first
+r = np.asarray(score.attrs['per_voxel_r'])            # LeBel2023: score.attrs['per_vertex_r']
+vertex_surface_map(r, resolution='fsaverage5', hemi='left', title='held-out r', out_png='r_left.png')
+
+# Allen2022: one participant on the full fsaverage surface (163,842 vertices in each hemisphere)
+part = score.attrs['per_vertex']['subj01']
+values = np.full(2 * 163842, np.nan)                   # NaN: not scored, drawn as background
+values[part['vertex']] = np.asarray(part['r'])[:5].mean(axis=0)    # rows 1 to 5 are the folds
+vertex_surface_map(values, resolution='fsaverage', hemi='left', out_png='subj01_r.png')
+```
+
+- `Allen2022Cortex(identifier=..., all_vertices=True)` from `brainscore.benchmarks.allen2022.benchmark` also predicts the vertices below the noise ceiling limit, for a map of the whole cortex. The value does not change. Read the r of such a vertex, not a normalized value: its ceiling is near 0.
+- `vertex_surface_map` and `cortical_surface_map` need `nilearn` (in the `[notebooks]` install). nilearn includes the fsaverage5 surface; the full fsaverage surface and the Schaefer parcels are downloaded at the first use.
+- `parcel_grid_heatmap` and `network_strip` draw with matplotlib only.
+
+<!-- Figures from real data go here: an image with its measured and predicted maps; mean response by region; accuracy by region for a trained and an untrained model. -->
+
+## Add your own
+
+Build a `VoxelBenchmark` (`brainscore.benchmarks`) and give it the parts that belong to your data set. The class asks the subject for `neural:<region>`, averages the time bins, puts the rows in stimulus order, calls your parts for each participant and makes the score.
+
+| Part | What it does |
+| --- | --- |
+| `stimuli()` | returns the stimulus set that every participant saw; or give `participant_stimuli(participant)` for each participant's own stimuli |
+| `data(participant, stimuli)` | returns a mapping: `stimulus_id` (the stimulus of each target row), the target, what the fit needs and `facts`; or `facts` and `excluded` for a participant that does not count |
+| `fit(features, layers, part)` | returns the held-out r of each target and a mapping of facts |
+| `value(benchmark, r, part)` | returns the participant's value, median r, ceiling and facts; value and ceiling both `None` when no ceiling is measured |
+| `stated(layers, fitted)` | returns more attributes for the score; `fitted` maps each participant to `(part, r)` |
+| `consume` (optional) | keeps only what the fit needs of each part of a long response |
+
+```python
+import numpy as np
+import pandas as pd
+from brainscore.benchmarks import VoxelBenchmark, voxel_score
+from brainscore.metrics.encoding import NormalEquations, cross_validated_r, grid_search, group_kfold, ridge
+from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+
+def load_my_stimuli():
+    stimuli = StimulusSet(pd.read_csv('stimuli.csv'))               # columns stimulus_id and image_path
+    stimuli.identifier = 'MyLab2026-images'
+    stimuli.stimulus_paths = dict(zip(stimuli['stimulus_id'], stimuli['image_path']))
+    return stimuli
+
+def data(participant, stimuli):
+    responses = np.load(f'{participant}.npy')                       # (stimuli, vertices), in stimulus order
+    test = np.arange(len(stimuli)) % 5 == 0                         # every fifth stimulus is held out
+    return {'stimulus_id': list(stimuli['stimulus_id']), 'target': responses, 'test': test,
+            'ceiling': np.load(f'{participant}-reliability.npy'), 'facts': {'n_vertices': responses.shape[1]}}
+
+def fit(features, layers, part):
+    penalty = grid_search([(1.0,), (100.0,), (10000.0,)], group_kfold)    # chosen on 5 inner folds
+    folds = [(~part['test'], part['test'])]
+    r, chosen = cross_validated_r(features, part['target'], folds, ridge(penalty, NormalEquations(shape_aware=True)),
+                                  groups=np.arange(len(part['test'])))   # one group for each stimulus
+    return r, {}
+
+def value(benchmark, r, part):
+    score = voxel_score(benchmark, r, part['ceiling'])             # sign(m) m^2 / C
+    return float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), {}
+
+benchmark = VoxelBenchmark(
+    'MyLab2026-fMRI-cortex', region='cortex', participants=('sub-01', 'sub-02'), stimuli=load_my_stimuli,
+    data=data, fit=fit, value=value, measures_ceiling=True, bibtex='',
+    stated=lambda layers, fitted: {'per_vertex_r': {p: r for p, (part, r) in fitted.items()}})
+```
+
+`load_my_stimuli` returns your `StimulusSet`. For a large fit, use `banded_ridge` and `layer_products` of `brainscore.metrics.encoding`, and state `banded_ridge_stated(alphas)` on the score, as `brainscore/benchmarks/allen2022` does. `cross_validated_r` pools the held-out predictions of all folds before it correlates, so a small outer fold is allowed; `grid_search` refuses an inner fold with fewer than three rows. A measurement that names no brain region (scalp EEG, MEG sensors) asks for `neural:cortex` and states a `Limit:` sentence (`brainscore/benchmarks/gifford2022`). For a time series, use the tools of `brainscore.temporal` (`hrf_convolve`, `contiguous_block_cv`). The module text of `brainscore/benchmarks/_voxel_benchmark.py` describes each option (`inputs`, `rows_per_session`, `layers_per_pass`, `time_bins`, `execution_plan`).
+
+Use another class when these steps do not fit: `VoxelBenchmark` asks for one region, and gives each participant its own fit. A benchmark that asks for several regions in one session (`Algonauts2025`) or that has its own steps for a time series (`LeBel2023Encoding`) subclasses `BenchmarkBase` and makes its score with `benchmark_score` ([Add a benchmark](write_a_benchmark.md)).

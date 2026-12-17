@@ -171,6 +171,8 @@ NEEDS_DOWNLOADS = {
     ('docs/guides/wrap_your_model.md', 6): 'CLIP and its image and text wrappers',
     ('docs/guides/new_output.md', 3): 'a Hugging Face vision-language model and its processor',
     ('docs/reference/tools.md', 2): 'a registered model of your choice and its weights',
+    ('docs/guides/whole_brain.md', 0): 'ResNet-50 weights and the Allen2022 data',
+    ('docs/guides/whole_brain.md', 2): 'the score of block 0 and the fsaverage surface',
 }
 
 

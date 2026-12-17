@@ -43,6 +43,7 @@ This needs no GPU and no credentials. It downloads 0.79 GB and takes about 6 min
 | learn the concepts | [Lessons](notebooks/README.md#lessons) |
 | add my model | [Add a model](docs/guides/wrap_your_model.md) |
 | add my experiment | [Add a benchmark](docs/guides/write_a_benchmark.md) |
+| score a model on the whole brain | [Whole-brain benchmarks](docs/guides/whole_brain.md) |
 | add my data | [Add data](docs/guides/add_data.md) |
 | record from a model or change it | [Experiments](docs/guides/experiments.md) |
 | find anything else | [Manual](docs/README.md) |
