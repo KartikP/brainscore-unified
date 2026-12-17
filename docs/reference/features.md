@@ -35,6 +35,7 @@ Features are grouped by how much you need to know to use them, and by how settle
 | Temporal helpers: `temporal_bin`, HRF convolution, contiguous-block cross-validation | `brainscore.temporal`, [Experiment 10](../../notebooks/experiments/10_story_listening_fmri.ipynb) |
 | Score provenance and status (`score.attrs`, N/A scores) | [How a score is made and recorded](scores.md) |
 | Activation caching keyed by weights, settings and inputs | [Activation caching](caching.md) |
+| Algonauts 2027 game benchmarks: `Algonauts2027-fMRI-mario-cortex`, `-mario3-cortex`, `-shinobi-cortex`. Built on `VoxelBenchmark`; each gives a within-game score (fit and test on separate visits of one game). No model score on the released data is verified yet. | [Algonauts 2027 benchmarks](../../brainscore/benchmarks/algonauts2027/README.md), [data](../guides/data.md#datasets-in-the-unified-package) |
 
 ## Experimental: usable, but interfaces may change
 
