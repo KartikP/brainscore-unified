@@ -1,11 +1,9 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brain-score-logo-dark.png">
-    <img src="docs/assets/brain-score-logo.png" alt="Brain-Score" width="420">
+    <img src="docs/assets/brain-score-logo.png" alt="Brain-Score" width="540">
   </picture>
 </p>
-
-Score models against brain and behavior data from people and animals.
 
 <p align="center">
   <picture>
@@ -13,6 +11,8 @@ Score models against brain and behavior data from people and animals.
     <img src="docs/assets/one-experiment.svg" alt="A person and a model take the same experiment, with images, text, sound, video, games or choices. The recorded brain activity and behavior of the person are compared with the predicted brain activity and the behavior of the model. The result is a score." width="760">
   </picture>
 </p>
+
+Score models against brain and behavior data from people and animals.
 
 - Write an experiment once, and it runs on every model that fits.
 - Adapt a model once, and it takes part in every experiment that fits.
