@@ -2,7 +2,8 @@
 
 How to add a plugin is in [Extend UMI](docs/guides/extend.md#kinds-of-plugin). This page holds the commands that
 check a plugin, and what a pull request must also keep. The rules that the linter and the code name by number are in
-[Rules that the code cites](docs/reference/rules.md).
+[Rules that the code cites](docs/reference/rules.md). A coding agent starts at [AGENTS.md](AGENTS.md): one short skill
+for each kind of submission.
 
 ## A pull request
 
@@ -59,6 +60,9 @@ The checks that every model gets load the model once and test three things: the 
   unless it is a deliberate change of the science: that is a new version of the benchmark, not a change of the old one.
 - A new benchmark first reproduces one figure of its paper from the packaged data. Say in the pull request which
   figure, and how close the result is.
+- A new data set does the same: from the packaged files alone, it reproduces at least one published number or
+  figure of its paper. The pull request gives the published value, the reproduced value and the difference. When
+  they do not agree, it says so; the data is never changed to agree.
 
 ## When a plugin folder has a README
 
