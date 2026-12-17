@@ -12,6 +12,8 @@ check a plugin, and what a pull request must also keep. The rules that the linte
   plugin folder that you changed: `python -m brainscore.lint <folder>`, then the tests of that folder with `pytest`.
 - Write each commit as `type(scope): subject` (types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`): the
   subject in the imperative, 72 characters or fewer, with no period at the end. One commit holds one change.
+- If the pull request changes a public name, a behavior, a score or an installed version, add one line for it under
+  "Unreleased" in [CHANGELOG.md](CHANGELOG.md).
 
 ## Before a pull request
 
