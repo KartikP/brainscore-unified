@@ -2,7 +2,8 @@
 
 How to add a plugin is in [Extend UMI](docs/guides/extend.md#kinds-of-plugin). This page holds the commands that
 check a plugin, and what a pull request must also keep. The rules that the linter and the code name by number are in
-[Rules that the code cites](docs/reference/rules.md).
+[Rules that the code cites](docs/reference/rules.md). A coding agent starts at [AGENTS.md](AGENTS.md): one short skill
+for each kind of submission.
 
 ## A pull request
 

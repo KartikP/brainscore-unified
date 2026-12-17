@@ -71,8 +71,9 @@ INTERFACE-HARMONIZATION.md
 ec2_*.md
 **/MULTIMODAL_VALIDATION_PROTOCOL.md
 
-# Agent/session instructions
+# Agent/session instructions; the root CLAUDE.md only imports AGENTS.md
 CLAUDE.md
+!/CLAUDE.md
 FRICTION-LOG*.md
 
 # Public experiment composition API (not local experiment output).
