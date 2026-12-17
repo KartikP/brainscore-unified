@@ -1,39 +1,16 @@
-# Brain-Score Unified Model Interface (UMI)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brain-score-logo-dark.png">
+  <img src="docs/assets/brain-score-logo.png" alt="Brain-Score" width="420">
+</picture>
 
-A Brain-Score benchmark is an experiment with brain or behavior data from people and animals, and a metric that compares a model with that data. With UMI an experimenter writes the experiment once and it runs on every model that fits, and a modeler adapts a model once and it takes part in every experiment that fits, with recording and experiment tools for both. A `Subject` connects the model to the experiment; `BrainScoreModel` supplies extraction and task helpers. Use `Experiment` to combine a protocol with recording and intervention tools.
+Score models against brain and behavior data from people and animals.
 
-**Start here:** [Install](docs/guides/install.md), then [Score a model](docs/guides/score_a_model.md): its first pair needs no GPU and no credentials, and downloads 0.79 GB; its install check needs no download. To learn the concepts, work through the [lessons](notebooks/README.md#lessons), from [your first subject](notebooks/lessons/01_your_first_subject.ipynb) to [a whole study in one notebook](notebooks/lessons/10_run_an_experiment.ipynb). The [manual](docs/README.md) says what UMI is and lists every page.
-
-## Status: beta
-
-UMI is in a beta test. From the first beta version on, a change of a public name, of behavior or of the score of an
-existing pair is a bug. What can still change: the features under "Experimental" in
-[Features](docs/reference/features.md#experimental-usable-but-interfaces-may-change), the name "UMI", and the scores of the
-[Algonauts 2027 benchmarks](brainscore/benchmarks/algonauts2027/README.md) until a model score on the released data is verified.
-Each change after the first beta version is listed in [CHANGELOG.md](CHANGELOG.md).
-A score that you make on your own machine stays there: nothing sends it to the Brain-Score website or its leaderboard.
-
-Report a problem, or ask for access to data, in the [issues of this repository](https://github.com/KartikP/brainscore-unified/issues).
-Paste the output of `python -m brainscore.doctor`: it names the version and the commit of each of the four packages.
-
-## What you can do
-
-- [Install](docs/guides/install.md) (the short form is below).
-- [Score a model](docs/guides/score_a_model.md).
-- [Add a model](docs/guides/wrap_your_model.md).
-- [Add a benchmark](docs/guides/write_a_benchmark.md).
-- Add [data](docs/guides/add_data.md), a [metric](templates/new_metric/README.md) or a [tool](docs/guides/extend.md#a-new-tool); run on a [laptop](docs/guides/laptop.md) with 16 GB and no GPU.
-- Go further, understand, look up: the [manual](docs/README.md), with [Core concepts](docs/concepts.md), the [lessons](notebooks/README.md#lessons) and every kind of plugin in [one table](docs/guides/extend.md#kinds-of-plugin).
-- Run an experiment on a model, or use a tool on it (a probe, a lesion, steering): [Experiments](docs/guides/experiments.md), [Perturb and select units](docs/guides/perturb_and_select_units.md).
-- Open a pull request: [CONTRIBUTING.md](CONTRIBUTING.md).
+- Write an experiment once, and it runs on every model that fits.
+- Adapt a model once, and it takes part in every experiment that fits.
 
 ## Install
 
-Runs on Linux, or on macOS with Apple silicon (not on an Intel Mac). Requires `conda` (Miniforge or
-Miniconda; [how to get it](docs/guides/install.md#requirements)), which installs Python 3.11, and `git` (on macOS, from the Xcode Command Line Tools: `xcode-select --install`).
-The four packages are installed from their checkouts; they are not on PyPI.
-
-**On a new machine:** the set-up clones all four repositories, builds the environment and checks it:
+You need Linux, or macOS with Apple silicon, with `conda` and `git`.
 
 ```bash
 mkdir brainscore-umi && cd brainscore-umi    # empty folder for the four repositories
@@ -43,13 +20,33 @@ bash setup.sh
 conda activate brainscore-unified
 ```
 
-**With the four repositories already checked out side by side:** see [With the four repositories already side by side](docs/guides/install.md#with-the-four-repositories-already-side-by-side).
+For other cases and for problems, see [Install](docs/guides/install.md).
 
-Several installs on one machine, the full lock of the scoring platform and troubleshooting
-are on [the install page](docs/guides/install.md).
+## Score a model
 
-## Local datasets and external experiments
+```python
+import brainscore
 
-`python -m brainscore.data` lists the files you supply yourself and where to get each
-([Data](docs/guides/data.md)). [External libraries](docs/guides/external_libraries.md)
-shows how EWoK and CogGym map into benchmarks.
+score = brainscore.score('alexnet', 'MajajHong2015public.IT-pls')
+print(float(score))    # 0.4118
+```
+
+This needs no GPU and no credentials. It downloads 0.79 GB and takes about 6 minutes on a laptop.
+[Score a model](docs/guides/score_a_model.md) says what the number means.
+
+## Next steps
+
+| I want to | Read |
+| --- | --- |
+| learn the concepts | [Lessons](notebooks/README.md#lessons) |
+| add my model | [Add a model](docs/guides/wrap_your_model.md) |
+| add my experiment | [Add a benchmark](docs/guides/write_a_benchmark.md) |
+| add my data | [Add data](docs/guides/add_data.md) |
+| record from a model or change it | [Experiments](docs/guides/experiments.md) |
+| find anything else | [Manual](docs/README.md) |
+
+## Help
+
+This is a beta version. Report a problem in the [issues](https://github.com/KartikP/brainscore-unified/issues), with the
+output of `python -m brainscore.doctor`. To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md). Changes are in
+[CHANGELOG.md](CHANGELOG.md).
