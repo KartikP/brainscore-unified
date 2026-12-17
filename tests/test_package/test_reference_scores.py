@@ -112,12 +112,25 @@ def test_a_stated_tolerance_names_its_evidence():
 @pytest.mark.unit
 def test_the_reference_environment_states_its_fingerprint_and_every_reference_row_its_threads():
     table = _table()
-    reference = table['environments']['reference-2026-11-15']
+    reference = table['environments']['reference-2026-12-16']
     fingerprint = reference['fingerprint']
     assert isinstance(fingerprint, str) and len(fingerprint) == 64 and int(fingerprint, 16) >= 0
-    assert reference['description'] == 'reference machine, package list of 2026-11-15'
+    assert reference['description'] == 'reference machine, package list of 2026-12-16'
     for row in _rows('reference'):
         assert _bit_for_bit_row(row, table['environments']), _id(row)
+
+
+@pytest.mark.unit
+def test_a_run_that_names_its_environment_names_one_of_the_table():
+    """The two passes of build 13 name the environment they ran in; the earlier one stays readable."""
+    table = _table()
+    environments, runs = table['environments'], table['runs']
+    for run in runs.values():
+        if 'environment' in run:
+            assert run['environment'] in environments, run
+    assert runs['build13-image']['environment'] == 'reference-2026-11-15'
+    assert runs['build13-rebuild']['environment'] == 'reference-2026-12-16'
+    assert environments['reference-2026-11-15']['fingerprint'].startswith('65f0ad12')
 
 
 @pytest.mark.unit
