@@ -199,6 +199,8 @@ def problem(page: Path, target: str):
 def test_the_check_finds_documents():
     pages = documents()
     assert Path('README.md') in pages and any(page.suffix == '.ipynb' for page in pages)
+    if (ROOT / '.git').exists():                              # the pages for coding agents, and their skills
+        assert Path('AGENTS.md') in pages and Path('.agents/skills/submit-data/SKILL.md') in pages
 
 
 @pytest.mark.parametrize('page', documents(), ids=str)
