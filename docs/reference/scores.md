@@ -64,15 +64,17 @@ The shipped regression metrics are `pls`, `ridge`, `linear_predictivity` and `ne
 
 ## How a voxel benchmark makes one number
 
-Five benchmarks predict many targets: voxels, vertices, parcels or sensors. Each correlates the prediction of each target with the measured responses on held-out rows. It takes the median r over the targets that count: a finite r and, where a reliability is given, a reliability above 0. With a ceiling, a value is `sign(m) * m ** 2 / C`, with m that median r and C the median reliability of the same targets. Then each benchmark averages in its own way:
+Eight benchmarks predict many targets: voxels, vertices, parcels or sensors. Each correlates the prediction of each target with the measured responses on held-out rows. All but Algonauts2027 take the median r over the targets that count: a finite r and, where a reliability is given, a reliability above 0. With a ceiling, a value is `sign(m) * m ** 2 / C`, with m that median r and C the median reliability of the same targets. Then each benchmark averages in its own way:
 
 - Lahner2024: the data is the mean of the 10 participants. One held-out split gives one value.
 - StLaurent2026: one held-out split for each participant gives one value. The number is the mean over the participants.
 - Allen2022, the forms with shared images: 5 folds for each participant. A value, a median r and a ceiling are made for each fold. Their means over the folds are the participant's value, median r and ceiling. The number is the mean over the participants. The forms with each participant's own images have one fit and no folds.
 - Gifford2022: one held-out split. For each participant, a value is made at each time point; the participant's value is the mean over the time points. The number is the mean over the participants.
 - Paugam2025: no ceiling. The participant's value is the median r over the parcels, on one held-out split of runs. The number is the mean over the participants.
+- Algonauts2027: no ceiling. The participant's value is the mean r over the 1,134 parcels, on the test visits. The number is the mean over the participants.
+- LeBel2023 and Algonauts2025: one participant and no ceiling. The number is the median r over the targets (vertices or parcels), on held-out folds of stories or stimuli.
 
-`raw` and `ceiling` are means in the same way as the number, so the number is not `raw ** 2 / ceiling`. `attrs['per_participant']` holds each participant's values.
+`raw` and `ceiling` are means in the same way as the number, so the number is not `raw ** 2 / ceiling`. Where there is more than one participant, `attrs['per_participant']` holds each participant's values.
 
 ## How a score was produced
 
