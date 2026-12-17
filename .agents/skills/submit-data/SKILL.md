@@ -36,7 +36,7 @@ Stop when the licence does not let Brain-Score share the files and the user does
 5. Package before the loader tests: `build.json` in the output holds the sha1 of every file; the command
    prints only 20.
 6. In `test.py`, the template fixture points `BRAINSCORE_DATA_HOME` at an empty folder. Make it run your build
-   script on a tiny made-up source into that folder, so the loaders find files.
+   script on a tiny made-up source into the place that the loaders read (`tmp_path / '<asset name>'`).
 7. Write `README.md`: source, version, licence, access, citation, what was excluded and why, and the
    `## Rebuild` block that the builder prints.
 

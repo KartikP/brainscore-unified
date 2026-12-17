@@ -14,8 +14,8 @@ Ask the user for these. Stop and ask again if one is missing; never guess one.
 
 - The new benchmark identifier.
 - The paper (citation from the source), and the figure or number that the benchmark reproduces.
-- The data identifier of the measurements, and of the stimulus set when the assembly has none in
-  `attrs['stimulus_set']` (a data plugin often registers it apart, as `<id>-stimuli`). Or the data to add first.
+- The registered identifiers of the measurements and of the stimulus set, or the data to add first. They can be
+  the same or differ (the data template makes `<id>` and `<id>-stimuli`): read the plugin's `__init__.py`.
 - What the model is asked for: the region or the behavior, the time window, the task.
 - The metric, the ceiling (how the paper estimates the noise ceiling) and the split that the paper uses.
 
@@ -25,8 +25,9 @@ Stop when the data cannot be loaded from a registered identifier, or the paper's
 
 1. Run `python -m brainscore.new benchmark <identifier>`
    ([The plain path](../../../docs/guides/write_a_benchmark.md#the-plain-path)).
-2. Delete `standin_data.py`. Load the measurements with `load_dataset('<id>')`; take the stimulus set from
-   its `attrs['stimulus_set']`, else from `load_stimulus_set('<id>-stimuli')`. Never import a data plugin module.
+2. Delete `standin_data.py`. Load the measurements with `load_dataset`; take the stimulus set from their
+   `attrs['stimulus_set']`, else from `load_stimulus_set` with its registered identifier. Never import a data
+   plugin module.
 3. In `benchmark.py`, set `requested_output_channels`, the time window, the metric
    ([Metrics](../../../docs/guides/write_a_benchmark.md#metrics)) and the ceiling; build the score with
    `benchmark_score`.

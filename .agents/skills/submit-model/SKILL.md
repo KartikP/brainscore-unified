@@ -13,10 +13,10 @@ what to ask, what to check and what to send.
 Ask the user for these. Stop and ask again if one is missing; never guess one.
 
 - The identifier (letters, digits and `. _ - + :`, a letter first).
-- The network, and where its weights come from: a URL or a hub name, the version, and the licence. An API
-  model has no layers or weights: ask for the service and the model version.
+- The network, and where its weights come from: a URL or a hub name, the version, and the licence. For a
+  model behind an API: the service and the model version.
 - The inputs it takes (images, text, sound, video) and the outputs: regions, behavior or both.
-- For a model with layers: the layer for each region (`region_layer_map`), and the source of that choice.
+- When its layers can be read: the layer for each region (`region_layer_map`), and the source of that choice.
 
 Stop when the weights need an account, a token or a licence that the user did not accept themselves.
 
