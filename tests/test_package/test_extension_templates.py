@@ -164,6 +164,7 @@ def test_capability_readme_example_runs():
 DOCUMENTS = Path(__file__).parents[2]
 # Blocks that need weights, data or a GPU, by (page, index of its python block).
 NEEDS_DOWNLOADS = {
+    ('README.md', 0): 'alexnet weights and the MajajHong2015 data',
     ('docs/guides/score_a_model.md', 0): 'alexnet weights and the MajajHong2015 data',
     ('docs/guides/existing_models.md', 0): 'alexnet weights and the MajajHong2015 data',
     ('docs/guides/data.md', 0): 'the hosted MajajHong2015 data',
@@ -172,7 +173,9 @@ NEEDS_DOWNLOADS = {
     ('docs/guides/new_output.md', 3): 'a Hugging Face vision-language model and its processor',
     ('docs/reference/tools.md', 2): 'a registered model of your choice and its weights',
     ('docs/guides/whole_brain.md', 0): 'ResNet-50 weights and the Allen2022 data',
-    ('docs/guides/whole_brain.md', 2): 'the score of block 0 and the fsaverage surface',
+    ('docs/guides/whole_brain.md', 2): 'alexnet weights, the Lahner2024 data and the fsaverage5 surface',
+    ('docs/guides/whole_brain.md', 3): 'GPT-2 weights, the LeBel2023 data and the fsaverage5 surface',
+    ('docs/guides/whole_brain.md', 4): 'ResNet-50 weights, the Allen2022 data and the fsaverage surface',
 }
 
 
