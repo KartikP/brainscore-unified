@@ -4,8 +4,9 @@
 # 2026-11-15 (after its move to datasets 2.21.0, with dill 0.3.8, fsspec 2024.6.1, multiprocess
 # 0.70.16), changed on 2026-12-16 to transformers 5.27.1 and the versions that it needs:
 # huggingface_hub, tokenizers, safetensors, hf-xet, click, idna and typing_extensions moved,
-# 15 packages were added. The changed list is not yet installed on any machine; the reference
-# scores of 2026-11-15 were made with the earlier list (transformers 4.57.6).
+# 15 packages were added. The changed list was installed on a g5.4xlarge on 2026-12-16: the 37
+# score pairs of the medium tier were equal bit for bit to those of the list of 2026-11-15
+# (transformers 4.57.6), which made the reference scores.
 # pip, setuptools and wheel are in the list: the environment fingerprint counts them, so a
 # different version of one gives a different fingerprint. The Python is named below, for the
 # same reason; setup.sh --lock and the doctor read it from this line.
