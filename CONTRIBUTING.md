@@ -60,6 +60,9 @@ The checks that every model gets load the model once and test three things: the 
   unless it is a deliberate change of the science: that is a new version of the benchmark, not a change of the old one.
 - A new benchmark first reproduces one figure of its paper from the packaged data. Say in the pull request which
   figure, and how close the result is.
+- A new data set does the same: from the packaged files alone, it reproduces at least one published number or
+  figure of its paper. The pull request gives the published value, the reproduced value and the difference. When
+  they do not agree, it says so; the data is never changed to agree.
 
 ## When a plugin folder has a README
 

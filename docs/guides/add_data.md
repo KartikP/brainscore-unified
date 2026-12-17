@@ -147,6 +147,10 @@ command builds its file from the public OpenNeuro source with `reads='brainio'`.
 
 Pin the checksums. An unpinned dataset can change underneath a published score.
 
+From the packaged files alone, reproduce at least one published number or figure of the paper, and give the
+published value, the reproduced value and the difference in the pull request. When they do not agree, say so;
+never change the data to agree.
+
 ## What a benchmark reads
 
 A benchmark reaches its data only through `load_dataset` / `load_stimulus_set`, or the identifiers and constants a plugin's package exports. It never imports a plugin's modules; `tests/test_package/test_data_boundaries.py` checks this.
