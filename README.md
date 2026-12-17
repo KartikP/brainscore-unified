@@ -1,7 +1,9 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brain-score-logo-dark.png">
-  <img src="docs/assets/brain-score-logo.png" alt="Brain-Score" width="420">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brain-score-logo-dark.png">
+    <img src="docs/assets/brain-score-logo.png" alt="Brain-Score" width="420">
+  </picture>
+</p>
 
 Score models against brain and behavior data from people and animals.
 
