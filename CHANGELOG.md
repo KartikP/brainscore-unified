@@ -1,0 +1,22 @@
+# Changes
+
+This file lists each change of a public name, of behavior, of a score or of an installed version after the first
+beta version. The pull request that makes the change adds its line here.
+
+## Unreleased
+
+No changes yet.
+
+## 0.3.0rc1 (2026-12-16)
+
+The first beta version. It installs with the commits of [`install/peer-revisions.json`](install/peer-revisions.json)
+(core `e99adb55`, vision `172a0e3b`, language `1b83b499`) and transformers 5.27.1.
+
+Known limits:
+
+- The scores of the [Algonauts 2027 benchmarks](brainscore/benchmarks/algonauts2027/README.md) can still change until
+  a model score on the released data is verified.
+- The vision models `efficientnet-b7` (a layer that it names is absent) and `convnext_tiny_imagenet1k_HAND` (its weights
+  are no longer at their address) do not work.
+- The wrapper of vision-language models for video gives wrong time labels to the recorded regions of a clip that is
+  shorter than its sampling interval ([issue 149](https://github.com/KartikP/brainscore-unified/issues/149)).

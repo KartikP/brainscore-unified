@@ -10,6 +10,7 @@ UMI is in a beta test. From the first beta version on, a change of a public name
 existing pair is a bug. What can still change: the features under "Experimental" in
 [Features](docs/reference/features.md#experimental-usable-but-interfaces-may-change), the name "UMI", and the scores of the
 [Algonauts 2027 benchmarks](brainscore/benchmarks/algonauts2027/README.md) until a model score on the released data is verified.
+Each change after the first beta version is listed in [CHANGELOG.md](CHANGELOG.md).
 A score that you make on your own machine stays there: nothing sends it to the Brain-Score website or its leaderboard.
 
 Report a problem, or ask for access to data, in the [issues of this repository](https://github.com/KartikP/brainscore-unified/issues).
