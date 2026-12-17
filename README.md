@@ -9,8 +9,8 @@ Score models against brain and behavior data from people and animals.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/same-experiment-dark.svg">
-    <img src="docs/assets/same-experiment.svg" alt="A person and a model take the same experiment, with images, text, sound, video, games or choices. The recorded brain activity and behavior of the person are compared with the predicted brain activity and the behavior of the model. The result is a score." width="760">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/one-experiment-dark.svg">
+    <img src="docs/assets/one-experiment.svg" alt="A person and a model take the same experiment, with images, text, sound, video, games or choices. The recorded brain activity and behavior of the person are compared with the predicted brain activity and the behavior of the model. The result is a score." width="760">
   </picture>
 </p>
 
