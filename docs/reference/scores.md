@@ -64,7 +64,7 @@ The shipped regression metrics are `pls`, `ridge`, `linear_predictivity` and `ne
 
 ## How a voxel benchmark makes one number
 
-Eight benchmarks predict many targets: voxels, vertices, parcels or sensors. Each correlates the prediction of each target with the measured responses on held-out rows. All but Algonauts2027 take the median r over the targets that count: a finite r and, where a reliability is given, a reliability above 0. With a ceiling, a value is `sign(m) * m ** 2 / C`, with m that median r and C the median reliability of the same targets. Then each benchmark averages in its own way:
+Eight benchmarks predict many targets: voxels, vertices, parcels or sensors. Each correlates the prediction of each target with the measured responses on held-out rows. All but Algonauts2027 take the median r over the targets that count: a finite r and, where a reliability is given, a reliability above 0 (Allen2022 also keeps a target with a reliability of 0). With a ceiling, a value is `sign(m) * m ** 2 / C`, with m that median r and C the median reliability of the same targets. Then each benchmark averages in its own way:
 
 - Lahner2024: the data is the mean of the 10 participants. One held-out split gives one value.
 - StLaurent2026: one held-out split for each participant gives one value. The number is the mean over the participants.
