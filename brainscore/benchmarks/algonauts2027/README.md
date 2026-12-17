@@ -41,7 +41,7 @@ For each participant (`scoring.py`):
 - The fit is scikit-learn `RidgeCV` in float64, with an intercept and one penalty for all 1134 parcels. The penalty comes from 0.1, 1, 10, 100, 1000 and 10000, by the mean R2 over five contiguous, unshuffled row folds of the fit rows. The fit is then repeated on all fit rows.
 - The score keeps the Pearson r of each parcel on the evaluation rows. An undefined r stays NaN and is counted, and the participant mean is then NaN.
 
-The benchmark is a `VoxelBenchmark` (`brainscore/benchmarks/_voxel_benchmark.py`), which records, orders, averages and joins the participants; the parts of this data set are in `benchmark.py`. `tests/test_benchmarks/algonauts2027_frozen.json` holds the requests, the fit rows and the numbers of the class before that move, and a test compares the class with them.
+The benchmark is a `VoxelBenchmark` (`brainscore/benchmarks/_voxel_benchmark.py`), which records, orders, averages and joins the participants; the parts of this data set are in `benchmark.py`. `tests/test_benchmarks/algonauts2027_frozen.json` holds the requests, the fit rows and the numbers of small synthetic runs of each game. A test runs the current class on the same synthetic data and compares its requests and fit rows with the file, and its numbers bit for bit on the machine and versions that made the file.
 
 The benchmark value is the mean of the participant means. No ceiling is measured (`not_estimated`), so the value is the raw r. The score keeps the penalty, the r of each parcel, the undefined count, the visits and the counts of each participant, the protocol and the versions. It keeps no predictions and no fMRI values.
 
@@ -51,4 +51,5 @@ The memory plan counts the largest participant (its fit and test intervals and r
 
 - The registered game score is a within-game score on fixed visits. It does not reproduce the hidden in-distribution or All-Stars results of the challenge, or the tutorial value, which use other protocols.
 - No real data, model or fit is run in the tests: a synthetic Shinobi III package, a participate-only subject and a stub ridge. No score of a model on the released data is verified here.
+- Until a model score on the released data is verified, the scores of these benchmarks can still change, also in a beta version.
 - The whole feature matrix of the fit and of the evaluation role of one participant is held in memory before the fit.
