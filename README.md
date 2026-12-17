@@ -7,8 +7,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/one-experiment-wide-dark.svg">
-    <img src="docs/assets/one-experiment-wide.svg" alt="A person and a model take the same experiment, with images, text, sound, video, games or choices. The recorded brain activity and behavior of the person are compared with the predicted brain activity and the behavior of the model. The result is a score." width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/one-experiment-flat-dark.svg">
+    <img src="docs/assets/one-experiment-flat.svg" alt="A person and a model take the same experiment, with images, text, sound, video, games or choices. The recorded brain activity and behavior of the person are compared with the predicted brain activity and the behavior of the model. The result is a score." width="100%">
   </picture>
 </p>
 
