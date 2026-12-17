@@ -2,7 +2,7 @@
 
 There are two kinds of notebook.
 
-- **Lessons** teach the concepts in order, download nothing and need no credentials. Lessons 1, 2 and 9 use tiny synthetic models; lessons 3-8 and 10-12 use bundled SqueezeNet weights and CIFAR-10 images. Each runs on a laptop CPU in under two minutes.
+- **Lessons** teach the concepts in order, download nothing and need no credentials. Lessons 1, 2 and 9 use tiny synthetic models; lessons 3-8 and 10-13 use bundled SqueezeNet weights and CIFAR-10 images, and lesson 13 adds synthetic brain data. Each runs on a laptop CPU in under two minutes.
 - **Experiments** use those concepts to answer one scientific question each, written as a short lab report: question, background, hypothesis, method, results, conclusion and limits.
 
 Start with the lessons. Read the [manual](../docs/README.md) alongside them when a term is new.
@@ -33,6 +33,7 @@ If the result cache points to an unmounted drive, set `RESULTCACHING_HOME` to a 
 | 10 | [From an experiment to a benchmark](lessons/10_run_an_experiment.ipynb) | Choose a model, design a task, attach recorders, run, inspect and reuse the protocol in a benchmark |
 | 11 | [Interventions in an experiment](lessons/11_interventions_in_an_experiment.ipynb) | `Intervene` per condition, functional and matched random lesions, recording activity and answers together |
 | 12 | [Read and change information](lessons/12_read_and_change_information.ipynb) | Linear probe, LEACE and contrastive steering with `attach_tools`; a benchmark with and without a tool |
+| 13 | [A whole-brain benchmark](lessons/13_a_whole_brain_benchmark.ipynb) | `VoxelBenchmark` and a `cortex` line, on synthetic data; accuracy on the cortex surface and by region; a trained network against the same network untrained |
 
 ## Experiments
 

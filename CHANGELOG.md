@@ -3,6 +3,10 @@
 This file lists each change of a public name, of behavior, of a score or of an installed version after the first
 beta version. The pull request that makes the change adds its line here.
 
+During the beta, the features under "Experimental" in
+[Features](docs/reference/features.md#experimental-usable-but-interfaces-may-change) and the name "UMI" can still change.
+Any other change of a public name, of behavior or of the score of an existing pair is a bug, unless it is listed here.
+
 ## Unreleased
 
 No changes yet.
