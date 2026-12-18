@@ -308,3 +308,36 @@ def test_a_new_method_of_a_live_owner_does_not_take_the_probe_of_a_dead_function
     gc.collect()
     fresh = [method() for _ in range(100)]
     assert sum(extractors._verified(marked) for marked in fresh) == 0
+
+
+def test_every_clip_is_read_by_the_default_sampler_itself(clips, workers, monkeypatch):
+    """``_sample`` gives the frames of ``default_uniform_frame_sampler`` bit for bit, and a whole-clip run ahead
+    reads each clip only through the capture calls of that sampler (its seeks) and of the duration of the clip: one
+    time for each clip, and one more for the first clip (the probe of the mark)."""
+    import cv2
+    wrapper = _wrapper(_marked_copy(), batch_size=2)
+    for path in clips:
+        frames, expected = wrapper._sample(path), default_uniform_frame_sampler(path, num_frames=4)
+        assert len(frames) == len(expected) == 4
+        assert all(a.dtype == b.dtype and a.tobytes() == b.tobytes() for a, b in zip(frames, expected))
+    calls, lock, Capture = [], threading.Lock(), cv2.VideoCapture
+
+    class Recorded:
+        def __init__(self, path, *args):
+            self._capture = Capture(path, *args)
+
+        def __getattr__(self, name):
+            def call(*args):
+                with lock:
+                    calls.append(name if name not in ('get', 'set') else (name, args[0]))
+                return getattr(self._capture, name)(*args)
+            return call
+    monkeypatch.setattr(cv2, 'VideoCapture', Recorded)
+    _values(wrapper, clips)
+    run = list(calls)
+    calls.clear()
+    for path in clips + clips[:1]:
+        default_uniform_frame_sampler(path, num_frames=4)
+        wrapper._clip_duration_ms(path)
+    assert sorted(map(str, run)) == sorted(map(str, calls))
+    assert 'grab' not in run and 'retrieve' not in run
