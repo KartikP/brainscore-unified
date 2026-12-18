@@ -9,6 +9,14 @@ Any other change of a public name, of behavior or of the score of an existing pa
 
 ## Unreleased
 
+- Benchmarks of many brain units (Allen2022, Lahner2024, LeBel2023, Algonauts2025, Algonauts2027, Paugam2025,
+  StLaurent2026) keep the result of each unit in one table, `score.attrs['unit_scores']`, with the rule that makes the
+  number from it, `score.attrs['unit_rule']`. The new `region_score(score, mask)` (`brainscore.benchmarks`) gives the
+  number from the table, to the bit, or the score of the units of a mask. No score changes. The attributes
+  `per_voxel_r`, `voxel_mask_indices`, `per_vertex_r`, `per_parcel_r` and `target_index`, and the r of each unit under
+  `per_participant` (Algonauts2027 `r`, Paugam2025 `per_parcel_r` and `parcel_names`), are removed: the table holds
+  them. StLaurent2026 now keeps the r of each voxel. Allen2022 keeps `per_vertex` as before.
+  See [The table of the units](docs/reference/scores.md#the-table-of-the-units).
 - Algonauts 2027: one model score on the released data is verified for `Algonauts2027-fMRI-shinobi-cortex` (0.25037, against
   0.25032 from an independent run of the development kit's code). The scores of the two Mario benchmarks can still change.
   See the [benchmark page](brainscore/benchmarks/algonauts2027/README.md#verified-model-score).

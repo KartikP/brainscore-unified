@@ -76,6 +76,39 @@ Eight benchmarks predict many targets: voxels, vertices, parcels or sensors. Eac
 
 `raw` and `ceiling` are means in the same way as the number, so the number is not `raw ** 2 / ceiling`. Where there is more than one participant, `attrs['per_participant']` holds each participant's values.
 
+## The table of the units
+
+Each benchmark that scores many brain units (all of the list above but Gifford2022, whose units are EEG sensors at time points) keeps the result of each unit in one table, `score.attrs['unit_scores']`, and the rule that makes its number from it, `score.attrs['unit_rule']`. No other attribute holds a value for each unit.
+
+`unit_scores` is an xarray Dataset with two dimensions, `fold` and `unit`. There is one row on `unit` for each unit of each participant.
+
+| Name | On | What it holds |
+| --- | --- | --- |
+| `r` | `fold`, `unit` | the held-out r of the unit, NaN where it is not defined, in the dtype the benchmark computes with |
+| `ceiling` | `fold`, `unit` | the reliability of the unit, a share of variance; NaN where none is measured |
+| `counted` | `fold`, `unit` | true when the unit is in the number of that fold (for example a finite r and a reliability above 0) |
+| `fold` | `fold` | the folds of the number: the 5 folds of the score for the Allen2022 forms with shared images, `all` for a benchmark whose number has no folds |
+| `participant` | `unit` | the participant (`participant-mean` for Lahner2024, whose data is the mean of 10) |
+| `space` | `unit` | the space the authors released the data in: `fsaverage`, `fsaverage5`, `schaefer1000`, `cneuromod2026` or `native-T1w` |
+| `index` | `unit` | the place of the unit in its space: a vertex of both hemispheres (the left first), a parcel, or a voxel of the participant's own grid. A benchmark that scores part of a space (Lahner2024 `-visualROI`) gives the place in the full space |
+| `hemisphere`, `region` | `unit` | `lh` or `rh`, and the region label of the data, where they apply |
+
+A voxel of `native-T1w` is a place in the grid of its own participant: the same `index` in two participants is two places.
+
+`unit_rule` holds plain fields: `unit_value` (`median` or `mean` of r over the counted units of one participant in one fold), `ceiling` (`none`, the median of the same units, or one number for the benchmark in `ceiling_value`), `normalization` (`none`, or `sign(m) * m * m / C` and `sign(m) * pow(m, 2) / C`: one formula, two ways to compute the square that can differ in the last bit), `folds` (the mean over the folds) and `participants` (the mean over the participants).
+
+`region_score(score, mask=None)` (`brainscore.benchmarks`) applies the rule to the table. With no mask it gives the number of the score, to the bit; each benchmark has a test for this. With a mask it gives a region score: the same rule on fewer units. A mask is a boolean array with one value for each row, or a mapping of a coordinate to a value or a list of values:
+
+```python
+from brainscore.benchmarks import region_score
+
+region_score(score)                                           # the number of the score
+region_score(score, {'region': 'V1'})                         # the vertices of V1 of each participant
+region_score(score, {'participant': 'subj01', 'hemisphere': 'lh'})
+```
+
+A participant with no selected unit is left out. A selection that has units of a participant but none that counts in a fold is an error. The table rides in the attributes: a pickle of the score keeps it. Arithmetic on a score (`Score.sel`, `mean`) can drop the attributes; read the table from the score that the benchmark returned.
+
 ## How a score was produced
 
 Every score from `score` names the pair and its check: `model_identifier`, `benchmark_identifier`, `entry_point`, `compatibility`, `requested_outputs`, `subject_traits` and `trial_memory`. It also records how it was made:

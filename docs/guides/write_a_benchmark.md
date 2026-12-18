@@ -265,6 +265,8 @@ Keys of `crossvalidation_kwargs`: `splits` (10), `train_size` (0.9) or `test_siz
 
 **Many targets (voxels, parcels).** A benchmark that fits a ridge from model features to many targets uses the regression kit in `brainscore.metrics.encoding`: `cross_validated_r` with `row_kfold` or `group_kfold` folds and a `ridge` fit, or `banded_ridge` for one band for each layer. For time-resolved data, `brainscore/temporal.py` has `temporal_bin`, `hrf_convolve`, `contiguous_block_cv` and `window_plan`. [Whole-brain benchmarks](whole_brain.md) shows how to build such a benchmark on `VoxelBenchmark`.
 
+**The table of the units.** A benchmark that scores many brain units (voxels, surface vertices or parcels) puts the result of each unit in one table, `unit_scores`, with the rule that makes its number, `unit_rule`, from its first commit ([The table of the units](../reference/scores.md#the-table-of-the-units)). Keep each data set in the space its authors released it in, and give each unit its place in that space (`space`, `index`). Give no other attribute with a value for each unit, also not under `per_participant`. A `VoxelBenchmark` makes the table from its `units` part and `unit_rule`; `voxel_score(..., units=...)` makes it for a benchmark of its own class. A test of the registry (`tests/test_benchmarks/test_unit_scores.py`) fails a benchmark built on `VoxelBenchmark` or `voxel_score` without the table. Test that `region_score(score) == float(score)` on your made-up data: the number must come from the table, to the bit.
+
 ## Checklist
 
 - Score the null model that fits your benchmark first. A model result is only meaningful above that floor, and a null on which the benchmark is N/A tells you nothing.
@@ -274,6 +276,8 @@ Keys of `crossvalidation_kwargs`: `splits` (10), `train_size` (0.9) or `test_siz
   - For a closed-loop benchmark, score a random policy: `BrainScoreModel(identifier='random-moves', policy=random_action_policy(seed=0), policy_in_channels=('observation', 'vision:image'))`, with `random_action_policy` from `brainscore.harnesses.grid_game` ([Score a model](score_a_model.md)).
 - Fit any readout or regression on different stimuli from the ones you test on.
 - Build the score with `benchmark_score`, so it says whether the value is raw or ceiled (`normalized`) and carries its `ceiling`; record how the ceiling was computed.
+- A benchmark of many brain units states `unit_scores` and `unit_rule`, in the space of the authors' release, and a test shows `region_score(score) == float(score)`.
+- A user can build the data of the benchmark on their own computer from the authors' release with the `data_packaging/` steps of its data plugin ([Add data](add_data.md)).
 - Mark a test that needs real data or weights with `pytest.mark.slow`. More test files for the same benchmark go beside `test.py` as `test_<topic>.py`.
 - Optional: give the benchmark an `execution_plan` (`brainscore_core.execution_plan.ExecutionPlan`) with the rows, the width the fit sees and the target count (`n_targets`), so that the memory check before a run is closer.
 
