@@ -440,7 +440,7 @@ def _private(error) -> bool:
 # benchmarks (the build of ``allen2022-nsd`` writes its responses).
 _HOSTED_STIMULI = {'allen2022-nsd', 'allen2022-nsd-1000'}
 # The stimulus sets that also read the THINGS images, which the things-images builder puts in place.
-_THINGS_IMAGES = {'cneuromod-things', 'things-eeg2'}
+_THINGS_IMAGES = {'cneuromod-things', 'hebart2023-things-fmri', 'things-eeg2'}
 _NO_BUILD = ("It has no local build: docs/guides/data.md names the data sets that are for the Brain-Score "
              f"organization only. Ask the Brain-Score maintainers for access: {_UNIFIED_ISSUES}")
 # The assemblies that load with a stimulus set that is for the Brain-Score organization only and has no local build:

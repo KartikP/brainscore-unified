@@ -2,13 +2,16 @@
 to 8,740 THINGS images, every voxel of each participant's brain mask in its own T1w space.
 
 The packaging keeps the release as it is: every non-catch trial and every brain-mask voxel, by session, with the
-voxel table (noise ceilings, region membership) and the brain mask. A user packages the files locally from OpenNeuro
-(CC0); the images are the THINGS images at the one ``things-images`` place. See ``README.md``.
+voxel table (noise ceilings, region membership) and the brain mask. The loader gives the stored voxels: released
+``nc_testset`` strictly above 10 percent. A user packages the files locally from OpenNeuro (CC0); the images are the
+THINGS images at the one ``things-images`` place. See ``README.md``.
 
-Registered, with no I/O until called: the builder ``hebart2023-things-fmri``.
+Registered, with no I/O until called: dataset ``hebart2023-things-fmri`` (``load_dataset('hebart2023-things-fmri',
+participant)``), stimulus set ``hebart2023-things-fmri`` and its builder.
 """
-from brainscore import data_builder_registry
+from brainscore import data_builder_registry, data_registry, stimulus_set_registry
 from brainscore.data import DataBuilder
+from .data import load_stimulus_set, load_trials
 
 data_builder_registry['hebart2023-things-fmri'] = lambda: DataBuilder(
     source='THINGS-fMRI, OpenNeuro ds004192 snapshot 1.0.7 (https://openneuro.org/datasets/ds004192/versions/1.0.7), '
@@ -37,3 +40,6 @@ data_builder_registry['hebart2023-things-fmri'] = lambda: DataBuilder(
           '--work {work} --part {part}',
     fetches=True,
 )
+
+data_registry['hebart2023-things-fmri'] = load_trials
+stimulus_set_registry['hebart2023-things-fmri'] = load_stimulus_set

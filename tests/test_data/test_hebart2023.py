@@ -1,5 +1,7 @@
-"""THINGS-fMRI packaging on a made-up source (no download): the values are those of the source in trial order; the
-checks of the release stop the build; the build is resumable by participant."""
+"""THINGS-fMRI packaging and loading on a made-up source (no download): the values are those of the source in trial
+order; the checks of the release stop the build; the loader gives the stored voxels and checks the hosted files; the
+images are read only at the things-images place."""
+import hashlib
 import json
 
 import numpy as np
@@ -7,10 +9,13 @@ import pandas as pd
 import pytest
 import xarray as xr
 
+import brainscore
 from brainscore.data import package_data
+from brainscore.data.hebart2023 import data
 from brainscore.data.hebart2023.data_packaging import source
 from brainscore.data.hebart2023.data_packaging.package import package
-from brainscore.data.hebart2023.data_packaging.source import file_name
+from brainscore.data.hebart2023.data_packaging.source import PARTICIPANTS, file_name
+from brainscore.data.local import LocalDataMissing
 from tests.hebart2023_stand_in import MASK_SHAPE, PINNED, SESSIONS, TEST_IMAGES, make_source, pin, write_mask
 
 pytestmark = pytest.mark.unit
@@ -135,6 +140,13 @@ def test_the_regions_take_the_first_label_of_the_order_and_keep_every_membership
     assert not table.loc[3, 'stored'] and table['stored'].sum() == int((np.linspace(0, 40, 20) > 10).sum())
 
 
+def _built(tmp_path, monkeypatch, participants=PARTICIPANTS):
+    make_source(tmp_path / 'source', participants=participants)
+    for participant in participants:
+        package_data('hebart2023-things-fmri', source=tmp_path / 'source', output=tmp_path / 'out', part=participant)
+    return tmp_path / 'out'
+
+
 def test_the_build_is_resumable_by_participant(tmp_path, monkeypatch):
     make_source(tmp_path / 'source')
     package_data('hebart2023-things-fmri', source=tmp_path / 'source', output=tmp_path / 'out', part='sub-01')
@@ -154,3 +166,82 @@ def test_the_build_is_resumable_by_participant(tmp_path, monkeypatch):
     record = json.loads((tmp_path / 'out' / 'build.json').read_text())
     assert record['parts'] == ['sub-01', 'sub-02']
     assert (tmp_path / 'out' / 'sub-01' / 'ses-01' / 'trials.nc').read_bytes() == before
+
+
+def test_the_loader_gives_the_stored_voxels_of_every_session(tmp_path, monkeypatch):
+    values = make_source(tmp_path / 'source', participants=('sub-03',))['sub-03']
+    package_data('hebart2023-things-fmri', source=tmp_path / 'source', output=tmp_path / 'out', part='sub-03')
+    trials = brainscore.load_dataset('hebart2023-things-fmri', 'sub-03', root=tmp_path / 'out')
+    stored = np.flatnonzero(np.linspace(0, 40, 20) > 10)
+    assert trials.sizes == {'presentation': 4 * SESSIONS, 'neuroid': len(stored)}
+    assert np.array_equal(trials['voxel_id'].values, stored)
+    assert np.all(trials['nc_testset'].values > 10) and list(trials['session'].values[[0, -1]]) == [1, 12]
+    assert np.array_equal(trials.values, values[stored][:, trials['trial_id'].values].T)
+    voxels = data.load_voxels('sub-03', root=tmp_path / 'out')
+    assert len(voxels) == 20 and 'IT' in voxels.columns
+
+
+def test_a_file_with_no_record_names_the_command_and_a_hosted_file_is_checked(tmp_path, monkeypatch):
+    with pytest.raises(LocalDataMissing, match='package hebart2023-things-fmri --part sub-01'):
+        data.packaged_file('sub-01/voxels.csv')
+    record = {'sub-01/voxels.csv': {'sha1': hashlib.sha1(b'voxel_id\n0\n').hexdigest(), 'bytes': 11}}
+    monkeypatch.setattr(data, 'expected', lambda: record)
+    served = {}
+
+    def download(url, path, name=None, expected_bytes=None, check=None, resume=False):
+        part = path.with_name(path.name + '.part')
+        part.parent.mkdir(parents=True, exist_ok=True)
+        part.write_bytes(served[url])
+        check(part)
+        part.rename(path)
+        return path
+    monkeypatch.setattr('brainscore.model_helpers.downloads.download', download)
+    served[data.HOSTED_URL + 'sub-01/voxels.csv'] = b'voxel_id\n1\n'
+    with pytest.raises(ValueError, match='sha1 .*, not the recorded'):
+        data.packaged_file('sub-01/voxels.csv')
+    served[data.HOSTED_URL + 'sub-01/voxels.csv'] = b'voxel_id\n0\n'
+    assert data.packaged_file('sub-01/voxels.csv').read_bytes() == b'voxel_id\n0\n'
+
+
+def _images(tmp_path, monkeypatch, out):
+    images = tmp_path / 'home' / 'things-images'
+    table = pd.read_csv(out / 'stimuli.csv')
+    rows = []
+    for image, concept in zip(table['stimulus_id'], table['concept']):
+        path = images / concept / f'{image}.jpg'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(image.encode())
+        rows.append({'stimulus_id': image, 'sha1': hashlib.sha1(image.encode()).hexdigest()})
+    pd.DataFrame(rows[:5]).to_csv(tmp_path / 'shared_sha1.csv', index=False)       # as the CNeuroMod list
+    pd.DataFrame(rows[5:]).to_csv(tmp_path / 'own_sha1.csv', index=False)
+    monkeypatch.setattr(data, 'IMAGE_CHECKSUMS', (tmp_path / 'shared_sha1.csv', tmp_path / 'own_sha1.csv'))
+    return images
+
+
+def test_the_stimulus_set_reads_every_image_at_the_things_images_place_only(tmp_path, monkeypatch):
+    out = _built(tmp_path, monkeypatch, participants=('sub-01',))
+    images = _images(tmp_path, monkeypatch, out)
+    stimuli = brainscore.load_stimulus_set('hebart2023-things-fmri', root=out)
+    assert len(stimuli) == len(pd.read_csv(out / 'stimuli.csv')) and stimuli.identifier == 'hebart2023-things-fmri'
+    assert all(images in __import__('pathlib').Path(path).parents for path in stimuli['image_path'])
+    assert stimuli.stimulus_paths['mango_13s'] == str(images / 'mango' / 'mango_13s.jpg')
+    for path in out.rglob('*'):         # no packaged file names an image path or the place of the images
+        if path.suffix in ('.csv', '.json'):
+            text = path.read_text()
+            assert '.jpg' not in text and str(images) not in text, path
+        elif path.suffix == '.nc':
+            assert b'.jpg' not in path.read_bytes(), path
+
+
+def test_a_missing_unrecorded_or_changed_image_is_refused_by_name(tmp_path, monkeypatch):
+    out = _built(tmp_path, monkeypatch, participants=('sub-01',))
+    images = _images(tmp_path, monkeypatch, out)
+    (images / 'mango' / 'mango_13s.jpg').write_bytes(b'resized')
+    with pytest.raises(ValueError, match='differ from the THINGS database bytes'):
+        brainscore.load_stimulus_set('hebart2023-things-fmri', root=out)
+    monkeypatch.setattr(data, 'IMAGE_CHECKSUMS', (tmp_path / 'shared_sha1.csv',))
+    with pytest.raises(ValueError, match='have no recorded sha1'):
+        brainscore.load_stimulus_set('hebart2023-things-fmri', root=out)
+    (images / 'mango' / 'mango_13s.jpg').unlink()
+    with pytest.raises(LocalDataMissing, match='1 of .* THINGS images are not in'):
+        brainscore.load_stimulus_set('hebart2023-things-fmri', root=out)

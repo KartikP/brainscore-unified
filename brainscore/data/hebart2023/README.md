@@ -5,12 +5,22 @@ The single-trial fMRI responses of 3 participants to 8,740 THINGS images of 720 
 images: 100 other images, each shown once in each of the 12 sessions. Catch trials are not in the release. Space: each
 participant's own T1w space on the 2 mm functional grid; every voxel of the participant's brain mask.
 
+How the benchmarks read it (`data.py`): `load_dataset('hebart2023-things-fmri', participant)` gives every trial of
+the participant (presentation x neuroid) over the stored voxels: the released `nc_testset` (noise ceiling of the
+test set, 12 repeats, in percent) strictly above 10 percent. `load_voxels(participant)` gives the whole voxel
+table: place, noise ceilings, pRF values and every region membership column (the 28 region labels, `IT` and the
+180 `glasser-` areas). `load_stimulus_set('hebart2023-things-fmri')` gives the images. A file is read from the local
+build in `$BRAINSCORE_DATA_HOME/packaged/hebart2023-things-fmri/` when it is there; else from
+`$BRAINSCORE_DATA_HOME/hosted/hebart2023-things-fmri/`, where a file that is not there is fetched from the public
+Brain-Score storage and checked against the sha1 that `data_packaging/expected.json` records. Until a build is
+recorded there, package the data on your machine with the command below.
+
 Index and regions. `voxel_id` is the place of the voxel in the order of the brain mask:
 `nilearn.masking.unmask(values, mask)` puts the value of each voxel at its place (`layout.json` of each participant
 states whether the voxel coordinates of the table agree). The regions overlap; `region` is the first label of this
 order that the voxel is in, else `other`: V1, V2, V3, hV4, VO1, VO2, LO1 (prf), LO2 (prf), TO1, TO2, V3a, V3b,
 lFFA, rFFA, lOFA, rOFA, lSTS, rSTS, lEBA, rEBA, lPPA, rPPA, lRSC, rRSC, lTOS, rTOS, lLOC, rLOC. sub-03 has no
-lSTS and rSTS columns. For any other mask, use the membership columns of `voxels.csv`.
+lSTS and rSTS columns. For any other mask, use the membership columns of `load_voxels`.
 
 The packaged form keeps the release: every trial and every brain-mask voxel, by session, in the type of the source;
 no value is changed (no z-score, no average). The steps of the source are in the docstring of
