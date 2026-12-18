@@ -96,3 +96,28 @@ def test_a_failed_solve_is_fitted_by_ridge(blocks, monkeypatch):
         actual = SklearnRidge().prepare([X], Y, [X_test]).predict([1.0])
     monkeypatch.setattr(linalg, 'solve', solve)
     assert blocks == [1] and actual.shape == (9, 2 * BLOCK + 37)
+
+
+def _error(fit):
+    try:
+        fit()
+    except Exception as error:                                      # the error is the outcome
+        return type(error), str(error)
+    raise AssertionError('no error')
+
+
+@pytest.mark.parametrize('case', ['no test rows', 'a penalty as text', 'rows that differ', 'a negative penalty'])
+def test_inputs_that_the_blocks_do_not_take_give_the_errors_of_ridge(blocks, case):
+    X, Y, X_test = _data(np.float64)
+    alpha = 1.0
+    if case == 'no test rows':
+        X_test = X_test[:0]
+    elif case == 'a penalty as text':
+        alpha = '1'
+    elif case == 'rows that differ':
+        Y = Y[:-1]
+    else:
+        alpha = -1.0
+    expected = _error(lambda: Ridge(alpha=alpha).fit(X, Y).predict(X_test))
+    assert _error(lambda: SklearnRidge().prepare([X], Y, [X_test]).predict([alpha])) == expected
+    assert blocks == []

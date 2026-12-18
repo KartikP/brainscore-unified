@@ -182,18 +182,23 @@ class _SklearnFit:
                              'use NormalEquations for a grid search or a banded penalty.')
         from sklearn.linear_model import Ridge
         Y = self._Y if columns is None else self._Y[:, columns]
-        if _in_blocks(self._X, Y, self._X_test):
+        if _in_blocks(self._X, Y, self._X_test, penalties[0]):
             predicted = _sklearn_ridge_in_blocks(self._X, Y, self._X_test, penalties[0])
             if predicted is not None:
                 return predicted
         return Ridge(alpha=penalties[0]).fit(self._X, Y).predict(self._X_test)
 
 
-def _in_blocks(X, Y, X_test) -> bool:
+def _in_blocks(X, Y, X_test, alpha) -> bool:
     """True when the fit of ``Ridge`` takes its dual path (more features than rows) on finite float arrays of one
-    type, with two blocks of targets or more: the case in which the weights of all targets do not fit in memory."""
+    type, with two blocks of targets or more: the case in which the weights of all targets do not fit in memory.
+    Every other input (no test rows, rows that differ, a penalty that is not a positive number) is fitted by
+    ``Ridge``, so that its errors are those of scikit-learn."""
+    import numbers
     arrays = (X, Y, X_test)
-    return (all(isinstance(array, np.ndarray) and array.ndim == 2 for array in arrays)
+    return (isinstance(alpha, numbers.Real) and not isinstance(alpha, bool) and np.isfinite(alpha) and alpha > 0
+            and all(isinstance(array, np.ndarray) and array.ndim == 2 and array.shape[0] > 0 for array in arrays)
+            and Y.shape[0] == X.shape[0]
             and X.dtype in (np.float32, np.float64) and all(array.dtype == X.dtype for array in arrays)
             and X.shape[1] > X.shape[0] and Y.shape[1] >= 2 * _TARGET_BLOCK and X_test.shape[1] == X.shape[1]
             and all(np.isfinite(array).all() for array in arrays))
