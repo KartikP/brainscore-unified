@@ -100,8 +100,10 @@ A voxel of `native-T1w` is a place in the grid of its own participant: the same 
 `region_score(score, mask=None)` (`brainscore.benchmarks`) applies the rule to the table. With no mask it gives the number of the score, to the bit; each benchmark has a test for this. With a mask it gives a region score: the same rule on fewer units. A mask is a boolean array with one value for each row, or a mapping of a coordinate to a value or a list of values:
 
 ```python
+import brainscore
 from brainscore.benchmarks import region_score
 
+score = brainscore.score('resnet-50-robust', 'Allen2022-fMRI-nsd-cortex-shared515')
 region_score(score)                                           # the number of the score
 region_score(score, {'region': 'V1'})                         # the vertices of V1 of each participant
 region_score(score, {'participant': 'subj01', 'hemisphere': 'lh'})

@@ -176,6 +176,7 @@ NEEDS_DOWNLOADS = {
     ('docs/guides/whole_brain.md', 2): 'alexnet weights, the Lahner2024 data and the fsaverage5 surface',
     ('docs/guides/whole_brain.md', 3): 'GPT-2 weights, the LeBel2023 data and the fsaverage5 surface',
     ('docs/guides/whole_brain.md', 4): 'ResNet-50 weights, the Allen2022 data and the fsaverage surface',
+    ('docs/reference/scores.md', 1): 'ResNet-50 weights and the Allen2022 data',
 }
 
 
