@@ -475,7 +475,8 @@ def region_score(score, mask=None) -> float:
 
     A region score is the same rule on fewer units: for each participant and fold, the value over the selected
     units that count; the mean over the folds; the mean over the participants. A participant with no selected unit
-    is left out; a fold of a participant whose selected units include none that counts is an error.
+    is left out; a fold of a participant whose selected units include none that counts is an error, and so is a
+    ceiling of the selected units at or below 0 (a unit with a ceiling of 0 stays in both medians, as in Allen2022).
     """
     try:
         table, rule = score.attrs['unit_scores'], score.attrs['unit_rule']
@@ -500,6 +501,9 @@ def region_score(score, mask=None) -> float:
             if normalize is not None:
                 c = (float(np.median(ceiling[fold][rows])) if rule['ceiling'] == _MEDIAN_CEILING
                      else float(rule['ceiling_value']))
+                if not c > 0:           # the check of the benchmarks before they divide (Allen2022 keeps a 0 unit)
+                    raise ValueError(f'{participant}, fold {table["fold"].values[fold]}: the ceiling of the selected '
+                                     f'units is {c}: no ceiling to divide by.')
                 m = normalize(m, c)
             of_folds.append(m)
         values.append(float(np.mean(of_folds)))

@@ -93,6 +93,25 @@ def test_folds_then_participants_give_the_bits_of_allen2022():
     assert region_score(score) == pytest.approx(float(score), rel=1e-12)
 
 
+def test_a_mask_with_a_ceiling_at_0_is_the_error_of_allen2022_not_a_division_by_0():
+    """The case of the review: three counted vertices, one with a ceiling of 0. The 0 stays in both medians; a
+    selection whose median ceiling is 0 is the ValueError that Allen2022 gives for the same vertices."""
+    from brainscore.benchmarks.allen2022.benchmark import UNIT_RULE, _value_of_one_fit
+    r, ceilings = np.array([0.4, 0.5, 0.6]), np.array([0.0, 0.5, 0.6])
+    score = Score(0.5)
+    score.attrs.update(unit_scores=unit_rows('subj01', r, ceiling=ceilings, counted=True, space='fsaverage',
+                                             index=[0, 1, 2]), unit_rule=UNIT_RULE)
+    assert region_score(score) == 0.5
+    for vertices in ([True, True, False], [True, True, True], [False, True, True]):
+        selected = np.array(vertices)
+        assert region_score(score, selected) == _value_of_one_fit(_stand_in(), r, ceilings, selected)[0]
+    assert region_score(score, np.array([True, True, False])) == pytest.approx(0.45 ** 2 / 0.25)   # the 0 counts
+    with pytest.raises(ValueError, match='no ceiling to divide by'):
+        _value_of_one_fit(_stand_in(), r, ceilings, np.array([True, False, False]))
+    with pytest.raises(ValueError, match='no ceiling to divide by'):
+        region_score(score, {'index': 0})
+
+
 def test_a_mask_selects_rows_by_coordinate_or_by_a_boolean_array_in_each_participant_space():
     """Native-space voxels differ for each participant: an index means a voxel of its own participant only."""
     rng = np.random.default_rng(3)
