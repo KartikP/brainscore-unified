@@ -229,6 +229,15 @@ def test_the_voxel_benchmark_of_the_review_refuses_a_short_counted_row():
         brainscore.score(_model(), benchmark, check_mem=False)
 
 
+def test_voxel_score_with_units_takes_one_fold_of_r():
+    """The case of the review: two folds of r gave one median over both (0.35) and a table whose rule gave 0.5."""
+    with pytest.raises(ValueError, match='^per_voxel_r holds one r for each voxel'):
+        voxel_score(_stand_in(), np.array([[0.1, 0.2, 0.3], [0.4, 0.8, 0.9]]),
+                    units=dict(participant='p', space='s', index=[0, 1, 2], fold=['a', 'b']))
+    score = voxel_score(_stand_in(), np.array([0.1, 0.2, 0.3]), units=dict(participant='p', space='s', index=[0, 1, 2]))
+    assert float(score) == 0.2 == region_score(score)
+
+
 def _table(**change):
     rows = dict(r=np.array([0.4, 0.5, 0.6]), ceiling=np.array([0.0, 0.5, 0.6]), counted=True, space='fsaverage',
                 index=[0, 1, 2])

@@ -330,6 +330,9 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     No voxel that counts is an error: the message names the cause.
     """
     r = np.asarray(per_voxel_r)
+    if units is not None and r.ndim != 1:          # one median over the voxels: one fold, as its rule states
+        raise ValueError(f'per_voxel_r holds one r for each voxel (one fold) when units are given; got the shape '
+                         f'{r.shape}')
     counts = voxel_counted(r, reliability_per_voxel)
     table = {} if units is None else {           # checked with the score, as every table (benchmark_score)
         'unit_scores': unit_rows(**voxel_units(r, reliability_per_voxel), **units),
