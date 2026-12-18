@@ -17,7 +17,6 @@ import re
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 PARTICIPANTS = ('sub-01', 'sub-02', 'sub-03')
 KINDS = {'trials': 'task-things_stimulus-metadata.tsv', 'voxels': 'task-things_voxel-metadata.tsv',
@@ -95,27 +94,52 @@ def _text(values) -> list:
     return [value.decode() if isinstance(value, bytes) else str(value) for value in np.asarray(values).ravel()]
 
 
+def _latin1(text, encoding):
+    """The one call that pickle protocol 2 makes for a bytes value (``_codecs.encode(<str>, 'latin1')``), done here:
+    any other argument stops. The real ``_codecs.encode`` is never loaded."""
+    if type(text) is not str or encoding != 'latin1':
+        raise pickle.UnpicklingError('the pickled labels call _codecs.encode with other arguments than a text and '
+                                     "'latin1': not read")
+    return text.encode('latin1')
+
+
 class _NumpyOnly(pickle.Unpickler):
-    """Unpickles a numpy array and nothing else: any other class stops the read."""
-    ALLOWED = ({(module, name) for module in ('numpy.core.multiarray', 'numpy._core.multiarray')
-                for name in ('_reconstruct', 'scalar')}
-               | {(module, '_frombuffer') for module in ('numpy.core.numeric', 'numpy._core.numeric')}
-               | {('numpy', 'ndarray'), ('numpy', 'dtype'), ('_codecs', 'encode')})   # encode: bytes, protocol 2
+    """Unpickles a numpy array and nothing else: only the numpy names that an array of labels needs are loaded; any
+    other global stops the read."""
+    NUMPY = {(module, name) for module in ('numpy.core.multiarray', 'numpy._core.multiarray')
+             for name in ('_reconstruct', 'scalar')} | {('numpy', 'ndarray'), ('numpy', 'dtype')}
 
     def find_class(self, module, name):
-        if (module, name) in self.ALLOWED:
+        if (module, name) in self.NUMPY:
             return super().find_class(module, name)
+        if (module, name) == ('_codecs', 'encode'):
+            return _latin1
         raise pickle.UnpicklingError(f'the pickled labels hold {module}.{name}, not only a numpy array: not read')
+
+
+LABEL_TYPES = (str, int, float, np.integer, np.floating)
+
+
+def _unpickled_labels(name: str, data: bytes) -> np.ndarray:
+    """The pickled labels: a one-dimensional numpy array whose elements are text or numbers, else the read stops."""
+    found = _NumpyOnly(io.BytesIO(data)).load()
+    if type(found) is not np.ndarray or found.ndim != 1:
+        raise ValueError(f'{name}: the pickled labels are {type(found).__name__}, not a one-dimensional numpy array')
+    wrong = [value for value in found if isinstance(value, (bool, np.bool_)) or not isinstance(value, LABEL_TYPES)]
+    if wrong:
+        raise ValueError(f'{name}: the pickled labels hold {type(wrong[0]).__name__} values, not text or numbers')
+    return found
 
 
 def labels(dataset) -> list:
     """The labels of a pandas axis or block (``axis<i>``, ``block<i>_items``) as text. pandas writes labels of mixed
     type (``voxel_id`` and integer trial ids) as one pickled object array (a PyTables VLArray of ObjectAtom); it is
-    read here with an unpickler that accepts only numpy arrays."""
+    read here with an unpickler that loads only the numpy names of an array, and the result must be an array of
+    text or numbers."""
     if _text(dataset.attrs.get('PSEUDOATOM', b''))[0] == 'object' or dataset.dtype.kind == 'O':
         if dataset.shape != (1,):
             raise ValueError(f'{dataset.name}: {dataset.shape[0]} pickled rows, not the one array of pandas')
-        return _text(_NumpyOnly(io.BytesIO(np.asarray(dataset[0], dtype=np.uint8).tobytes())).load())
+        return _text(_unpickled_labels(dataset.name, np.asarray(dataset[0], dtype=np.uint8).tobytes()))
     return _text(dataset[()])
 
 
@@ -126,9 +150,9 @@ def _trial_id(label: str):
 class Responses:
     """The single-trial responses of the release, a pandas table of one row per voxel (``voxel_id`` and one column
     per trial, labelled by its integer trial id: ``responses[test_indices]`` in the authors' ``fmri_usage.ipynb``),
-    read by rows with h5py: the pandas 'fixed' layout (``block<i>_items``, ``block<i>_values``; labels of mixed type
-    are one pickled numpy array), with pandas (and PyTables) as the reader of any other pandas layout. Another layout
-    stops with what was found."""
+    read by rows with h5py: the pandas 'fixed' layout of a frame (``block<i>_items``, ``block<i>_values``; labels of
+    mixed type are one pickled numpy array). Any other layout stops with what was found, before any value is read;
+    pandas is never asked to read the file."""
 
     def __init__(self, path: Path, n_voxels: int, n_trials: int):
         import h5py
@@ -145,14 +169,10 @@ class Responses:
                                  f'found {found}')
             self.key, group = groups[0], handle[groups[0]]
             self.pandas_type = _text(group.attrs.get('pandas_type', b''))[0]
-            if self.pandas_type == 'frame':
-                self._fixed(group)
-            elif 'table' in group:
-                self.layout = {'format': 'pandas table', 'pandas_type': self.pandas_type}
-                self.block = None
-            else:
-                raise ValueError(f'{self.path.name}: the group {self.key!r} is no pandas table '
+            if self.pandas_type != 'frame' or 'table' in group:
+                raise ValueError(f'{self.path.name}: the group {self.key!r} is not the pandas fixed layout of a frame '
                                  f'(pandas_type {self.pandas_type!r}); found {found}')
+            self._fixed(group)
 
     def _fixed(self, group) -> None:
         """The block of the trial columns (labelled by trial id) and the place of ``voxel_id``: its own block, a
@@ -216,9 +236,6 @@ class Responses:
     def blocks(self, rows: int):
         """``(start, stop, values, voxel_ids)`` for each block of ``rows`` voxels: values voxels x trials in trial id
         order, in the source type."""
-        if self.block is None:
-            yield from self._pandas_blocks(rows)
-            return
         import h5py
         with h5py.File(self.path, 'r') as handle:
             group = handle[self.key]
@@ -229,22 +246,8 @@ class Responses:
                     block = values[start:stop] if self.voxels_first else values[:, start:stop].T
                 except OSError as error:
                     raise OSError(f'{self.path.name}: h5py cannot read {self.block} ({error}); its compression is '
-                                  f'{values.compression!r}: install the filter it needs (hdf5plugin) or PyTables') from error
+                                  f'{values.compression!r}: install the filter it needs (hdf5plugin)') from error
                 yield start, stop, np.ascontiguousarray(block[:, self.order]), self._ids(group, block, start, stop)
-
-    def _pandas_blocks(self, rows: int):
-        for start in range(0, self.n_voxels, rows):
-            stop = min(start + rows, self.n_voxels)
-            frame = pd.read_hdf(self.path, self.key, start=start, stop=stop)
-            ids = frame.pop('voxel_id').to_numpy() if 'voxel_id' in frame else frame.index.to_numpy()
-            frame.columns = [int(column) for column in frame.columns]
-            if sorted(frame.columns) != list(range(self.n_trials)):
-                raise ValueError(f'{self.path.name}: {frame.shape[1]} trial columns, not the trial ids '
-                                 f'0..{self.n_trials - 1}')
-            if start == 0:
-                self.dtype = frame.dtypes.iloc[0]
-                self.layout.update(dtype=str(self.dtype), shape=[self.n_voxels, self.n_trials], rows='voxels')
-            yield start, stop, frame[list(range(self.n_trials))].to_numpy(), ids
 
 
 def by_trial(responses: Responses, work: Path, rows: int) -> np.memmap:

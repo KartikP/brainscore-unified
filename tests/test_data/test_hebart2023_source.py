@@ -90,18 +90,53 @@ def test_another_layout_or_shape_stops_with_what_was_found(tmp_path):
         Responses(tmp_path / 'other.h5', 11, 7)
 
 
-class _Shell:
-    def __reduce__(self):
-        return (print, ('not run',))
-
-
-def test_pickled_labels_that_hold_more_than_a_numpy_array_are_not_read(tmp_path):
+def _with_labels(tmp_path, data: bytes):
     import h5py
     write_responses(tmp_path / 'r.h5', np.zeros((11, 7)), np.arange(7), labels='pickled')
     with h5py.File(tmp_path / 'r.h5', 'a') as handle:
-        handle['ResponseData/block0_items'][0] = np.frombuffer(pickle.dumps(_Shell()), dtype=np.uint8)
-    with pytest.raises(pickle.UnpicklingError, match='builtins.print, not only a numpy array'):
-        Responses(tmp_path / 'r.h5', 11, 7)
+        handle['ResponseData/block0_items'][0] = np.frombuffer(data, dtype=np.uint8)
+    return tmp_path / 'r.h5'
+
+
+@pytest.mark.parametrize('module, name', [('os', 'system'), ('builtins', 'eval'), ('posix', 'system'),
+                                          ('subprocess', 'Popen'), ('numpy', 'load')])
+def test_a_pickled_global_that_is_no_numpy_name_of_an_array_is_not_loaded(tmp_path, module, name):
+    path = _with_labels(tmp_path, b'\x80\x02c' + f'{module}\n{name}\n'.encode() + b'.')
+    with pytest.raises(pickle.UnpicklingError, match=f'{module}.{name}, not only a numpy array'):
+        Responses(path, 11, 7)
+
+
+def test_codecs_encode_is_never_loaded_and_only_its_one_protocol_2_call_is_done(tmp_path):
+    with pytest.raises(ValueError, match='the pickled labels are function, not a one-dimensional numpy array'):
+        Responses(_with_labels(tmp_path, b'\x80\x02c_codecs\nencode\n.'), 11, 7)   # the global itself
+    call = b'\x80\x02c_codecs\nencode\nX\x01\x00\x00\x00xX\x05\x00\x00\x00utf-8\x86R.'   # encode('x', 'utf-8')
+    with pytest.raises(pickle.UnpicklingError, match="other arguments than a text and 'latin1'"):
+        Responses(_with_labels(tmp_path, call), 11, 7)
+
+
+@pytest.mark.parametrize('value, message', [
+    (['0', '1'], 'are list, not a one-dimensional numpy array'),
+    (np.array([['0', '1']], dtype=object), 'not a one-dimensional numpy array'),
+    (np.array([b'0', b'1'], dtype=object), 'hold bytes values'),
+    (np.array([None, 1], dtype=object), 'hold NoneType values'),
+    (np.array([True, 1], dtype=object), 'hold bool values')])
+def test_pickled_labels_must_be_an_array_of_text_or_numbers(tmp_path, value, message):
+    for protocol in (2, 5):
+        with pytest.raises(ValueError, match=message):
+            Responses(_with_labels(tmp_path, pickle.dumps(value, protocol)), 11, 7)
+
+
+def test_a_pandas_table_layout_stops_before_pandas_reads_anything(tmp_path, monkeypatch):
+    import h5py
+    import pandas as pd
+    monkeypatch.setattr(pd, 'read_hdf', lambda *args, **kwargs: pytest.fail('pandas read the file'))
+    with h5py.File(tmp_path / 't.h5', 'w') as handle:
+        group = handle.create_group('ResponseData')
+        group.attrs['pandas_type'] = b'frame_table'
+        group['table'] = np.zeros(3)
+    with pytest.raises(ValueError, match="not the pandas fixed layout of a frame \\(pandas_type 'frame_table'\\)"):
+        Responses(tmp_path / 't.h5', 11, 7)
+    assert not hasattr(Responses, '_pandas_blocks')
 
 
 def test_a_column_that_is_no_trial_id_stops_with_the_first_labels(tmp_path):
