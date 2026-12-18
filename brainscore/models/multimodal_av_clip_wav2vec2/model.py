@@ -21,7 +21,7 @@ import re
 
 import numpy as np
 
-from brainscore import BrainScoreModel, LayerSelector
+from brainscore import BrainScoreModel, LayerSelector, rowwise
 from brainscore.model_helpers.video_wrapper import fit_frames
 from brainscore.models._shared import AUDIO_LAYER, TowersExtractor, build_audio_wrapper
 
@@ -78,6 +78,7 @@ def _frames_extractor(identifier: str, random_init: bool = False):
 
     clip_model, processor = load_clip(random_init=random_init)
 
+    @rowwise
     def preprocess(frames):
         return processor(images=fit_frames(frames, FRAMES), return_tensors='pt')['pixel_values']
 

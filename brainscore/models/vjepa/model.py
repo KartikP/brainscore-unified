@@ -36,7 +36,7 @@ from typing import List
 import numpy as np
 import torch
 
-from brainscore import BrainScoreModel
+from brainscore import BrainScoreModel, rowwise
 from brainscore.model_helpers.video_wrapper import fit_frames, tubelet_spatial_mean
 
 
@@ -79,6 +79,7 @@ def _make_preprocessing(processor):
     Frames are fitted to exactly NUM_INPUT_FRAMES (``fit_frames``), so every
     video yields the same 32 temporal tubelets regardless of source FPS.
     """
+    @rowwise
     def preprocess(frames: List[np.ndarray]):
         out = processor(fit_frames(frames, NUM_INPUT_FRAMES), return_tensors='pt')
         key = 'pixel_values_videos' if 'pixel_values_videos' in out else 'pixel_values'

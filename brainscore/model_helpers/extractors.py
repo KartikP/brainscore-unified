@@ -15,9 +15,12 @@ change here raises the ``_VERSION`` of every wrapper class that uses the
 changed code. ``tests/test_model_helpers/test_wrapper_cache_guard.py`` fails when values move
 under an unchanged ``_VERSION``.
 """
+import contextlib
 import inspect
+import sys
 import warnings
 from collections import Counter, OrderedDict
+from collections.abc import Mapping
 from typing import Callable, List
 
 import numpy as np
@@ -27,6 +30,8 @@ from tqdm.auto import tqdm
 from brainscore_core.assembly_builder import make_assembly, make_layer_neuroid_coords, make_neuroid_ids
 from brainscore_core.extraction_cache import extraction_fingerprint, file_inputs, model_config, store_enabled
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+from brainscore._marks import MARK
+from brainscore.model_helpers._ahead import Ahead
 from brainscore.model_helpers.sites import split_site
 
 
@@ -308,6 +313,89 @@ def run_batches(items, batch_size: int, run: Callable, desc: str):
         for layer, value in batch.items():
             stacked[layer][start:end] = value
     return stacked
+
+
+def _rowwise(function) -> bool:
+    """True when ``function`` (or the function of a bound method) carries the mark of ``brainscore.rowwise``:
+    the attribute is the function itself, so a partial, a wrapper or an override of a marked function has none."""
+    function = getattr(function, '__func__', function)
+    return function is not None and getattr(function, MARK, None) is function
+
+
+def _same_bits(first, second) -> bool:
+    """True when two prepared inputs are equal bit for bit: tensors, arrays, numbers and strings, and lists,
+    tuples and mappings of them. A form that numpy cannot read counts as not equal."""
+    if type(first) is not type(second):
+        return False
+    if first is None:
+        return True
+    if isinstance(first, (list, tuple)):
+        return len(first) == len(second) and all(map(_same_bits, first, second))
+    if isinstance(first, Mapping):
+        return first.keys() == second.keys() and all(_same_bits(first[key], second[key]) for key in first)
+    torch = sys.modules.get('torch')
+    if torch is not None and isinstance(first, torch.Tensor):
+        if first.dtype != second.dtype or first.shape != second.shape:
+            return False
+        first, second = (tensor.detach().cpu().contiguous().reshape(-1).view(torch.uint8) for tensor in (first, second))
+        return bool(torch.equal(first, second))
+    try:
+        first, second = np.asarray(first), np.asarray(second)
+    except Exception:                                       # noqa: BLE001
+        return False
+    if first.dtype != second.dtype or first.shape != second.shape or first.dtype.hasobject:
+        return False
+    return first.tobytes() == second.tobytes()
+
+
+class FalseRowwiseMark(RuntimeError):
+    """Two calls of functions that carry the ``rowwise`` mark gave different inputs for the first item."""
+
+
+class _AfterFirst:
+    """``next()`` gives ``first``, then the items of ``rest``."""
+
+    def __init__(self, first, rest):
+        self._first, self._rest, self._taken = first, rest, False
+
+    def next(self):
+        if self._taken:
+            return self._rest.next()
+        first, self._first, self._taken = self._first, None, True
+        return first
+
+
+@contextlib.contextmanager
+def inputs_ahead(prepare: Callable, items, marked):
+    """A source whose ``next()`` gives ``prepare(item)`` for each of ``items`` in order, prepared in worker threads
+    ahead of its use (``_ahead.Ahead``); None when the loop keeps its present statements.
+
+    None unless every function of ``marked`` carries the mark of ``brainscore.rowwise`` and there are two items or
+    more. The first item is prepared in this thread and, at the same time, in a worker: when the two differ bit for
+    bit, or the worker raises, ``FalseRowwiseMark`` names the functions. No fallback: the check already called a
+    function with state, so a loop without the mark would no longer give its present values. No attribute of the
+    extractor changes, so code that reads the extractor during the loop, or calls it again, sees it as it is; a
+    nested call builds its own source. An error of ``prepare`` is raised by the ``next()`` of its item, with its own
+    type; leaving the context cancels the work that did not start.
+    """
+    items = list(items)
+    if len(items) < 2 or not all(_rowwise(function) for function in marked):
+        yield None
+        return
+    names = ', '.join(repr(getattr(function, '__qualname__', function)) for function in marked)
+    false_mark = (f'{names} carry the rowwise mark, but two calls on the first input gave different values, so a '
+                  f'result depends on more than its row (state, random numbers or the thread). Remove the mark '
+                  f'(brainscore.rowwise) from the function that is not rowwise.')
+    with Ahead(prepare, items[:1], workers=1) as check:
+        first = prepare(items[0])
+        try:
+            same = _same_bits(first, check.next())
+        except Exception as error:                          # noqa: BLE001  (a worker that fails is a false mark)
+            raise FalseRowwiseMark(false_mark) from error
+    if not same:
+        raise FalseRowwiseMark(false_mark)
+    with Ahead(prepare, items[1:]) as rest:
+        yield _AfterFirst(first, rest)
 
 
 def layer_assembly(identifier: str, layer: str, values: np.ndarray):
