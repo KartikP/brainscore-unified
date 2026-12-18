@@ -185,7 +185,7 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
         raise TypeError('a table of the units (unit_scores) comes with the rule that makes the number from it '
                         '(unit_rule), and the rule with its table: pass both')
     if 'unit_rule' in attrs:
-        attrs['unit_rule'] = checked_rule(attrs['unit_rule'])
+        attrs['unit_scores'], attrs['unit_rule'] = checked_table(attrs['unit_scores'], attrs['unit_rule'])
     if ceiling is None:
         ceiling = benchmark.ceiling
     if not isinstance(ceiling, Score):
@@ -331,6 +331,9 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     """
     r = np.asarray(per_voxel_r)
     counts = voxel_counted(r, reliability_per_voxel)
+    table = {} if units is None else {           # checked with the score, as every table (benchmark_score)
+        'unit_scores': unit_rows(**voxel_units(r, reliability_per_voxel), **units),
+        'unit_rule': voxel_rule(benchmark, reliability_per_voxel is not None)}
     if reliability_per_voxel is not None:
         reliability_per_voxel = np.asarray(reliability_per_voxel, dtype=float)
     kept = r[counts]
@@ -348,19 +351,16 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
             raw=median_r, metric='median_per_voxel_pearson_r', ceiling=Score(ceiling),
             ceiling_aggregation='median_over_voxels', unit=_NORMALIZED_UNIT,
             median_of_voxel_values=float(np.median(
-                _signed_explained_variance(kept, reliability_per_voxel[counts]))))
+                _signed_explained_variance(kept, reliability_per_voxel[counts]))), **table)
     else:
         measured = not math.isnan(float(benchmark.ceiling))
         score = benchmark_score(
             benchmark, raw=median_r, metric='median_per_voxel_pearson_r',
             value=float(_signed_explained_variance(median_r, float(benchmark.ceiling))) if measured else None,
-            ceiling_aggregation='scalar', unit=_NORMALIZED_UNIT if measured else _RAW_UNIT)
+            ceiling_aggregation='scalar', unit=_NORMALIZED_UNIT if measured else _RAW_UNIT, **table)
     score.attrs['mean_r'] = float(np.mean(kept))
     score.attrs['n_voxels_scored'] = int(counts.sum())
     score.attrs['n_voxels_excluded'] = int(r.size - counts.sum())
-    if units is not None:
-        score.attrs['unit_scores'] = unit_rows(**voxel_units(r, reliability_per_voxel), **units)
-        score.attrs['unit_rule'] = voxel_rule(benchmark, reliability_per_voxel is not None)
     return score
 
 
@@ -471,6 +471,45 @@ def unit_rows(participant: str, r, *, space: str, index, counted, ceiling=None, 
     return xr.Dataset({name: (('fold', 'unit'), value) for name, value in
                        (('r', r), ('ceiling', ceiling), ('counted', counted))},
                       coords={'fold': list(fold), **{name: ('unit', value) for name, value in coords.items()}})
+
+
+_UNIT_COORDS, _OPTIONAL_COORDS = ('participant', 'space', 'index'), ('hemisphere', 'region')
+
+
+def checked_table(table, rule: Mapping) -> tuple:
+    """``(table, rule)`` of a score, checked against each other: ``table`` is the Dataset of :func:`unit_rows` and
+    :func:`join_unit_rows` (``r``, ``ceiling`` and ``counted`` on ``fold`` x ``unit``, the fold labels, the unit
+    coordinates ``participant``, ``space``, ``index`` and where they apply ``hemisphere`` and ``region``), each
+    participant has a counted unit in each fold, and a rule that normalizes by the median ceiling has a finite ceiling
+    at each counted unit. ``rule`` is completed by :func:`checked_rule`. Every path to a score with a table
+    (``benchmark_score``) goes through here, so ``region_score`` can read every table it is given."""
+    rule = checked_rule(rule)
+    if not isinstance(table, xr.Dataset):
+        raise ValueError(f'unit_scores is an xarray Dataset (unit_rows, join_unit_rows); got {type(table).__name__}')
+    if sorted(table.data_vars) != ['ceiling', 'counted', 'r']:
+        raise ValueError(f'unit_scores holds the variables r, ceiling and counted; got {sorted(table.data_vars)}')
+    for name, kinds, expected in (('r', 'f', 'floats'), ('ceiling', 'f', 'floats'), ('counted', 'b', 'booleans')):
+        if table[name].dims != ('fold', 'unit') or table[name].dtype.kind not in kinds:
+            raise ValueError(f'unit_scores {name} holds {expected} on (fold, unit); got {table[name].dims} '
+                             f'of the dtype {table[name].dtype}')
+    names = set(table.coords)
+    if not {'fold', *_UNIT_COORDS} <= names or not names <= {'fold', *_UNIT_COORDS, *_OPTIONAL_COORDS}:
+        raise ValueError(f'unit_scores has the coordinates fold, {", ".join(_UNIT_COORDS)} and where they apply '
+                         f'{", ".join(_OPTIONAL_COORDS)}; got {sorted(names)}')
+    if table['fold'].dims != ('fold',) or any(table[name].dims != ('unit',) for name in names - {'fold'}):
+        raise ValueError('unit_scores has fold on the folds and each other coordinate on the units')
+    if not table.sizes['fold'] or not table.sizes['unit']:
+        raise ValueError(f'unit_scores has no row: {dict(table.sizes)}')
+    if table['index'].dtype.kind not in 'iu' or int(table['index'].min()) < 0:
+        raise ValueError('unit_scores index holds integers at or above 0')
+    counted, participants = table['counted'].values, table['participant'].values
+    for participant in dict.fromkeys(participants.tolist()):
+        if not counted[:, participants == participant].any(axis=1).all():
+            raise ValueError(f'unit_scores: {participant} has a fold in which no unit counts')
+    if rule['ceiling'] == _MEDIAN_CEILING and not np.isfinite(table['ceiling'].values[counted]).all():
+        raise ValueError(f"the rule normalizes by the {_MEDIAN_CEILING}: each counted unit needs a finite ceiling "
+                         'in unit_scores')
+    return table, rule
 
 
 def join_unit_rows(rows) -> xr.Dataset:

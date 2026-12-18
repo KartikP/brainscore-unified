@@ -229,6 +229,72 @@ def test_the_voxel_benchmark_of_the_review_refuses_a_short_counted_row():
         brainscore.score(_model(), benchmark, check_mem=False)
 
 
+def _table(**change):
+    rows = dict(r=np.array([0.4, 0.5, 0.6]), ceiling=np.array([0.0, 0.5, 0.6]), counted=True, space='fsaverage',
+                index=[0, 1, 2])
+    return unit_rows('subj01', **{**rows, **change})
+
+
+def _allen_rule():
+    from brainscore.benchmarks.allen2022.benchmark import UNIT_RULE
+    return UNIT_RULE
+
+
+@pytest.mark.parametrize('table, message', [
+    ({}, 'an xarray Dataset'),                                                   # the cases of the review
+    (_table()[['r']].isel(fold=0), 'the variables r, ceiling and counted'),
+    (_table().drop_vars('ceiling'), 'the variables r, ceiling and counted'),
+    (_table().assign(extra=_table()['r']), 'the variables r, ceiling and counted'),
+    (_table().transpose('unit', 'fold'), 'on \\(fold, unit\\)'),
+    (_table().assign(counted=_table()['counted'].astype(int)), 'counted holds booleans'),
+    (_table().drop_vars('space'), 'the coordinates'),
+    (_table().assign_coords(atlas=('unit', ['a', 'b', 'c'])), 'the coordinates'),
+    (_table().assign_coords(index=('unit', [0.0, 1.0, 2.0])), 'index holds integers'),
+    (_table().isel(unit=[]), 'no row'),
+    (_table(counted=np.array([False, False, False])), 'no unit counts'),
+    (_table(ceiling=None), 'needs a finite ceiling'),                           # the Allen rule without a ceiling
+    (_table(ceiling=np.array([np.nan, 0.5, 0.6])), 'needs a finite ceiling'),
+])
+def test_a_score_with_a_table_that_does_not_fit_its_rule_is_refused_when_it_is_built(table, message):
+    with pytest.raises(ValueError, match=message):
+        benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=table, unit_rule=_allen_rule())
+
+
+def test_a_table_without_a_ceiling_fits_a_rule_without_one_and_the_rule_is_completed():
+    score = benchmark_score(_stand_in(), raw=0.5, metric='r', unit_scores=_table(ceiling=None),
+                            unit_rule={'unit_value': 'median'})
+    assert score.attrs['unit_rule'] == unit_rule('median') and region_score(score) == 0.5
+
+
+def test_every_path_to_a_table_checks_it_with_the_score(monkeypatch):
+    """voxel_score and VoxelBenchmark build their score with benchmark_score, which checks the table."""
+    from brainscore.benchmarks import _score
+    from tests.test_benchmarks.test_voxel_benchmark import _data, _fit, _model, _stimuli, _value
+    checked = []
+    original = _score.checked_table
+    monkeypatch.setattr(_score, 'checked_table', lambda table, rule: checked.append(rule) or original(table, rule))
+    voxel_score(_stand_in(), np.array([0.2, 0.4]), np.array([0.5, 0.5]),
+                units={'participant': 'p', 'space': 'fsaverage5', 'index': [0, 1]})
+    benchmark = VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {}, bibtex='', unit_rule=voxel_rule(None, per_voxel=True),
+        units=lambda r, part: dict(r=r, ceiling=part['ceiling'], counted=np.isfinite(r), space='fsaverage5',
+                                   index=np.arange(len(r))))
+    brainscore.score(_model(), benchmark, check_mem=False)
+    assert len(checked) == 2
+
+
+def test_a_voxel_benchmark_whose_rows_lack_the_ceiling_of_its_rule_is_refused():
+    """The Allen rule with plain rows without a ceiling: an all-NaN ceiling was taken and failed only on reuse."""
+    from tests.test_benchmarks.test_voxel_benchmark import _data, _fit, _model, _stimuli, _value
+    benchmark = VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {}, bibtex='', unit_rule=_allen_rule(),
+        units=lambda r, part: dict(r=r, counted=np.isfinite(r), space='fsaverage5', index=np.arange(len(r))))
+    with pytest.raises(ValueError, match='needs a finite ceiling'):
+        brainscore.score(_model(), benchmark, check_mem=False)
+
+
 def test_a_surface_map_reads_the_r_of_one_participant_from_the_table():
     from brainscore.visualization.brain_map import _from_table
     rows = [unit_rows('a', np.array([[0.1, 0.2], [0.3, 0.4]]), counted=True, space='fsaverage5', index=[3, 7],
