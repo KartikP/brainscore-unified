@@ -156,6 +156,23 @@ def test_the_rows_and_the_rule_refuse_what_is_not_their_form():
                        bibtex='', stimuli=lambda: None, units=lambda r, part: {})
 
 
+def test_a_surface_map_reads_the_r_of_one_participant_from_the_table():
+    from brainscore.visualization.brain_map import _from_table
+    rows = [unit_rows('a', np.array([[0.1, 0.2], [0.3, 0.4]]), counted=True, space='fsaverage5', index=[3, 7],
+                      fold=('f1', 'f2'))]
+    score = Score(0.0)
+    score.attrs['unit_scores'] = rows[0]
+    full = _from_table(score, 10, None)
+    assert np.allclose(full[[3, 7]], [0.2, 0.3]) and np.isnan(np.delete(full, [3, 7])).all()
+    plain = np.arange(4.0)
+    assert _from_table(plain, 4, None) is plain                 # an array is drawn as it is
+    score.attrs['unit_scores'] = join_unit_rows([rows[0], unit_rows('b', [[0.5, 0.6], [0.5, 0.6]], counted=True,
+                                                                    space='fsaverage5', index=[0, 1], fold=('f1', 'f2'))])
+    with pytest.raises(ValueError, match='name the one'):
+        _from_table(score, 10, None)
+    assert _from_table(score, 10, 'b')[1] == pytest.approx(0.6)
+
+
 def _voxel_score_calls_without_units(cls) -> list:
     """The lines of ``cls`` that call ``voxel_score`` without ``units=``."""
     tree = ast.parse(textwrap.dedent(inspect.getsource(cls)))

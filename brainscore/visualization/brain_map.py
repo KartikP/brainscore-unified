@@ -14,7 +14,11 @@ Two rendering paths:
 
 All renderers take a 1-D array of per-parcel (or per-voxel) values — typically a
 benchmark's per-target Pearson r — and a colormap, and either return a
-matplotlib Figure or save a PNG.
+matplotlib Figure or save a PNG. :func:`vertex_surface_map` and
+:func:`cortical_surface_map` also take a score of a benchmark of many brain units:
+they read the r of one participant from its table of the units (``unit_scores``),
+the mean over the folds, and put each value at its ``index`` in the space (NaN
+where a unit has no row).
 """
 from typing import Optional, Sequence, Tuple
 
@@ -32,6 +36,28 @@ __all__ = [
 # named e.g. '7Networks_LH_Vis_1'. The seven networks in canonical order:
 SCHAEFER_7NETWORKS = ['Vis', 'SomMot', 'DorsAttn', 'SalVentAttn', 'Limbic',
                       'Cont', 'Default']
+
+# The vertices of both hemispheres of each fsaverage surface, the left first: the size of the space of a vertex index.
+_SURFACE_VERTICES = {'fsaverage5': 20484, 'fsaverage6': 81924, 'fsaverage': 327684}
+
+
+def _from_table(values, size: int, participant: Optional[str]):
+    """``values`` itself, or for a score with a table of the units (``unit_scores``) the r of ``participant`` (the
+    only one when None) in a space of ``size`` units: the mean over the folds at each ``index``, NaN elsewhere."""
+    attrs = getattr(values, 'attrs', None)
+    if not isinstance(attrs, dict) or 'unit_scores' not in attrs:
+        return values
+    table = attrs['unit_scores']
+    names = list(dict.fromkeys(table['participant'].values.tolist()))
+    if participant is None and len(names) != 1:
+        raise ValueError(f'the score has the participants {names}: name the one to draw (participant=)')
+    participant = names[0] if participant is None else participant
+    rows = table['participant'].values == participant
+    if not rows.any():
+        raise ValueError(f'the score has no participant {participant!r}; it has {names}')
+    full = np.full(size, np.nan)
+    full[table['index'].values[rows]] = table['r'].values[:, rows].mean(axis=0)
+    return full
 
 
 def normalize_values(values: np.ndarray, vmin: Optional[float] = None,
@@ -226,7 +252,8 @@ def vertex_surface_map(vertex_values: np.ndarray, *,
                        cmap: str = 'inferno', threshold: Optional[float] = None,
                        vmin: Optional[float] = None, vmax: Optional[float] = None,
                        mask: Optional[np.ndarray] = None,
-                       title: Optional[str] = None, out_png: Optional[str] = None):
+                       title: Optional[str] = None, out_png: Optional[str] = None,
+                       participant: Optional[str] = None):
     """Render PER-VERTEX values on an inflated fsaverage cortex.
 
     :func:`cortical_surface_map` takes per-*parcel* values (Schaefer). Benchmarks
@@ -242,7 +269,12 @@ def vertex_surface_map(vertex_values: np.ndarray, *,
     were actually scored. Unscored vertices render as NaN (background) rather than
     as zero, because zero is a *value* on a correlation map and would read as
     "predicted nothing here" instead of "not measured here".
+
+    ``vertex_values`` can also be a score with a table of the units on this
+    surface (``unit_scores``): the r of ``participant`` (needed when the score has
+    more than one) is drawn at its vertices, the mean over the folds, NaN elsewhere.
     """
+    vertex_values = _from_table(vertex_values, _SURFACE_VERTICES.get(resolution, 0), participant)
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -283,13 +315,17 @@ def cortical_surface_map(parcel_values: np.ndarray, *, n_parcels: int = 1000,
                          hemi: str = 'left', view: str = 'lateral',
                          cmap: str = 'inferno', threshold: Optional[float] = None,
                          vmin: Optional[float] = None, vmax: Optional[float] = None,
-                         title: Optional[str] = None, out_png: Optional[str] = None):
+                         title: Optional[str] = None, out_png: Optional[str] = None,
+                         participant: Optional[str] = None):
     """Render per-parcel values on an inflated fsaverage cortex (MIRAGE style).
 
     ``parcel_values`` is length ``n_parcels`` (500/hemi in canonical LH-then-RH
-    order). nilearn + nibabel required; both imported lazily. Returns the PNG
+    order), or a score with a table of the units on these parcels
+    (``unit_scores``; the r of ``participant``, needed when the score has more
+    than one). nilearn + nibabel required; both imported lazily. Returns the PNG
     path (if ``out_png``) or the matplotlib Figure.
     """
+    parcel_values = _from_table(parcel_values, n_parcels, participant)
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
