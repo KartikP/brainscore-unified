@@ -153,3 +153,24 @@ class TestLanguageMaskVariant:
         assert reported == pytest.approx(0.4)
         assert extra['whole_cortex_median'] == pytest.approx(0.0)
         assert extra['top_fraction'] == pytest.approx(0.10)
+
+    def test_the_table_gives_the_masked_mean_to_the_bit(self, monkeypatch):
+        """The table of the variant counts the vertices of the mask with a finite r, and its rule (the mean) gives
+        the reported value to the bit. A made-up mask stands for the atlas."""
+        from brainscore.benchmarks import benchmark_score, region_score
+        from brainscore.benchmarks._score import unit_rows
+        from brainscore.benchmarks.lebel2023 import language_mask
+        from brainscore.benchmarks.lebel2023.benchmark import LeBel2023EncodingLanguageMask
+
+        rng = np.random.default_rng(0)
+        mask = rng.random(N_VERTICES) < 0.1
+        monkeypatch.setattr(language_mask, 'lana_mask', lambda top_fraction=None, atlas_dir=None: mask)
+        per_vertex = rng.normal(0.1, 0.1, N_VERTICES).astype(np.float32)
+        per_vertex[np.flatnonzero(mask)[:3]] = np.nan          # a constant vertex inside the mask
+        benchmark = LeBel2023EncodingLanguageMask()
+        reported, _ = benchmark._summarize(per_vertex, median_r=0.0, mean_r=0.0)
+        r, counted, rule = benchmark._units(per_vertex)
+        assert counted.sum() == mask.sum() - 3 and rule['unit_value'] == 'mean'
+        score = benchmark_score(benchmark, raw=reported, metric=benchmark.metric, unit_rule=rule, unit_scores=unit_rows(
+            'UTS03', r, counted=counted, space='fsaverage5', index=np.arange(N_VERTICES)))
+        assert region_score(score) == reported == float(score)

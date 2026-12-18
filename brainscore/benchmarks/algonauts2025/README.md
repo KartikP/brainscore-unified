@@ -66,7 +66,7 @@ With one band, this is a ridge with an intercept and a tuned penalty. The inner 
 
 No ceiling is measured. The score is the raw median per-parcel Pearson r, with `normalized = False` and a `ceiling` whose `attrs['status']` is `not_estimated`. The score also lists:
 
-- `raw`, `metric`, `benchmark_version`, `mean_r`, `n_parcels_scored`, `n_TRs`, and `per_parcel_r` (the score of each parcel in Schaefer order);
+- `raw`, `metric`, `benchmark_version`, `mean_r`, `n_parcels_scored`, `n_TRs`, and `unit_scores` (the r of each parcel in Schaefer order, space `schaefer1000`, with `unit_rule`; `region_score(score)` gives the score from it);
 - `stimulus_window`, `hrf_delay`, `excluded_samples_start`, `excluded_samples_end` and `cv_groups = stimulus_id`;
 - `input_channels` (the sorted channels), `presentation`, `bands`, `band_channels` and `components_per_band` (the real number for each band);
 - `alpha_grid`, `alpha_candidates`, `penalty_protocol = one_tuple_for_all_parcels_on_one_inner_split_of_held_out_stimuli` and `feature_projection_protocol = centred_svd_and_scale_fitted_on_training_stimuli`;
