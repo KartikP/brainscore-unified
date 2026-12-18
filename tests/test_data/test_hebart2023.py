@@ -71,6 +71,12 @@ def _drop_a_repeat(participant, kind, table):
         table['trial_id'] = np.arange(len(table))
 
 
+def _drop_a_session(participant, kind, table):
+    if kind == 'trials':        # every trial of session 12, the test trials too: each test image has 11 sessions
+        table.drop(table.index[table['session'] == 12], inplace=True)
+        table['trial_id'] = np.arange(len(table))
+
+
 def _catch(participant, kind, table):
     if kind == 'trials':
         table.loc[0, 'trial_type'] = 'catch'
@@ -100,6 +106,7 @@ def _voxel_order(participant, kind, table):
 
 @pytest.mark.parametrize('change, message', [
     (_drop_a_repeat, r'test image mango_13s is shown in sessions \[1, 2, 3, 4, 6, .*the build stops'),
+    (_drop_a_session, r'the sessions \[1, 2, .*, 11\], not the 12 sessions .*it fills in no session'),
     (_catch, r"trial types \['catch', 'test', 'train'\]"),
     (_fit_twice, 'fit images are shown more than once'),
     (_test_as_fit, 'both fit and test images'),

@@ -15,8 +15,8 @@ there (flat, under its OpenNeuro name), else downloaded into ``$BRAINSCORE_DATA_
 against the bytes and the checksum that OpenNeuro states (the md5 of its git-annex key, or the git blob sha1 of a
 file kept in git) before it is used: a file that differs stops the build.
 
-Checks that stop the build: a trial type other than ``train`` and ``test``; a trial id that is not 0..n-1 or that
-the responses do not have; a ``train`` image shown more than once; a ``test`` image that is not shown once in each
+Checks that stop the build: a trial type other than ``train`` and ``test``; sessions other than 1 to 12 (a whole
+absent session stops the build); a trial id that is not 0..n-1 or that the responses do not have; a ``train`` image shown more than once; a ``test`` image that is not shown once in each
 session (the message names the image and its sessions: an absent repeat stops the build, nothing is filled in); an
 image that is both ``train`` and ``test``; an image whose name does not start with its concept; a voxel table whose
 ``voxel_id`` is not 0..n-1 in its row order or differs from the voxel ids of the responses; a brain mask whose voxel
@@ -70,6 +70,7 @@ MEMBERSHIP_PREFIXES = ('glasser-',)       # with REGIONS and IT: the membership 
 STORED_ABOVE = 10.0     # percent: a voxel is stored (benchmark rows) when its released nc_testset is above this
 TRIAL_COLUMNS = ('trial_type', 'session', 'run', 'subject_id', 'trial_id', 'stimulus', 'concept')
 SPLITS = {'train': 'fit', 'test': 'test'}
+SESSIONS = tuple(range(1, 13))     # every participant has these 12 sessions; each test image is shown once in each
 SOURCE_STEPS = ('OpenNeuro ds004192 1.0.7, derivatives/ICA-betas: single-trial betas of the authors (Hebart et al. '
                 '2023, Methods "fMRI data preprocessing" and "Single-trial response estimation": fMRIPrep, ICA '
                 'denoising, a GLM with one regressor per trial and a voxel-wise HRF, catch trials left out). '
@@ -104,7 +105,10 @@ def trial_table(path: Path, participant: str) -> pd.DataFrame:
     both = sorted(set(train['stimulus_id']) & set(test['stimulus_id']))
     if both:
         raise ValueError(f'{participant}: {len(both)} images are both fit and test images (for example {both[0]})')
-    sessions = sorted(table['session'].unique())
+    sessions = sorted(int(session) for session in table['session'].unique())
+    if sessions != list(SESSIONS):
+        raise ValueError(f'{participant}: the trial table has the sessions {sessions}, not the 12 sessions '
+                         f'{list(SESSIONS)}: the build stops, it fills in no session')
     for image, rows in test.groupby('stimulus_id'):
         if sorted(rows['session']) != sessions:
             raise ValueError(f'{participant}: test image {image} is shown in sessions {sorted(rows["session"])}, '
