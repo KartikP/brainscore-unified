@@ -47,9 +47,30 @@ The benchmark value is the mean of the participant means. No ceiling is measured
 
 The memory plan counts the largest participant (its fit and test intervals and responses), 1134 targets, a `ridgecv` metric on four times the raw width, and no ceiling run. The probe is the first fit interval in the subject's own form.
 
+## Verified model score
+
+One model score on the released data is verified, for `Algonauts2027-fMRI-shinobi-cortex` with the code of version 0.3.0rc1.
+
+- Model: a pretrained Slow R50 video network (`blocks.5.pool`, 8192 values, from 8 frames of each clip) and 20 mean cepstral coefficients of the sound of each interval. Together 8212 units, with no PCA. The model is not registered.
+- Comparison: an independent run of the feature and fit code of the challenge's development kit on the same visits and rows. It reads the release files itself and uses no code of this package. One stated change: it assigns a frame to an interval with exact numbers, where the kit uses floating-point times.
+
+| Mean Pearson r | This benchmark | Independent run |
+|---|---|---|
+| Participant 01, test visits | 0.25980 | 0.25974 |
+| Participant 02, test visits | 0.26766 | 0.26764 |
+| Participant 06, test visits | 0.22365 | 0.22359 |
+| Registered score (mean of the participants) | 0.25037 | 0.25032 |
+| Validation visits (`validate`) | 0.25267 | 0.25276 |
+
+- The video features agree within 5e-6, and both runs select the same penalty, 10000, for each participant. For every parcel, the absolute difference in r is less than 0.00182 on both validation and test visits. The remaining difference comes from the sound: the two runs cut the sound of an interval by different conventions.
+- The penalty 10000 is the largest value of the grid.
+- The fit responses of the test call were replayed from the validation call of the same run; the test responses were computed new.
+
+This does not verify: the two Mario benchmarks; a number of the challenge paper (its baseline uses a PCA, controller actions, game events and other visits); a subject on `vision:image`; a registered call that computes its fit responses new.
+
 ## Limits
 
 - The registered game score is a within-game score on fixed visits. It does not reproduce the hidden in-distribution or All-Stars results of the challenge, or the tutorial value, which use other protocols.
-- No real data, model or fit is run in the tests: a synthetic Shinobi III package, a participate-only subject and a stub ridge. No score of a model on the released data is verified here.
-- Until a model score on the released data is verified, the scores of these benchmarks can still change, also in a beta version.
+- No real data, model or fit is run in the tests: a synthetic Shinobi III package, a participate-only subject and a stub ridge. The verified score above comes from a separate run on the released data.
+- The scores of the two Mario benchmarks can still change, also in a beta version, until a model score on their released data is verified.
 - The whole feature matrix of the fit and of the evaluation role of one participant is held in memory before the fit.
