@@ -1,0 +1,24 @@
+{
+  "task": "Visual_Search",
+  "dataset": "waldo",
+  "images_root": "${roots.vlm_datasets}/VS/waldo/stimuli",
+  "splits": {
+    "val": {
+      "stimuli_root": "${roots.vlm_datasets}/VS/waldo/stimuli",
+      "target_reference_image": "${roots.vlm_datasets}/VS/waldo/target/waldo.JPG",
+      "target_masks_root": "${roots.vlm_datasets}/VS/waldo/gt",
+      "img_size": [
+        1280,
+        1028
+      ],
+      "low_res_size": [
+        60,
+        60
+      ],
+      "grid_size": [
+        10,
+        10
+      ]
+    }
+  }
+}

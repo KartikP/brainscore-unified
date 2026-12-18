@@ -1,0 +1,25 @@
+{
+  "task": "Visual_Search",
+  "dataset": "coco_search18",
+  "images_root": "${roots.vlm_datasets}/VS/coco18_test_dataset/images",
+  "splits": {
+    "val": {
+      "cue_categories_h5": "${roots.vlm_datasets}/VS/coco18_test_dataset/COCO_Search_18_612_Trials/coco_search_18_612_trials_cue_categories.h5",
+      "search_img_filenames_h5": "${roots.vlm_datasets}/VS/coco18_test_dataset/COCO_Search_18_612_Trials/coco_search_18_612_trials_search_img_filenames.h5",
+      "search_img_ids_h5": "${roots.vlm_datasets}/VS/coco18_test_dataset/COCO_Search_18_612_Trials/coco_search_18_612_trials_search_img_ids.h5",
+      "target_masks_root": "${roots.vlm_datasets}/VS/coco18_test_dataset/coco_search_18_612_trials_target_masks_imgs",
+      "img_size": [
+        1680,
+        1050
+      ],
+      "low_res_size": [
+        20,
+        20
+      ],
+      "grid_size": [
+        10,
+        10
+      ]
+    }
+  }
+}

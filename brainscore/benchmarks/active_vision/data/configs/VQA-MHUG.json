@@ -1,0 +1,23 @@
+{
+  "task": "VQA",
+  "dataset": "VQA_MHUG",
+  "images_root": "${roots.vlm_datasets}/VQA/VQA_MHUG/VQA_v2/VQA_Input_Imgs/val2014",
+  "splits": {
+    "val": {
+      "question_source": "${roots.vlm_datasets}/VQA/VQA_MHUG/VQA_v2/VQA_Input_Qs/v2_OpenEnded_mscoco_val2014_questions.json",
+      "gt_answers_source": "${roots.vlm_datasets}/VQA/VQA_MHUG/VQA_v2/VQA_Annotations/v2_mscoco_val2014_annotations.json",
+      "qid_subset_source": "${roots.vlm_datasets}/VQA/VQA_MHUG/mhug/vqa-mhug_answers.pickle",
+      "per_trial_image_sizes_source": "${sidecars}/vqa_mhug_per_trial_image_sizes.json",
+      "image_filename_template": "COCO_{coco_split}_000000{image_id:06d}.jpg",
+      "coco_split": "val2014",
+      "img_size": [
+        640,
+        640
+      ],
+      "low_res_size": [
+        20,
+        20
+      ]
+    }
+  }
+}

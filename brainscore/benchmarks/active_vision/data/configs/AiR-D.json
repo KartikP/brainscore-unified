@@ -1,0 +1,21 @@
+{
+  "task": "VQA",
+  "dataset": "AiR_D",
+  "images_root": "${roots.vlm_datasets}/VQA/AiR_D/AiR-D/images",
+  "splits": {
+    "val": {
+      "question_source": "${roots.vlm_datasets}/VQA/AiR_D/GQA/val_balanced_questions.json",
+      "qid_subset_source": "${sidecars}/air_d_question_ids.json",
+      "per_trial_image_sizes_source": "${sidecars}/air_d_per_trial_image_sizes.json",
+      "image_ext": ".jpg",
+      "img_size": [
+        640,
+        640
+      ],
+      "low_res_size": [
+        20,
+        20
+      ]
+    }
+  }
+}
