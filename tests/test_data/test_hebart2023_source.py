@@ -2,6 +2,7 @@
 used, a missing file is downloaded into the kept downloads folder, and the response table is read in voxel blocks
 in trial id order."""
 import hashlib
+import pickle
 
 import numpy as np
 import pytest
@@ -57,15 +58,20 @@ def test_a_missing_file_is_downloaded_into_the_kept_downloads_and_read_there_nex
     assert [row['from'] for row in read] == [PINNED[name]['url'], 'kept download']
 
 
+@pytest.mark.parametrize('labels, one_block', [('text', False), ('pickled', False), ('pickled', True),
+                                               ('text', True)])
 @pytest.mark.parametrize('voxels_first', [True, False])
-def test_the_responses_come_in_voxel_blocks_in_trial_id_order(tmp_path, voxels_first):
+def test_the_responses_come_in_voxel_blocks_in_trial_id_order(tmp_path, voxels_first, labels, one_block):
     values = np.random.default_rng(0).standard_normal((11, 7))
-    write_responses(tmp_path / 'r.h5', values, np.array([3, 0, 6, 1, 5, 2, 4]), voxels_first)
+    write_responses(tmp_path / 'r.h5', values, np.array([3, 0, 6, 1, 5, 2, 4]), voxels_first, labels, one_block)
     responses = Responses(tmp_path / 'r.h5', 11, 7)
     blocks = list(responses.blocks(4))
     assert [(start, stop) for start, stop, _, _ in blocks] == [(0, 4), (4, 8), (8, 11)]
     assert np.array_equal(np.concatenate([block for _, _, block, _ in blocks]), values)
+    assert np.array_equal(np.concatenate([ids for _, _, _, ids in blocks]), np.arange(11))
     assert responses.layout['rows'] == ('voxels' if voxels_first else 'trials')
+    assert responses.layout['voxel_id'] == ('column of the trial block' if one_block else 'own block')
+    assert responses.layout['pickled labels'] == (['block0_items'] if labels == 'pickled' else [])
     (tmp_path / 'work').mkdir()
     table = by_trial(responses, tmp_path / 'work', 4)
     assert table.shape == (7, 11) and np.array_equal(np.asarray(table), values.T)
@@ -74,7 +80,7 @@ def test_the_responses_come_in_voxel_blocks_in_trial_id_order(tmp_path, voxels_f
 def test_another_layout_or_shape_stops_with_what_was_found(tmp_path):
     import h5py
     write_responses(tmp_path / 'r.h5', np.zeros((11, 7)), np.arange(7))
-    with pytest.raises(ValueError, match='expected 12 voxels x 7 trials'):
+    with pytest.raises(ValueError, match='expected 12 voxels x 7 columns'):
         Responses(tmp_path / 'r.h5', 12, 7)
     with pytest.raises(ValueError, match=r'not the trial ids 0..7'):
         Responses(tmp_path / 'r.h5', 11, 8)
@@ -82,3 +88,38 @@ def test_another_layout_or_shape_stops_with_what_was_found(tmp_path):
         handle['betas'] = np.zeros((11, 7))
     with pytest.raises(ValueError, match="0 top-level groups, not the one table of pandas; found {'betas'"):
         Responses(tmp_path / 'other.h5', 11, 7)
+
+
+class _Shell:
+    def __reduce__(self):
+        return (print, ('not run',))
+
+
+def test_pickled_labels_that_hold_more_than_a_numpy_array_are_not_read(tmp_path):
+    import h5py
+    write_responses(tmp_path / 'r.h5', np.zeros((11, 7)), np.arange(7), labels='pickled')
+    with h5py.File(tmp_path / 'r.h5', 'a') as handle:
+        handle['ResponseData/block0_items'][0] = np.frombuffer(pickle.dumps(_Shell()), dtype=np.uint8)
+    with pytest.raises(pickle.UnpicklingError, match='builtins.print, not only a numpy array'):
+        Responses(tmp_path / 'r.h5', 11, 7)
+
+
+def test_a_column_that_is_no_trial_id_stops_with_the_first_labels(tmp_path):
+    import h5py
+    write_responses(tmp_path / 'r.h5', np.zeros((11, 7)), np.arange(7))
+    with h5py.File(tmp_path / 'r.h5', 'a') as handle:
+        del handle['ResponseData/block0_items']
+        handle['ResponseData/block0_items'] = np.array([f'beta_{t}'.encode() for t in range(7)])
+    with pytest.raises(ValueError, match=r"neither voxel_id nor a trial id \(for example \['beta_0'"):
+        Responses(tmp_path / 'r.h5', 11, 7)
+
+
+@pytest.mark.parametrize('protocol', [2, 4, 5])
+def test_pickled_labels_are_read_for_every_protocol(tmp_path, protocol):
+    import h5py
+    write_responses(tmp_path / 'r.h5', np.zeros((11, 7)), np.arange(7), labels='pickled')
+    with h5py.File(tmp_path / 'r.h5', 'a') as handle:
+        handle['ResponseData/block0_items'][0] = np.frombuffer(
+            pickle.dumps(np.array([np.int64(t) for t in range(7)], dtype=object), protocol), dtype=np.uint8)
+        assert source.labels(handle['ResponseData/block0_items']) == [str(t) for t in range(7)]
+

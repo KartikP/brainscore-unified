@@ -11,6 +11,9 @@ response table (a pandas table: one row per voxel, ``voxel_id`` and one column p
 """
 import csv
 import hashlib
+import io
+import pickle
+import re
 from pathlib import Path
 
 import numpy as np
@@ -92,11 +95,40 @@ def _text(values) -> list:
     return [value.decode() if isinstance(value, bytes) else str(value) for value in np.asarray(values).ravel()]
 
 
+class _NumpyOnly(pickle.Unpickler):
+    """Unpickles a numpy array and nothing else: any other class stops the read."""
+    ALLOWED = ({(module, name) for module in ('numpy.core.multiarray', 'numpy._core.multiarray')
+                for name in ('_reconstruct', 'scalar')}
+               | {(module, '_frombuffer') for module in ('numpy.core.numeric', 'numpy._core.numeric')}
+               | {('numpy', 'ndarray'), ('numpy', 'dtype'), ('_codecs', 'encode')})   # encode: bytes, protocol 2
+
+    def find_class(self, module, name):
+        if (module, name) in self.ALLOWED:
+            return super().find_class(module, name)
+        raise pickle.UnpicklingError(f'the pickled labels hold {module}.{name}, not only a numpy array: not read')
+
+
+def labels(dataset) -> list:
+    """The labels of a pandas axis or block (``axis<i>``, ``block<i>_items``) as text. pandas writes labels of mixed
+    type (``voxel_id`` and integer trial ids) as one pickled object array (a PyTables VLArray of ObjectAtom); it is
+    read here with an unpickler that accepts only numpy arrays."""
+    if _text(dataset.attrs.get('PSEUDOATOM', b''))[0] == 'object' or dataset.dtype.kind == 'O':
+        if dataset.shape != (1,):
+            raise ValueError(f'{dataset.name}: {dataset.shape[0]} pickled rows, not the one array of pandas')
+        return _text(_NumpyOnly(io.BytesIO(np.asarray(dataset[0], dtype=np.uint8).tobytes())).load())
+    return _text(dataset[()])
+
+
+def _trial_id(label: str):
+    return int(float(label)) if re.fullmatch(r'-?\d+(\.0+)?', label) else None
+
+
 class Responses:
     """The single-trial responses of the release, a pandas table of one row per voxel (``voxel_id`` and one column
-    per trial, labelled by its trial id), read by rows with h5py: the pandas 'fixed' layout (``block<i>_items``,
-    ``block<i>_values``), with pandas (and PyTables) as the reader of any other pandas layout. Another layout stops
-    with what was found."""
+    per trial, labelled by its integer trial id: ``responses[test_indices]`` in the authors' ``fmri_usage.ipynb``),
+    read by rows with h5py: the pandas 'fixed' layout (``block<i>_items``, ``block<i>_values``; labels of mixed type
+    are one pickled numpy array), with pandas (and PyTables) as the reader of any other pandas layout. Another layout
+    stops with what was found."""
 
     def __init__(self, path: Path, n_voxels: int, n_trials: int):
         import h5py
@@ -123,35 +155,63 @@ class Responses:
                                  f'(pandas_type {self.pandas_type!r}); found {found}')
 
     def _fixed(self, group) -> None:
-        trial, voxel_ids = None, None
+        """The block of the trial columns (labelled by trial id) and the place of ``voxel_id``: its own block, a
+        column of the trial block, or (absent) the row index ``axis1``. Any other column label stops."""
+        trial, self.voxel_ids, pickled = None, None, []
         for i in range(int(_text(group.attrs['nblocks'])[0])):
-            items, values = _text(group[f'block{i}_items'][()]), group[f'block{i}_values']
-            if items == ['voxel_id']:
-                voxel_ids = f'block{i}_values'
-            elif all(item.lstrip('-').isdigit() for item in items):
+            dataset = group[f'block{i}_items']
+            items, values = labels(dataset), group[f'block{i}_values']
+            if dataset.dtype.kind == 'O' or _text(dataset.attrs.get('PSEUDOATOM', b''))[0] == 'object':
+                pickled.append(f'block{i}_items')
+            ids = [_trial_id(item) for item in items]
+            other = [item for item, t in zip(items, ids) if t is None and item != 'voxel_id']
+            if other:
+                raise ValueError(f'{self.path.name}: block{i} has columns that are neither voxel_id nor a trial id '
+                                 f'(for example {other[:3]}; first labels {items[:5]})')
+            if 'voxel_id' in items:
+                self.voxel_ids = (f'block{i}_values', items.index('voxel_id'), len(items))
+            places = [j for j, t in enumerate(ids) if t is not None]
+            if places:
                 if trial is not None:
-                    raise ValueError(f'{self.path.name}: the trial columns are in two blocks; found {self.found}')
-                trial = (f'block{i}_values', [int(item) for item in items], values.shape, str(values.dtype))
+                    raise ValueError(f'{self.path.name}: the trial columns are in two blocks (block{i} too)')
+                trial = (f'block{i}_values', np.array(places), [ids[j] for j in places], values.shape,
+                         str(values.dtype), len(items))
         if trial is None:
             raise ValueError(f'{self.path.name}: no block of trial columns; found {self.found}')
-        name, labels, shape, dtype = trial
-        if sorted(labels) != list(range(self.n_trials)):
-            raise ValueError(f'{self.path.name}: {len(labels)} trial columns, not the trial ids 0..{self.n_trials - 1} '
-                             'of the trial table')
-        if shape == (self.n_voxels, len(labels)):
+        name, places, trial_ids, shape, dtype, width = trial
+        if sorted(trial_ids) != list(range(self.n_trials)):
+            raise ValueError(f'{self.path.name}: {len(trial_ids)} trial columns, not the trial ids '
+                             f'0..{self.n_trials - 1} of the trial table')
+        if shape == (self.n_voxels, width):
             voxels_first = True
-        elif shape == (len(labels), self.n_voxels):
+        elif shape == (width, self.n_voxels):
             voxels_first = False
         else:
             raise ValueError(f'{self.path.name}: {name} has the shape {shape}; expected {self.n_voxels} voxels x '
-                             f'{len(labels)} trials')
-        self.block, self.voxel_ids, self.voxels_first = name, voxel_ids, voxels_first
-        self.order = np.argsort(labels)     # trial id t is column order[t] of the block
+                             f'{width} columns')
+        self.block, self.voxels_first = name, voxels_first
+        self.order = places[np.argsort(trial_ids)]     # trial id t is column order[t] of the block
         values = group[name]
         self.layout = {'format': 'pandas fixed', 'dtype': dtype, 'shape': list(shape),
                        'rows': 'voxels' if voxels_first else 'trials', 'chunks': values.chunks,
-                       'compression': values.compression, 'voxel_id': 'column' if voxel_ids else 'index'}
+                       'compression': values.compression, 'filters': sorted(str(f) for f in values._filters),
+                       'voxel_id': ('column of the trial block' if self.voxel_ids and self.voxel_ids[0] == name else
+                                    'own block' if self.voxel_ids else 'index'),
+                       'pickled labels': pickled}
         self.dtype = np.dtype(dtype)
+
+    def _ids(self, group, block: np.ndarray, start: int, stop: int) -> np.ndarray:
+        if self.voxel_ids is None:
+            return group['axis1'][start:stop].ravel()
+        name, place, width = self.voxel_ids
+        if name == self.block:
+            ids = block[:, place]
+        else:
+            values = group[name]
+            ids = values[start:stop, place] if values.shape == (self.n_voxels, width) else values[place, start:stop]
+        if not np.all(np.mod(ids, 1) == 0):
+            raise ValueError(f'{self.path.name}: voxel_id values that are not whole numbers in rows {start}..{stop}')
+        return np.asarray(ids).astype(np.int64)
 
     def blocks(self, rows: int):
         """``(start, stop, values, voxel_ids)`` for each block of ``rows`` voxels: values voxels x trials in trial id
@@ -170,9 +230,7 @@ class Responses:
                 except OSError as error:
                     raise OSError(f'{self.path.name}: h5py cannot read {self.block} ({error}); its compression is '
                                   f'{values.compression!r}: install the filter it needs (hdf5plugin) or PyTables') from error
-                ids = (group[self.voxel_ids][start:stop].ravel() if self.voxel_ids
-                       else group['axis1'][start:stop].ravel())
-                yield start, stop, np.ascontiguousarray(block[:, self.order]), np.asarray(ids)
+                yield start, stop, np.ascontiguousarray(block[:, self.order]), self._ids(group, block, start, stop)
 
     def _pandas_blocks(self, rows: int):
         for start in range(0, self.n_voxels, rows):
