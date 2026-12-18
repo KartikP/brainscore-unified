@@ -9,7 +9,9 @@ Any other change of a public name, of behavior or of the score of an existing pa
 
 ## Unreleased
 
-No changes yet.
+- Algonauts 2027: one model score on the released data is verified for `Algonauts2027-fMRI-shinobi-cortex` (0.25037, against
+  0.25032 from an independent run of the development kit's code). The scores of the two Mario benchmarks can still change.
+  See the [benchmark page](brainscore/benchmarks/algonauts2027/README.md#verified-model-score).
 
 ## 0.3.0rc1 (2026-12-16)
 
