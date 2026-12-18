@@ -370,24 +370,25 @@ def inputs_ahead(prepare: Callable, items, marked):
     """A source whose ``next()`` gives ``prepare(item)`` for each of ``items`` in order, prepared in worker threads
     ahead of its use (``_ahead.Ahead``); None when the loop keeps its present statements.
 
-    None unless every function of ``marked`` carries the mark of ``brainscore.rowwise`` and there are two items or
-    more. The first item is prepared in this thread and, at the same time, in a worker: when the two differ bit for
-    bit, or the worker raises, ``FalseRowwiseMark`` names the functions. No fallback: the check already called a
-    function with state, so a loop without the mark would no longer give its present values. No attribute of the
-    extractor changes, so code that reads the extractor during the loop, or calls it again, sees it as it is; a
-    nested call builds its own source. An error of ``prepare`` is raised by the ``next()`` of its item, with its own
-    type; leaving the context cancels the work that did not start.
+    None unless ``marked`` names functions that all carry the mark of ``brainscore.rowwise`` and there are two items
+    or more. The first item is prepared in this thread, then in a worker; not at the same time, so a processor that
+    sets itself up at its first call (a fast tokenizer its padding) is never called twice at once. When the two
+    differ bit for bit, or the worker raises, ``FalseRowwiseMark`` names the functions. No fallback: the check
+    already called a function with state, so a loop without the mark would no longer give its present values. No
+    attribute of the extractor changes, so code that reads the extractor during the loop, or calls it again, sees it
+    as it is; a nested call builds its own source. An error of ``prepare`` is raised by the ``next()`` of its item,
+    with its own type; leaving the context cancels the work that did not start.
     """
     items = list(items)
-    if len(items) < 2 or not all(_rowwise(function) for function in marked):
+    if len(items) < 2 or not marked or not all(_rowwise(function) for function in marked):
         yield None
         return
     names = ', '.join(repr(getattr(function, '__qualname__', function)) for function in marked)
     false_mark = (f'{names} carry the rowwise mark, but two calls on the first input gave different values, so a '
                   f'result depends on more than its row (state, random numbers or the thread). Remove the mark '
                   f'(brainscore.rowwise) from the function that is not rowwise.')
+    first = prepare(items[0])
     with Ahead(prepare, items[:1], workers=1) as check:
-        first = prepare(items[0])
         try:
             same = _same_bits(first, check.next())
         except Exception as error:                          # noqa: BLE001  (a worker that fails is a false mark)
