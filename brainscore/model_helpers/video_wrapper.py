@@ -396,7 +396,7 @@ class VideoWrapper(CachingExtractor):
         Shared by the whole-clip and chunked paths."""
         import torch
         tensors = [self._preprocessed(frames) for frames in per_video_frames]
-        return self._forward(torch.cat(tensors, dim=0), layers)
+        return self._forward_clips(torch.cat(tensors, dim=0), layers)
 
     def _preprocessed(self, frames: List[np.ndarray]) -> 'torch.Tensor':  # noqa: F821
         """One clip's frames as a model input with a batch axis."""
@@ -405,7 +405,7 @@ class VideoWrapper(CachingExtractor):
             tensor = tensor.unsqueeze(0)
         return tensor
 
-    def _forward(self, video_batch, layers: List[str]) -> Dict[str, np.ndarray]:
+    def _forward_clips(self, video_batch, layers: List[str]) -> Dict[str, np.ndarray]:
         """The forward pass of a ``(B, T, C, H, W)`` batch: device, dtype, hooks → {layer: (B, T, F)}."""
         import torch
         video_batch = video_batch.to(self._device)
@@ -474,7 +474,7 @@ class VideoWrapper(CachingExtractor):
                           ) -> Tuple[Dict[str, np.ndarray], List[List[float]]]:
         """Whole-clip path from clips that ``_prepare_clip`` made: one forward, the clock of each clip."""
         import torch
-        processed = self._forward(torch.cat([tensor for tensor, _ in prepared], dim=0), layers)
+        processed = self._forward_clips(torch.cat([tensor for tensor, _ in prepared], dim=0), layers)
         return processed, self._clocks(processed, layers, [duration_ms for _, duration_ms in prepared])
 
     def _extract_video_windowed(self, path, layers: List[str]
