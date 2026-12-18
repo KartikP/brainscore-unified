@@ -50,6 +50,23 @@ The voxel benchmarks share two functions here: :func:`noise_ceiling` (the voxelw
 noise ceiling from repeated trials) and :func:`voxel_score` (the median r over the
 voxels, normalized with :func:`_signed_explained_variance` when a reliability is measured:
 the one unit of a normalized voxel score, ``_NORMALIZED_UNIT``).
+
+A benchmark that scores many brain units (voxels, surface vertices or parcels) states the result of each unit in
+one table, ``unit_scores``, and the rule that makes its number from the table, ``unit_rule``
+(``docs/reference/scores.md``):
+
+- ``unit_scores``: an xarray Dataset with the dimensions ``fold`` and ``unit`` (one row for each unit of each
+  participant). Values: ``r`` (the held-out r, NaN where undefined), ``ceiling`` (the reliability of the unit, NaN
+  where none is measured) and ``counted`` (the unit is in the number of that fold). Coordinates on ``unit``:
+  ``participant``, ``space`` (the space the authors released the data in), ``index`` (the place of the unit in that
+  space), and ``hemisphere`` and ``region`` where they apply. ``fold`` names the folds of the number; a benchmark
+  whose number has no folds has one, ``all``. :func:`unit_rows` makes the rows of one participant.
+- ``unit_rule``: plain fields (:func:`unit_rule`): the value of one participant in one fold (``unit_value``, the
+  median or the mean of r over the counted units; ``ceiling`` and ``normalization``, how it is normalized), then
+  the mean over the folds (``folds``), then the mean over the participants (``participants``).
+
+:func:`region_score` applies the rule to the table, on every unit or on the units a mask selects: with no mask it
+gives the number of the score, to the bit.
 """
 import math
 from collections.abc import Mapping
@@ -57,6 +74,7 @@ from numbers import Real
 from typing import Optional
 
 import numpy as np
+import xarray as xr
 
 from brainscore_core.metrics import Score
 
@@ -163,6 +181,9 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
     reserved = sorted(set(attrs) & set(_DERIVED))
     if reserved:
         raise TypeError(f'benchmark_score writes {reserved} itself; do not pass them')
+    if ('unit_scores' in attrs) != ('unit_rule' in attrs):
+        raise TypeError('a table of the units (unit_scores) comes with the rule that makes the number from it '
+                        '(unit_rule), and the rule with its table: pass both')
     if ceiling is None:
         ceiling = benchmark.ceiling
     if not isinstance(ceiling, Score):
@@ -244,7 +265,36 @@ def _signed_explained_variance(r, reliability):
     return np.sign(r) * r ** 2 / np.asarray(reliability, dtype=float)
 
 
-def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarray] = None) -> Score:
+def voxel_counted(r, reliability: Optional[np.ndarray] = None) -> np.ndarray:
+    """The voxels that count in :func:`voxel_score`: a finite r and, given ``reliability``, a finite reliability
+    above zero."""
+    counted = np.isfinite(np.asarray(r))
+    if reliability is not None:
+        reliability = np.asarray(reliability, dtype=float)
+        counted &= np.isfinite(reliability) & (reliability > 0)
+    return counted
+
+
+def voxel_units(r, reliability: Optional[np.ndarray] = None) -> dict:
+    """``r``, ``ceiling`` and ``counted`` of :func:`unit_rows` as :func:`voxel_score` reads them: the reliability in
+    float64 (its median is taken in float64), the voxels that count by :func:`voxel_counted`."""
+    return {'r': np.asarray(r), 'counted': voxel_counted(r, reliability),
+            'ceiling': None if reliability is None else np.asarray(reliability, dtype=float)}
+
+
+def voxel_rule(benchmark, per_voxel: bool) -> dict:
+    """The :func:`unit_rule` of :func:`voxel_score`: the median r over the counted voxels, normalized by the median
+    reliability of the same voxels (``per_voxel``), else by ``benchmark.ceiling`` when it is measured, else not."""
+    if per_voxel:
+        return unit_rule('median', ceiling=_MEDIAN_CEILING, normalization=_TIMES_ITSELF)
+    if math.isnan(float(benchmark.ceiling)):
+        return unit_rule('median')
+    return unit_rule('median', ceiling=_SCALAR_CEILING, ceiling_value=float(benchmark.ceiling),
+                     normalization=_TIMES_ITSELF)
+
+
+def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarray] = None, *,
+                units: Optional[Mapping] = None) -> Score:
     """The score of a voxel benchmark from the held-out r of each scored voxel.
 
     ``per_voxel_r`` holds one value per scored voxel, in voxel order. One rule
@@ -253,11 +303,15 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     finite and above zero. A voxel with a constant response has no correlation;
     a voxel with a reliability at or below zero has no ceiling. Such a voxel is
     left out of every median and the mean and counted in ``n_voxels_excluded``,
-    as the Algonauts2025 benchmark leaves out a constant parcel. The attribute
-    ``per_voxel_r`` keeps every scored voxel (NaN where r is undefined). Allen2022
-    cortex takes only the median r and the counts from here (it gives no
-    ``reliability_per_voxel``) and normalizes by its own median reliability, in
-    which a vertex with a reliability of 0 stays (module docstring of its benchmark).
+    as the Algonauts2025 benchmark leaves out a constant parcel (:func:`voxel_counted`).
+    ``units`` (the coordinates of :func:`unit_rows` but ``r``, ``ceiling`` and ``counted``:
+    ``participant``, ``space``, ``index`` and the others that apply) puts the table of every
+    scored voxel on the score (``unit_scores``, NaN where r is undefined) with its rule
+    (``unit_rule``, :func:`voxel_rule`); a :class:`VoxelBenchmark` makes its table from its
+    ``units`` part instead. Allen2022 cortex takes only the median r and the counts from
+    here (it gives no ``reliability_per_voxel``) and normalizes by its own median
+    reliability, in which a vertex with a reliability of 0 stays (module docstring of its
+    benchmark).
 
     A reliability is a share of variance (a split-half reliability with the
     Spearman-Brown step, or a noise ceiling in percent divided by 100), never its
@@ -274,10 +328,9 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     No voxel that counts is an error: the message names the cause.
     """
     r = np.asarray(per_voxel_r)
-    counts = np.isfinite(r)
+    counts = voxel_counted(r, reliability_per_voxel)
     if reliability_per_voxel is not None:
         reliability_per_voxel = np.asarray(reliability_per_voxel, dtype=float)
-        counts &= np.isfinite(reliability_per_voxel) & (reliability_per_voxel > 0)
     kept = r[counts]
     if not kept.size:
         raise ValueError(
@@ -304,4 +357,153 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     score.attrs['n_voxels_scored'] = int(counts.sum())
     score.attrs['n_voxels_excluded'] = int(r.size - counts.sum())
     score.attrs['per_voxel_r'] = r   # exposed for bootstrap CIs and surface maps
+    if units is not None:
+        score.attrs['unit_scores'] = unit_rows(**voxel_units(r, reliability_per_voxel), **units)
+        score.attrs['unit_rule'] = voxel_rule(benchmark, reliability_per_voxel is not None)
     return score
+
+
+# The fields of a unit rule. The two forms of the normalization are one formula; the square is computed in two
+# ways, which differ in the last bit of about one value in a thousand, so the rule names the one its benchmark uses.
+_MEDIAN_CEILING = 'median of the counted units'
+_SCALAR_CEILING = 'the ceiling of the benchmark (ceiling_value)'
+_TIMES_ITSELF = 'sign(m) * m * m / C'           # numpy: the square of a 0-d array is m * m (voxel_score)
+_POWER = 'sign(m) * pow(m, 2) / C'              # Python floats: m ** 2 is pow(m, 2) (Allen2022)
+_NORMALIZATIONS = {
+    'none': None,
+    _TIMES_ITSELF: lambda m, c: float(_signed_explained_variance(m, c)),
+    _POWER: lambda m, c: float(np.sign(m)) * m ** 2 / c,
+}
+_FOLDS = 'mean of the fold values'
+_PARTICIPANTS = 'mean of the participant values'
+
+
+def unit_rule(unit_value: str, *, ceiling: str = 'none', normalization: str = 'none',
+              ceiling_value: Optional[float] = None) -> dict:
+    """The rule that makes the number of a score from its ``unit_scores``, as plain fields.
+
+    For each participant and each fold, over the units that count (``counted``): ``unit_value`` m, the
+    ``'median'`` or the ``'mean'`` of r; with a ``normalization`` (``'sign(m) * m * m / C'`` or
+    ``'sign(m) * pow(m, 2) / C'``) the value is m normalized by C, the ``ceiling``: the median ceiling of the same
+    units (``'median of the counted units'``) or one number for the benchmark (``ceiling_value``). Then the mean
+    over the folds, then the mean over the participants.
+    """
+    if unit_value not in ('median', 'mean'):
+        raise ValueError(f"unit_value is 'median' or 'mean', not {unit_value!r}")
+    if normalization not in _NORMALIZATIONS:
+        raise ValueError(f'normalization is one of {list(_NORMALIZATIONS)}, not {normalization!r}')
+    if (normalization == 'none') != (ceiling == 'none') or ceiling not in ('none', _MEDIAN_CEILING, _SCALAR_CEILING):
+        raise ValueError(f"ceiling is 'none' (with normalization 'none'), {_MEDIAN_CEILING!r} or {_SCALAR_CEILING!r}; "
+                         f'got ceiling {ceiling!r} with normalization {normalization!r}')
+    if (ceiling == _SCALAR_CEILING) != (ceiling_value is not None):
+        raise ValueError('ceiling_value is the ceiling of the benchmark: give it with that ceiling only')
+    return {'unit_value': unit_value, 'ceiling': ceiling, 'ceiling_value': ceiling_value,
+            'normalization': normalization, 'folds': _FOLDS, 'participants': _PARTICIPANTS}
+
+
+def unit_rows(participant: str, r, *, space: str, index, counted, ceiling=None, fold=None, hemisphere=None,
+              region=None) -> xr.Dataset:
+    """The rows of ``unit_scores`` of one participant (module docstring).
+
+    ``r``, ``counted`` and ``ceiling`` hold one value for each unit (one fold, ``all``), or folds x units with the
+    labels ``fold``. ``r`` keeps its dtype: the number is computed in it. ``ceiling`` None: NaN (none measured).
+    ``index`` (the place of each unit in ``space``), ``hemisphere`` and ``region`` hold one value for each unit.
+    """
+    r = np.asarray(r)
+    r = r[None] if r.ndim == 1 else r
+    if r.ndim != 2:
+        raise ValueError(f'r holds one value for each unit, or folds x units; got the shape {r.shape}')
+    fold = ('all',) if fold is None else tuple(str(label) for label in fold)
+    if len(fold) != r.shape[0]:
+        raise ValueError(f'{len(fold)} fold labels for {r.shape[0]} folds of r')
+    values = {'r': r, 'counted': np.broadcast_to(np.asarray(counted, dtype=bool), r.shape).copy(),
+              'ceiling': (np.full(r.shape, np.nan, dtype=r.dtype if r.dtype.kind == 'f' else float) if ceiling is None
+                          else np.broadcast_to(np.asarray(ceiling), r.shape).copy())}
+    coords = {'participant': np.full(r.shape[1], str(participant)), 'space': np.full(r.shape[1], str(space)),
+              'index': np.asarray(index, dtype=np.int64)}
+    coords.update({name: np.asarray(value).astype(str) for name, value in
+                   (('hemisphere', hemisphere), ('region', region)) if value is not None})
+    for name, value in coords.items():
+        if value.shape != (r.shape[1],):
+            raise ValueError(f'{name} holds one value for each of the {r.shape[1]} units; got the shape {value.shape}')
+    return xr.Dataset({name: (('fold', 'unit'), value) for name, value in values.items()},
+                      coords={'fold': list(fold), **{name: ('unit', value) for name, value in coords.items()}})
+
+
+def join_unit_rows(rows) -> xr.Dataset:
+    """``unit_scores`` of several participants: their rows (:func:`unit_rows`) one after the other, in the order
+    given (the order of the mean over the participants)."""
+    rows = list(rows)
+    if not rows:
+        raise ValueError('no participant has rows: there is no table of the units')
+    if len(rows) == 1:
+        return rows[0]
+    folds, names = list(rows[0]['fold'].values), sorted(name for name in rows[0].coords if name != 'fold')
+    for other in rows[1:]:
+        if list(other['fold'].values) != folds or sorted(n for n in other.coords if n != 'fold') != names:
+            raise ValueError('the rows of the participants have other folds or other coordinates')
+    return xr.Dataset({name: (('fold', 'unit'), np.concatenate([row[name].values for row in rows], axis=1))
+                       for name in ('r', 'ceiling', 'counted')},
+                      coords={'fold': folds, **{name: ('unit', np.concatenate([row[name].values for row in rows]))
+                                                for name in names}})
+
+
+def _selected(table: xr.Dataset, mask) -> np.ndarray:
+    count = table.sizes['unit']
+    if mask is None:
+        return np.ones(count, dtype=bool)
+    if isinstance(mask, Mapping):
+        selected = np.ones(count, dtype=bool)
+        for name, wanted in mask.items():
+            if name not in table.coords or 'unit' not in table[name].dims:
+                raise KeyError(f'the table of the units has no coordinate {name!r}; it has '
+                               f'{sorted(c for c in table.coords if "unit" in table[c].dims)}')
+            wanted = [wanted] if isinstance(wanted, (str, Real)) else list(wanted)
+            selected &= np.isin(table[name].values, wanted)
+        return selected
+    selected = np.asarray(mask)
+    if selected.dtype != bool or selected.shape != (count,):
+        raise ValueError(f'a mask is a mapping of coordinate to values, or a boolean array of the {count} units; '
+                         f'got {selected.dtype} of the shape {selected.shape}')
+    return selected
+
+
+def region_score(score, mask=None) -> float:
+    """The number of ``score`` from its table of the units (``unit_scores``) and its rule (``unit_rule``), on every
+    unit (``mask`` None: the number of the score, to the bit) or on the units ``mask`` selects: a boolean array with
+    one value for each row of the table, or a mapping of a coordinate of the table to a value or a list of values
+    (for example ``{'region': 'V1'}``, ``{'hemisphere': 'lh'}`` or ``{'space': 'fsaverage', 'index': [...]}``).
+
+    A region score is the same rule on fewer units: for each participant and fold, the value over the selected
+    units that count; the mean over the folds; the mean over the participants. A participant with no selected unit
+    is left out; a fold of a participant whose selected units include none that counts is an error.
+    """
+    try:
+        table, rule = score.attrs['unit_scores'], score.attrs['unit_rule']
+    except KeyError:
+        raise KeyError('the score has no table of the units (unit_scores and unit_rule): only a benchmark that '
+                       'scores many brain units states one') from None
+    selected = _selected(table, mask)
+    participants = table['participant'].values
+    r, ceiling, counted = (table[name].values for name in ('r', 'ceiling', 'counted'))
+    normalize = _NORMALIZATIONS[rule['normalization']]
+    values = []
+    for participant in dict.fromkeys(participants[selected].tolist()):
+        own = selected & (participants == participant)
+        of_folds = []
+        for fold in range(r.shape[0]):
+            rows = own & counted[fold]
+            kept = r[fold][rows]
+            if not kept.size:
+                raise ValueError(f'{participant}, fold {table["fold"].values[fold]}: of {int(own.sum())} selected '
+                                 'units none counts; there is nothing to take the value of')
+            m = float(np.median(kept)) if rule['unit_value'] == 'median' else float(np.mean(kept))
+            if normalize is not None:
+                c = (float(np.median(ceiling[fold][rows])) if rule['ceiling'] == _MEDIAN_CEILING
+                     else float(rule['ceiling_value']))
+                m = normalize(m, c)
+            of_folds.append(m)
+        values.append(float(np.mean(of_folds)))
+    if not values:
+        raise ValueError('the mask selects no unit of the table')
+    return float(np.mean(values))
