@@ -269,6 +269,54 @@ def test_a_score_with_a_table_that_does_not_fit_its_rule_is_refused_when_it_is_b
         benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=table, unit_rule=_allen_rule())
 
 
+@pytest.mark.parametrize('ceiling', [np.array([-0.1, 0.0]), np.array([0.0, 0.0])])
+def test_a_median_ceiling_at_or_below_0_is_refused_when_the_score_is_built(ceiling):
+    """The cases of the review: with the Allen rule these rows were taken, and region_score failed on reuse."""
+    table = unit_rows('subj01', np.array([0.1, 0.9]), ceiling=ceiling, counted=True, space='fsaverage', index=[0, 1])
+    with pytest.raises(ValueError, match='no ceiling to divide by'):
+        benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=table, unit_rule=_allen_rule())
+
+
+def test_a_voxel_benchmark_with_a_median_ceiling_at_or_below_0_is_refused():
+    from tests.test_benchmarks.test_voxel_benchmark import _data, _fit, _model, _stimuli, _value
+    benchmark = VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
+        stated=lambda layers, fitted: {}, bibtex='', unit_rule=_allen_rule(),
+        units=lambda r, part: dict(r=r, ceiling=np.where(np.arange(len(r)) % 2, -0.1, 0.0), counted=np.isfinite(r),
+                                   space='fsaverage5', index=np.arange(len(r))))
+    with pytest.raises(ValueError, match='no ceiling to divide by'):
+        brainscore.score(_model(), benchmark, check_mem=False)
+
+
+def test_single_units_at_or_below_0_stay_when_the_median_ceiling_is_above_0():
+    table = _table(ceiling=np.array([-0.1, 0.5, 0.6]))
+    score = benchmark_score(_stand_in(), raw=0.5, metric='r', unit_scores=table, unit_rule=_allen_rule())
+    assert region_score(score) == float(np.sign(0.5)) * 0.5 ** 2 / 0.5
+
+
+@pytest.mark.parametrize('ceiling_value', [0, 0.0, -1, float('nan'), float('inf'), 'oops', True])
+def test_a_scalar_ceiling_is_a_finite_number_above_0(ceiling_value):
+    rule = {'unit_value': 'median', 'ceiling': 'the ceiling of the benchmark (ceiling_value)',
+            'normalization': 'sign(m) * m * m / C', 'ceiling_value': ceiling_value}
+    with pytest.raises(ValueError, match='^ceiling_value is the divisor'):
+        benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=_table(ceiling=None), unit_rule=rule)
+    with pytest.raises(ValueError, match='^ceiling_value is the divisor'):
+        unit_rule('median', ceiling='the ceiling of the benchmark (ceiling_value)', ceiling_value=ceiling_value,
+                  normalization='sign(m) * m * m / C')
+    assert unit_rule('median', ceiling='the ceiling of the benchmark (ceiling_value)', ceiling_value=0.5,
+                     normalization='sign(m) * m * m / C')['ceiling_value'] == 0.5
+
+
+@pytest.mark.parametrize('table', [
+    unit_rows('subj01', np.full((2, 3), 0.5), ceiling=np.full((2, 3), 0.5), counted=True, space='fsaverage',
+              index=[0, 1, 2], fold=('a', 'b')).assign_coords(fold=['a', 'a']),       # the label a twice
+    _table().assign_coords(space=('unit', [1, 2, 3])),                           # a space that is not a name
+])
+def test_a_direct_table_with_repeated_fold_labels_or_a_space_that_is_not_a_name_is_refused(table):
+    with pytest.raises(ValueError, match='different fold labels'):
+        benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=table, unit_rule=_allen_rule())
+
+
 def test_a_table_without_a_ceiling_fits_a_rule_without_one_and_the_rule_is_completed():
     score = benchmark_score(_stand_in(), raw=0.5, metric='r', unit_scores=_table(ceiling=None),
                             unit_rule={'unit_value': 'median'})

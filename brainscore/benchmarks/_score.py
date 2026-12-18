@@ -401,6 +401,10 @@ def unit_rule(unit_value: str, *, ceiling: str = 'none', normalization: str = 'n
                          f'got ceiling {ceiling!r} with normalization {normalization!r}')
     if (ceiling == _SCALAR_CEILING) != (ceiling_value is not None):
         raise ValueError('ceiling_value is the ceiling of the benchmark: give it with that ceiling only')
+    if ceiling_value is not None and (isinstance(ceiling_value, (bool, np.bool_)) or not isinstance(
+            ceiling_value, (int, float, np.integer, np.floating)) or not math.isfinite(ceiling_value)
+            or not ceiling_value > 0):
+        raise ValueError(f'ceiling_value is the divisor of the rule, a finite number above 0; got {ceiling_value!r}')
     return {'unit_value': unit_value, 'ceiling': ceiling, 'ceiling_value': ceiling_value,
             'normalization': normalization, 'folds': _FOLDS, 'participants': _PARTICIPANTS}
 
@@ -505,13 +509,24 @@ def checked_table(table, rule: Mapping) -> tuple:
         raise ValueError(f'unit_scores has no row: {dict(table.sizes)}')
     if table['index'].dtype.kind not in 'iu' or int(table['index'].min()) < 0:
         raise ValueError('unit_scores index holds integers at or above 0')
+    if len(set(table['fold'].values.tolist())) != table.sizes['fold'] or any(
+            table[name].dtype.kind != 'U' for name in ('fold', 'participant', 'space')):
+        raise ValueError('unit_scores has different fold labels and holds fold, participant and space as strings')
     counted, participants = table['counted'].values, table['participant'].values
     for participant in dict.fromkeys(participants.tolist()):
         if not counted[:, participants == participant].any(axis=1).all():
             raise ValueError(f'unit_scores: {participant} has a fold in which no unit counts')
-    if rule['ceiling'] == _MEDIAN_CEILING and not np.isfinite(table['ceiling'].values[counted]).all():
-        raise ValueError(f"the rule normalizes by the {_MEDIAN_CEILING}: each counted unit needs a finite ceiling "
-                         'in unit_scores')
+    if rule['ceiling'] == _MEDIAN_CEILING:
+        if not np.isfinite(table['ceiling'].values[counted]).all():
+            raise ValueError(f"the rule normalizes by the {_MEDIAN_CEILING}: each counted unit needs a finite "
+                             'ceiling in unit_scores')
+        for participant in dict.fromkeys(participants.tolist()):          # the divisor of region_score
+            for fold, label in enumerate(table['fold'].values):
+                rows = (participants == participant) & counted[fold]
+                c = float(np.median(table['ceiling'].values[fold][rows]))
+                if not c > 0:           # a single unit at or below 0 stays when the median is above 0 (Allen2022)
+                    raise ValueError(f'{participant}, fold {label}: the ceiling of the selected units is {c}: no '
+                                     'ceiling to divide by.')
     return table, rule
 
 
