@@ -245,19 +245,54 @@ def test_each_renderer_draws_a_table_of_its_own_space(monkeypatch):
     assert drawn[-1][2] == 0.5 and np.isnan(drawn[-1][[0, 1, 3]]).all()      # parcel 1 has the annot label 2
 
 
-def _voxel_score_calls_without_units(cls) -> list:
-    """The lines of ``cls`` that call ``voxel_score`` without ``units=``."""
-    tree = ast.parse(textwrap.dedent(inspect.getsource(cls)))
-    return [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Call)
-            and getattr(node.func, 'id', getattr(node.func, 'attr', None)) == 'voxel_score'
-            and 'units' not in {keyword.arg for keyword in node.keywords}]
+def _voxel_score_calls_without_units(source: str) -> list:
+    """The lines of ``source`` that call ``voxel_score`` without a table: no ``units=``, or ``units=None``."""
+    tree = ast.parse(textwrap.dedent(source))
+    lines = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and getattr(node.func, 'id', getattr(node.func, 'attr', None)) == 'voxel_score':
+            units = {keyword.arg: keyword.value for keyword in node.keywords}.get('units')
+            if units is None or (isinstance(units, ast.Constant) and units.value is None):
+                lines.append(node.lineno)
+    return lines
+
+
+def _without_the_table(benchmark) -> bool:
+    """A ``VoxelBenchmark`` with no ``units`` part or no valid ``unit_rule``."""
+    if benchmark._unit_rows is None or not callable(benchmark._unit_rows):
+        return True
+    rule = benchmark._unit_rule
+    try:
+        return rule != unit_rule(rule['unit_value'], ceiling=rule['ceiling'], normalization=rule['normalization'],
+                                 ceiling_value=rule['ceiling_value'])
+    except (KeyError, TypeError, ValueError):
+        return True
+
+
+_OMITTED = """
+class Benchmark:
+    def __call__(self, r):
+        return voxel_score(self, r, None)
+"""
+
+
+def test_the_registry_check_refuses_an_omitted_or_none_table_and_takes_a_stated_one():
+    assert _voxel_score_calls_without_units(_OMITTED) == [4]
+    assert _voxel_score_calls_without_units(_OMITTED.replace('None)', 'None, units=None)')) == [4]
+    assert _voxel_score_calls_without_units(_OMITTED.replace('None)', 'None, ceiling=1)')) == [4]
+    assert _voxel_score_calls_without_units(_OMITTED.replace('None)', "None, units={'participant': 'p'})")) == []
+    parts = dict(region='cortex', participants=('p',), data=None, fit=None, value=None, stated=None, bibtex='',
+                 stimuli=lambda: None)
+    assert _without_the_table(VoxelBenchmark('x', **parts))
+    assert not _without_the_table(VoxelBenchmark('x', **parts, units=lambda r, part: {}, unit_rule=unit_rule('median')))
 
 
 @pytest.mark.integration
 def test_every_registered_benchmark_of_many_units_states_the_table(monkeypatch):
-    """A registered ``VoxelBenchmark`` has its ``units`` part; a benchmark class of its own that calls ``voxel_score``
-    passes it ``units=``. Benchmarks that need data that is not here are built where it is (the registry is read with
-    the data that this machine has)."""
+    """A registered ``VoxelBenchmark`` has its ``units`` part and a valid rule; a benchmark class of its own that calls
+    ``voxel_score`` passes it a ``units=`` that is not None. Benchmarks that need data that is not here are built where
+    it is (the registry is read with the data that this machine has). The test below checks the scores themselves
+    where the benchmarks run on made-up data."""
     monkeypatch.setenv('BS_INSTALL_DEPENDENCIES', 'no')
     checked, missing = [], []
     for identifier in sorted(brainscore.benchmark_registry):
@@ -271,11 +306,11 @@ def test_every_registered_benchmark_of_many_units_states_the_table(monkeypatch):
             continue
         if isinstance(benchmark, VoxelBenchmark):
             checked.append(identifier)
-            if benchmark._unit_rows is None:
+            if _without_the_table(benchmark):
                 missing.append(identifier)
         elif type(benchmark).__module__.startswith('brainscore.benchmarks.'):
             try:
-                calls = _voxel_score_calls_without_units(type(benchmark))
+                calls = _voxel_score_calls_without_units(inspect.getsource(type(benchmark)))
             except (OSError, TypeError):
                 continue
             if calls or 'voxel_score' in inspect.getsource(type(benchmark)):
@@ -284,3 +319,30 @@ def test_every_registered_benchmark_of_many_units_states_the_table(monkeypatch):
                 missing.append(f'{identifier} (lines {calls})')
     assert checked, 'no benchmark of many units was built: the check read nothing'
     assert missing == [], f'state unit_scores and unit_rule (docs/reference/scores.md) in {missing}'
+
+
+LAHNER = sorted(key for key in brainscore.benchmark_registry if key.startswith('Lahner2024-'))
+
+
+@pytest.mark.parametrize('identifier', LAHNER)
+def test_each_registered_lahner2024_score_on_made_up_data_has_the_table(monkeypatch, tmp_path, identifier):
+    """The result, not the keyword: every registered Lahner2024 benchmark (VoxelBenchmark forms and the class that
+    calls ``voxel_score`` itself) scores made-up data, and its score holds the table that gives its number."""
+    from tests.lahner_synthetic import Recorder, install
+    install(monkeypatch, tmp_path)
+    subject = Recorder({'vision:image', 'vision:video', 'audio'}, regions=('IT', 'A1'))
+    score = brainscore.score(subject, brainscore.load_benchmark(identifier), check_mem=False)
+    assert {'unit_scores', 'unit_rule'} <= set(score.attrs)
+    assert set(score.attrs['unit_scores']['space'].values) == {'fsaverage5'}
+    assert region_score(score) == float(score)
+
+
+def test_the_time_resolved_lahner2024_score_on_made_up_data_has_the_table(monkeypatch, tmp_path):
+    from brainscore.benchmarks.lahner2024.benchmark_timeresolved import Lahner2024BOLDMoments_timeresolved, RunBlocks
+    from tests.lahner_synthetic import Recorder, install
+    install(monkeypatch, tmp_path)
+    benchmark = Lahner2024BOLDMoments_timeresolved(folds=RunBlocks(2),
+                                                   identifier='Lahner2024-fMRI-naturalistic-timeresolved')
+    score = benchmark(Recorder({'vision:video'}))
+    assert {'unit_scores', 'unit_rule'} <= set(score.attrs)
+    assert region_score(score) == float(score)
