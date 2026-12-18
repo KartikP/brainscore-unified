@@ -108,10 +108,13 @@ every such benchmark; the parts do the steps that belong to one data set:
    fitted)`` (the layers in the order of the response) gives the attributes the score states beside the common ones; ``fitted`` maps each participant
    that counts to ``(part, r)``.
 7. ``units(r, part)`` (with ``unit_rule``; required of a benchmark of many brain units) returns the rows of the
-   participant in the table of the units: the keyword arguments of ``unit_rows`` but ``participant`` (``r``,
-   ``counted``, ``space``, ``index`` and the others that apply). It is called after ``value``, with the same ``r``.
+   participant in the table of the units as a mapping of plain values: ``r``, ``counted`` (a boolean for each
+   unit), ``space`` (a name), ``index`` (integers), and ``ceiling``, ``fold``, ``hemisphere`` and ``region`` where
+   they apply. It is called after ``value``, with the same ``r``. ``unit_rule`` is a mapping of plain fields:
+   ``unit_value`` and, where they apply, ``ceiling``, ``normalization`` and ``ceiling_value``
+   (``docs/reference/scores.md``); the class checks it and adds the fixed fields ``folds`` and ``participants``.
    The score states the rows of every participant that counts, in the order of the mean, as ``unit_scores``, and
-   ``unit_rule`` (``brainscore.benchmarks._score``); ``region_score(score)`` gives the benchmark value from them.
+   the rule as ``unit_rule``; ``region_score(score)`` gives the benchmark value from them.
 """
 import contextlib
 import dataclasses
@@ -126,7 +129,7 @@ import numpy as np
 from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
-from brainscore.benchmarks._score import benchmark_score, join_unit_rows, not_estimated, unit_rows
+from brainscore.benchmarks._score import benchmark_score, checked_rule, join_unit_rows, not_estimated, unit_rows
 
 
 class VoxelBenchmark(BenchmarkBase):
@@ -206,7 +209,7 @@ class VoxelBenchmark(BenchmarkBase):
             raise ValueError(f'execution_plan takes {sorted(fields)}; got {sorted(set(self._plan) - fields)} (the '
                              f'class sets {sorted(_PLAN_OF_THE_CLASS)} itself).')
         self._fit, self._value, self._stated = fit, value, stated
-        self._unit_rows, self._unit_rule = units, None if unit_rule is None else dict(unit_rule)
+        self._unit_rows, self._unit_rule = units, None if unit_rule is None else checked_rule(unit_rule)
         self._rows_per_session, self._metric, self._raw_name = rows_per_session, metric, raw_name
         super().__init__(identifier=identifier, version=version, parent='neural', ceiling=not_estimated(
             'The responses of the participants to the stimuli. Measure: sign(m) m^2 / C (voxel_score), m the median r '

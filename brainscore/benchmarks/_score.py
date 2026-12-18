@@ -184,6 +184,8 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
     if ('unit_scores' in attrs) != ('unit_rule' in attrs):
         raise TypeError('a table of the units (unit_scores) comes with the rule that makes the number from it '
                         '(unit_rule), and the rule with its table: pass both')
+    if 'unit_rule' in attrs:
+        attrs['unit_rule'] = checked_rule(attrs['unit_rule'])
     if ceiling is None:
         ceiling = benchmark.ceiling
     if not isinstance(ceiling, Score):
@@ -398,6 +400,21 @@ def unit_rule(unit_value: str, *, ceiling: str = 'none', normalization: str = 'n
         raise ValueError('ceiling_value is the ceiling of the benchmark: give it with that ceiling only')
     return {'unit_value': unit_value, 'ceiling': ceiling, 'ceiling_value': ceiling_value,
             'normalization': normalization, 'folds': _FOLDS, 'participants': _PARTICIPANTS}
+
+
+def checked_rule(rule: Mapping) -> dict:
+    """``rule`` given as plain fields (``unit_value``, and ``ceiling``, ``normalization`` and ``ceiling_value`` where
+    they apply; ``folds`` and ``participants`` may be left out), checked and completed as :func:`unit_rule` gives it."""
+    fields = ('unit_value', 'ceiling', 'ceiling_value', 'normalization', 'folds', 'participants')
+    unknown = sorted(set(rule) - set(fields))
+    if unknown or 'unit_value' not in rule:
+        raise ValueError(f'a unit rule has the fields {list(fields)} (unit_value required); got {sorted(rule)}')
+    whole = unit_rule(rule['unit_value'], ceiling=rule.get('ceiling', 'none'),
+                      normalization=rule.get('normalization', 'none'), ceiling_value=rule.get('ceiling_value'))
+    for field in ('folds', 'participants'):
+        if field in rule and rule[field] != whole[field]:
+            raise ValueError(f'{field} of a unit rule is {whole[field]!r}, not {rule[field]!r}')
+    return whole
 
 
 def unit_rows(participant: str, r, *, space: str, index, counted, ceiling=None, fold=None, hemisphere=None,

@@ -1188,3 +1188,54 @@ def test_units_without_names_are_not_refused():
     unnamed = brainscore.score(_naming(names=False), _tables_benchmark(lambda p: _stimuli(), rows_per_session=20),
                                check_mem=False)
     assert float(unnamed) == float(plain)
+
+
+def _guide_units(r, part):
+    """The ``units`` part of the author guide (docs/guides/whole_brain.md), in plain values."""
+    ceiling = np.asarray(part['ceiling'], dtype=float)
+    return {'r': r, 'ceiling': ceiling, 'counted': np.isfinite(r) & np.isfinite(ceiling) & (ceiling > 0),
+            'space': 'fsaverage5', 'index': np.arange(len(r))}
+
+
+def _float32_ceiling(participant, stimuli):
+    part = _data(participant, stimuli)
+    if 'ceiling' in part:            # a reliability of float32, one of them at 0: the guide reads it in float64
+        part['ceiling'] = np.linspace(0.0, 0.9, 30).astype(np.float32)
+    return part
+
+
+def test_the_guide_form_states_the_table_with_plain_values_and_gives_the_value_to_the_bit():
+    from brainscore.benchmarks import region_score
+    benchmark = VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2', 'p3'), stimuli=_stimuli, data=_float32_ceiling,
+        fit=_fit, value=_value, stated=lambda layers, fitted: {}, bibtex='', units=_guide_units,
+        unit_rule={'unit_value': 'median', 'ceiling': 'median of the counted units',
+                   'normalization': 'sign(m) * m * m / C'})
+    score = brainscore.score(_model(), benchmark, check_mem=False)
+    assert score.attrs['unit_rule']['folds'] == 'mean of the fold values'          # completed by the class
+    assert set(score.attrs['unit_scores']['participant'].values) == {'p1', 'p2'}    # no row of the excluded one
+    assert region_score(score) == float(score)
+
+
+def test_the_lesson_form_without_a_ceiling_gives_the_value_to_the_bit():
+    from brainscore.benchmarks import region_score
+
+    def value(benchmark, r, part):
+        return None, float(np.nanmedian(r)), None, {}
+
+    benchmark = VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2', 'p3'), stimuli=_stimuli, data=_data, fit=_fit,
+        value=value, stated=lambda layers, fitted: {}, bibtex='', unit_rule={'unit_value': 'median'},
+        units=lambda r, part: {'r': r, 'counted': np.isfinite(r), 'space': 'fsaverage5', 'index': np.arange(len(r))})
+    score = brainscore.score(_model(), benchmark, check_mem=False)
+    assert region_score(score) == float(score)
+
+
+@pytest.mark.parametrize('rule', [{'unit_value': 'mode'}, {'ceiling': 'none'}, {'unit_value': 'median', 'extra': 1},
+                                  {'unit_value': 'median', 'folds': 'median of the fold values'},
+                                  {'unit_value': 'median', 'ceiling': 'median of the counted units'}])
+def test_a_plain_rule_that_is_not_a_rule_of_the_table_is_refused(rule):
+    with pytest.raises(ValueError):
+        VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data, fit=_fit,
+                       value=_value, stated=lambda layers, fitted: {}, bibtex='', unit_rule=rule,
+                       units=lambda r, part: {})

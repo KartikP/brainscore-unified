@@ -138,14 +138,13 @@ Build a `VoxelBenchmark` (`brainscore.benchmarks`) and give it the parts that be
 | `fit(features, layers, part)` | returns the held-out r of each target and a mapping of facts |
 | `value(benchmark, r, part)` | returns the participant's value, median r, ceiling and facts; value and ceiling both `None` when no ceiling is measured |
 | `stated(layers, fitted)` | returns more attributes for the score; `fitted` maps each participant to `(part, r)`, or to `(None, r)` with `participant_stimuli` (the part is freed after its value) |
-| `units(r, part)` with `unit_rule` | returns the rows of the participant in the table of the units: `r`, `counted`, `ceiling`, `space`, `index` and the others that apply |
+| `units(r, part)` with `unit_rule` | returns the rows of the participant in the table of the units as a mapping of plain values: `r`, `counted` (a boolean for each unit), `space`, `index`, and `ceiling`, `fold`, `hemisphere`, `region` where they apply. `unit_rule` is a mapping of the fields of [the rule](../reference/scores.md#the-table-of-the-units): `unit_value`, and `ceiling`, `normalization`, `ceiling_value` where they apply |
 | `consume` (optional) | keeps only what the fit needs of each part of a long response |
 
 ```python
 import numpy as np
 import pandas as pd
 from brainscore.benchmarks import VoxelBenchmark, voxel_score
-from brainscore.benchmarks._score import voxel_rule, voxel_units
 from brainscore.metrics.encoding import NormalEquations, cross_validated_r, grid_search, group_kfold, ridge
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
@@ -172,12 +171,18 @@ def value(benchmark, r, part):
     score = voxel_score(benchmark, r, part['ceiling'])             # sign(m) m^2 / C
     return float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), {}
 
+def units(r, part):
+    # The rows of the participant in the table of the units: each vertex of fsaverage5 (both hemispheres, the left
+    # first). A vertex counts as in voxel_score: a finite r and a finite reliability above 0.
+    ceiling = np.asarray(part['ceiling'], dtype=float)              # voxel_score takes its median in float64
+    return {'r': r, 'ceiling': ceiling, 'counted': np.isfinite(r) & np.isfinite(ceiling) & (ceiling > 0),
+            'space': 'fsaverage5', 'index': np.arange(len(r))}
+
 benchmark = VoxelBenchmark(
     'MyLab2026-fMRI-cortex', region='cortex', participants=('sub-01', 'sub-02'), stimuli=load_my_stimuli,
     data=data, fit=fit, value=value, measures_ceiling=True, bibtex='', stated=lambda layers, fitted: {},
-    # The table of the units: each vertex of fsaverage5 (both hemispheres, the left first), with the rule of voxel_score.
-    units=lambda r, part: dict(**voxel_units(r, part['ceiling']), space='fsaverage5', index=np.arange(len(r))),
-    unit_rule=voxel_rule(None, per_voxel=True))
+    units=units, unit_rule={'unit_value': 'median', 'ceiling': 'median of the counted units',
+                            'normalization': 'sign(m) * m * m / C'})      # the rule of voxel_score
 ```
 
 A benchmark of many units has the table from its first commit. Keep the data in the space its authors released it in (here `fsaverage5`), give each unit its place in that space, and give no other attribute with a value for each unit. Test that `region_score(score) == float(score)` on made-up data. A user must be able to build the data from the authors' release with the `data_packaging/` steps of the data plugin ([Add data](add_data.md#how-the-files-are-built)).
