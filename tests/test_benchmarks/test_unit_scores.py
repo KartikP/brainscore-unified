@@ -1,10 +1,11 @@
 """The table of the units (``unit_scores``) and its rule (``unit_rule``): every benchmark of many brain units states
 its result for each unit in this one form, and ``region_score`` makes its number from it, to the bit.
 
-The rules are tested on made-up tables against the code that makes the numbers of the families (``voxel_score``, the
-fold value of Allen2022, the means of ``VoxelBenchmark``); the families' own tests check ``region_score(score) ==
-float(score)`` on their scores. The last test reads the registry: a benchmark built on ``VoxelBenchmark`` or
-``voxel_score`` states the table.
+The rules are tested on made-up tables against the numbers of the families (``voxel_score``, the fold value of
+Allen2022, the means of ``VoxelBenchmark``); the families' own tests check ``region_score(score) == float(score)`` on
+their scores. Every table here is built through public names, as a plugin builds it: plain rows and plain rule fields
+given to ``benchmark_score``, ``voxel_score`` or ``VoxelBenchmark``. The last tests read the registry: a benchmark
+built on ``VoxelBenchmark`` or ``voxel_score`` states the table.
 """
 import ast
 import inspect
@@ -18,7 +19,6 @@ import pytest
 
 import brainscore
 from brainscore.benchmarks import VoxelBenchmark, benchmark_score, not_estimated, region_score, voxel_score
-from brainscore.benchmarks._score import join_unit_rows, unit_rows, unit_rule, voxel_counted, voxel_rule
 from brainscore_core.metrics import Score
 from tests.benchmark_stand_in import StandInBenchmark
 
@@ -40,6 +40,48 @@ def _stand_in(ceiling=None):
     return StandInBenchmark(ceiling=not_estimated('a stand-in reference') if ceiling is None else Score(ceiling))
 
 
+MEDIAN = {'unit_value': 'median'}
+PER_VOXEL = {'unit_value': 'median', 'ceiling': 'median of the counted units', 'normalization': 'sign(m) * m * m / C'}
+
+
+def _rows(participant, r, **fields) -> dict:
+    """The rows of one participant as plain values, the form a plugin gives."""
+    return {'participant': participant, 'r': r, **fields}
+
+
+def _scored(rows, rule=None, value=0.0):
+    """A score of ``value`` with the table of ``rows`` (a mapping or a list of them) and ``rule``, as benchmark_score
+    builds and checks it."""
+    return benchmark_score(_stand_in(), raw=value, metric='r', unit_scores=rows,
+                           unit_rule=MEDIAN if rule is None else rule)
+
+
+def _complete(unit_value, ceiling='none', normalization='none', ceiling_value=None) -> dict:
+    """A rule as a score states it: the fields given, and the two fixed means."""
+    return {'unit_value': unit_value, 'ceiling': ceiling, 'ceiling_value': ceiling_value,
+            'normalization': normalization,
+            'folds': 'mean of the fold values', 'participants': 'mean of the participant values'}
+
+
+def _voxel_counted(r, reliability=None):
+    """The voxels that count in voxel_score: a finite r and, given a reliability, a finite one above 0."""
+    counted = np.isfinite(r)
+    if reliability is not None:
+        reliability = np.asarray(reliability, dtype=float)
+        counted &= np.isfinite(reliability) & (reliability > 0)
+    return counted
+
+
+def _allen_fold_value(r, ceiling, selected):
+    """The value of one fit of Allen2022 (its module docstring): the medians of r and of the internal consistency over
+    the same vertices (an r, a ceiling and selected; a ceiling of 0 stays), then sign(m) * m ** 2 / C in floats."""
+    kept = np.isfinite(r) & np.isfinite(ceiling) & selected
+    m, c = float(np.median(r[kept])), float(np.median(ceiling[kept]))
+    if not c > 0:
+        raise ValueError(f'the internal consistency of the test repetitions is {c}: no ceiling to divide by.')
+    return float(np.sign(m)) * m ** 2 / c
+
+
 @pytest.mark.parametrize('dtype', [np.float32, np.float64])
 @pytest.mark.parametrize('measured', ['per voxel', 'benchmark', 'none'])
 def test_voxel_score_and_its_table_give_the_same_bits(measured, dtype):
@@ -52,26 +94,29 @@ def test_voxel_score_and_its_table_give_the_same_bits(measured, dtype):
         score = voxel_score(benchmark, r, reliability, units={'participant': 'p', 'space': 'fsaverage5',
                                                               'index': np.arange(count)})
         table = score.attrs['unit_scores']
-        assert table['r'].dtype == dtype and np.array_equal(table['counted'].values[0], voxel_counted(r, reliability))
-        assert score.attrs['unit_rule'] == voxel_rule(benchmark, measured == 'per voxel')
+        assert table['r'].dtype == dtype and np.array_equal(table['counted'].values[0], _voxel_counted(r, reliability))
+        assert score.attrs['unit_rule'] == {
+            'per voxel': _complete('median', 'median of the counted units', 'sign(m) * m * m / C'),
+            'benchmark': _complete('median', 'the ceiling of the benchmark (ceiling_value)', 'sign(m) * m * m / C',
+                                   0.37),
+            'none': _complete('median')}[measured]
         assert region_score(score) == float(score), seed
 
 
 def test_the_mean_of_a_participant_counts_an_undefined_unit_when_its_rule_says_so():
     """Algonauts2027: the mean over every parcel; one undefined parcel makes the participant NaN, and the number."""
     r = np.array([0.1, np.nan, 0.3], dtype=np.float32)
-    table = join_unit_rows([unit_rows('a', r, counted=np.ones(3, bool), space='cneuromod2026', index=range(3)),
-                            unit_rows('b', r + 1, counted=np.ones(3, bool), space='cneuromod2026', index=range(3))])
-    score = Score(float('nan'))
-    score.attrs.update(unit_scores=table, unit_rule=unit_rule('mean'))
+    score = _scored([_rows('a', r, counted=np.ones(3, bool), space='cneuromod2026', index=np.arange(3)),
+                     _rows('b', r + 1, counted=np.ones(3, bool), space='cneuromod2026', index=np.arange(3))],
+                    {'unit_value': 'mean'}, float('nan'))
     assert math.isnan(region_score(score))
     assert region_score(score, {'index': [0, 2]}) == float(np.mean([float(np.mean(r[[0, 2]])),
                                                                     float(np.mean(r[[0, 2]] + 1))]))
 
 
 def test_folds_then_participants_give_the_bits_of_allen2022():
-    """The value of each fold in Python floats (``_value_of_one_fit``: pow(m, 2)), the mean over the folds, then over
-    the participants, as ``VoxelBenchmark``. On this machine pow(m, 2) and m * m differ in the last bit for about one
+    """The value of each fold in Python floats (pow(m, 2), as Allen2022), the mean over the folds, then over the
+    participants, as ``VoxelBenchmark``. On this machine pow(m, 2) and m * m differ in the last bit for about one
     m in a thousand: the rule names which one its benchmark uses."""
     from brainscore.benchmarks.allen2022 import benchmark as allen
     rows, values = [], []
@@ -81,12 +126,10 @@ def test_folds_then_participants_give_the_bits_of_allen2022():
         r[:, :3] = np.nan
         ceiling[:, 5:8] = 0.0                                   # a ceiling of 0 stays in both medians
         selected = rng.random(300) < 0.8
-        values.append(float(np.mean([allen._value_of_one_fit(_stand_in(), r[k], ceiling[k], selected)[0]
-                                     for k in range(5)])))
-        rows.append(unit_rows(participant, r, ceiling=ceiling, counted=np.isfinite(r) & np.isfinite(ceiling) & selected,
-                              fold=allen.CUTS[:5], space='fsaverage', index=np.arange(300)))
-    score = Score(float(np.mean(values)))
-    score.attrs.update(unit_scores=join_unit_rows(rows), unit_rule=allen.UNIT_RULE)
+        values.append(float(np.mean([_allen_fold_value(r[k], ceiling[k], selected) for k in range(5)])))
+        rows.append(_rows(participant, r, ceiling=ceiling, counted=np.isfinite(r) & np.isfinite(ceiling) & selected,
+                          fold=tuple(allen.CUTS[:5]), space='fsaverage', index=np.arange(300)))
+    score = _scored(rows, allen.UNIT_RULE, float(np.mean(values)))
     assert region_score(score) == float(score)
     other = dict(allen.UNIT_RULE, normalization='sign(m) * m * m / C')
     score.attrs['unit_rule'] = other                # the other square: equal to rounding, not always to the bit
@@ -96,18 +139,16 @@ def test_folds_then_participants_give_the_bits_of_allen2022():
 def test_a_mask_with_a_ceiling_at_0_is_the_error_of_allen2022_not_a_division_by_0():
     """The case of the review: three counted vertices, one with a ceiling of 0. The 0 stays in both medians; a
     selection whose median ceiling is 0 is the ValueError that Allen2022 gives for the same vertices."""
-    from brainscore.benchmarks.allen2022.benchmark import UNIT_RULE, _value_of_one_fit
     r, ceilings = np.array([0.4, 0.5, 0.6]), np.array([0.0, 0.5, 0.6])
-    score = Score(0.5)
-    score.attrs.update(unit_scores=unit_rows('subj01', r, ceiling=ceilings, counted=True, space='fsaverage',
-                                             index=[0, 1, 2]), unit_rule=UNIT_RULE)
+    score = _scored(_rows('subj01', r, ceiling=ceilings, counted=True, space='fsaverage', index=np.arange(3)),
+                    _allen_rule(), 0.5)
     assert region_score(score) == 0.5
     for vertices in ([True, True, False], [True, True, True], [False, True, True]):
         selected = np.array(vertices)
-        assert region_score(score, selected) == _value_of_one_fit(_stand_in(), r, ceilings, selected)[0]
+        assert region_score(score, selected) == _allen_fold_value(r, ceilings, selected)
     assert region_score(score, np.array([True, True, False])) == pytest.approx(0.45 ** 2 / 0.25)   # the 0 counts
     with pytest.raises(ValueError, match='no ceiling to divide by'):
-        _value_of_one_fit(_stand_in(), r, ceilings, np.array([True, False, False]))
+        _allen_fold_value(r, ceilings, np.array([True, False, False]))
     with pytest.raises(ValueError, match='no ceiling to divide by'):
         region_score(score, {'index': 0})
 
@@ -115,17 +156,16 @@ def test_a_mask_with_a_ceiling_at_0_is_the_error_of_allen2022_not_a_division_by_
 def test_a_mask_selects_rows_by_coordinate_or_by_a_boolean_array_in_each_participant_space():
     """Native-space voxels differ for each participant: an index means a voxel of its own participant only."""
     rng = np.random.default_rng(3)
-    first = unit_rows('sub-01', rng.normal(size=6), counted=np.ones(6, bool), space='native-T1w',
-                      index=[4, 9, 11, 20, 21, 30], region=['V1', 'V1', 'V2', 'V2', 'FFA', 'FFA'])
-    second = unit_rows('sub-02', rng.normal(size=4), counted=np.ones(4, bool), space='native-T1w', index=[0, 4, 5, 9],
-                       region=['V1', 'V2', 'V2', 'FFA'])
-    score = Score(0.0)
-    score.attrs.update(unit_scores=join_unit_rows([first, second]), unit_rule=unit_rule('median'))
+    first = _rows('sub-01', rng.normal(size=6), counted=np.ones(6, bool), space='native-T1w',
+                  index=np.array([4, 9, 11, 20, 21, 30]), region=np.array(['V1', 'V1', 'V2', 'V2', 'FFA', 'FFA']))
+    second = _rows('sub-02', rng.normal(size=4), counted=np.ones(4, bool), space='native-T1w',
+                   index=np.array([0, 4, 5, 9]), region=np.array(['V1', 'V2', 'V2', 'FFA']))
+    score = _scored([first, second])
     v1 = np.array([True, True, False, False, False, False, True, False, False, False])
     by_region = region_score(score, {'region': 'V1'})
     assert by_region == region_score(score, v1)
-    assert by_region == float(np.mean([float(np.median(first['r'].values[0, :2])), float(second['r'].values[0, 0])]))
-    assert region_score(score, {'participant': 'sub-02', 'index': 4}) == float(second['r'].values[0, 1])
+    assert by_region == float(np.mean([float(np.median(first['r'][:2])), float(second['r'][0])]))
+    assert region_score(score, {'participant': 'sub-02', 'index': 4}) == float(second['r'][1])
     with pytest.raises(ValueError, match='selects no unit'):
         region_score(score, {'region': 'MT'})
     with pytest.raises(KeyError, match='no coordinate'):
@@ -135,9 +175,8 @@ def test_a_mask_selects_rows_by_coordinate_or_by_a_boolean_array_in_each_partici
 
 
 def test_a_selection_without_a_counted_unit_is_an_error_and_a_score_without_a_table_says_so():
-    score = Score(0.1)
-    score.attrs.update(unit_scores=unit_rows('p', [0.1, np.nan], counted=[True, False], space='s', index=[0, 1]),
-                       unit_rule=unit_rule('median'))
+    score = _scored(_rows('p', np.array([0.1, np.nan]), counted=np.array([True, False]), space='s',
+                          index=np.arange(2)), value=0.1)
     with pytest.raises(ValueError, match='none counts'):
         region_score(score, {'index': 1})
     with pytest.raises(KeyError, match='no table of the units'):
@@ -157,19 +196,21 @@ def test_the_table_survives_pickle_and_states_what_arithmetic_loses():
 
 def test_the_rows_and_the_rule_refuse_what_is_not_their_form():
     with pytest.raises(ValueError, match='fold holds'):
-        unit_rows('p', np.zeros((2, 3)), counted=True, space='s', index=range(3))
+        _scored(_rows('p', np.zeros((2, 3)), counted=True, space='s', index=np.arange(3)))
     with pytest.raises(ValueError, match='one integer for each unit'):
-        unit_rows('p', np.zeros(3), counted=True, space='s', index=range(4))
+        _scored(_rows('p', np.zeros(3), counted=True, space='s', index=np.arange(4)))
     with pytest.raises(ValueError, match='other folds'):
-        join_unit_rows([unit_rows('a', np.zeros(2), counted=True, space='s', index=range(2)),
-                        unit_rows('b', np.zeros((2, 2)), counted=True, space='s', index=range(2), fold=('f1', 'f2'))])
+        _scored([_rows('a', np.zeros(2), counted=True, space='s', index=np.arange(2)),
+                 _rows('b', np.zeros((2, 2)), counted=True, space='s', index=np.arange(2), fold=('f1', 'f2'))])
+    with pytest.raises(ValueError, match='unknown \\[.atlas.'):
+        _scored(_rows('p', np.zeros(2), counted=True, space='s', index=np.arange(2), atlas='a'))
+    one_row = _rows('p', np.array([0.1]), counted=True, space='s', index=np.arange(1))
     with pytest.raises(ValueError, match="'median' or 'mean'"):
-        unit_rule('max')
+        _scored(one_row, {'unit_value': 'max'})
     with pytest.raises(ValueError, match='ceiling'):
-        unit_rule('median', normalization='sign(m) * m * m / C')
+        _scored(one_row, {'unit_value': 'median', 'normalization': 'sign(m) * m * m / C'})
     with pytest.raises(TypeError, match='pass both'):
-        benchmark_score(_stand_in(), raw=0.1, metric='r', unit_scores=unit_rows('p', [0.1], counted=True, space='s',
-                                                                                index=[0]))
+        benchmark_score(_stand_in(), raw=0.1, metric='r', unit_scores=one_row)
     with pytest.raises(ValueError, match='both or neither'):
         VoxelBenchmark('x', region='cortex', participants=('p',), data=None, fit=None, value=None, stated=None,
                        bibtex='', stimuli=lambda: None, units=lambda r, part: {})
@@ -198,17 +239,18 @@ _ROW = dict(r=np.array([0.1, 0.9]), counted=np.array([True, True]), space='fsave
 ])
 def test_rows_of_another_shape_or_type_are_refused_and_the_error_names_the_field(change, field):
     with pytest.raises(ValueError, match=f'^{field} '):
-        unit_rows('p', **{**_ROW, **change})
+        _scored(_rows('p', **{**_ROW, **change}))
 
 
 def test_one_counted_value_for_every_unit_is_distinct_from_a_short_vector():
     for counted in (True, np.bool_(True)):
-        assert unit_rows('p', **{**_ROW, 'counted': counted})['counted'].values.tolist() == [[True, True]]
+        table = _scored(_rows('p', **{**_ROW, 'counted': counted})).attrs['unit_scores']
+        assert table['counted'].values.tolist() == [[True, True]]
     with pytest.raises(ValueError, match='^counted '):
-        unit_rows('p', **{**_ROW, 'counted': [True]})
-    rows = unit_rows('p', np.array([[0.1, 0.9], [0.2, 0.8]]), counted=np.array([[True, False], [True, True]]),
-                     ceiling=np.array([[1, 1], [1, 1]]), fold=('f1', 'f2'), space='s', index=[3, 4],
-                     region=np.array(['V1', 'V2'], dtype=object))
+        _scored(_rows('p', **{**_ROW, 'counted': [True]}))
+    rows = _scored(_rows('p', np.array([[0.1, 0.9], [0.2, 0.8]]), counted=np.array([[True, False], [True, True]]),
+                         ceiling=np.ones((2, 2)), fold=('f1', 'f2'), space='s', index=[3, 4],
+                         region=np.array(['V1', 'V2'], dtype=object))).attrs['unit_scores']
     assert rows['counted'].values.tolist() == [[True, False], [True, True]]
     assert rows['index'].values.tolist() == [3, 4] and rows['region'].values.tolist() == ['V1', 'V2']
 
@@ -239,9 +281,10 @@ def test_voxel_score_with_units_takes_one_fold_of_r():
 
 
 def _table(**change):
+    """A table built as benchmark_score builds it (with a rule that it fits), for the cases that alter it."""
     rows = dict(r=np.array([0.4, 0.5, 0.6]), ceiling=np.array([0.0, 0.5, 0.6]), counted=True, space='fsaverage',
-                index=[0, 1, 2])
-    return unit_rows('subj01', **{**rows, **change})
+                index=np.arange(3))
+    return _scored(_rows('subj01', **{**rows, **change})).attrs['unit_scores']
 
 
 def _allen_rule():
@@ -261,7 +304,8 @@ def _allen_rule():
     (_table().assign_coords(atlas=('unit', ['a', 'b', 'c'])), 'the coordinates'),
     (_table().assign_coords(index=('unit', [0.0, 1.0, 2.0])), 'index holds integers'),
     (_table().isel(unit=[]), 'no row'),
-    (_table(counted=np.array([False, False, False])), 'no unit counts'),
+    (_rows('subj01', np.array([0.4, 0.5, 0.6]), ceiling=np.array([0.0, 0.5, 0.6]), counted=np.zeros(3, bool),
+           space='fsaverage', index=np.arange(3)), 'no unit counts'),
     (_table(ceiling=None), 'needs a finite ceiling'),                           # the Allen rule without a ceiling
     (_table(ceiling=np.array([np.nan, 0.5, 0.6])), 'needs a finite ceiling'),
 ])
@@ -273,7 +317,7 @@ def test_a_score_with_a_table_that_does_not_fit_its_rule_is_refused_when_it_is_b
 @pytest.mark.parametrize('ceiling', [np.array([-0.1, 0.0]), np.array([0.0, 0.0])])
 def test_a_median_ceiling_at_or_below_0_is_refused_when_the_score_is_built(ceiling):
     """The cases of the review: with the Allen rule these rows were taken, and region_score failed on reuse."""
-    table = unit_rows('subj01', np.array([0.1, 0.9]), ceiling=ceiling, counted=True, space='fsaverage', index=[0, 1])
+    table = _rows('subj01', np.array([0.1, 0.9]), ceiling=ceiling, counted=True, space='fsaverage', index=np.arange(2))
     with pytest.raises(ValueError, match='no ceiling to divide by'):
         benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=table, unit_rule=_allen_rule())
 
@@ -294,16 +338,16 @@ def test_a_voxel_benchmark_with_a_median_ceiling_at_or_below_0_is_refused():
 def test_a_median_ceiling_that_overflows_to_inf_is_refused(dtype):
     """The cases of the review: the median of two finite ceilings at the largest float is inf."""
     top = np.finfo(dtype).max
-    table = unit_rows('subj01', np.array([0.25, 0.75], dtype=dtype), ceiling=np.array([top, top], dtype=dtype),
-                      counted=True, space='fsaverage', index=[0, 1])
+    table = _rows('subj01', np.array([0.25, 0.75], dtype=dtype), ceiling=np.array([top, top], dtype=dtype),
+                  counted=True, space='fsaverage', index=np.arange(2))
     with pytest.raises(ValueError, match='is inf: no ceiling to divide by'):
         benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=table, unit_rule=_allen_rule())
     if dtype == np.float64:          # voxel_score takes the median in float64: a float32 maximum does not overflow
         with pytest.raises(ValueError, match='is inf: no ceiling to divide by'):
             voxel_score(_stand_in(), np.array([0.25, 0.75]), np.array([top, top]),
                         units={'participant': 'p', 'space': 's', 'index': [0, 1]})
-    table = unit_rows('subj01', np.array([0.25, 0.75, 0.5], dtype=dtype), counted=True, space='fsaverage',
-                      ceiling=np.array([top, top, 0.4], dtype=dtype), index=[0, 1, 2])
+    table = _rows('subj01', np.array([0.25, 0.75, 0.5], dtype=dtype), counted=True, space='fsaverage',
+                  ceiling=np.array([top, top, 0.4], dtype=dtype), index=np.arange(3))
     score = benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=table, unit_rule=_allen_rule())
     with pytest.raises(ValueError, match='is inf: no ceiling to divide by'):        # a finite median in the table
         region_score(score, {'index': [0, 1]})
@@ -321,16 +365,17 @@ def test_a_scalar_ceiling_is_a_finite_number_above_0(ceiling_value):
             'normalization': 'sign(m) * m * m / C', 'ceiling_value': ceiling_value}
     with pytest.raises(ValueError, match='^ceiling_value is the divisor'):
         benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=_table(ceiling=None), unit_rule=rule)
-    with pytest.raises(ValueError, match='^ceiling_value is the divisor'):
-        unit_rule('median', ceiling='the ceiling of the benchmark (ceiling_value)', ceiling_value=ceiling_value,
-                  normalization='sign(m) * m * m / C')
-    assert unit_rule('median', ceiling='the ceiling of the benchmark (ceiling_value)', ceiling_value=0.5,
-                     normalization='sign(m) * m * m / C')['ceiling_value'] == 0.5
+    with pytest.raises(ValueError, match='^ceiling_value is the divisor'):        # the rule of a VoxelBenchmark
+        VoxelBenchmark('x', region='cortex', participants=('p',), data=None, fit=None, value=None, stated=None,
+                       bibtex='', stimuli=lambda: None, units=lambda r, part: {}, unit_rule=rule)
+    score = benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=_table(ceiling=None),
+                            unit_rule=dict(rule, ceiling_value=0.5))
+    assert score.attrs['unit_rule']['ceiling_value'] == 0.5
 
 
 @pytest.mark.parametrize('table', [
-    unit_rows('subj01', np.full((2, 3), 0.5), ceiling=np.full((2, 3), 0.5), counted=True, space='fsaverage',
-              index=[0, 1, 2], fold=('a', 'b')).assign_coords(fold=['a', 'a']),       # the label a twice
+    _scored(_rows('subj01', np.full((2, 3), 0.5), ceiling=np.full((2, 3), 0.5), counted=True, space='fsaverage',
+                  index=np.arange(3), fold=('a', 'b'))).attrs['unit_scores'].assign_coords(fold=['a', 'a']),  # a twice
     _table().assign_coords(space=('unit', [1, 2, 3])),                           # a space that is not a name
 ])
 def test_a_direct_table_with_repeated_fold_labels_or_a_space_that_is_not_a_name_is_refused(table):
@@ -341,25 +386,48 @@ def test_a_direct_table_with_repeated_fold_labels_or_a_space_that_is_not_a_name_
 def test_a_table_without_a_ceiling_fits_a_rule_without_one_and_the_rule_is_completed():
     score = benchmark_score(_stand_in(), raw=0.5, metric='r', unit_scores=_table(ceiling=None),
                             unit_rule={'unit_value': 'median'})
-    assert score.attrs['unit_rule'] == unit_rule('median') and region_score(score) == 0.5
+    assert score.attrs['unit_rule'] == _complete('median') and region_score(score) == 0.5
 
 
-def test_every_path_to_a_table_checks_it_with_the_score(monkeypatch):
-    """voxel_score and VoxelBenchmark build their score with benchmark_score, which checks the table."""
-    from brainscore.benchmarks import _score
+@pytest.mark.filterwarnings('ignore:overflow encountered:RuntimeWarning')
+def test_every_path_to_a_table_checks_it_with_the_score():
+    """voxel_score and VoxelBenchmark build their score with benchmark_score: a table that does not fit its rule is
+    refused on each path with the error of the table check."""
     from tests.test_benchmarks.test_voxel_benchmark import _data, _fit, _model, _stimuli, _value
-    checked = []
-    original = _score.checked_table
-    monkeypatch.setattr(_score, 'checked_table', lambda table, rule: checked.append(rule) or original(table, rule))
-    voxel_score(_stand_in(), np.array([0.2, 0.4]), np.array([0.5, 0.5]),
-                units={'participant': 'p', 'space': 'fsaverage5', 'index': [0, 1]})
+    top = np.finfo(np.float64).max
+    with pytest.raises(ValueError, match='is inf: no ceiling to divide by'):
+        voxel_score(_stand_in(), np.array([0.2, 0.4]), np.array([top, top]),
+                    units={'participant': 'p', 'space': 'fsaverage5', 'index': [0, 1]})
     benchmark = VoxelBenchmark(
         'made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
-        stated=lambda layers, fitted: {}, bibtex='', unit_rule=voxel_rule(None, per_voxel=True),
-        units=lambda r, part: dict(r=r, ceiling=part['ceiling'], counted=np.isfinite(r), space='fsaverage5',
+        stated=lambda layers, fitted: {}, bibtex='', unit_rule=PER_VOXEL,
+        units=lambda r, part: dict(r=r, ceiling=np.full(len(r), top), counted=np.isfinite(r), space='fsaverage5',
                                    index=np.arange(len(r))))
-    brainscore.score(_model(), benchmark, check_mem=False)
-    assert len(checked) == 2
+    with pytest.raises(ValueError, match='is inf: no ceiling to divide by'):
+        brainscore.score(_model(), benchmark, check_mem=False)
+
+
+def test_the_plain_rows_of_lahner2024_give_the_table_of_voxel_score_to_the_bit():
+    """Lahner2024 states its rows as voxel_score reads them (the reliability in float64, the voxels that count): on
+    made-up voxels with undefined r and reliabilities at or below 0, NaN or inf, in float32 and float64, its rows
+    and rule give the table and the rule that voxel_score with units gives."""
+    from brainscore.benchmarks.lahner2024.benchmark import PER_VOXEL_RULE, voxel_rows
+    units = {'participant': 'p', 'space': 'fsaverage5'}
+    for seed in range(30):
+        rng = np.random.default_rng(seed)
+        dtype = (np.float32, np.float64)[seed % 2]
+        count = int(rng.integers(5, 300))
+        r = _r(rng, count, dtype)
+        reliability = rng.uniform(-0.2, 1.0, count).astype(dtype)
+        reliability[rng.random(count) < 0.05] = (np.nan, np.inf)[seed % 2]
+        index = np.arange(count)
+        expected = voxel_score(_stand_in(), r, reliability, units={**units, 'index': index})
+        stated = _scored({**units, **voxel_rows(r, reliability), 'index': index}, PER_VOXEL_RULE, float(expected))
+        assert stated.attrs['unit_scores'].identical(expected.attrs['unit_scores']), seed
+        assert stated.attrs['unit_rule'] == expected.attrs['unit_rule'] and region_score(stated) == float(expected)
+        plain = voxel_score(_stand_in(), r, units={**units, 'index': index})
+        assert _scored({**units, **voxel_rows(r), 'index': index}).attrs['unit_scores'].identical(
+            plain.attrs['unit_scores'])
 
 
 def test_a_voxel_benchmark_whose_rows_lack_the_ceiling_of_its_rule_is_refused():
@@ -373,27 +441,8 @@ def test_a_voxel_benchmark_whose_rows_lack_the_ceiling_of_its_rule_is_refused():
         brainscore.score(_model(), benchmark, check_mem=False)
 
 
-def test_a_surface_map_reads_the_r_of_one_participant_from_the_table():
-    from brainscore.visualization.brain_map import _from_table
-    rows = [unit_rows('a', np.array([[0.1, 0.2], [0.3, 0.4]]), counted=True, space='fsaverage5', index=[3, 7],
-                      fold=('f1', 'f2'))]
-    score = Score(0.0)
-    score.attrs['unit_scores'] = rows[0]
-    full = _from_table(score, 'fsaverage5', 10, None)
-    assert np.allclose(full[[3, 7]], [0.2, 0.3]) and np.isnan(np.delete(full, [3, 7])).all()
-    plain = np.arange(4.0)
-    assert _from_table(plain, 'fsaverage5', 4, None) is plain                 # an array is drawn as it is
-    score.attrs['unit_scores'] = join_unit_rows([rows[0], unit_rows('b', [[0.5, 0.6], [0.5, 0.6]], counted=True,
-                                                                    space='fsaverage5', index=[0, 1], fold=('f1', 'f2'))])
-    with pytest.raises(ValueError, match='name the one'):
-        _from_table(score, 'fsaverage5', 10, None)
-    assert _from_table(score, 'fsaverage5', 10, 'b')[1] == pytest.approx(0.6)
-
-
 def _table_score(space, index):
-    score = Score(0.5)
-    score.attrs['unit_scores'] = unit_rows('sub-01', [0.5], counted=True, space=space, index=[index])
-    return score
+    return _scored(_rows('sub-01', np.array([0.5]), counted=True, space=space, index=np.array([index])), value=0.5)
 
 
 @pytest.mark.parametrize('space, index, refusal', [
@@ -420,8 +469,10 @@ def test_the_parcel_map_refuses_a_table_of_another_space_or_outside_its_atlas(sp
         cortical_surface_map(_table_score(space, index), n_parcels=1000)
 
 
-def test_each_renderer_draws_a_table_of_its_own_space(monkeypatch):
-    """The two renderers with the surface and the atlas replaced by small made-up ones: no download."""
+@pytest.fixture
+def drawn(monkeypatch):
+    """The two renderers with the surface and the atlas replaced by small made-up ones: no download. Returns the list
+    of the values each draw gets."""
     import sys
     import types
     from brainscore.visualization import brain_map
@@ -433,14 +484,38 @@ def test_each_renderer_draws_a_table_of_its_own_space(monkeypatch):
     monkeypatch.setitem(sys.modules, 'nilearn', nilearn)
     monkeypatch.setitem(sys.modules, 'nilearn.datasets', datasets)
     monkeypatch.setitem(sys.modules, 'nilearn.plotting', nilearn.plotting)
-    monkeypatch.setattr(brain_map, '_safe_plot_surf', lambda plotting, surf, values, **kw: drawn.append(values) or 'figure')
+    monkeypatch.setattr(brain_map, '_safe_plot_surf',
+                        lambda plotting, surf, values, **kw: drawn.append(values) or 'figure')
     labels = np.array([0, 1, 2, 3])          # each vertex of a hemisphere in a parcel; 0 is the background
     monkeypatch.setattr(brain_map, 'fetch_schaefer_fsaverage_annot',
                         lambda **kw: (labels, labels, [b'Background'] + [b'p'] * 500, [b'Background'] + [b'p'] * 500))
-    assert brain_map.vertex_surface_map(_table_score('fsaverage5', 19), resolution='fsaverage5') == 'figure'
+    return drawn
+
+
+def test_each_renderer_draws_a_table_of_its_own_space(drawn):
+    from brainscore.visualization import cortical_surface_map, vertex_surface_map
+    assert vertex_surface_map(_table_score('fsaverage5', 19), resolution='fsaverage5') == 'figure'
     assert drawn[-1].size == 10242 and drawn[-1][19] == 0.5 and np.isnan(np.delete(drawn[-1], 19)).all()
-    assert brain_map.cortical_surface_map(_table_score('schaefer1000', 1), n_parcels=1000) == 'figure'
+    assert cortical_surface_map(_table_score('schaefer1000', 1), n_parcels=1000) == 'figure'
     assert drawn[-1][2] == 0.5 and np.isnan(drawn[-1][[0, 1, 3]]).all()      # parcel 1 has the annot label 2
+
+
+def test_a_surface_map_reads_the_r_of_one_participant_from_the_table(drawn):
+    """The mean over the folds of the participant at its places; NaN elsewhere; an array is drawn as it is."""
+    from brainscore.visualization import vertex_surface_map
+    one = _rows('a', np.array([[0.1, 0.2], [0.3, 0.4]]), counted=True, space='fsaverage5', index=np.array([3, 7]),
+                fold=('f1', 'f2'))
+    vertex_surface_map(_scored(one), resolution='fsaverage5')
+    assert np.allclose(drawn[-1][[3, 7]], [0.2, 0.3]) and np.isnan(np.delete(drawn[-1], [3, 7])).all()
+    plain = np.arange(20484.0)
+    vertex_surface_map(plain, resolution='fsaverage5')
+    assert np.array_equal(drawn[-1], plain[:10242])
+    both = _scored([one, _rows('b', np.array([[0.5, 0.6], [0.5, 0.6]]), counted=True, space='fsaverage5',
+                               index=np.arange(2), fold=('f1', 'f2'))])
+    with pytest.raises(ValueError, match='name the one'):
+        vertex_surface_map(both, resolution='fsaverage5')
+    vertex_surface_map(both, resolution='fsaverage5', participant='b')
+    assert drawn[-1][1] == pytest.approx(0.6) and np.isnan(drawn[-1][3])
 
 
 def _voxel_score_calls_without_units(source: str) -> list:
@@ -456,15 +531,10 @@ def _voxel_score_calls_without_units(source: str) -> list:
 
 
 def _without_the_table(benchmark) -> bool:
-    """A ``VoxelBenchmark`` with no ``units`` part or no valid ``unit_rule``."""
-    if benchmark._unit_rows is None or not callable(benchmark._unit_rows):
-        return True
+    """A ``VoxelBenchmark`` with no ``units`` part or no rule (the class checks and completes a rule it is given)."""
     rule = benchmark._unit_rule
-    try:
-        return rule != unit_rule(rule['unit_value'], ceiling=rule['ceiling'], normalization=rule['normalization'],
-                                 ceiling_value=rule['ceiling_value'])
-    except (KeyError, TypeError, ValueError):
-        return True
+    return (benchmark._unit_rows is None or not callable(benchmark._unit_rows) or not isinstance(rule, dict)
+            or rule.get('folds') != 'mean of the fold values')
 
 
 _OMITTED = """
@@ -482,7 +552,7 @@ def test_the_registry_check_refuses_an_omitted_or_none_table_and_takes_a_stated_
     parts = dict(region='cortex', participants=('p',), data=None, fit=None, value=None, stated=None, bibtex='',
                  stimuli=lambda: None)
     assert _without_the_table(VoxelBenchmark('x', **parts))
-    assert not _without_the_table(VoxelBenchmark('x', **parts, units=lambda r, part: {}, unit_rule=unit_rule('median')))
+    assert not _without_the_table(VoxelBenchmark('x', **parts, units=lambda r, part: {}, unit_rule=MEDIAN))
 
 
 @pytest.mark.integration
