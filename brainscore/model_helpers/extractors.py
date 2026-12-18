@@ -353,37 +353,44 @@ class RowwiseMarkError(ValueError):
     """Two calls of functions that carry the ``rowwise`` mark gave different inputs for the first item."""
 
 
-# The marked functions whose probe passed, by identity: the key is the ``id`` of the callable (for a bound method,
-# of its object and of its function) and the value is the object itself, held weakly. An entry counts only when its
-# live value is the same object, so no ``__eq__`` or ``__hash__`` of a callable is ever called.
-_VERIFIED = weakref.WeakValueDictionary()
+# The marked functions whose probe passed, by identity: the key is the ``id`` of each object of a function (for a
+# bound method its function and its owner, else the callable itself) and the value holds a weak reference to each.
+# An entry counts only when every reference still gives the same live object, so no ``__eq__`` or ``__hash__`` of a
+# callable is called, and no address of a collected object stands for a new one: the death of any object of an entry
+# removes it.
+_VERIFIED = {}
 
 
-def _identity(function):
-    """The registry key and the object of ``function``: for a bound method its object, else the callable itself."""
-    owner = getattr(function, '__self__', None)
-    if owner is not None and getattr(function, '__func__', None) is not None:
-        return (id(owner), id(function.__func__)), owner
-    return (id(function), None), function
+def _objects(function) -> tuple:
+    """The objects whose identity names ``function``: ``(function, owner)`` of a bound method, else ``(function,)``."""
+    owner, inner = getattr(function, '__self__', None), getattr(function, '__func__', None)
+    return (inner, owner) if owner is not None and inner is not None else (function,)
 
 
 def _weak(function) -> bool:
-    """True when the object of ``function`` can have a weak reference."""
+    """True when every object of ``function`` can have a weak reference."""
     try:
-        weakref.ref(_identity(function)[1])
+        for item in _objects(function):
+            weakref.ref(item)
     except TypeError:
         return False
     return True
 
 
 def _verified(function) -> bool:
-    key, owner = _identity(function)
-    return _VERIFIED.get(key) is owner
+    objects = _objects(function)
+    references = _VERIFIED.get(tuple(map(id, objects)), ())
+    return len(references) == len(objects) and all(ref() is item for ref, item in zip(references, objects))
 
 
 def _remember(function):
-    key, owner = _identity(function)
-    _VERIFIED[key] = owner
+    objects = _objects(function)
+    key = tuple(map(id, objects))
+
+    def forget(dead):
+        if any(ref is dead for ref in _VERIFIED.get(key, ())):
+            _VERIFIED.pop(key, None)
+    _VERIFIED[key] = tuple(weakref.ref(item, forget) for item in objects)
 
 
 class _AfterFirst:

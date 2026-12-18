@@ -5,6 +5,7 @@ loop in the calling thread.
 """
 import dataclasses
 import functools
+import sys
 import threading
 import weakref
 
@@ -281,3 +282,29 @@ def test_a_method_of_an_owner_without_weak_references_runs_the_present_loop(clip
     assert values.tobytes() == _values(_wrapper(_frames_to_tensor), clips).tobytes()
     assert seen == [threading.get_ident()] * len(clips)          # no probe, no worker
 
+
+
+def test_a_new_method_of_a_live_owner_does_not_take_the_probe_of_a_dead_function():
+    """100 methods of one owner, each of a new marked function, are remembered and dropped; 100 new methods of the
+    same owner are not verified, also when a new function takes the address of a dead one."""
+    import gc
+    import types
+    extractors = sys.modules['brainscore.model_helpers.extractors']
+
+    class Owner:
+        pass
+    owner = Owner()
+
+    def method():
+        @rowwise
+        def prepare(self, frames):
+            return frames
+        return types.MethodType(prepare, owner)
+    methods = [method() for _ in range(100)]
+    for marked in methods:
+        extractors._remember(marked)
+    assert all(extractors._verified(marked) for marked in methods)
+    del methods, marked
+    gc.collect()
+    fresh = [method() for _ in range(100)]
+    assert sum(extractors._verified(marked) for marked in fresh) == 0
