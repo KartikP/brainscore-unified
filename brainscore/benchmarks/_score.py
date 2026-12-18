@@ -356,7 +356,6 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     score.attrs['mean_r'] = float(np.mean(kept))
     score.attrs['n_voxels_scored'] = int(counts.sum())
     score.attrs['n_voxels_excluded'] = int(r.size - counts.sum())
-    score.attrs['per_voxel_r'] = r   # exposed for bootstrap CIs and surface maps
     if units is not None:
         score.attrs['unit_scores'] = unit_rows(**voxel_units(r, reliability_per_voxel), **units)
         score.attrs['unit_rule'] = voxel_rule(benchmark, reliability_per_voxel is not None)

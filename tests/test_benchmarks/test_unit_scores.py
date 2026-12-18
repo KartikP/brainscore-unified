@@ -3,20 +3,32 @@ its result for each unit in this one form, and ``region_score`` makes its number
 
 The rules are tested on made-up tables against the code that makes the numbers of the families (``voxel_score``, the
 fold value of Allen2022, the means of ``VoxelBenchmark``); the families' own tests check ``region_score(score) ==
-float(score)`` on their scores.
+float(score)`` on their scores. The last test reads the registry: a benchmark built on ``VoxelBenchmark`` or
+``voxel_score`` states the table.
 """
+import ast
+import inspect
 import math
 import pickle
+import textwrap
+import warnings
 
 import numpy as np
 import pytest
 
+import brainscore
 from brainscore.benchmarks import VoxelBenchmark, benchmark_score, not_estimated, region_score, voxel_score
 from brainscore.benchmarks._score import join_unit_rows, unit_rows, unit_rule, voxel_counted, voxel_rule
 from brainscore_core.metrics import Score
 from tests.benchmark_stand_in import StandInBenchmark
 
 pytestmark = pytest.mark.unit
+
+# Registered benchmarks of many units outside the table, each with its reason.
+NOT_IN_THE_TABLE = {
+    'Gifford2022': 'scalp EEG: its units are sensors at time points, not brain places; outside the first change',
+}
+
 
 def _r(rng, count, dtype=np.float64):
     r = rng.normal(0.2, 0.2, count).astype(dtype)
@@ -142,3 +154,44 @@ def test_the_rows_and_the_rule_refuse_what_is_not_their_form():
     with pytest.raises(ValueError, match='both or neither'):
         VoxelBenchmark('x', region='cortex', participants=('p',), data=None, fit=None, value=None, stated=None,
                        bibtex='', stimuli=lambda: None, units=lambda r, part: {})
+
+
+def _voxel_score_calls_without_units(cls) -> list:
+    """The lines of ``cls`` that call ``voxel_score`` without ``units=``."""
+    tree = ast.parse(textwrap.dedent(inspect.getsource(cls)))
+    return [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Call)
+            and getattr(node.func, 'id', getattr(node.func, 'attr', None)) == 'voxel_score'
+            and 'units' not in {keyword.arg for keyword in node.keywords}]
+
+
+@pytest.mark.integration
+def test_every_registered_benchmark_of_many_units_states_the_table(monkeypatch):
+    """A registered ``VoxelBenchmark`` has its ``units`` part; a benchmark class of its own that calls ``voxel_score``
+    passes it ``units=``. Benchmarks that need data that is not here are built where it is (the registry is read with
+    the data that this machine has)."""
+    monkeypatch.setenv('BS_INSTALL_DEPENDENCIES', 'no')
+    checked, missing = [], []
+    for identifier in sorted(brainscore.benchmark_registry):
+        if any(identifier.startswith(family) for family in NOT_IN_THE_TABLE):
+            continue
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore', DeprecationWarning)
+                benchmark = brainscore.benchmark_registry[identifier]()
+        except (FileNotFoundError, ImportError, brainscore.LoadError):       # local data or a library not here
+            continue
+        if isinstance(benchmark, VoxelBenchmark):
+            checked.append(identifier)
+            if benchmark._unit_rows is None:
+                missing.append(identifier)
+        elif type(benchmark).__module__.startswith('brainscore.benchmarks.'):
+            try:
+                calls = _voxel_score_calls_without_units(type(benchmark))
+            except (OSError, TypeError):
+                continue
+            if calls or 'voxel_score' in inspect.getsource(type(benchmark)):
+                checked.append(identifier)
+            if calls:
+                missing.append(f'{identifier} (lines {calls})')
+    assert checked, 'no benchmark of many units was built: the check read nothing'
+    assert missing == [], f'state unit_scores and unit_rule (docs/reference/scores.md) in {missing}'

@@ -75,7 +75,7 @@ Scoring pipeline:
 ## Versions
 
 - version 2 (current): the score keeps one Pearson r per scored voxel, in
-  voxel order (``per_voxel_r``, NaN where a voxel has none). A voxel counts
+  voxel order (``unit_scores``, NaN where a voxel has none). A voxel counts
   when its r is finite and, with a measured ceiling, its ceiling is finite
   and above zero; the other voxels are left out of every median and mean and
   counted in ``n_voxels_excluded``. The time-resolved benchmark uses the same
@@ -83,7 +83,7 @@ Scoring pipeline:
 - version 1: the NaN entries were removed first and the shorter vector was
   then divided by the ceiling of every voxel. With one NaN voxel this failed
   (the lengths differ) or divided one value by every ceiling, and the
-  ``per_voxel_r`` attribute lost the voxel positions. Removed: when no voxel
+  r of each voxel lost the voxel positions. Removed: when no voxel
   is NaN, version 2 gives the same value.
 
 ## IMPORTANT: what the frame route does NOT measure
@@ -113,6 +113,7 @@ from brainscore_core.supported_data_standards.brainio.assemblies import (
 )
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import not_estimated, voxel_score
+from brainscore.benchmarks._score import unit_rule, voxel_rule, voxel_units
 from brainscore.metrics.encoding import SklearnRidge, cross_validated_r, ridge
 from brainscore.data.lahner2024 import DEFAULT_SAMPLE_TIMES_MS
 from ._util import (
@@ -275,12 +276,19 @@ def _select_voxels(reliability_threshold: Optional[float], voxel_mask_fn: Option
     return None
 
 
+def _place(mask) -> dict:
+    """The place of each scored voxel in ``unit_scores``: its vertex on fsaverage5 (the 20,484 vertices of both
+    hemispheres, the left first), the full surface also for a masked variant."""
+    index = np.arange(_VERTICES) if mask is None else np.flatnonzero(mask)
+    return {'space': 'fsaverage5', 'index': index, 'hemisphere': np.where(index < _VERTICES // 2, 'lh', 'rh')}
+
+
 def _mask_attrs(mask, reliability_threshold=None, voxel_mask_fn=None) -> dict:
-    """The voxel mask of a Lahner2024 score: its size, the kept voxels and the rule that chose them."""
+    """The voxel mask of a Lahner2024 score: its size and the rule that chose it (the kept voxels are the rows of
+    ``unit_scores``)."""
     if mask is None:
         return {}
-    attrs = {'voxel_mask_n_total': int(mask.size), 'voxel_mask_n_kept': int(mask.sum()),
-             'voxel_mask_indices': np.flatnonzero(mask)}
+    attrs = {'voxel_mask_n_total': int(mask.size), 'voxel_mask_n_kept': int(mask.sum())}
     if reliability_threshold is not None:
         attrs['reliability_threshold'] = float(reliability_threshold)
     if voxel_mask_fn is not None:
@@ -323,7 +331,7 @@ _FIT = ('scikit-learn ridge, penalty fixed at 1, on the raw features (no scaler)
         'participants for each video; one fit on the training-set videos (id up to 1000), the Pearson r of '
         'each voxel on the test-set videos (id above 1000)')
 _VOXEL_ATTRS = ('ceiling_aggregation', 'unit', 'median_of_voxel_values', 'mean_r', 'n_voxels_scored',
-                'n_voxels_excluded', 'per_voxel_r')
+                'n_voxels_excluded')
 
 
 def _visual_benchmark(*, identifier: str, form: str, reliability_threshold: Optional[float] = None,
@@ -355,6 +363,8 @@ def _visual_benchmark(*, identifier: str, form: str, reliability_threshold: Opti
         data=lambda participant, stimuli: _visual_data(stimuli, reliability_threshold),
         consume=lambda table, parts: _per_clip(table), fit=_visual_fit, value=_visual_value,
         stated=lambda layers, fitted: _visual_stated(fitted, reliability_threshold),
+        units=lambda r, part: dict(**voxel_units(r, part['ceiling']), **_place(part['mask'])),
+        unit_rule=unit_rule('median') if reliability_threshold is None else voxel_rule(None, per_voxel=True),
         execution_plan={'n_extraction_presentations': lambda: len(benchmark.stimulus_set) * rows_per_clip,
                         'metric_observations': lambda: len(benchmark.stimulus_set), 'n_targets': _VERTICES})
     return benchmark
@@ -671,7 +681,8 @@ class Lahner2024BOLDMoments(BenchmarkBase):
         test = np.isin(np.asarray(clip_ids, dtype=str), self._split()[1])
         per_voxel_r, _ = cross_validated_r(
             features, neural_mat, [(~test, test)], ridge(1.0, SklearnRidge()))
-        score = voxel_score(self, per_voxel_r, self._per_voxel_ceiling(mask))
+        score = voxel_score(self, per_voxel_r, self._per_voxel_ceiling(mask),
+                            units={'participant': 'participant-mean', **_place(mask)})
         score.attrs.update(_mask_attrs(self.voxel_mask, self._reliability_threshold, self._voxel_mask_fn))
         score.attrs['n_videos_fitted'] = int((~test).sum())
         score.attrs['n_videos_scored'] = int(test.sum())

@@ -2,7 +2,7 @@
 
 One rule in every variant: a voxel counts when its held-out r is finite and, with a
 measured ceiling, its ceiling is finite and above zero. The other voxels stay in
-``per_voxel_r`` (NaN where r is undefined), are left out of every median and mean,
+``unit_scores`` (NaN where r is undefined), are left out of every median and mean,
 and are counted in ``n_voxels_excluded``. The time-resolved benchmark keeps the
 region's voxels before the fit, so voxels outside the region never enter it.
 
@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 from sklearn.linear_model import Ridge
 
+from brainscore.benchmarks import region_score
 from brainscore.benchmarks.lahner2024 import VISUAL_ROI_CEILING
 from brainscore.benchmarks.lahner2024.benchmark import Lahner2024BOLDMoments
 from brainscore.benchmarks.lahner2024.benchmark_timeresolved import (
@@ -72,7 +73,7 @@ def test_a_constant_voxel_in_the_region_is_left_out_and_counted(monkeypatch, tmp
 
     expected = glm_expected_r(values, mask)
     position = int(np.flatnonzero(np.flatnonzero(mask) == constant)[0])
-    r = score.attrs['per_voxel_r']
+    r = score.attrs['unit_scores']['r'].values[0]
     assert len(r) == mask.sum() == score.attrs['voxel_mask_n_kept']
     assert np.isnan(r[position]) and np.isnan(expected[position])
     counts = ~np.isnan(expected)
@@ -81,6 +82,7 @@ def test_a_constant_voxel_in_the_region_is_left_out_and_counted(monkeypatch, tmp
     assert float(score) == pytest.approx(np.median(expected[counts]), rel=1e-4)
     assert score.attrs['mean_r'] == pytest.approx(np.mean(expected[counts]), rel=1e-4)
     assert score.attrs['ceiling_aggregation'] == 'scalar'
+    assert region_score(score) == float(score)
 
 
 def test_with_a_measured_ceiling_a_voxel_without_r_or_ceiling_is_left_out(monkeypatch, tmp_path):
@@ -102,12 +104,14 @@ def test_with_a_measured_ceiling_a_voxel_without_r_or_ceiling_is_left_out(monkey
     expected = glm_expected_r(values, mask)
     ceiling = np.clip(reliability[mask], 0.0, 1.0)
     counts = ~np.isnan(expected) & (ceiling > 0)
-    r = score.attrs['per_voxel_r']
+    r = score.attrs['unit_scores']['r'].values[0]
     indices = list(np.flatnonzero(mask))
     assert np.isnan(r[indices.index(constant)])
     assert np.isfinite(r[indices.index(unreliable)])   # kept in the vector, not in the median
     assert (score.attrs['n_voxels_scored'], score.attrs['n_voxels_excluded']) == (30, 2)
     assert score.attrs['ceiling_aggregation'] == 'median_over_voxels' and score.attrs['normalized'] is True
+    assert region_score(score) == float(score)          # the number from the table, to the bit
+    assert score.attrs['unit_scores']['counted'].values.sum() == 30
     m, c = np.median(expected[counts]), np.median(ceiling[counts])
     assert float(score) == pytest.approx(np.sign(m) * m ** 2 / c, rel=1e-4)
     assert float(score.attrs['raw']) == pytest.approx(np.median(expected[counts]), rel=1e-4)
@@ -165,7 +169,7 @@ def test_the_region_is_selected_before_the_fit(monkeypatch, tmp_path):
     folds = [(rows >= 2, rows < 2), (rows < 2, rows >= 2)]
     expected = held_out_r(X, Y, folds)
 
-    r = score.attrs['per_voxel_r']
+    r = score.attrs['unit_scores']['r'].values[0]
     position = list(np.flatnonzero(region)).index(constant)
     assert len(r) == region.sum() and np.isnan(r[position]) and np.isnan(expected[position])
     counts = ~np.isnan(expected)
@@ -180,7 +184,7 @@ def test_the_region_is_selected_before_the_fit(monkeypatch, tmp_path):
     install(monkeypatch, tmp_path / 'other', runs=runs, bold=calm)
     again = Lahner2024BOLDMoments_timeresolved(folds=RunBlocks(2), voxel_mask_fn=lambda: region, identifier='Lahner2024-fMRI-naturalistic-timeresolved')(
         Recorder({'vision:video'}))
-    np.testing.assert_array_equal(again.attrs['per_voxel_r'], r)
+    np.testing.assert_array_equal(again.attrs['unit_scores']['r'].values[0], r)
     assert repr(float(again)) == repr(float(score))
 
 
@@ -215,11 +219,14 @@ def test_a_voxel_is_preprocessed_alike_in_any_selection(monkeypatch, tmp_path, c
 ])
 def test_only_finite_r_and_valid_ceilings_count(r, ceiling, kept):
     from brainscore.benchmarks import not_estimated
-    from brainscore.benchmarks import voxel_score
+    from brainscore.benchmarks import region_score, voxel_score
     from tests.benchmark_stand_in import StandInBenchmark
     benchmark = StandInBenchmark(ceiling=not_estimated('a stand-in reference'), version=2, voxel_mask=None)
-    score = voxel_score(benchmark, np.array(r), None if ceiling is None else np.array(ceiling))
+    score = voxel_score(benchmark, np.array(r), None if ceiling is None else np.array(ceiling),
+                        units={'participant': 'p', 'space': 'fsaverage5', 'index': np.arange(len(r))})
     assert score.attrs['n_voxels_scored'] == len(kept)
+    assert list(score.attrs['unit_scores']['r'].values[0][score.attrs['unit_scores']['counted'].values[0]]) == kept
+    assert region_score(score) == float(score)          # the number from the table, to the bit
     assert score.attrs['n_voxels_excluded'] == len(r) - len(kept)
     assert score.attrs['mean_r'] == pytest.approx(np.mean(kept))
     assert float(score.attrs['raw']) == pytest.approx(np.median(kept))

@@ -40,11 +40,12 @@ The value is the median r over the vertices that count.
 - `-multimodal-auditoryROI`: early auditory cortex, the lateral superior temporal gyrus and the planum, from the
   Destrieux atlas on fsaverage5 (nilearn downloads it at the first use); the raw median r.
 
-The score keeps the r of each scored vertex (`per_voxel_r`, NaN where a vertex has none), the counts
-(`n_voxels_scored`, `n_voxels_excluded`) and the fit (`fit`). The whole-cortex identifiers give all 20,484 vertices in
-vertex order. The `-visualROI` and `-auditoryROI` identifiers give only the selected vertices; `voxel_mask_indices`
-holds their positions among the 20,484, to put them back in place before a surface plot.
-[Whole-brain benchmarks](../../../docs/guides/whole_brain.md#see-it-on-the-brain) draws `per_voxel_r` on the cortex
+The score keeps the r of each scored vertex in `unit_scores` (NaN where a vertex has none, with its reliability and
+whether it counts), the rule of the value in `unit_rule`, the counts (`n_voxels_scored`, `n_voxels_excluded`) and the
+fit (`fit`). The whole-cortex identifiers give all 20,484 vertices of fsaverage5. The `-visualROI` and `-auditoryROI`
+identifiers give only the selected vertices; their `index` is their place among the 20,484, so they go back in place
+before a surface plot. `region_score(score)` gives the value from the table.
+[Whole-brain benchmarks](../../../docs/guides/whole_brain.md#see-it-on-the-brain) draws the table on the cortex
 surface.
 
 ## Limits
