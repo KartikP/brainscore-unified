@@ -49,7 +49,9 @@ comparable with brainscore_vision), and `error`, the square root of the sum of t
 `error_participants`, the standard error over the participants, and `error_images`, the standard deviation
 of the value over 100 fixed bootstrap draws of the test images (each fit kept as it is). `per_vertex` holds
 the r and c of each scored vertex for each fit, with its place on the surface, and the out-of-fold prediction
-of every image. The score also states the himalaya version, the backend (`numpy` in float64, or `torch_cuda` in
+of every image. `unit_scores` holds the r, the ceiling and whether it counts of each vertex in each of the 5
+folds of the score, with the rule in `unit_rule`: `region_score(score)` gives the value, and
+`region_score(score, {'region': 'V1'})` the value of the vertices of one region. The score also states the himalaya version, the backend (`numpy` in float64, or `torch_cuda` in
 float32 with a GPU: their values differ by rounding), the search and its limits (`fit_limits`): the band weights and
 the penalty of one vertex are not stable at 100 draws, so read a per-vertex map as the result of one search. Each
 participant states what the search chose (`fit_choice`): the share of vertices whose penalty is the lowest or the

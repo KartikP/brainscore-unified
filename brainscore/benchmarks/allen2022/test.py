@@ -1,5 +1,6 @@
 """The NSD whole-cortex benchmark and its data plugin on small made-up files (no download, no real model)."""
 import json
+import pickle
 import warnings
 import zlib
 
@@ -10,6 +11,7 @@ import pytest
 import brainscore
 from brainscore import BrainScoreModel
 from brainscore_core import Subject
+from brainscore.benchmarks import region_score
 from brainscore.benchmarks.allen2022 import benchmark as nsd_benchmark
 from brainscore.benchmarks.allen2022.benchmark import Allen2022Cortex
 from brainscore.data.allen2022 import data as nsd_data
@@ -104,6 +106,20 @@ def test_a_model_whose_layers_carry_the_signal_scores_near_its_ceiling(packaged)
     assert 'three repetitions' in score.attrs['differs_from_brainscore_vision']
     kept = score.attrs['per_vertex']['subj01']
     assert facts['subj01']['fold_median_r'] == pytest.approx(list(np.median(kept['r'][:5], axis=1)))   # the same vertices
+    table = score.attrs['unit_scores']
+    assert list(table['fold'].values) == ['fold1', 'fold2', 'fold3', 'fold4', 'fold5']
+    assert table.sizes == {'fold': 5, 'unit': 120} and set(table['space'].values) == {'fsaverage'}
+    of_subj01 = table['participant'].values == 'subj01'
+    assert list(table['index'].values[of_subj01]) == list(kept['vertex'])
+    assert np.array_equal(table['r'].values[:, of_subj01], kept['r'][:5], equal_nan=True)     # the 5 folds of the score
+    assert region_score(score) == float(score)                  # the number from the table, to the bit
+    for name, value in score.attrs['region_values'].items():    # a region: the same rule on fewer vertices
+        if np.isfinite(value) and all(np.isfinite(of['region_values'][name]) for of in facts.values()):
+            assert region_score(score, {'region': name}) == value, name
+    # The table is the only growth of the score object: it repeats 5 of the 10 rows of r and ceiling.
+    without = score.copy()
+    without.attrs = {key: value for key, value in score.attrs.items() if key not in ('unit_scores', 'unit_rule')}
+    assert len(pickle.dumps(score)) - len(pickle.dumps(without)) <= len(pickle.dumps(table)) + 1000
     facts = score.attrs['per_participant']['subj01']
     assert facts['n_images_fitted'] == 45 and facts['n_images_scored'] == 15
     assert facts['n_vertices_selected'] == 60 and 'part of the data set' in score.attrs['subset']
@@ -641,6 +657,11 @@ def test_the_own_images_form_fits_on_own_images_and_scores_the_shared_ones(packa
     for of in facts.values():           # the region values of the one fit, per participant only
         assert sum(of['n_vertices_by_region'].values()) == 60 and np.isfinite(list(of['region_values'].values())).all()
     assert 'region_values' not in score.attrs and 'per participant only' in score.attrs['regions']
+    assert list(score.attrs['unit_scores']['fold'].values) == ['all']          # one fit: one fold
+    assert region_score(score) == float(score)                  # the number from the table, to the bit
+    for participant, of in facts.items():       # a region of one participant: the same rule on fewer vertices
+        for name, value in of['region_values'].items():
+            assert region_score(score, {'participant': participant, 'region': name}) == value, (participant, name)
 
 
 @pytest.mark.parametrize('layers_per_pass', [None, 'memory'])
