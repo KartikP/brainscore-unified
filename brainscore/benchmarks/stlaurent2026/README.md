@@ -33,7 +33,10 @@ is sign(m) m^2 / C: m the median r and C the median reliability (noise ceiling /
 images) over the same voxels, the unit of every normalized voxel score in unified (r squared over a
 reliability, as brainscore_vision, with the sign of r kept). The benchmark value is the mean over the
 participants; each participant's value, raw median r, median reliability, median of the per-voxel
-values and counts are on the score (`per_participant`).
+values and counts are on the score (`per_participant`). The r, the reliability and whether it counts of
+each selected voxel are in `unit_scores` (space `native-T1w`: `index` is the voxel's column of the
+participant's own GLMsingle grid, so the voxels of two participants differ), with the rule in
+`unit_rule`; `region_score(score)` gives the benchmark value from them.
 
 ## The cortex form
 
