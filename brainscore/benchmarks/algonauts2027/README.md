@@ -62,7 +62,7 @@ One model score on the released data is verified, for `Algonauts2027-fMRI-shinob
 | Registered score (mean of the participants) | 0.25037 | 0.25032 |
 | Validation visits (`validate`) | 0.25267 | 0.25276 |
 
-- The video features agree within 5e-6, and both runs select the same penalty, 10000, for each participant. For each parcel, the two r values differ by 0.0018 at most. The remaining difference comes from the sound: the two runs cut the sound of an interval by different conventions.
+- The video features agree within 5e-6, and both runs select the same penalty, 10000, for each participant. For every parcel, the absolute difference in r is less than 0.00182 on both validation and test visits. The remaining difference comes from the sound: the two runs cut the sound of an interval by different conventions.
 - The penalty 10000 is the largest value of the grid.
 - The fit responses of the test call were replayed from the validation call of the same run; the test responses were computed new.
 
