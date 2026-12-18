@@ -19,6 +19,7 @@ import contextlib
 import inspect
 import sys
 import warnings
+import weakref
 from collections import Counter, OrderedDict
 from collections.abc import Mapping
 from typing import Callable, List
@@ -31,7 +32,7 @@ from brainscore_core.assembly_builder import make_assembly, make_layer_neuroid_c
 from brainscore_core.extraction_cache import extraction_fingerprint, file_inputs, model_config, store_enabled
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 from brainscore._marks import MARK
-from brainscore.model_helpers._ahead import Ahead
+from brainscore.model_helpers._ahead import Ahead, _without_stop
 from brainscore.model_helpers.sites import split_site
 
 
@@ -348,8 +349,33 @@ def _same_bits(first, second) -> bool:
     return first.tobytes() == second.tobytes()
 
 
-class FalseRowwiseMark(RuntimeError):
+class RowwiseMarkError(ValueError):
     """Two calls of functions that carry the ``rowwise`` mark gave different inputs for the first item."""
+
+
+# The marked functions whose probe passed: an object, or the object of a bound method, with the functions of it
+# that passed. They are not probed again.
+_VERIFIED = weakref.WeakKeyDictionary()
+
+
+def _owner_and_function(function):
+    return getattr(function, '__self__', function), getattr(function, '__func__', None)
+
+
+def _verified(function) -> bool:
+    owner, method = _owner_and_function(function)
+    try:
+        return method in _VERIFIED.get(owner, ())
+    except TypeError:                                       # an object without weak references: probed each time
+        return False
+
+
+def _remember(function):
+    owner, method = _owner_and_function(function)
+    try:
+        _VERIFIED.setdefault(owner, set()).add(method)
+    except TypeError:
+        pass
 
 
 class _AfterFirst:
@@ -371,10 +397,13 @@ def inputs_ahead(prepare: Callable, items, marked):
     ahead of its use (``_ahead.Ahead``); None when the loop keeps its present statements.
 
     None unless ``marked`` names functions that all carry the mark of ``brainscore.rowwise`` and there are two items
-    or more. The first item is prepared in this thread, then in a worker; not at the same time, so a processor that
-    sets itself up at its first call (a fast tokenizer its padding) is never called twice at once. When the two
-    differ bit for bit, or the worker raises, ``FalseRowwiseMark`` names the functions. No fallback: the check
-    already called a function with state, so a loop without the mark would no longer give its present values. No
+    or more. A probe of the first use: the first item is prepared in this thread, then in a worker; not at the same
+    time, so a processor that sets itself up at its first call (a fast tokenizer its padding) is never called twice
+    at once. When the two differ bit for bit, or the worker raises, ``RowwiseMarkError`` names the functions. No
+    fallback: the probe already called a function with state, so a loop without the mark would no longer give its
+    present values. Functions whose probe passed are not probed again (so a nested call, for example from a batch
+    hook, never raises it); the probe of one item of the first use is a check, not a proof of the mark. A
+    ``StopIteration`` of ``prepare`` is raised as a ``RuntimeError`` from it, here as in ``_ahead.Ahead``. No
     attribute of the extractor changes, so code that reads the extractor during the loop, or calls it again, sees it
     as it is; a nested call builds its own source. An error of ``prepare`` is raised by the ``next()`` of its item,
     with its own type; leaving the context cancels the work that did not start.
@@ -387,14 +416,20 @@ def inputs_ahead(prepare: Callable, items, marked):
     false_mark = (f'{names} carry the rowwise mark, but two calls on the first input gave different values, so a '
                   f'result depends on more than its row (state, random numbers or the thread). Remove the mark '
                   f'(brainscore.rowwise) from the function that is not rowwise.')
-    first = prepare(items[0])
+    if all(_verified(function) for function in marked):
+        with Ahead(prepare, items) as ready:
+            yield ready
+        return
+    first = _without_stop(prepare, items[0])
     with Ahead(prepare, items[:1], workers=1) as check:
         try:
             same = _same_bits(first, check.next())
         except Exception as error:                          # noqa: BLE001  (a worker that fails is a false mark)
-            raise FalseRowwiseMark(false_mark) from error
+            raise RowwiseMarkError(false_mark) from error
     if not same:
-        raise FalseRowwiseMark(false_mark)
+        raise RowwiseMarkError(false_mark)
+    for function in marked:
+        _remember(function)
     with Ahead(prepare, items[1:]) as rest:
         yield _AfterFirst(first, rest)
 

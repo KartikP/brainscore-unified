@@ -11,7 +11,7 @@ import pytest
 import torch
 
 from brainscore import rowwise
-from brainscore.model_helpers.extractors import FalseRowwiseMark, cache_signature
+from brainscore.model_helpers.extractors import RowwiseMarkError, cache_signature
 from brainscore.model_helpers.video_wrapper import VideoWrapper, default_uniform_frame_sampler
 from brainscore_core.extraction_cache import file_inputs
 from tests.test_model_helpers.test_video_wrapper import _make_tiny_video
@@ -47,6 +47,11 @@ def _threads(function, seen):
         seen.append(threading.get_ident())
         return function(frames)
     return recorded
+
+
+def _marked_copy():
+    """A new marked preprocessing; the shared ``_frames_to_tensor`` of the guard stays without the mark."""
+    return rowwise(lambda frames: _frames_to_tensor(frames))
 
 
 def _wrapper(preprocessing, sampler=default_uniform_frame_sampler, batch_size=2, model=None):
@@ -117,7 +122,7 @@ def test_a_false_mark_raises_an_error_that_names_the_function(clips, workers, fa
         if false == 'worker error':
             raise ClipError('not in this thread')
         return tensor + 1
-    with pytest.raises(FalseRowwiseMark, match=r"not_rowwise'.*Remove the mark") as raised:
+    with pytest.raises(RowwiseMarkError, match=r"not_rowwise'.*Remove the mark") as raised:
         _wrapper(not_rowwise)._from_paths(clips, LAYERS)
     assert len(calls) == 2                                  # the two calls of the check, nothing after them
     assert isinstance(raised.value.__cause__, ClipError) == (false == 'worker error')
@@ -138,7 +143,7 @@ def test_an_error_of_a_clip_is_raised_at_its_batch_with_its_type(clips, workers,
             raise ClipError(f'clip {failing}')
         return default_uniform_frame_sampler(path, num_frames)
     with pytest.raises(ClipError, match=f'clip {failing}'):
-        _wrapper(rowwise(_frames_to_tensor), sampler, model=_eighths(Counted(), 4))._from_paths(clips, LAYERS)
+        _wrapper(_marked_copy(), sampler, model=_eighths(Counted(), 4))._from_paths(clips, LAYERS)
     assert forwards == [2] * (failing // 2)                 # the batches before the failing one ran
 
 
@@ -151,7 +156,7 @@ def test_a_nested_call_builds_its_own_inputs(clips, workers):
             inner.append(None)
             inner[0] = wrapper._from_paths(clips[3:], LAYERS).values
         return output
-    wrapper = _wrapper(rowwise(_frames_to_tensor))
+    wrapper = _wrapper(_marked_copy())
     wrapper._post_hook_fn = nesting
     values = _values(wrapper, clips[:4])
     plain = _wrapper(_frames_to_tensor)
@@ -175,3 +180,21 @@ def test_marked_and_unmarked_inputs_have_the_same_store_key(clips, monkeypatch):
     unmarked = key()
     rowwise(preprocessing)
     assert key() == unmarked == marked
+
+
+def test_a_stop_iteration_of_the_first_input_is_raised_as_a_runtime_error(clips, workers):
+    @rowwise
+    def stops(frames):
+        raise StopIteration('no frame')
+    with pytest.raises(RuntimeError) as raised:
+        _wrapper(stops)._from_paths(clips, LAYERS)
+    assert isinstance(raised.value.__cause__, StopIteration)
+
+
+def test_functions_whose_probe_passed_are_not_probed_again(clips, workers):
+    seen = []
+    wrapper = _wrapper(rowwise(_threads(_frames_to_tensor, seen)))
+    first = _values(wrapper, clips)
+    assert len(seen) == len(clips) + 1                      # the first use: the first clip twice
+    assert _values(wrapper, clips).tobytes() == first.tobytes()
+    assert len(seen) == 2 * len(clips) + 1                  # the second use: each clip once
