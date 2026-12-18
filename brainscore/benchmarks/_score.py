@@ -524,7 +524,7 @@ def checked_table(table, rule: Mapping) -> tuple:
             for fold, label in enumerate(table['fold'].values):
                 rows = (participants == participant) & counted[fold]
                 c = float(np.median(table['ceiling'].values[fold][rows]))
-                if not c > 0:           # a single unit at or below 0 stays when the median is above 0 (Allen2022)
+                if not (math.isfinite(c) and c > 0):     # a unit at or below 0 stays if the median is above 0
                     raise ValueError(f'{participant}, fold {label}: the ceiling of the selected units is {c}: no '
                                      'ceiling to divide by.')
     return table, rule
@@ -602,7 +602,7 @@ def region_score(score, mask=None) -> float:
             if normalize is not None:
                 c = (float(np.median(ceiling[fold][rows])) if rule['ceiling'] == _MEDIAN_CEILING
                      else float(rule['ceiling_value']))
-                if not c > 0:           # the check of the benchmarks before they divide (Allen2022 keeps a 0 unit)
+                if not (math.isfinite(c) and c > 0):     # the check of the benchmarks before they divide
                     raise ValueError(f'{participant}, fold {table["fold"].values[fold]}: the ceiling of the selected '
                                      f'units is {c}: no ceiling to divide by.')
                 m = normalize(m, c)

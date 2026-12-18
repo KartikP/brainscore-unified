@@ -288,6 +288,26 @@ def test_a_voxel_benchmark_with_a_median_ceiling_at_or_below_0_is_refused():
         brainscore.score(_model(), benchmark, check_mem=False)
 
 
+@pytest.mark.filterwarnings('ignore:overflow encountered:RuntimeWarning')
+@pytest.mark.parametrize('dtype', [np.float64, np.float32])
+def test_a_median_ceiling_that_overflows_to_inf_is_refused(dtype):
+    """The cases of the review: the median of two finite ceilings at the largest float is inf."""
+    top = np.finfo(dtype).max
+    table = unit_rows('subj01', np.array([0.25, 0.75], dtype=dtype), ceiling=np.array([top, top], dtype=dtype),
+                      counted=True, space='fsaverage', index=[0, 1])
+    with pytest.raises(ValueError, match='is inf: no ceiling to divide by'):
+        benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=table, unit_rule=_allen_rule())
+    if dtype == np.float64:          # voxel_score takes the median in float64: a float32 maximum does not overflow
+        with pytest.raises(ValueError, match='is inf: no ceiling to divide by'):
+            voxel_score(_stand_in(), np.array([0.25, 0.75]), np.array([top, top]),
+                        units={'participant': 'p', 'space': 's', 'index': [0, 1]})
+    table = unit_rows('subj01', np.array([0.25, 0.75, 0.5], dtype=dtype), counted=True, space='fsaverage',
+                      ceiling=np.array([top, top, 0.4], dtype=dtype), index=[0, 1, 2])
+    score = benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=table, unit_rule=_allen_rule())
+    with pytest.raises(ValueError, match='is inf: no ceiling to divide by'):        # a finite median in the table
+        region_score(score, {'index': [0, 1]})
+
+
 def test_single_units_at_or_below_0_stay_when_the_median_ceiling_is_above_0():
     table = _table(ceiling=np.array([-0.1, 0.5, 0.6]))
     score = benchmark_score(_stand_in(), raw=0.5, metric='r', unit_scores=table, unit_rule=_allen_rule())
