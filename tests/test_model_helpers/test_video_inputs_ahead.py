@@ -202,54 +202,52 @@ def test_functions_whose_probe_passed_are_not_probed_again(clips, workers):
     assert len(seen) == 2 * len(clips) + 1                  # the second use: each clip once
 
 
-def _mark_name():
-    def function():
-        pass
-    return next(name for name, value in vars(rowwise(function)).items() if value is function)
-
-
 @dataclasses.dataclass(unsafe_hash=True)
 class ByThread:
-    """Equal for every ``delta`` (and equal hashes); a worker adds ``delta``: rowwise only for ``delta=0``."""
+    """Equal for every ``delta`` (and equal hashes); in a worker ``prepare`` adds ``delta``: rowwise only for
+    ``delta=0``. The registry of probed functions keeps a bound method by its function and its owner."""
     delta: int = dataclasses.field(compare=False)
 
-    def __call__(self, frames):
+    @rowwise
+    def prepare(self, frames):
         worker = threading.current_thread() is not threading.main_thread()
         return _frames_to_tensor(frames) + self.delta * worker
 
 
-def test_two_equal_callables_are_probed_each_by_its_identity(clips, workers):
-    first, second = rowwise(ByThread(0)), rowwise(ByThread(1))
+def test_the_methods_of_two_equal_owners_are_probed_each_by_its_identity(clips, workers):
+    first, second = ByThread(0), ByThread(1)
     assert first == second and hash(first) == hash(second)
-    _values(_wrapper(first), clips)
+    _values(_wrapper(first.prepare), clips)
     with pytest.raises(RowwiseMarkError, match='ByThread'):
-        _values(_wrapper(second), clips)
+        _values(_wrapper(second.prepare), clips)
 
 
-def test_a_callable_whose_equality_raises_runs_ahead(clips, workers):
+def test_a_method_whose_owner_raises_in_its_equality_runs_ahead(clips, workers):
     class Strict:
         def __eq__(self, other):
             raise AssertionError('compared')
         __hash__ = object.__hash__
 
-        def __call__(self, frames):
+        @rowwise
+        def prepare(self, frames):
             return _frames_to_tensor(frames)
-    marked = rowwise(Strict())
+    marked = Strict().prepare
     assert _values(_wrapper(marked), clips).tobytes() == _values(_wrapper(_frames_to_tensor), clips).tobytes()
     assert _values(_wrapper(marked), clips).tobytes() == _values(_wrapper(_frames_to_tensor), clips).tobytes()
 
 
-def test_an_unhashable_callable_is_not_probed_again_from_a_hook(clips, workers):
+def test_a_method_of_an_unhashable_owner_is_not_probed_again_from_a_hook(clips, workers):
     @dataclasses.dataclass
     class Counted:
         calls: list
 
-        def __call__(self, frames):
+        @rowwise
+        def prepare(self, frames):
             self.calls.append(1)
             return _frames_to_tensor(frames)
-    preprocessing = rowwise(Counted([]))
+    owner = Counted([])
     with pytest.raises(TypeError):
-        hash(preprocessing)
+        hash(owner)
     inner = []
 
     def nesting(output):
@@ -257,25 +255,29 @@ def test_an_unhashable_callable_is_not_probed_again_from_a_hook(clips, workers):
             inner.append(None)
             inner[0] = wrapper._from_paths(clips[3:], LAYERS).values
         return output
-    wrapper = _wrapper(preprocessing)
+    wrapper = _wrapper(owner.prepare)
     wrapper._post_hook_fn = nesting
     values = _values(wrapper, clips[:4])
-    assert len(preprocessing.calls) == 4 + 1 + 2                 # the outer probe once, the nested call not probed
+    assert len(owner.calls) == 4 + 1 + 2                         # the outer probe once, the nested call not probed
     plain = _wrapper(_frames_to_tensor)
     assert values.tobytes() == _values(plain, clips[:4]).tobytes()
     assert inner[0].tobytes() == _values(plain, clips[3:]).tobytes()
 
 
-def test_a_marked_callable_without_weak_references_runs_the_present_loop(clips, workers):
+def test_a_method_of_an_owner_without_weak_references_runs_the_present_loop(clips, workers):
     seen = []
 
-    def call(self, frames):
-        seen.append(threading.get_ident())
-        return _frames_to_tensor(frames)
-    Slotted = type('Slotted', (), {'__slots__': (_mark_name(),), '__call__': call})
-    preprocessing = rowwise(Slotted())
+    class Slotted:
+        __slots__ = ()
+
+        @rowwise
+        def prepare(self, frames):
+            seen.append(threading.get_ident())
+            return _frames_to_tensor(frames)
+    owner = Slotted()
     with pytest.raises(TypeError):
-        weakref.ref(preprocessing)
-    values = _values(_wrapper(preprocessing), clips)
+        weakref.ref(owner)
+    values = _values(_wrapper(owner.prepare), clips)
     assert values.tobytes() == _values(_wrapper(_frames_to_tensor), clips).tobytes()
     assert seen == [threading.get_ident()] * len(clips)          # no probe, no worker
+

@@ -95,3 +95,62 @@ def test_marked_and_unmarked_functions_have_the_same_cache_key():
     after = {'function': fingerprint(sampler), 'partial': fingerprint(partial),
              'settings': fingerprint({'_preprocessing': partial, '_frame_sampler': sampler})}
     assert after == before
+
+
+class _Callable:
+    def __call__(self, values):
+        return values
+
+
+class _Configured:
+    def cache_config(self):
+        return {'factor': 2}
+
+    def __call__(self, values):
+        return values
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('value', [_Callable(), _Configured(), _Callable, functools.partial],
+                         ids=['callable object', 'object with cache_config', 'class', 'partial type'])
+def test_an_object_whose_key_could_read_the_mark_is_refused(value):
+    """A callable object holds an attribute in its state, which its store key reads; only a function and a partial
+    take the mark."""
+    from brainscore_core.extraction_cache import fingerprint
+    before = fingerprint(value)
+    with pytest.raises(TypeError, match='function or a functools.partial'):
+        rowwise(value)
+    assert MARK not in vars(value) and fingerprint(value) == before
+
+
+def _accepted():
+    """Each form that ``rowwise`` takes: a function, a lambda, a nested function with a closure, a function of a
+    class body, a partial, and a partial of a marked function."""
+    factor = 3
+
+    def nested(values):
+        return [value * factor for value in values]
+
+    class Body:
+        def prepare(self, values):
+            return values
+
+    @rowwise
+    def marked(values):
+        return values
+    def function(values):
+        return values
+    return {'function': function, 'lambda': lambda values: values, 'closure': nested,
+            'class body': Body.__dict__['prepare'], 'partial': functools.partial(_scale, factor=3),
+            'partial of a marked function': functools.partial(marked)}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('name', list(_accepted()))
+def test_each_accepted_form_keeps_its_store_key(name):
+    from brainscore_core.extraction_cache import extraction_fingerprint, fingerprint
+    form = _accepted()[name]
+    before = fingerprint(form), extraction_fingerprint({'_preprocessing': form})
+    assert rowwise(form) is form and _carries(form)
+    assert (fingerprint(form), extraction_fingerprint({'_preprocessing': form})) == before
+    assert before[1] is not None
