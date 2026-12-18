@@ -19,8 +19,10 @@ The lane plan is fixed: all ``gpu_heavy`` rows in lane 0, so that two of them ne
 same time. In a run of more than one lane, a ``different`` row is run again alone after the
 lanes end; that run gives the verdict, and ``lane_effect`` says whether the two values differ.
 Each row records the peak memory of its process: ``peak_host_kib`` (the maximum resident size,
-``ru_maxrss``, in KiB) and ``peak_gpu_bytes`` (``torch.cuda.max_memory_allocated``; None when the
-row did not import torch or has no GPU); both are None for a row without a score.
+``ru_maxrss``, in KiB) and ``peak_gpu_bytes`` (the sum of ``torch.cuda.max_memory_allocated`` over
+the devices: the peak of each device, which can come at different times, so with more than one
+device it is an upper bound of the peak at one time; None when the row did not import torch or has
+no GPU); both are None for a row without a score.
 
 A reference row is compared when its fingerprint, accelerator and thread record are stated and
 equal on both sides and all four commits of the code under test are known; the commits of the
@@ -317,8 +319,9 @@ def _child(argv: List[str]) -> int:
 
 def _peak_memory() -> dict:
     """The peak memory of this process: ``peak_host_kib`` (``ru_maxrss`` in KiB; the value of macOS is
-    in bytes) and ``peak_gpu_bytes`` (``torch.cuda.max_memory_allocated`` of all devices; None when
-    torch is not imported or has no GPU). Imports nothing."""
+    in bytes) and ``peak_gpu_bytes`` (the sum of the peaks of the devices,
+    ``torch.cuda.max_memory_allocated`` of each, which can come at different times; None when torch
+    is not imported or has no GPU). Imports nothing."""
     host = None
     if resource is not None:
         host = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
