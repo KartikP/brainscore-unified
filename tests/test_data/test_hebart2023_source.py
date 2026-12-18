@@ -158,3 +158,12 @@ def test_pickled_labels_are_read_for_every_protocol(tmp_path, protocol):
             pickle.dumps(np.array([np.int64(t) for t in range(7)], dtype=object), protocol), dtype=np.uint8)
         assert source.labels(handle['ResponseData/block0_items']) == [str(t) for t in range(7)]
 
+
+
+@pytest.mark.parametrize('installed', [True, False])
+def test_the_reader_loads_the_hdf5plugin_filters_when_installed(tmp_path, monkeypatch, installed):
+    import sys
+    import types
+    monkeypatch.setitem(sys.modules, 'hdf5plugin', types.ModuleType('hdf5plugin') if installed else None)
+    write_responses(tmp_path / 'r.h5', np.zeros((11, 7)), np.arange(7), labels='pickled')
+    assert Responses(tmp_path / 'r.h5', 11, 7).layout['hdf5plugin'] is installed

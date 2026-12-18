@@ -143,6 +143,15 @@ def labels(dataset) -> list:
     return _text(dataset[()])
 
 
+def _load_filters() -> bool:
+    """Registers the HDF5 filters of ``hdf5plugin`` (blosc, lz4, zstd and others) with h5py, when it is installed."""
+    try:
+        import hdf5plugin  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 def _trial_id(label: str):
     return int(float(label)) if re.fullmatch(r'-?\d+(\.0+)?', label) else None
 
@@ -156,6 +165,7 @@ class Responses:
 
     def __init__(self, path: Path, n_voxels: int, n_trials: int):
         import h5py
+        self.filters = _load_filters()
         self.path, self.n_voxels, self.n_trials = Path(path), n_voxels, n_trials
         with h5py.File(self.path, 'r') as handle:
             found = {}
@@ -217,7 +227,7 @@ class Responses:
                        'compression': values.compression, 'filters': sorted(str(f) for f in values._filters),
                        'voxel_id': ('column of the trial block' if self.voxel_ids and self.voxel_ids[0] == name else
                                     'own block' if self.voxel_ids else 'index'),
-                       'pickled labels': pickled}
+                       'pickled labels': pickled, 'hdf5plugin': self.filters}
         self.dtype = np.dtype(dtype)
 
     def _ids(self, group, block: np.ndarray, start: int, stop: int) -> np.ndarray:
