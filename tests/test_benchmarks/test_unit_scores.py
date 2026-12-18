@@ -162,15 +162,68 @@ def test_a_surface_map_reads_the_r_of_one_participant_from_the_table():
                       fold=('f1', 'f2'))]
     score = Score(0.0)
     score.attrs['unit_scores'] = rows[0]
-    full = _from_table(score, 10, None)
+    full = _from_table(score, 'fsaverage5', 10, None)
     assert np.allclose(full[[3, 7]], [0.2, 0.3]) and np.isnan(np.delete(full, [3, 7])).all()
     plain = np.arange(4.0)
-    assert _from_table(plain, 4, None) is plain                 # an array is drawn as it is
+    assert _from_table(plain, 'fsaverage5', 4, None) is plain                 # an array is drawn as it is
     score.attrs['unit_scores'] = join_unit_rows([rows[0], unit_rows('b', [[0.5, 0.6], [0.5, 0.6]], counted=True,
                                                                     space='fsaverage5', index=[0, 1], fold=('f1', 'f2'))])
     with pytest.raises(ValueError, match='name the one'):
-        _from_table(score, 10, None)
-    assert _from_table(score, 10, 'b')[1] == pytest.approx(0.6)
+        _from_table(score, 'fsaverage5', 10, None)
+    assert _from_table(score, 'fsaverage5', 10, 'b')[1] == pytest.approx(0.6)
+
+
+def _table_score(space, index):
+    score = Score(0.5)
+    score.attrs['unit_scores'] = unit_rows('sub-01', [0.5], counted=True, space=space, index=[index])
+    return score
+
+
+@pytest.mark.parametrize('space, index, refusal', [
+    ('native-T1w', 19, 'in the space'),          # a voxel of a participant's own grid is not a vertex
+    ('schaefer1000', 19, 'in the space'),        # a parcel is not a vertex
+    ('fsaverage', 19, 'in the space'),           # another surface
+    ('fsaverage5', 20484, 'outside'),            # past the last vertex
+])
+def test_the_vertex_map_refuses_a_table_of_another_space_or_outside_its_grid(space, index, refusal):
+    from brainscore.visualization.brain_map import vertex_surface_map
+    with pytest.raises(ValueError, match=refusal):          # refused before nilearn is imported: no download
+        vertex_surface_map(_table_score(space, index), resolution='fsaverage5')
+
+
+@pytest.mark.parametrize('space, index, refusal', [
+    ('native-T1w', 19, 'in the space'),
+    ('fsaverage5', 19, 'in the space'),
+    ('schaefer400', 19, 'in the space'),         # another atlas size
+    ('schaefer1000', 1000, 'outside'),
+])
+def test_the_parcel_map_refuses_a_table_of_another_space_or_outside_its_atlas(space, index, refusal):
+    from brainscore.visualization.brain_map import cortical_surface_map
+    with pytest.raises(ValueError, match=refusal):
+        cortical_surface_map(_table_score(space, index), n_parcels=1000)
+
+
+def test_each_renderer_draws_a_table_of_its_own_space(monkeypatch):
+    """The two renderers with the surface and the atlas replaced by small made-up ones: no download."""
+    import sys
+    import types
+    from brainscore.visualization import brain_map
+    drawn = []
+    fsavg = {f'{kind}_{side}': None for kind in ('infl', 'sulc') for side in ('left', 'right')}
+    datasets = types.SimpleNamespace(fetch_surf_fsaverage=lambda mesh: fsavg)
+    nilearn = types.ModuleType('nilearn')
+    nilearn.datasets, nilearn.plotting = datasets, types.SimpleNamespace()
+    monkeypatch.setitem(sys.modules, 'nilearn', nilearn)
+    monkeypatch.setitem(sys.modules, 'nilearn.datasets', datasets)
+    monkeypatch.setitem(sys.modules, 'nilearn.plotting', nilearn.plotting)
+    monkeypatch.setattr(brain_map, '_safe_plot_surf', lambda plotting, surf, values, **kw: drawn.append(values) or 'figure')
+    labels = np.array([0, 1, 2, 3])          # each vertex of a hemisphere in a parcel; 0 is the background
+    monkeypatch.setattr(brain_map, 'fetch_schaefer_fsaverage_annot',
+                        lambda **kw: (labels, labels, [b'Background'] + [b'p'] * 500, [b'Background'] + [b'p'] * 500))
+    assert brain_map.vertex_surface_map(_table_score('fsaverage5', 19), resolution='fsaverage5') == 'figure'
+    assert drawn[-1].size == 10242 and drawn[-1][19] == 0.5 and np.isnan(np.delete(drawn[-1], 19)).all()
+    assert brain_map.cortical_surface_map(_table_score('schaefer1000', 1), n_parcels=1000) == 'figure'
+    assert drawn[-1][2] == 0.5 and np.isnan(drawn[-1][[0, 1, 3]]).all()      # parcel 1 has the annot label 2
 
 
 def _voxel_score_calls_without_units(cls) -> list:

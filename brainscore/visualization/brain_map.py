@@ -41,9 +41,11 @@ SCHAEFER_7NETWORKS = ['Vis', 'SomMot', 'DorsAttn', 'SalVentAttn', 'Limbic',
 _SURFACE_VERTICES = {'fsaverage5': 20484, 'fsaverage6': 81924, 'fsaverage': 327684}
 
 
-def _from_table(values, size: int, participant: Optional[str]):
+def _from_table(values, space: str, size: int, participant: Optional[str]):
     """``values`` itself, or for a score with a table of the units (``unit_scores``) the r of ``participant`` (the
-    only one when None) in a space of ``size`` units: the mean over the folds at each ``index``, NaN elsewhere."""
+    only one when None) in the space that the renderer draws, ``space`` of ``size`` units: the mean over the folds at
+    each ``index``, NaN elsewhere. A participant whose rows are in another space, or whose index is outside the
+    ``size`` units, is an error: its values would be drawn at the wrong places."""
     attrs = getattr(values, 'attrs', None)
     if not isinstance(attrs, dict) or 'unit_scores' not in attrs:
         return values
@@ -55,8 +57,15 @@ def _from_table(values, size: int, participant: Optional[str]):
     rows = table['participant'].values == participant
     if not rows.any():
         raise ValueError(f'the score has no participant {participant!r}; it has {names}')
+    spaces = sorted(set(table['space'].values[rows].tolist()))
+    if spaces != [space]:
+        raise ValueError(f'the units of {participant!r} are in the space {spaces}; this renderer draws {space!r}')
+    index = table['index'].values[rows]
+    if size <= 0 or index.min() < 0 or index.max() >= size:
+        raise ValueError(f'an index of {participant!r} is outside the {size} units of {space!r} '
+                         f'(index {index.min()} to {index.max()})')
     full = np.full(size, np.nan)
-    full[table['index'].values[rows]] = table['r'].values[:, rows].mean(axis=0)
+    full[index] = table['r'].values[:, rows].mean(axis=0)
     return full
 
 
@@ -271,10 +280,11 @@ def vertex_surface_map(vertex_values: np.ndarray, *,
     "predicted nothing here" instead of "not measured here".
 
     ``vertex_values`` can also be a score with a table of the units on this
-    surface (``unit_scores``): the r of ``participant`` (needed when the score has
-    more than one) is drawn at its vertices, the mean over the folds, NaN elsewhere.
+    surface (``unit_scores`` in the space ``resolution``): the r of ``participant``
+    (needed when the score has more than one) is drawn at its vertices, the mean
+    over the folds, NaN elsewhere. A table in another space is refused.
     """
-    vertex_values = _from_table(vertex_values, _SURFACE_VERTICES.get(resolution, 0), participant)
+    vertex_values = _from_table(vertex_values, resolution, _SURFACE_VERTICES.get(resolution, 0), participant)
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -321,11 +331,12 @@ def cortical_surface_map(parcel_values: np.ndarray, *, n_parcels: int = 1000,
 
     ``parcel_values`` is length ``n_parcels`` (500/hemi in canonical LH-then-RH
     order), or a score with a table of the units on these parcels
-    (``unit_scores``; the r of ``participant``, needed when the score has more
-    than one). nilearn + nibabel required; both imported lazily. Returns the PNG
+    (``unit_scores`` in the space ``schaefer<n_parcels>``; the r of
+    ``participant``, needed when the score has more than one; another space is
+    refused). nilearn + nibabel required; both imported lazily. Returns the PNG
     path (if ``out_png``) or the matplotlib Figure.
     """
-    parcel_values = _from_table(parcel_values, n_parcels, participant)
+    parcel_values = _from_table(parcel_values, f'schaefer{n_parcels}', n_parcels, participant)
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
