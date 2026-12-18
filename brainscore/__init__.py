@@ -16,6 +16,7 @@ from typing import Dict, Any, Callable, Optional
 
 from .brainscore_model import BrainScoreModel
 from ._declared import declares
+from ._marks import rowwise
 from .selection import (
     CompositeSelector, FunctionalSelection, IndexSelection, LayerSelector,
     RandomSelection, UnitSelection, UnitSelector,
@@ -29,7 +30,7 @@ __all__ = [
     'data_builder_registry', 'tool_registry', 'LoadError', 'list_models', 'list_benchmarks', 'list_metrics',
     'list_data', 'list_tools',
     'load_model', 'load_benchmark', 'load_metric', 'load_dataset', 'load_stimulus_set', 'load_tool', 'score',
-    'PluginNotFoundError', 'BrainScoreModel', 'declares',
+    'PluginNotFoundError', 'BrainScoreModel', 'declares', 'rowwise',
     'CompositeSelector', 'FunctionalSelection', 'IndexSelection', 'LayerSelector', 'RandomSelection',
     'UnitSelection', 'UnitSelector', 'Subject', 'Benchmark', 'Metric', 'Score',
 ]
