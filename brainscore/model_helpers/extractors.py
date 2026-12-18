@@ -353,29 +353,37 @@ class RowwiseMarkError(ValueError):
     """Two calls of functions that carry the ``rowwise`` mark gave different inputs for the first item."""
 
 
-# The marked functions whose probe passed: an object, or the object of a bound method, with the functions of it
-# that passed. They are not probed again.
-_VERIFIED = weakref.WeakKeyDictionary()
+# The marked functions whose probe passed, by identity: the key is the ``id`` of the callable (for a bound method,
+# of its object and of its function) and the value is the object itself, held weakly. An entry counts only when its
+# live value is the same object, so no ``__eq__`` or ``__hash__`` of a callable is ever called.
+_VERIFIED = weakref.WeakValueDictionary()
 
 
-def _owner_and_function(function):
-    return getattr(function, '__self__', function), getattr(function, '__func__', None)
+def _identity(function):
+    """The registry key and the object of ``function``: for a bound method its object, else the callable itself."""
+    owner = getattr(function, '__self__', None)
+    if owner is not None and getattr(function, '__func__', None) is not None:
+        return (id(owner), id(function.__func__)), owner
+    return (id(function), None), function
+
+
+def _weak(function) -> bool:
+    """True when the object of ``function`` can have a weak reference."""
+    try:
+        weakref.ref(_identity(function)[1])
+    except TypeError:
+        return False
+    return True
 
 
 def _verified(function) -> bool:
-    owner, method = _owner_and_function(function)
-    try:
-        return method in _VERIFIED.get(owner, ())
-    except TypeError:                                       # an object without weak references: probed each time
-        return False
+    key, owner = _identity(function)
+    return _VERIFIED.get(key) is owner
 
 
 def _remember(function):
-    owner, method = _owner_and_function(function)
-    try:
-        _VERIFIED.setdefault(owner, set()).add(method)
-    except TypeError:
-        pass
+    key, owner = _identity(function)
+    _VERIFIED[key] = owner
 
 
 class _AfterFirst:
@@ -396,20 +404,22 @@ def inputs_ahead(prepare: Callable, items, marked):
     """A source whose ``next()`` gives ``prepare(item)`` for each of ``items`` in order, prepared in worker threads
     ahead of its use (``_ahead.Ahead``); None when the loop keeps its present statements.
 
-    None unless ``marked`` names functions that all carry the mark of ``brainscore.rowwise`` and there are two items
-    or more. A probe of the first use: the first item is prepared in this thread, then in a worker; not at the same
-    time, so a processor that sets itself up at its first call (a fast tokenizer its padding) is never called twice
-    at once. When the two differ bit for bit, or the worker raises, ``RowwiseMarkError`` names the functions. No
-    fallback: the probe already called a function with state, so a loop without the mark would no longer give its
-    present values. Functions whose probe passed are not probed again (so a nested call, for example from a batch
-    hook, never raises it); the probe of one item of the first use is a check, not a proof of the mark. A
-    ``StopIteration`` of ``prepare`` is raised as a ``RuntimeError`` from it, here as in ``_ahead.Ahead``. No
-    attribute of the extractor changes, so code that reads the extractor during the loop, or calls it again, sees it
-    as it is; a nested call builds its own source. An error of ``prepare`` is raised by the ``next()`` of its item,
-    with its own type; leaving the context cancels the work that did not start.
+    None unless ``marked`` names functions that all carry the mark of ``brainscore.rowwise`` and can have a weak
+    reference, and there are two items or more. A probe of the first use: the first item is prepared in this thread,
+    then in a worker; not at the same time, so a processor that sets itself up at its first call (a fast tokenizer
+    its padding) is never called twice at once. When the two differ bit for bit, or the worker raises,
+    ``RowwiseMarkError`` names the functions. No fallback: the probe already called a function with state, so a loop
+    without the mark would no longer give its present values. Functions whose probe passed are not probed again (by
+    identity, so a nested call, for example from a batch hook, never raises it); the probe of one item of the first
+    use is a check, not a proof of the mark. A ``StopIteration`` of ``prepare`` is raised as a ``RuntimeError`` from
+    it, here as in ``_ahead.Ahead``. No attribute of the extractor changes, so code that reads the extractor during
+    the loop, or calls it again, sees it as it is; a nested call builds its own source. An error of ``prepare`` is
+    raised by the ``next()`` of its item, with its own type; leaving the context cancels the work that did not
+    start.
     """
     items = list(items)
-    if len(items) < 2 or not marked or not all(_rowwise(function) for function in marked):
+    if (len(items) < 2 or not marked or not all(_rowwise(function) for function in marked)
+            or not all(_weak(function) for function in marked)):
         yield None
         return
     names = ', '.join(repr(getattr(function, '__qualname__', function)) for function in marked)
