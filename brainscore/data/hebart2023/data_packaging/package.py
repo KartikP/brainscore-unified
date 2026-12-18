@@ -35,10 +35,10 @@ Output (``--out``):
 - ``files.csv``: the source files of every participant with the bytes and checksum that OpenNeuro states.
 - per participant ``sub-XX/``: ``voxels.csv`` (the voxel table, one row per voxel of the brain mask in ``voxel_id``
   order, with ``region``, the first region of ``REGIONS`` that the voxel is in, else ``other``, and ``stored``,
-  ``nc_testset`` strictly above 10 percent); ``sub-XX_space-T1w_mask.nii.gz`` (the brain mask, unchanged:
-  ``nilearn.masking.unmask(values, mask)`` puts a value of each voxel in ``voxel_id`` order at its place);
-  ``layout.json`` (what the build found: the layout and type of the responses, the counts, and whether the voxel
-  coordinates of the table are the places of the mask voxels in C order); and ``ses-NN/trials.nc`` for each session:
+  ``nc_testset`` strictly above 10 percent); ``sub-XX_space-T1w_mask.nii.gz`` (the brain mask,
+  unchanged); ``layout.json`` (what the build found: the layout and type of the responses, the counts, whether the
+  voxel coordinates of the table are the places of the mask voxels in C order, the order in which
+  ``nilearn.masking.unmask(values, mask)`` puts the values, and whether they map one to one onto the mask voxels); and ``ses-NN/trials.nc`` for each session:
   ``presentation`` x ``neuroid``, every trial of the session in ``trial_id`` order and every voxel of the brain mask,
   the source values in their source type. ``presentation``: ``stimulus_id``, ``concept``, ``trial_id``,
   ``trial_type``, ``split``, ``session``, ``run``, ``repetition`` (a test image: its place among its 12 trials, by
@@ -149,8 +149,10 @@ def voxel_table(path: Path) -> pd.DataFrame:
 # --- the mask ----------------------------------------------------------------------------------------
 
 def mask_facts(path: Path, voxels: pd.DataFrame) -> dict:
-    """The voxel count of the mask (it must equal the table) and whether the coordinates of the table are the places
-    of the mask voxels in C order (the order of ``nilearn.masking.unmask``)."""
+    """The voxel count of the mask (it must equal the table); whether the coordinates of the table are the places of
+    the mask voxels in C order (the order of ``nilearn.masking.unmask``); and whether they are a one-to-one map onto
+    the mask voxels (distinct, inside the mask), the map to use when the order differs. Neither stops the build:
+    ``layout.json`` records them, and a map of values reads them."""
     import nibabel
     mask = np.asarray(nibabel.load(str(path)).dataobj) > 0
     places = np.argwhere(mask)
@@ -158,9 +160,12 @@ def mask_facts(path: Path, voxels: pd.DataFrame) -> dict:
         raise ValueError(f'{path.name}: {len(places)} brain-mask voxels, {len(voxels)} rows in the voxel table')
     table = voxels[['voxel_x', 'voxel_y', 'voxel_z']].to_numpy()
     same = np.all(places == table, axis=1)
+    inside = np.all((table >= 0) & (table < mask.shape), axis=1)
+    one_to_one = bool(inside.all() and mask[tuple(table.T)].all() and len(np.unique(table, axis=0)) == len(table))
     return {'mask voxels': int(len(places)), 'mask shape': list(mask.shape),
             'coordinates are the mask places in C order': bool(same.all()),
-            'first voxel that differs': None if same.all() else int(np.argmin(same))}
+            'first voxel that differs': None if same.all() else int(np.argmin(same)),
+            'coordinates map one to one onto the mask voxels': one_to_one}
 
 
 # --- the output --------------------------------------------------------------------------------------

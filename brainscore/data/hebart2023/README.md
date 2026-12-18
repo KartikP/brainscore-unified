@@ -15,9 +15,10 @@ build in `$BRAINSCORE_DATA_HOME/packaged/hebart2023-things-fmri/` when it is the
 Brain-Score storage and checked against the sha1 that `data_packaging/expected.json` records. Until a build is
 recorded there, package the data on your machine with the command below.
 
-Index and regions. `voxel_id` is the place of the voxel in the order of the brain mask:
-`nilearn.masking.unmask(values, mask)` puts the value of each voxel at its place (`layout.json` of each participant
-states whether the voxel coordinates of the table agree). The regions overlap; `region` is the first label of this
+Index and regions. `voxel_id` is the authors' voxel index, kept as it is. `layout.json` of each participant states
+whether the voxel coordinates of the table are the places of the mask voxels in C order (then
+`nilearn.masking.unmask(values, mask)` puts the value of each voxel at its place) and whether they map one to one onto
+the mask voxels (then a map puts each value at its `voxel_x`, `voxel_y`, `voxel_z`). The regions overlap; `region` is the first label of this
 order that the voxel is in, else `other`: V1, V2, V3, hV4, VO1, VO2, LO1 (prf), LO2 (prf), TO1, TO2, V3a, V3b,
 lFFA, rFFA, lOFA, rOFA, lSTS, rSTS, lEBA, rEBA, lPPA, rPPA, lRSC, rRSC, lTOS, rTOS, lLOC, rLOC. sub-03 has no
 lSTS and rSTS columns. For any other mask, use the membership columns of `load_voxels`.

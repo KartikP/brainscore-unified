@@ -129,6 +129,27 @@ def test_a_mask_with_another_voxel_count_stops_the_build(tmp_path):
         package(tmp_path / 'source', tmp_path / 'out', tmp_path / 'work', part='sub-01')
 
 
+def _swap_two_places(participant, kind, table):
+    if kind == 'voxels':
+        table.loc[[0, 1], ['voxel_x', 'voxel_y', 'voxel_z']] = table.loc[[1, 0], ['voxel_x', 'voxel_y', 'voxel_z']].to_numpy()
+
+
+def _a_place_outside_the_mask(participant, kind, table):
+    if kind == 'voxels':
+        table.loc[0, ['voxel_x', 'voxel_y', 'voxel_z']] = [99, 0, 0]
+
+
+@pytest.mark.parametrize('change, in_order, one_to_one', [(None, True, True), (_swap_two_places, False, True),
+                                                          (_a_place_outside_the_mask, False, False)])
+def test_the_layout_records_whether_the_coordinates_follow_the_mask(tmp_path, change, in_order, one_to_one):
+    make_source(tmp_path / 'source', participants=('sub-01',), change=change)
+    package(tmp_path / 'source', tmp_path / 'out', tmp_path / 'work', part='sub-01')
+    layout = json.loads((tmp_path / 'out' / 'sub-01' / 'layout.json').read_text())
+    assert layout['coordinates are the mask places in C order'] is in_order
+    assert layout['first voxel that differs'] == (None if in_order else 0)
+    assert layout['coordinates map one to one onto the mask voxels'] is one_to_one
+
+
 def test_a_wrong_checksum_stops_the_build(tmp_path):
     make_source(tmp_path / 'source', participants=('sub-01',))
     name = file_name('sub-01', 'responses')
