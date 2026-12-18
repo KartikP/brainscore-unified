@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@article{DBLP:journals/corr/abs-1807-11164,
   title = {ShuffleNet {V2:} Practical Guidelines for Efficient {CNN} Architecture Design},
@@ -33,7 +33,7 @@ def get_model():
 
     # IMAGENET1K_V1 is the weight set of the old argument pretrained=True of the brainscore_vision plugin.
     model = torchvision.models.shufflenet_v2_x1_0(weights='IMAGENET1K_V1')
-    preprocessing = functools.partial(load_preprocess_images, image_size=224)
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=224))
     wrapper = PytorchWrapper(identifier='shufflenet_v2_x1_0', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     wrapper.image_size = 224

@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@InProceedings{pmlr-v97-tan19a,
   title = {{E}fficient{N}et: Rethinking Model Scaling for Convolutional Neural Networks},
@@ -38,8 +38,8 @@ def get_model():
 
     model = EfficientNet.from_pretrained('efficientnet-b7', advprop=True)
     model.set_swish(memory_efficient=False)
-    preprocessing = functools.partial(load_preprocess_images, image_size=224,
-                                      normalize_mean=(0.5, 0.5, 0.5), normalize_std=(0.5, 0.5, 0.5))
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=224,
+                                              normalize_mean=(0.5, 0.5, 0.5), normalize_std=(0.5, 0.5, 0.5)))
     wrapper = PytorchWrapper(identifier='AdvProp_efficientnet-b7', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     # The logits are the classifier _fc, as the brainscore_vision plugin states; without this line the extractor

@@ -12,6 +12,7 @@ def scaling_extractor(identifier, build_network, url, file_name, state_key='mode
     import functools
 
     import torch
+    from brainscore import rowwise
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 
     model = build_network()
@@ -24,7 +25,7 @@ def scaling_extractor(identifier, build_network, url, file_name, state_key='mode
     state_dict = state_dict['state'][state_key]
     state_dict = {key.replace('module.', ''): value for key, value in state_dict.items()}
     model.load_state_dict(state_dict, strict=True)
-    preprocessing = functools.partial(_load_preprocess_images, resize_size=resize_size, crop_size=crop_size)
+    preprocessing = rowwise(functools.partial(_load_preprocess_images, resize_size=resize_size, crop_size=crop_size))
     wrapper = PytorchWrapper(identifier=identifier, model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     return wrapper

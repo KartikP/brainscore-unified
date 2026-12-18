@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """"""
 
@@ -34,7 +34,7 @@ def get_model():
     # strict=False as in the brainscore_vision plugin: a module the file does not hold keeps its random start.
     model.load_state_dict(torch.load(weights_path, map_location='cpu'), strict=False)
     model.eval()
-    preprocessing = functools.partial(load_preprocess_images, image_size=224)
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=224))
     wrapper = PytorchWrapper(identifier='resnet50-moclr8deg', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     return wrapper

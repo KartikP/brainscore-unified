@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@InProceedings{pmlr-v97-tan19a,
                 title = 	 {{E}fficient{N}et: Rethinking Model Scaling for Convolutional Neural Networks},
@@ -78,8 +78,8 @@ def get_model():
         model = timm.create_model('tf_efficientnet_b1_ns', pretrained=True)
     finally:
         ssl._create_default_https_context = checked
-    preprocessing = functools.partial(load_preprocess_images_custom,
-                                      preprocess_images=custom_image_preprocess)
+    preprocessing = rowwise(functools.partial(load_preprocess_images_custom,
+                                              preprocess_images=custom_image_preprocess))
     # The extractor identifier of the brainscore_vision plugin, so that both share one activation store.
     wrapper = PytorchWrapper(identifier='my-model', model=model, preprocessing=preprocessing, batch_size=8)
     wrapper.independent_layers = True

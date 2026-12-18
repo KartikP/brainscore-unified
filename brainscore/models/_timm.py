@@ -9,13 +9,14 @@ def timm_extractor(timm_name, identifier):
     import functools
 
     import timm
+    from brainscore import rowwise
     import timm.data
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
 
     model = timm.create_model(timm_name, pretrained=True)
     data_config = timm.data.resolve_model_data_config(model)
     transforms = timm.data.create_transform(**data_config, is_training=False)
-    preprocessing = functools.partial(_load_preprocess_images, transforms=transforms)
+    preprocessing = rowwise(functools.partial(_load_preprocess_images, transforms=transforms))
     wrapper = PytorchWrapper(identifier=identifier, model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     return wrapper

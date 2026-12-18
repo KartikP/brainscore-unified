@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@inproceedings{mobilenetv22018,
                 title={MobileNetV2: Inverted Residuals and Linear Bottlenecks},
@@ -48,7 +48,7 @@ def get_model():
     # This network was trained with 1001 classes where index 0 is the background class: the classifier is put in
     # a module that drops that class, so the layers 'classifier' and 'logits' give the 1000 ImageNet classes.
     model.classifier = _DropBackgroundClass(model.classifier)
-    preprocessing = functools.partial(load_preprocess_images, image_size=224)
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=224))
     wrapper = PytorchWrapper(identifier='mobilenet_v2_1_4_224', model=model, preprocessing=preprocessing,
                              batch_size=4)
     wrapper.independent_layers = True
