@@ -341,3 +341,32 @@ def test_every_clip_is_read_by_the_default_sampler_itself(clips, workers, monkey
         wrapper._clip_duration_ms(path)
     assert sorted(map(str, run)) == sorted(map(str, calls))
     assert 'grab' not in run and 'retrieve' not in run
+
+
+def test_path_objects_in_the_first_batch_pass_the_probe(clips, workers):
+    """The probe of the first use compares only what the preparation returns (the input tensor and the duration),
+    so a first batch of ``pathlib.Path`` objects runs ahead, with the values of text paths in the present loop."""
+    from pathlib import Path
+    seen = []
+    marked = rowwise(_threads(_frames_to_tensor, seen))
+    values = _values(_wrapper(marked), [Path(path) for path in clips])
+    assert values.tobytes() == _values(_wrapper(_frames_to_tensor), clips).tobytes()
+    assert len(seen) == len(clips) + 1                               # the first clip twice: the probe
+    if workers:
+        assert set(seen) != {threading.get_ident()}
+
+
+def test_no_attribute_of_the_extractor_changes_during_the_loop(clips, workers):
+    """In each forward pass of a run ahead, every attribute of the extractor is the object it was before the run."""
+    wrapper = _wrapper(_marked_copy())
+    before, checked = dict(vars(wrapper)), []
+
+    def compare(output):
+        checked.append({name: value is before.get(name) for name, value in vars(wrapper).items()} ==
+                       dict.fromkeys(before, True))
+        return output
+    wrapper._post_hook_fn = compare
+    before['_post_hook_fn'] = compare
+    _values(wrapper, clips)
+    assert checked and all(checked)
+    assert all(vars(wrapper)[name] is value for name, value in before.items()) and vars(wrapper).keys() == before.keys()

@@ -53,7 +53,10 @@ def test_the_hf_picture_loader_is_marked_with_the_key_of_the_unmarked_loader():
     assert fingerprint(marked) == fingerprint(unmarked)
 
 
-def test_a_marked_picture_loader_gives_the_values_of_the_present_loop(pictures, monkeypatch):
+@pytest.mark.parametrize('kind', [str, Path], ids=['text paths', 'Path objects'])
+def test_a_marked_picture_loader_gives_the_values_of_the_present_loop(pictures, monkeypatch, kind):
+    """Also with ``pathlib.Path`` objects in the first batch of the first use: the probe compares only what the
+    loader returns."""
     import torch
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
     monkeypatch.setenv('RESULTCACHING_DISABLE', '1')
@@ -66,7 +69,7 @@ def test_a_marked_picture_loader_gives_the_values_of_the_present_loop(pictures, 
         if not marked:
             preprocessing = functools.partial(preprocessing.func, *preprocessing.args, **preprocessing.keywords)
         wrapper = PytorchWrapper(model, preprocessing, identifier=False, batch_size=4, device='cpu')
-        values[marked] = wrapper(pictures, layers=['1', '2']).values
+        values[marked] = wrapper([kind(path) for path in pictures], layers=['1', '2']).values
     assert values[True].tobytes() == values[False].tobytes()
     assert set(processors[False].threads) == {threading.get_ident()}
     if AHEAD_IN_VISION:      # batch 1 in this thread and in a worker, then batches 2 and 3 in workers
