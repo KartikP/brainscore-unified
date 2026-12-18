@@ -181,13 +181,16 @@ def _kept(name: str, parts: tuple, compute: Callable[[], np.ndarray]) -> np.ndar
     ``compute`` (the data values, the ids in their order, the settings), ``_KEPT_VERSION`` and the numpy and
     xarray versions. A second run with the same data reads the same bits; changed data gives another key. The store
     is off when ``store_enabled`` of core says so for the entry name; stored results only (``RESULTCACHING_CACHEDONLY``)
-    does not apply here: these are steps of the data, not results of a model, and a missing entry is computed."""
+    does not apply here: these are steps of the data, not results of a model, and a missing entry is computed. Data
+    whose bytes are not its values (an array that holds Python objects) is not kept: ``compute()`` runs each time."""
+    if any(isinstance(part, np.ndarray) and part.dtype.hasobject for part in parts):
+        return compute()
     import xarray
     from brainscore_core.extraction_cache import store_enabled
     from result_caching import store
     digest = hashlib.sha256(repr((_KEPT_VERSION, np.__version__, xarray.__version__)).encode())
     for part in parts:
-        if isinstance(part, np.ndarray) and part.dtype != object:
+        if isinstance(part, np.ndarray):
             digest.update(f'{part.dtype.str} {part.shape}'.encode())
             part = np.atleast_1d(part)
             for start in range(0, part.shape[0], 1024):      # in rows, so that no copy of the whole array is made

@@ -91,3 +91,15 @@ def test_stored_results_only_still_computes_a_missing_entry(stored, tmp_path, mo
     monkeypatch.setenv('RESULTCACHING_CACHEDONLY', '1')
     benchmark._split_half_reliability(glm_assembly(), stimuli=TEST_CLIPS)
     assert stored == ['reliability'] and len(_entries(tmp_path)) == 1
+
+
+def test_data_whose_bytes_are_not_its_values_is_not_kept(stored, tmp_path):
+    """An object array holds pointers, and its text is cut short: a changed element must not read the old mean."""
+    import xarray
+    values = np.ones((1, 10, 110), dtype=object)
+    data = xarray.DataArray(values, dims=('time_bin', 'neuroid', 'presentation'),
+                            coords={'stimulus_id': ('presentation', ['a'] * 110)})
+    assert benchmark._participant_mean(data, ['a'])[0, 5] == 1
+    data.values[0, 5, 55] = 111
+    assert benchmark._participant_mean(data, ['a'])[0, 5] == 2
+    assert _entries(tmp_path) == []
