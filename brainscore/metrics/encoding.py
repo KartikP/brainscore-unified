@@ -164,12 +164,6 @@ class SklearnRidge:
         return _SklearnFit(_stack(train_bands), Y_train, _stack(test_bands))
 
 
-# Targets of one block of ``_sklearn_ridge_in_blocks``; the last block also takes the rest (fewer than this many), so
-# no block is smaller: the math library can solve and multiply a narrow block in another order (measured: blocks of
-# 7 to 64 targets moved the last bit, blocks of 512 and more did not).
-_TARGET_BLOCK = 2048
-
-
 class _SklearnFit:
     y_mean = None
 
@@ -182,60 +176,7 @@ class _SklearnFit:
                              'use NormalEquations for a grid search or a banded penalty.')
         from sklearn.linear_model import Ridge
         Y = self._Y if columns is None else self._Y[:, columns]
-        if _in_blocks(self._X, Y, self._X_test, penalties[0]):
-            predicted = _sklearn_ridge_in_blocks(self._X, Y, self._X_test, penalties[0])
-            if predicted is not None:
-                return predicted
         return Ridge(alpha=penalties[0]).fit(self._X, Y).predict(self._X_test)
-
-
-def _in_blocks(X, Y, X_test, alpha) -> bool:
-    """True when the fit of ``Ridge`` takes its dual path (more features than rows) on finite float arrays of one
-    type, with two blocks of targets or more: the case in which the weights of all targets do not fit in memory.
-    Every other input (no test rows, rows that differ, a penalty that is not a positive number) is fitted by
-    ``Ridge``, so that its errors are those of scikit-learn."""
-    import numbers
-    arrays = (X, Y, X_test)
-    return (isinstance(alpha, numbers.Real) and not isinstance(alpha, bool) and np.isfinite(alpha) and alpha > 0
-            and all(isinstance(array, np.ndarray) and array.ndim == 2 and array.shape[0] > 0 for array in arrays)
-            and Y.shape[0] == X.shape[0]
-            and X.dtype in (np.float32, np.float64) and all(array.dtype == X.dtype for array in arrays)
-            and X.shape[1] > X.shape[0] and Y.shape[1] >= 2 * _TARGET_BLOCK and X_test.shape[1] == X.shape[1]
-            and all(np.isfinite(array).all() for array in arrays))
-
-
-def _sklearn_ridge_in_blocks(X, Y, X_test, alpha):
-    """``Ridge(alpha).fit(X, Y).predict(X_test)`` of scikit-learn 1.7, with the weights made for ``_TARGET_BLOCK``
-    targets at a time (the last block with the rest), bit for bit equal to it on the machines measured; None when
-    its solve fails (the caller then fits with ``Ridge``).
-
-    The steps of scikit-learn's dense ``cholesky`` path with an intercept and more features than rows: centre the
-    features and the targets on their means, the rows by rows products ``K = X Xᵀ``, the solve of ``K + αI`` for the
-    dual weights, the weights ``Xᵀ dual``, the intercept, the prediction. Each block solves against its own copy of
-    ``K``, so every block sees the same matrix. A new scikit-learn that changes these steps shows in the tests.
-    """
-    from scipy import linalg
-    X = np.array(X, copy=True)
-    X_offset = np.asarray(np.average(X, axis=0)).astype(X.dtype, copy=False)
-    X -= X_offset
-    K = X @ X.T
-    alpha = np.asarray(alpha, dtype=X.dtype)
-    predicted = np.empty((X_test.shape[0], Y.shape[1]), dtype=np.result_type(X_test, X))
-    starts = list(range(0, Y.shape[1] - _TARGET_BLOCK + 1, _TARGET_BLOCK))
-    for start, end in zip(starts, starts[1:] + [Y.shape[1]]):
-        y = np.array(Y[:, start:end], dtype=X.dtype, copy=True)
-        y_offset = np.asarray(np.average(y, axis=0))
-        y -= y_offset
-        gram = K.copy()
-        gram.flat[::K.shape[0] + 1] += alpha
-        try:
-            dual = linalg.solve(gram, y, assume_a='pos', overwrite_a=False)
-        except np.linalg.LinAlgError:
-            return None
-        coef = (X.T @ dual).T / np.ones(X.shape[1], dtype=X.dtype)
-        intercept = y_offset - X_offset @ coef.T
-        predicted[:, start:end] = X_test @ coef.T + intercept
-    return predicted
 
 
 def consecutive_fold_ridgecv(alphas: Sequence[float], n_splits: int):
