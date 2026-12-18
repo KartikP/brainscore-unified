@@ -12,6 +12,7 @@ import pytest
 import xarray as xr
 
 import brainscore
+from brainscore.benchmarks import region_score
 from brainscore.benchmarks.algonauts2027 import media, scoring, splits
 from brainscore.benchmarks.algonauts2027.benchmark import Algonauts2027Game
 from brainscore.data.algonauts2027.data_packaging.package import GAMES, INTERVAL_COLUMNS, align_run
@@ -198,13 +199,16 @@ def test_the_registered_score_fits_on_fit_and_scores_the_test_visits(package, st
     assert score.attrs['participants'] == list(splits.participants(GAME))
     for participant, facts in score.attrs['per_participant'].items():
         fit, test = (len(splits.visits(GAME, participant, role)) for role in ('fit', 'test'))
-        assert (facts['alpha'], facts['undefined'], facts['r'].shape) == (ALPHA, 0, (scoring.N_PARCELS,))
+        rows = score.attrs['unit_scores'].sel(unit=score.attrs['unit_scores']['participant'] == participant)
+        assert (facts['alpha'], facts['undefined'], rows.sizes) == (ALPHA, 0, {'fold': 1, 'unit': scoring.N_PARCELS})
+        assert list(rows['index'].values) == list(range(scoring.N_PARCELS)) and rows['counted'].values.all()
         assert (facts['n_fit_intervals'], facts['n_fit_responses']) == (10 * fit, RESPONSES * fit)
         assert (facts['n_evaluation_intervals'], facts['n_evaluation_responses']) == (10 * test, RESPONSES * test)
         assert facts['evaluation_sessions'] == list(splits.visits(GAME, participant, 'test'))
     assert [fit.rows for fit in stub_ridge] == [RESPONSES * len(splits.visits(GAME, p, 'fit'))
                                                for p in splits.participants(GAME)]
     assert not {'prediction', 'predictions', 'targets'} & set(score.attrs)
+    assert region_score(score) == float(score)        # the number from the table, to the bit
     assert score.attrs['scored_inputs'] == ['vision:video', 'audio'] and score.attrs['input_adaptation'] is None
     assert score.attrs['protocol']['alpha_grid'] == [0.1, 1, 10, 100, 1000, 10000]
     assert score.attrs['versions']['visits'] == 'v1' and score.attrs['feature_width'] == 3

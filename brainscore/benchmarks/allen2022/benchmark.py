@@ -77,7 +77,10 @@ counts are on the score. ``per_vertex`` holds, for each participant, the r and t
 selected vertex for each fit (rows named by ``cut``: the 5 folds, then the 5 scene groups) with its hemisphere
 and its vertex number on the fsaverage surface (for a brain map), and for every image the model's prediction in
 the fold where it is a test image, the measured response and its ``fold`` (images x vertices), so that a score of
-any set of vertices can be computed later with no model run.
+any set of vertices can be computed later with no model run. The table of the units (``unit_scores``, with
+``unit_rule``) holds, for each participant, the r and the internal consistency of each vertex in each of the 5 folds
+of the score (the one fit of the form with own images) and whether the vertex counts there; ``region_score(score)``
+gives the value from it, and ``region_score(score, {'region': 'V1'})`` the value of the vertices of one region.
 
 Beside the value, the score states the value of each region of the selected vertices (``region_values``, per
 participant and the mean over the participants, with ``n_vertices_by_region``): V1, V2, V3, V4, IT, dorsal and lateral
@@ -316,7 +319,8 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
                           execution_plan={'metric_feature_width': n_images, 'part_copy_bytes': 16,
                                           **_data_plan(participants, root, all_vertices, n_images)},
                           fit=_fit, value=_signed_r_squared_over_ceiling,
-                          stated=partial(_stated, n_images=n_images, all_vertices=all_vertices))
+                          stated=partial(_stated, n_images=n_images, all_vertices=all_vertices),
+                          units=partial(_units, folds=CUTS[:N_FOLDS]), unit_rule=UNIT_RULE)
 
 
 def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier: str, root=None, images_root=None,
@@ -344,7 +348,8 @@ def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier
                           execution_plan={'metric_feature_width': OWN_IMAGES,
                                           **_data_plan(participants, root, all_vertices, OWN_IMAGES, own=True)},
                           fit=_fit, value=_value_with_vertices,
-                          stated=partial(_stated_own_images, all_vertices=all_vertices))
+                          stated=partial(_stated_own_images, all_vertices=all_vertices),
+                          units=partial(_units, folds=('all',)), unit_rule=UNIT_RULE)
 
 
 def _with_own_images(shared, participant, stimuli, test, root, all_vertices: bool, columns) -> np.ndarray:
@@ -782,6 +787,24 @@ def _value_of_one_fit(benchmark, r, ceilings, selected) -> tuple:
         'ceiling': ceiling, 'n_vertices_scored': score.attrs['n_voxels_scored'],
         'median_of_vertex_values': float(np.median(of_vertex)) if own.any() else float('nan'),
         'n_vertices_with_own_ceiling': int(own.sum())}
+
+
+# The rule of the value (steps 5 and 6) on unit_scores: in each fold of the score, the median r and the median
+# internal consistency over the vertices that count, sign(m) m^2 / C in Python floats; the mean over the folds; the
+# mean over the participants.
+UNIT_RULE = {'unit_value': 'median', 'ceiling': 'median of the counted units',
+             'normalization': 'sign(m) * pow(m, 2) / C'}
+
+
+def _units(r, part, *, folds: tuple) -> dict:
+    """The rows of a participant in ``unit_scores``: the r and the internal consistency of each vertex in each fold of
+    the score (the 5 folds of the shared forms, not the scene groups; the one fit of the form with own images), and
+    the vertices that count in it (``_value_of_one_fit``: an r, an internal consistency and selected)."""
+    folds = folds[:len(r)]                              # a form with fewer fits (a test of one cut) has fewer folds
+    r, ceiling = r[:len(folds)], part['ceiling'][:len(folds)]
+    return dict(r=r, ceiling=ceiling, counted=np.isfinite(r) & np.isfinite(ceiling) & part['selected'], fold=folds,
+                space='fsaverage', index=part['vertex'], hemisphere=part['hemisphere'],
+                **({} if part['region'] is None else {'region': part['region']}))
 
 
 def _per_vertex(part, r) -> dict:

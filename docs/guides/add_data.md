@@ -90,6 +90,8 @@ coordinate and a NaN in the measurements, with a message that names each.
 
 ## How the files are built
 
+A user must be able to build the data of each benchmark on their own computer. The steps start from the authors' public release: the user accepts the authors' terms and downloads their files, and your `data_packaging/` steps make the same packaged files that the hosted benchmark reads, checked by a checksum or a small equality test. A benchmark never depends on a file that only Brain-Score can make. This matters most for data that Brain-Score cannot host. Keep the data in the space its authors released it in: a benchmark of many brain units states that space in its table of the units ([The table of the units](../reference/scores.md#the-table-of-the-units)).
+
 Say how your files are built from the source: register a factory of a `DataBuilder` beside the registry lines, with your `data_packaging/` script as its command. `package_data` fills in `{source}` and `{output}`, runs the script, and prints the sha1 and counts of what it wrote.
 
 ```python

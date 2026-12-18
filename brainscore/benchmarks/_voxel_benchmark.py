@@ -107,6 +107,14 @@ every such benchmark; the parts do the steps that belong to one data set:
    with no ceiling); ``raw`` and ``ceiling`` are the means of their median r and ceiling. ``stated(layers,
    fitted)`` (the layers in the order of the response) gives the attributes the score states beside the common ones; ``fitted`` maps each participant
    that counts to ``(part, r)``.
+7. ``units(r, part)`` (with ``unit_rule``; required of a benchmark of many brain units) returns the rows of the
+   participant in the table of the units as a mapping of plain values: ``r``, ``counted`` (a boolean for each
+   unit), ``space`` (a name), ``index`` (integers), and ``ceiling``, ``fold``, ``hemisphere`` and ``region`` where
+   they apply. It is called after ``value``, with the same ``r``. ``unit_rule`` is a mapping of plain fields:
+   ``unit_value`` and, where they apply, ``ceiling``, ``normalization`` and ``ceiling_value``
+   (``docs/reference/scores.md``); the class checks it and adds the fixed fields ``folds`` and ``participants``.
+   The score states the rows of every participant that counts, in the order of the mean, as ``unit_scores``, and
+   the rule as ``unit_rule``; ``region_score(score)`` gives the benchmark value from them.
 """
 import contextlib
 import dataclasses
@@ -121,7 +129,7 @@ import numpy as np
 from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
-from brainscore.benchmarks._score import benchmark_score, not_estimated
+from brainscore.benchmarks._score import benchmark_score, checked_rule, join_unit_rows, not_estimated, unit_rows
 
 
 class VoxelBenchmark(BenchmarkBase):
@@ -148,6 +156,8 @@ class VoxelBenchmark(BenchmarkBase):
         raw_name: the name of a participant's raw value in its facts (step 5).
         measures_ceiling: the ``value`` part gives a ceiling (step 5); it chooses the reference text of
             ``benchmark.ceiling``. Only the text depends on it: a score with a measured ceiling carries that ceiling.
+        units, unit_rule: the rows of a participant in the table of the units, and the rule that makes the value
+            from the table (step 7).
     """
 
     def __init__(self, identifier: str, *, region: str, participants: Iterable[str], data: Callable,
@@ -156,7 +166,11 @@ class VoxelBenchmark(BenchmarkBase):
                  inputs: Union[Iterable[str], Mapping] = ('vision:image',), rows_per_session: Optional[int] = None,
                  layers_per_pass: Union[int, str, None] = None, execution_plan: Optional[dict] = None,
                  version: int = 1, metric: str = 'median_per_voxel_pearson_r', measures_ceiling: bool = False,
-                 form: Optional[Callable] = None, time_bins: Optional[list] = None, raw_name: str = 'median_r'):
+                 form: Optional[Callable] = None, time_bins: Optional[list] = None, raw_name: str = 'median_r',
+                 units: Optional[Callable] = None, unit_rule: Optional[Mapping] = None):
+        if (units is None) != (unit_rule is None):
+            raise ValueError('give the rows of the units (units) with the rule that makes the value from them '
+                             '(unit_rule), both or neither')
         if (stimuli is None) == (participant_stimuli is None):
             raise ValueError('give the stimuli every participant saw (stimuli) or each participant\'s own '
                              '(participant_stimuli), one of the two')
@@ -195,6 +209,7 @@ class VoxelBenchmark(BenchmarkBase):
             raise ValueError(f'execution_plan takes {sorted(fields)}; got {sorted(set(self._plan) - fields)} (the '
                              f'class sets {sorted(_PLAN_OF_THE_CLASS)} itself).')
         self._fit, self._value, self._stated = fit, value, stated
+        self._unit_rows, self._unit_rule = units, None if unit_rule is None else checked_rule(unit_rule)
         self._rows_per_session, self._metric, self._raw_name = rows_per_session, metric, raw_name
         super().__init__(identifier=identifier, version=version, parent='neural', ceiling=not_estimated(
             'The responses of the participants to the stimuli. Measure: sign(m) m^2 / C (voxel_score), m the median r '
@@ -452,7 +467,7 @@ class VoxelBenchmark(BenchmarkBase):
             self._chosen = self._itemsize = self._store = self._shown = None  # used again: the plan of one layer
 
     def _score(self, subject) -> Score:
-        by_participant, fitted, values, raws, ceilings, layers = {}, {}, [], [], [], None
+        by_participant, fitted, values, raws, ceilings, layers, rows = {}, {}, [], [], [], None, []
         own = self._stimuli is None         # a participant's own stimuli: its part is freed after its value
         form = {} if self._shown is None else {'scored_inputs': list(self._shown[1]),
                                                'input_adaptation': self._shown[2]}
@@ -472,6 +487,8 @@ class VoxelBenchmark(BenchmarkBase):
                 entry['value'] = value
             entry[self._raw_name] = median_r
             by_participant[participant] = {**entry, **facts}
+            if self._unit_rows is not None:
+                rows.append(unit_rows(participant, **self._unit_rows(r, part)))
             fitted[participant] = (None if own else part, r)
             del part
             values.append(value)
@@ -487,6 +504,8 @@ class VoxelBenchmark(BenchmarkBase):
             form['time_bins_averaged'] = max(averaged)
         if self._store is not None:
             form['activation_store'] = self._store
+        if rows:
+            form.update(unit_scores=join_unit_rows(rows), unit_rule=dict(self._unit_rule))
         return benchmark_score(
             self, value=float(np.mean(values)) if measured else None, raw=float(np.mean(raws)),
             ceiling=Score(float(np.mean(ceilings))) if measured else None, metric=self._metric,

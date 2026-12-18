@@ -143,7 +143,7 @@ def test_the_mask_follows_the_training_videos(monkeypatch, tmp_path, identifier,
     score, _, _, _ = _score(monkeypatch, tmp_path / 'a', identifier, channels, regions, values)
     other, _, _, _ = _score(monkeypatch, tmp_path / 'b', identifier, channels, regions,
                             _replace(values, CLIPS, seed=12))
-    assert not np.array_equal(other.attrs['voxel_mask_indices'], score.attrs['voxel_mask_indices'])
+    assert not np.array_equal(other.attrs['unit_scores']['index'].values, score.attrs['unit_scores']['index'].values)
 
 
 def test_one_fit_on_the_training_rows_and_r_on_the_test_rows(monkeypatch, tmp_path):
@@ -163,7 +163,7 @@ def test_one_fit_on_the_training_rows_and_r_on_the_test_rows(monkeypatch, tmp_pa
     predictions = Ridge(alpha=1.0).fit(features[train], neural[train]).predict(features[test])
     expected = pearson(neural[test], predictions)
     counts = np.isfinite(expected)
-    np.testing.assert_allclose(score.attrs['per_voxel_r'][counts], expected[counts],
+    np.testing.assert_allclose(score.attrs['unit_scores']['r'].values[0][counts], expected[counts],
                                rtol=1e-4, atol=1e-5)
 
 
@@ -175,9 +175,9 @@ def test_no_test_response_reaches_the_fit_or_the_mask(monkeypatch, tmp_path, ide
     score, _, _, spy = _score(monkeypatch, tmp_path / 'a', identifier, channels, regions, values)
     other, _, _, other_spy = _score(monkeypatch, tmp_path / 'b', identifier, channels, regions,
                                     _replace(values, TEST_CLIPS, seed=11))
-    np.testing.assert_array_equal(other.attrs['voxel_mask_indices'], score.attrs['voxel_mask_indices'])
+    np.testing.assert_array_equal(other.attrs['unit_scores']['index'].values, score.attrs['unit_scores']['index'].values)
     np.testing.assert_array_equal(other_spy.fits[0][1], spy.fits[0][1])
-    assert not np.array_equal(other.attrs['per_voxel_r'], score.attrs['per_voxel_r'])
+    assert not np.array_equal(other.attrs['unit_scores']['r'].values[0], score.attrs['unit_scores']['r'].values[0])
 
 
 def _fixed_mask_score(monkeypatch, folder, values):
@@ -217,9 +217,9 @@ def test_mask_from_the_training_videos_ceilings_from_the_test_videos(monkeypatch
                                     regions, values)
     assembly = glm_assembly(values)
     mask = _split_half_reliability(assembly, stimuli=CLIPS) >= 0.3
-    np.testing.assert_array_equal(score.attrs['voxel_mask_indices'], np.flatnonzero(mask))
+    np.testing.assert_array_equal(score.attrs['unit_scores']['index'].values, np.flatnonzero(mask))
     ceiling = np.clip(reliability_on_test_set(assembly)[mask], 0.0, 1.0)
-    r = score.attrs['per_voxel_r']
+    r = score.attrs['unit_scores']['r'].values[0]
     counts = np.isfinite(r) & (ceiling > 0)
     assert score.attrs['ceiling_aggregation'] == 'median_over_voxels' and score.attrs['normalized'] is True
     assert score.attrs['n_voxels_excluded'] == int((~counts).sum())

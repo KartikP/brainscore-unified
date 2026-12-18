@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 import brainscore
+from brainscore.benchmarks import region_score
 from brainscore import BrainScoreModel
 from brainscore.benchmarks.stlaurent2026 import benchmark as things_benchmark
 from brainscore.benchmarks.stlaurent2026.benchmark import TEST_CATEGORIES, StLaurent2026Things
@@ -113,6 +114,12 @@ def test_a_model_whose_layer_carries_the_signal_scores_near_its_ceiling(packaged
     facts = score.attrs['per_participant']['sub-01']
     assert facts['n_images_scored'] == 36 and facts['n_images_fitted'] == 144
     assert facts['atlas'] == 'retinoVisionNpythy' and facts['n_voxels_selected'] >= 50
+    table = score.attrs['unit_scores']               # each selected voxel of each participant, in its own grid
+    assert set(table['space'].values) == {'native-T1w'} and set(table['region'].values) == {'V1'}
+    for name, part in score.attrs['per_participant'].items():
+        rows = table['participant'].values == name
+        assert rows.sum() == part['n_voxels_selected'] and table['counted'].values[0, rows].sum() == part['n_voxels_scored']
+    assert region_score(score) == float(score)        # the number from the table, to the bit
 
 
 def test_v4_reads_the_hv4_mask(packaged):
@@ -125,6 +132,8 @@ def test_a_participant_with_too_few_selected_voxels_does_not_count_and_is_stated
     score = brainscore.score(_model(), _benchmark('FFA', packaged), check_mem=False)
     assert score.attrs['participants'] == ['sub-01']
     assert 'excluded' in score.attrs['per_participant']['sub-02']
+    assert set(score.attrs['unit_scores']['participant'].values) == {'sub-01'}       # no row of an excluded one
+    assert region_score(score) == float(score)
 
 
 def test_no_participant_with_enough_voxels_is_an_error_not_a_score(packaged):
@@ -186,6 +195,7 @@ def test_the_cortex_form_fits_one_band_per_layer_of_the_cortex_selector(packaged
     facts = score.attrs['per_participant']['sub-01']
     assert list(facts['band_weights']) == ['early', 'late'] and 0 <= facts['penalty_at_highest'] <= 1
     assert float(score) > 0.8 and score.attrs['per_participant']['sub-01']['atlas'] == 'aparcaseg'
+    assert region_score(score) == float(score)        # the number from the table, to the bit
 
 
 THIRTEEN = tuple(f'layer{i}' for i in range(13))
@@ -208,6 +218,7 @@ def test_the_cortex_form_in_parts_of_one_layer_gives_the_values_of_one_pass(pack
     for name in ('sub-01', 'sub-02'):
         assert (float(parts.attrs['per_participant'][name]['median_r']).hex()
                 == float(whole.attrs['per_participant'][name]['median_r']).hex())
+    assert parts.attrs['unit_scores'].identical(whole.attrs['unit_scores'])
 
 
 def _feature_form(packaged, participants=('sub-01', 'sub-02')):

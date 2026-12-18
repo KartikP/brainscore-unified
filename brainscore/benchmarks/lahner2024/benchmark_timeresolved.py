@@ -116,8 +116,9 @@ Version 2 is the only version. Compared with version 1 it changes:
   voxel's fit by the voxels in its batch, so a region score moves in the last
   digits. Against commit eb6a4d5 (float32 preprocessing) scores move by rounding
   (at most 8e-7 on synthetic data). A region needs its share of memory and time.
-- The score keeps ``per_voxel_r`` (one value per scored voxel, NaN where a
-  voxel has no correlation) and counts the left-out voxels in
+- The score keeps the r of each scored voxel in ``unit_scores`` (NaN where a
+  voxel has no correlation; the rows of every participant pooled in one fit are
+  one participant, ``participants-pooled``) and counts the left-out voxels in
   ``n_voxels_excluded``.
 - The fold labels name participants: ``cv_mode`` is ``'participant_out'`` or
   ``'within_participant'``, and ``cv_blocks_hold_out_whole_participants``
@@ -159,6 +160,7 @@ from .benchmark import (
     _VERTICES,
     _VISUAL,
     _mask_attrs,
+    _place,
     _select_voxels,
     presented_stimuli,
     reliability_on_test_set,
@@ -518,7 +520,7 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
         per_voxel_r = self._folds.per_voxel_r(features_for, Y_flat, run_idx_per_obs,
                                               participant_per_obs)
 
-        score = voxel_score(self, per_voxel_r)
+        score = voxel_score(self, per_voxel_r, units={'participant': 'participants-pooled', **_place(self.voxel_mask)})
         score.attrs.update(_mask_attrs(self.voxel_mask, self._reliability_threshold, self._voxel_mask_fn))
         score.attrs['n_runs'] = assembly.sizes['presentation']
         score.attrs['n_observations'] = int(len(Y_flat))

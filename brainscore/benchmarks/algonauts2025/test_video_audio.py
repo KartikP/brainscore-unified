@@ -11,6 +11,7 @@ import pytest
 
 import brainscore
 from brainscore import BrainScoreModel, LayerSelector
+from brainscore.benchmarks import region_score
 from brainscore.benchmarks.algonauts2025 import benchmark as algo
 from brainscore.benchmarks.algonauts2025.benchmark import Algonauts2025
 from brainscore.data.algonauts2025 import TR_SEC, scans_per_stimulus
@@ -309,8 +310,9 @@ def test_stream_and_table_give_equal_bands_and_scores(tmp_path):
     _, table_score = _score(tmp_path, False, [])
     _, stream_score = _score(tmp_path, True, [])
     assert float(table_score) == float(stream_score)
-    np.testing.assert_array_equal(table_score.attrs['per_parcel_r'],
-                                  stream_score.attrs['per_parcel_r'])
+    np.testing.assert_array_equal(table_score.attrs['unit_scores']['r'].values,
+                                  stream_score.attrs['unit_scores']['r'].values)
+    assert region_score(table_score) == float(table_score)       # the number from the table, to the bit
     assert table_score.attrs['penalties_per_fold'] == stream_score.attrs['penalties_per_fold']
     assert table_score.attrs['presentation'] == 'table'
     assert stream_score.attrs['presentation'] == 'stream'
@@ -374,7 +376,7 @@ def test_the_score_is_the_same_with_one_region_per_pass(tmp_path, monkeypatch):
     _, single = _score(tmp_path, False, [], model=declared(single_calls))
     assert len(shared_calls) == 2 and len(single_calls) == 4      # one call per tower, or per region
     assert float(shared) == float(single)
-    np.testing.assert_array_equal(shared.attrs['per_parcel_r'], single.attrs['per_parcel_r'])
+    np.testing.assert_array_equal(shared.attrs['unit_scores']['r'].values, single.attrs['unit_scores']['r'].values)
     assert shared.attrs['penalties_per_fold'] == single.attrs['penalties_per_fold']
 
 
@@ -383,8 +385,8 @@ def test_streaming_works_for_the_image_form_too(tmp_path):
                             model=_image_model())
     _, stream_score = _score(tmp_path, True, [], channels=('vision:image',), columns=('image_file_name',),
                              model=_image_model())
-    np.testing.assert_array_equal(table_score.attrs['per_parcel_r'],
-                                  stream_score.attrs['per_parcel_r'])
+    np.testing.assert_array_equal(table_score.attrs['unit_scores']['r'].values,
+                                  stream_score.attrs['unit_scores']['r'].values)
     assert stream_score.attrs['bands'] == ['IT', 'V1', 'V4']
     assert stream_score.attrs['input_channels'] == ['vision:image'] and 'clip_seconds' not in stream_score.attrs
 

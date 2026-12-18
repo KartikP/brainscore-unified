@@ -147,7 +147,7 @@ def test_lahner_old_and_new_benchmark_paths_agree(monkeypatch, tmp_path, identif
     assert _same(new, old)
     assert _same(new.attrs['raw'], old.attrs['raw'])
     assert new.attrs['normalized'] is old.attrs['normalized'] is measured
-    np.testing.assert_array_equal(new.attrs['per_voxel_r'], old.attrs['per_voxel_r'])
+    assert new.attrs['unit_scores'].identical(old.attrs['unit_scores'])
     if measured:
         assert _same(new.attrs['ceiling'], old.attrs['ceiling'])
         assert old.attrs['ceiling_aggregation'] == 'median_over_voxels'

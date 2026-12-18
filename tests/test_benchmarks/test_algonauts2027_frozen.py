@@ -24,6 +24,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
+from brainscore.benchmarks import region_score
 from brainscore.benchmarks.algonauts2027 import media, scoring, splits
 from brainscore.data.algonauts2027.data_packaging.package import GAMES, INTERVAL_COLUMNS, align_run
 from brainscore_core.contract import Subject
@@ -170,7 +171,10 @@ def record(make, package: Path, case: dict) -> dict:
         score = benchmark(subject) if role == 'test' else benchmark.validate(subject)
     plan = benchmark.execution_plan
     probe = plan.probe_stimuli(subject) if callable(plan.probe_stimuli) else plan.probe_stimuli
-    facts = score.attrs['per_participant']
+    facts, table = score.attrs['per_participant'], score.attrs['unit_scores']
+    of_participant = {participant: table['r'].values[0][table['participant'].values == participant]
+                      for participant in facts}       # the r of each parcel, in parcel order
+    assert region_score(score) == float(score)        # the number from the table, to the bit
     return {
         'requests': subject.requests, 'identifiers': subject.identifiers, 'indexes': subject.indexes, 'fits': fits,
         'plan': {**{field.name: getattr(plan, field.name) for field in dataclasses.fields(ExecutionPlan)
@@ -179,7 +183,7 @@ def record(make, package: Path, case: dict) -> dict:
                  'probe': [list(probe.columns), len(probe), subject._relative(probe.iloc[0].tolist())]},
         'score': float(score).hex(), 'participants': list(score.attrs['participants']),
         'per_participant': {participant: {'alpha': float(fact['alpha']).hex(), 'mean_r': float(fact['mean_r']).hex(),
-                                          'r': _digest(np.asarray(fact['r'])), 'undefined': fact['undefined']}
+                                          'r': _digest(of_participant[participant]), 'undefined': fact['undefined']}
                             for participant, fact in facts.items()},
         'attrs': {key: score.attrs[key] for key in ('scored_inputs', 'input_adaptation', 'time_bins_averaged',
                                                     'feature_width', 'units_named', 'n_undefined_parcels', 'role')

@@ -46,64 +46,56 @@ Without the line, the pair is not applicable (N/A) and nothing runs. These fits 
 Each benchmark correlates its prediction of each target with the measured responses on held-out stimuli. StLaurent2026, Paugam2025, LeBel2023, Algonauts2025 and the Allen2022 form with each participant's own images then take the median r over the targets of each participant, and the mean over the participants. Lahner2024 first averages the responses of its 10 participants, then makes one fit and takes one median. With a ceiling, the value is the squared median r (with its sign) over the median reliability of the same targets. The Allen2022 forms with shared images make a value for each of the 5 folds, then take their mean. Algonauts2027 takes the mean r over the parcels, not the median. [How a voxel benchmark makes one number](../reference/scores.md#how-a-voxel-benchmark-makes-one-number) gives the steps of each benchmark.
 
 - Allen2022, StLaurent2026, Paugam2025 and Algonauts2027 keep each participant's numbers in `score.attrs['per_participant']`: the counts, the median r (`mean_r` for Algonauts2027) and, only with a ceiling, the `value`.
+- Every one of them keeps the r of each unit in `score.attrs['unit_scores']`, and the rule of its number in `score.attrs['unit_rule']` ([See it on the brain](#see-it-on-the-brain)).
 - The benchmarks with no ceiling (LeBel2023, Lahner2024 without `-visualROI`, Algonauts2025, Paugam2025, Algonauts2027) give a raw r. Compare it with a null model on the same benchmark, not with a ceiling-normalized score.
 - Allen2022 also states the value of each region of the cortex (`region_values`) and the mean weight of each layer in each region (`region_band_weights`).
 
 ## See it on the brain
 
-Where the score keeps the r of each target, and the function that draws it:
+Each of these benchmarks keeps the r of each target in one table, `score.attrs['unit_scores']`, with one row for each unit of each participant: `r`, `ceiling`, `counted`, and the place of the unit (`participant`, `space`, `index`, and `hemisphere` and `region` where they apply). [The table of the units](../reference/scores.md#the-table-of-the-units) describes it.
 
-| Benchmark | Values on the score | Draw with |
-| --- | --- | --- |
-| Allen2022 | `per_vertex[<participant>]`: `vertex`, `r` (one row for each fit), `prediction`, `target`, `selected`; the form with own images has it in `per_participant[<participant>]['per_vertex']` | `vertex_surface_map(..., resolution='fsaverage')` |
-| StLaurent2026 | none: the score keeps summaries only, not the r of each voxel | - |
-| Lahner2024 | `per_voxel_r`: 20,484 values for the whole-cortex forms; for `-visualROI` and `-auditoryROI`, only the selected vertices, at the positions `voxel_mask_indices` | `vertex_surface_map(..., resolution='fsaverage5')` |
-| LeBel2023 | `per_vertex_r`, 20,484 values | `vertex_surface_map(..., resolution='fsaverage5')` |
-| Algonauts2025 | `per_parcel_r`, 1,000 values in Schaefer order | `cortical_surface_map(..., n_parcels=1000)` |
-| Paugam2025 | `per_participant[<participant>]['per_parcel_r']` and `parcel_names` | no surface function; a bar plot |
-| Algonauts2027 | `per_participant[<participant>]['r']` | no surface function; a bar plot |
+| Benchmark | `space` of the table | `index` | Draw with |
+| --- | --- | --- | --- |
+| Allen2022 | `fsaverage` | a vertex of both hemispheres, the left first; one row of `r` for each of the 5 folds of the score | `vertex_surface_map(score, participant=..., resolution='fsaverage')` |
+| StLaurent2026 | `native-T1w` | a voxel of the participant's own grid | no surface function |
+| Lahner2024 | `fsaverage5` | a vertex of the 20,484; for `-visualROI` and `-auditoryROI`, only the selected vertices, at their places | `vertex_surface_map(score, resolution='fsaverage5')` |
+| LeBel2023 | `fsaverage5` | a vertex of the 20,484 | `vertex_surface_map(score, resolution='fsaverage5')` |
+| Algonauts2025 | `schaefer1000` | a parcel, in Schaefer order | `cortical_surface_map(score, n_parcels=1000)` |
+| Paugam2025 | `cneuromod2026` | a parcel of the participant's atlas; `region` is its name | no surface function; a bar plot |
+| Algonauts2027 | `cneuromod2026` | a parcel, in the column order of the data | no surface function; a bar plot |
 
-Lahner2024: one r for each fsaverage5 vertex, the left hemisphere first. A form with a region keeps only its selected vertices; put them back in their 20,484 slots:
+`vertex_surface_map` and `cortical_surface_map` take the score itself: they put the r of one participant (the mean over the folds) at its places and leave the other places NaN, drawn as background. Name the participant when the score has more than one.
 
 ```python
-import numpy as np
 import brainscore
 from brainscore.visualization import vertex_surface_map
 
-lahner = brainscore.score('alexnet', 'Lahner2024-fMRI-naturalistic-frames')
-vertex_surface_map(np.asarray(lahner.attrs['per_voxel_r']), resolution='fsaverage5', hemi='left',
-                   title='held-out r', out_png='lahner_left.png')
-
-roi = brainscore.score('alexnet', 'Lahner2024-fMRI-naturalistic-frames-visualROI')
-slots = np.full(roi.attrs['voxel_mask_n_total'], np.nan)          # NaN: not scored, drawn as background
-slots[roi.attrs['voxel_mask_indices']] = roi.attrs['per_voxel_r']
-vertex_surface_map(slots, resolution='fsaverage5', hemi='left', out_png='lahner_roi_left.png')
-```
-
-LeBel2023: one r for each fsaverage5 vertex, in the same order:
-
-```python
-import numpy as np
-import brainscore
-from brainscore.visualization import vertex_surface_map
-
-lebel = brainscore.score('gpt2-small', 'LeBel2023-UTS03-encoding')
-vertex_surface_map(np.asarray(lebel.attrs['per_vertex_r']), resolution='fsaverage5', hemi='left',
-                   out_png='lebel_left.png')
-```
-
-Allen2022: one participant on the full fsaverage surface (163,842 vertices in each hemisphere):
-
-```python
-import numpy as np
-import brainscore
-from brainscore.visualization import vertex_surface_map
+lahner = brainscore.score('alexnet', 'Lahner2024-fMRI-naturalistic-frames-visualROI')
+vertex_surface_map(lahner, resolution='fsaverage5', hemi='left', title='held-out r', out_png='lahner_left.png')
 
 allen = brainscore.score('resnet-50-robust', 'Allen2022-fMRI-nsd-cortex-shared515')
-part = allen.attrs['per_vertex']['subj01']
+vertex_surface_map(allen, participant='subj01', resolution='fsaverage', hemi='left', out_png='subj01_r.png')
+```
+
+Read the rows yourself for other figures:
+
+```python
+import numpy as np
+
+table = allen.attrs['unit_scores']
+rows = table['participant'].values == 'subj01'
+r = table['r'].values[:, rows].mean(axis=0)                       # the mean over the 5 folds
 values = np.full(2 * 163842, np.nan)                              # NaN: not scored, drawn as background
-values[part['vertex']] = np.asarray(part['r'])[:5].mean(axis=0)   # rows 1 to 5 are the folds
-vertex_surface_map(values, resolution='fsaverage', hemi='left', out_png='subj01_r.png')
+values[table['index'].values[rows]] = r
+```
+
+`region_score` gives the number of a score from its table, or the score of the units of a region with the same rule:
+
+```python
+from brainscore.benchmarks import region_score
+
+region_score(allen) == float(allen)                               # True, to the bit
+region_score(allen, {'region': 'V1'})                             # the V1 vertices of each participant
 ```
 
 - `Allen2022Cortex(identifier=..., all_vertices=True)` from `brainscore.benchmarks.allen2022.benchmark` also predicts the vertices below the noise ceiling limit, for a map of the whole cortex. The value does not change. Read the r of such a vertex, not a normalized value: its ceiling is near 0.
@@ -146,6 +138,7 @@ Build a `VoxelBenchmark` (`brainscore.benchmarks`) and give it the parts that be
 | `fit(features, layers, part)` | returns the held-out r of each target and a mapping of facts |
 | `value(benchmark, r, part)` | returns the participant's value, median r, ceiling and facts; value and ceiling both `None` when no ceiling is measured |
 | `stated(layers, fitted)` | returns more attributes for the score; `fitted` maps each participant to `(part, r)`, or to `(None, r)` with `participant_stimuli` (the part is freed after its value) |
+| `units(r, part)` with `unit_rule` | returns the rows of the participant in the table of the units as a mapping of plain values: `r`, `counted` (a boolean for each unit), `space`, `index`, and `ceiling`, `fold`, `hemisphere`, `region` where they apply. `unit_rule` is a mapping of the fields of [the rule](../reference/scores.md#the-table-of-the-units): `unit_value`, and `ceiling`, `normalization`, `ceiling_value` where they apply |
 | `consume` (optional) | keeps only what the fit needs of each part of a long response |
 
 ```python
@@ -178,11 +171,21 @@ def value(benchmark, r, part):
     score = voxel_score(benchmark, r, part['ceiling'])             # sign(m) m^2 / C
     return float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), {}
 
+def units(r, part):
+    # The rows of the participant in the table of the units: each vertex of fsaverage5 (both hemispheres, the left
+    # first). A vertex counts as in voxel_score: a finite r and a finite reliability above 0.
+    ceiling = np.asarray(part['ceiling'], dtype=float)              # voxel_score takes its median in float64
+    return {'r': r, 'ceiling': ceiling, 'counted': np.isfinite(r) & np.isfinite(ceiling) & (ceiling > 0),
+            'space': 'fsaverage5', 'index': np.arange(len(r))}
+
 benchmark = VoxelBenchmark(
     'MyLab2026-fMRI-cortex', region='cortex', participants=('sub-01', 'sub-02'), stimuli=load_my_stimuli,
-    data=data, fit=fit, value=value, measures_ceiling=True, bibtex='',
-    stated=lambda layers, fitted: {'per_vertex_r': {p: r for p, (part, r) in fitted.items()}})
+    data=data, fit=fit, value=value, measures_ceiling=True, bibtex='', stated=lambda layers, fitted: {},
+    units=units, unit_rule={'unit_value': 'median', 'ceiling': 'median of the counted units',
+                            'normalization': 'sign(m) * m * m / C'})      # the rule of voxel_score
 ```
+
+A benchmark of many units has the table from its first commit. Keep the data in the space its authors released it in (here `fsaverage5`), give each unit its place in that space, and give no other attribute with a value for each unit. Test that `region_score(score) == float(score)` on made-up data. A user must be able to build the data from the authors' release with the `data_packaging/` steps of the data plugin ([Add data](add_data.md#how-the-files-are-built)).
 
 `load_my_stimuli` returns your `StimulusSet`. [Lesson 13](../../notebooks/lessons/13_a_whole_brain_benchmark.ipynb) runs a complete benchmark of this form on synthetic data. For a large fit, use `banded_ridge` and `layer_products` of `brainscore.metrics.encoding`, and state `banded_ridge_stated(alphas)` on the score, as `brainscore/benchmarks/allen2022` does. `cross_validated_r` pools the held-out predictions of all folds before it correlates, so a small outer fold is allowed; `grid_search` refuses an inner fold with fewer than three rows. A measurement that names no brain region (scalp EEG, MEG sensors) asks for `neural:cortex` and states a `Limit:` sentence (`brainscore/benchmarks/gifford2022`). For a time series, use the tools of `brainscore.temporal` (`hrf_convolve`, `contiguous_block_cv`). The module text of `brainscore/benchmarks/_voxel_benchmark.py` describes each option (`inputs`, `rows_per_session`, `layers_per_pass`, `time_bins`, `execution_plan`).
 

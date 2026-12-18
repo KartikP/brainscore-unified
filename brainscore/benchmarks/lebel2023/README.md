@@ -64,6 +64,8 @@ The fit is `brainscore/metrics/encoding.py`; `_encoding_fit` in `benchmark.py` g
 settings.
 
 Reported value: median held-out Pearson r across vertices. The value is raw, not ceiling-normalised.
+The r of each vertex is in `unit_scores` (space `fsaverage5`), with the rule of the value in `unit_rule`
+(the `-languagemask` variant: the mean over the vertices of the language mask); `region_score(score)` gives the value.
 The assembly holds one presentation of each story, so no noise ceiling is estimable from it. Compare against the nulls
 below, not against ceiling-normalised benchmarks such as MajajHong or Pereira.
 

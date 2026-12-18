@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from brainscore_core.contract import Subject
+from brainscore.benchmarks import region_score
 from brainscore.benchmarks.lebel2023.benchmark import (
     DEFAULT_DELAYS,
     _delay_within_stories,
@@ -240,7 +241,7 @@ class TestScoringEndToEnd:
 
     def test_score_carries_the_documented_attrs(self):
         score = self._benchmark()(subject=None)
-        for key in ('raw', 'per_vertex_r', 'mean_r', 'n_targets', 'alphas', 'ceiling',
+        for key in ('raw', 'unit_scores', 'unit_rule', 'mean_r', 'n_targets', 'alphas', 'ceiling',
                     'normalized', 'metric', 'benchmark_version', 'error'):
             assert key in score.attrs, key
         assert len(score.attrs['alphas']) == 3          # one per fold
@@ -248,17 +249,21 @@ class TestScoringEndToEnd:
 
     def test_reported_value_is_the_median_of_the_per_vertex_correlations(self):
         score = self._benchmark()(subject=None)
-        assert np.isclose(float(score), np.median(np.asarray(score.attrs['per_vertex_r'])))
+        assert np.isclose(float(score), np.median(score.attrs['unit_scores']['r'].values))
+        assert region_score(score) == float(score)          # the number from the table, to the bit
         assert float(score.attrs['raw']) == float(score)
         assert score.attrs['normalized'] is False
         assert score.attrs['ceiling'].attrs['status'] == 'not_estimated'
 
     def test_a_vertex_without_a_correlation_keeps_its_place_as_nan(self):
-        """``per_vertex_r`` is in target order: a constant vertex stays NaN in its place, and the
-        median, mean and error use the other vertices."""
+        """The table of the units is in target order: a constant vertex stays NaN in its place and does not
+        count, and the median, mean and error use the other vertices."""
         score = self._benchmark(constant_vertex=3)(subject=None)
-        r = np.asarray(score.attrs['per_vertex_r'])
+        table = score.attrs['unit_scores']
+        r = table['r'].values[0]
         assert r.shape == (8,) and np.isnan(r[3]) and np.isfinite(np.delete(r, 3)).all()
+        assert list(table['counted'].values[0]) == [True] * 3 + [False] + [True] * 4
+        assert region_score(score) == float(score)
         finite = np.delete(r, 3)
         assert float(score) == np.median(finite) and score.attrs['mean_r'] == np.mean(finite)
         assert score.attrs['error'] == np.std(finite) / np.sqrt(7)
@@ -267,7 +272,8 @@ class TestScoringEndToEnd:
     def test_max_targets_subsamples_and_records_the_index(self):
         score = self._benchmark(n_vertices=8, max_targets=4)(subject=None)
         assert score.attrs['n_targets'] == 4
-        assert len(score.attrs['target_index']) == 4
+        index = score.attrs['unit_scores']['index'].values
+        assert len(index) == 4 and list(index) == sorted(index) and index.max() < 8
 
     def test_feature_rows_are_matched_by_stimulus_id_not_position(self):
         """Extraction may reorder or cache rows, so alignment must be by id."""

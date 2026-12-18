@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 import brainscore
+from brainscore.benchmarks import region_score
 from brainscore.benchmarks.lahner2024 import VISUAL_ROI_CEILING
 from brainscore.benchmarks.lahner2024.benchmark import Lahner2024BOLDMoments
 from tests.lahner_synthetic import N_VOXELS, Recorder, install
@@ -61,6 +62,7 @@ def test_whole_cortex_takes_the_scalar_path(monkeypatch, tmp_path, identifier, i
     assert score.attrs['ceiling_aggregation'] == 'scalar'
     assert score.attrs['normalized'] is False
     assert float(score) == float(score.attrs['raw'])
+    assert region_score(score) == float(score)          # the number from the table, to the bit
 
 
 @pytest.mark.parametrize('identifier, inputs', [('Lahner2024-fMRI-naturalistic-visualROI', {'vision:video'}),
@@ -73,6 +75,7 @@ def test_roi_normalizes_per_voxel_and_names_the_scored_voxels(monkeypatch, tmp_p
     score = brainscore.score(Recorder(inputs), brainscore.load_benchmark(identifier), check_mem=False)
     assert score.attrs['ceiling_aggregation'] == 'median_over_voxels'
     assert score.attrs['normalized'] is True
-    indices = score.attrs['voxel_mask_indices']
-    assert len(indices) == score.attrs['voxel_mask_n_kept'] == len(score.attrs['per_voxel_r'])
-    assert np.all(np.diff(indices) > 0) and indices[-1] < N_VOXELS
+    indices = score.attrs['unit_scores']['index'].values
+    assert len(indices) == score.attrs['voxel_mask_n_kept'] == len(score.attrs['unit_scores']['r'].values[0])
+    assert np.all(np.diff(indices) > 0) and indices[-1] < N_VOXELS     # places in the full fsaverage5 space
+    assert region_score(score) == float(score)          # the number from the table, to the bit

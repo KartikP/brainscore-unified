@@ -250,15 +250,17 @@ class LeBel2023Encoding(BenchmarkBase):
 
         reported, extra_attrs = self._summarize(per_vertex, median_r, mean_r)
         # No ceiling is estimable (single presentation per story): the score is
-        # the raw correlation.
-        score = benchmark_score(self, raw=reported, metric=self.metric, **extra_attrs)
-        # The score of each target, in target order, for a cortical surface. A vertex
-        # with no finite r stays NaN; the median, the mean and the error use the others.
-        score.attrs['per_vertex_r'] = per_vertex
+        # the raw correlation. The r of each target, in target order, for a cortical
+        # surface: a vertex with no finite r stays NaN and does not count.
+        index = np.arange(Y.shape[1]) if target_index is None else np.asarray(target_index)
+        r, counted, rule = self._units(per_vertex)
+        score = benchmark_score(
+            self, raw=reported, metric=self.metric, **extra_attrs, unit_rule=rule, unit_scores={
+                'participant': 'UTS03', 'r': r, 'counted': counted, 'space': 'fsaverage5', 'index': index,
+                'hemisphere': np.where(index < self._vertices // 2, 'lh', 'rh')})
         score.attrs['mean_r'] = mean_r
         score.attrs['n_targets'] = int(Y.shape[1])
         score.attrs['n_vertices_scored'] = int(finite.size)
-        score.attrs['target_index'] = target_index
         score.attrs['alphas'] = chosen_alphas
         score.attrs['error'] = float(np.std(finite) / np.sqrt(len(finite)))
         return score
@@ -270,6 +272,10 @@ class LeBel2023Encoding(BenchmarkBase):
         summary of the same fit overrides this rather than re-running scoring.
         """
         return median_r, {}
+
+    def _units(self, per_vertex):
+        """``(r, counted, rule)`` of the table of the units: the median r over the vertices with a finite r."""
+        return per_vertex, np.isfinite(per_vertex), {'unit_value': 'median'}
 
     def _align_features(self, predictions, assembly):
         """Order model features to match the assembly's rows.
@@ -443,6 +449,12 @@ class LeBel2023EncodingLanguageMask(LeBel2023EncodingWordLevel):
         from .language_mask import DEFAULT_TOP_FRACTION
         self._top_fraction = (DEFAULT_TOP_FRACTION if top_fraction is None
                               else top_fraction)
+
+    def _units(self, per_vertex):
+        """The mean r over the vertices of the language mask with a finite r, in float64 (``mask_summary``)."""
+        from .language_mask import lana_mask
+        r = np.asarray(per_vertex, dtype=float)
+        return r, np.isfinite(r) & lana_mask(self._top_fraction), {'unit_value': 'mean'}
 
     def _summarize(self, per_vertex, median_r, mean_r):
         from .language_mask import lana_mask, mask_summary
