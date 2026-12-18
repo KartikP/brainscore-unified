@@ -156,9 +156,9 @@ def test_the_table_survives_pickle_and_states_what_arithmetic_loses():
 
 
 def test_the_rows_and_the_rule_refuse_what_is_not_their_form():
-    with pytest.raises(ValueError, match='fold labels'):
+    with pytest.raises(ValueError, match='fold holds'):
         unit_rows('p', np.zeros((2, 3)), counted=True, space='s', index=range(3))
-    with pytest.raises(ValueError, match='one value for each'):
+    with pytest.raises(ValueError, match='one integer for each unit'):
         unit_rows('p', np.zeros(3), counted=True, space='s', index=range(4))
     with pytest.raises(ValueError, match='other folds'):
         join_unit_rows([unit_rows('a', np.zeros(2), counted=True, space='s', index=range(2)),
@@ -173,6 +173,60 @@ def test_the_rows_and_the_rule_refuse_what_is_not_their_form():
     with pytest.raises(ValueError, match='both or neither'):
         VoxelBenchmark('x', region='cortex', participants=('p',), data=None, fit=None, value=None, stated=None,
                        bibtex='', stimuli=lambda: None, units=lambda r, part: {})
+
+
+_ROW = dict(r=np.array([0.1, 0.9]), counted=np.array([True, True]), space='fsaverage5', index=np.array([0, 1]))
+
+
+@pytest.mark.parametrize('change, field', [
+    ({'counted': np.array([True])}, 'counted'),                       # a short vector is not broadcast
+    ({'counted': [1, 0]}, 'counted'),                                 # numbers are not booleans
+    ({'counted': np.array([[True, True], [True, True]])}, 'counted'),
+    ({'ceiling': np.array([0.5])}, 'ceiling'),                        # a short ceiling is not broadcast
+    ({'ceiling': 0.5}, 'ceiling'),                                    # no scalar ceiling
+    ({'index': np.array([0.4, 1.5])}, 'index'),                       # a fractional index is not made whole
+    ({'index': np.array([0.0, 1.0])}, 'index'),                       # floats, even whole ones
+    ({'index': np.array([0])}, 'index'),
+    ({'index': np.array([-1, 1])}, 'index'),
+    ({'index': np.array([True, False])}, 'index'),
+    ({'r': np.array([1, 2])}, 'r'),                                   # r holds floats
+    ({'r': np.zeros((1, 1, 2))}, 'r'),
+    ({'hemisphere': np.array(['lh'])}, 'hemisphere'),
+    ({'region': np.array([1, 2])}, 'region'),
+    ({'space': 5}, 'space'),
+    ({'fold': ('a', 'b')}, 'fold'),
+])
+def test_rows_of_another_shape_or_type_are_refused_and_the_error_names_the_field(change, field):
+    with pytest.raises(ValueError, match=f'^{field} '):
+        unit_rows('p', **{**_ROW, **change})
+
+
+def test_one_counted_value_for_every_unit_is_distinct_from_a_short_vector():
+    for counted in (True, np.bool_(True)):
+        assert unit_rows('p', **{**_ROW, 'counted': counted})['counted'].values.tolist() == [[True, True]]
+    with pytest.raises(ValueError, match='^counted '):
+        unit_rows('p', **{**_ROW, 'counted': [True]})
+    rows = unit_rows('p', np.array([[0.1, 0.9], [0.2, 0.8]]), counted=np.array([[True, False], [True, True]]),
+                     ceiling=np.array([[1, 1], [1, 1]]), fold=('f1', 'f2'), space='s', index=[3, 4],
+                     region=np.array(['V1', 'V2'], dtype=object))
+    assert rows['counted'].values.tolist() == [[True, False], [True, True]]
+    assert rows['index'].values.tolist() == [3, 4] and rows['region'].values.tolist() == ['V1', 'V2']
+
+
+def test_the_voxel_benchmark_of_the_review_refuses_a_short_counted_row():
+    """The case of the review: r [0.1, 0.9] at [0, 1] and counted [True] was taken and gave 0.5 in region_score."""
+    from tests.test_benchmarks.test_voxel_benchmark import _data, _fit, _model, _stimuli
+
+    def value(benchmark, r, part):
+        return None, float(np.nanmedian(r)), None, {}
+
+    benchmark = VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data, fit=_fit, value=value,
+        stated=lambda layers, fitted: {}, bibtex='', unit_rule={'unit_value': 'median'},
+        units=lambda r, part: {'r': r, 'counted': np.isfinite(r)[:1], 'space': 'fsaverage5',
+                               'index': np.arange(len(r))})
+    with pytest.raises(ValueError, match='^counted holds booleans in the shape of r'):
+        brainscore.score(_model(), benchmark, check_mem=False)
 
 
 def test_a_surface_map_reads_the_r_of_one_participant_from_the_table():

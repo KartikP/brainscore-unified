@@ -417,32 +417,59 @@ def checked_rule(rule: Mapping) -> dict:
     return whole
 
 
+def _unit_array(name: str, value, shape: tuple, kinds: str, expected: str) -> np.ndarray:
+    """``value`` as an array of exactly ``shape`` and of a dtype kind in ``kinds``, else an error that names the field,
+    the expected shape and type, and what was given. Nothing is broadcast, cast or rounded."""
+    array = np.asarray(value)
+    if array.dtype.kind == 'O' and kinds == 'U' and array.size and all(isinstance(item, str) for item in array.flat):
+        array = array.astype(str)
+    if array.shape != shape:
+        raise ValueError(f'{name} holds {expected}, the shape {shape}; got the shape {array.shape}')
+    if array.dtype.kind not in kinds:
+        raise ValueError(f'{name} holds {expected}; got the dtype {array.dtype}')
+    return array
+
+
 def unit_rows(participant: str, r, *, space: str, index, counted, ceiling=None, fold=None, hemisphere=None,
               region=None) -> xr.Dataset:
     """The rows of ``unit_scores`` of one participant (module docstring).
 
-    ``r``, ``counted`` and ``ceiling`` hold one value for each unit (one fold, ``all``), or folds x units with the
-    labels ``fold``. ``r`` keeps its dtype: the number is computed in it. ``ceiling`` None: NaN (none measured).
-    ``index`` (the place of each unit in ``space``), ``hemisphere`` and ``region`` hold one value for each unit.
+    ``r`` (floats), ``counted`` (booleans) and ``ceiling`` (numbers) hold one value for each unit (one fold, ``all``),
+    or folds x units with the labels ``fold``; ``counted`` and ``ceiling`` have the shape of ``r``, or ``counted`` is
+    one ``True`` or ``False`` for every unit. ``r`` keeps its dtype: the number is computed in it. ``ceiling`` None:
+    NaN (none measured). ``index`` (integers at or above 0: the place of each unit in ``space``), ``hemisphere`` and
+    ``region`` (strings) hold one value for each unit. A value of another shape or type is an error that names its
+    field: nothing is broadcast, cast or rounded.
     """
-    r = np.asarray(r)
-    r = r[None] if r.ndim == 1 else r
-    if r.ndim != 2:
-        raise ValueError(f'r holds one value for each unit, or folds x units; got the shape {r.shape}')
-    fold = ('all',) if fold is None else tuple(str(label) for label in fold)
-    if len(fold) != r.shape[0]:
-        raise ValueError(f'{len(fold)} fold labels for {r.shape[0]} folds of r')
-    values = {'r': r, 'counted': np.broadcast_to(np.asarray(counted, dtype=bool), r.shape).copy(),
-              'ceiling': (np.full(r.shape, np.nan, dtype=r.dtype if r.dtype.kind == 'f' else float) if ceiling is None
-                          else np.broadcast_to(np.asarray(ceiling), r.shape).copy())}
-    coords = {'participant': np.full(r.shape[1], str(participant)), 'space': np.full(r.shape[1], str(space)),
-              'index': np.asarray(index, dtype=np.int64)}
-    coords.update({name: np.asarray(value).astype(str) for name, value in
-                   (('hemisphere', hemisphere), ('region', region)) if value is not None})
-    for name, value in coords.items():
-        if value.shape != (r.shape[1],):
-            raise ValueError(f'{name} holds one value for each of the {r.shape[1]} units; got the shape {value.shape}')
-    return xr.Dataset({name: (('fold', 'unit'), value) for name, value in values.items()},
+    for name, value in (('participant', participant), ('space', space)):
+        if not isinstance(value, str) or not value:
+            raise ValueError(f'{name} is a name (a string); got {value!r}')
+    given = np.asarray(r)
+    if given.ndim not in (1, 2) or given.dtype.kind != 'f':
+        raise ValueError(f'r holds floats, one for each unit or folds x units; got the shape {given.shape} and the '
+                         f'dtype {given.dtype}')
+    shape, r = given.shape, (given[None] if given.ndim == 1 else given)
+    n_units = r.shape[1]
+    fold = ('all',) if fold is None else tuple(fold)
+    if len(fold) != r.shape[0] or len(set(fold)) != len(fold) or not all(isinstance(label, str) for label in fold):
+        raise ValueError(f'fold holds {r.shape[0]} different labels (strings), one for each fold of r; got {fold!r}')
+    if isinstance(counted, (bool, np.bool_)):          # one value for every unit, given as one
+        counted = np.full(r.shape, bool(counted))
+    else:
+        counted = _unit_array('counted', counted, shape, 'b', 'booleans in the shape of r').reshape(r.shape)
+    if ceiling is None:
+        ceiling = np.full(r.shape, np.nan, dtype=r.dtype)
+    else:
+        ceiling = _unit_array('ceiling', ceiling, shape, 'fiu', 'numbers in the shape of r').reshape(r.shape)
+    index = _unit_array('index', index, (n_units,), 'iu', 'one integer for each unit')
+    if index.size and index.min() < 0:
+        raise ValueError(f'index holds places in the space, at or above 0; got {int(index.min())}')
+    coords = {'participant': np.full(n_units, participant), 'space': np.full(n_units, space),
+              'index': index.astype(np.int64)}
+    coords.update({name: _unit_array(name, value, (n_units,), 'U', 'one string for each unit')
+                   for name, value in (('hemisphere', hemisphere), ('region', region)) if value is not None})
+    return xr.Dataset({name: (('fold', 'unit'), value) for name, value in
+                       (('r', r), ('ceiling', ceiling), ('counted', counted))},
                       coords={'fold': list(fold), **{name: ('unit', value) for name, value in coords.items()}})
 
 
