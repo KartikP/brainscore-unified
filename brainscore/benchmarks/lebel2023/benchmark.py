@@ -33,7 +33,6 @@ from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
 from brainscore_core.streaming_helpers import neural_response
 from brainscore.benchmarks import benchmark_score, not_estimated
-from brainscore.benchmarks._score import unit_rows, unit_rule
 
 from ...metrics.encoding import (
     NormalEquations, cross_validated_r, grid_search, group_kfold,
@@ -256,9 +255,9 @@ class LeBel2023Encoding(BenchmarkBase):
         index = np.arange(Y.shape[1]) if target_index is None else np.asarray(target_index)
         r, counted, rule = self._units(per_vertex)
         score = benchmark_score(
-            self, raw=reported, metric=self.metric, **extra_attrs, unit_rule=rule, unit_scores=unit_rows(
-                'UTS03', r, counted=counted, space='fsaverage5', index=index,
-                hemisphere=np.where(index < self._vertices // 2, 'lh', 'rh')))
+            self, raw=reported, metric=self.metric, **extra_attrs, unit_rule=rule, unit_scores={
+                'participant': 'UTS03', 'r': r, 'counted': counted, 'space': 'fsaverage5', 'index': index,
+                'hemisphere': np.where(index < self._vertices // 2, 'lh', 'rh')})
         score.attrs['mean_r'] = mean_r
         score.attrs['n_targets'] = int(Y.shape[1])
         score.attrs['n_vertices_scored'] = int(finite.size)
@@ -276,7 +275,7 @@ class LeBel2023Encoding(BenchmarkBase):
 
     def _units(self, per_vertex):
         """``(r, counted, rule)`` of the table of the units: the median r over the vertices with a finite r."""
-        return per_vertex, np.isfinite(per_vertex), unit_rule('median')
+        return per_vertex, np.isfinite(per_vertex), {'unit_value': 'median'}
 
     def _align_features(self, predictions, assembly):
         """Order model features to match the assembly's rows.
@@ -455,7 +454,7 @@ class LeBel2023EncodingLanguageMask(LeBel2023EncodingWordLevel):
         """The mean r over the vertices of the language mask with a finite r, in float64 (``mask_summary``)."""
         from .language_mask import lana_mask
         r = np.asarray(per_vertex, dtype=float)
-        return r, np.isfinite(r) & lana_mask(self._top_fraction), unit_rule('mean')
+        return r, np.isfinite(r) & lana_mask(self._top_fraction), {'unit_value': 'mean'}
 
     def _summarize(self, per_vertex, median_r, mean_r):
         from .language_mask import lana_mask, mask_summary

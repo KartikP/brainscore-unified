@@ -60,7 +60,6 @@ from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, benchmark_score, chosen_labels, not_estimated
-from brainscore.benchmarks._score import unit_rule
 from brainscore.metrics.encoding import (
     banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r, prepare_bands, summarize)
 from brainscore.temporal import hrf_convolve
@@ -184,7 +183,7 @@ def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) ->
         # its name as its region; the median r over the parcels with a finite r, then the mean over the participants.
         units=lambda r, part: dict(r=r, counted=np.isfinite(r), space='cneuromod2026', index=np.arange(len(r)),
                                    region=part['parcel_names']),
-        unit_rule=unit_rule('median'),
+        unit_rule={'unit_value': 'median'},
         stated=lambda layers, fitted: {
             'bands': layers, **STATED, **banded_ridge_stated(ALPHA_GRID),
             **({'references': REFERENCES, 'references_fit': REFERENCES_FIT}

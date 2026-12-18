@@ -158,7 +158,6 @@ class TestLanguageMaskVariant:
         """The table of the variant counts the vertices of the mask with a finite r, and its rule (the mean) gives
         the reported value to the bit. A made-up mask stands for the atlas."""
         from brainscore.benchmarks import benchmark_score, region_score
-        from brainscore.benchmarks._score import unit_rows
         from brainscore.benchmarks.lebel2023 import language_mask
         from brainscore.benchmarks.lebel2023.benchmark import LeBel2023EncodingLanguageMask
 
@@ -171,6 +170,6 @@ class TestLanguageMaskVariant:
         reported, _ = benchmark._summarize(per_vertex, median_r=0.0, mean_r=0.0)
         r, counted, rule = benchmark._units(per_vertex)
         assert counted.sum() == mask.sum() - 3 and rule['unit_value'] == 'mean'
-        score = benchmark_score(benchmark, raw=reported, metric=benchmark.metric, unit_rule=rule, unit_scores=unit_rows(
-            'UTS03', r, counted=counted, space='fsaverage5', index=np.arange(N_VERTICES)))
+        score = benchmark_score(benchmark, raw=reported, metric=benchmark.metric, unit_rule=rule, unit_scores={
+            'participant': 'UTS03', 'r': r, 'counted': counted, 'space': 'fsaverage5', 'index': np.arange(N_VERTICES)})
         assert region_score(score) == reported == float(score)

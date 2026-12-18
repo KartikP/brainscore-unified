@@ -64,7 +64,6 @@ from brainscore.data.algonauts2025 import (
 from brainscore.metrics.encoding import summarize
 
 from brainscore.benchmarks import benchmark_score, not_estimated
-from brainscore.benchmarks._score import unit_rows, unit_rule
 from .scoring import PENALTY_PROTOCOL, PROJECTION_PROTOCOL, score_banded
 
 logger = logging.getLogger(__name__)
@@ -465,11 +464,11 @@ class Algonauts2025(BenchmarkBase):
             n_parcels_scored=int(len(finite)),
             # The r of each parcel in Schaefer order (the left hemisphere first), for a
             # cortical surface. A parcel that could not be scored stays NaN, unpainted.
-            unit_scores=unit_rows(
-                f'sub-{self._participant:02d}', per_parcel_r, counted=np.isfinite(per_parcel_r),
-                space='schaefer1000', index=np.arange(len(per_parcel_r)),
-                hemisphere=np.where(np.arange(len(per_parcel_r)) < len(per_parcel_r) // 2, 'lh', 'rh')),
-            unit_rule=unit_rule('median'),
+            unit_scores={'participant': f'sub-{self._participant:02d}', 'r': per_parcel_r,
+                         'counted': np.isfinite(per_parcel_r), 'space': 'schaefer1000',
+                         'index': np.arange(len(per_parcel_r)),
+                         'hemisphere': np.where(np.arange(len(per_parcel_r)) < len(per_parcel_r) // 2, 'lh', 'rh')},
+            unit_rule={'unit_value': 'median'},
             n_TRs=int(keep.sum()),
             stimulus_window=self._stimulus_window,
             hrf_delay=self._hrf_delay,

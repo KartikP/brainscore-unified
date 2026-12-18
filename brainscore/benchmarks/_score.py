@@ -177,6 +177,12 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
     adds the counts of the trial states, ``answer_policy`` (required with it)
     and ``result_validity`` against ``invalid_limit`` (a share; none by default, and
     then ``result_validity`` is ``'no limit stated'``).
+
+    ``unit_scores`` with ``unit_rule`` (a benchmark of many brain units, module docstring) give the table of the units
+    and its rule: the rows as plain values, one mapping (``participant``, ``r``, ``counted``, ``space``, ``index``, and
+    ``ceiling``, ``fold``, ``hemisphere``, ``region`` where they apply) or a list of mappings, one for each
+    participant in the order of the mean; or the table itself. The rule is a mapping of its plain fields. Both are
+    checked against each other (:func:`checked_table`) and stated in their complete form.
     """
     reserved = sorted(set(attrs) & set(_DERIVED))
     if reserved:
@@ -185,7 +191,7 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
         raise TypeError('a table of the units (unit_scores) comes with the rule that makes the number from it '
                         '(unit_rule), and the rule with its table: pass both')
     if 'unit_rule' in attrs:
-        attrs['unit_scores'], attrs['unit_rule'] = checked_table(attrs['unit_scores'], attrs['unit_rule'])
+        attrs['unit_scores'], attrs['unit_rule'] = checked_table(_as_table(attrs['unit_scores']), attrs['unit_rule'])
     if ceiling is None:
         ceiling = benchmark.ceiling
     if not isinstance(ceiling, Score):
@@ -481,6 +487,26 @@ def unit_rows(participant: str, r, *, space: str, index, counted, ceiling=None, 
 
 
 _UNIT_COORDS, _OPTIONAL_COORDS = ('participant', 'space', 'index'), ('hemisphere', 'region')
+_ROW_FIELDS = ('participant', 'r', 'counted', 'space', 'index')
+_OPTIONAL_ROW_FIELDS = ('ceiling', 'fold', *_OPTIONAL_COORDS)
+
+
+def _as_table(rows):
+    """The table of ``unit_scores`` given as plain rows (one mapping, or a list of mappings in the order of the
+    participants) or as the table itself; any other value is left for :func:`checked_table` to refuse."""
+    if isinstance(rows, xr.Dataset):
+        return rows
+    if isinstance(rows, Mapping):
+        rows = [rows]
+    if not isinstance(rows, (list, tuple)) or not rows or not all(isinstance(row, Mapping) for row in rows):
+        return rows
+    for row in rows:
+        missing = [field for field in _ROW_FIELDS if field not in row]
+        unknown = sorted(set(row) - set(_ROW_FIELDS) - set(_OPTIONAL_ROW_FIELDS))
+        if missing or unknown:
+            raise ValueError(f'the rows of unit_scores have the fields {list(_ROW_FIELDS)} and where they apply '
+                             f'{list(_OPTIONAL_ROW_FIELDS)}; missing {missing}, unknown {unknown}')
+    return join_unit_rows([unit_rows(**row) for row in rows])
 
 
 def checked_table(table, rule: Mapping) -> tuple:

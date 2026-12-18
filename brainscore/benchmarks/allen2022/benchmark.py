@@ -148,7 +148,6 @@ import pandas as pd
 from brainscore_core.metrics import per_unit_pearson
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, voxel_score
-from brainscore.benchmarks._score import unit_rule
 from brainscore.data import allen2022 as nsd_data_plugin
 from brainscore.metrics.encoding import (
     banded_ridge, banded_ridge_bytes, banded_ridge_stated, layer_products)
@@ -793,7 +792,8 @@ def _value_of_one_fit(benchmark, r, ceilings, selected) -> tuple:
 # The rule of the value (steps 5 and 6) on unit_scores: in each fold of the score, the median r and the median
 # internal consistency over the vertices that count, sign(m) m^2 / C in Python floats; the mean over the folds; the
 # mean over the participants.
-UNIT_RULE = unit_rule('median', ceiling='median of the counted units', normalization='sign(m) * pow(m, 2) / C')
+UNIT_RULE = {'unit_value': 'median', 'ceiling': 'median of the counted units',
+             'normalization': 'sign(m) * pow(m, 2) / C'}
 
 
 def _units(r, part, *, folds: tuple) -> dict:

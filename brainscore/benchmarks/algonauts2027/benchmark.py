@@ -27,7 +27,6 @@ import numpy as np
 
 from brainscore_core.metrics import Score
 from brainscore.benchmarks import VoxelBenchmark, not_estimated
-from brainscore.benchmarks._score import unit_rule
 from . import media, scoring, splits
 
 DATASETS = {'mario': 'Algonauts2027-mario', 'mario3': 'Algonauts2027-mario3', 'shinobi': 'Algonauts2027-shinobi'}
@@ -231,7 +230,7 @@ class Algonauts2027Game(VoxelBenchmark):
 
 # unit_scores: the mean r over every parcel (a parcel with an undefined r counts, so the mean is NaN), then the mean
 # over the participants.
-UNIT_RULE = unit_rule('mean')
+UNIT_RULE = {'unit_value': 'mean'}
 
 
 def _units(r, part) -> dict:

@@ -56,7 +56,6 @@ import pandas as pd
 
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, noise_ceiling, voxel_score
-from brainscore.benchmarks._score import voxel_rule, voxel_units
 from brainscore.metrics.encoding import (
     NormalEquations, banded_ridge, banded_ridge_bytes, banded_ridge_stated, cross_validated_r, grid_search,
     group_kfold, held_out_r, layer_products, ridge)
@@ -153,14 +152,18 @@ def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identi
 
 # The rule of voxel_score on unit_scores: the median r over the voxels that count, normalized by their median
 # reliability; the mean over the participants.
-VOXEL_RULE = voxel_rule(None, per_voxel=True)
+VOXEL_RULE = {'unit_value': 'median', 'ceiling': 'median of the counted units',
+              'normalization': 'sign(m) * m * m / C'}
 
 
 def _units(r, part) -> dict:
     """The rows of a participant in ``unit_scores``: each selected voxel (step 3) in the participant's own T1w grid
     (``index``: its column of the GLMsingle grid, ``voxel`` of the data), its r, its reliability on the test images
-    and whether it counts (``voxel_units``, as ``voxel_score`` reads them)."""
-    return dict(**voxel_units(r, part['ceiling']), space='native-T1w', index=part['voxel'], region=part['voxel_region'])
+    and whether it counts, as ``voxel_score`` reads them: the reliability in float64 (its median is taken in float64);
+    a voxel counts with a finite r and a finite reliability above 0."""
+    ceiling = np.asarray(part['ceiling'], dtype=float)
+    return dict(r=r, ceiling=ceiling, counted=np.isfinite(r) & np.isfinite(ceiling) & (ceiling > 0), space='native-T1w',
+                index=part['voxel'], region=part['voxel_region'])
 
 
 def _data(participant: str, stimuli, *, region: str, root, participants) -> dict:

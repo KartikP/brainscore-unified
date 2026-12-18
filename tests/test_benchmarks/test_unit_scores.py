@@ -250,7 +250,8 @@ def _allen_rule():
 
 
 @pytest.mark.parametrize('table, message', [
-    ({}, 'an xarray Dataset'),                                                   # the cases of the review
+    ({}, 'missing \\[.participant.'),                                         # the cases of the review
+    (0.5, 'an xarray Dataset'),
     (_table()[['r']].isel(fold=0), 'the variables r, ceiling and counted'),
     (_table().drop_vars('ceiling'), 'the variables r, ceiling and counted'),
     (_table().assign(extra=_table()['r']), 'the variables r, ceiling and counted'),
