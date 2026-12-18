@@ -18,6 +18,7 @@ evaluation role (``test`` for the registered score, ``validation`` for :meth:`Al
    same identity and order in each session. All units are kept: no projection, no reduction.
 4. ``scoring.assemble`` and ``scoring.score_participant`` give the score of a participant, the mean Pearson r over
    the 1134 parcels; the benchmark value is the mean over the participants, each with equal weight. No ceiling.
+   The r of each parcel of each participant is in ``unit_scores``; ``region_score(score)`` gives the value from it.
 """
 import hashlib
 from pathlib import Path
@@ -26,6 +27,7 @@ import numpy as np
 
 from brainscore_core.metrics import Score
 from brainscore.benchmarks import VoxelBenchmark, not_estimated
+from brainscore.benchmarks._score import unit_rule
 from . import media, scoring, splits
 
 DATASETS = {'mario': 'Algonauts2027-mario', 'mario3': 'Algonauts2027-mario3', 'shinobi': 'Algonauts2027-shinobi'}
@@ -73,7 +75,7 @@ class Algonauts2027Game(VoxelBenchmark):
             inputs=tuple(INPUTS.values()), form=self._form, time_bins=[(0, TR_MS)],
             rows_per_session=int(rows_per_session), participant_stimuli=self._stimuli, data=self._data,
             consume=_features, fit=self._fit, value=lambda benchmark, r, part: (None, part['mean_r'], None, {}),
-            stated=self._stated,
+            stated=self._stated, units=_units, unit_rule=UNIT_RULE,
             # The largest single participant of the registered score (fit and test intervals held, their responses
             # fitted), the 1134 parcels and a RidgeCV on four times the raw width; no ceiling run. Reads the
             # interval tables only.
@@ -198,7 +200,7 @@ class Algonauts2027Game(VoxelBenchmark):
                                                        ('fit', part['role'])))
         result = scoring.score_participant(fit, evaluation)
         part['mean_r'] = result.mean_r
-        return result.r, {'alpha': result.alpha, 'r': result.r, 'undefined': result.undefined,
+        return result.r, {'alpha': result.alpha, 'undefined': result.undefined,
                           'n_fit_responses': len(fit.y), 'n_evaluation_responses': len(evaluation.y)}
 
     def _stated(self, layers, fitted) -> dict:
@@ -225,6 +227,17 @@ class Algonauts2027Game(VoxelBenchmark):
     def _similarity_metric(self):
         """A new, unfitted ridge of the fit (``scoring._ridge``): the memory plan reads its penalty grid."""
         return scoring._ridge()
+
+
+# unit_scores: the mean r over every parcel (a parcel with an undefined r counts, so the mean is NaN), then the mean
+# over the participants.
+UNIT_RULE = unit_rule('mean')
+
+
+def _units(r, part) -> dict:
+    """The rows of a participant in ``unit_scores``: the r of each of the 1134 parcels of the cneuromod2026 atlas, in
+    the column order of the data (``neuroid_id`` 0 to 1133); every parcel counts."""
+    return dict(r=r, counted=np.ones(len(r), dtype=bool), space='cneuromod2026', index=np.arange(len(r)))
 
 
 def _features(part):

@@ -12,10 +12,9 @@
    ranking of the networks the paper names.
 
     python -m brainscore.data.cneuromod.validation.mario_checks glm --packaged <folder> --out <folder>
-    python -m brainscore.data.cneuromod.validation.mario_checks map --score <score.json> --out <folder>
+    python -m brainscore.data.cneuromod.validation.mario_checks map --score <score.pkl> --out <folder>
 """
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
@@ -87,12 +86,14 @@ def glm(packaged: Path, out: Path) -> pd.DataFrame:
     return table
 
 
-def parcel_map(score_json: Path, out: Path) -> tuple:
-    """``(per-parcel mean r over participants, per-network table)`` of a saved score."""
-    score = json.loads(Path(score_json).read_text())
-    frames = [pd.DataFrame({'parcel_name': part['parcel_names'], 'r': part['per_parcel_r'], 'participant': name})
-              for name, part in score['per_participant'].items()]
-    table = pd.concat(frames, ignore_index=True)
+def parcel_map(score_file: Path, out: Path) -> tuple:
+    """``(per-parcel mean r over participants, per-network table)`` of a score saved with ``pickle`` (the form of the
+    storage bucket), from its table of the units (``unit_scores``: the parcel name is the ``region`` of a row)."""
+    import pickle
+    with open(score_file, 'rb') as file:
+        units = pickle.load(file).attrs['unit_scores']
+    table = pd.DataFrame({'parcel_name': units['region'].values, 'r': units['r'].values[0],
+                          'participant': units['participant'].values})
     parcels = table.groupby('parcel_name')['r'].mean().sort_values(ascending=False).reset_index()
     parcels['network'] = [network(n) for n in parcels['parcel_name']]
     networks = (parcels.groupby('network')['r'].agg(['mean', 'median', 'count'])

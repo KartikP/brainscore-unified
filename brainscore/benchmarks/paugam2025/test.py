@@ -7,6 +7,7 @@ import pytest
 
 import brainscore
 from brainscore import BrainScoreModel
+from brainscore.benchmarks import region_score
 from brainscore.benchmarks.paugam2025 import benchmark as mario_benchmark
 from brainscore.benchmarks.paugam2025.benchmark import TEST_RUNS, Paugam2025Mario, Paugam2025MarioButtons
 from brainscore.data.cneuromod.data_packaging import mario, shared
@@ -97,7 +98,10 @@ def test_a_model_whose_layers_carry_the_signal_of_the_play_predicts_the_held_out
     facts = score.attrs['per_participant']['sub-01']
     assert facts['n_test_runs'] == 2 and facts['n_trs_scored'] == 2 * N_TRS
     assert facts['n_trs_with_play'] == 8 * 50 and facts['components_per_band'] == {'early': 12, 'late': 12}
-    assert len(facts['per_parcel_r']) == N_PARCELS
+    table = score.attrs['unit_scores']
+    assert table.sizes == {'fold': 1, 'unit': 2 * N_PARCELS} and set(table['space'].values) == {'cneuromod2026'}
+    assert list(table['index'].values[:N_PARCELS]) == list(range(N_PARCELS))
+    assert region_score(score) == float(score)                       # the number from the table, to the bit
     assert 'references' not in score.attrs          # the references are of the full participant set
 
 
@@ -217,9 +221,7 @@ def test_sessions_in_parts_of_one_layer_give_the_values_of_one_pass(packaged, mo
     parts = brainscore.score(_model(cortex=THIRTEEN), benchmark, check_mem=False)
     assert whole.attrs['neuroid_parts'] == 1 and (parts.attrs['layers_per_pass'], parts.attrs['neuroid_parts']) == (1, 13)
     assert float(parts).hex() == float(whole).hex()
-    for name in ('sub-01', 'sub-02'):
-        assert (parts.attrs['per_participant'][name]['per_parcel_r']
-                == whole.attrs['per_participant'][name]['per_parcel_r'])
+    assert parts.attrs['unit_scores'].identical(whole.attrs['unit_scores'])
 
 
 # The outside review of pull request 210.

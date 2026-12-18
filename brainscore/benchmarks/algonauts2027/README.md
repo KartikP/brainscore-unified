@@ -39,7 +39,7 @@ For each participant (`scoring.py`):
 
 - Response `t` of a video comes from the feature rows `t - 6` to `t - 3` of the same video, oldest first. Each video starts again at `t = 6`. There is no padding and no window across a video.
 - The fit is scikit-learn `RidgeCV` in float64, with an intercept and one penalty for all 1134 parcels. The penalty comes from 0.1, 1, 10, 100, 1000 and 10000, by the mean R2 over five contiguous, unshuffled row folds of the fit rows. The fit is then repeated on all fit rows.
-- The score keeps the Pearson r of each parcel on the evaluation rows. An undefined r stays NaN and is counted, and the participant mean is then NaN.
+- The score keeps the Pearson r of each parcel on the evaluation rows in `unit_scores` (space `cneuromod2026`; `region_score(score)` gives the value). An undefined r stays NaN and is counted, and the participant mean is then NaN.
 
 The benchmark is a `VoxelBenchmark` (`brainscore/benchmarks/_voxel_benchmark.py`), which records, orders, averages and joins the participants; the parts of this data set are in `benchmark.py`. `tests/test_benchmarks/algonauts2027_frozen.json` holds the requests, the fit rows and the numbers of small synthetic runs of each game. A test runs the current class on the same synthetic data and compares its requests and fit rows with the file, and its numbers bit for bit on the machine and versions that made the file.
 

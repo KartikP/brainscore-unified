@@ -29,8 +29,8 @@ participant's own play, it does not play. For each participant:
    chosen per parcel on 5 inner folds of training runs (100 draws of band weights, the first one equal weights;
    seed 0); no scale is applied to the units. Pearson r per parcel on the TRs of the test runs.
 6. Score: the median r over parcels, raw (no ceiling: no play is repeated frame for frame); the
-   benchmark value is the mean over the participants. Each participant's median r and per-parcel r
-   are on the score.
+   benchmark value is the mean over the participants. Each participant's median r is on the score
+   (``per_participant``); the r and the name of each parcel are in ``unit_scores``.
 7. References on the score of the full participant set (``REFERENCES``; a run on fewer participants has none), each
    with the fit of this score: the task alone (seconds of play and presses per button, one band; no model), mean
    0.137, and the floors random-vit-b-32, 0.175 (pictures), and random-wav2vec2-base, 0.179 (sound). Much of a
@@ -60,6 +60,7 @@ from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import VoxelBenchmark, benchmark_score, chosen_labels, not_estimated
+from brainscore.benchmarks._score import unit_rule
 from brainscore.metrics.encoding import (
     banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r, prepare_bands, summarize)
 from brainscore.temporal import hrf_convolve
@@ -179,6 +180,11 @@ def Paugam2025Mario(participants=PARTICIPANTS, *, identifier: str, root=None) ->
                             shape()[0] - shape()[0] // 5, shape()[0] // 5 + 1, 40, len(ALPHA_GRID), shape()[1],
                             columns=40 * BAND_COMPONENTS)},
         value=lambda benchmark, r, part: (None, summarize(r)[1], None, {}),
+        # unit_scores: each parcel of the participant's own cneuromod2026 atlas, in the column order of the data, with
+        # its name as its region; the median r over the parcels with a finite r, then the mean over the participants.
+        units=lambda r, part: dict(r=r, counted=np.isfinite(r), space='cneuromod2026', index=np.arange(len(r)),
+                                   region=part['parcel_names']),
+        unit_rule=unit_rule('median'),
         stated=lambda layers, fitted: {
             'bands': layers, **STATED, **banded_ridge_stated(ALPHA_GRID),
             **({'references': REFERENCES, 'references_fit': REFERENCES_FIT}
@@ -263,8 +269,7 @@ def _fit(bands, layers, part) -> tuple:
     weights = dict(zip(prepared, chosen['band_weights']))
     r = held_out_r(part['target'][test], held)
     finite, median_r, mean_r = summarize(r)
-    return r, {'median_r': median_r, 'mean_r': mean_r, 'per_parcel_r': r.tolist(),
-               'parcel_names': part['parcel_names'], 'n_trs_fitted': int(train.sum()),
+    return r, {'median_r': median_r, 'mean_r': mean_r, 'n_trs_fitted': int(train.sum()),
                'n_trs_scored': int(test.sum()), 'n_trs_with_play': int(shown.sum()),
                'n_test_runs': int(len(np.unique(labels[test]))), 'n_runs': int(len(np.unique(labels))),
                # the facts per layer in the order of the model's layers (the fit has them in the order of their names)

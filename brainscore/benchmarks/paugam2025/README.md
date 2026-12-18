@@ -41,8 +41,9 @@ and the penalty chosen per parcel on 5 inner folds of training runs (100 draws o
 Each participant states what the search chose (`penalty_at_lowest`, `penalty_at_highest`,
 `band_weights`; `fit_choice`). Pearson r per parcel (1134 parcels of the participant's own cneuromod2026 atlas) on the TRs of the
 test runs. The value is the median r over parcels, raw: no ceiling is measured. The benchmark
-value is the mean over the five participants; each participant's median r and per-parcel r are on
-the score (`per_participant`).
+value is the mean over the five participants; each participant's median r is on the score
+(`per_participant`), and the r of each parcel, with the parcel name as its `region`, is in
+`unit_scores` (`region_score(score)` gives the value from it).
 
 References on the score (`references`), each measured with the fit of this score (`references_fit`):
 the task alone (the seconds of play and the presses of each button per TR as one band, with the HRF; no
