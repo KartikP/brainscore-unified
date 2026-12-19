@@ -130,6 +130,7 @@ import dataclasses
 import hashlib
 import os
 from collections.abc import Mapping
+from copy import deepcopy
 from types import MappingProxyType
 from typing import Callable, Iterable, Optional, Union
 
@@ -533,18 +534,18 @@ class VoxelBenchmark(BenchmarkBase):
                              'direct response gives every unit of the benchmark; read a part of the score with '
                              'region_score(score, mask).')
         prediction = values[:, [place[key] for key in wanted]]
-        compared = self._direct(prediction, part)
-        # The null: the held-out rows (part['test'], else every row) permuted among themselves, seed 0, so it uses the
-        # same stimuli and never a fit row. A null that cannot be computed is stated; it does not stop the score.
-        held_out = np.asarray(part.get('test', np.ones(len(prediction), dtype=bool)))
-        rows = np.flatnonzero(held_out) if held_out.dtype == bool else held_out
-        permuted = prediction.copy()
-        permuted[rows] = prediction[rows[np.random.default_rng(0).permutation(len(rows))]]
+        compared = self._direct(prediction, part)       # its errors stop the score; the null's never do
+        # The null: the held-out rows (part['test'], any row selector, else every row) permuted among themselves,
+        # seed 0, so it uses the same stimuli and never a fit row. It runs on a deep copy of the part, so it cannot
+        # change the actual value; any failure of it is stated (null_raw_reason) and the score stands.
         try:
-            null, _ = self._direct(permuted, dict(part))      # copies: the step and the value may write on a part
-            self._nulls.append(self._value(self, null, dict(part))[1])
-        except ValueError as error:
-            self._null_reasons.append(f'{participant}: {error}')
+            rows = np.arange(len(prediction))[part.get('test', slice(None))]
+            permuted = prediction.copy()
+            permuted[rows] = prediction[rows[np.random.default_rng(0).permutation(len(rows))]]
+            null, _ = self._direct(permuted, deepcopy(part))
+            self._nulls.append(self._value(self, null, deepcopy(part))[1])
+        except Exception as error:      # noqa: BLE001 - the null is a check beside the score, never a condition of it
+            self._null_reasons.append(f'{participant}: {type(error).__name__}: {error}')
         return compared
 
     def _direct_record(self) -> dict:

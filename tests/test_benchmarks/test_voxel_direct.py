@@ -193,7 +193,45 @@ def test_a_null_that_cannot_be_computed_is_stated_and_the_score_stands():
     assert float(score) == float(reference) and float(score.attrs['raw']) == float(reference.attrs['raw'])
     record = score.attrs['neural_response']
     assert record['null_raw'] is None
-    assert record['null_raw_reason'].startswith('p1: no voxel counts') and '; p2: no voxel counts' in record['null_raw_reason']
+    reason = record['null_raw_reason']
+    assert reason.startswith('p1: ValueError: no voxel counts') and '; p2: ValueError: no voxel counts' in reason
+
+
+def test_a_slice_of_test_rows_gives_the_score_and_the_null_of_the_mask():
+    def data(*args):
+        return dict(_data(*args), test=slice(20, None))         # the same rows as the mask of the fixture
+    score = _benchmark(data=data, participants=('p1',))(_Direct())
+    reference = _benchmark(participants=('p1',))(_Direct())
+    # a slice is a view and a mask a copy: the sums of the r differ in the last bits only
+    assert float(score.attrs['raw']) == pytest.approx(float(reference.attrs['raw']), rel=1e-7)
+    null = score.attrs['neural_response']['null_raw']
+    assert null == pytest.approx(reference.attrs['neural_response']['null_raw'], rel=1e-7)
+    assert null == pytest.approx(_numpy_null(TRUTH, ('p1',)), rel=1e-5)
+
+
+def test_a_numerical_error_of_the_null_neither_stops_nor_changes_the_score():
+    calls = []
+
+    def direct(prediction, part):               # the null spoils its part in place, then fails
+        calls.append(1)
+        if len(calls) % 2 == 0:
+            part['target'][...] = 0
+            raise FloatingPointError('overflow in the null')
+        return _direct(prediction, part)
+    score = _benchmark(direct=direct)(_Direct())
+    reference = _benchmark()(_Direct())
+    assert float(score) == float(reference) and float(score.attrs['raw']) == float(reference.attrs['raw'])
+    record = score.attrs['neural_response']
+    assert record['null_raw'] is None
+    assert record['null_raw_reason'] == ('p1: FloatingPointError: overflow in the null; '
+                                         'p2: FloatingPointError: overflow in the null')
+
+
+def test_an_error_of_the_actual_comparison_stops_the_score():
+    def direct(prediction, part):
+        raise FloatingPointError('overflow in the comparison')
+    with pytest.raises(FloatingPointError, match='overflow in the comparison'):
+        _benchmark(direct=direct)(_Direct())
 
 
 def test_own_heads_are_matched_by_the_participant_name_of_the_data():
