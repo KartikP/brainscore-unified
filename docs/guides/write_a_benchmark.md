@@ -245,7 +245,6 @@ Load a shipped metric with `brainscore.load_metric(metric_identifier, **argument
 | `cka`, `cka_cv` | centered kernel alignment | `cka_cv`: `crossvalidation_kwargs` |
 | `accuracy` | behavioral answers against labels | none |
 | `i1`, `i2n` | per-image behavioral consistency with participants (Rajalingham et al. 2018) | none |
-| `direct-comparison` | each model unit with the measured unit of the same position; needs identical shapes | `shuffle_seed=0` |
 | `topographic-alignment` | spatial layout of model units against cortical topography | `n_bins=15` |
 
 The folders of `brainscore_vision/metrics/` hold more specialized metrics. A metric of your own starts with `python -m brainscore.new metric <identifier>` ([the metric template](../../templates/new_metric/README.md)).
