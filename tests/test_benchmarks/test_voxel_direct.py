@@ -73,8 +73,10 @@ class _Direct(Subject):
     """Predicts every unit of its space from ``TRUTH``; ``order`` shuffles the units, ``heads`` gives one head for
     each named participant (a head for ``p2`` is the truth plus 1, so a head given to the wrong participant shows)."""
 
-    def __init__(self, space='made-up', units=UNITS, order=None, heads=None, time_bins=None, index=None):
+    def __init__(self, space='made-up', units=UNITS, order=None, heads=None, time_bins=None, index=None,
+                 misplaced=None):
         self.space, self.units, self.heads, self.time_bins = space, units, heads, time_bins
+        self.misplaced = misplaced          # a label of the units put on the presentation axis instead
         self.order = np.arange(units) if order is None else np.asarray(order)
         self.index = self.order if index is None else np.asarray(index)
         self.calls = 0
@@ -107,6 +109,9 @@ class _Direct(Subject):
             'space': ('neuroid', [self.space] * len(index)), 'index': ('neuroid', index)}
         if participant:
             coords['participant'] = participant
+        if self.misplaced:
+            coords[self.misplaced] = ('presentation', {'index': np.arange(len(ids)), 'participant': ['p1'] * len(ids),
+                                                       'space': [self.space] * len(ids)}[self.misplaced])
         if self.time_bins:
             values = np.repeat(values[None], self.time_bins, axis=0)
             dims = ['time_bin'] + dims
@@ -185,6 +190,13 @@ def test_a_missing_unit_a_missing_head_a_double_unit_or_a_time_axis_is_refused_a
     with pytest.raises(ValueError, match=match):
         _benchmark()(subject)
     assert subject.calls == 1
+
+
+@pytest.mark.parametrize('label', ['index', 'participant', 'space'])
+def test_a_unit_label_on_another_axis_is_refused_also_when_the_lengths_are_equal(label):
+    subject = _Direct(order=np.arange(len(IMAGES))[::-1], misplaced=label)     # 40 units, 40 presentations
+    with pytest.raises(ValueError, match=f'{label} names the place of each unit, on the neuroid axis only'):
+        _benchmark()(subject)
 
 
 def test_direct_and_space_are_given_together():

@@ -673,9 +673,13 @@ def _response_units(response, space: str, channel: str) -> dict:
     """``participant`` (None for a group prediction), ``space`` and ``index`` of each unit."""
     def coordinate(name):
         try:
-            return np.asarray(response[name].values)
+            values = response[name]
         except KeyError:
             return None
+        if values.dims != ('neuroid',):         # a label on another axis is no place of a unit
+            raise ValueError(f'{channel}: {name} names the place of each unit, on the neuroid axis only; it is on '
+                             f'{values.dims}')
+        return np.asarray(values.values)
     spaces, index = coordinate('space'), coordinate('index')
     if spaces is None or index is None or index.dtype.kind not in 'iu':
         raise ValueError(f'{channel}: a direct response names the place of each unit on neuroid: space (a name) and '
