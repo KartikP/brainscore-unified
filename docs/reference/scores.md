@@ -64,10 +64,11 @@ The shipped regression metrics are `pls`, `ridge`, `linear_predictivity` and `ne
 
 ## How a voxel benchmark makes one number
 
-Eight benchmarks predict many targets: voxels, vertices, parcels or sensors. Each correlates the prediction of each target with the measured responses on held-out rows. All but Algonauts2027 take the median r over the targets that count: a finite r and, where a reliability is given, a reliability above 0 (Allen2022 also keeps a target with a reliability of 0). With a ceiling, a value is `sign(m) * m ** 2 / C`, with m that median r and C the median reliability of the same targets. Then each benchmark averages in its own way:
+Nine benchmarks predict many targets: voxels, vertices, parcels or sensors. Each correlates the prediction of each target with the measured responses on held-out rows. All but Algonauts2027 take the median r over the targets that count: a finite r and, where a reliability is given, a reliability above 0 (Allen2022 also keeps a target with a reliability of 0). With a ceiling, a value is `sign(m) * m ** 2 / C`, with m that median r and C the median reliability of the same targets. Then each benchmark averages in its own way:
 
 - Lahner2024: the data is the mean of the 10 participants. One held-out split gives one value.
 - StLaurent2026: one held-out split for each participant gives one value. The number is the mean over the participants.
+- Hebart2023: as StLaurent2026, over every brain-mask voxel; a voxel counts when its released test-set noise ceiling is above 10 percent and its r is finite, and its ceiling is that noise ceiling / 100.
 - Allen2022, the forms with shared images: 5 folds for each participant. A value, a median r and a ceiling are made for each fold. Their means over the folds are the participant's value, median r and ceiling. The number is the mean over the participants. The forms with each participant's own images have one fit and no folds.
 - Gifford2022: one held-out split. For each participant, a value is made at each time point; the participant's value is the mean over the time points. The number is the mean over the participants.
 - Paugam2025: no ceiling. The participant's value is the median r over the parcels, on one held-out split of runs. The number is the mean over the participants.
