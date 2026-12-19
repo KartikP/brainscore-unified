@@ -186,6 +186,7 @@ brainscore | brainscore.model_helpers.causal_lm | build_causal_lm_subject
 brainscore | brainscore.model_helpers.classifier | build_imagenet_answer
 brainscore | brainscore.model_helpers.device | input_device
 brainscore | brainscore.model_helpers.device | select_device
+brainscore | brainscore.model_helpers.direct | responds_in
 brainscore | brainscore.model_helpers.downloads | ModelDownloadRequired
 brainscore | brainscore.model_helpers.downloads | download
 brainscore | brainscore.model_helpers.downloads | file_preflight

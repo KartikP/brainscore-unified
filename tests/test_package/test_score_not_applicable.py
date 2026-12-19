@@ -64,6 +64,31 @@ def test_na_comes_before_the_memory_check(monkeypatch):
     assert result.attrs['missing_channels'] == ['vision:image']
 
 
+class _Direct(_Recorder):
+    """A subject that predicts the units of fsaverage5 itself."""
+    traits = frozenset({'units:fsaverage5'})
+
+
+@pytest.mark.parametrize('direct_spaces', [None, frozenset(), frozenset({'fsaverage'})])
+def test_a_direct_subject_on_a_benchmark_without_a_direct_step_for_its_space_is_na_before_any_check(
+        monkeypatch, direct_spaces):
+    import brainscore_core.memory as memory
+    monkeypatch.setattr(memory, 'check_memory', lambda *a, **k: pytest.fail('memory checked'))
+    subject, benchmark = _Direct({'vision:image'}, {'neural:IT'}), _Benchmark()
+    if direct_spaces is not None:
+        benchmark.direct_spaces = direct_spaces
+    result = brainscore.score(subject, benchmark, check_mem=True)
+    assert math.isnan(float(result)) and result.attrs['status'] == 'N/A'
+    assert 'has no direct step for fsaverage5' in result.attrs['reason'] and result.attrs['missing_channels'] == []
+    assert subject.calls == [] and benchmark.runs == 0
+
+
+def test_a_direct_subject_runs_where_the_benchmark_has_a_direct_step_for_its_space():
+    subject, benchmark = _Direct({'vision:image'}, {'neural:IT'}), _Benchmark()
+    benchmark.direct_spaces = frozenset({'fsaverage5', 'fsaverage'})
+    assert float(brainscore.score(subject, benchmark, check_mem=False)) == 0.25 and benchmark.runs == 1
+
+
 def test_memory_failure_still_raises(monkeypatch):
     import brainscore_core.memory as memory
 

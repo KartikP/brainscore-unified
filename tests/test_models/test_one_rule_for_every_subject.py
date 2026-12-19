@@ -22,6 +22,7 @@ import pytest
 from brainscore import BrainScoreModel, LayerSelector, load_model
 from brainscore.harnesses.human import HumanSubject
 from brainscore.harnesses.multi_agent import EchoAgent
+from brainscore.model_helpers.direct import responds_in
 from brainscore.model_helpers.provenance import ProvenanceSubject
 from brainscore.models.umi_dev_models.model import _StudySubject
 from brainscore_core import session_drivers
@@ -190,6 +191,9 @@ SUBJECTS = {
               'image_path', 'IT'),
     'human-harness': (_rig, 'sentence', 'IT'),
     'echo-agent': (lambda: EchoAgent('echo'), 'sentence', 'IT'),
+    'direct': (lambda: responds_in('fsaverage5', identifier='one-rule-direct', regions=('IT',), inputs={'text'},
+                                   time='one value for each row', training_data='none')(
+        lambda stimuli: np.full((len(stimuli), 20484), 0.5, dtype=np.float32))(), 'sentence', 'IT'),
 }
 
 # A subject class with no entry, and why.

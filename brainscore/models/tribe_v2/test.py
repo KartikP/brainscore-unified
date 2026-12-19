@@ -1,0 +1,105 @@
+"""The two registrations of TRIBE v2, with a stand-in program in place of the second process (no weights, no model
+environment): the request, the order of the clips, the stated environment, the paths to a benchmark, and what the
+folder must never do."""
+import ast
+import math
+import re
+import sys
+import textwrap
+import zlib
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import brainscore
+from brainscore_core.streaming_helpers import neural_response
+
+FOLDER = Path(__file__).parent
+STAND_IN = textwrap.dedent('''
+    import json, sys, zlib
+    import numpy as np
+    request = json.loads(open(sys.argv[1]).read())
+    assert request['checkpoint'] == 'facebook/tribev2'
+    values = np.stack([np.random.default_rng(zlib.crc32(stimulus_id.encode())).standard_normal(20484)
+                       for stimulus_id, path in request['clips']]).astype(np.float32)
+    np.save(sys.argv[2], values)
+    json.dump({'python': 'stand-in', 'clips': [path for _, path in request['clips']]},
+              open(sys.argv[2].rsplit('.', 1)[0] + '.json', 'w'))
+''')
+
+
+@pytest.fixture
+def stand_in(monkeypatch, tmp_path):
+    from brainscore.models.tribe_v2 import model
+    program = tmp_path / 'stand_in.py'
+    program.write_text(STAND_IN)
+    monkeypatch.setattr(model, 'PROGRAM', program)
+    monkeypatch.setenv('TRIBE_V2_PYTHON', sys.executable)
+    monkeypatch.setenv('TRIBE_V2_CACHE', str(tmp_path / 'cache'))
+
+
+def _clips(ids):
+    import pandas as pd
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    stimuli = StimulusSet(pd.DataFrame({'stimulus_id': ids, 'video_path': [f'/clips/{i}.mp4' for i in ids]}))
+    stimuli.identifier = 'tribe-v2-test-clips'
+    stimuli.stimulus_paths = dict(zip(ids, stimuli['video_path']))
+    return stimuli
+
+
+def test_the_two_registrations_differ_only_in_the_trait():
+    direct, fitted = brainscore.load_model('tribe-v2'), brainscore.load_model('tribe-v2-fitted')
+    assert direct.traits == {'units:fsaverage5'} and fitted.traits == set()
+    for subject in (direct, fitted):
+        assert subject.in_channels == {'vision:video'} and subject.out_channels == {'neural:IT'}
+
+
+@pytest.mark.parametrize('identifier', ['tribe-v2', 'tribe-v2-fitted'])
+def test_the_second_process_answers_each_clip_in_order(stand_in, identifier):
+    ids = ['b', 'a', 'c']
+    response = neural_response(brainscore.load_model(identifier), _clips(ids), ['neural:IT'])
+    assert list(response['stimulus_id'].values) == ids and response.sizes['neuroid'] == 20484
+    first = np.random.default_rng(zlib.crc32(b'b')).standard_normal(20484).astype(np.float32)
+    np.testing.assert_array_equal(response.transpose('presentation', 'neuroid').values[0], first)
+
+
+def test_without_the_model_environment_the_error_names_the_variable(monkeypatch):
+    monkeypatch.delenv('TRIBE_V2_PYTHON', raising=False)
+    with pytest.raises(RuntimeError, match='TRIBE_V2_PYTHON'):
+        neural_response(brainscore.load_model('tribe-v2'), _clips(['a']), ['neural:IT'])
+
+
+def test_both_are_scored_on_a_lahner2024_clip_form_and_the_direct_one_is_na_on_a_frame_form(
+        stand_in, monkeypatch, tmp_path):
+    from tests.lahner_synthetic import install
+    install(monkeypatch, tmp_path)
+    direct = brainscore.score('tribe-v2', brainscore.load_benchmark('Lahner2024-fMRI-naturalistic'), check_mem=False)
+    assert direct.attrs['neural_response']['training_data'].startswith('BOLD Moments')
+    assert 'fit' not in direct.attrs and math.isfinite(float(direct))
+    assert {'python': 'stand-in'}.items() <= next(entry['environment'] for entry in direct.attrs['provenance']
+                                                  if 'environment' in entry).items()
+    fitted = brainscore.score('tribe-v2-fitted', brainscore.load_benchmark('Lahner2024-fMRI-naturalistic'),
+                              check_mem=False)
+    assert 'neural_response' not in fitted.attrs and 'fit' in fitted.attrs
+    na = brainscore.score('tribe-v2', brainscore.load_benchmark('Lahner2024-fMRI-naturalistic-multimodal'),
+                          check_mem=False)
+    assert na.attrs['status'] == 'N/A'
+
+
+def _called_names(path):
+    tree = ast.parse(path.read_text())
+    return {node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, 'id', None)
+            for node in ast.walk(tree) if isinstance(node, ast.Call)}
+
+
+def test_the_folder_never_calls_the_transcription_path_and_holds_no_weight_or_token():
+    for name in ('model.py', 'predict.py'):
+        assert not _called_names(FOLDER / name) & {'get_events_dataframe', 'get_audio_and_text_events',
+                                                   'ExtractWordsFromAudio', 'ExtractAudioFromVideo', 'TextToEvents'}
+    files = {path.name for path in FOLDER.iterdir() if path.is_file()}
+    assert files <= {'__init__.py', 'model.py', 'predict.py', 'test.py', 'README.md', 'model_environment.txt'}
+    text = ' '.join((FOLDER / name).read_text() for name in files - {'test.py'})
+    assert not re.search(r'hf_[A-Za-z0-9]{20,}|\.(ckpt|safetensors|pt|bin)\b', text)     # no token, no weight file
+    readme = ' '.join((FOLDER / 'README.md').read_text().split())
+    assert 'CC BY-NC 4.0' in readme and 'Download them on the machine that scores, for scoring only' in readme

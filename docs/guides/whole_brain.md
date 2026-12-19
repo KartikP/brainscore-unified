@@ -127,6 +127,32 @@ region_score(allen, {'region': 'V1'})                             # the V1 verti
   <img src="../assets/whole-brain-layers.webp" alt="Lines of the mean weight of each of the 12 layers in V1, V2, V3, V4 and IT. CLIP has its peak at layer 5 in V1 to V4 and at layer 8 in IT." width="760">
 </picture>
 
+## A model that predicts brain units
+
+Some models predict fMRI responses themselves, for example [TRIBE v2](../../brainscore/models/tribe_v2/README.md) (`tribe-v2`, the vertices of fsaverage5). A benchmark with a direct step compares the prediction with its data unit by unit, with no fit: today the two Lahner2024 clip forms. Every other benchmark gives N/A; the fitted twin (`tribe-v2-fitted`) takes part there. Write such a model as one function with `responds_in` (`brainscore.model_helpers.direct`):
+
+```python
+from brainscore import model_registry
+from brainscore.model_helpers.direct import responds_in
+
+@responds_in('fsaverage5', identifier='my-model', regions=('IT',), inputs={'vision:video'},
+             time='the delay, the reduction to one value for each stimulus, and the rows it was chosen on',
+             training_data='the data sets the model was trained on')
+def my_model(stimuli):
+    ...    # stimuli: stimulus_id and one column for each input; return an array (rows, 20484)
+
+model_registry['my-model'] = my_model
+```
+
+The subject states the trait `units:fsaverage5`; the benchmark matches the units by their place in the space (`space`, `index`), never by position. With `participants=(...)` the function returns one array for each participant, matched by the participant name of the data. With `environment=`, the provenance states the versions of the model's own environment. The rules:
+
+- `time` states the delay, the reduction to one value for each stimulus, and the rows on which they were chosen: choose them on rows that the benchmark does not score. A response with a time axis is refused. Another rule is another identifier.
+- `training_data` names every data set the model was trained on, also one that a benchmark scores. The score states both sentences ([The record of a direct score](../reference/scores.md#the-record-of-a-direct-score)).
+- Give every unit of the space; a missing unit or head is refused. Read a part of the score with `region_score(score, mask)`.
+- Register a fitted twin under a second identifier for the benchmarks with no direct step.
+
+A `VoxelBenchmark` gets a direct step with `direct=` and `space=`, and `index` (the place of each target column in `space`) in each participant's part. A subject in fsaverage5 is also scored by a benchmark in fsaverage.
+
 ## Add your own
 
 Build a `VoxelBenchmark` (`brainscore.benchmarks`) and give it the parts that belong to your data set. The class asks the subject for `neural:<region>`, averages the time bins, puts the rows in stimulus order, calls your parts for each participant and makes the score.
@@ -138,6 +164,7 @@ Build a `VoxelBenchmark` (`brainscore.benchmarks`) and give it the parts that be
 | `fit(features, layers, part)` | returns the held-out r of each target and a mapping of facts |
 | `value(benchmark, r, part)` | returns the participant's value, median r, ceiling and facts; value and ceiling both `None` when no ceiling is measured |
 | `stated(layers, fitted)` | returns more attributes for the score; `fitted` maps each participant to `(part, r)`, or to `(None, r)` with `participant_stimuli` (the part is freed after its value) |
+| `direct(prediction, part)` with `space` (optional) | the direct step: returns the r of each target unit of a prediction that a model made itself, and a mapping of facts ([A model that predicts brain units](#a-model-that-predicts-brain-units)) |
 | `units(r, part)` with `unit_rule` | returns the rows of the participant in the table of the units as a mapping of plain values: `r`, `counted` (a boolean for each unit), `space`, `index`, and `ceiling`, `fold`, `hemisphere`, `region` where they apply. `unit_rule` is a mapping of the fields of [the rule](../reference/scores.md#the-table-of-the-units): `unit_value`, and `ceiling`, `normalization`, `ceiling_value` where they apply |
 | `consume` (optional) | keeps only what the fit needs of each part of a long response |
 
