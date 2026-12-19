@@ -308,3 +308,17 @@ def test_the_record_of_the_real_build_holds_every_packaged_file_of_the_three_par
         sessions = [files[f'{participant}/ses-{n:02d}/trials.nc'] for n in range(1, 13)]
         assert {entry['counts'] for entry in sessions} == {f'presentation 820, neuroid {count}'}
         assert len({entry['sha1'] for entry in sessions}) == 12
+
+
+def test_the_image_list_of_this_plugin_records_each_other_image_once():
+    """``things_images_sha1.csv``, copied from the lines of the cloud run that checked the images of images_THINGS.zip:
+    the 4,420 images of THINGS-fMRI that the CNeuroMod list (exemplars 01 to 06) does not record, each once with a
+    sha1; with that list, the loader has a sha1 for each of the 8,740 images of the stimulus set and none twice."""
+    own = pd.read_csv(data.OWN_IMAGE_CHECKSUMS)
+    shared = pd.read_csv(data.IMAGE_CHECKSUMS[0])
+    assert list(own.columns) == ['stimulus_id', 'sha1'] and len(own) == 4_420 and own['stimulus_id'].is_unique
+    assert own['sha1'].str.fullmatch(r'[0-9a-f]{40}').all()
+    assert own['stimulus_id'].str.fullmatch(r'[a-z0-9_-]+_\d\d[a-z]').all()
+    assert not set(own['stimulus_id']) & set(shared['stimulus_id'])
+    assert (own['stimulus_id'].str[-3:-1].astype(int) >= 7).all()        # the exemplars after those of CNeuroMod
+    assert len(data.image_checksums()) == len(shared) + len(own) == 8_740
