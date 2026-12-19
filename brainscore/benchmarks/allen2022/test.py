@@ -3,6 +3,7 @@ import json
 import pickle
 import warnings
 import zlib
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -1138,3 +1139,155 @@ def test_the_score_states_the_significant_vertices_per_participant_region_and_me
         shares.append(facts['share_significant'])
     assert score.attrs['share_significant'] == pytest.approx(np.mean(shares), rel=1e-12)
     assert 'Benjamini-Hochberg' in score.attrs['significance'] and 'region_share_significant' in score.attrs
+
+
+# The fsaverage5 variant on the made-up surface: 40 vertices a hemisphere, of which the first 10 are kept (the 20 of
+# FIVE_VERTICES), as fsaverage5 keeps the first 10,242 of the 163,842 of fsaverage.
+FIVE_VERTICES = np.r_[0:10, 40:50]
+
+
+def _variant(root, participants=('subj01', 'subj02')):
+    return nsd_benchmark.Allen2022CortexFsaverage5(
+        participants, identifier='Allen2022-fMRI-nsd-cortex-shared515-fsaverage5', root=root, hemisphere_vertices=10)
+
+
+@pytest.mark.parametrize('form, n_images, value, raw, ceiling', [
+    ('shared515', 515, 0.9975500485049233, 0.9864117681980134, 0.975404153297146),
+    ('shared1000', 1000, 0.997188104458224, 0.9869586944580078, 0.9768418977529236),
+    ('full', None, 0.9916797870628422, 0.9823282957077026, 0.9730696908347176)])
+def test_the_parent_forms_keep_their_values_beside_the_variant(request, form, n_images, value, raw, ceiling):
+    # Measured on the Mac at 544e1170, before the variant (an equal digest of every attribute before and after the
+    # variant on that machine). The tolerance only allows the rounding of another machine.
+    if form == 'full':
+        benchmark = _own(request.getfixturevalue('packaged_own'), layers_per_pass=None)
+    else:
+        benchmark = Allen2022Cortex(('subj01',) if n_images == 1000 else ('subj01', 'subj02'), identifier=form,
+                                    root=request.getfixturevalue('packaged'), n_images=n_images)
+    score = brainscore.score(_model(), benchmark, check_mem=False)
+    assert [float(score), float(score.attrs['raw']), float(score.attrs['ceiling'])] == pytest.approx(
+        [value, raw, ceiling], rel=1e-9)
+    assert benchmark.required_input_channels == {'vision:image'} and 'input_adaptation' not in score.attrs
+    kept = score.attrs['per_participant']['subj01']['per_vertex'] if form == 'full' else score.attrs['per_vertex'][
+        'subj01']
+    assert 'band_weights' in kept and 'direct' not in kept
+
+
+def test_a_fitted_subject_has_on_the_variant_the_r_of_the_parent_on_those_vertices(packaged):
+    images = []
+    original = _Extractor.__call__
+    _Extractor.__call__ = lambda self, stimuli, layers: images.append(list(stimuli['image_path'])) or original(
+        self, stimuli, layers)
+    try:
+        variant = brainscore.score(_model(), _variant(packaged), check_mem=False)
+    finally:
+        _Extractor.__call__ = original
+    parent = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    assert images and images[0] == list(nsd_benchmark.load_stimulus_set(None, None)['image_path'])   # the images
+    for participant in ('subj01', 'subj02'):
+        mine, theirs = variant.attrs['per_vertex'][participant], parent.attrs['per_vertex'][participant]
+        place = np.searchsorted(theirs['vertex'], FIVE_VERTICES)
+        assert list(mine['vertex']) == list(FIVE_VERTICES)
+        np.testing.assert_allclose(mine['r'], theirs['r'][:, place], rtol=1e-9, atol=1e-12)
+        np.testing.assert_array_equal(mine['ceiling'], theirs['ceiling'][:, place])
+        assert variant.attrs['per_participant'][participant]['n_vertices_selected'] == 20
+    table = variant.attrs['unit_scores']
+    assert set(table['space'].values) == {'fsaverage'} and table.sizes == {'fold': 5, 'unit': 40}
+    assert region_score(variant) == float(variant)
+    assert variant.attrs['fit'] == nsd_benchmark.STATED['fit'] and 'himalaya_version' in variant.attrs
+    assert variant.attrs['scored_inputs'] == ['vision:image'] and variant.attrs['input_adaptation'] is None
+    assert 'fsaverage5' in variant.attrs['subset'] and 'neural_response' not in variant.attrs
+
+
+def _direct_subject(monkeypatch, inputs=('vision:image',)):
+    """A made-up subject that predicts the 20 vertices of the made-up fsaverage5 itself (``responds_in``): the signal
+    of subj01, the same for every participant. ``seen`` holds the table of each prediction."""
+    from brainscore.benchmarks import _voxel_benchmark
+    from brainscore.model_helpers import direct
+    monkeypatch.setitem(direct._SPACES, 'fsaverage5', 20)
+    monkeypatch.setattr(_voxel_benchmark, '_FSAVERAGE5_HEMISPHERE', 10)
+    monkeypatch.setattr(_voxel_benchmark, '_FSAVERAGE_HEMISPHERE', N_VERTICES // 2)
+    weights = np.random.default_rng(0).standard_normal((N_LATENT, N_VERTICES))[:, FIVE_VERTICES]
+    seen = []
+
+    @direct.responds_in('fsaverage5', identifier='made-up-direct', regions=('cortex',), inputs=set(inputs),
+                        time='one value for each image, chosen on no row of the benchmark', training_data='none')
+    def predict(stimuli):
+        seen.append(stimuli)
+        return np.array([LATENT[i] for i in stimuli['stimulus_id']]) @ weights
+    return predict, seen
+
+
+def test_a_direct_subject_in_fsaverage5_is_scored_with_no_fit_and_equals_numpy_pearson(packaged, monkeypatch):
+    predict, seen = _direct_subject(monkeypatch)
+    score = brainscore.score(predict(), _variant(packaged), check_mem=False)
+    record = score.attrs['neural_response']
+    assert record['method'] == 'direct' and record['space'] == 'fsaverage5' and record['index_map']
+    assert record['participant_heads'] == 'group' and abs(record['null_raw']) < 0.5 * float(score.attrs['raw'])
+    assert region_score(score) == float(score) and np.isfinite(float(score))
+    assert score.attrs['fit'] == nsd_benchmark.DIRECT_FIT and 'himalaya_version' not in score.attrs
+    assert 'n_images_fitted' not in score.attrs['per_participant']['subj01']
+    assert 'band_weights' not in score.attrs['per_vertex']['subj01'] and len(seen) == 1
+    # The independent check: numpy's Pearson r of the prediction and the mean of the repetitions, fold by fold.
+    stimuli = nsd_benchmark.load_stimulus_set(None, None)
+    predicted = np.array([LATENT[i] for i in stimuli['stimulus_id']]) @ np.random.default_rng(0).standard_normal(
+        (N_LATENT, N_VERTICES))[:, FIVE_VERTICES]
+    table = score.attrs['unit_scores']
+    for participant in ('subj01', 'subj02'):
+        mean = np.load(packaged / participant / 'shared_per_rep.npy').mean(axis=1)[:, FIVE_VERTICES]
+        mean = mean[[IMAGES.index(i) for i in stimuli['stimulus_id']]]
+        mine = table['participant'].values == participant
+        assert list(table['index'].values[mine]) == list(FIVE_VERTICES)
+        for fold in range(1, 6):
+            rows = stimuli['fold'].values == fold
+            expected = [np.corrcoef(mean[rows, v], predicted[rows, v])[0, 1] for v in range(20)]
+            np.testing.assert_allclose(table['r'].values[fold - 1, mine], expected, rtol=1e-5, atol=1e-6)
+
+
+def test_a_direct_subject_stays_refused_on_the_parent_benchmarks(packaged, monkeypatch):
+    predict, seen = _direct_subject(monkeypatch)
+    for benchmark in (_benchmark(packaged), Allen2022Cortex(('subj01',), identifier='Allen2022-fMRI-nsd-cortex-shared1000',
+                                                            root=packaged, n_images=1000)):
+        score = brainscore.score(predict(), benchmark, check_mem=False)
+        assert score.attrs['status'] == 'N/A' and 'no direct step for fsaverage5' in score.attrs['reason']
+    assert seen == []
+
+
+def _images(packaged, size=(11, 15)):
+    """Write a small picture of odd size at each image path of the made-up stimulus set."""
+    import cv2
+    for index, path in enumerate(nsd_benchmark.load_stimulus_set(None, None)['image_path']):
+        cv2.imwrite(path, np.random.default_rng(index).integers(0, 255, (*size, 3), dtype=np.uint8))
+
+
+def test_a_subject_that_takes_clips_only_sees_still_clips_in_a_temporary_place(packaged, monkeypatch):
+    import tempfile
+    pytest.importorskip('cv2')
+    _images(packaged)
+    predict, seen = _direct_subject(monkeypatch, inputs=('vision:video',))
+    score = brainscore.score(predict(), _variant(packaged), check_mem=False)
+    assert score.attrs['scored_inputs'] == ['vision:video'] and score.attrs['input_adaptation'] == nsd_benchmark.CLIP
+    clips = [path for table in seen for path in table['vision:video']]
+    folder = nsd_benchmark._clip_folder()
+    assert clips and all(Path(clip).parent == folder and Path(clip).suffix == '.mkv' for clip in clips)
+    assert Path(tempfile.gettempdir()) in folder.parents and packaged not in folder.parents
+    assert not list(packaged.rglob('*.mkv')) and np.isfinite(float(score))
+    assert set(seen[0].columns) == {'stimulus_id', 'vision:video'}
+
+
+def test_a_still_clip_holds_the_image_in_each_frame_for_its_duration(tmp_path):
+    cv2 = pytest.importorskip('cv2')
+    picture = np.random.default_rng(1).integers(0, 255, (11, 15, 3), dtype=np.uint8)
+    cv2.imwrite(str(tmp_path / 'image.png'), picture)
+    clip = nsd_benchmark._still_clip(tmp_path / 'image.png', tmp_path)
+    capture, frames = cv2.VideoCapture(str(clip)), []
+    while True:
+        ok, frame = capture.read()
+        if not ok:
+            break
+        frames.append(frame)
+    assert capture.get(cv2.CAP_PROP_FPS) == 30 and len(frames) / 30 == nsd_benchmark.CLIP['duration_s'] == 3.0
+    even = np.concatenate([picture, picture[-1:]], axis=0)          # the last row once more: 12 x 15
+    even = np.concatenate([even, even[:, -1:]], axis=1)             # the last column once more: 12 x 16
+    assert all(np.array_equal(frame, even) for frame in frames)
+    written = clip.stat().st_mtime_ns
+    assert nsd_benchmark._still_clip(tmp_path / 'image.png', tmp_path) == clip and clip.stat().st_mtime_ns == written

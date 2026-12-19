@@ -3,7 +3,8 @@
 Registered identifiers, version 1: `Allen2022-fMRI-nsd-cortex-shared515` (8 participants, the 515 shared
 images), `Allen2022-fMRI-nsd-cortex-shared1000` (participants 1, 2, 5 and 7, the 1,000 shared images) and
 `Allen2022-fMRI-nsd-cortex-full` (participants 1, 2, 5 and 7, the fit on each one's own images). The name says
-what the model is fitted on.
+what the model is fitted on. `Allen2022-fMRI-nsd-cortex-shared515-fsaverage5` is `-shared515` on the vertices of
+fsaverage5, also for a model that predicts the vertices itself (see "The fsaverage5 variant").
 
 Eight participants saw natural scene images while they were scanned with 7T fMRI (Allen et al. 2022,
 Nature Neuroscience 25:116-126). The benchmark compares the model's response with the responses of
@@ -88,6 +89,23 @@ same target, vertex rule, ceiling and value, and one fit (no folds). The images 
 (`package_data('allen2022-nsd-images', part='subj01')`). The response of about 10,000 images is asked in parts
 of as many layers as the host memory holds, and each layer is multiplied in blocks: the values agree with a
 whole response to rounding. The products of the about 10,000 images are kept in float32. Each participant's per-vertex values are in `per_participant`.
+
+## The fsaverage5 variant
+
+`Allen2022-fMRI-nsd-cortex-shared515-fsaverage5` is `Allen2022-fMRI-nsd-cortex-shared515` on the 20,484 vertices of
+fsaverage5. Vertex i of an fsaverage5 hemisphere is vertex i of the fsaverage hemisphere, so these are the first 10,242
+vertices of each hemisphere. Of them, those with a noise ceiling above 30 percent count, as in the parent. The images,
+the folds, the target, the fit, the ceiling and the value are those of the parent: a fitted model gives each of these
+vertices the same r as on the parent. `unit_scores` keeps the fsaverage numbers of the vertices.
+
+- A model that predicts the vertices of fsaverage5 (or fsaverage) itself, such as `tribe-v2`, is not fitted: the r of
+  a vertex is that of its prediction on the test images of each fold. The score states `neural_response` and no fit.
+  On the three other forms such a model is not applicable.
+- A model that takes images sees the image. A model that takes clips only (`vision:video`) sees each image as a still
+  clip of 3 s, the time that NSD showed each image (3 s on, 1 s off; Allen et al. 2022). A still clip has no motion,
+  so the frame rate (30 frames per second, stated) only sets the count of equal frames. The clips are lossless, written
+  once for each run into a temporary folder, never into a data folder. The score states the adaptation
+  (`input_adaptation`). The three other forms show images only.
 
 ## A map of the cortex surface
 

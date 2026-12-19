@@ -9,6 +9,7 @@ A whole-brain benchmark asks a model to predict each measured point of the corte
 | [`Allen2022-fMRI-nsd-cortex-shared515`](../../brainscore/benchmarks/allen2022/README.md) | natural scene images (NSD) | 8 | fsaverage vertices with a noise ceiling above 30 percent | 5 folds of the 515 shared images: 412 images, 103 images | local build, after the NSD data access form |
 | `Allen2022-fMRI-nsd-cortex-shared1000` | the same | 4 | the same | 5 folds of the 1,000 shared images: 800, 200 | the same |
 | `Allen2022-fMRI-nsd-cortex-full` | the same | 4 | the same | each participant's own images (about 9,000), the 1,000 shared images | the same |
+| `Allen2022-fMRI-nsd-cortex-shared515-fsaverage5` | the same; a model that takes clips only sees each image as a still clip of 3 s | 8 | the vertices of `-shared515` that are fsaverage5 vertices (the first 10,242 of each hemisphere) | as `-shared515`; a model that predicts the vertices itself is not fitted | the same |
 | [`StLaurent2026-fMRI-things-cortex`](../../brainscore/benchmarks/stlaurent2026/README.md) | THINGS images | 4 | cortical voxels of each participant (native space) with a noise ceiling of at least 10 percent | 576 categories, 144 other categories | local build from CNeuroMod; THINGS images under their licence |
 | [`LeBel2023-UTS03-encoding`](../../brainscore/benchmarks/lebel2023/README.md) | 25 spoken stories | 1 | all 20,484 fsaverage5 vertices | folds of whole stories | hosted for the Brain-Score organization; else a source file that is on no public page |
 | [`Lahner2024-fMRI-naturalistic`](../../brainscore/benchmarks/lahner2024/README.md) | 3-second videos (BOLD Moments) | the mean of 10 | all 20,484 fsaverage5 vertices | 933 training-set videos, 93 test-set videos | hosted for the Brain-Score organization only |
@@ -56,7 +57,7 @@ Each of these benchmarks keeps the r of each target in one table, `score.attrs['
 
 | Benchmark | `space` of the table | `index` | Draw with |
 | --- | --- | --- | --- |
-| Allen2022 | `fsaverage` | a vertex of both hemispheres, the left first; one row of `r` for each of the 5 folds of the score | `vertex_surface_map(score, participant=..., resolution='fsaverage')` |
+| Allen2022 | `fsaverage` | a vertex of both hemispheres, the left first (`-fsaverage5`: only the fsaverage5 vertices, at their fsaverage numbers); one row of `r` for each of the 5 folds of the score | `vertex_surface_map(score, participant=..., resolution='fsaverage')` |
 | StLaurent2026 | `native-T1w` | a voxel of the participant's own grid | no surface function |
 | Lahner2024 | `fsaverage5` | a vertex of the 20,484; for `-visualROI` and `-auditoryROI`, only the selected vertices, at their places | `vertex_surface_map(score, resolution='fsaverage5')` |
 | LeBel2023 | `fsaverage5` | a vertex of the 20,484 | `vertex_surface_map(score, resolution='fsaverage5')` |
@@ -129,7 +130,7 @@ region_score(allen, {'region': 'V1'})                             # the V1 verti
 
 ## A model that predicts brain units
 
-Some models predict fMRI responses themselves, for example [TRIBE v2](../../brainscore/models/tribe_v2/README.md) (`tribe-v2`, the vertices of fsaverage5). A benchmark with a direct step compares the prediction with its data unit by unit, with no fit: today the two Lahner2024 clip forms. Every other benchmark gives N/A; the fitted twin (`tribe-v2-fitted`) takes part there. Write such a model as one function with `responds_in` (`brainscore.model_helpers.direct`):
+Some models predict fMRI responses themselves, for example [TRIBE v2](../../brainscore/models/tribe_v2/README.md) (`tribe-v2`, the vertices of fsaverage5). A benchmark with a direct step compares the prediction with its data unit by unit, with no fit: today the two Lahner2024 clip forms and `Allen2022-fMRI-nsd-cortex-shared515-fsaverage5`. Every other benchmark gives N/A; the fitted twin (`tribe-v2-fitted`) takes part there. Write such a model as one function with `responds_in` (`brainscore.model_helpers.direct`):
 
 ```python
 from brainscore import model_registry
