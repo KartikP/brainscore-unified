@@ -111,6 +111,22 @@ region_score(score, {'participant': 'subj01', 'hemisphere': 'lh'})
 
 A participant with no selected unit is left out. A selection that has units of a participant but none that counts in a fold is an error. The table rides in the attributes: a pickle of the score keeps it. Arithmetic on a score (`Score.sel`, `mean`) can drop the attributes; read the table from the score that the benchmark returned.
 
+## The record of a direct score
+
+A score of a model that predicts brain units itself (the trait `units:<space>`, [A model that predicts brain units](../guides/whole_brain.md#a-model-that-predicts-brain-units)) states `score.attrs['neural_response']`, a mapping of plain values:
+
+| Field | Value |
+| --- | --- |
+| `format` | the requested output, for example `neural:IT` |
+| `method` | `direct`: the prediction itself, no fit |
+| `space` | the space of the prediction |
+| `index_map` | `None` when the prediction is in the space of the data; else the sentence of the exact map (fsaverage5 into fsaverage) |
+| `participant_heads` | `group` (one prediction, compared with each participant) or `own` (one head for each participant) |
+| `time`, `training_data` | the two sentences of the model |
+| `null_raw` | the raw value with the stimulus rows of the prediction permuted (seed 0): near 0 shows a correct unit order |
+
+`unit_scores` and `unit_rule` are the same as for a fitted score, so `region_score(score) == float(score)` holds. A fitted score has no `neural_response`. `score()` gives N/A, before any compute, for a subject with a `units:` trait on a benchmark that has no direct step for its space.
+
 ## How a score was produced
 
 Every score from `score` names the pair and its check: `model_identifier`, `benchmark_identifier`, `entry_point`, `compatibility`, `requested_outputs`, `subject_traits` and `trial_memory`. It also records how it was made:
