@@ -16,9 +16,10 @@ packaged locally with ``package_data('hebart2023-things-fmri', part='sub-01')``.
    package, random search): one band for each layer that the model names for ``cortex``, each band the
    image-by-image product of its layer (``layer_products``, in float32), the band weights and the penalty chosen per
    voxel on 5 inner folds of the fit rows grouped by concept (100 draws, seed 0). The voxels are fitted in blocks of
-   ``VOXEL_BLOCK`` (a multiple of himalaya's batch of 8,192 targets, so each voxel's search runs in the batches of one
-   call); a block bounds the memory of the targets on the GPU and on the host. Pearson r per voxel on the 100 test
-   images.
+   ``VOXEL_BLOCK`` (131,072, in ``voxel_id`` order), one search for each block; a block bounds the memory of the
+   targets on the GPU and on the host. The value is defined with this block size: in float32 another block size
+   rounds differently, so the r of a voxel can differ in its last digits (the choice of penalty and band weights was
+   the same in the tests). Pearson r per voxel on the 100 test images.
 4. Counted: a voxel counts when its released ``nc_testset`` (the noise ceiling of the test set, 12 repeats, in
    percent) is strictly above ``COUNTED_ABOVE`` (10, the limit and the comparison of the study of Gokce, Tang and
    Schrimpf) and its r is finite. Its ceiling (a reliability, a share of variance) is ``nc_testset / 100``.
@@ -57,7 +58,7 @@ DATA = things_fmri.NAME
 PARTICIPANTS = things_fmri.PARTICIPANTS
 COUNTED_ABOVE = 10.0        # percent of released nc_testset, strictly above: the one rule of the voxels that count
 REPEATS = 12                # trials of a test image, one in each session
-VOXEL_BLOCK = 16 * 8192     # voxels of one banded ridge: 16 batches of himalaya's 8,192 targets
+VOXEL_BLOCK = 16 * 8192     # voxels of one banded ridge; part of the definition of the value (float32 rounding)
 COLUMN_BLOCK = 16_384       # units of a layer multiplied at a time (8,740 x 16,384 x 8 bytes = 1.1 GB)
 # The penalties of the cortex forms (StLaurent2026-fMRI-things-cortex): for kernels of total variance 1 and z-scored
 # targets, 10^-4 to 10^6 in half decades.

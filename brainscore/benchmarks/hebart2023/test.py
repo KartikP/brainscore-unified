@@ -219,19 +219,36 @@ def test_an_absent_repeat_or_a_test_image_among_the_fit_trials_stops_the_reading
         things_benchmark._data('sub-02', stimuli, root=packaged)
 
 
-def test_voxel_blocks_of_whole_batches_give_the_r_of_one_block(packaged, monkeypatch):
-    """A block is a multiple of himalaya's batch of targets (16 x 8,192): each voxel's search runs in the same batches
-    as in one call. Here the batch is 7 voxels and a block 2 batches."""
+def test_another_block_size_changes_r_only_by_float32_rounding(monkeypatch):
+    """The value is defined with ``VOXEL_BLOCK``: each block is its own search, and in float32 another block size can
+    round differently. The case of the review (seed 4, 22 voxels, himalaya's batch 7, one call against blocks of 14):
+    the chosen penalty and band weights must be the same for every voxel, and r may differ only by rounding. Tolerance
+    1e-5 on r: measured here 2.1e-7 (voxel 19); over 200 such cases at most 6.9e-5 at a penalty of 0.003 (a small
+    penalty makes the solve sensitive to rounding), median 6e-8, the choice the same in all; in float64 below 2e-15."""
     from brainscore.metrics import encoding
-    assert things_benchmark.VOXEL_BLOCK % encoding._TARGET_BATCH == 0         # the real block: whole batches
+    assert things_benchmark.VOXEL_BLOCK == 131_072                     # the block size that defines the value
+    chosen = []
+    real = encoding._chosen
+    monkeypatch.setattr(encoding, '_chosen', lambda deltas, best, *rest: chosen.append(
+        (np.asarray(deltas, np.float64), np.asarray(best, np.float64))) or real(deltas, best, *rest))
     monkeypatch.setattr(encoding, '_TARGET_BATCH', 7)
-    whole = _score(packaged, ('sub-01',))
-    monkeypatch.setattr(things_benchmark, 'VOXEL_BLOCK', 14)
-    blocks = _score(packaged, ('sub-01',))
-    assert blocks.attrs['per_participant']['sub-01']['voxel_blocks'] == 2       # 22 fitted voxels
-    assert whole.attrs['per_participant']['sub-01']['voxel_blocks'] == 1
-    np.testing.assert_allclose(blocks.attrs['unit_scores']['r'].values, whole.attrs['unit_scores']['r'].values,
-                               rtol=1e-6, atol=1e-7)
+    rng = np.random.default_rng(4)
+    x = rng.standard_normal((3, 60, 9)).astype(np.float32)
+    products = np.einsum('bij,bkj->ibk', x, x)
+    part = {'target': rng.standard_normal((60, 22)).astype(np.float32), 'test': np.arange(60) >= 45,
+            'fitted': np.ones(22, bool), 'concept': np.arange(60), 'response_layers': ['a', 'b', 'c']}
+    results = {}
+    for block in (10 ** 6, 14):
+        monkeypatch.setattr(things_benchmark, 'VOXEL_BLOCK', block)
+        chosen.clear()
+        r, stated = things_benchmark._fit(products, np.array(['a', 'b', 'c']), part)
+        results[block] = (r, stated['voxel_blocks'], np.concatenate([d for d, _ in chosen], axis=1),
+                          np.concatenate([b for _, b in chosen]))
+    (r_one, n_one, deltas_one, best_one), (r_blocks, n_blocks, deltas_blocks, best_blocks) = results.values()
+    assert (n_one, n_blocks) == (1, 2)
+    np.testing.assert_array_equal(best_blocks, best_one)               # the same penalty for every voxel
+    np.testing.assert_array_equal(deltas_blocks, deltas_one)           # the same band weights
+    assert np.all(np.isfinite(r_one)) and np.max(np.abs(r_blocks - r_one)) <= 1e-5
 
 
 def test_the_images_are_read_only_at_the_things_images_place_and_no_path_is_on_the_score(packaged, tmp_path):

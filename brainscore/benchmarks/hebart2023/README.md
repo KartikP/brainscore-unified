@@ -31,8 +31,12 @@ For each participant:
    not fitted (r NaN; `n_voxels_not_fitted`).
 3. Fit: the banded ridge of the whole-brain benchmarks (himalaya, random search): one band for each layer, the band
    weights and the penalty chosen per voxel on 5 inner folds of the fit rows grouped by concept (100 draws, seed 0).
-   The voxels are fitted in blocks of 131,072 (16 batches of himalaya's 8,192 targets, so a voxel's search does not
-   depend on the block). Pearson r per voxel on the 100 test images.
+   The voxels are fitted in blocks of 131,072 in `voxel_id` order, one search for each block. The value is defined
+   with this block size: in float32 another block size rounds differently, so the r of a voxel can differ in its last
+   digits. On made-up data on a CPU (200 cases, blocks of 14 against one call) the chosen penalty and band weights
+   were the same for every voxel; r differed by at most 7e-5 (median 6e-8), the largest at a small penalty (0.003);
+   in float64 by 1e-15. The difference on a GPU at full size is not measured. Pearson r per voxel on the 100 test
+   images.
 4. Counted: a voxel counts when its released `nc_testset` (noise ceiling of the test set, 12 repeats, in percent)
    is strictly above 10 and its r is finite. This is the limit and the comparison of the study of Gokce, Tang and
    Schrimpf (`nc_testset > 10`); sub-01, 02, 03: 57,085, 63,799 and 46,097 voxels. Its ceiling is `nc_testset / 100`.
