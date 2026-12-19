@@ -115,6 +115,15 @@ every such benchmark; the parts do the steps that belong to one data set:
    (``docs/reference/scores.md``); the class checks it and adds the fixed fields ``folds`` and ``participants``.
    The score states the rows of every participant that counts, in the order of the mean, as ``unit_scores``, and
    the rule as ``unit_rule``; ``region_score(score)`` gives the benchmark value from them.
+
+The direct path (``direct`` and ``space``, both or neither): a subject with the trait ``units:<space>``
+(``brainscore.model_helpers.direct.responds_in``) predicts the target units itself. The path comes from
+``subject.traits`` before any session: a space that is not ``space`` and has no exact index map into it
+(``direct_spaces``) is refused with ``ExecutionNotFeasibleError``. One session for each table; a response with a time
+axis is refused. The units go in target order by ``participant``, ``space`` and ``index`` (the data part gives
+``index``), never by position; a missing unit or head, or a unit given twice, is refused. ``direct(prediction,
+part)`` replaces ``fit`` and returns ``(r, facts)``; steps 5 to 7 are the same. The score states
+``neural_response`` (``docs/reference/scores.md``).
 """
 import contextlib
 import dataclasses
@@ -158,6 +167,8 @@ class VoxelBenchmark(BenchmarkBase):
             ``benchmark.ceiling``. Only the text depends on it: a score with a measured ceiling carries that ceiling.
         units, unit_rule: the rows of a participant in the table of the units, and the rule that makes the value
             from the table (step 7).
+        direct, space: the step that compares a direct prediction with a participant's target, and the space of
+            the target units (module docstring, the direct path); ``None``: no direct path.
     """
 
     def __init__(self, identifier: str, *, region: str, participants: Iterable[str], data: Callable,
@@ -167,7 +178,15 @@ class VoxelBenchmark(BenchmarkBase):
                  layers_per_pass: Union[int, str, None] = None, execution_plan: Optional[dict] = None,
                  version: int = 1, metric: str = 'median_per_voxel_pearson_r', measures_ceiling: bool = False,
                  form: Optional[Callable] = None, time_bins: Optional[list] = None, raw_name: str = 'median_r',
-                 units: Optional[Callable] = None, unit_rule: Optional[Mapping] = None):
+                 units: Optional[Callable] = None, unit_rule: Optional[Mapping] = None,
+                 direct: Optional[Callable] = None, space: Optional[str] = None):
+        if (direct is None) != (space is None):
+            raise ValueError('give the direct step (direct) with the space of the target units (space), both or '
+                             'neither')
+        # The spaces of a subject that this benchmark scores directly: its own, and each one with an exact index map.
+        self.direct_spaces = frozenset() if direct is None else frozenset(
+            {space, *(source for source, target in _INDEX_MAPS if target == space)})
+        self._direct, self._space, self._path = direct, space, None
         if (units is None) != (unit_rule is None):
             raise ValueError('give the rows of the units (units) with the rule that makes the value from them '
                              '(unit_rule), both or neither')
@@ -415,6 +434,8 @@ class VoxelBenchmark(BenchmarkBase):
         tables = list(stimuli) if isinstance(stimuli, (list, tuple)) else [stimuli]
         if self._shown is not None:
             tables = [self._shown[0](table) for table in tables]
+        if self._path is not None:          # the direct path: the response itself, and the place of its units
+            return self._direct_response(subject, tables)
         if self._consume is None:
             add, finish = _joined()
         else:
@@ -457,14 +478,92 @@ class VoxelBenchmark(BenchmarkBase):
             part['response_layers'] = response_layers
             yield participant, part, shared[0][_rows(order, part['stimulus_id'], 'the stimulus set')], shared[1]
 
+    def _direct_response(self, subject, tables: list) -> tuple:
+        """``(values, units)``: the response rows in table order and the place of each unit."""
+        from brainscore.presentation import response_stimulus_ids
+        from brainscore_core.streaming_helpers import neural_response
+        channel = f'neural:{self._region}'
+        blocks, units = [], None
+        for stimuli in tables:
+            response = neural_response(subject, stimuli, [channel], time_bins=self._time_bins)
+            if 'time_bin' in response.dims:
+                raise ValueError(f'{channel}: a direct response gives one value for each stimulus and unit; this '
+                                 f'one has {response.sizes["time_bin"]} time bins. The model reduces its time course '
+                                 'itself and states how (the time sentence of responds_in).')
+            response = response.transpose('presentation', 'neuroid')
+            places = _response_units(response, self._path, channel)
+            if units is None:
+                units = places
+                self._stated_by_subject = dict(response.attrs.get('provenance') or {})
+            elif any(not np.array_equal(units[name], places[name]) for name in units):
+                raise ValueError(f'{channel}: the units of the session of {stimuli.identifier} differ in identity, '
+                                 'order or count from those of the first session')
+            ids = np.asarray(response_stimulus_ids(response, stimuli['stimulus_id'])).astype(str)
+            blocks.append(np.asarray(response.values)[_rows(
+                ids, stimuli['stimulus_id'], 'the response (a response answers every stimulus shown)')])
+        self._heads = 'group' if units['participant'] is None else 'own'
+        return (blocks[0] if len(blocks) == 1 else np.concatenate(blocks)), units
+
+    def _direct_step(self, participant: str, values, units: dict, part) -> tuple:
+        """``direct`` on the participant's target units, matched by name; keeps the permuted value for ``null_raw``."""
+        channel = f'neural:{self._region}'
+        if 'index' not in part:
+            raise ValueError(f'{self.identifier}: the data part gives the place of each target column in '
+                             f'{self._space} (index); the direct path matches the units by it')
+        columns = np.arange(len(units['index']))
+        if units['participant'] is not None:
+            columns = np.flatnonzero(units['participant'] == participant)
+            if not columns.size:
+                raise ValueError(f'{channel}: the response has no head for the participant {participant!r} (its '
+                                 f'heads: {sorted(set(units["participant"]))}); a model with own heads gives one '
+                                 'for each participant of the benchmark')
+        index = units['index'][columns]
+        if self._path != self._space:
+            index = _INDEX_MAPS[(self._path, self._space)][0](index)
+        place = {}
+        for column, key in zip(columns.tolist(), index.tolist()):
+            if place.setdefault(key, column) != column:
+                raise ValueError(f'{channel}: the response gives the unit {key} of {self._space} twice'
+                                 f'{"" if units["participant"] is None else f" for {participant!r}"}')
+        wanted = np.asarray(part['index']).tolist()
+        missing = [key for key in wanted if key not in place]
+        if missing:
+            raise ValueError(f'{channel}: the response gives no unit for {len(missing)} of the {len(wanted)} target '
+                             f'units of {participant!r} (for example the unit {missing[0]} of {self._space}). A '
+                             'direct response gives every unit of the benchmark; read a part of the score with '
+                             'region_score(score, mask).')
+        prediction = values[:, [place[key] for key in wanted]]
+        order = np.random.default_rng(0).permutation(len(prediction))
+        null, _ = self._direct(prediction[order], dict(part))      # copies: the step and the value may write on
+        self._nulls.append(self._value(self, null, dict(part))[1])
+        return self._direct(prediction, part)
+
+    def _direct_record(self) -> dict:
+        """``neural_response`` of a direct score (module docstring)."""
+        mapped = self._path != self._space
+        return {'format': f'neural:{self._region}', 'method': 'direct', 'space': self._path,
+                'index_map': _INDEX_MAPS[(self._path, self._space)][1] if mapped else None,
+                'participant_heads': self._heads,
+                'time': self._stated_by_subject.get('time', _NOT_STATED),
+                'training_data': self._stated_by_subject.get('training_data', _NOT_STATED),
+                'null_raw': float(np.mean(self._nulls))}
+
     def __call__(self, subject) -> Score:
         self._chosen = self._itemsize = self._store = None      # chosen once for this run (step 3)
         self._averaged, self._units = set(), {}
+        self._nulls, self._stated_by_subject, self._heads = [], {}, None
         try:
+            # The path, from the declarations alone: before the form, the probe and the first session.
+            refusal = direct_refusal(subject, self)
+            if refusal is not None:
+                from brainscore_core.compatibility import ExecutionNotFeasibleError
+                raise ExecutionNotFeasibleError(refusal, channels=self.requested_output_channels)
+            self._path = units_space(subject)
             self._shown = None if self._form is None else self._form(subject)
             return self._score(subject)
         finally:
             self._chosen = self._itemsize = self._store = self._shown = None  # used again: the plan of one layer
+            self._path = None
 
     def _score(self, subject) -> Score:
         by_participant, fitted, values, raws, ceilings, layers, rows = {}, {}, [], [], [], None, []
@@ -476,7 +575,8 @@ class VoxelBenchmark(BenchmarkBase):
                 by_participant[participant] = dict(part['facts'], excluded=part['excluded'])
                 continue
             layers = part['response_layers']
-            r, fit_facts = self._fit(features, part_layers, part)
+            r, fit_facts = (self._fit(features, part_layers, part) if self._path is None
+                            else self._direct_step(participant, features, part_layers, part))
             del features
             value, median_r, ceiling, facts = self._value(self, r, part)
             if (value is None) != (ceiling is None):
@@ -506,6 +606,8 @@ class VoxelBenchmark(BenchmarkBase):
             form['activation_store'] = self._store
         if rows:
             form.update(unit_scores=join_unit_rows(rows), unit_rule=dict(self._unit_rule))
+        if self._path is not None:
+            form['neural_response'] = self._direct_record()
         return benchmark_score(
             self, value=float(np.mean(values)) if measured else None, raw=float(np.mean(raws)),
             ceiling=Score(float(np.mean(ceilings))) if measured else None, metric=self._metric,
@@ -521,6 +623,61 @@ _PLAN_OF_THE_CLASS = {'probe_stimuli', 'layers_per_pass'}
 _OFF_IN_PARTS = 'off: the response came in parts'
 _OFF_NO_ROOM = 'off: the copies of the store do not fit'
 _NOT_CHANGED = 'not changed by this run'
+_NOT_STATED = 'not stated'
+_UNITS = 'units:'
+_FSAVERAGE5_HEMISPHERE, _FSAVERAGE_HEMISPHERE = 10242, 163842
+
+
+def _fsaverage5_in_fsaverage(index):
+    """The fsaverage index of each fsaverage5 vertex (the first 10,242 of each hemisphere, left first)."""
+    index = np.asarray(index)
+    right = index >= _FSAVERAGE5_HEMISPHERE
+    return np.where(right, index - _FSAVERAGE5_HEMISPHERE + _FSAVERAGE_HEMISPHERE, index)
+
+
+# (space of the subject, space of the benchmark) -> (the map of the index, the sentence the score states).
+_INDEX_MAPS = {('fsaverage5', 'fsaverage'): (
+    _fsaverage5_in_fsaverage, 'fsaverage5 vertex i of a hemisphere is fsaverage vertex i of that hemisphere: '
+                              'index j of fsaverage5 is j (left, j < 10242) or j - 10242 + 163842 (right)')}
+
+
+def units_space(subject) -> Optional[str]:
+    """The space of the subject's trait ``units:<space>``, or None."""
+    spaces = sorted(trait[len(_UNITS):] for trait in subject.traits if trait.startswith(_UNITS))
+    if len(spaces) > 1:
+        raise ValueError(f'a subject predicts the units of one space; {subject.identifier} declares '
+                         f'{[_UNITS + space for space in spaces]}')
+    return spaces[0] if spaces else None
+
+
+def direct_refusal(subject, benchmark) -> Optional[str]:
+    """Why ``benchmark`` (its ``direct_spaces``) cannot score the ``units:`` subject directly, or None."""
+    space = units_space(subject)
+    spaces = getattr(benchmark, 'direct_spaces', frozenset())
+    if space is None or space in spaces:
+        return None
+    return (f'{subject.identifier} predicts the units of {space} itself ({_UNITS}{space}), and '
+            f'{getattr(benchmark, "identifier", benchmark)} has no direct step for {space} (its direct spaces: '
+            f'{sorted(spaces) or "none"}). Score the fitted twin of the model there.')
+
+
+def _response_units(response, space: str, channel: str) -> dict:
+    """``participant`` (None for a group prediction), ``space`` and ``index`` of each unit."""
+    def coordinate(name):
+        try:
+            return np.asarray(response[name].values)
+        except KeyError:
+            return None
+    spaces, index = coordinate('space'), coordinate('index')
+    if spaces is None or index is None or index.dtype.kind not in 'iu':
+        raise ValueError(f'{channel}: a direct response names the place of each unit on neuroid: space (a name) and '
+                         'index (integers)')
+    if set(spaces.astype(str)) != {space}:
+        raise ValueError(f'{channel}: the units of the response are in {sorted(set(spaces.astype(str)))}; the '
+                         f'subject declares {_UNITS}{space}')
+    participant = coordinate('participant')
+    return {'participant': None if participant is None else participant.astype(str), 'space': spaces.astype(str),
+            'index': index.astype(np.int64)}
 
 
 def _cached_only_set() -> bool:
