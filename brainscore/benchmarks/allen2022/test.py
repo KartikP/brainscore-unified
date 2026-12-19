@@ -1,4 +1,5 @@
 """The NSD whole-cortex benchmark and its data plugin on small made-up files (no download, no real model)."""
+import hashlib
 import json
 import pickle
 import warnings
@@ -1151,21 +1152,65 @@ def _variant(root, participants=('subj01', 'subj02')):
         participants, identifier='Allen2022-fMRI-nsd-cortex-shared515-fsaverage5', root=root, hemisphere_vertices=10)
 
 
+# What a full-form score holds apart from the numbers of its random-search fit, which change with the machine.
+_NOT_THE_SAME_ON_EACH_MACHINE = ('code_commits', 'software', 'runtime_sec', 'provenance', 'himalaya_version',
+                                 'fit_backend', 'raw', 'ceiling', 'unit_scores', 'per_participant')
+_FIXED_FACTS = ('n_images_fitted', 'n_images_scored', 'n_vertices_scored', 'n_vertices_selected',
+                'n_vertices_with_own_ceiling', 'n_vertices_without_data_in_a_repetition', 'n_vertices_by_region',
+                'region_notes')
+_FIXED_PER_VERTEX = ('vertex', 'hemisphere', 'vertex_index', 'selected', 'n_images_with_data', 'band_layer',
+                     'stimulus_id')
+
+FULL_FORM_WITHOUT_THE_FIT = '2f5e5512dfea0db2d18bfea61515ed282df4657bf0c85f7bd07d1ca541304532'      # at 544e1170
+
+
+def _plain(value):
+    if isinstance(value, dict):
+        return {str(key): _plain(item) for key, item in sorted(value.items())}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    return value.item() if isinstance(value, np.generic) else value
+
+
+def _machine_free(score):
+    """SHA-256 of the statements, the structure, the counts and the vertex selection of a full-form score."""
+    shown = {'attrs': {key: _plain(value) for key, value in score.attrs.items()
+                       if key not in _NOT_THE_SAME_ON_EACH_MACHINE},
+             'facts': {name: {'keys': sorted(of), 'fixed': {key: _plain(of[key]) for key in _FIXED_FACTS},
+                              'per_vertex': {key: [str(value.dtype), list(value.shape)] + (
+                                  np.asarray(value).astype(str).tolist() if key in _FIXED_PER_VERTEX else [])
+                                  for key, value in sorted(of['per_vertex'].items())}}
+                       for name, of in sorted(score.attrs['per_participant'].items())}}
+    return hashlib.sha256(json.dumps(shown, sort_keys=True, default=str).encode()).hexdigest()
+
+
 @pytest.mark.parametrize('form, n_images, value, raw, ceiling', [
     ('shared515', 515, 0.9975500485049233, 0.9864117681980134, 0.975404153297146),
     ('shared1000', 1000, 0.997188104458224, 0.9869586944580078, 0.9768418977529236),
     ('full', None, 0.9916797870628422, 0.9823282957077026, 0.9730696908347176)])
 def test_the_parent_forms_keep_their_values_beside_the_variant(request, form, n_images, value, raw, ceiling):
     # Measured on the Mac at 544e1170, before the variant (an equal digest of every attribute before and after the
-    # variant on that machine). The tolerance only allows the rounding of another machine.
+    # variant on that machine). The tolerance only allows the rounding of another machine; the full form compares
+    # instead its ceiling, its target and what it holds apart from the fit (_machine_free, also measured at 544e1170).
     if form == 'full':
         benchmark = _own(request.getfixturevalue('packaged_own'), layers_per_pass=None)
     else:
         benchmark = Allen2022Cortex(('subj01',) if n_images == 1000 else ('subj01', 'subj02'), identifier=form,
                                     root=request.getfixturevalue('packaged'), n_images=n_images)
     score = brainscore.score(_model(), benchmark, check_mem=False)
-    assert [float(score), float(score.attrs['raw']), float(score.attrs['ceiling'])] == pytest.approx(
-        [value, raw, ceiling], rel=1e-9)
+    if form == 'full':
+        # The random-search fit of the full form differs by machine (CI: 6e-6 on Linux, 3e-4 on macOS): no fixed value.
+        assert [float(score), float(score.attrs['raw'])] == pytest.approx([value, raw], rel=1e-2)
+        assert float(score.attrs['ceiling']) == pytest.approx(ceiling, rel=1e-9)
+        assert _machine_free(score) == FULL_FORM_WITHOUT_THE_FIT, 'a statement, count or selection of full changed'
+        facts = score.attrs['per_participant']
+        assert [np.abs(facts[p]['per_vertex']['target']).sum(dtype=np.float64) for p in ('subj01', 'subj02')] == (
+            pytest.approx([963.4459433110896, 916.6599369801115], rel=1e-6))
+        assert [facts[p]['per_vertex']['ceiling'].sum(dtype=np.float64) for p in ('subj01', 'subj02')] == (
+            pytest.approx([57.95879585270752, 57.27174552624034], rel=1e-6))
+    else:
+        assert [float(score), float(score.attrs['raw']), float(score.attrs['ceiling'])] == pytest.approx(
+            [value, raw, ceiling], rel=1e-9)
     assert benchmark.required_input_channels == {'vision:image'} and 'input_adaptation' not in score.attrs
     kept = score.attrs['per_participant']['subj01']['per_vertex'] if form == 'full' else score.attrs['per_vertex'][
         'subj01']
