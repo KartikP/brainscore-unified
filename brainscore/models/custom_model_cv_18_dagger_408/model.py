@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """"""
 
@@ -79,7 +79,7 @@ def get_model():
     checkpoint = torch.load(weights_path, map_location=torch.device('cpu'))
     model.load_state_dict(checkpoint['state_dict'], strict=True)
     model.eval()
-    preprocessing = functools.partial(load_preprocess_custom_model, image_size=224)
+    preprocessing = rowwise(functools.partial(load_preprocess_custom_model, image_size=224))
     wrapper = PytorchWrapper(identifier='custom_model_cv_18_dagger_408', model=model,
                              preprocessing=preprocessing, batch_size=BATCH_SIZE)
     wrapper.independent_layers = True

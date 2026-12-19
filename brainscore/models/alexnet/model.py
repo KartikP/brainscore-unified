@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@incollection{NIPS2012_4824,
                   title = {ImageNet Classification with Deep Convolutional Neural Networks},
@@ -34,7 +34,7 @@ def get_model():
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper, load_preprocess_images
 
     model = torchvision.models.alexnet(weights='IMAGENET1K_V1')
-    preprocessing = functools.partial(load_preprocess_images, image_size=224)
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=224))
     wrapper = PytorchWrapper(identifier='alexnet', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     wrapper.image_size = 224

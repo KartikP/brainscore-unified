@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@article{geirhos2018imagenet,
   title={ImageNet-trained CNNs are biased towards texture; increasing shape bias improves accuracy and robustness},
@@ -39,7 +39,7 @@ def get_model():
     model.features = torch.nn.DataParallel(model.features)
     checkpoint = torch.hub.load_state_dict_from_url(MODEL_URL, map_location='cpu')
     model.load_state_dict(checkpoint['state_dict'])
-    preprocessing = functools.partial(load_preprocess_images, image_size=224)
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=224))
     wrapper = PytorchWrapper(identifier='AlexNet_SIN', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     wrapper.image_size = 224

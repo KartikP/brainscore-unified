@@ -5,7 +5,8 @@ from PIL import Image
 def hf_image_preprocessing(processor):
     """The preprocessing of a picture extractor: ``_load_preprocess_images`` with the model's image processor."""
     import functools
-    return functools.partial(_load_preprocess_images, processor=processor)
+    from brainscore import rowwise
+    return rowwise(functools.partial(_load_preprocess_images, processor=processor))
 
 
 # The name and the code of this loader are part of the activation cache key of each plugin that uses it: a rename or

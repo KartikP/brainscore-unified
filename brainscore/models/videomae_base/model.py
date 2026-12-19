@@ -33,7 +33,7 @@ from typing import List
 import numpy as np
 import torch
 
-from brainscore import BrainScoreModel
+from brainscore import BrainScoreModel, rowwise
 from brainscore.model_helpers.video_wrapper import tubelet_spatial_mean
 
 
@@ -67,6 +67,7 @@ def _make_preprocessing(processor):
     ready for VideoMAE. The processor handles resizing to 224x224 and
     normalization with the VideoMAE-specific mean/std.
     """
+    @rowwise
     def preprocess(frames: List[np.ndarray]):
         # processor.__call__ expects a list of frames for one video OR a
         # list-of-lists for a batch. We pass a single-video list and get

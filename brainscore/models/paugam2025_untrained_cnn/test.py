@@ -37,3 +37,31 @@ def test_the_input_is_the_papers_stack_of_four_grey_frames():
     stack = preprocess(frames)
     assert tuple(stack.shape) == (1, 4, 84, 84)
     assert stack[0, :, 0, 0].tolist() == pytest.approx([v / 255 for v in (3, 7, 11, 15)])
+
+
+@pytest.mark.parametrize('workers', [0, 2])
+def test_its_own_sampler_runs_ahead_with_the_values_of_the_present_loop(tmp_path, monkeypatch, workers):
+    """The sampler and the preprocessing carry ``rowwise``, so the clips are prepared in worker threads; the values
+    are those of the same functions without the mark, bit for bit, also with a last batch that is not full."""
+    import cv2
+    from brainscore.model_helpers.video_wrapper import VideoWrapper
+    from brainscore.models.paugam2025_untrained_cnn.model import (
+        FRAMES, build_network, middle_frames, one_step, preprocess)
+    monkeypatch.setattr('brainscore.model_helpers._ahead.default_workers', lambda: workers)
+    generator, paths = np.random.default_rng(0), []
+    for clip in range(5):
+        paths.append(str(tmp_path / f'clip{clip}.mp4'))
+        writer = cv2.VideoWriter(paths[-1], cv2.VideoWriter_fourcc(*'mp4v'), 60.0, (96, 96))
+        if not writer.isOpened():
+            pytest.skip('cv2 VideoWriter could not open the mp4v codec')
+        for _ in range(20):
+            writer.write(generator.integers(0, 256, (96, 96, 3), dtype=np.uint8))
+        writer.release()
+
+    def values(sampler, preprocessing):
+        extractor = VideoWrapper(model=build_network(), preprocessing=preprocessing, num_frames=FRAMES,
+                                 frame_sampler=sampler, post_hook_fn=one_step, batch_size=2, device='cpu')
+        return extractor._from_paths(paths, ['base.conv2', 'base.linear']).values
+    marked = values(middle_frames, preprocess)
+    unmarked = values(lambda path, num_frames: middle_frames(path, num_frames), lambda frames: preprocess(frames))
+    assert marked.tobytes() == unmarked.tobytes() and marked.shape == unmarked.shape

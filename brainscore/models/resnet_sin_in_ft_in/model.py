@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """"""
 
@@ -36,7 +36,7 @@ def get_model():
     checkpoint = torch.load(weights_path, map_location='cpu')
     # The checkpoint was saved from a DataParallel: the names start with 'module.'.
     model.load_state_dict({key.replace('module.', ''): value for key, value in checkpoint['state_dict'].items()})
-    preprocessing = functools.partial(load_preprocess_images, image_size=224)
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=224))
     wrapper = PytorchWrapper(identifier='resnet_SIN_IN_FT_IN', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     wrapper.image_size = 224

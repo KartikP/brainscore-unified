@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@inproceedings{he2016deep,
   title={Deep residual learning for image recognition},
@@ -31,7 +31,7 @@ def get_model():
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper, load_preprocess_images
 
     model = torchvision.models.resnet50(weights='IMAGENET1K_V1')
-    preprocessing = functools.partial(load_preprocess_images, image_size=224)
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=224))
     wrapper = PytorchWrapper(identifier='resnet_50_v1', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     wrapper.image_size = 224

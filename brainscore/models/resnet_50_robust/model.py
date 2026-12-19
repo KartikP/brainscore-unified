@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """"""
 
@@ -37,7 +37,7 @@ def get_model():
     weights = {k[len('module.model.'):]: v for k, v in weights.items() if 'attacker' not in k}
     weights = {k: weights[k] for k in list(weights.keys())[2:]}
     model.load_state_dict(weights)
-    preprocessing = functools.partial(load_preprocess_images, image_size=224)
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=224))
     # The brainscore_vision plugin names its extractor 'resnet50'; the two share one activation store.
     wrapper = PytorchWrapper(identifier='resnet50', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True

@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@article{cowley2023compact,
     title={Compact deep neural network models of visual cortex},
@@ -43,7 +43,7 @@ def get_model():
     model = CompactModel().double()
     model.load_state_dict(state_dict, strict=True)
     model.eval()
-    preprocessing = functools.partial(_load_preprocess_images_float64, image_size=224)
+    preprocessing = rowwise(functools.partial(_load_preprocess_images_float64, image_size=224))
     wrapper = PytorchWrapper(identifier='compact_resnet50_robust_V4', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     wrapper.image_size = 224

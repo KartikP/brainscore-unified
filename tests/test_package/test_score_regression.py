@@ -1089,3 +1089,52 @@ def test_the_evidence_texts_for_another_environment_and_the_hmax_rows():
     assert len(hmax) == 3 and all(row['evidence'].endswith(
         'in the proof of 2026-12-08 the three rows were equal to the first proof on the same environment; '
         '0.001 is the fallback for a machine that is not comparable') for row in hmax)
+
+
+@pytest.mark.unit
+def test_the_row_process_records_its_peak_host_and_gpu_memory(monkeypatch, tmp_path):
+    """The row process writes ``peak_host_kib`` (``ru_maxrss`` in KiB) and ``peak_gpu_bytes`` (the sum of
+    ``torch.cuda.max_memory_allocated`` over the devices) beside its value."""
+    import sys
+    import types
+    import brainscore_core.environment_check  # noqa: F401  (the row process imports it before the score)
+
+    def fake_score(subject, benchmark):
+        value = type('Score', (float,), {})(0.25)
+        value.attrs = {'runtime_sec': 2.0, 'software': {}}
+        return value
+    monkeypatch.setitem(sys.modules, 'brainscore', types.SimpleNamespace(score=fake_score))
+    monkeypatch.setattr(regression, 'PACKAGES', ())
+    cuda = types.SimpleNamespace(is_available=lambda: True, device_count=lambda: 2,
+                                 max_memory_allocated=lambda device: 1000 + device)
+    monkeypatch.setitem(sys.modules, 'torch', types.SimpleNamespace(cuda=cuda))
+    result_path = tmp_path / 'result.json'
+    assert regression._child(['--score-one', 'gpt2-small', 'LeBel2023-UTS03-encoding-smoke', str(result_path)]) == 0
+    result = json.loads(result_path.read_text())
+    import resource
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    peak = peak // 1024 if sys.platform == 'darwin' else peak
+    assert 0 < result['peak_host_kib'] <= peak and result['peak_gpu_bytes'] == 2001
+    cuda.is_available = lambda: False                                 # torch without a GPU
+    assert regression._child(['--score-one', 'gpt2-small', 'LeBel2023-UTS03-encoding-smoke', str(result_path)]) == 0
+    assert json.loads(result_path.read_text())['peak_gpu_bytes'] is None
+    monkeypatch.delitem(sys.modules, 'torch')                         # a row that never imported torch
+    assert regression._child(['--score-one', 'gpt2-small', 'LeBel2023-UTS03-encoding-smoke', str(result_path)]) == 0
+    assert json.loads(result_path.read_text())['peak_gpu_bytes'] is None
+
+
+@pytest.mark.unit
+def test_each_row_of_the_result_holds_the_peak_memory_of_its_process(tmp_path):
+    peaks = {REFERENCE: (2048, None), OTHER_REFERENCE: (4096, 512)}
+    plain = _scorer(raises=(PRODUCTION,))
+
+    def scorer(row):
+        scored = plain(row)
+        host, gpu = peaks[regression.row_id(row)]
+        return {**scored, 'peak_host_kib': host, 'peak_gpu_bytes': gpu}
+    _, result = _run(tmp_path, [REFERENCE, OTHER_REFERENCE, PRODUCTION], scorer)
+    rows = {entry['id']: entry for entry in result['rows']}
+    assert [rows[REFERENCE][key] for key in ('peak_host_kib', 'peak_gpu_bytes')] == [2048, None]
+    assert [rows[OTHER_REFERENCE][key] for key in ('peak_host_kib', 'peak_gpu_bytes')] == [4096, 512]
+    assert rows[PRODUCTION]['status'] == 'error'
+    assert [rows[PRODUCTION][key] for key in ('peak_host_kib', 'peak_gpu_bytes')] == [None, None]

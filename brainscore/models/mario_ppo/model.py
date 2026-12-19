@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from brainscore import BrainScoreModel
+from brainscore import BrainScoreModel, rowwise
 
 COMMIT = '9df415952ba2e3154941aa8768252799726d7843'
 WEIGHTS = 'models/ppo_mario_all_levels_10000k_20251210_043953.pth'
@@ -82,6 +82,7 @@ def grey(frame: np.ndarray) -> np.ndarray:
                       interpolation=cv2.INTER_AREA)
 
 
+@rowwise
 def load_inputs(paths) -> np.ndarray:
     """The network input of each file: a stack file (``.npy``, 4 x 84 x 84 uint8) or a picture (4 times)."""
     import cv2

@@ -14,7 +14,7 @@ from typing import List
 import numpy as np
 import torch
 
-from brainscore import BrainScoreModel
+from brainscore import BrainScoreModel, rowwise
 from brainscore.model_helpers.video_wrapper import fit_frames, tubelet_spatial_mean
 from brainscore.models.vjepa.model import NUM_SPATIAL_PATCHES, region_layers
 
@@ -24,6 +24,7 @@ CHECKPOINT = 'facebook/vjepa2-vitl-fpc64-256'
 
 
 def _make_preprocessing(processor):
+    @rowwise
     def preprocess(frames: List[np.ndarray]):
         out = processor(fit_frames(frames, NUM_INPUT_FRAMES), return_tensors='pt')
         key = 'pixel_values_videos' if 'pixel_values_videos' in out else 'pixel_values'

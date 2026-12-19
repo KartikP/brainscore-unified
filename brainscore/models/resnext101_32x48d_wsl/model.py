@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """x"""
 
@@ -25,7 +25,7 @@ def get_model():
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper, load_preprocess_images
 
     model = torch.hub.load('facebookresearch/WSL-Images', 'resnext101_32x48d_wsl')
-    preprocessing = functools.partial(load_preprocess_images, image_size=224)
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=224))
     wrapper = PytorchWrapper(identifier='resnext101_32x48d_wsl', model=model, preprocessing=preprocessing,
                              batch_size=4)
     wrapper.independent_layers = True

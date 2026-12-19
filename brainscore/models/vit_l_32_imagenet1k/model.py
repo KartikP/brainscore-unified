@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@inproceedings{
                 dosovitskiy2021an,
@@ -64,7 +64,7 @@ def get_model():
     finally:
         ssl._create_default_https_context = checked
     add_activation_modules(model)
-    preprocessing = functools.partial(load_preprocess_images, image_size=model.image_size[0])
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=model.image_size[0]))
     wrapper = PytorchWrapper(identifier='ViT_L_32_imagenet1k', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     wrapper.image_size = model.image_size[0]

@@ -362,11 +362,13 @@ def get_model(identifier: str, turn_settings: Optional[dict] = None):
         image = VLMVisionWrapper(model=vision_module, processor=processor, identifier=f'{identifier}-vision',
                                  device=_part_device(identifier, vision_module, 'vision'))
     else:                       # whole pictures as (B, C, H, W); every patch token kept (or pooled), so PCA to 1000
+        from brainscore import rowwise
         pool = config.get('token_pool')
         image = _pixel_extractor(pool)(
             model=vision_module, identifier=f'{identifier}-vision' + (f'-pool{pool}' if pool else ''),
             device=_part_device(identifier, vision_module, 'vision'),
-            preprocessing=partial(_whole_images, image_processor=processor.image_processor, settings=pixels))
+            preprocessing=rowwise(partial(_whole_images, image_processor=processor.image_processor,
+                                          settings=pixels)))
         pca = one_layer_pca()(image, n_components=1000)
         pca.handle = image.register_batch_activations_hook(pca)
     extractor = {'vision': image, 'text': TextWrapper(

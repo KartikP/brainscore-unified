@@ -52,6 +52,13 @@ are not hashed: a change there that moves values needs a raise of ``_VERSION``.
 Memory: videos are processed one-at-a-time by default (batch_size=1)
 because video models have large T×C×H×W tensors. Batch size can be
 increased if memory permits.
+
+Inputs ahead: when the ``frame_sampler`` and the ``preprocessing`` both carry
+the mark ``brainscore.rowwise``, the whole-clip path prepares each clip
+(frames, duration check, preprocessing) in worker threads while the network
+runs, at most a few clips ahead (``extractors.inputs_ahead``); the network,
+the clocks and the values are those of the present loop. Without both marks
+the present loop runs.
 """
 
 import logging
@@ -71,10 +78,11 @@ from brainscore_core.assembly_builder import (
 from brainscore_core.supported_data_standards.brainio.assemblies import (
     NeuroidAssembly,
 )
+from brainscore._marks import rowwise
 from brainscore.temporal import window_plan
 from brainscore_core.extraction_cache import store_xarray
 from brainscore.model_helpers.extractors import (
-    CachingExtractor, LiveRecording, as_array, catalog_columns, catalog_paths,
+    CachingExtractor, LiveRecording, as_array, catalog_columns, catalog_paths, inputs_ahead,
 )
 
 
@@ -106,6 +114,7 @@ def pad_out_of_bound(frames: List[Optional[np.ndarray]], oob_mask: List[bool],
     return out
 
 
+@rowwise
 def default_uniform_frame_sampler(
     video_path: Union[str, Path],
     num_frames: int,
@@ -361,17 +370,22 @@ class VideoWrapper(CachingExtractor):
                 per_video_time_ms.append(times)
             return self._package(per_video_activations, per_video_time_ms, paths)
 
-        for batch_start in tqdm(range(0, len(paths), self._batch_size),
-                                unit_scale=self._batch_size,
-                                desc='video activations'):
-            batch_end = min(batch_start + self._batch_size, len(paths))
-            batch_paths = paths[batch_start:batch_end]
-            batch_outputs, batch_time_ms = self._extract_batch(batch_paths, layers)
-            for i in range(len(batch_paths)):
-                for layer_name in layers:
-                    per_video_activations[layer_name].append(
-                        batch_outputs[layer_name][i])
-                per_video_time_ms.append(batch_time_ms[i])
+        with inputs_ahead(self._prepare_clip, paths, (self._frame_sampler, self._preprocessing)) as ahead:
+            for batch_start in tqdm(range(0, len(paths), self._batch_size),
+                                    unit_scale=self._batch_size,
+                                    desc='video activations'):
+                batch_end = min(batch_start + self._batch_size, len(paths))
+                batch_paths = paths[batch_start:batch_end]
+                if ahead is None:
+                    batch_outputs, batch_time_ms = self._extract_batch(batch_paths, layers)
+                else:
+                    batch_outputs, batch_time_ms = self._extract_prepared(
+                        [ahead.next() for _ in batch_paths], layers)
+                for i in range(len(batch_paths)):
+                    for layer_name in layers:
+                        per_video_activations[layer_name].append(
+                            batch_outputs[layer_name][i])
+                    per_video_time_ms.append(batch_time_ms[i])
 
         return self._package(
             per_video_activations, per_video_time_ms, paths)
@@ -381,13 +395,20 @@ class VideoWrapper(CachingExtractor):
         """Preprocess + stack + forward + hook + flatten → {layer: (B, T, F)}.
         Shared by the whole-clip and chunked paths."""
         import torch
-        tensors = []
-        for frames in per_video_frames:
-            tensor = self._preprocessing(frames)
-            if tensor.ndim == 4:  # (T, C, H, W) → add batch dim
-                tensor = tensor.unsqueeze(0)
-            tensors.append(tensor)
-        video_batch = torch.cat(tensors, dim=0).to(self._device)
+        tensors = [self._preprocessed(frames) for frames in per_video_frames]
+        return self._forward_clips(torch.cat(tensors, dim=0), layers)
+
+    def _preprocessed(self, frames: List[np.ndarray]) -> 'torch.Tensor':  # noqa: F821
+        """One clip's frames as a model input with a batch axis."""
+        tensor = self._preprocessing(frames)
+        if tensor.ndim == 4:  # (T, C, H, W) → add batch dim
+            tensor = tensor.unsqueeze(0)
+        return tensor
+
+    def _forward_clips(self, video_batch, layers: List[str]) -> Dict[str, np.ndarray]:
+        """The forward pass of a ``(B, T, C, H, W)`` batch: device, dtype, hooks → {layer: (B, T, F)}."""
+        import torch
+        video_batch = video_batch.to(self._device)
         model_dtype = next(self._model.parameters()).dtype
         if video_batch.dtype != model_dtype and video_batch.is_floating_point():
             video_batch = video_batch.to(model_dtype)
@@ -435,10 +456,26 @@ class VideoWrapper(CachingExtractor):
             durations_ms.append(duration_ms)
 
         processed = self._run_model(per_video_frames, layers)
+        return processed, self._clocks(processed, layers, durations_ms)
+
+    def _clocks(self, processed, layers: List[str], durations_ms: List[float]) -> List[List[float]]:
         T_out = processed[layers[0]].shape[1]
         # Each clip keeps its own clock; _package checks they agree.
-        return processed, [list(self._t_to_time_ms_fn(T_out, duration_ms))
-                           for duration_ms in durations_ms]
+        return [list(self._t_to_time_ms_fn(T_out, duration_ms)) for duration_ms in durations_ms]
+
+    def _prepare_clip(self, path) -> Tuple['torch.Tensor', float]:  # noqa: F821
+        """Whole-clip path, one clip ahead of the network: its input tensor and its checked duration, in the
+        order of ``_extract_batch`` (frames, duration, preprocessing)."""
+        frames = self._sample(path)
+        duration_ms = self._checked_duration_ms(path)
+        return self._preprocessed(frames), duration_ms
+
+    def _extract_prepared(self, prepared: List[Tuple['torch.Tensor', float]], layers: List[str]  # noqa: F821
+                          ) -> Tuple[Dict[str, np.ndarray], List[List[float]]]:
+        """Whole-clip path from clips that ``_prepare_clip`` made: one forward, the clock of each clip."""
+        import torch
+        processed = self._forward_clips(torch.cat([tensor for tensor, _ in prepared], dim=0), layers)
+        return processed, self._clocks(processed, layers, [duration_ms for _, duration_ms in prepared])
 
     def _extract_video_windowed(self, path, layers: List[str]
                                 ) -> Tuple[Dict[str, np.ndarray], List[float]]:

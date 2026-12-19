@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 # The preprocessing of the other CvT plugin: the same function, so the same cache key.
 from brainscore.models.cvt_cvt_13_224_in1k_4_lucyv4.model import load_preprocess_images
 
@@ -38,7 +38,7 @@ def get_model():
     # float32 named: transformers 5 loads the checkpoint dtype by default, 4.57 loads float32.
     model = CvtForImageClassification.from_pretrained('microsoft/cvt-w24-384-22k', dtype=torch.float32)
     # The torchvision preprocessing (standard ImageNet normalization), not the HuggingFace processor.
-    preprocessing = functools.partial(load_preprocess_images, processor=None, image_size=image_size)
+    preprocessing = rowwise(functools.partial(load_preprocess_images, processor=None, image_size=image_size))
     # Batches of 8 images: at 384 pixels the first stage needs about 0.25 GB of attention for each image, and
     # the default batch of 64 does not fit a 24 GB GPU. The batch size does not change a value.
     wrapper = PytorchWrapper(identifier='cvt_cvt-w24-384-in22k_finetuned-in1k_4', model=model,

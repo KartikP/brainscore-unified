@@ -29,6 +29,7 @@ brainscore | brainscore | load_stimulus_set
 brainscore | brainscore | load_tool
 brainscore | brainscore | metric_registry
 brainscore | brainscore | model_registry
+brainscore | brainscore | rowwise
 brainscore | brainscore | score
 brainscore | brainscore | stimulus_set_registry
 brainscore | brainscore | tool_registry

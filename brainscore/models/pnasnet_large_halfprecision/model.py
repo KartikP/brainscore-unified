@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@misc{liu2018progressive,
               title={Progressive Neural Architecture Search},
@@ -41,7 +41,7 @@ def get_model():
         model = timm.create_model('pnasnet5large.tf_in1k', pretrained=True).half()
     finally:
         ssl._create_default_https_context = checked
-    preprocessing = functools.partial(load_preprocess_images, image_size=331, preprocess_type='inception')
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=331, preprocess_type='inception'))
     wrapper = PytorchWrapper(identifier='pnasnet_large_half', model=model, preprocessing=preprocessing, batch_size=8)
     wrapper.independent_layers = True
     wrapper.image_size = 331

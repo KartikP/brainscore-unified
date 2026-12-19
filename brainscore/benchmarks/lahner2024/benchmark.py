@@ -101,6 +101,7 @@ is explicit on every one-stream result; the visual-only variants also state
 or ``video_native``).
 """
 
+import hashlib
 from typing import Callable, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -170,6 +171,49 @@ def boldmoments_test_set(stimulus_ids) -> List[str]:
                    if int(str(stimulus_id).rsplit('_', 1)[1]) > 1000})
 
 
+# The version of the values that ``_kept`` keeps: a change of the steps of ``_split_half_reliability`` or of
+# ``_participant_mean`` that changes their values raises it, so that no store gives the old values.
+_KEPT_VERSION = 1
+
+
+def _kept(name: str, parts: tuple, compute: Callable[[], np.ndarray]) -> np.ndarray:
+    """``compute()``, kept in the result store (``RESULTCACHING_HOME``) under a key of ``parts``: every input of
+    ``compute`` (the data values, the ids in their order, the settings), ``_KEPT_VERSION`` and the numpy and
+    xarray versions. A second run with the same data reads the same bits; changed data gives another key. The store
+    is off when ``store_enabled`` of core says so for the entry name; stored results only (``RESULTCACHING_CACHEDONLY``)
+    does not apply here: these are steps of the data, not results of a model, and a missing entry is computed. Data
+    whose bytes are not its values (an array that holds Python objects) is not kept: ``compute()`` runs each time."""
+    if any(isinstance(part, np.ndarray) and part.dtype.hasobject for part in parts):
+        return compute()
+    import xarray
+    from brainscore_core.extraction_cache import store_enabled
+    from result_caching import store
+    digest = hashlib.sha256(repr((_KEPT_VERSION, np.__version__, xarray.__version__)).encode())
+    for part in parts:
+        if isinstance(part, np.ndarray):
+            digest.update(f'{part.dtype.str} {part.shape}'.encode())
+            part = np.atleast_1d(part)
+            for start in range(0, part.shape[0], 1024):      # in rows, so that no copy of the whole array is made
+                digest.update(np.ascontiguousarray(part[start:start + 1024]))
+        else:
+            digest.update(repr(part).encode())
+        digest.update(b'\0')
+    identifier = f'{__name__}.{name}/{digest.hexdigest()}'
+    if not store_enabled(identifier):
+        return compute()
+    storage = store()
+    if storage.is_stored(identifier):
+        return storage.load(identifier)
+    value = compute()
+    storage.save(value, identifier)
+    return value
+
+
+def _ids(values) -> list:
+    """The ids in their order, with their type: ``2`` and ``'2'`` sort and select differently."""
+    return [(type(value).__name__, str(value)) for value in values]
+
+
 def _split_half_reliability(assembly, stimuli: Sequence[str], n_splits: int = 20,
                             random_state: int = 0) -> np.ndarray:
     """Per-voxel split-half reliability of the GLM-beta assembly across participants.
@@ -184,7 +228,8 @@ def _split_half_reliability(assembly, stimuli: Sequence[str], n_splits: int = 20
     caller computes on every video of the assembly by accident.
 
     Returns a (n_voxels,) array. High-reliability voxels are stimulus-driven
-    (signal); low-reliability voxels are noise-dominated.
+    (signal); low-reliability voxels are noise-dominated. The result is kept in the
+    result store (``_kept``), keyed by the values, the ids, ``n_splits`` and ``random_state``.
     """
     a = assembly.squeeze('time_bin', drop=True)
     stim_ids = np.asarray(a['stimulus_id'].values)
@@ -194,6 +239,12 @@ def _split_half_reliability(assembly, stimuli: Sequence[str], n_splits: int = 20
     a = a.isel(presentation=keep)
     stim_ids = stim_ids[keep]
     data = a.values  # (n_voxels, n_presentations)
+    return _kept('split_half_reliability', (data, _ids(stim_ids), n_splits, random_state),
+                 lambda: _reliability_of(data, stim_ids, n_splits, random_state))
+
+
+def _reliability_of(data, stim_ids, n_splits, random_state) -> np.ndarray:
+    """The steps of ``_split_half_reliability`` on its ``(n_voxels, n_presentations)`` data."""
     n_voxels = data.shape[0]
     unique_stims = sorted(set(stim_ids))
 
@@ -337,9 +388,13 @@ def _split(assembly, stimuli) -> Tuple[List[str], List[str]]:
 
 
 def _participant_mean(assembly, ids) -> np.ndarray:
-    """``(videos, voxels)``: the mean of the participants for each video of ``ids``, in that order."""
-    neural = assembly.squeeze('time_bin', drop=True).groupby('stimulus_id').mean('presentation')
-    return neural.sel(stimulus_id=list(ids)).transpose('stimulus_id', 'neuroid').values
+    """``(videos, voxels)``: the mean of the participants for each video of ``ids``, in that order. Kept in the
+    result store (``_kept``), keyed by the values, their dimensions, the ids of the presentations and ``ids``."""
+    neural = assembly.squeeze('time_bin', drop=True)
+    ids = list(ids)
+    return _kept('participant_mean', (neural.values, neural.dims, _ids(neural['stimulus_id'].values), _ids(ids)),
+                 lambda: neural.groupby('stimulus_id').mean('presentation')
+                 .sel(stimulus_id=ids).transpose('stimulus_id', 'neuroid').values)
 
 
 # The fit of every Lahner2024 benchmark, as the score states it (the protocol of the data set).

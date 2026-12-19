@@ -54,7 +54,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from brainscore import BrainScoreModel
+from brainscore import BrainScoreModel, rowwise
 from brainscore.model_helpers.video_wrapper import fit_frames, tubelet_spatial_mean
 
 
@@ -170,6 +170,7 @@ def _make_preprocessing():
     IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
     IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
+    @rowwise
     def preprocess(frames: List[np.ndarray]):
         frames = fit_frames(frames, NUM_INPUT_FRAMES)
 

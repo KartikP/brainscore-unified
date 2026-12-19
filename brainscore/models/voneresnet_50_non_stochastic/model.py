@@ -1,7 +1,7 @@
 import functools
 from pathlib import Path
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@inproceedings{NEURIPS2020_98b17f06,
  author = {Dapello, Joel and Marques, Tiago and Schrimpf, Martin and Geiger, Franziska and Cox, David and DiCarlo, James J},
@@ -78,8 +78,8 @@ def get_model():
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper, load_preprocess_images
 
     model = _load_vonenet()
-    preprocessing = functools.partial(load_preprocess_images, image_size=224,
-                                      normalize_mean=(0.5, 0.5, 0.5), normalize_std=(0.5, 0.5, 0.5))
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=224,
+                                              normalize_mean=(0.5, 0.5, 0.5), normalize_std=(0.5, 0.5, 0.5)))
     wrapper = PytorchWrapper(identifier='voneresnet50_ns', model=model, preprocessing=preprocessing)
     wrapper.image_size = 224
     return wrapper

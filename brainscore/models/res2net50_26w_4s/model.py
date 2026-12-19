@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@article{DBLP:journals/corr/abs-1904-01169,
   author       = {Shanghua Gao and
@@ -44,7 +44,7 @@ def get_model():
                                     version_id="null",
                                     sha1="905ad1183c7c8fb4b13f0df8c1a22bb76ee2a2fb")
     model.load_state_dict(torch.load(weights_path, map_location='cpu'))
-    preprocessing = functools.partial(load_preprocess_images, image_size=224)
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=224))
     wrapper = PytorchWrapper(identifier='Res2Net50_26w_4s', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     wrapper.image_size = 224

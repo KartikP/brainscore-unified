@@ -20,7 +20,7 @@ from typing import List, Union
 
 import numpy as np
 
-from brainscore import BrainScoreModel
+from brainscore import BrainScoreModel, rowwise
 
 FRAMES = 16             # consecutive frames of one input, as the paper (60 frames per second)
 DOWNSAMPLE = 4
@@ -67,6 +67,7 @@ def build_network():
     return Network().eval()
 
 
+@rowwise
 def middle_frames(video_path: Union[str, Path], num_frames: int = FRAMES, target_fps=None) -> List[np.ndarray]:
     """``num_frames`` consecutive RGB frames at the middle of the clip; a shorter clip repeats its last frame."""
     import cv2
@@ -89,6 +90,7 @@ def middle_frames(video_path: Union[str, Path], num_frames: int = FRAMES, target
     return frames + [frames[-1]] * (num_frames - len(frames))
 
 
+@rowwise
 def preprocess(frames: List[np.ndarray]):
     """The paper's ``preprocess_frames(frames, 4, 4)``: a ``(1, 4, 84, 84)`` tensor (one step, 4 channels)."""
     import cv2

@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@misc{wu2021cvtintroducingconvolutionsvision,
                     title={CvT: Introducing Convolutions to Vision Transformers},
@@ -43,7 +43,7 @@ def get_model():
     processor = AutoImageProcessor.from_pretrained('microsoft/cvt-13', use_fast=False)
     # float32 named: transformers 5 loads the checkpoint dtype by default, 4.57 loads float32.
     model = CvtForImageClassification.from_pretrained('microsoft/cvt-13', dtype=torch.float32)
-    preprocessing = functools.partial(load_preprocess_images, processor=processor, image_size=image_size)
+    preprocessing = rowwise(functools.partial(load_preprocess_images, processor=processor, image_size=image_size))
     wrapper = PytorchWrapper(identifier='cvt_cvt-13-224-in1k_4_LucyV4', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     wrapper.image_size = image_size

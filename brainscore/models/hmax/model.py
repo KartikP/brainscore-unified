@@ -1,6 +1,6 @@
 import functools
 
-from brainscore import CompositeSelector
+from brainscore import CompositeSelector, rowwise
 
 BIBTEX = """@ARTICLE {,
                 author = {G. Cortelazzo and M. Balanza},
@@ -52,7 +52,7 @@ def get_model():
                                     sha1=_PATCH_SET_SHA1)
     verify_sha1(weights_path, _PATCH_SET_SHA1)
     model = HMAXJoinedS2(str(weights_path))
-    preprocessing = functools.partial(load_preprocess_images, image_size=224)
+    preprocessing = rowwise(functools.partial(load_preprocess_images, image_size=224))
     wrapper = PytorchWrapper(identifier='hmax', model=model, preprocessing=preprocessing)
     wrapper.independent_layers = True
     wrapper.image_size = 224

@@ -18,6 +18,11 @@ and ``MIN_ROW_TIMEOUT_SEC`` (3600 s when not measured) (``error``).
 The lane plan is fixed: all ``gpu_heavy`` rows in lane 0, so that two of them never run at the
 same time. In a run of more than one lane, a ``different`` row is run again alone after the
 lanes end; that run gives the verdict, and ``lane_effect`` says whether the two values differ.
+Each row records the peak memory of its process: ``peak_host_kib`` (the maximum resident size,
+``ru_maxrss``, in KiB) and ``peak_gpu_bytes`` (the sum of ``torch.cuda.max_memory_allocated`` over
+the devices: the peak of each device, which can come at different times, so with more than one
+device it is an upper bound of the peak at one time; None when the row did not import torch or has
+no GPU); both are None for a row without a score.
 
 A reference row is compared when its fingerprint, accelerator and thread record are stated and
 equal on both sides and all four commits of the code under test are known; the commits of the
@@ -60,6 +65,11 @@ import time
 import traceback
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
+
+try:
+    import resource
+except ImportError:  # no ``resource`` module (Windows): the row records no host peak
+    resource = None
 
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = ROOT / 'tests' / 'fixtures' / 'reference-scores.json'
@@ -298,13 +308,28 @@ def _child(argv: List[str]) -> int:
                       'score_runtime_sec': score.attrs.get('runtime_sec'),
                       'status': score.attrs.get('status'), 'reason': score.attrs.get('reason'),
                       'software': dict(score.attrs.get('software') or {}),
-                      'code_commits': _code_commits()}
+                      'code_commits': _code_commits(), **_peak_memory()}
         code = 0
     except BaseException as error:  # the parent records the failure
         traceback.print_exc()
         result, code = {'error': f'{type(error).__name__}: {error}'}, 1
     Path(result_path).write_text(json.dumps(result))
     return code
+
+
+def _peak_memory() -> dict:
+    """The peak memory of this process: ``peak_host_kib`` (``ru_maxrss`` in KiB; the value of macOS is
+    in bytes) and ``peak_gpu_bytes`` (the sum of the peaks of the devices,
+    ``torch.cuda.max_memory_allocated`` of each, which can come at different times; None when torch
+    is not imported or has no GPU). Imports nothing."""
+    host = None
+    if resource is not None:
+        host = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        host = host // 1024 if sys.platform == 'darwin' else host
+    gpu, torch = None, sys.modules.get('torch')
+    if torch is not None and torch.cuda.is_available():
+        gpu = sum(torch.cuda.max_memory_allocated(device) for device in range(torch.cuda.device_count()))
+    return {'peak_host_kib': host, 'peak_gpu_bytes': gpu}
 
 
 def _code_commits() -> dict:
@@ -396,6 +421,7 @@ def _entry(row: dict, lane: Optional[int]) -> dict:
             'table_value': value, 'table_value_hex': None if value is None else float(value).hex(),
             'new_value': None, 'drift': None, 'leaderboard_delta': None, 'tolerance': row.get('tolerance'),
             'status': 'error', 'comparable': False, 'expected_seconds': row.get('seconds'), 'runtime_sec': None,
+            'peak_host_kib': None, 'peak_gpu_bytes': None,
             'gpu_heavy': row.get('gpu_heavy', False), 'code_commits': None,
             'table_run_commits': row.get('table_run_commits')}
 
@@ -424,6 +450,7 @@ def _run_row(row: dict, environments: dict, scorer: Callable[[dict], dict], lane
             else:
                 entry.update(compare(row, environments, scored))
         entry['score_runtime_sec'] = scored.get('score_runtime_sec')
+        entry.update(peak_host_kib=scored.get('peak_host_kib'), peak_gpu_bytes=scored.get('peak_gpu_bytes'))
         entry['software'] = {key: (scored.get('software') or {}).get(key)
                              for key in ('environment_fingerprint', 'accelerator', 'math_threads')}
         entry['stored_math_threads'] = row.get('math_threads', (row.get('exact') or {}).get('math_threads'))
