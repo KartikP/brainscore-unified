@@ -225,8 +225,12 @@ STATED_DIRECT = {
     'split': 'the 515 shared images that all 8 participants saw three times, in 5 folds of 103; fold 1 is the score '
              'images of the brainscore_vision Allen2022 benchmarks, folds 2 to 5 a fixed cut of the other images '
              '(folds.csv of the data plugin); each fold is scored on its own images (the held-out rows), with no fit',
-    'target': 'mean of the repetitions of each image that have data; the r of a vertex is over the images of the fold '
-              'with data (an image without data is left out), so a scale or shift per vertex does not change it',
+    'target': 'per image and vertex, the mean of the repetitions that have data; then, in each fold, standardized per '
+              'vertex with the mean and the standard deviation (ddof 0) over the images outside that fold, the other '
+              'four folds (a standard deviation of 0 divides by 1); per_vertex target holds these values, each image '
+              'with the standardization of its own fold (each scene group is standardized the same way with the '
+              'images outside that group). An image without data stays missing and is left out of the r of that '
+              'vertex. The r does not depend on the standardization: a scale or shift per vertex does not change it',
     'error_method': 'square root of the sum of the squares of error_participants (SD of the values of the participants '
                     '/ square root of their count) and error_images (SD over 100 fixed bootstrap draws of the images, '
                     'seeds 5000 to 5099: the images drawn with replacement, the median r and the ceiling of each fold '

@@ -1310,6 +1310,26 @@ def test_the_region_sentences_of_a_direct_score_match_its_region_values(packaged
     assert score.attrs['layers'] == [] and 'n_images_fitted' not in facts and 'band_weights' not in facts
 
 
+def test_the_stored_target_of_a_direct_score_is_the_mean_standardized_on_the_images_outside_each_fold(packaged,
+                                                                                                         monkeypatch):
+    predict, _ = _direct_subject(monkeypatch)
+    score = brainscore.score(predict(), _variant(packaged), check_mem=False)
+    assert 'outside that fold' in score.attrs['target'] and 'divides by 1' in score.attrs['target']
+    stimuli = nsd_benchmark.load_stimulus_set(None, None)
+    order, fold = [IMAGES.index(i) for i in stimuli['stimulus_id']], stimuli['fold'].values
+    for participant in ('subj01', 'subj02'):
+        kept = score.attrs['per_vertex'][participant]
+        assert list(kept['stimulus_id']) == list(stimuli['stimulus_id'])
+        mean = np.nanmean(np.load(packaged / participant / 'shared_per_rep.npy').astype(np.float64), axis=1)
+        mean = mean[order][:, FIVE_VERTICES]
+        for k in range(1, 6):
+            outside = mean[fold != k]
+            spread = np.nanstd(outside, axis=0)
+            expected = (mean[fold == k] - np.nanmean(outside, axis=0)) / np.where(spread > 0, spread, 1)
+            assert not np.allclose(kept['target'][kept['fold'] == k], mean[fold == k], atol=1e-3)     # not the mean
+            np.testing.assert_allclose(kept['target'][kept['fold'] == k], expected, rtol=1e-5, atol=1e-5)
+
+
 def test_a_direct_subject_stays_refused_on_the_parent_benchmarks(packaged, monkeypatch):
     predict, seen = _direct_subject(monkeypatch)
     for benchmark in (_benchmark(packaged), Allen2022Cortex(('subj01',), identifier='Allen2022-fMRI-nsd-cortex-shared1000',
