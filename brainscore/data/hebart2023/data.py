@@ -91,7 +91,7 @@ def packaged_file(name: str, root=None) -> Path:
 def load_voxels(participant: str, root=None) -> pd.DataFrame:
     """The voxel table of ``participant``: one row per voxel of the brain mask in ``voxel_id`` order, the columns of
     the release (place, noise ceilings, pRF values, every region membership column, ``IT``, the ``glasser-`` areas)
-    with ``region`` (the first label of the design's order, else ``other``) and ``stored``."""
+    with ``region`` (the first label of the design's order, else ``other``)."""
     _participant(participant)
     return pd.read_csv(packaged_file(f'{participant}/voxels.csv', root), keep_default_na=False,
                        na_values=[''])
@@ -102,24 +102,31 @@ def _participant(participant: str) -> None:
         raise ValueError(f'a participant of {PARTICIPANTS}; got {participant!r}')
 
 
+def load_session(participant: str, session: str, root=None, voxels: pd.DataFrame = None):
+    """The trials of one session of ``participant`` (``ses-01`` to ``ses-12``) in ``trial_id`` order, over every voxel
+    of the brain mask: ``presentation`` x ``neuroid``, the source values (coordinates as ``load_trials``). The voxels
+    must be those of ``voxels.csv`` (``voxels``: the table, when the caller has read it)."""
+    import xarray as xr
+    if session not in SESSIONS:
+        raise ValueError(f'a session of ses-01 to ses-12; got {session!r}')
+    voxels = load_voxels(participant, root) if voxels is None else voxels
+    with xr.open_dataarray(packaged_file(f'{participant}/{session}/trials.nc', root)) as data:
+        if not np.array_equal(data['voxel_id'].values, voxels['voxel_id'].to_numpy()):
+            raise ValueError(f'{participant} {session}: the voxels of trials.nc are not those of voxels.csv')
+        return data.load()
+
+
 def load_trials(participant: str, root=None):
     """Every trial of ``participant``, the 12 sessions in order and the trials of a session in ``trial_id`` order:
-    ``presentation`` x ``neuroid`` over the stored voxels (released ``nc_testset`` strictly above 10 percent), the
-    source values. ``presentation``: ``stimulus_id``, ``concept``, ``trial_id``, ``trial_type``, ``split``
-    (``fit``, ``test``), ``session``, ``run``, ``repetition``; ``neuroid``: ``voxel_id`` (the place in the brain-mask
-    order), ``region``, ``nc_testset``."""
+    ``presentation`` x ``neuroid`` over every voxel of the brain mask, the source values. ``presentation``:
+    ``stimulus_id``, ``concept``, ``trial_id``, ``trial_type``, ``split`` (``fit``, ``test``), ``session``, ``run``,
+    ``repetition``; ``neuroid``: ``voxel_id`` (the place in the brain-mask order), ``region``, ``nc_testset``. All
+    sessions of a participant hold about 9 GB (227,000 voxels); ``load_session`` reads one."""
     import xarray as xr
     voxels = load_voxels(participant, root)
-    keep = voxels['stored'].astype(str).str.lower().eq('true').to_numpy()
-    sessions = []
-    for session in SESSIONS:
-        with xr.open_dataarray(packaged_file(f'{participant}/{session}/trials.nc', root)) as data:
-            if not np.array_equal(data['voxel_id'].values, voxels['voxel_id'].to_numpy()):
-                raise ValueError(f'{participant} {session}: the voxels of trials.nc are not those of voxels.csv')
-            sessions.append(data.isel(neuroid=np.flatnonzero(keep)).load())
-    trials = xr.concat(sessions, dim='presentation')
-    return trials.assign_coords(region=('neuroid', voxels['region'].to_numpy()[keep].astype(str)),
-                                nc_testset=('neuroid', voxels['nc_testset'].to_numpy()[keep].astype(float)))
+    trials = xr.concat([load_session(participant, session, root, voxels) for session in SESSIONS], dim='presentation')
+    return trials.assign_coords(region=('neuroid', voxels['region'].to_numpy().astype(str)),
+                                nc_testset=('neuroid', voxels['nc_testset'].to_numpy().astype(float)))
 
 
 def image_checksums() -> pd.Series:

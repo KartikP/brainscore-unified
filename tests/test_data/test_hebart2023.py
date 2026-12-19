@@ -1,5 +1,5 @@
 """THINGS-fMRI packaging and loading on a made-up source (no download): the values are those of the source in trial
-order; the checks of the release stop the build; the loader gives the stored voxels and checks the hosted files; the
+order; the checks of the release stop the build; the loader gives every brain-mask voxel and checks the hosted files; the
 images are read only at the things-images place."""
 import hashlib
 import json
@@ -165,7 +165,7 @@ def test_the_regions_take_the_first_label_of_the_order_and_keep_every_membership
     table = pd.read_csv(tmp_path / 'out' / 'sub-01' / 'voxels.csv')
     assert list(table.loc[[5, 6, 7, 8, 9, 0], 'region']) == ['V1', 'V1', 'V3b', 'V3b', 'other', 'other']
     assert table.loc[6, 'lFFA'] == 1 and table.loc[7, 'IT'] == 1 and 'glasser-p9-46v' in table.columns
-    assert not table.loc[3, 'stored'] and table['stored'].sum() == int((np.linspace(0, 40, 20) > 10).sum())
+    assert 'stored' not in table.columns and len(table) == 20       # every voxel is a row; no rule of the benchmark
 
 
 def _built(tmp_path, monkeypatch, participants=PARTICIPANTS):
@@ -196,17 +196,21 @@ def test_the_build_is_resumable_by_participant(tmp_path, monkeypatch):
     assert (tmp_path / 'out' / 'sub-01' / 'ses-01' / 'trials.nc').read_bytes() == before
 
 
-def test_the_loader_gives_the_stored_voxels_of_every_session(tmp_path, monkeypatch):
+def test_the_loader_gives_every_voxel_of_every_session(tmp_path, monkeypatch):
     values = make_source(tmp_path / 'source', participants=('sub-03',))['sub-03']
     package_data('hebart2023-things-fmri', source=tmp_path / 'source', output=tmp_path / 'out', part='sub-03')
     trials = brainscore.load_dataset('hebart2023-things-fmri', 'sub-03', root=tmp_path / 'out')
-    stored = np.flatnonzero(np.linspace(0, 40, 20) > 10)
-    assert trials.sizes == {'presentation': 4 * SESSIONS, 'neuroid': len(stored)}
-    assert np.array_equal(trials['voxel_id'].values, stored)
-    assert np.all(trials['nc_testset'].values > 10) and list(trials['session'].values[[0, -1]]) == [1, 12]
-    assert np.array_equal(trials.values, values[stored][:, trials['trial_id'].values].T)
+    assert trials.sizes == {'presentation': 4 * SESSIONS, 'neuroid': 20}     # voxels at and below 10 percent too
+    assert np.array_equal(trials['voxel_id'].values, np.arange(20))
+    assert list(trials['nc_testset'].values[[0, 3]]) == [0.0, 10.0]
+    assert list(trials['session'].values[[0, -1]]) == [1, 12]
+    assert np.array_equal(trials.values, values[:, trials['trial_id'].values].T)
     voxels = data.load_voxels('sub-03', root=tmp_path / 'out')
     assert len(voxels) == 20 and 'IT' in voxels.columns
+    one = data.load_session('sub-03', 'ses-12', root=tmp_path / 'out')
+    assert np.array_equal(one.values, trials.isel(presentation=trials['session'].values == 12).values)
+    with pytest.raises(ValueError, match='ses-01 to ses-12'):
+        data.load_session('sub-03', 'ses-13', root=tmp_path / 'out')
 
 
 def test_a_file_with_no_record_names_the_command_and_a_hosted_file_is_checked(tmp_path, monkeypatch):

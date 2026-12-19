@@ -39,7 +39,7 @@ def voxels(mask: np.ndarray, rng) -> pd.DataFrame:
     table = pd.DataFrame({'voxel_id': np.arange(n), 'subject_id': 1, 'voxel_x': places[:, 0],
                           'voxel_y': places[:, 1], 'voxel_z': places[:, 2],
                           'nc_singletrial': rng.uniform(0, 5, n), 'nc_testset': np.linspace(0, 40, n)})
-    table.loc[3, 'nc_testset'] = 10.0          # exactly at the limit: not stored
+    table.loc[3, 'nc_testset'] = 10.0          # exactly at the limit: a row that does not count
     for label in LABELS:
         table[label] = 0
     table.loc[[5, 6], 'V1'] = 1

@@ -2,8 +2,8 @@
 to 8,740 THINGS images, every voxel of each participant's brain mask in its own T1w space.
 
 The packaging keeps the release as it is: every non-catch trial and every brain-mask voxel, by session, with the
-voxel table (noise ceilings, region membership) and the brain mask. The loader gives the stored voxels: released
-``nc_testset`` strictly above 10 percent. A user packages the files locally from OpenNeuro (CC0); the images are the
+voxel table (noise ceilings, region membership) and the brain mask. The loader gives every brain-mask voxel; the
+benchmark decides which voxels count. A user packages the files locally from OpenNeuro (CC0); the images are the
 THINGS images at the one ``things-images`` place. See ``README.md``.
 
 Registered, with no I/O until called: dataset ``hebart2023-things-fmri`` (``load_dataset('hebart2023-things-fmri',
@@ -32,7 +32,7 @@ data_builder_registry['hebart2023-things-fmri'] = lambda: DataBuilder(
           'of memory (estimates, not measured).',
     writes='`stimuli.csv` (one row per image: stimulus_id, concept, split; no path), `files.csv` (the source files '
            'with the bytes and checksum that OpenNeuro states) and per participant `sub-XX/`: `voxels.csv` (the voxel '
-           'table with `region` and `stored`), the brain mask, `layout.json` (what the build found) and '
+           'table with `region`), the brain mask, `layout.json` (what the build found) and '
            '`ses-NN/trials.nc` for each of the 12 sessions (presentation x neuroid, every trial and every '
            'brain-mask voxel, the source values and type). A part: `sub-XX` (one participant, sub-01 to sub-03); '
            'each run writes `stimuli.csv` and `files.csv`, which must equal the copies in the output.',

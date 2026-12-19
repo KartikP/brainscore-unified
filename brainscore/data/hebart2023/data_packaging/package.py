@@ -34,8 +34,8 @@ Output (``--out``):
   table, and the build refuses a part whose images differ.
 - ``files.csv``: the source files of every participant with the bytes and checksum that OpenNeuro states.
 - per participant ``sub-XX/``: ``voxels.csv`` (the voxel table, one row per voxel of the brain mask in ``voxel_id``
-  order, with ``region``, the first region of ``REGIONS`` that the voxel is in, else ``other``, and ``stored``,
-  ``nc_testset`` strictly above 10 percent); ``sub-XX_space-T1w_mask.nii.gz`` (the brain mask,
+  order, with ``region``, the first region of ``REGIONS`` that the voxel is in, else ``other``; every voxel is
+  kept, the benchmark's rule decides which ones count); ``sub-XX_space-T1w_mask.nii.gz`` (the brain mask,
   unchanged); ``layout.json`` (what the build found: the layout and type of the responses, the counts, whether the
   voxel coordinates of the table are the places of the mask voxels in C order, the order in which
   ``nilearn.masking.unmask(values, mask)`` puts the values, and whether they map one to one onto the mask voxels); and ``ses-NN/trials.nc`` for each session:
@@ -67,7 +67,6 @@ REGIONS = ('V1', 'V2', 'V3', 'hV4', 'VO1', 'VO2', 'LO1 (prf)', 'LO2 (prf)', 'TO1
            'lFFA', 'rFFA', 'lOFA', 'rOFA', 'lSTS', 'rSTS', 'lEBA', 'rEBA', 'lPPA', 'rPPA', 'lRSC', 'rRSC',
            'lTOS', 'rTOS', 'lLOC', 'rLOC')
 MEMBERSHIP_PREFIXES = ('glasser-',)       # with REGIONS and IT: the membership columns checked to be 0 and 1
-STORED_ABOVE = 10.0     # percent: a voxel is stored (benchmark rows) when its released nc_testset is above this
 TRIAL_COLUMNS = ('trial_type', 'session', 'run', 'subject_id', 'trial_id', 'stimulus', 'concept')
 SPLITS = {'train': 'fit', 'test': 'test'}
 SESSIONS = tuple(range(1, 13))     # every participant has these 12 sessions; each test image is shown once in each
@@ -128,7 +127,7 @@ def stimuli(table: pd.DataFrame) -> pd.DataFrame:
 
 
 def voxel_table(path: Path) -> pd.DataFrame:
-    """The voxel table in ``voxel_id`` order, checked, with ``region`` and ``stored``."""
+    """The voxel table in ``voxel_id`` order, checked, with ``region``."""
     table = pd.read_csv(path)
     table.columns = [str(column).replace('\n', '') for column in table.columns]
     if not np.array_equal(table['voxel_id'].to_numpy(), np.arange(len(table))):
@@ -142,7 +141,6 @@ def voxel_table(path: Path) -> pd.DataFrame:
     for label in reversed([label for label in REGIONS if label in table.columns]):
         region[table[label].to_numpy() == 1] = label
     table['region'] = region
-    table['stored'] = table['nc_testset'].to_numpy() > STORED_ABOVE
     return table
 
 
@@ -203,7 +201,7 @@ def package_participant(participant: str, source: Path, output: Path, work: Path
     folder.mkdir(parents=True, exist_ok=True)
     layout = {'participant': participant, 'trials': len(trials), 'voxels': len(voxels),
               'fit trials': int((trials['split'] == 'fit').sum()), 'test trials': int((trials['split'] == 'test').sum()),
-              'sessions': int(trials['session'].nunique()), 'stored voxels': int(voxels['stored'].sum()),
+              'sessions': int(trials['session'].nunique()),
               **mask_facts(paths['mask'], voxels)}
     responses = Responses(paths['responses'], len(voxels), len(trials))
     table = by_trial(responses, work, rows)
