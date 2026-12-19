@@ -134,7 +134,7 @@ filterwarnings = [
 # model plugin.
 brainscore = ["data/rajalingham2018_2afc/*.csv", "data/*/data_packaging/expected.json", "data/*/README.md",
               "data/cneuromod/*.csv", "data/allen2022/*.csv", "data/things_eeg2/osf_source.csv",
-              "data/things_eeg2/packaged.sha256", "benchmarks/*/test_*.txt",
+              "data/things_eeg2/packaged.sha256", "data/hebart2023/*.csv", "benchmarks/*/test_*.txt",
               "benchmarks/algonauts2027/README.md",
               "models/umi_dev_models/model_configs.json", "models/*/requirements.txt"]
 
