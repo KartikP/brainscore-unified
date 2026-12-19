@@ -220,6 +220,32 @@ STATED_FSAVERAGE5 = {
              '163,842 each)'}
 DIRECT_FIT = ('none: the subject predicts the vertices itself (neural_response); the r of each vertex is that of its '
               'prediction on the test images of each fold, against the target of that fold; no image is fitted')
+# What a direct score states in place of the parent's sentences that describe a fit (``_stated_fsaverage5``).
+STATED_DIRECT = {
+    'split': 'the 515 shared images that all 8 participants saw three times, in 5 folds of 103; fold 1 is the score '
+             'images of the brainscore_vision Allen2022 benchmarks, folds 2 to 5 a fixed cut of the other images '
+             '(folds.csv of the data plugin); each fold is scored on its own images (the held-out rows), with no fit',
+    'target': 'mean of the repetitions of each image that have data; the r of a vertex is over the images of the fold '
+              'with data (an image without data is left out), so a scale or shift per vertex does not change it',
+    'error_method': 'square root of the sum of the squares of error_participants (SD of the values of the participants '
+                    '/ square root of their count) and error_images (SD over 100 fixed bootstrap draws of the images, '
+                    'seeds 5000 to 5099: the images drawn with replacement, the median r and the ceiling of each fold '
+                    'computed again from its drawn images with the same prediction, then the mean over the folds and '
+                    'the participants). Limit: the image part uses only the vertices with every repetition of the '
+                    'images of the fold',
+    'scene_groups': 'value_with_scene_groups_held_out: the mean of the values of the 5 scene groups, each scored on '
+                    'the images of its group with the same prediction; scene_group_values: the value of each, the mean '
+                    'over the participants. The groups: k-means with 5 centres on the COCO supercategories that the '
+                    'annotations of each image name (folds.csv of the data plugin); they differ in size. Not the '
+                    'score. Limit: read no difference between models from it',
+    'regions': 'region_values: the value of the selected vertices in each region, per participant (per_participant) and '
+               'the mean over the participants, by the function of the value (_value_of_one_fit) on the r of the '
+               'prediction in each fold of the score; region_median_r and n_vertices_by_region as for the value; the '
+               'regions are those of regions.csv of the data plugin, by the atlas labels of vertices.npz; no layer '
+               'profile (the subject gives one prediction). Limit: no error is stated for a region value',
+    'fit': DIRECT_FIT}
+# The parent's statements of a fit that a direct score leaves out (with those of banded_ridge_stated).
+NOT_STATED_DIRECT = ('fit_images',)
 _CLIP_FOLDER = []                   # the temporary folder of the clips of this process (``_clip_folder``)
 STATED = {
     'responses': 'NSD single-trial responses on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), '
@@ -949,12 +975,14 @@ def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False) 
 
 
 def _stated_fsaverage5(layers, fitted) -> dict:
-    """``_stated`` of the parent with the vertices of the variant; a direct score states no fit."""
+    """``_stated`` of the parent with the vertices of the variant. A direct score states no fit: its split, target,
+    error, scene groups and regions are those of a prediction scored on held-out rows (``STATED_DIRECT``), and the
+    statements of a fit or a penalty choice are left out."""
     stated = dict(_stated(layers, fitted), **STATED_FSAVERAGE5)
     if any(part.get('direct') for part, _ in fitted.values()):
-        for key in banded_ridge_stated(ALPHA_GRID):
+        for key in (*banded_ridge_stated(ALPHA_GRID), *NOT_STATED_DIRECT):
             del stated[key]
-        stated['fit'] = DIRECT_FIT
+        stated.update(STATED_DIRECT)
     return stated
 
 

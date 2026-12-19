@@ -1243,6 +1243,38 @@ def test_a_direct_subject_in_fsaverage5_is_scored_with_no_fit_and_equals_numpy_p
             np.testing.assert_allclose(table['r'].values[fold - 1, mine], expected, rtol=1e-5, atol=1e-6)
 
 
+def _texts(value, key=''):
+    """Every string of a score attribute, with its key."""
+    if isinstance(value, str):
+        yield key, value
+    elif isinstance(value, dict):
+        for name, item in value.items():
+            yield from _texts(item, f'{key}/{name}')
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _texts(item, key)
+
+
+def test_a_direct_score_states_no_fit_and_the_fitted_variant_keeps_its_statements(packaged, monkeypatch):
+    fitted = brainscore.score(_model(), _variant(packaged), check_mem=False)
+    predict, _ = _direct_subject(monkeypatch)
+    score = brainscore.score(predict(), _variant(packaged), check_mem=False)
+    for key, sentence in nsd_benchmark.STATED_DIRECT.items():
+        assert score.attrs[key] == sentence and fitted.attrs[key] != sentence, key
+    gone = set(nsd_benchmark.NOT_STATED_DIRECT) | set(nsd_benchmark.banded_ridge_stated(nsd_benchmark.ALPHA_GRID))
+    assert gone <= set(fitted.attrs) and not gone & set(score.attrs)
+    assert 'region_band_weights' in fitted.attrs and 'region_band_weights' not in score.attrs
+    assert {key: fitted.attrs[key] for key in ('split', 'error_method', 'scene_groups', 'fit_images', 'fit')} == {
+        'split': nsd_benchmark.STATED['split'], 'fit': nsd_benchmark.STATED['fit'],
+        **{key: nsd_benchmark.STATED_OF_THE_FOLDS[key] for key in ('error_method', 'scene_groups', 'fit_images')}}
+    # No sentence of the direct score speaks of a fit, a penalty, training images or band weights, but the one that
+    # says there is none.
+    words = ('412', 'inner fold', 'penalt', 'training', 'band weight', 'fit image', 'fitted on', 'each fit', 'the fit')
+    said = [(key, word) for key, sentence in _texts(dict(score.attrs)) if key != '/fit'
+            for word in words if word in sentence.lower()]
+    assert said == []
+
+
 def test_a_direct_subject_stays_refused_on_the_parent_benchmarks(packaged, monkeypatch):
     predict, seen = _direct_subject(monkeypatch)
     for benchmark in (_benchmark(packaged), Allen2022Cortex(('subj01',), identifier='Allen2022-fMRI-nsd-cortex-shared1000',
