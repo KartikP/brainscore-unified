@@ -12,8 +12,8 @@ table: place, noise ceilings (`nc_testset`: the noise ceiling of the test set, 1
 180 `glasser-` areas). `load_stimulus_set('hebart2023-things-fmri')` gives the images. A file is read from the local
 build in `$BRAINSCORE_DATA_HOME/packaged/hebart2023-things-fmri/` when it is there; else from
 `$BRAINSCORE_DATA_HOME/hosted/hebart2023-things-fmri/`, where a file that is not there is fetched from the public
-Brain-Score storage and checked against the sha1 that `data_packaging/expected.json` records. Until a build is
-recorded there, package the data on your machine with the command below.
+Brain-Score storage and checked against the sha1 that `data_packaging/expected.json` records (the record of the
+47 files of one build; a local build with the command below is checked against the same record).
 
 Index and regions. `voxel_id` is the authors' voxel index, kept as it is. `layout.json` of each participant states
 whether the voxel coordinates of the table are the places of the mask voxels in C order (then
@@ -47,4 +47,4 @@ folder are checked against them.
 - Needs: numpy, pandas, xarray, netCDF4, h5py, nibabel; 47.0 GB to download (15.7, 16.9 and 14.1 GB of responses); about 50 GB of output and 17 GB of work space for one participant at a time; under 8 GB of memory (estimates, not measured).
 - Command: `python -m brainscore.data package hebart2023-things-fmri`. Source folder: none: the command downloads the four files of each participant into `$BRAINSCORE_DATA_HOME/sources/openneuro-ds004192`, kept so that a stopped download continues. A source folder given with `--source` that holds them (flat, under their OpenNeuro names) is read where it is. Each file is checked against the bytes and checksum that OpenNeuro states (`openneuro_source.csv`). Output (or `--output <new folder>`): `~/brainscore-data/packaged/hebart2023-things-fmri`. A run into an output that exists is refused: to build again, delete the folder, then run the command again. One part only: add `--part <part>` (a part as Writes states); it adds a part that the build.json of the output does not list; a run whose shared files differ from those of the output is refused. The command without `--part` on an output that exists is refused, also when the output has parts.
 - Writes: `stimuli.csv` (one row per image: stimulus_id, concept, split; no path), `files.csv` (the source files with the bytes and checksum that OpenNeuro states) and per participant `sub-XX/`: `voxels.csv` (the voxel table with `region`), the brain mask, `layout.json` (what the build found) and `ses-NN/trials.nc` for each of the 12 sessions (presentation x neuroid, every trial and every brain-mask voxel, the source values and type). A part: `sub-XX` (one participant, sub-01 to sub-03); each run writes `stimuli.csv` and `files.csv`, which must equal the copies in the output.
-- Check: the printed counts; no sha1 is recorded for these files
+- Check: the sha1 and exact content digest of 47 files in `data_packaging/expected.json`; each other file: its counts or byte size in `build.json`

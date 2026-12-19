@@ -1,0 +1,286 @@
+{
+  "hebart2023-things-fmri": {
+    "files.csv": {
+      "bytes": 1185,
+      "counts": "rows 12",
+      "digest": "d399108fd159b3a1b0c2f4ad90318c11d9270f9b",
+      "sha1": "51ab0b399fb5721048fc148ecccafb8e16a17ad4"
+    },
+    "stimuli.csv": {
+      "bytes": 208222,
+      "counts": "rows 8740",
+      "digest": "a1837707cea356db3c79fe1a16182554d0636afc",
+      "sha1": "17f35843d42162faec933f290aba44c0823a190b"
+    },
+    "sub-01/layout.json": {
+      "bytes": 665,
+      "counts": "",
+      "digest": "969c73ebcea1f846fe3262f44c84e10276ca7b80",
+      "sha1": "daf1f2eeeefed7ee78b1aad029b6d3b92776dc8a"
+    },
+    "sub-01/ses-01/trials.nc": {
+      "bytes": 695111566,
+      "counts": "presentation 820, neuroid 211339",
+      "digest": "5d3abd49c70dd2388fcd6e774afc6c82fc5ebd5f",
+      "sha1": "02e32e51385c1e9b5166ccad6a9f7f04f9cceb6c"
+    },
+    "sub-01/ses-02/trials.nc": {
+      "bytes": 695111566,
+      "counts": "presentation 820, neuroid 211339",
+      "digest": "0d93635bc8e49b650646255bd6d7d760b962bf5b",
+      "sha1": "2f0aaa1f4a68bf446bf9252cc97ef4b40e53582d"
+    },
+    "sub-01/ses-03/trials.nc": {
+      "bytes": 695111566,
+      "counts": "presentation 820, neuroid 211339",
+      "digest": "be5bc9ee24b5816e4181b3a2064da845ec006acf",
+      "sha1": "166232c44a2e748b5117e87b6c5fab6c85120462"
+    },
+    "sub-01/ses-04/trials.nc": {
+      "bytes": 695111566,
+      "counts": "presentation 820, neuroid 211339",
+      "digest": "a368cee8e8254ca9c07482112ed197b84e66d30b",
+      "sha1": "70f9b5c55766960bcd8a0f78f1263554f81fe037"
+    },
+    "sub-01/ses-05/trials.nc": {
+      "bytes": 695111566,
+      "counts": "presentation 820, neuroid 211339",
+      "digest": "e3b28977b3c7ff5367cbfb9ac29fd39599c1e32d",
+      "sha1": "fa10c76ba2abaf94d73fc4b75dadfa087c9c91db"
+    },
+    "sub-01/ses-06/trials.nc": {
+      "bytes": 695111566,
+      "counts": "presentation 820, neuroid 211339",
+      "digest": "1325be69fb3b3af99d47ecb581368b4e1c8a7a16",
+      "sha1": "87409bce9c7863340687d98a5c317c918a26db60"
+    },
+    "sub-01/ses-07/trials.nc": {
+      "bytes": 695111566,
+      "counts": "presentation 820, neuroid 211339",
+      "digest": "1b7cc9dc6b93e6ab22656689cf7f9d3a21ebbab2",
+      "sha1": "3f8bfc5c08cb743ed6ca1752eec8cc9fffa92e61"
+    },
+    "sub-01/ses-08/trials.nc": {
+      "bytes": 695111566,
+      "counts": "presentation 820, neuroid 211339",
+      "digest": "a99f3875c32f4cc91b8c6d0a7928b9d2cbf4763e",
+      "sha1": "1f2a55cdbe7358b1685c16344ae964f5be5fe7ed"
+    },
+    "sub-01/ses-09/trials.nc": {
+      "bytes": 695111566,
+      "counts": "presentation 820, neuroid 211339",
+      "digest": "ced7b2f030f43a77716376d59d6a4fe3ba4c0cc3",
+      "sha1": "6d53d5bb4c8ba218053b76633925bb201af41a1b"
+    },
+    "sub-01/ses-10/trials.nc": {
+      "bytes": 695111566,
+      "counts": "presentation 820, neuroid 211339",
+      "digest": "a228f51e0af2447b85f2e23925052e6339c85823",
+      "sha1": "d5691972243d6c8112772956e04a28cd123b4df4"
+    },
+    "sub-01/ses-11/trials.nc": {
+      "bytes": 695111566,
+      "counts": "presentation 820, neuroid 211339",
+      "digest": "5543a4dd637fa27fbfa9987acd569cdaced2af9a",
+      "sha1": "25482438421cddb52929cd522c4912b8c851eb72"
+    },
+    "sub-01/ses-12/trials.nc": {
+      "bytes": 695111566,
+      "counts": "presentation 820, neuroid 211339",
+      "digest": "3bf8f5cc31a86fc7c2d97a406bc9990129a6b274",
+      "sha1": "1271cd31740d4e7db1844ad271913312af25cecc"
+    },
+    "sub-01/sub-01_space-T1w_mask.nii.gz": {
+      "bytes": 18201,
+      "counts": "",
+      "digest": null,
+      "sha1": "da32ff8b1f95b43c324f582c67561bea85ff64dd"
+    },
+    "sub-01/voxels.csv": {
+      "bytes": 115451721,
+      "counts": "rows 211339",
+      "digest": "822d5a7b65bd9a5036a34157950a3d1ea5ac3fbe",
+      "sha1": "a511a6c1111cbc0631a4e7f1f38c3b72f7a59b3d"
+    },
+    "sub-02/layout.json": {
+      "bytes": 665,
+      "counts": "",
+      "digest": "ccb06728311e36f178a5268c74ddff866c372376",
+      "sha1": "4677162c5942ee1eea5d457a033e622bed1ed1b2"
+    },
+    "sub-02/ses-01/trials.nc": {
+      "bytes": 746440534,
+      "counts": "presentation 820, neuroid 226950",
+      "digest": "9e653c16391bc63b7ed336734284533fe8d5f922",
+      "sha1": "897a1e12613e9ede4d2868ce50c0334e53e8d259"
+    },
+    "sub-02/ses-02/trials.nc": {
+      "bytes": 746440534,
+      "counts": "presentation 820, neuroid 226950",
+      "digest": "5c3efa86692a448f376bbbc79397a2382c5721f0",
+      "sha1": "8f8a002375b08a3a39cc62c7eef7047b509945d1"
+    },
+    "sub-02/ses-03/trials.nc": {
+      "bytes": 746440534,
+      "counts": "presentation 820, neuroid 226950",
+      "digest": "571560377efb0fab79169b1a50ec17846e1cf5ed",
+      "sha1": "89f1d1960a405839f21de07c12e9ab1800004f98"
+    },
+    "sub-02/ses-04/trials.nc": {
+      "bytes": 746440534,
+      "counts": "presentation 820, neuroid 226950",
+      "digest": "984901fb71be0f4a3f1d4910e09810745e0f5fb6",
+      "sha1": "10cdaa5e894ca38f5ab9985c5cbf3a3ef0159323"
+    },
+    "sub-02/ses-05/trials.nc": {
+      "bytes": 746440534,
+      "counts": "presentation 820, neuroid 226950",
+      "digest": "eff38bf9647c5396051efdc93440a26de411958f",
+      "sha1": "528c013bd0196f2bffe35923ad9035e23ec36765"
+    },
+    "sub-02/ses-06/trials.nc": {
+      "bytes": 746440534,
+      "counts": "presentation 820, neuroid 226950",
+      "digest": "7a3d154051b071b525b274c49f69dfd4720ea91a",
+      "sha1": "3d1272897405245b9c56fd58f410a38ca73da6fb"
+    },
+    "sub-02/ses-07/trials.nc": {
+      "bytes": 746440534,
+      "counts": "presentation 820, neuroid 226950",
+      "digest": "38a026759a441e42208aea06554998427f5433aa",
+      "sha1": "3d43dc2be3c585161000b9a9766fbfb76a6305dc"
+    },
+    "sub-02/ses-08/trials.nc": {
+      "bytes": 746440534,
+      "counts": "presentation 820, neuroid 226950",
+      "digest": "6370b57cffd9f2172dbc70691c5937524b31928b",
+      "sha1": "d6d74d523bcbbd8415385ed79688a746f7d24286"
+    },
+    "sub-02/ses-09/trials.nc": {
+      "bytes": 746440534,
+      "counts": "presentation 820, neuroid 226950",
+      "digest": "bb32eccc7253665d847d9dfede1e2b7647a2c953",
+      "sha1": "a7cd88826def68a9815e36f32f09bb8b9ddcce40"
+    },
+    "sub-02/ses-10/trials.nc": {
+      "bytes": 746440534,
+      "counts": "presentation 820, neuroid 226950",
+      "digest": "9657b03d97f76cb2538e2042930849beb4584b57",
+      "sha1": "570096144ee10dbab2fd767c8e0070e6bf352f93"
+    },
+    "sub-02/ses-11/trials.nc": {
+      "bytes": 746440534,
+      "counts": "presentation 820, neuroid 226950",
+      "digest": "3c3ab6719ade4c03d3a358d6f737607df400a4ab",
+      "sha1": "3562140705c79e5702320e967185a558569b9260"
+    },
+    "sub-02/ses-12/trials.nc": {
+      "bytes": 746440534,
+      "counts": "presentation 820, neuroid 226950",
+      "digest": "99570f424a9e71f364b2a7a2252c57275c02cc70",
+      "sha1": "8658557e55009651aa14f808573b4496a269d4f5"
+    },
+    "sub-02/sub-02_space-T1w_mask.nii.gz": {
+      "bytes": 18955,
+      "counts": "",
+      "digest": null,
+      "sha1": "fde15e126f7daa406ed8f94bdad1023e46330f82"
+    },
+    "sub-02/voxels.csv": {
+      "bytes": 123882772,
+      "counts": "rows 226950",
+      "digest": "97934aaa2a73363ec8f2c77a9772d06965d5ebec",
+      "sha1": "a6f4339343eef76b51e53bc08ce3885f99a73db5"
+    },
+    "sub-03/layout.json": {
+      "bytes": 665,
+      "counts": "",
+      "digest": "4156c1af9ed6e666d8356663196cc556a1f04bb7",
+      "sha1": "970408a65361a622d57cfb1895cc48bb349dd360"
+    },
+    "sub-03/ses-01/trials.nc": {
+      "bytes": 622200166,
+      "counts": "presentation 820, neuroid 189164",
+      "digest": "f24a9f346d4b2fcbb28cee99798716aa3c5d128a",
+      "sha1": "294eede116f9ad9d5b9f78f773eb049a6325c3fc"
+    },
+    "sub-03/ses-02/trials.nc": {
+      "bytes": 622200166,
+      "counts": "presentation 820, neuroid 189164",
+      "digest": "32a12ef2fdd3a2a5ec9f8b713d62a8b065d3f15f",
+      "sha1": "22212178bef79d9a2a383dd43432458d8481b9de"
+    },
+    "sub-03/ses-03/trials.nc": {
+      "bytes": 622200166,
+      "counts": "presentation 820, neuroid 189164",
+      "digest": "270c3fdd813580e5d7a6b3b9718ca5c718ceff14",
+      "sha1": "cd202cb6352c2189844da6ad9d150a7c376fb5d7"
+    },
+    "sub-03/ses-04/trials.nc": {
+      "bytes": 622200166,
+      "counts": "presentation 820, neuroid 189164",
+      "digest": "01adf571b668a4ee901a165b35414e983b3378e2",
+      "sha1": "5f55b0de92bdbf5a8b8f302caa644786014b934c"
+    },
+    "sub-03/ses-05/trials.nc": {
+      "bytes": 622200166,
+      "counts": "presentation 820, neuroid 189164",
+      "digest": "79822f816962b0b28100ec733ba27db6ffd1336f",
+      "sha1": "fc431d2a22e7a72bbc83010eb2066c6bdd9b3682"
+    },
+    "sub-03/ses-06/trials.nc": {
+      "bytes": 622200166,
+      "counts": "presentation 820, neuroid 189164",
+      "digest": "e12c369a09e55587d9685180f618115da2c18b41",
+      "sha1": "c6424b5716d26b84030a2d0e67c8808ae47d3e08"
+    },
+    "sub-03/ses-07/trials.nc": {
+      "bytes": 622200166,
+      "counts": "presentation 820, neuroid 189164",
+      "digest": "1379ced746b2664e0bb76071e91609d426bff32f",
+      "sha1": "57b3863589e4bb30ed7dadd5b381bbf3b2540fbd"
+    },
+    "sub-03/ses-08/trials.nc": {
+      "bytes": 622200166,
+      "counts": "presentation 820, neuroid 189164",
+      "digest": "70bb8d976984d479a47a3ee0cda490679f2ddcaf",
+      "sha1": "b15b9c247310347ff15af5eb9b0b0764f950d1c9"
+    },
+    "sub-03/ses-09/trials.nc": {
+      "bytes": 622200166,
+      "counts": "presentation 820, neuroid 189164",
+      "digest": "17c59fcd3aeb40da21754ae71ad1361b4c9e3998",
+      "sha1": "a9d2b739672c22b1adceea845ad61831a99121f6"
+    },
+    "sub-03/ses-10/trials.nc": {
+      "bytes": 622200166,
+      "counts": "presentation 820, neuroid 189164",
+      "digest": "baee279d6e3fd658c3871dfcbd12d38457e1d90b",
+      "sha1": "3646eda5ee22ab1763608f9897bc18ef1437fb15"
+    },
+    "sub-03/ses-11/trials.nc": {
+      "bytes": 622200166,
+      "counts": "presentation 820, neuroid 189164",
+      "digest": "0ba9cda4367bfc2ed7efb97d88744b3f1a6af278",
+      "sha1": "efbdf6dfe01894c144a531ab2e34bd37e1532ff8"
+    },
+    "sub-03/ses-12/trials.nc": {
+      "bytes": 622200166,
+      "counts": "presentation 820, neuroid 189164",
+      "digest": "0e907e7dbc6d22d79991110fad48de0ccfa12301",
+      "sha1": "4aa5a408f0c6a5ddf64869903d5abb173668c704"
+    },
+    "sub-03/sub-03_space-T1w_mask.nii.gz": {
+      "bytes": 16654,
+      "counts": "",
+      "digest": null,
+      "sha1": "d7a708c69a0fe3ac8416358e71b64273d126fb9d"
+    },
+    "sub-03/voxels.csv": {
+      "bytes": 102115330,
+      "counts": "rows 189164",
+      "digest": "d1d728614595585909116538d46ec88d3fe04e9d",
+      "sha1": "e9949fca2aeed63618ecb4c1611cd0ef0fabfed7"
+    }
+  }
+}

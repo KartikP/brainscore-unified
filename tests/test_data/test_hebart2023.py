@@ -22,9 +22,15 @@ pytestmark = pytest.mark.unit
 
 @pytest.fixture(autouse=True)
 def pinned(monkeypatch, tmp_path):
+    """The made-up release, and no record of the real packaged files: made-up data is not the real data, so the build
+    check and the loader read no entry of ``data_packaging/expected.json`` (its own test reads the file)."""
+    from brainscore.data import packaging
     PINNED.clear()
     monkeypatch.setattr(source, 'openneuro_record', lambda: dict(PINNED))
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
+    recorded = packaging._expected
+    monkeypatch.setattr(packaging, '_expected', lambda name, builder: {} if name == data.NAME else recorded(name, builder))
+    monkeypatch.setattr(data, 'expected', lambda: {})
     return PINNED
 
 
@@ -277,3 +283,28 @@ def test_a_missing_unrecorded_or_changed_image_is_refused_by_name(tmp_path, monk
     (images / 'mango' / 'mango_13s.jpg').unlink()
     with pytest.raises(LocalDataMissing, match='1 of .* THINGS images are not in'):
         brainscore.load_stimulus_set('hebart2023-things-fmri', root=out)
+
+
+def test_the_record_of_the_real_build_holds_every_packaged_file_of_the_three_participants():
+    """``data_packaging/expected.json``, copied from the lines of the cloud build: for each participant the layout, the
+    brain mask, the voxel table (one row per brain-mask voxel) and 12 sessions of 820 trials, and the two shared
+    tables; each file with its sha1, its size and an exact digest of its values (none for the mask, read as bytes)."""
+    record = json.loads(data.EXPECTED.read_text())
+    assert list(record) == [data.NAME]
+    files = record[data.NAME]
+    voxels = {'sub-01': 211_339, 'sub-02': 226_950, 'sub-03': 189_164}
+    wanted = ['files.csv', 'stimuli.csv']
+    for participant in PARTICIPANTS:
+        wanted += [f'{participant}/layout.json', f'{participant}/{participant}_space-T1w_mask.nii.gz',
+                   f'{participant}/voxels.csv'] + [f'{participant}/ses-{n:02d}/trials.nc' for n in range(1, 13)]
+    assert sorted(files) == sorted(wanted) and len(files) == 47
+    for name, entry in files.items():
+        assert set(entry) == {'bytes', 'counts', 'digest', 'sha1'} and entry['bytes'] > 0, name
+        assert len(entry['sha1']) == 40 and int(entry['sha1'], 16) >= 0, name
+        assert (entry['digest'] is None) == name.endswith('.nii.gz'), name
+    assert files['stimuli.csv']['counts'] == 'rows 8740' and files['files.csv']['counts'] == 'rows 12'
+    for participant, count in voxels.items():
+        assert files[f'{participant}/voxels.csv']['counts'] == f'rows {count}'
+        sessions = [files[f'{participant}/ses-{n:02d}/trials.nc'] for n in range(1, 13)]
+        assert {entry['counts'] for entry in sessions} == {f'presentation 820, neuroid {count}'}
+        assert len({entry['sha1'] for entry in sessions}) == 12
