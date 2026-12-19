@@ -55,22 +55,19 @@ A region, or a stricter limit, is a mask of the same table, with no new run:
 
 ```python
 from brainscore.benchmarks import region_score
-from brainscore.benchmarks.hebart2023.benchmark import study_comparison
 
 region_score(score, {'region': ['lFFA', 'rFFA']})
 table = score.attrs['unit_scores']
 region_score(score, table['ceiling'].values[0] >= 0.4)        # the voxels above 40 percent
-study_comparison(score)                                        # the number of the study: a comparison, not the score
 ```
 
 A row with a ceiling of 0 or none (NaN) keeps its r and does not count; a mask of only such rows is an error ("none
 counts"). For any other mask, `load_voxels(participant)` of the data plugin has every membership column (`IT`, the
 `glasser-` areas).
 
-`study_comparison(score)` is the number of the study of Gokce, Tang and Schrimpf (arXiv 2611.36740, its whole-brain
-rows): for each participant the mean over the counted voxels of r / sqrt(ceiling), then the mean over the
-participants. It is a labelled comparison, not the score: the study fits one penalty per participant (leave-one-out)
-on one layer, and adds 1e-6 to the ceiling.
+The number of the study of Gokce, Tang and Schrimpf (arXiv 2611.36740, its whole-brain rows) can be computed from
+the same table (`r`, `ceiling`, `counted`): it is another unit, a comparison and not the score, so this plugin does not
+compute it.
 
 ## Limits
 

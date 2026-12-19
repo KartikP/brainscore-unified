@@ -11,7 +11,7 @@ import brainscore
 from brainscore import BrainScoreModel
 from brainscore.benchmarks import region_score
 from brainscore.benchmarks.hebart2023 import benchmark as things_benchmark
-from brainscore.benchmarks.hebart2023.benchmark import Hebart2023Things, study_comparison
+from brainscore.benchmarks.hebart2023.benchmark import Hebart2023Things
 from brainscore.data.hebart2023 import data as things_data
 from brainscore.data.hebart2023.data_packaging.package import session_assembly
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
@@ -164,22 +164,8 @@ def test_rows_with_a_ceiling_of_0_or_none_do_not_count_and_a_mask_of_only_them_i
     assert not table['counted'].values[0, only].any() and np.isfinite(table['r'].values[0, only]).all()
     with pytest.raises(ValueError, match='none counts'):
         region_score(score, only)
-    with pytest.raises(ValueError, match='none counts'):
-        study_comparison(score, only)
     mixed = np.isin(table['index'].values, [2, 3, 10, 11])     # the counted rows decide, their ceilings above 0.1
     assert np.isfinite(region_score(score, mixed))
-
-
-def test_the_comparison_of_the_study_is_the_mean_of_r_over_the_root_of_the_ceiling(packaged):
-    score = _score(packaged)
-    table = score.attrs['unit_scores']
-    values = []
-    for participant in ('sub-01', 'sub-02'):
-        rows = (table['participant'].values == participant) & table['counted'].values[0]
-        values.append(np.mean(table['r'].values[0, rows] / np.sqrt(table['ceiling'].values[0, rows])))
-    assert study_comparison(score) == pytest.approx(float(np.mean(values)), rel=1e-15)
-    assert study_comparison(score, {'region': 'lFFA'}) != study_comparison(score)
-    assert 'study_comparison' not in score.attrs and study_comparison(score) != float(score)    # not the score
 
 
 def test_the_test_rows_are_the_mean_of_the_12_repeats_scaled_with_the_fit_rows(packaged):

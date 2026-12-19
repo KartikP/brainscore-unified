@@ -29,7 +29,6 @@ The benchmark value is the mean over the participants. Every brain-mask voxel of
 ``unit_scores`` (``r``, ``ceiling``, ``counted``, ``space`` ``native-T1w``, ``index`` = the authors' ``voxel_id``,
 ``region``: the first label of the design's order, else ``other``); ``region_score(score, mask)`` gives the value of
 any other mask (a region, a stricter limit on ``ceiling``) from the same table, with no new run.
-``study_comparison(score)`` gives the number of the study from the table: a labelled comparison, not the score.
 """
 import json
 from functools import lru_cache, partial
@@ -255,30 +254,3 @@ def _stated(layers, fitted) -> dict:
                     'the same total variance on the fit rows, no reduction (the kernel of each layer); the band '
                     f'weights and the penalty chosen per voxel on 5 inner folds of the fit rows by concept; the voxels '
                     f'in blocks of {VOXEL_BLOCK}')
-
-
-def study_comparison(score, mask=None) -> float:
-    """The number of the study of Gokce, Tang and Schrimpf (arXiv 2611.36740, its whole-brain rows), from the score's
-    table: for each participant the mean over its counted voxels of r / sqrt(ceiling), then the mean over the
-    participants. A labelled comparison, not the score: the study takes one penalty per participant (leave-one-out)
-    and adds 1e-6 to the ceiling before the square root (a change below 5e-6 of a value at a ceiling above 0.1).
-    ``mask``: None, a boolean array of the rows, or a mapping of a coordinate to a value or a list of values (as
-    ``region_score``)."""
-    table = score.attrs['unit_scores']
-    selected = np.ones(table.sizes['unit'], dtype=bool)
-    if isinstance(mask, dict):
-        for name, wanted in mask.items():
-            selected &= np.isin(table[name].values, [wanted] if isinstance(wanted, str) else list(wanted))
-    elif mask is not None:
-        selected = np.asarray(mask, dtype=bool)
-    participants = table['participant'].values
-    r, ceiling, rows = (table[name].values[0] for name in ('r', 'ceiling', 'counted'))
-    values = []
-    for participant in dict.fromkeys(participants[selected].tolist()):
-        own = selected & rows & (participants == participant)
-        if not own.any():
-            raise ValueError(f'{participant}: of the selected voxels none counts')
-        values.append(float(np.mean(r[own] / np.sqrt(ceiling[own]))))
-    if not values:
-        raise ValueError('the mask selects no voxel of the table')
-    return float(np.mean(values))
