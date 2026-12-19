@@ -126,9 +126,11 @@ def _kept_bytes(voxels: list, images: int, test: int) -> int:
 
 
 def _reading_bytes(voxels: list, images: int, test: int) -> int:
-    """The reading of one participant beside its target: two copies of one session of trials (at most 830 trials,
-    counted in float64) and one block of voxels in float64 for the z-score."""
-    return 2 * 830 * max(voxels) * 8 + images * 16_384 * 8
+    """The reading of one participant beside its target: two copies of one session of trials (its trials: the fit
+    images and the 12 repeats of the test images over 12 sessions, counted in float64) and one block of voxels in
+    float64 for the z-score."""
+    trials = (images - test + REPEATS * test) // len(things_fmri.SESSIONS) + 1
+    return 2 * trials * max(voxels) * 8 + images * min(COLUMN_BLOCK, max(voxels)) * 8
 
 
 def _data(participant: str, stimuli, *, root) -> dict:
