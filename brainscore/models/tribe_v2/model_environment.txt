@@ -1,0 +1,3 @@
+# The packages of the environment of TRIBE v2, not of Brain-Score (Python 3.11). Install them into a new environment;
+# its Python is TRIBE_V2_PYTHON. The commit is the source that this folder was written against.
+tribev2 @ git+https://github.com/facebookresearch/tribev2@af58661791a351a448a489042a28f6c37e1c14b7
