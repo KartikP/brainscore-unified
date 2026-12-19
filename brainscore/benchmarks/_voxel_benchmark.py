@@ -505,7 +505,7 @@ class VoxelBenchmark(BenchmarkBase):
         return (blocks[0] if len(blocks) == 1 else np.concatenate(blocks)), units
 
     def _direct_step(self, participant: str, values, units: dict, part) -> tuple:
-        """``direct`` on the participant's target units, matched by name; keeps the permuted value for ``null_raw``."""
+        """``direct`` on the participant's target units, matched by name; then the null (``null_raw``)."""
         channel = f'neural:{self._region}'
         if 'index' not in part:
             raise ValueError(f'{self.identifier}: the data part gives the place of each target column in '
@@ -533,10 +533,19 @@ class VoxelBenchmark(BenchmarkBase):
                              'direct response gives every unit of the benchmark; read a part of the score with '
                              'region_score(score, mask).')
         prediction = values[:, [place[key] for key in wanted]]
-        order = np.random.default_rng(0).permutation(len(prediction))
-        null, _ = self._direct(prediction[order], dict(part))      # copies: the step and the value may write on
-        self._nulls.append(self._value(self, null, dict(part))[1])
-        return self._direct(prediction, part)
+        compared = self._direct(prediction, part)
+        # The null: the held-out rows (part['test'], else every row) permuted among themselves, seed 0, so it uses the
+        # same stimuli and never a fit row. A null that cannot be computed is stated; it does not stop the score.
+        held_out = np.asarray(part.get('test', np.ones(len(prediction), dtype=bool)))
+        rows = np.flatnonzero(held_out) if held_out.dtype == bool else held_out
+        permuted = prediction.copy()
+        permuted[rows] = prediction[rows[np.random.default_rng(0).permutation(len(rows))]]
+        try:
+            null, _ = self._direct(permuted, dict(part))      # copies: the step and the value may write on a part
+            self._nulls.append(self._value(self, null, dict(part))[1])
+        except ValueError as error:
+            self._null_reasons.append(f'{participant}: {error}')
+        return compared
 
     def _direct_record(self) -> dict:
         """``neural_response`` of a direct score (module docstring)."""
@@ -546,12 +555,13 @@ class VoxelBenchmark(BenchmarkBase):
                 'participant_heads': self._heads,
                 'time': self._stated_by_subject.get('time', _NOT_STATED),
                 'training_data': self._stated_by_subject.get('training_data', _NOT_STATED),
-                'null_raw': float(np.mean(self._nulls))}
+                'null_raw': None if self._null_reasons else float(np.mean(self._nulls)),
+                'null_raw_reason': '; '.join(self._null_reasons) or None}
 
     def __call__(self, subject) -> Score:
         self._chosen = self._itemsize = self._store = None      # chosen once for this run (step 3)
         self._averaged, self._units = set(), {}
-        self._nulls, self._stated_by_subject, self._heads = [], {}, None
+        self._nulls, self._null_reasons, self._stated_by_subject, self._heads = [], [], {}, None
         try:
             # The path, from the declarations alone: before the form, the probe and the first session.
             refusal = direct_refusal(subject, self)

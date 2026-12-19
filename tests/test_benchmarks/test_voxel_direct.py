@@ -142,8 +142,58 @@ def test_a_direct_subject_with_shuffled_units_is_scored_by_unit_name_and_equals_
     record = score.attrs['neural_response']
     assert record == {'format': 'neural:IT', 'method': 'direct', 'space': 'made-up', 'index_map': None,
                       'participant_heads': 'group', 'time': 'one value for each image', 'training_data': 'none',
-                      'null_raw': record['null_raw']}
+                      'null_raw': record['null_raw'], 'null_raw_reason': None}
     assert abs(record['null_raw']) < 0.3 < float(score.attrs['raw'])
+
+
+def _numpy_null(truth, participants):
+    """null_raw without the benchmark: the 16 test rows of each prediction permuted among themselves (seed 0), the
+    Pearson r of each unit, the median r of each participant, the mean over participants."""
+    rows, order = [IMAGES.index(i) for i in IMAGES[:36]], np.random.default_rng(0).permutation(16)
+    medians = []
+    for participant in participants:
+        prediction = truth[rows][20:, PLACES[participant]].astype(np.float32)[order]
+        medians.append(np.median(_pearson(_data(participant, None)['target'][20:], prediction)))
+    return float(np.mean(medians))
+
+
+class _Zeroed(_Direct):
+    """The case of the review: the rows that the old null (all 36 rows permuted) put on the test rows are zero."""
+
+    def values(self, ids):
+        truth = TRUTH.copy()
+        truth[np.random.default_rng(0).permutation(36)[20:]] = 0
+        return truth[[IMAGES.index(i) for i in ids]]
+
+
+def test_the_null_permutes_the_test_rows_among_themselves_with_seed_0():
+    record = _benchmark()(_Direct()).attrs['neural_response']
+    assert record['null_raw'] == pytest.approx(_numpy_null(TRUTH, ('p1', 'p2')), rel=1e-5)
+
+
+def test_the_null_takes_no_fit_row_so_a_valid_score_has_a_null():
+    truth = TRUTH.copy()
+    truth[np.random.default_rng(0).permutation(36)[20:]] = 0
+    score = _benchmark(participants=('p1',))(_Zeroed())
+    assert np.isfinite(score.attrs['unit_scores']['r'].values).all()
+    record = score.attrs['neural_response']
+    assert record['null_raw'] == pytest.approx(_numpy_null(truth, ('p1',)), rel=1e-5)
+    assert record['null_raw_reason'] is None
+
+
+def test_a_null_that_cannot_be_computed_is_stated_and_the_score_stands():
+    calls = []
+
+    def direct(prediction, part):               # the second call of each participant is its null
+        calls.append(1)
+        r, facts = _direct(prediction, part)
+        return (np.full_like(r, np.nan) if len(calls) % 2 == 0 else r), facts
+    score = _benchmark(direct=direct)(_Direct())
+    reference = _benchmark()(_Direct())
+    assert float(score) == float(reference) and float(score.attrs['raw']) == float(reference.attrs['raw'])
+    record = score.attrs['neural_response']
+    assert record['null_raw'] is None
+    assert record['null_raw_reason'].startswith('p1: no voxel counts') and '; p2: no voxel counts' in record['null_raw_reason']
 
 
 def test_own_heads_are_matched_by_the_participant_name_of_the_data():

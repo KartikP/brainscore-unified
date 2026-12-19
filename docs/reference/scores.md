@@ -123,7 +123,8 @@ A score of a model that predicts brain units itself (the trait `units:<space>`, 
 | `index_map` | `None` when the prediction is in the space of the data; else the sentence of the exact map (fsaverage5 into fsaverage) |
 | `participant_heads` | `group` (one prediction, compared with each participant) or `own` (one head for each participant) |
 | `time`, `training_data` | the two sentences of the model |
-| `null_raw` | the raw value with the stimulus rows of the prediction permuted (seed 0): near 0 shows a correct unit order |
+| `null_raw` | the raw value with the held-out rows of the prediction permuted among themselves (seed 0): near 0 shows a correct unit order |
+| `null_raw_reason` | `None`, or why the null could not be computed (then `null_raw` is `None`; the score stands) |
 
 `unit_scores` and `unit_rule` are the same as for a fitted score, so `region_score(score) == float(score)` holds. A fitted score has no `neural_response`. `score()` gives N/A, before any compute, for a subject with a `units:` trait on a benchmark that has no direct step for its space.
 
