@@ -661,6 +661,14 @@ def direct_refusal(subject, benchmark) -> Optional[str]:
             f'{sorted(spaces) or "none"}). Score the fitted twin of the model there.')
 
 
+def check_direct_step(subject, benchmark) -> None:
+    """Raise ``CompatibilityError`` (N/A in ``score()``) with ``direct_refusal``, if any."""
+    refusal = direct_refusal(subject, benchmark)
+    if refusal is not None:
+        from brainscore_core.compatibility import CompatibilityError
+        raise CompatibilityError(refusal)
+
+
 def _response_units(response, space: str, channel: str) -> dict:
     """``participant`` (None for a group prediction), ``space`` and ``index`` of each unit."""
     def coordinate(name):
