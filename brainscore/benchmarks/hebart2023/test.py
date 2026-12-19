@@ -221,7 +221,7 @@ def test_an_absent_repeat_or_a_test_image_among_the_fit_trials_stops_the_reading
 
 def test_another_block_size_changes_r_only_by_float32_rounding(monkeypatch):
     """The value is defined with ``VOXEL_BLOCK``: each block is its own search, and in float32 another block size can
-    round differently. The case of the review (seed 4, 22 voxels, himalaya's batch 7, one call against blocks of 14):
+    round differently. A case where it does (seed 4, 22 voxels, himalaya's batch 7, one call against blocks of 14):
     the chosen penalty and band weights must be the same for every voxel, and r may differ only by rounding. Tolerance
     1e-5 on r: measured here 2.1e-7 (voxel 19); over 200 such cases at most 6.9e-5 at a penalty of 0.003 (a small
     penalty makes the solve sensitive to rounding), median 6e-8, the choice the same in all; in float64 below 2e-15."""
