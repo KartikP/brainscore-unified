@@ -240,9 +240,11 @@ STATED_DIRECT = {
                     'score. Limit: read no difference between models from it',
     'regions': 'region_values: the value of the selected vertices in each region, per participant (per_participant) and '
                'the mean over the participants, by the function of the value (_value_of_one_fit) on the r of the '
-               'prediction in each fold of the score; region_median_r and n_vertices_by_region as for the value; the '
-               'regions are those of regions.csv of the data plugin, by the atlas labels of vertices.npz; no layer '
-               'profile (the subject gives one prediction). Limit: no error is stated for a region value',
+               'prediction in each fold of the score; region_median_r, n_vertices_by_region, '
+               'n_vertices_significant_by_region and region_share_significant as for the value, and region_notes for a '
+               f'region with fewer than {FEW_REGION_VERTICES} selected vertices or no value; the regions are those of '
+               'regions.csv of the data plugin, by the atlas labels of vertices.npz; no layer profile (the subject gives '
+               'one prediction). Limit: no error is stated for a region value',
     'fit': DIRECT_FIT}
 # The parent's statements of a fit that a direct score leaves out (with those of banded_ridge_stated).
 NOT_STATED_DIRECT = ('fit_images',)
@@ -319,6 +321,10 @@ STATED_SIGNIFICANCE = (
     'sqrt(folds), one-sided; Benjamini-Hochberg at a false discovery rate of 0.05 over the selected vertices of the '
     'participant (one family per participant; the regions count from it). A vertex without an r or with 3 test images '
     'or fewer in a fold has p = 1. A fact only: it selects no vertex for the value.')
+# The same for a direct score without region values (vertices.npz without the atlas labels): no sentence of regions.
+STATED_SIGNIFICANCE_WITHOUT_REGIONS = STATED_SIGNIFICANCE.replace(
+    '; per region n_vertices_significant_by_region and region_share_significant', '').replace(
+    '; the regions count from it', '')
 STATED_REGIONS = (
     'region_values: the value of the selected vertices in each region, per participant (per_participant) and the mean '
     'over the participants, by the function of the value (_value_of_one_fit: per fit, (median r) squared with its '
@@ -982,7 +988,12 @@ def _stated_fsaverage5(layers, fitted) -> dict:
     if any(part.get('direct') for part, _ in fitted.values()):
         for key in (*banded_ridge_stated(ALPHA_GRID), *NOT_STATED_DIRECT):
             del stated[key]
-        stated.update(STATED_DIRECT)
+        # Without the atlas labels there are no region values: the absent-atlas sentence of _stated stays, and the
+        # significance names no region count.
+        with_regions = 'region_values' in stated
+        stated.update({key: sentence for key, sentence in STATED_DIRECT.items() if key != 'regions' or with_regions})
+        if not with_regions:
+            stated['significance'] = STATED_SIGNIFICANCE_WITHOUT_REGIONS
     return stated
 
 

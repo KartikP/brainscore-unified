@@ -1275,6 +1275,41 @@ def test_a_direct_score_states_no_fit_and_the_fitted_variant_keeps_its_statement
     assert said == []
 
 
+REGION_ATTRS = ('region_values', 'region_median_r', 'n_vertices_by_region', 'n_vertices_significant_by_region',
+                'region_share_significant')
+
+
+@pytest.mark.parametrize('atlas', [True, False])
+def test_the_region_sentences_of_a_direct_score_match_its_region_values(packaged, monkeypatch, atlas):
+    if not atlas:       # packaged before the atlas labels: no region values
+        np.savez(packaged / 'vertices.npz', **{key: value for key, value in np.load(packaged / 'vertices.npz').items()
+                                               if key not in ATLASES})
+    fitted = brainscore.score(_model(), _variant(packaged), check_mem=False)
+    predict, _ = _direct_subject(monkeypatch)
+    score = brainscore.score(predict(), _variant(packaged), check_mem=False)
+    facts = score.attrs['per_participant']['subj01']
+    if atlas:
+        assert score.attrs['regions'] == nsd_benchmark.STATED_DIRECT['regions']
+        assert score.attrs['significance'] == nsd_benchmark.STATED_SIGNIFICANCE
+        assert all(name in score.attrs and name in score.attrs['regions'] for name in REGION_ATTRS)
+        assert set(REGION_ATTRS) <= set(facts) and 'region_band_weights' not in score.attrs
+    else:
+        assert score.attrs['regions'] == fitted.attrs['regions'] and score.attrs['regions'].startswith('no region values')
+        assert score.attrs['significance'] == nsd_benchmark.STATED_SIGNIFICANCE_WITHOUT_REGIONS
+        assert 'region' not in score.attrs['significance']
+        assert not [name for name in score.attrs if name.startswith('region_') or name.endswith('_by_region')]
+        assert not [name for name in facts if 'region' in name]
+    # Each other sentence of a direct score is the same with or without the atlas: those of STATED_DIRECT, and those of
+    # the fitted score that do not speak of the fit or of the regions.
+    for key, sentence in nsd_benchmark.STATED_DIRECT.items():
+        if key != 'regions':
+            assert score.attrs[key] == sentence, key
+    for key in ('responses', 'voxel_selection', 'ceiling_method', 'normalization', 'median_of_vertex_values',
+                'differs_from_brainscore_vision', 'subset', 'space', 'value_method', 'visual_degrees'):
+        assert score.attrs[key] == fitted.attrs[key], key
+    assert score.attrs['layers'] == [] and 'n_images_fitted' not in facts and 'band_weights' not in facts
+
+
 def test_a_direct_subject_stays_refused_on_the_parent_benchmarks(packaged, monkeypatch):
     predict, seen = _direct_subject(monkeypatch)
     for benchmark in (_benchmark(packaged), Allen2022Cortex(('subj01',), identifier='Allen2022-fMRI-nsd-cortex-shared1000',
