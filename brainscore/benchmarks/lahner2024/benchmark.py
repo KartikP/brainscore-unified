@@ -113,7 +113,7 @@ from brainscore_core.supported_data_standards.brainio.assemblies import (
 )
 from brainscore import load_dataset, load_stimulus_set
 from brainscore.benchmarks import not_estimated, voxel_score
-from brainscore.metrics.encoding import SklearnRidge, cross_validated_r, ridge
+from brainscore.metrics.encoding import SklearnRidge, cross_validated_r, held_out_r, ridge
 from brainscore.data.lahner2024 import DEFAULT_SAMPLE_TIMES_MS
 from ._util import (
     align,
@@ -358,7 +358,9 @@ def _visual_benchmark(*, identifier: str, form: str, reliability_threshold: Opti
     ``vision:video``; with ``form='frames'`` the frames at ``sample_times_ms`` of each clip go
     on ``vision:image`` and the frames of a clip are averaged (Contract Rule 5.9; the score
     states ``input_adaptation``). The target is the mean of the 10 participants (one entry,
-    ``participant-mean``); the fit is ``_FIT``.
+    ``participant-mean``); the fit is ``_FIT``. The clip form also scores a subject that predicts the
+    vertices of fsaverage5 itself (``units:fsaverage5``, ``VoxelBenchmark``'s direct path): its prediction of the
+    93 test-set videos, with no fit (``_visual_direct``).
     With ``reliability_threshold`` only the voxels whose split-half reliability on the
     training-set videos is at least that value are scored, and the score is normalized by
     the reliability of each voxel on the test-set videos (``voxel_score``); without it every
@@ -381,6 +383,7 @@ def _visual_benchmark(*, identifier: str, form: str, reliability_threshold: Opti
         stated=lambda layers, fitted: _visual_stated(fitted, reliability_threshold),
         units=lambda r, part: dict(**voxel_rows(r, part['ceiling']), **_place(part['mask'])),
         unit_rule={'unit_value': 'median'} if reliability_threshold is None else PER_VOXEL_RULE,
+        **({'direct': _visual_direct, 'space': 'fsaverage5'} if form == 'clips' else {}),
         execution_plan={'n_extraction_presentations': lambda: len(benchmark.stimulus_set) * rows_per_clip,
                         'metric_observations': lambda: len(benchmark.stimulus_set), 'n_targets': _VERTICES})
     return benchmark
@@ -407,7 +410,8 @@ def _visual_data(stimuli, reliability_threshold) -> dict:
         ceiling = np.clip(np.asarray(reliability_on_test_set(assembly), dtype=float)[mask], 0.0, 1.0)
     test = np.isin(np.asarray(ids, dtype=str), test_ids)
     return {'facts': {'n_videos_fitted': int((~test).sum()), 'n_videos_scored': int(test.sum())},
-            'stimulus_id': ids, 'test': test, 'target': target, 'ceiling': ceiling, 'mask': mask}
+            'stimulus_id': ids, 'test': test, 'target': target, 'ceiling': ceiling, 'mask': mask,
+            'index': _place(mask)['index']}
 
 
 def _per_clip(table):
@@ -434,6 +438,14 @@ def _visual_fit(features, layers, part) -> tuple:
                              ridge(1.0, SklearnRidge()))[0], {}
 
 
+def _visual_direct(prediction, part) -> tuple:
+    """The r of each voxel on the test-set videos of a direct prediction (no fit), the same videos as
+    ``_visual_fit``. The score then states no fit and no fitted video (a part of this run, not the kept one)."""
+    part['direct'] = True
+    part['facts'] = {key: value for key, value in part['facts'].items() if key != 'n_videos_fitted'}
+    return held_out_r(part['target'][part['test']], prediction[part['test']]), {}
+
+
 def _visual_value(benchmark, r, part) -> tuple:
     """``voxel_score`` of the participant mean; its voxel attributes are kept on ``part``."""
     score = voxel_score(benchmark, r, part['ceiling'])
@@ -446,7 +458,7 @@ def _visual_value(benchmark, r, part) -> tuple:
 def _visual_stated(fitted, reliability_threshold) -> dict:
     (part, _), = fitted.values()
     return dict(part['voxel'], **part['facts'], **_mask_attrs(part['mask'], reliability_threshold),
-                fit=_FIT)
+                **({} if part.get('direct') else {'fit': _FIT}))
 
 
 class Lahner2024BOLDMoments(BenchmarkBase):
