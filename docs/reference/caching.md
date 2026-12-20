@@ -21,19 +21,19 @@ python -m brainscore.doctor     # checks that the folder is writable
 
 | Part | What the key holds |
 |---|---|
-| Inputs | the sha256 of each image, audio or video file; each text |
+| Inputs | each image, audio or video file: its path as given and the sha256 of its contents; each text |
 | Weights | each parameter and buffer by its name, in the order the model registers it: its values (sha256), shape, dtype and device |
 | Model | module names, class names and `extra_repr`, `model.config`, the model's `cache_config()`, forward hooks |
-| Model code | each class of the model's modules: a library class by its package and version, any other class by the syntax of its files; each function or method stored on a module, by its code |
+| Model code | each class of the model's modules: a class with `_VERSION` in its own body by that number, else a library class by its package and version, else the syntax of its files; each function or method stored on a module, by its code |
 | Numbers | device, dtypes, matmul precision, the autocast dtype, the versions of torch, numpy, pillow, torchvision, scikit-learn and opencv |
 | Settings | batch size, `CACHE_FIELDS`, forward arguments, microsaccade settings |
 | Wrapper code | a class with `_VERSION` in its own body: its name and that number (`TextWrapper`, `AudioWrapper`, `VideoWrapper`, `VLMVisionWrapper`); any other class: the syntax of its files (vision's `ActivationsExtractorHelper`, `PytorchWrapper` and `LayerPCA`, `OneLayerPCA`, a subclass in a plugin) |
 | Functions | preprocessing, the provider and hooks: their loaded code, defaults, closure values and the names they read |
 | Declared files | the contents of each `file_inputs([...])` in a `cache_config()` |
 
-The syntax of a file is the sha256 of its syntax tree, without comments, docstrings and format, with the Python minor version. A class in a model plugin folder (`brainscore.models.<name>`) is keyed by every `.py` file of that folder except `test.py`; any other class by the file that defines it.
+The syntax of a file is the sha256 of its syntax tree, without comments, docstrings and format, with the Python minor version. A class in a model plugin folder (`brainscore.models.<name>`) is keyed by every `.py` file of that folder except `test.py`; any other class by the file that defines it. The key holds the name of each file with its syntax, so a renamed file is a new key.
 
-The key does not hold the source of a class with `_VERSION`, comments, docstrings, format, line numbers, file paths, commit ids or the time. A change of any part in the table is a cache miss. Identical contents can use the same entries, also across model instances.
+The key does not hold the source of a class with `_VERSION`, comments, docstrings, format, line numbers, the folder where the code is installed, commit ids or the time. A change of any part in the table is a cache miss. An input path is part of the key: the same file under another path (`docs/a.png` and `./docs/a.png`) gets a new entry. Identical contents can use the same entries, also across model instances.
 
 The wrappers of this package do not key by the identifier, so two registrations with the same weights and settings share one entry. Vision's `PytorchWrapper` names its stored entry by its model or backbone identifier; it keeps its `backbone_id` argument, because that argument names the path of its stored activations.
 
@@ -58,7 +58,7 @@ When the key cannot hold the code, nothing is stored: one warning, and the extra
 
 ## Who wrote an entry
 
-Each write adds one line to `<entry>.writes.jsonl` beside the stored entry: the time, the software versions and code commits, the layers, the dtype and the shape. No lookup reads it; it is a record. An S3 store and the stored PCA fits get no record.
+Each write adds one line to `<entry>.writes.jsonl` beside the stored entry: the time, the software versions and code commits, the layers, the dtype and the shape. No lookup reads it; it is a record. When the record cannot be written, a warning names the entry, and the entry stays with no record. An S3 store and the stored PCA fits get no record.
 
 ## Limits
 
