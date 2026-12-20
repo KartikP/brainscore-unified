@@ -357,7 +357,7 @@ def _stamp_subject(result, subject, asked=None, source=None) -> str:
         known, identifier = None, None
     source = source or known
     if isinstance(asked, str):
-        identifier = _split_registry(asked)[1]
+        identifier = _split_registry(asked)[1] if '/' in asked else asked     # 'legacy' alone is a plain name
     identifier = identifier or _resolve_identifier(subject, 'custom-model')
     if result is not None:
         result.attrs.update(model_identifier=identifier, subject_source=source)

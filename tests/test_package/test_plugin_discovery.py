@@ -225,6 +225,14 @@ def test_a_score_states_the_plain_identifier_and_the_registry_however_the_model_
         assert brainscore.score(model, 'stated-benchmark', check_mem=False).attrs['model_identifier'] == 'loaded-name'
 
 
+def test_a_bare_registry_name_is_a_plain_identifier():
+    """``'legacy'`` and ``'unified'`` without a slash name no registry: a score states them as they were given."""
+    for name in ('legacy', 'unified'):
+        assert brainscore._stamp_subject(None, _Stated(), name) == name
+    assert brainscore._stamp_subject(None, _Stated(), 'legacy/stated-model') == 'stated-model'
+    assert brainscore._stamp_subject(None, _Stated(), 'unified/stated-model') == 'stated-model'
+
+
 def test_a_registry_line_in_a_comment_or_a_text_is_not_a_line():
     text = ("# model_registry['in-a-comment'] = 1\n'''model_registry[\"in-a-text\"] = 1'''\n"
             "my_model_registry['other-name'] = 1\nmodel_registry['real'] = lambda: 1\n")
