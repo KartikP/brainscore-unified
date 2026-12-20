@@ -13,7 +13,9 @@ trial. The per-trial choice -> chosen object -> benchmark.score_choices (i1/i2n
 against the human pool). Witness panels show exactly what the model saw + answered.
 
 Run on EC2 (GPU) for generation/similarity; the random path runs anywhere.
-    python score_2afc.py --path generation --model Qwen/Qwen2.5-VL-3B-Instruct --n_images 240 --out /tmp/raj2afc_qwen3b
+    python -m brainscore.tools.rajalingham2018_2afc.score_2afc --path generation \
+        --model Qwen/Qwen2.5-VL-3B-Instruct --n_images 240 --out /tmp/raj2afc_qwen3b
+(a module of the package: it imports its neighbours relative to it, so it does not run as a file)
 """
 import argparse
 import json

@@ -145,7 +145,8 @@ def load_choices() -> BehavioralAssembly:
 
     TODO: replace the made-up answers with yours. A behavioral benchmark compares a model's
     answers with these, matched by `stimulus_id`. Here each participant names the category
-    of each stimulus and is right four times in five.
+    of each stimulus: the true one four times in five, else a random category (right one time in
+    four), so about 85 % of the answers are right.
     """
     stimulus_set = load_stimulus_set()
     rng = np.random.RandomState(1)
@@ -168,9 +169,10 @@ def load_choices() -> BehavioralAssembly:
 # ---------------------------------------------------------------------------
 # Publishing, when you are ready to share
 # ---------------------------------------------------------------------------
-# The loaders above read local files, which is right while you are developing. Registered
+# The loaders above read local files, which is right while you are developing. Most registered
 # datasets in this repository instead pull from S3 with pinned checksums and version ids,
-# so everyone scores against byte-identical data:
+# so everyone scores against byte-identical data (a dataset that may not be hosted is built
+# on each machine from its source; see brainscore/data/local.py):
 #
 #     from brainscore_core.supported_data_standards.brainio.s3 import (
 #         load_stimulus_set_from_s3, load_assembly_from_s3)

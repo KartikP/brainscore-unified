@@ -357,8 +357,21 @@ def penalty_grid(values: Sequence[float], n_bands: int,
     tuples). A random search, as himalaya's ``solver='random_search'`` does,
     tries ``n_candidates`` tuples: every tuple with one shared penalty, then
     random draws from the grid.
+
+    A sample holds at least the shared tuples, one for each value, so with
+    fewer ``n_candidates`` than values it holds more than ``n_candidates``.
+
+    Raises ``ValueError`` for a grid it cannot give: no value or a value given
+    more than once (a draw of distinct tuples could then never end),
+    ``n_bands`` below 1, or ``n_candidates`` below 1.
     """
     values = list(values)
+    if not values or len(set(values)) != len(values):
+        raise ValueError(f'penalty_grid needs distinct penalty values, each one once; got {values!r}.')
+    if n_bands < 1:
+        raise ValueError(f'penalty_grid needs n_bands of 1 or more; got {n_bands!r}.')
+    if n_candidates is not None and n_candidates < 1:
+        raise ValueError(f'penalty_grid needs n_candidates of 1 or more, or None; got {n_candidates!r}.')
     if n_candidates is None or len(values) ** n_bands <= n_candidates:
         return list(product(values, repeat=n_bands))
     rng = np.random.default_rng(random_state)

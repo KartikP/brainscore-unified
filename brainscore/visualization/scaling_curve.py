@@ -11,9 +11,10 @@ is how we show, at a glance, that the unified interface measures something real.
 
 matplotlib only.
 """
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, Optional, Sequence
 
 import numpy as np
+from brainscore.visualization._plot_io import _save_figure
 
 
 __all__ = ['scaling_curve_single', 'scaling_curves_grid', 'normalized_scaling_overlay']
@@ -45,11 +46,7 @@ def scaling_curve_single(models: Sequence[str], scores: Sequence[float], *,
     ax.set_title(title or f'{capability} scales with model quality', fontsize=11)
     ax.spines[['top', 'right']].set_visible(False)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
 
 
 def scaling_curves_grid(models: Sequence[str],
@@ -88,11 +85,7 @@ def scaling_curves_grid(models: Sequence[str],
     if title:
         fig.suptitle(title, fontsize=13)
     fig.tight_layout(rect=[0, 0, 1, 0.97] if title else None)
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
 
 
 def normalized_scaling_overlay(models: Sequence[str],
@@ -123,8 +116,4 @@ def normalized_scaling_overlay(models: Sequence[str],
         ax.set_title(title, fontsize=11)
     ax.spines[['top', 'right']].set_visible(False)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)

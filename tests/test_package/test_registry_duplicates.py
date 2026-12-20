@@ -76,8 +76,8 @@ def test_update_with_an_existing_key_from_another_source_raises():
 
 def _only_in(domain):
     """The first model identifier of ``brainscore_<domain>`` that brainscore itself does not register."""
-    own = brainscore._registered('brainscore', 'models', 'model_registry')
-    found = sorted(set(brainscore._registered(f'brainscore_{domain}', 'models', 'model_registry')) - set(own))
+    own = brainscore._plugins._registered('brainscore', 'models', 'model_registry')
+    found = sorted(set(brainscore._plugins._registered(f'brainscore_{domain}', 'models', 'model_registry')) - set(own))
     if not found:
         pytest.skip(f'brainscore_{domain} is not installed')
     return found[0]
@@ -86,7 +86,7 @@ def _only_in(domain):
 @pytest.mark.parametrize('domain', ['vision', 'language'])
 def test_an_outside_registration_of_a_domain_identifier_raises_and_names_both(domain):
     key = _only_in(domain)
-    plugins = brainscore._registered(f'brainscore_{domain}', 'models', 'model_registry')[key]
+    plugins = brainscore._plugins._registered(f'brainscore_{domain}', 'models', 'model_registry')[key]
     with pytest.raises(ValueError, match=rf"'{key}' is already registered in .*brainscore_{domain}/models/"
                                          rf"{plugins[0]}.*\(by .*test_registry_duplicates\.py:\d+\).*"
                                          r"Use another identifier"):
@@ -96,8 +96,8 @@ def test_an_outside_registration_of_a_domain_identifier_raises_and_names_both(do
 
 def test_an_outside_registration_of_a_unified_identifier_raises_and_a_deleted_one_is_free():
     key = 'alexnet'                         # brainscore registers this brainscore_vision identifier again
-    assert key in brainscore._registered('brainscore', 'models', 'model_registry')
-    assert key in brainscore._registered('brainscore_vision', 'models', 'model_registry')
+    assert key in brainscore._plugins._registered('brainscore', 'models', 'model_registry')
+    assert key in brainscore._plugins._registered('brainscore_vision', 'models', 'model_registry')
     original = brainscore.model_registry[key]
     with pytest.raises(ValueError, match="already registered"):
         brainscore.model_registry[key] = lambda: 'outside'

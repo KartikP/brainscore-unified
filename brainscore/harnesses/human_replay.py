@@ -42,6 +42,8 @@ from brainscore_core.environment import DiscreteSpec
 from brainscore_core.metrics import Score
 from brainscore_core.streaming_helpers import run_environment
 
+from brainscore.harnesses.grid_game import _as_int
+
 __all__ = ['HumanEpisode', 'ReplayEnvironment', 'replay_actions', 'human_agreement', 'HumanAgreementBenchmark']
 
 HumanEpisode = Sequence[Tuple[Mapping[str, Any], Sequence[int]]]
@@ -85,7 +87,7 @@ def replay_actions(subject, steps: Sequence[Mapping[str, Any]], n_actions: int) 
     and task setup stay. An invalid answer (None) stays None.
     """
     responses = run_environment(subject, ReplayEnvironment(steps, n_actions))
-    actions = [None if action is None else int(np.asarray(action).item()) for action in responses]
+    actions = [_as_int(action) for action in responses]
     if len(actions) != len(steps):
         raise RuntimeError(f'Expected {len(steps)} actions, got {len(actions)}')
     return actions

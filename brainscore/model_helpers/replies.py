@@ -32,6 +32,7 @@ from typing import Mapping, Optional, Sequence, Tuple
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.responses import Choice, Text
+import numpy as np
 from brainscore.model_helpers.device import input_device
 
 
@@ -181,35 +182,11 @@ class _Layouts(_AbcMapping):
 _SEGMENT_JOIN = 'one space; parts of white space only dropped; no space before . , ! ? ; :'
 
 
-def segment_log_probabilities(model, tokenizer, segments: Sequence[str], sliding_window: bool = False):
-    """The log probability, in bits, of each part of one text given the parts before it.
-
-    ``(values, parameters)``: one value for each part (``None`` for a part with no scored
-    token: the first part of one token) and the response record's parameters (segment
-    layout, Response Format Standard 2.3). The schedule is the one of the legacy language
-    helper's reading times: the context of part i is ``prepare_context(parts[:i+1])``; its
-    new tokens are the tokenizer's ids of that context (the tokenizer's default special
-    tokens) after the count of the context before, and every per-token input the
-    tokenizer gives reaches the model. The whole schedule is checked against the model's
-    window (``max_position_embeddings``) before any forward pass: the first context fits
-    the window and each later part has fewer new tokens than the window. A text longer than
-    the window needs ``sliding_window=True``: the registration's statement that its cache can
-    slide (learned absolute positions, as GPT-2 and OPT have). Without it such a text is
-    refused, because a slid cache keeps rotary keys at their old positions. The first
-    context runs in full; each later part runs only its new tokens with the key-value cache,
-    their positions after the cached ones, and the last logit of the run before. When the
-    cache and the new tokens pass the window, the cache keeps its newest ``window - new``
-    positions (``slice_kv_cache`` of the language helper). A value is minus the summed cross
-    entropy of the new tokens, in the dtype of the model's logits, divided by ln 2; the first
-    token of the text has no prediction and is not scored. The model runs where it is.
-    """
-    import numpy as np
+def _segment_schedule(tokenizer, segments: Sequence[str], window: int, sliding_window: bool) -> list:
+    """The inputs of each part's forward pass, its new tokens only, checked against the model's window before any
+    pass (``segment_log_probabilities``)."""
     import torch
-    import torch.nn.functional as F
     from brainscore_core.text import prepare_context
-    from brainscore_language.model_helpers.huggingface import slice_kv_cache
-    window = model.config.get_text_config().max_position_embeddings
-    device = input_device(model)
     steps, count, earlier = [], 0, None
     for i in range(len(segments)):
         encoded = tokenizer(prepare_context(segments[:i + 1]), return_tensors='pt')
@@ -238,6 +215,37 @@ def segment_log_probabilities(model, tokenizer, segments: Sequence[str], sliding
         raise ExecutionNotFeasibleError(
             f'the text has {count} tokens, more than the window of {window}, and the registration '
             'does not state that its cache can slide (sliding_window=True)')
+    return steps
+
+
+def segment_log_probabilities(model, tokenizer, segments: Sequence[str], sliding_window: bool = False):
+    """The log probability, in bits, of each part of one text given the parts before it.
+
+    ``(values, parameters)``: one value for each part (``None`` for a part with no scored
+    token: the first part of one token) and the response record's parameters (segment
+    layout, Response Format Standard 2.3). The schedule is the one of the legacy language
+    helper's reading times: the context of part i is ``prepare_context(parts[:i+1])``; its
+    new tokens are the tokenizer's ids of that context (the tokenizer's default special
+    tokens) after the count of the context before, and every per-token input the
+    tokenizer gives reaches the model. The whole schedule is checked against the model's
+    window (``max_position_embeddings``) before any forward pass: the first context fits
+    the window and each later part has fewer new tokens than the window. A text longer than
+    the window needs ``sliding_window=True``: the registration's statement that its cache can
+    slide (learned absolute positions, as GPT-2 and OPT have). Without it such a text is
+    refused, because a slid cache keeps rotary keys at their old positions. The first
+    context runs in full; each later part runs only its new tokens with the key-value cache,
+    their positions after the cached ones, and the last logit of the run before. When the
+    cache and the new tokens pass the window, the cache keeps its newest ``window - new``
+    positions (``slice_kv_cache`` of the language helper). A value is minus the summed cross
+    entropy of the new tokens, in the dtype of the model's logits, divided by ln 2; the first
+    token of the text has no prediction and is not scored. The model runs where it is.
+    """
+    import torch
+    import torch.nn.functional as F
+    from brainscore_language.model_helpers.huggingface import slice_kv_cache
+    window = model.config.get_text_config().max_position_embeddings
+    device = input_device(model)
+    steps = _segment_schedule(tokenizer, segments, window, sliding_window)
     values, past, last = [], None, None
     for inputs in steps:
         inputs = {key: value.to(device) for key, value in inputs.items()}

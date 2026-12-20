@@ -7,6 +7,11 @@
 """
 import argparse
 import sys
+from urllib.parse import urlsplit
+import os
+import re
+import subprocess
+import urllib.error
 
 from . import local
 from .packaging import _builder, _build_command, listing, package_data
@@ -30,7 +35,6 @@ def _address(value) -> str | None:
     """Scheme, host name and port of ``value``, an address from a structured place, with no path, parameters, user
     information, query or fragment (a path can hold a session value); ``None`` when the original value holds a
     white-space or control character, or does not parse as an address with a scheme and a host."""
-    from urllib.parse import urlsplit
     value = str(value)
     if any(c.isspace() or not c.isprintable() for c in value):     # urlsplit removes tab and newline characters
         return None
@@ -48,8 +52,6 @@ def _address(value) -> str | None:
 def _command_failure(error) -> str:
     """The cause of a failed command, as fixed text: its name, its exit status, and whether the last line of its
     error output (used to select the class only, never shown) is an access refusal or a network failure."""
-    import os
-    import re
     stderr = error.stderr.decode(errors='replace') if isinstance(error.stderr, bytes) else error.stderr or ''
     cause = next((line.strip() for line in reversed(stderr.splitlines()) if line.strip()), '')
     words = error.cmd if isinstance(error.cmd, (list, tuple)) and error.cmd else ['command']
@@ -65,29 +67,42 @@ def _command_failure(error) -> str:
             'the command again.')
 
 
+def _status_code(cause) -> int | None:
+    """The HTTP status of a failed request, from the error or from its S3 answer; ``None`` when it states none."""
+    code, response = getattr(cause, 'code', None), getattr(cause, 'response', None)
+    if isinstance(response, dict):          # an S3 answer
+        code = response.get('ResponseMetadata', {}).get('HTTPStatusCode') or response.get('Error', {}).get('Code')
+    try:
+        return int(code)
+    except (TypeError, ValueError):
+        return None
+
+
+def _refusal_advice(code: int | None) -> str:
+    """The cause and the remedy of a request that the source answered with the HTTP status ``code``."""
+    return (f'the source refused the request (HTTP {code}): the file is private or needs access. The Access '
+            'line of the plugin README (section Rebuild) says how to get access.' if code in (401, 403) else
+            f'the file is not at that address (HTTP {code}): the data plugin records an address that no '
+            'longer holds it. Please tell a maintainer, with this line.' if code in (404, 410) else
+            f'the source answered HTTP {code}. Run the command again later.')
+
+
+def _no_connection(cause) -> bool:
+    """Whether ``cause`` is a request that reached no source (no address, no route, a time-out)."""
+    return isinstance(cause, urllib.error.URLError) or type(cause).__name__ in (
+        'EndpointConnectionError', 'ConnectTimeoutError', 'ReadTimeoutError') or isinstance(
+        cause, (ConnectionError, TimeoutError))
+
+
 def _download_failure(name: str, error) -> str | None:
     """One line for a refused or failed download of a build: the scheme and host of the address, when the error
     states one, the cause and the remedy; ``None`` for an error that is not a failed download."""
-    import subprocess
-    import urllib.error
     for cause in _causes(error):
-        address, code = getattr(cause, 'url', None) or getattr(cause, 'filename', None), getattr(cause, 'code', None)
-        response = getattr(cause, 'response', None)
-        if isinstance(response, dict):          # an S3 answer
-            code = response.get('ResponseMetadata', {}).get('HTTPStatusCode') or response.get('Error', {}).get('Code')
-        try:
-            code = int(code)
-        except (TypeError, ValueError):
-            code = None
-        if isinstance(cause, urllib.error.HTTPError) or (isinstance(response, dict) and code):
-            text = (f'the source refused the request (HTTP {code}): the file is private or needs access. The Access '
-                    'line of the plugin README (section Rebuild) says how to get access.' if code in (401, 403) else
-                    f'the file is not at that address (HTTP {code}): the data plugin records an address that no '
-                    'longer holds it. Please tell a maintainer, with this line.' if code in (404, 410) else
-                    f'the source answered HTTP {code}. Run the command again later.')
-        elif isinstance(cause, urllib.error.URLError) or type(cause).__name__ in (
-                'EndpointConnectionError', 'ConnectTimeoutError', 'ReadTimeoutError') or isinstance(
-                cause, (ConnectionError, TimeoutError)):
+        address = getattr(cause, 'url', None) or getattr(cause, 'filename', None)
+        code = _status_code(cause)
+        if isinstance(cause, urllib.error.HTTPError) or (isinstance(getattr(cause, 'response', None), dict) and code):
+            text = _refusal_advice(code)
+        elif _no_connection(cause):
             address = address or getattr(cause, 'kwargs', {}).get('endpoint_url')
             reason = getattr(cause, 'reason', None)
             kind = type(reason if isinstance(reason, BaseException) else cause).__name__

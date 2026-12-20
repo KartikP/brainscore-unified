@@ -77,7 +77,7 @@ def _shown(path):
 def _folder(folder, parts, subjects, tables):
     """(path, line, rule, what, remedy) for each finding of one plugin folder."""
     kind, own = folder.parent.name, ('brainscore', folder.parent.name, folder.name)
-    found = []
+    found, trees = [], {}       # trees: the parsed modules, read again by the check of heavy imports
     if kind in ('models', 'benchmarks') and not any(
             path.name == 'test.py' or path.name.startswith('test_') for path in folder.glob('*.py')):
         found.append((folder / '__init__.py', 1, '11.4', 'no test.py in the plugin folder', '11.4 test'))
@@ -93,10 +93,11 @@ def _folder(folder, parts, subjects, tables):
         except SyntaxError as error:
             found.append((path, error.lineno or 1, 'syntax', 'the file does not parse', str(error.msg)))
             continue
+        trees[path] = tree
         found += [(path, line, *what) for line, *what in _file(tree, source, kind, place, module, own,
                                                                parts, subjects, tables)]
     found += [(path, line, '11.4', f'{package} imported at module level, reached when the registration is '
-                                    'imported', '11.4 heavy') for path, line, package in _heavy_imports(folder, own)]
+                                    'imported', '11.4 heavy') for path, line, package in _heavy_imports(folder, own, trees)]
     return found
 
 
@@ -200,10 +201,11 @@ def _module_level(tree):
             pending.extend(ast.iter_child_nodes(node))
 
 
-def _heavy_imports(folder, own):
+def _heavy_imports(folder, own, trees=None):
     """(path, line, package) for each heavy package imported at module level by the folder's ``__init__.py``
     or by a module of the folder that it imports at module level, followed inside the folder. A heavy import
-    reached through a library module is not seen (the generic plugin tests import the plugin to see it)."""
+    reached through a library module is not seen (the generic plugin tests import the plugin to see it).
+    ``trees``: modules already parsed, by path; any other module is read here."""
     prefix = '.'.join(own)
     pending, seen, found = [folder / '__init__.py'], set(), []
     while pending:
@@ -212,10 +214,12 @@ def _heavy_imports(folder, own):
             continue
         seen.add(path)
         module = _checks.module_name('brainscore', f'{own[1]}/{own[2]}/{path.relative_to(folder).as_posix()}')
-        try:
-            tree = ast.parse(path.read_text(encoding='utf-8'))
-        except SyntaxError:
-            continue
+        tree = (trees or {}).get(path)
+        if tree is None:
+            try:
+                tree = ast.parse(path.read_text(encoding='utf-8'))
+            except SyntaxError:
+                continue
         for node in _module_level(tree):
             for imported, names in _checks.imports(ast.Module(body=[node], type_ignores=[]), module):
                 if imported.split('.')[0] in _checks.HEAVY:

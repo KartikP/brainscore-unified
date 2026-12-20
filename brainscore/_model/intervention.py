@@ -4,6 +4,8 @@ from contextlib import contextmanager
 from typing import Callable, Dict
 
 from brainscore_core.events import PerturbationApplied
+from brainscore_core.compatibility import ExecutionNotFeasibleError
+from ..model_helpers.intervention import _SWITCHES
 from ..model_helpers.sites import split_site
 from ..selection import require_resolved
 
@@ -60,12 +62,10 @@ class Interventions:
             finally:
                 self._intact_depth -= 1
             return
-        from brainscore.model_helpers.intervention import _SWITCHES
         switches = [(handle, _SWITCHES.get(cleanup))
                     for handle, cleanup in self.active_interventions.items()]
         fixed = [handle for handle, switch in switches if switch is None]
         if fixed:
-            from brainscore_core.compatibility import ExecutionNotFeasibleError
             raise ExecutionNotFeasibleError(
                 f"Subject '{self.owner.identifier}' cannot fit on the intact network: the "
                 f"active intervention(s) {fixed} cannot be switched off in place. Only "

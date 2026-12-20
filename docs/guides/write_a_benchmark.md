@@ -52,7 +52,7 @@ It prints `no finding`, or one line for each finding. Then go through the [check
 
 ## What nothing checks for you
 
-- **Rows are joined by `stimulus_id`.** The metric pairs each model response with the measured row of the same `stimulus_id` label that the model returns, not by position (the row number): response row 1, labeled `image7`, goes with the measured row labeled `image7`, not with measured row 1. With correct labels the order of the rows does not matter. With wrong labels (the measured rows of one stimulus under the `stimulus_id` of another) the score is plausible and wrong, and nothing can detect it.
+- **Rows are joined by `stimulus_id` only if the metric does it.** The registered regression metrics, such as `pls`, pair each model response with the measured row of the same `stimulus_id` label that the model returns, not by position (the row number): response row 1, labeled `image7`, goes with the measured row labeled `image7`, not with measured row 1. With correct labels the order of the rows then does not matter. A metric that compares arrays by position, such as the `correlation` example below and the `new_metric` template, does not join: give it the two arrays in the same row order (for example, both sorted by `stimulus_id`). With wrong labels (the measured rows of one stimulus under the `stimulus_id` of another) the score is plausible and wrong, and nothing can detect it.
 - **The identifier is the same in two places**: the key of the registry line and `identifier=` in `super().__init__(...)`. The command writes both. Only `test.py` compares them.
 - **Two coordinates on each axis.** Give the `presentation` axis of your data `stimulus_id` and at least one more coordinate (a category, a condition), and the `neuroid` axis two as well (`neuroid_id` and `region`). With one coordinate on an axis, the array keeps the values without the coordinate's name, and the metric fails later with `no stimulus_id on the presentation axis`.
 - **The coordinate the metric splits on.** The cross-validated metrics balance their folds by the `presentation` coordinate `object_name`. The template copies it from the stimulus set to the model's response; keep that line.
@@ -115,7 +115,7 @@ measured = NeuroidAssembly(np.arange(6.0)[:, None] * [1, 2],
                                    'neuroid_id': ('neuroid', [0, 1])})
 
 
-# Metric: correlation of the means across images
+# Metric: correlation of the means across images, row by row (both arrays are in table order)
 def correlation(predicted, measured):
     return Score(np.corrcoef(predicted.values.mean(1),
                              measured.values.mean(1))[0, 1])

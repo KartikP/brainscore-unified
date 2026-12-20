@@ -40,6 +40,14 @@ class TestMaskShape:
                 lana_mask(top_fraction=bad)
 
 
+    def test_a_share_that_rounds_to_no_vertex_is_refused(self, monkeypatch):
+        from brainscore.benchmarks.lebel2023 import language_mask
+        monkeypatch.setattr(language_mask, 'lana_probabilities', lambda atlas_dir=None: np.linspace(0, 1, N_VERTICES))
+        with pytest.raises(ValueError, match='no vertex'):
+            lana_mask(top_fraction=1e-6)
+        assert lana_mask(top_fraction=0.10).sum() == round(N_VERTICES * 0.10)
+
+
 class TestMaskSummary:
     def test_reports_both_conventions_for_one_fit(self):
         """A mean within the mask and a median over all cortex, same scores."""

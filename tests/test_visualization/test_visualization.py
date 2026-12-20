@@ -364,6 +364,23 @@ class TestGlassBrainMovie:
             bm.glass_brain_movie(np.zeros((3, 17)), out_dir=str(tmp_path))
 
 
+@pytest.mark.parametrize('movie, frame_map', [('cortical_surface_movie', 'cortical_surface_map'),
+                                              ('glass_brain_movie', 'glass_brain_map'),
+                                              ('quickbrain_outline_movie', 'quickbrain_outline_map')])
+def test_a_movie_draws_its_first_frame_before_it_reads_a_later_time(monkeypatch, movie, frame_map):
+    """A ``times`` list shorter than the movie fails at its frame, so the error of an earlier frame comes first."""
+    import brainscore.visualization.brain_map as bm
+
+    class FirstFrame(Exception):
+        pass
+
+    def fail(*args, **kwargs):
+        raise FirstFrame()
+    monkeypatch.setattr(bm, frame_map, fail)
+    with pytest.raises(FirstFrame):
+        getattr(bm, movie)(np.zeros((2, 1000)), times=[0])
+
+
 class TestLayerUnitHeatmap:
     def test_writes_png(self, tmp_path):
         from brainscore.visualization import layer_unit_heatmap

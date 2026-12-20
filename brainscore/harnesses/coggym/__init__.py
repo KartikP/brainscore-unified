@@ -37,7 +37,6 @@ import hashlib
 import json
 import math
 import mimetypes
-import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -49,7 +48,7 @@ import pandas as pd
 
 from brainscore.experiments import CallableProtocol
 from brainscore.harnesses._child_process import ChildFailed, ChildProcess
-from brainscore.harnesses._environment_folder import (Library, RUNTIME_VARIABLES, command_environment,
+from brainscore.harnesses._environment_folder import (Library, runtime_environment, command_environment,
                                                       environment_python, ready_folder)
 from brainscore.harnesses.adapter import run_request
 from brainscore_core.compatibility import ExecutionNotFeasibleError
@@ -101,9 +100,7 @@ def _evaluator(folder: Path, log_directory: Path) -> ChildProcess:
     The child gets the run-time variables only (the user, the locale, the temporary folder):
     no ``PYTHONPATH``, ``PYTHONHOME``, key, proxy, certificate, package index or git setting of
     the scoring environment. It makes no network call (its model calls go to the parent)."""
-    environment = {name: os.environ[name] for name in RUNTIME_VARIABLES if name in os.environ}
-    return ChildProcess([environment_python(folder), _WORKER, folder / 'checkout'],
-                        env={**environment, 'PYTHONNOUSERSITE': '1'},
+    return ChildProcess([environment_python(folder), _WORKER, folder / 'checkout'], env=runtime_environment(),
                         log_directory=log_directory, idle_timeout_s=_EVALUATOR_SILENCE_S)
 
 
@@ -517,9 +514,9 @@ class CogGymRunner:
         artifacts, validations = [], []
         for repetition in range(1, self.repetitions + 1):
             reset(repetition)
-            complete, adapter = start(repetition)
+            answer_call, adapter = start(repetition)
             ran = child.ask({'do': 'run', 'model': self.model, 'temperature': self.temperature,
-                             'max_tokens': self.max_tokens}, _answer(complete))
+                             'max_tokens': self.max_tokens}, _answer(answer_call))
             # A trial the subject could not serve ends the run with the subject's own reason.
             if adapter is not None and adapter.refusal is not None:
                 raise adapter.refusal
@@ -569,8 +566,8 @@ class CogGymRunner:
             finally:
                 register(path)
             if 'summary_error' in ran:
-                failed = ran['summary_error']
-                raise RuntimeError(f"CogGym's summary failed: {failed['type']}: {failed['message']}; "
+                error = ran['summary_error']
+                raise RuntimeError(f"CogGym's summary failed: {error['type']}: {error['message']}; "
                                    f'inspect {path}')
             if not complete:
                 raise RuntimeError(f'CogGym returned incomplete or failed trials; inspect {path}')

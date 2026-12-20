@@ -55,12 +55,15 @@ def _stamp(handle):
             status.st_ctime_ns)
 
 
+def _is_sha256(digest) -> bool:
+    """Whether ``digest`` is a SHA-256 hex digest as this module writes it: 64 lowercase hex characters."""
+    return isinstance(digest, str) and len(digest) == 64 and all(c in '0123456789abcdef' for c in digest)
+
+
 def _invalid_closed_manifest(manifest):
     """Why a closed manifest cannot be verified, or None if its checksum and count are usable."""
     digest, count = manifest.get('events_sha256'), manifest.get('event_count')
-    if (not isinstance(digest, str) or len(digest) != 64
-            or any(c not in '0123456789abcdef' for c in digest)
-            or type(count) is not int or count < 0):
+    if not _is_sha256(digest) or type(count) is not int or count < 0:
         return 'Closed run record lacks a valid event checksum or count'
     return None
 
@@ -165,8 +168,7 @@ class PayloadCodec:
             return float(value['$float'])
         if '$array' in value:
             digest = value['$array']
-            if not isinstance(digest, str) or len(digest) != 64 or any(
-                    c not in '0123456789abcdef' for c in digest):
+            if not _is_sha256(digest):
                 raise ValueError('Invalid array artifact identity')
             blob = (self.directory / 'arrays' / f'{digest}.npy').read_bytes()
             if hashlib.sha256(blob).hexdigest() != digest:
@@ -180,8 +182,7 @@ class PayloadCodec:
             return result.reshape(value['shape'])
         if '$file' in value:
             digest = value['$file']
-            if not isinstance(digest, str) or len(digest) != 64 or any(
-                    c not in '0123456789abcdef' for c in digest):
+            if not _is_sha256(digest):
                 raise ValueError('Invalid file artifact identity')
             path = self.directory / 'files' / digest
             if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
@@ -509,13 +510,7 @@ class RunRecord:
                     if type(row) is not dict or type(row.get('sequence')) is not int \
                             or row['sequence'] != index:
                         raise ValueError('Run event order mismatch')
-                    for key in ('args', 'kwargs', 'payload'):
-                        if key in row:
-                            row[key] = self.codec.decode(row[key])
-                    if self.experiment_manifest is not None:
-                        row = row['payload']
-                        if not isinstance(row, dict) or 'kind' not in row:
-                            raise ValueError('Invalid experiment event envelope')
+                    row = self._decoded(row)
                 except Exception as problem:
                     error = f'Event {index}: {type(problem).__name__}: {problem}'
                     continue
@@ -545,6 +540,21 @@ class RunRecord:
             report['status'] = 'corrupt'
             error = error or f'Unexpected record status {status!r}'
         report['error'] = error
+
+    def _decoded(self, row):
+        """One logged row with its ``args``, ``kwargs`` and ``payload`` decoded; for an experiment record, the
+        event in its envelope."""
+        for key in ('args', 'kwargs', 'payload'):
+            if key in row:
+                row[key] = self.codec.decode(row[key])
+        if self.experiment_manifest is None:
+            return row
+        # Experiment records carry lifecycle and condition metadata in an
+        # envelope. Standalone RunRecord callers retain their original form.
+        envelope = row['payload']
+        if not isinstance(envelope, dict) or 'kind' not in envelope:
+            raise ValueError('Invalid experiment event envelope')
+        return envelope
 
     def events(self):
         """Yield events after the whole log passes checksum, JSON, count and order checks.
@@ -646,16 +656,7 @@ class RunRecord:
                         if row['sequence'] != sequence:
                             raise ValueError('Run event log changed while reading')
                         sequence += 1
-                        for key in ('args', 'kwargs', 'payload'):
-                            if key in row:
-                                row[key] = self.codec.decode(row[key])
-                        if self.experiment_manifest is not None:
-                            # Experiment records carry lifecycle and condition metadata in an
-                            # envelope. Standalone RunRecord callers retain their original form.
-                            envelope = row['payload']
-                            if not isinstance(envelope, dict) or 'kind' not in envelope:
-                                raise ValueError('Invalid experiment event envelope')
-                            row = envelope
+                        row = self._decoded(row)
                         check_unchanged()
                         if initial and os.pread(handle.fileno(), len(chunk), start) != chunk:
                             raise ValueError('Run event log changed while reading')

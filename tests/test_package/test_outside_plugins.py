@@ -12,7 +12,7 @@ import brainscore
 from brainscore import LoadError, model_registry
 
 OUTSIDE = ('my_lab', 'broken_lab')
-REAL_MODELS = tuple(brainscore._registered('brainscore', 'models', 'model_registry'))    # read before any patch
+REAL_MODELS = tuple(brainscore._plugins._registered('brainscore', 'models', 'model_registry'))    # read before any patch
 READER = '''
 from brainscore import model_registry
 
@@ -42,7 +42,7 @@ def _package(root, name, plugins):
 def named(tmp_path, monkeypatch):
     """Names the given packages in the entry point group; a package under ``tmp_path`` can be imported."""
     monkeypatch.syspath_prepend(str(tmp_path))
-    monkeypatch.setattr(brainscore, '_outside_packages', None)
+    monkeypatch.setattr(brainscore._plugins, '_outside_packages', None)
     monkeypatch.setattr(model_registry, '_complete', False)
     added = set(dict.keys(model_registry))
 
@@ -77,8 +77,8 @@ def own_models(tmp_path, monkeypatch):
     own = tmp_path / 'own' / 'models'
     own.mkdir(parents=True)
     monkeypatch.setattr(brainscore.models, '__path__', [*brainscore.models.__path__, str(own)])
-    root = brainscore._plugin_root
-    monkeypatch.setattr(brainscore, '_plugin_root', lambda package, folder: (
+    root = brainscore._plugins._plugin_root
+    monkeypatch.setattr(brainscore._plugins, '_plugin_root', lambda package, folder: (
         own if (package, folder) == ('brainscore', 'models') else root(package, folder)))
 
     def write(plugin, keys):
@@ -129,7 +129,7 @@ def test_an_identifier_in_two_packages_gives_the_same_error_in_the_listings(tmp_
 
 
 def test_an_outside_identifier_of_a_vision_model_is_the_same_error_in_load_and_list(tmp_path, named):
-    vision = brainscore._registered('brainscore_vision', 'models', 'model_registry')
+    vision = brainscore._plugins._registered('brainscore_vision', 'models', 'model_registry')
     key = next(key for key in sorted(vision) if key not in REAL_MODELS)
     _package(tmp_path, 'my_lab', {'copy': READER.format(key=key)})
     named('my_lab')

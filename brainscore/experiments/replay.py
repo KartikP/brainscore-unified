@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from pathlib import Path
 import json
+from copy import deepcopy
 import numpy as np
 import xarray as xr
 from brainscore.run_record import RunRecord
@@ -66,7 +67,6 @@ def replay_sessions(directory):
     @contextmanager
     def factory(repetition):
         # Independent copies prevent a mutating subject altering another replay.
-        from copy import deepcopy
         key = (repetition.condition, repetition.identifier)
         saved = deepcopy(inputs[key])
         context = deepcopy(settings[key])
@@ -75,11 +75,12 @@ def replay_sessions(directory):
                           layers_per_pass=context.pop('layers_per_pass', None))     # checked as when it was made
         for name, value in context.items():
             setattr(session, name, value)
-        if 'outputs' not in settings[key] and trial_outputs[key]:
-            # Older records have no request metadata. Keep the observed channel
-            # names scoped to this repetition rather than mixing different repetitions.
-            session.outputs = tuple(sorted(trial_outputs[key]))
         if 'outputs' not in settings[key]:
+            # No requested outputs in the record: an older record (with no request metadata) or a session
+            # that requested none. The observed channel names, when there are any, stay scoped to this
+            # repetition rather than mixing different repetitions.
+            if trial_outputs[key]:
+                session.outputs = tuple(sorted(trial_outputs[key]))
             # The recorded session requested no outputs, so its collect() gave its events;
             # the replay does the same. A channel is collected as in any session.
             collect = session.collect
@@ -108,7 +109,6 @@ def replay_calls(directory, *, methods, reset):
         if not isinstance(request, dict) or request.get('method') not in methods:
             raise ValueError('Saved method is not explicitly allowed')
     def evaluate(subject, context):
-        from copy import deepcopy
         results = []
         try:
             reset(subject)

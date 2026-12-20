@@ -2,7 +2,6 @@
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
-import hashlib
 import json
 import math
 from os import PathLike
@@ -10,7 +9,7 @@ from pathlib import Path
 from typing import Any, Iterator, Mapping, Sequence
 
 import numpy as np
-from ._activity_data import _activity, _canonical, _checksum, _fitting_data
+from ._activity_data import _activity, _canonical, _checksum, _fitting_data, _fitting_sha256
 
 from brainscore.experiments.runner import Tool
 from brainscore_core.events import Selection
@@ -80,9 +79,7 @@ class LinearProbe(Tool):
             'scale': scaler.scale_.tolist(),
             'provenance': {**deepcopy(dict(provenance or {})),
                            'n_fitting_examples': len(values), 'sklearn_version': sklearn.__version__,
-                           'fitting_sha256': hashlib.sha256(
-                               values.tobytes() + _canonical([list(units), labels.tolist()]).encode()
-                           ).hexdigest()},
+                           'fitting_sha256': _fitting_sha256(values, units, labels)},
         }
         _canonical(fitted._parameters)
         return fitted

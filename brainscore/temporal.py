@@ -138,9 +138,10 @@ def temporal_bin(
         values in the order they first appear in the input.
 
     Raises:
-        ValueError: If required coordinates are missing, or if a
-            ``(clip, time_bin)`` pair has no frames and aggregation
-            does not cover that case.
+        ValueError: If required coordinates are missing, if
+            ``aggregation`` is not supported, or if ``aggregation='none'``
+            and a ``(clip, time_bin)`` pair has more than one frame. A
+            pair with no frames is NaN, never an error (see Notes).
 
     Notes:
         - Bins are half-open: ``start <= t < end``.
@@ -246,6 +247,12 @@ def temporal_bin(
     )
 
 
+def _frame_time_text(t_ms) -> str:
+    """A sample time in a frame id: ``500`` for 500 ms (and 500.0), ``0.2`` for 0.2 ms, never truncated."""
+    t_ms = float(t_ms)
+    return str(int(t_ms)) if t_ms.is_integer() else repr(t_ms)
+
+
 def expand_clip_to_frames(
     clip_stimulus_set,
     sample_times_ms: Sequence[float],
@@ -279,7 +286,9 @@ def expand_clip_to_frames(
 
     Returns:
         An expanded StimulusSet with one row per (clip, sample_time)
-        pair. Columns include: ``stimulus_id`` (unique per frame),
+        pair. Columns include: ``stimulus_id`` (unique per frame:
+        ``<clip>_t<ms>``, the ms as an integer when it is whole, else in full;
+        a repeated id raises ``ValueError``),
         ``clip_id`` (preserved from input row), ``frame_time_ms``,
         ``output_image_col`` (path to extracted frame), and all other
         original columns (duplicated per frame).
@@ -301,7 +310,10 @@ def expand_clip_to_frames(
         video_path = row[video_col]
         for t_ms in sample_times_ms:
             frame_path = str(frame_extractor(video_path, t_ms))
-            frame_stim_id = f'{clip_id}_t{int(t_ms)}'
+            frame_stim_id = f'{clip_id}_t{_frame_time_text(t_ms)}'
+            if frame_stim_id in stimulus_paths:
+                raise ValueError(f'the frame id {frame_stim_id!r} comes more than once: give each clip one '
+                                 f'{clip_id_col!r} and each sample time once')
             new_row = dict(row)
             new_row['stimulus_id'] = frame_stim_id
             new_row['clip_id'] = clip_id
@@ -507,8 +519,8 @@ def hrf_convolve(
         raise ValueError(f"hrf must be 1-D; got shape {hrf.shape}")
 
     # Causal convolution: truncate 'full' result to the length of the
-    # original time axis. Equivalent to 'same' mode for power-of-2 lengths
-    # but explicit so behavior is unambiguous for any n.
+    # original time axis, so output[t] depends only on inputs up to t. This
+    # is not 'same' mode, which centres the kernel and lets the future in.
     out = np.zeros_like(features)
     for j in range(n_features):
         conv = np.convolve(features[:, j], hrf, mode='full')[:n_time]

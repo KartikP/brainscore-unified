@@ -99,7 +99,7 @@ import numpy as np
 from brainscore_core.streaming import NamedStreams
 from brainscore.harnesses._child_process import ChildProcess
 from brainscore.model_helpers.screen import SCREEN_FORMS
-from brainscore.harnesses._environment_folder import Library, RUNTIME_VARIABLES, environment_python, ready_folder
+from brainscore.harnesses._environment_folder import Library, runtime_environment, environment_python, ready_folder
 
 # NodeKit's task repository: the nkl wheel (vendor/), the bundles (bundles/) and the participants' trials
 # (prolific/processed/). Private: the user needs read access. Nothing of it is copied into Brain-Score.
@@ -396,11 +396,12 @@ class NodeKitEnvironment:
                                                      hashlib.sha1(screen.tobytes()).hexdigest())])[-CYCLE_PERIODS * CYCLE_REPEATS:]
         cycle = repeats_a_cycle(self._steps_seen)
         stuck = self.same_in_a_row + 1 >= MAX_SAME_IN_A_ROW or cycle
-        if (self.t_ms >= self.max_ms or self.steps >= self.max_steps or self.invalid_in_a_row >= MAX_INVALID_IN_A_ROW
-                or stuck):
-            self.stop_cause = ('time' if self.t_ms >= self.max_ms else 'steps' if self.steps >= self.max_steps
-                               else 'invalid answers in a row' if self.invalid_in_a_row >= MAX_INVALID_IN_A_ROW
-                               else 'a cycle of the same acts and screens' if cycle else 'the same acts in a row')
+        cause = ('time' if self.t_ms >= self.max_ms else 'steps' if self.steps >= self.max_steps
+                 else 'invalid answers in a row' if self.invalid_in_a_row >= MAX_INVALID_IN_A_ROW
+                 else 'a cycle of the same acts and screens' if cycle
+                 else 'the same acts in a row' if stuck else None)
+        if cause is not None:
+            self.stop_cause = cause
             return self._ended(row, 'truncated')
         return row, None
 
@@ -412,10 +413,7 @@ class NodeKitEnvironment:
         this run alone, so each run starts and owns its nkl server: nkl attaches to a server another process
         started in the same data folder, and that server ends with that process."""
         home = self.folder.parent / 'nkl-home'
-        environment = {name: os.environ[name] for name in RUNTIME_VARIABLES if name in os.environ}
-        environment.update(PYTHONNOUSERSITE='1', HOME=str(home),
-                           NKL_HOME=str(home / 'runs' / self._run_folder))
-        return environment
+        return {**runtime_environment(), 'HOME': str(home), 'NKL_HOME': str(home / 'runs' / self._run_folder)}
 
     def close(self):
         if self._child is not None:
@@ -431,7 +429,6 @@ def play(subject, program, *, form: str, outputs=None, **settings):
     channels the session requests (the act form by default; with ``neural:<region>`` beside it the subject's
     layers for the region are recorded at each turn, ``session.collect``). With ``record=`` the run's trace is
     kept there under the subject's identifier and the time."""
-    import time
     from brainscore_core.streaming_helpers import environment_session
     settings.setdefault('name', f"{subject.identifier}-{time.strftime('%Y%m%dT%H%M%S')}")
     # The frames go only to a subject that takes them (a subject's declared inputs), in the participant view.

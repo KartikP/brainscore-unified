@@ -20,9 +20,11 @@ they read the r of one participant from its table of the units (``unit_scores``)
 the mean over the folds, and put each value at its ``index`` in the space (NaN
 where a unit has no row).
 """
-from typing import Optional, Sequence, Tuple
+from typing import Optional, Sequence
+import os
 
 import numpy as np
+from brainscore.visualization._plot_io import _save_figure
 
 
 __all__ = [
@@ -126,11 +128,7 @@ def parcel_grid_heatmap(values: np.ndarray, *, ncols: int = 40,
     cb = fig.colorbar(im, ax=ax, fraction=0.025, pad=0.02)
     cb.set_label('value', fontsize=9)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
 
 
 def network_strip(values: np.ndarray, parcel_names: Sequence[str], *,
@@ -165,11 +163,7 @@ def network_strip(values: np.ndarray, parcel_names: Sequence[str], *,
         ax.set_title(title, fontsize=11)
     ax.spines[['top', 'right']].set_visible(False)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
 
 
 # ---------------------------------------------------------------------------
@@ -230,7 +224,6 @@ def fetch_schaefer_fsaverage_annot(n_parcels: int = 1000, networks: int = 7,
     complete. Network/parcel value ``k`` maps to
     every vertex whose label == ``k`` (1-indexed in the annot, 0 = background).
     """
-    import os
     import nibabel as nib
     from brainscore.model_helpers.downloads import download
 
@@ -360,11 +353,43 @@ def cortical_surface_map(parcel_values: np.ndarray, *, n_parcels: int = 1000,
     fig = _safe_plot_surf(plotting, surf, vtx, hemi=hemi, view=view, bg_map=bg,
                           cmap=cmap, threshold=threshold, vmin=vmin, vmax=vmax,
                           title=title)
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
+
+
+def _prepare_movie_frames(parcel_values_t, n_parcels: int, times, vmin, vmax, share_scale: bool, symmetric: bool,
+                          out_dir, prefix: str, title_fmt):
+    """``(values (T, n_parcels), vmin, vmax, frame)`` of a movie, its folder made; ``frame(i)`` gives the title and
+    the png path (or None) of frame ``i``, so that each frame reads its time only when it is drawn.
+
+    With ``share_scale``, a bound not given is taken over all frames: ``symmetric``, ``vmax`` the 98th percentile of
+    ``|values|`` and ``vmin = -vmax``; else the 2nd and 98th percentiles of the values."""
+    arr = np.asarray(parcel_values_t, dtype=float)
+    if arr.ndim != 2:
+        raise ValueError(f"parcel_values_t must be 2-D (T, n_parcels); got {arr.shape}")
+    if arr.shape[1] != n_parcels:
+        raise ValueError(f"expected {n_parcels} parcels per frame; got {arr.shape[1]}")
+    T = arr.shape[0]
+    if share_scale:
+        finite = arr[np.isfinite(arr)]
+        if finite.size:
+            if symmetric:
+                if vmax is None:
+                    vmax = float(np.nanpercentile(np.abs(finite), 98))
+                if vmin is None:
+                    vmin = -vmax
+            else:
+                if vmin is None:
+                    vmin = float(np.nanpercentile(finite, 2))
+                if vmax is None:
+                    vmax = float(np.nanpercentile(finite, 98))
+    times = list(times) if times is not None else list(range(T))
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+
+    def frame(i: int):
+        return (title_fmt.format(t=times[i]) if title_fmt else None,
+                os.path.join(out_dir, f'{prefix}_{i:03d}.png') if out_dir else None)
+    return arr, vmin, vmax, frame
 
 
 def cortical_surface_movie(parcel_values_t: np.ndarray, *, times: Optional[Sequence[float]] = None,
@@ -387,27 +412,11 @@ def cortical_surface_movie(parcel_values_t: np.ndarray, *, times: Optional[Seque
     each frame (seconds); ``title_fmt`` formats it. Returns the list of PNG paths
     (when ``out_dir`` is given) or the list of matplotlib Figures.
     """
-    import os
-    arr = np.asarray(parcel_values_t, dtype=float)
-    if arr.ndim != 2:
-        raise ValueError(f"parcel_values_t must be 2-D (T, n_parcels); got {arr.shape}")
-    if arr.shape[1] != n_parcels:
-        raise ValueError(f"expected {n_parcels} parcels per frame; got {arr.shape[1]}")
-    T = arr.shape[0]
-    if share_scale:
-        finite = arr[np.isfinite(arr)]
-        if finite.size:
-            if vmin is None:
-                vmin = float(np.nanpercentile(finite, 2))
-            if vmax is None:
-                vmax = float(np.nanpercentile(finite, 98))
-    times = list(times) if times is not None else list(range(T))
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
+    arr, vmin, vmax, frame = _prepare_movie_frames(parcel_values_t, n_parcels, times, vmin, vmax, share_scale,
+                                                   False, out_dir, prefix, title_fmt)
     frames = []
-    for i in range(T):
-        title = title_fmt.format(t=times[i]) if title_fmt else None
-        png = os.path.join(out_dir, f'{prefix}_{i:03d}.png') if out_dir else None
+    for i in range(arr.shape[0]):
+        title, png = frame(i)
         frames.append(cortical_surface_map(
             arr[i], n_parcels=n_parcels, networks=networks, resolution=resolution,
             hemi=hemi, view=view, cmap=cmap, threshold=threshold,
@@ -444,11 +453,7 @@ def voxel_surface_map(voxel_values: np.ndarray, *, resolution: str = 'fsaverage5
     fig = _safe_plot_surf(plotting, surf, vtx, hemi=hemi, view=view, bg_map=bg,
                           cmap=cmap, threshold=threshold, vmin=vmin, vmax=vmax,
                           title=title)
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
 
 
 # ---------------------------------------------------------------------------
@@ -549,11 +554,7 @@ def quickbrain_outline_map(parcel_values: np.ndarray, *, n_parcels: int = 1000,
             fig.suptitle(title)
         except Exception:
             pass
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
 
 
 # ---------------------------------------------------------------------------
@@ -645,33 +646,11 @@ def glass_brain_movie(parcel_values_t: np.ndarray, *,
     ``times`` labels each frame; ``title_fmt`` formats it. Returns the list of
     PNG paths (when ``out_dir`` is given) or the list of nilearn displays.
     """
-    import os
-    arr = np.asarray(parcel_values_t, dtype=float)
-    if arr.ndim != 2:
-        raise ValueError(f"parcel_values_t must be 2-D (T, n_parcels); got {arr.shape}")
-    if arr.shape[1] != n_parcels:
-        raise ValueError(f"expected {n_parcels} parcels per frame; got {arr.shape[1]}")
-    T = arr.shape[0]
-    if share_scale:
-        finite = arr[np.isfinite(arr)]
-        if finite.size:
-            if symmetric:
-                if vmax is None:
-                    vmax = float(np.nanpercentile(np.abs(finite), 98))
-                if vmin is None:
-                    vmin = -vmax
-            else:
-                if vmin is None:
-                    vmin = float(np.nanpercentile(finite, 2))
-                if vmax is None:
-                    vmax = float(np.nanpercentile(finite, 98))
-    times = list(times) if times is not None else list(range(T))
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
+    arr, vmin, vmax, frame = _prepare_movie_frames(parcel_values_t, n_parcels, times, vmin, vmax, share_scale,
+                                                   symmetric, out_dir, prefix, title_fmt)
     frames = []
-    for i in range(T):
-        title = title_fmt.format(t=times[i]) if title_fmt else None
-        png = os.path.join(out_dir, f'{prefix}_{i:03d}.png') if out_dir else None
+    for i in range(arr.shape[0]):
+        title, png = frame(i)
         frames.append(glass_brain_map(
             arr[i], n_parcels=n_parcels, networks=networks, display_mode=display_mode,
             cmap=cmap, vmin=vmin, vmax=vmax, plot_abs=plot_abs, title=title,
@@ -706,33 +685,11 @@ def quickbrain_outline_movie(parcel_values_t: np.ndarray, *,
     (seconds); ``title_fmt`` formats it. Returns the list of PNG paths (when
     ``out_dir`` is given) or the list of quickbrain Figures.
     """
-    import os
-    arr = np.asarray(parcel_values_t, dtype=float)
-    if arr.ndim != 2:
-        raise ValueError(f"parcel_values_t must be 2-D (T, n_parcels); got {arr.shape}")
-    if arr.shape[1] != n_parcels:
-        raise ValueError(f"expected {n_parcels} parcels per frame; got {arr.shape[1]}")
-    T = arr.shape[0]
-    if share_scale:
-        finite = arr[np.isfinite(arr)]
-        if finite.size:
-            if symmetric:
-                if vmax is None:
-                    vmax = float(np.nanpercentile(np.abs(finite), 98))
-                if vmin is None:
-                    vmin = -vmax
-            else:
-                if vmin is None:
-                    vmin = float(np.nanpercentile(finite, 2))
-                if vmax is None:
-                    vmax = float(np.nanpercentile(finite, 98))
-    times = list(times) if times is not None else list(range(T))
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
+    arr, vmin, vmax, frame = _prepare_movie_frames(parcel_values_t, n_parcels, times, vmin, vmax, share_scale,
+                                                   symmetric, out_dir, prefix, title_fmt)
     frames = []
-    for i in range(T):
-        title = title_fmt.format(t=times[i]) if title_fmt else None
-        png = os.path.join(out_dir, f'{prefix}_{i:03d}.png') if out_dir else None
+    for i in range(arr.shape[0]):
+        title, png = frame(i)
         frames.append(quickbrain_outline_map(
             arr[i], n_parcels=n_parcels, networks=networks, cmap=cmap,
             vmin=vmin, vmax=vmax, title=title, out_png=png, **quickbrain_kwargs))

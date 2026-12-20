@@ -132,7 +132,7 @@ def preprocess(paths):
 torch.manual_seed(0)
 net = Net().eval()
 language_module = net.language
-folder = tempfile.mkdtemp()
+folder = tempfile.mkdtemp()      # 8 small images; remove it with shutil.rmtree(folder) when done
 rows = []
 for index in range(8):
     path = os.path.join(folder, f'{index}.png')
@@ -182,15 +182,15 @@ discovery_labels = ['truthful', 'untruthful'] * 20
 ```python
 from brainscore import load_tool
 
-probe = load_tool("linear-probe", target="language", name="gender")   # a layer name
+probe = load_tool("linear-probe", target="language", name="truthful")   # a layer name
 probe = probe.fit(
     discovery_activity,
     labels=discovery_labels,
     provenance={"checkpoint": "exact model revision", "dataset": "discovery-v1"},
 )
-probe.save("gender-probe.json")
+probe.save("truthful-probe.json")
 
-loaded = load_tool("linear-probe", artifact="gender-probe.json", name="gender")
+loaded = load_tool("linear-probe", artifact="truthful-probe.json", name="truthful")
 probabilities = loaded.predict(evaluation_activity)
 ```
 
@@ -239,10 +239,10 @@ from brainscore.experiments import (
 from brainscore_core.events import Selection
 
 instrumentation = TorchInstrumentation({"language": language_module})
-before = load_tool("linear-probe", artifact="gender-probe.json",
-                   name="gender_before", when="before")
-after = load_tool("linear-probe", artifact="gender-probe.json",
-                  name="gender_after", when="after")
+before = load_tool("linear-probe", artifact="truthful-probe.json",
+                   name="truthful_before", when="before")
+after = load_tool("linear-probe", artifact="truthful-probe.json",
+                  name="truthful_after", when="after")
 
 result = Experiment(
     subject=subject,
@@ -346,7 +346,7 @@ eraser = load_tool("leace", target="language").fit(
     provenance={"checkpoint": "exact revision", "dataset": "discovery-v1"},
 )
 eraser.save("eraser.json")
-loaded = load_tool("leace", artifact="eraser.json", name="erase_gender")
+loaded = load_tool("leace", artifact="eraser.json", name="erase_truthful")
 erased_activity = loaded.transform(evaluation_activity)
 ```
 

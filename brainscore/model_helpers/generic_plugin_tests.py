@@ -11,7 +11,8 @@ writes no extra file. To run it by hand:
 (``conftest.py`` in this folder adds the ``--plugin_directory`` option.)
 
 The checks hold for every subject and use only the subject contract: the
-identifier and the declaration. The subject is loaded once per identifier. A
+identifier and the declaration. The declaration check loads the subject itself;
+the checks after it share one load per identifier (the last one is kept). A
 first check reads the plugin's ``__init__.py``: core's plugin runner reads the
 identifier on one registration line. It then imports the plugin in a new process,
 with each heavy package refused: a registration loads none. The ``__init__.py``

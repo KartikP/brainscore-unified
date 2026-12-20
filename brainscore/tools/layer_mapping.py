@@ -288,6 +288,13 @@ def explore_layer_mapping(features_by_layer: Dict[str, np.ndarray], target: np.n
     return LayerMappingResult(layer_order, per_layer_r, unit_pred, L, T, selection_r, S, alpha)
 
 
+def _null_over_seeds(score, make, n_seeds: int) -> tuple:
+    """``(mean, std)`` of ``score`` over ``n_seeds`` null draws: ``make(np.random.RandomState(seed))`` for the
+    seeds 0, 1, ..."""
+    values = [score(make(np.random.RandomState(seed))) for seed in range(n_seeds)]
+    return float(np.mean(values)), float(np.std(values))
+
+
 def score_approaches(features_by_layer: Dict[str, np.ndarray], target: np.ndarray,
                      result: LayerMappingResult, top_n_layers: int = 3,
                      top_k: int = 100, alpha: float = 1.0,
@@ -318,8 +325,7 @@ def score_approaches(features_by_layer: Dict[str, np.ndarray], target: np.ndarra
         return float(np.nanmedian(per_voxel_train_test(X[L], Y[L], X[T], Y[T], alpha)))
 
     def null_over_seeds(make_X):
-        vals = [score(make_X(np.random.RandomState(s))) for s in range(n_null_seeds)]
-        return float(np.mean(vals)), float(np.std(vals))
+        return _null_over_seeds(score, make_X, n_null_seeds)
 
     best = result.best_layer
     top = result.top_layers(top_n_layers)
@@ -425,8 +431,8 @@ def score_budget_curve(features_by_layer: Dict[str, np.ndarray], target: np.ndar
         return float(np.nanmedian(r))
 
     def null_over_seeds(make_cols):
-        vals = [score(make_cols(np.random.RandomState(s))) for s in range(n_null_seeds)]
-        return round(float(np.mean(vals)), 4), round(float(np.std(vals)), 4)
+        mean, std = _null_over_seeds(score, make_cols, n_null_seeds)
+        return round(mean, 4), round(std, 4)
 
     within, pooled = [], []
     for K in budgets:
@@ -470,7 +476,10 @@ def sweep_model(wrapper, stimuli, target, target_stimulus_ids, layers,
     f_index = {s: i for i, s in enumerate(f_ids)}
     tgt_ids = [str(s) for s in target_stimulus_ids]
     common = [s for s in tgt_ids if s in f_index]
-    yi = [tgt_ids.index(s) for s in common]
+    first = {}                  # the first target row of each stimulus
+    for i, s in enumerate(tgt_ids):
+        first.setdefault(s, i)
+    yi = [first[s] for s in common]
     fi = [f_index[s] for s in common]
     Y = np.asarray(target)[yi]
     feats = {l: feats[l][fi] for l in layers}

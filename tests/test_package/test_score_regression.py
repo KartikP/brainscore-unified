@@ -5,6 +5,7 @@ Nothing is scored: the scorer of each test returns a value and an environment re
 import importlib.util
 import json
 import math
+import os
 import re
 import subprocess
 import threading
@@ -1089,3 +1090,44 @@ def test_the_evidence_texts_for_another_environment_and_the_hmax_rows():
     assert len(hmax) == 3 and all(row['evidence'].endswith(
         'in the proof of 2026-12-08 the three rows were equal to the first proof on the same environment; '
         '0.001 is the fallback for a machine that is not comparable') for row in hmax)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('overwritten', ['table', 'tiers', 'baseline'])
+def test_an_output_that_is_an_input_exits_2_and_leaves_the_input_as_it_was(tmp_path, overwritten):
+    table, tiers, baseline = tmp_path / 'table.json', tmp_path / 'tiers.json', tmp_path / 'baseline.json'
+    table.write_text(regression.TABLE.read_text())
+    tiers.write_text(regression.TIERS.read_text())
+    baseline.write_text('{"rows": []}\n')
+    paths = {'table': table, 'tiers': tiers, 'baseline': baseline}
+    before = {name: path.read_bytes() for name, path in paths.items()}
+    scorer = _scorer()
+    flags = ['--baseline', str(baseline)] if overwritten == 'baseline' else []
+    code = regression.main(['--tier', 'large', '--rows', REFERENCE, '--output', str(paths[overwritten]), *flags],
+                           scorer=scorer, probe=_probe(), table_path=table, tiers_path=tiers)
+    assert code == 2 and scorer.seen == []
+    assert {name: path.read_bytes() for name, path in paths.items()} == before
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('overwritten', ['table', 'tiers', 'baseline', None])
+def test_an_output_that_is_a_hard_link_to_an_input_exits_2(tmp_path, overwritten):
+    """Another name of the same file is the same input: the check compares the files, not their names."""
+    table, tiers, baseline = tmp_path / 'table.json', tmp_path / 'tiers.json', tmp_path / 'baseline.json'
+    table.write_text(regression.TABLE.read_text())
+    tiers.write_text(regression.TIERS.read_text())
+    baseline.write_text('{"rows": []}\n')
+    paths = {'table': table, 'tiers': tiers, 'baseline': baseline}
+    before = {name: path.read_bytes() for name, path in paths.items()}
+    output = tmp_path / 'other-name.json'
+    if overwritten is not None:
+        os.link(paths[overwritten], output)
+    flags = ['--baseline', str(baseline)] if overwritten == 'baseline' else []
+    scorer = _scorer()
+    code = regression.main(['--tier', 'large', '--rows', REFERENCE, '--output', str(output), *flags],
+                           scorer=scorer, probe=_probe(), table_path=table, tiers_path=tiers)
+    assert {name: path.read_bytes() for name, path in paths.items()} == before
+    if overwritten is None:      # another file: scored and written as before
+        assert code in (0, 1) and scorer.seen and json.loads(output.read_text())['rows']
+    else:
+        assert code == 2 and scorer.seen == []

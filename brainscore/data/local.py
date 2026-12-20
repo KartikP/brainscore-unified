@@ -30,9 +30,11 @@ Reading it::
 
     path = local.path(LANA_ATLAS.name)         # raises LocalDataMissing if absent
 
-Seeing what is missing, without running anything (by data identifier)::
+Seeing which local assets are present, without running anything::
 
-    python -m brainscore.data
+    python -c "from brainscore.data import local; print(local.status())"
+
+``python -m brainscore.data`` lists each data identifier with its build command.
 """
 
 import logging
@@ -136,9 +138,9 @@ class _Assets(dict):
     def _import_all(self) -> None:
         if not self._complete:
             self._complete = True
-            from brainscore import _import_plugins
+            from brainscore import _REGISTRIES, _plugins
             try:
-                _import_plugins('data')
+                _plugins._import_plugins('data', registries=_REGISTRIES)
             except BaseException:
                 self._complete = False       # the next read tries again and raises again
                 raise
@@ -252,7 +254,6 @@ def check_benchmark_assets(identifier: str) -> None:
     A data folder that fails to import is a warning here, so it stops no other benchmark. A later
     read of its data or of an asset it declares raises ``LoadError``.
     """
-    from brainscore import LoadError
     try:
         REGISTRY._import_all()
     except LoadError as error:

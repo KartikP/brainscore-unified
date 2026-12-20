@@ -191,3 +191,51 @@ def test_existing_vjepa_checkpoint_needs_no_download(cache, monkeypatch):
     monkeypatch.setattr('urllib.request.urlretrieve', loader)
     assert _download_checkpoint('https://example.org/weights', checkpoint) == checkpoint
     downloads.shutil.disk_usage.assert_not_called()
+
+
+class _StandInNetwork:
+    image_size = (384, 384)
+
+    def half(self):
+        return self
+
+    def eval(self):
+        return self
+
+    def load_state_dict(self, state, strict=True):
+        return None
+
+
+@pytest.mark.parametrize('plugin', ['custom_model_cv_18_dagger_408', 'effnetb1_272x240',
+                                    'pnasnet_large_halfprecision', 'vit_l_32_imagenet1k'])
+def test_a_loader_downloads_with_the_verified_https_context(monkeypatch, plugin):
+    """Each weight download of the loader runs with the HTTPS context it found, which checks certificates."""
+    import importlib
+    import ssl
+    import sys
+    from types import ModuleType
+    import torch
+    from brainscore_core.supported_data_standards.brainio import s3
+    from brainscore_vision.model_helpers.activations import pytorch
+    found, seen = ssl._create_default_https_context, []
+
+    def download(*args, **kwargs):
+        seen.append(ssl._create_default_https_context)
+        return _StandInNetwork() if 'relative_path' not in kwargs else 'weights.pt'
+
+    timm = ModuleType('timm')
+    timm.create_model = download
+    timm.models = ModuleType('timm.models')
+    timm.models.create_model = lambda *args, **kwargs: _StandInNetwork()
+    vit = ModuleType('pytorch_pretrained_vit')
+    vit.ViT = download
+    for name, module in (('timm', timm), ('timm.models', timm.models), ('pytorch_pretrained_vit', vit)):
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setattr(s3, 'load_weight_file', download)
+    monkeypatch.setattr(torch, 'load', lambda *args, **kwargs: {'state_dict': {}})
+    monkeypatch.setattr(pytorch, 'PytorchWrapper', lambda **kwargs: SimpleNamespace(**kwargs))
+    model = importlib.import_module(f'brainscore.models.{plugin}.model')
+    monkeypatch.setattr(model, 'add_activation_modules', lambda network: None, raising=False)
+    model.get_model()
+    assert seen and all(context is found for context in seen)
+    assert found is not ssl._create_unverified_context and ssl._create_default_https_context is found

@@ -19,6 +19,10 @@ from typing import Callable, Iterable, Optional
 import numpy as np
 
 from brainscore_core.contract import Subject
+from brainscore_core.compatibility import ExecutionNotFeasibleError
+from brainscore_core.streaming import StreamEvent
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+import pandas as pd
 
 __all__ = ['responds_in']
 
@@ -40,8 +44,11 @@ def responds_in(space: str, *, identifier: str, regions: Iterable[str], inputs: 
     for name, value in (('identifier', identifier), ('time', time), ('training_data', training_data)):
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f'responds_in needs {name}, a sentence; got {value!r}')
+    if isinstance(regions, str):        # tuple('IT') would be the regions 'I' and 'T'
+        raise TypeError(f'responds_in takes the regions as a collection of names, for example '
+                        f'regions=({regions!r},); got the string {regions!r}')
     regions, inputs = tuple(regions), frozenset(inputs)
-    if isinstance(regions, str) or not regions or not inputs:
+    if not regions or not inputs:
         raise ValueError('responds_in needs the regions the subject answers and the inputs it takes in')
     heads = None if participants is None else tuple(participants)
     facts = {'space': space, 'participants': 'group' if heads is None else list(heads), 'time': time,
@@ -81,9 +88,7 @@ class _Direct(Subject):
         return {f'units:{self._facts["space"]}'}
 
     def participate(self, session) -> None:
-        from brainscore_core.compatibility import ExecutionNotFeasibleError
         from brainscore_core.score_metadata import note_session
-        from brainscore_core.streaming import StreamEvent
         from brainscore_core.streaming_helpers import drain_session_inputs
         outputs = set(session.outputs or ())
         if not outputs or outputs - self._outputs:
@@ -101,7 +106,6 @@ class _Direct(Subject):
 
     def _response(self, predicted, stimuli):
         """One assembly of every head; a wrong form is refused."""
-        from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
         space, size, rows = self._facts['space'], _SPACES[self._facts['space']], len(stimuli)
         if self._heads is None:
             heads = {None: predicted}
@@ -133,7 +137,6 @@ class _Direct(Subject):
 
 def _table(events):
     """The stimuli of a session: ``stimulus_id`` and one column for each input channel, in session order."""
-    import pandas as pd
     rows = {}
     for event in events:
         key = event.meta.get('stimulus_index', event.meta.get('stimulus_id'))

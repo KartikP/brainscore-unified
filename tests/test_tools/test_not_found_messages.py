@@ -19,9 +19,21 @@ def test_says_a_plugin_folder_registers_by_its_presence(load, folder):
         load('no-such-plugin-x7')
     message = str(raised.value)
     assert "'no-such-plugin-x7' not found" in message
-    assert (f'a folder brainscore/{folder}/<name>/ is imported when an identifier on a registry line '
-            'of its __init__.py is asked for') in message
+    assert (f'A folder brainscore/{folder}/<name>/ registers the identifiers on the registry lines '
+            'of its __init__.py') in message
     assert 'a plugin in another package registers when you import that package' in message
+
+
+@pytest.mark.parametrize('load,typed,near', [
+    (brainscore.load_model, 'unified/hmx', 'hmax'),
+    (brainscore.load_tool, 'linear-prob', 'linear-probe'),
+])
+def test_names_the_near_names_of_a_typing_mistake(load, typed, near):
+    with pytest.raises(KeyError) as raised:
+        load(typed)
+    message = str(raised.value)
+    assert f'Near names: {near}' in message
+    assert message.index('Near names') < message.index('lists them all')
 
 
 def test_tool_message_names_the_listing_and_the_registry_line():

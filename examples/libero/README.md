@@ -218,7 +218,7 @@ directory must already contain the weights and normalization files.
 
 The manual steps it performs:
 
-Start `serve_tools.py --port 8000 --steps 0 1` (its default port, 8001, is the bridge's). In the UMI/OpenPI client environment, run:
+Start `serve_tools.py --checkpoint <checkpoint directory> --port 8000 --steps 0 1` (`--checkpoint` is required; its default port, 8001, is the bridge's). In the UMI/OpenPI client environment, run:
 
 ```bash
 python examples/libero/serve_tool_bridge.py \

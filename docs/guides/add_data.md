@@ -141,8 +141,9 @@ except local.LocalDataMissing as missing:
     print(missing)                             # where to get it, where to put it, the command
 ```
 
-Registered datasets in this repository pull from hosted storage with pinned checksums so everyone scores
-against byte-identical data. See the note at the bottom of `templates/new_data/data.py`, and
+Most registered datasets in this repository pull from hosted storage with pinned checksums so everyone scores
+against byte-identical data; a dataset that may not be hosted is built on each machine from its source (`LocalDataMissing`
+above). See the note at the bottom of `templates/new_data/data.py`, and
 `brainscore/data/lahner2024/` for a complete worked example: hosted files loaded with their
 pinned sha1, and the declaration of `Lahner2024-fMRI-timeresolved-motion`, whose one packaging
 command builds its file from the public OpenNeuro source with `reads='brainio'`.

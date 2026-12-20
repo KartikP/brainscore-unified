@@ -112,7 +112,7 @@ def test_an_identifier_registered_in_brainscore_is_refused(package):
 
 
 def test_an_identifier_registered_in_a_domain_package_is_refused(package):
-    vision = brainscore._registered('brainscore_vision', 'metrics', 'metric_registry')
+    vision = brainscore._plugins._registered('brainscore_vision', 'metrics', 'metric_registry')
     if not vision:
         pytest.skip('brainscore_vision is not installed')
     identifier = sorted(vision)[0]

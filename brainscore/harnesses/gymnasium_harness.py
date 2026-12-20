@@ -1,10 +1,12 @@
 """Turn-based Gymnasium evaluation with RGB observations and discrete actions."""
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 import numpy as np
 
 from brainscore_core.environment import DiscreteSpec, MappingSpec, TextSpec
 from brainscore_core.streaming_helpers import run_environment
+
+from brainscore.harnesses.grid_game import _as_int
 
 __all__ = ['MINIGRID_ACTIONS', 'GymnasiumEnvironment', 'play_gym_episode', 'random_gym_policy']
 
@@ -133,7 +135,7 @@ def play_gym_episode(subject, env_id: str, max_steps: int = 60, seed: int = 0,
         'env_id': env_id, 'seed': seed, 'mission': wrapper.mission,
         'solved': None if solved is None else bool(solved),
         'steps': len(responses), 'total_reward': round(wrapper.total_reward, 4),
-        'actions': [None if action is None else int(np.asarray(action).item()) for action in responses],
+        'actions': [_as_int(action) for action in responses],
         'optimal_unknown': True,
     }
 

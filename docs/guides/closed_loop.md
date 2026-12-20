@@ -87,7 +87,7 @@ from brainscore import BrainScoreModel
 
 
 def same(a, b):
-    """Whether two observations are equal; an observation can be a dict of arrays."""
+    """Whether two observations are equal; an observation can be an array or a dict of arrays."""
     if isinstance(a, dict) and isinstance(b, dict):
         return a.keys() == b.keys() and all(same(a[key], b[key]) for key in a)
     return np.array_equal(a, b)
@@ -103,7 +103,7 @@ class TurnWhenBlocked:
         self.history.clear()
 
     def __call__(self, row):
-        observation = row['observation']
+        observation = row['vision:image']      # the picture of the board
         blocked = bool(self.history) and same(self.history[-1][0], observation)
         action = (self.history[-1][1] + 1) % 4 if blocked else 0   # 4 directions; 0 is the first
         self.history.append((observation, action))
@@ -116,8 +116,10 @@ subject = BrainScoreModel(identifier='turn-when-blocked', policy=TurnWhenBlocked
 score = brainscore.score(subject, 'GridGame-reach-5x5')   # 15 episodes, so 15 resets
 ```
 
-The grid game's observation is a dict of arrays, so the policy compares observations
-with `same`; `==` on two arrays is an array, not one truth value.
+The grid game sends the board under its input channel (`row['vision:image']`, an array), so the
+policy compares pictures with `same`; `==` on two arrays is an array, not one truth value.
+`row['observation']` holds the instruction, the legal actions and `_state`, the true state
+for the oracle only: a policy does not read it.
 
 The model calls `reset()` of the object given as `policy=` when an episode begins (every
 `begin` signal: at the start of each closed-loop session, and of each trial when the

@@ -62,9 +62,12 @@ def _fitting_data(activity: Any, labels: Any, target: Selection) -> tuple[np.nda
     return values, units, labels
 
 
+def _fitting_sha256(values: np.ndarray, units, labels: np.ndarray) -> str:
+    """The digest of the fitting examples: their values, units and labels."""
+    return hashlib.sha256(values.tobytes() + _canonical([list(units), labels.tolist()]).encode()).hexdigest()
+
+
 def _fitting_provenance(values: np.ndarray, units: tuple[int, ...], labels: np.ndarray,
                         supplied: dict | None = None) -> dict:
     return {**(supplied or {}), 'n_fitting_examples': len(values), 'fitting_dtype': 'float64',
-            'numpy_version': np.__version__,
-            'fitting_sha256': hashlib.sha256(
-                values.tobytes() + _canonical([list(units), labels.tolist()]).encode()).hexdigest()}
+            'numpy_version': np.__version__, 'fitting_sha256': _fitting_sha256(values, units, labels)}

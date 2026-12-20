@@ -36,12 +36,17 @@ import stat
 import sys
 import tempfile
 import warnings
+import importlib.util
 
 from brainscore import data_builder_registry
-from brainscore.data import local
+import brainscore.data.local as local
 from brainscore.data._local_build import write_new
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
+from brainscore import _plugins
 from brainscore_core.supported_data_standards import sha1_hash
+import numpy as np
+import pandas as pd
+import xarray as xr
 
 __all__ = ['source_folder', 'TOLERANCE', 'brainio_home', 'listing']
 
@@ -160,19 +165,17 @@ def source_folder(name: str) -> Path:
 def _identifiers_of(data_identifier: str) -> tuple:
     """The data identifiers that the build of ``data_identifier`` makes (the keys of its one factory), in the order of
     the registration lines; ``(data_identifier,)`` when no builder is registered under it."""
-    from brainscore import _registered
     factory = data_builder_registry.get(data_identifier)
-    order = list(_registered('brainscore', 'data', 'data_builder_registry'))
+    order = list(_plugins._registered('brainscore', 'data', 'data_builder_registry'))
     keys = [key for key, value in dict.items(data_builder_registry) if value is factory]
     return tuple(sorted(keys, key=lambda key: order.index(key) if key in order else len(order))) or (data_identifier,)
 
 
 def _builder(data_identifier: str) -> DataBuilder:
     if data_identifier not in data_builder_registry:
-        from brainscore import _not_found, _registered
-        known = set(dict.keys(data_builder_registry)) | set(_registered('brainscore', 'data', 'data_builder_registry'))
+        from brainscore import _known, _not_found
         raise ValueError(_not_found('Data', data_identifier, 'the unified data builder', 'data',
-                                    '`python -m brainscore.data`', near=known).args[0])
+                                    '`python -m brainscore.data`', near=_known(data_builder_registry)).args[0])
     return data_builder_registry[data_identifier]()
 
 
@@ -244,12 +247,10 @@ def _read(path: Path):
     stays text); a netCDF file as xarray loads it; JSON as its structure.
     """
     if path.suffix == '.csv':
-        import pandas as pd
         return pd.read_csv(path, keep_default_na=False)
     if path.suffix == '.json':
         return json.loads(path.read_text())
     if path.suffix == '.nc':
-        import xarray as xr
         with xr.open_dataset(path) as data:
             return data.load()
     return NO_PARSER
@@ -267,7 +268,6 @@ def _counts(content) -> str:
 def _array_differences(built, expected, where: str, exact: bool = False) -> list:
     """Type kind and shape exactly; missing values at the same places; each float within the tolerance
     of its own expected value (``exact``: equal); every other value equal."""
-    import numpy as np
     built, expected = np.asarray(built), np.asarray(expected)
     if built.dtype.kind != expected.dtype.kind or built.shape != expected.shape:
         return [f'{where}: type {built.dtype.kind} shape {built.shape} != type {expected.dtype.kind} '
@@ -375,7 +375,6 @@ _PIECE = 1 << 22        # values read at a time: the record of a large array add
 
 def _pieces(values):
     """The values of an array in C order, ``_PIECE`` at a time: a view of a contiguous array, else small copies."""
-    import numpy as np
     flat = values.reshape(-1) if values.flags.c_contiguous else values.flat
     for start in range(0, values.size, _PIECE):
         yield np.asarray(flat[start:start + _PIECE])
@@ -383,7 +382,6 @@ def _pieces(values):
 
 def _sampled(values):
     """The float64 values of an array at its sample positions, which the seed 0 and its size give."""
-    import numpy as np
     positions = np.random.default_rng(0).choice(values.size, min(values.size, _SAMPLE), replace=False)
     found = values[np.unravel_index(positions, values.shape)] if values.ndim else values.reshape(1)[positions]
     return found.astype(np.float64)       # by index: no copy of the whole array
@@ -392,7 +390,6 @@ def _sampled(values):
 def _places(values) -> tuple:
     """``(sha1, count of missing values)`` of each value coded as one byte: 0 (finite), 1 (missing),
     2 (+infinity) or 3 (-infinity)."""
-    import numpy as np
     digest, missing = hashlib.sha1(), 0
     for piece in _pieces(values):
         code = np.isnan(piece).view(np.uint8)
@@ -408,7 +405,6 @@ _STATISTICS = ('minimum', 'maximum', 'mean', 'deviation')
 def _statistics(values) -> dict:
     """Minimum, maximum, mean and standard deviation of the finite values (float64), or ``None`` each; read
     in pieces in two passes (the sum, then the squares about the mean)."""
-    import numpy as np
     finite = lambda piece: piece if np.isfinite(piece).all() else piece[np.isfinite(piece)]   # noqa: E731
     count, total, low, high = 0, 0.0, np.inf, -np.inf
     for piece in map(finite, _pieces(values)):
@@ -446,7 +442,6 @@ def _record_differences(content, record: dict, gaps: list | None = None) -> list
     """What differs from the record: structure, names, dimensions, type kind, shape, exact digests and
     places exactly; each sampled value by the rule of ``_array_differences``; each statistic within
     ``TOLERANCE * max(1, largest absolute value of the record)``. ``gaps`` gets the largest sampled gaps."""
-    import numpy as np
     kind = 'table' if hasattr(content, 'columns') else 'netcdf' if hasattr(content, 'data_vars') else 'other'
     if kind != record['kind'] or record['sample'] != _SAMPLE:
         return [f"a {kind} file with a sample of {_SAMPLE} != a {record['kind']} record with a sample of "
@@ -494,7 +489,6 @@ def brainio_home() -> Path:
 def _packaging_folder(builder: DataBuilder) -> Path | None:
     """The plugin's ``data_packaging`` folder: the folder of the build script, or ``None`` when the
     script (or its package) does not exist yet. A missing dependency of an existing package is raised."""
-    import importlib.util
     module = shlex.split(builder.build)[2]
     try:
         spec = importlib.util.find_spec(module)
@@ -650,72 +644,11 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
                      for kind in ('build', 'work'))
     placed, keep = {}, False
     try:
-        try:
-            _run(builder.build, native, staging, work, part or '', given)
-        except FileNotFoundError as missing:
-            if builder.fetches:
-                raise
-            # A required input the script did not find: the source is incomplete.
-            raise LocalDataMissing(_missing(name, builder, native, str(missing), identifiers)) from missing
-        staging.chmod(0o700)    # private again, whatever mode the script gave it
-        note, unverified = staging / '.not-verified', []
-        if note.is_file():
-            unverified = note.read_text().splitlines()
-            note.unlink()
-        for line in unverified:
-            print(f'Not verified: {line}', flush=True)
-        origin = {'not verified': unverified} if unverified else {}     # in the entry of each file of this run
+        unverified = _run_script(name, builder, native, staging, work, part, given, identifiers)
         keep = True             # from here a completed build is kept when the check fails or stops
-        kept = (f'The built files are kept in this folder, which this call made; nothing reached {destination}:'
-                f'\n    {staging}\nA new run of the command builds again. The folder can be deleted when it is no '
-                'longer needed.')
-        try:
-            files, problems, recorded = {}, [], _expected(name, builder)
-            for path in sorted(p for p in staging.rglob('*') if p.is_file()):
-                if path.is_symlink():
-                    raise ValueError('a data script must not create symlinks')
-                relative = path.relative_to(staging).as_posix()
-                content = _read(path)
-                entry = files[relative] = {'bytes': path.stat().st_size, 'sha1': sha1_hash(path),
-                                           'counts': '' if content is NO_PARSER else _counts(content),
-                                           'digest': None if content is NO_PARSER else _content_digest(content),
-                                           **origin}
-                entry['check'], problem = _check(builder, recorded.get(relative, {}), relative, entry, content)
-                if problem:
-                    problems.append(f'  {relative}: {problem}')
-        except BaseException as failure:
-            if not isinstance(failure, Exception):      # an interrupt stays an interrupt, with the kept path
-                failure.add_note(kept)
-                raise
-            raise RuntimeError(f'The check of the built {shown} files stopped: {failure}\n{kept}') from failure
-        if part and not any(_of_part(relative, part) for relative in files):
-            problems.append(f'  the script wrote no file of the part {part}: a part is written under the folder of its '
-                            'name or as flat files whose names start with it and "_", and --part names it')
-        for relative in files if part else ():
-            if _of_part(relative, part):
-                files[relative]['part'] = part      # build.json lists the files of each part
-        problems += [f'  {relative}: a file of an unfinished step (".part"): the script stopped before it was '
-                     'complete' for relative in files if '.part' in Path(relative).suffixes]
-        if problems:
-            raise ValueError('\n'.join([f'The check of the built {shown} files failed.', *problems, kept]))
+        files = _checked_build(builder, staging, destination, part, shown, unverified, name)
         keep = False
-        for entry in [staging, *staging.rglob('*')]:    # keep packaged data private: some sources forbid redistribution
-            entry.chmod(0o700 if entry.is_dir() else 0o600)
-        if record is not None:
-            _add_part(shown, builder, staging, destination, part, files, record)
-        else:
-            (staging / 'build.json').write_text(json.dumps(
-                {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files,
-                 **({'parts': [part]} if part else {}), **({'not verified': unverified} if unverified else {})},
-                indent=2, allow_nan=False) + '\n')
-            (staging / 'build.json').chmod(0o600)
-            if os.path.lexists(destination):
-                raise FileExistsError('the output appeared during the build; nothing replaced')
-            # Publish last, after the record and the permissions, so that little can fail after it. A hosted
-            # file is published only when it is the registered file, so it stays when a later step fails.
-            if builder.reads == 'brainio' and destination == read_place:
-                _place_hosted(builder, staging, files, placed)
-            os.rename(staging, destination)     # never replaces a folder that holds a file
+        _publish(name, builder, staging, destination, read_place, part, files, record, unverified, placed, shown)
     except BaseException as failure:
         if not placed:
             raise
@@ -731,6 +664,88 @@ def _package(name: str, builder: DataBuilder, native: Path, destination: Path, r
             shutil.rmtree(staging)
     _report(name, builder, destination, read_place, files, placed, shown)
     return destination
+
+
+def _run_script(name: str, builder: DataBuilder, native: Path, staging: Path, work: Path, part: str | None,
+                given: bool, identifiers: tuple) -> list:
+    """Run the data script into ``staging``; return the lines of its ``.not-verified`` note, printed here."""
+    try:
+        _run(builder.build, native, staging, work, part or '', given)
+    except FileNotFoundError as missing:
+        if builder.fetches:
+            raise
+        # A required input the script did not find: the source is incomplete.
+        raise LocalDataMissing(_missing(name, builder, native, str(missing), identifiers)) from missing
+    staging.chmod(0o700)    # private again, whatever mode the script gave it
+    note, unverified = staging / '.not-verified', []
+    if note.is_file():
+        unverified = note.read_text().splitlines()
+        note.unlink()
+    for line in unverified:
+        print(f'Not verified: {line}', flush=True)
+    return unverified
+
+
+def _checked_build(builder: DataBuilder, staging: Path, destination: Path, part: str | None, shown: str,
+                   unverified: list, name: str) -> dict:
+    """The entry of each built file, by its path in ``staging``; a check that fails or stops names the kept folder."""
+    origin = {'not verified': unverified} if unverified else {}     # in the entry of each file of this run
+    kept = (f'The built files are kept in this folder, which this call made; nothing reached {destination}:'
+            f'\n    {staging}\nA new run of the command builds again. The folder can be deleted when it is no '
+            'longer needed.')
+    try:
+        files, problems, recorded = {}, [], _expected(name, builder)
+        for path in sorted(p for p in staging.rglob('*') if p.is_file()):
+            if path.is_symlink():
+                raise ValueError('a data script must not create symlinks')
+            relative = path.relative_to(staging).as_posix()
+            content = _read(path)
+            entry = files[relative] = {'bytes': path.stat().st_size, 'sha1': sha1_hash(path),
+                                       'counts': '' if content is NO_PARSER else _counts(content),
+                                       'digest': None if content is NO_PARSER else _content_digest(content),
+                                       **origin}
+            entry['check'], problem = _check(builder, recorded.get(relative, {}), relative, entry, content)
+            if problem:
+                problems.append(f'  {relative}: {problem}')
+    except BaseException as failure:
+        if not isinstance(failure, Exception):      # an interrupt stays an interrupt, with the kept path
+            failure.add_note(kept)
+            raise
+        raise RuntimeError(f'The check of the built {shown} files stopped: {failure}\n{kept}') from failure
+    if part and not any(_of_part(relative, part) for relative in files):
+        problems.append(f'  the script wrote no file of the part {part}: a part is written under the folder of its '
+                        'name or as flat files whose names start with it and "_", and --part names it')
+    for relative in files if part else ():
+        if _of_part(relative, part):
+            files[relative]['part'] = part      # build.json lists the files of each part
+    problems += [f'  {relative}: a file of an unfinished step (".part"): the script stopped before it was '
+                 'complete' for relative in files if '.part' in Path(relative).suffixes]
+    if problems:
+        raise ValueError('\n'.join([f'The check of the built {shown} files failed.', *problems, kept]))
+    return files
+
+
+def _publish(name: str, builder: DataBuilder, staging: Path, destination: Path, read_place: Path, part: str | None,
+             files: dict, record, unverified: list, placed: dict, shown: str) -> None:
+    """Make the checked build private and publish it: a new part of ``record``, or the new folder ``destination``.
+    ``placed`` gets each hosted file that is published."""
+    for entry in [staging, *staging.rglob('*')]:    # keep packaged data private: some sources forbid redistribution
+        entry.chmod(0o700 if entry.is_dir() else 0o600)
+    if record is not None:
+        _add_part(shown, builder, staging, destination, part, files, record)
+    else:
+        (staging / 'build.json').write_text(json.dumps(
+            {'schema_version': 4, 'name': name, 'source': builder.source, 'files': files,
+             **({'parts': [part]} if part else {}), **({'not verified': unverified} if unverified else {})},
+            indent=2, allow_nan=False) + '\n')
+        (staging / 'build.json').chmod(0o600)
+        if os.path.lexists(destination):
+            raise FileExistsError('the output appeared during the build; nothing replaced')
+        # Publish last, after the record and the permissions, so that little can fail after it. A hosted
+        # file is published only when it is the registered file, so it stays when a later step fails.
+        if builder.reads == 'brainio' and destination == read_place:
+            _place_hosted(builder, staging, files, placed)
+        os.rename(staging, destination)     # never replaces a folder that holds a file
 
 
 def _of_part(relative: str, part: str) -> bool:
@@ -791,7 +806,6 @@ def _same_file(built: Path, existing: Path) -> bool:
     if sha1_hash(built) == sha1_hash(existing):
         return True
     if built.suffix == '.npz':
-        import numpy as np
         with np.load(built) as one, np.load(existing) as other:
             return set(one) == set(other) and not any(
                 _array_differences(one[key], other[key], key, exact=True) for key in one)
@@ -875,6 +889,9 @@ def _report(name: str, builder: DataBuilder, destination: Path, read_place: Path
         largest = entry.get('largest sampled difference')
         print(f"    check: {entry['check']}" + ('' if largest is None else f' (the largest sampled difference {largest:.6g})'))
     # (i) where the data is now, (ii) whether the benchmarks read it there, (iii) the check.
+    # the built files that the loader reads from the local build
+    built = [relative for relative, entry in files.items()
+             if name in _READS_LOCAL_BUILD and entry['check'] in _READABLE[1:]]
     if placed:
         print('The data is now in:')
         for place in placed.values():
@@ -885,8 +902,6 @@ def _report(name: str, builder: DataBuilder, destination: Path, read_place: Path
     if destination != read_place:
         if builder.reads == 'brainio':
             identical = [relative for relative, entry in files.items() if entry['check'] == 'identical']
-            built = [relative for relative, entry in files.items()
-                     if name in _READS_LOCAL_BUILD and entry['check'] in _READABLE[1:]]
             other = [relative for relative in files if relative not in identical + built]
             step = f'The loader reads a hosted file only at {brainio_home()}/<sha1>/<file name>.'
             if identical:
@@ -903,8 +918,6 @@ def _report(name: str, builder: DataBuilder, destination: Path, read_place: Path
         else:
             step = builder.writes
     elif builder.reads == 'brainio':
-        built = [relative for relative, entry in files.items()
-                 if name in _READS_LOCAL_BUILD and entry['check'] in _READABLE[1:]]
         kept = [relative for relative in files if Path(relative).name in builder.sha1
                 and relative not in placed and relative not in built]
         unread = [relative for relative in files if Path(relative).name not in builder.sha1]

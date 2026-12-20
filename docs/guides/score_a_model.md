@@ -4,6 +4,8 @@ This page scores a real model on real brain data and says what the number means.
 
 ## Your first score
 
+To check the install first, with no download, see [No download? Check your install](#no-download-check-your-install).
+
 This scores the activity of AlexNet against recordings from macaque IT cortex:
 
 ```python

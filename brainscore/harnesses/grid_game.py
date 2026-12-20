@@ -5,7 +5,7 @@ form: the rendered frame on ``vision:image`` or the text board on ``text``. The 
 """
 import zlib
 from types import SimpleNamespace
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
 import numpy as np
 
@@ -27,6 +27,11 @@ _GRID = (200, 200, 200)
 _AGENT = (40, 90, 220)     # blue player
 _GOAL = (40, 190, 70)      # green goal
 _WALL = (30, 30, 30)
+
+
+def _as_int(action) -> Optional[int]:
+    """An applied action as a plain int; ``None`` (an invalid move) stays None."""
+    return None if action is None else int(np.asarray(action).item())
 
 
 def _or_invalid_move(moves: DiscreteSpec):
@@ -292,7 +297,7 @@ def play_game(subject, env: GridGame, max_steps: Optional[int] = None,
         if not session.complete:
             raise RuntimeError('The grid episode ended before it was complete.')
     # None is an invalid move: the agent stayed for that step (rule 4.12).
-    actions = [None if event.payload is None else int(np.asarray(event.payload).item()) for event in applied]
+    actions = [_as_int(event.payload) for event in applied]
     taken = len(actions)
     return {
         'solved': wrapper.solved,

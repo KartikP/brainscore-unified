@@ -5,6 +5,10 @@ answer of a pair that the statement refuses before the weights load. ``load_mode
 the loaded model, so that the statement cannot become wrong unnoticed.
 """
 
+from brainscore_core.compatibility import CompatibilityError, check_compatibility
+from brainscore_core.contract import Subject
+from brainscore._model.owners import _PART_FORMATS
+
 
 class _Declared:
     """A model factory that works as the factory it wraps and states ``inputs`` and ``outputs``."""
@@ -37,14 +41,20 @@ def declares(factory, *, inputs, outputs):
     return _Declared(factory, inputs, outputs)
 
 
+def _split_registry(model_identifier: str) -> tuple:
+    """``(registry, name)`` of a model identifier: ``('unified', <name>)`` for ``unified/<name>``, ``('legacy',
+    <name>)`` for ``legacy/<name>``, and ``(None, model_identifier)`` for a plain identifier."""
+    registry, _, name = model_identifier.partition('/')
+    return (registry, name) if registry in ('unified', 'legacy') else (None, model_identifier)
+
+
 def statement(model_identifier: str):
     """``(name, statement)`` when ``model_identifier`` (also ``unified/<name>``) resolves to a unified registration
     that states its channels, else None. ``legacy/<name>`` never does."""
     from brainscore import model_registry
-    registry, _, name = model_identifier.partition('/')
+    registry, name = _split_registry(model_identifier)
     if registry == 'legacy':
         return None
-    name = name if registry == 'unified' else model_identifier
     factory = model_registry.get(name)
     return (name, factory) if isinstance(factory, _Declared) else None
 
@@ -62,9 +72,6 @@ def refusal(name: str, stated: _Declared, benchmark):
     A refusal that names a format which a wired part can derive (``statement_hint`` of ``_model/owners.py``,
     for example ``behavior:choice`` by a readout's argmax) is also left to that check: only the loaded model tells
     whether the answer adds the line to write, and the early answer must be the same as the late one."""
-    from brainscore_core.compatibility import CompatibilityError, check_compatibility
-    from brainscore_core.contract import Subject
-    from brainscore._model.owners import _PART_FORMATS
     derivable = {channel for formats in _PART_FORMATS.values() for channel, how in formats.items()
                  if how not in (None, 'link')}
 

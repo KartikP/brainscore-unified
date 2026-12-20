@@ -35,10 +35,14 @@ import re
 import warnings
 from pathlib import Path
 from typing import Callable, Optional, Sequence, Tuple, Union
+import io
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.responses import Choice
+from brainscore_core.streaming import StreamEvent
+import numpy as np
 from brainscore.model_helpers.replies import row_parts
+from brainscore._model import parts
 
 __all__ = [
     'answer_text', 'PROVIDERS', 'build_api_answer', 'build_api_reply', 'read_action', 'reply_client',
@@ -137,7 +141,6 @@ def _with_meta(text, reasoning, token_usage, stop=None, dropped=()):
     for example ``'content_filtered'``); and ``dropped_blocks``, the types of the
     reply's parts that are not text and are not read (a tool use, for example).
     The text alone when it gives none of them."""
-    from brainscore_core.streaming import StreamEvent
     stop = stop if isinstance(stop, str) and stop not in _NORMAL_ENDS else None
     stop = 'max_tokens' if stop in _TOKEN_LIMIT else stop
     dropped = [str(kind) for kind in dropped] if isinstance(dropped, (list, tuple)) else []
@@ -312,7 +315,6 @@ def _one_turn(call, model, system, text, image, max_tokens) -> str:
     an OpenAI-compatible endpoint (or a custom client) gets the text before
     the image and a temperature of 0.
     """
-    from brainscore_core.streaming import StreamEvent
     text_part = [{'type': 'text', 'text': text}]
     image_part = ([] if image is None
                   else [{'type': 'image', 'media_type': image[0], 'data': image[1]}])
@@ -331,7 +333,6 @@ def _one_turn_settings(call, model, max_tokens) -> dict:
 def _state_settings(part, provider_name, model, settings) -> None:
     """State the provider, the model and the generation settings of ``part`` in the running
     session's part log, as a caching wrapper states its settings (the score's provenance)."""
-    from brainscore._model import parts
     log = parts.active()
     if log is not None:
         log.settings.setdefault(id(part), set()).add(
@@ -345,8 +346,11 @@ _CACHE_FORM = 'exact-text-v1'
 
 
 class _ResponseCache:
-    """Tiny disk cache: sha256 key -> response string, one JSON file per key.
-    Pins outputs so re-runs are free and bit-reproducible despite a live model."""
+    """Tiny disk cache: sha256 key -> response, one JSON file per key.
+    Pins outputs so re-runs are free and bit-reproducible despite a live model.
+
+    A response is a string, or for a reply with extra data (``build_api_reply``) a dict
+    ``{'text': ..., 'meta': ...}`` that the reply turns back into its ``StreamEvent``."""
 
     def __init__(self, cache_dir: Union[str, Path]):
         self.dir = Path(os.path.expanduser(str(cache_dir)))
@@ -526,7 +530,6 @@ def build_api_reply(
 
     def reply(prompt):
         from brainscore_core.responses import Text
-        from brainscore_core.streaming import StreamEvent
         response = prompt.response
         settings = {'max_tokens': max_tokens}
         if isinstance(response, Text):
@@ -571,8 +574,6 @@ def build_api_reply(
 
 def _encode_frame(frame, resize: int = 384) -> Tuple[str, str]:
     """A numpy RGB frame -> (media_type, base64 PNG)."""
-    import io
-    import numpy as np
     from PIL import Image
     img = Image.fromarray(np.asarray(frame).astype('uint8'))
     if resize:
@@ -617,8 +618,6 @@ _AFTER_AN_ACT = '.,;:!?'
 def reply_client(reply: Callable) -> Callable:
     """A model's own ``reply`` part as an ``build_api_policy`` client: ``(model, system, messages, settings)`` -> text,
     so it is asked as an API model is. A picture arrives as base64 data."""
-    import base64
-    import io
     from brainscore_core.responses import Prompt, Text
 
     def local_model(model, system, messages, settings):
@@ -674,7 +673,6 @@ def build_api_policy(
     for no-op detection). Read it to watch *why* the model moved;
     ``.trace.clear()`` to reset between rollouts.
     """
-    from brainscore_core.streaming import StreamEvent
 
     call = provider if callable(provider) else PROVIDERS[provider]
     provider_name = getattr(provider, '__name__', str(provider))
@@ -734,22 +732,21 @@ def build_api_policy(
             board = row['text']
             image = None
             payload = hashlib.sha256(str(board).encode('utf-8')).hexdigest()[:16]
-            prompt = (
+            seen = (
                 "You control an agent in a grid world. Read the text board below (P is the player, G the goal, "
                 "# a wall, . an empty cell) and choose the single best next action.\n"
-                f"Mission: {instruction}\n\n{board}\n\n"
-                f"Available actions (reply with the NUMBER):\n{menu}"
-                f"{_history_block(legal, payload)}\n\n{tail}")
+                f"Mission: {instruction}\n\n{board}\n\n")
         else:
             media, b64 = _encode_frame(row['vision:image'], frame_resize)
             image = (media, b64)
             payload = hashlib.sha256(b64.encode('utf-8')).hexdigest()[:16]
-            prompt = (
+            seen = (
                 "You control an agent in a grid world. Look at the image and "
                 "choose the single best next action.\n"
-                f"Mission: {instruction}\n\n"
-                f"Available actions (reply with the NUMBER):\n{menu}"
-                f"{_history_block(legal, payload)}\n\n{tail}")
+                f"Mission: {instruction}\n\n")
+        # The menu, the recent moves and the tail are the same for both forms (the prompt is part of the cache key).
+        prompt = (f"{seen}Available actions (reply with the NUMBER):\n{menu}"
+                  f"{_history_block(legal, payload)}\n\n{tail}")
 
         from brainscore.model_helpers.provenance import state_settings_as
         state_settings_as(settings={'provider': provider_name, 'model': model,

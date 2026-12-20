@@ -156,7 +156,6 @@ def report(*, lock=False):
 
     Without ``lock``, a difference from the full lock of this platform is information: only
     the count is printed. With ``lock``, each difference is listed and counted as a problem."""
-    strict = lock
     lines, problems = [], 0
 
     lines.append(f'interpreter  {sys.executable}')
@@ -203,20 +202,20 @@ def report(*, lock=False):
     # Also in every score's software: the threads change the last digits, so they must be equal too.
     lines.append(f'math threads             {math_threads()}')
 
-    lock = _lock_file()
+    lock_file = _lock_file()
     lines.append('')
-    if lock is None:
+    if lock_file is None:
         lines.append('full lock    none for this platform; the bounds above apply '
                      f'(locked platforms: {", ".join(" ".join(key) for key in LOCKS)})')
         lines.append('             other package versions are expected here, and a score made here is never compared bit '
                      'for bit with one of a locked platform: the environment fingerprints differ')
     else:
-        differences = lock_differences(read_lock(lock), _installed_distributions())
-        python = python_difference(read_lock_python(lock), platform.python_version())
+        differences = lock_differences(read_lock(lock_file), _installed_distributions())
+        python = python_difference(read_lock_python(lock_file), platform.python_version())
         if python:
             differences.insert(0, python)
-        lines.append(f'full lock    {lock.name}: {len(differences)} package(s) differ')
-        if strict:
+        lines.append(f'full lock    {lock_file.name}: {len(differences)} package(s) differ')
+        if lock:
             for difference in differences:
                 lines.append(f'  XX {difference}')
             problems += len(differences)
@@ -253,7 +252,7 @@ def report(*, lock=False):
             lines.append('Dependency mismatches can make scoring wrong rather than merely broken: '
                          'install with the pinned versions (unified/install/setup.sh, or pip install '
                          'with -c unified/install/v2-constraints.txt; see the unified README).')
-        if lock is not None and strict:
+        if lock_file is not None and lock:
             lines.append('On this platform `bash setup.sh --lock` installs every package at the '
                          'version of the full lock (unified/docs/guides/install.md).')
     else:

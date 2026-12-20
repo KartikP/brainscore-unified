@@ -7,7 +7,8 @@
 
 Rows: the tier's rows of ``--machine`` in ``tests/fixtures/regression-tiers.json``, or the ids
 ``<kind>:<subject>:<benchmark>`` of ``--rows``; ``--pairs`` adds pairs the table does not hold
-(``reported``). A new process first records the environment; with ``--require-bit-for-bit`` a
+(``reported``) to the rows of ``--rows``. ``--rows`` or ``--pairs`` replaces the tier's rows: ``--pairs``
+alone scores only its pairs. A new process first records the environment; with ``--require-bit-for-bit`` a
 fingerprint or accelerator that differs from a selected reference row stops the run (exit 3,
 nothing scored). A ``planned`` entry of a tier is printed as "planned, not run" and listed in the
 result; it is never scored and never changes the exit code (a planned legacy row is scored only
@@ -203,11 +204,17 @@ COMMITS_NOTE = ('The commits of the code under test and of the stored runs were 
                 'and thread record are stated and equal, and all four commits of the code under test are known.')
 
 
+def _software_projection(name: str, math_threads, environments: dict) -> dict:
+    """The environment values of a stored measurement: the fingerprint and the accelerator of its environment
+    ``name``, and its math threads."""
+    environment = environments.get(name) or {}
+    return {'environment_fingerprint': environment.get('fingerprint'),
+            'accelerator': environment.get('accelerator'), 'math_threads': math_threads}
+
+
 def _reference_software(row: dict, environments: dict) -> dict:
     """The environment values of a reference row's stored measurement."""
-    environment = environments.get(row['environment']) or {}
-    return {'environment_fingerprint': environment.get('fingerprint'),
-            'accelerator': environment.get('accelerator'), 'math_threads': row.get('math_threads')}
+    return _software_projection(row['environment'], row.get('math_threads'), environments)
 
 
 def same_environment(first: dict, second: dict, keys=('environment_fingerprint', 'accelerator', 'math_threads')) -> bool:
@@ -263,9 +270,7 @@ def compare(row: dict, environments: dict, scored: dict) -> dict:
 
 def _exact_software(exact: dict, environments: dict) -> dict:
     """The environment values of a production row's ``exact`` measurement."""
-    environment = environments.get(exact['environment']) or {}
-    return {'environment_fingerprint': environment.get('fingerprint'),
-            'accelerator': environment.get('accelerator'), 'math_threads': exact.get('math_threads')}
+    return _software_projection(exact['environment'], exact.get('math_threads'), environments)
 
 
 def environment_mismatch(rows: List[dict], environments: dict, probed: dict) -> List[str]:
@@ -618,39 +623,88 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
         args = _parser().parse_args(argv)
     except SystemExit as error:
         return EXIT_USAGE if error.code else EXIT_OK
+    overwritten = _output_on_an_input(args.output, table_path, tiers_path, args.baseline)
+    if overwritten:     # refused before any write: the error report would replace the input itself
+        print(f'error: --output is {overwritten}; give another path', file=sys.stderr)
+        return EXIT_USAGE
     output = {'tier': args.tier, 'machine': args.machine, 'require_bit_for_bit': args.require_bit_for_bit,
               'mode': 'rebuild' if args.baseline else 'image', 'rows': [], 'exit_code': EXIT_USAGE}
     try:
-        if args.baseline and args.require_bit_for_bit:
-            raise SetupError('--baseline compares two passes and is never bit for bit: '
-                             'do not give --require-bit-for-bit')
-        if args.candidate_table and Path(args.candidate_table).resolve() == Path(table_path).resolve():
-            raise SetupError('--candidate-table is the table itself; give another path')
-        table, tiers = load_table(table_path), load_tiers(tiers_path)
-        requested, pairs = (None if text is None else [item.strip() for item in text.split(',') if item.strip()]
-                            for text in (args.rows, args.pairs))
-        if requested == [] or pairs == []:
-            raise SetupError('--rows or --pairs names nothing')
-        rows = select_rows(table, tiers, args.tier, requested, pairs, args.machine)
-        lanes = tiers[args.tier].get('lanes', 1) if args.lanes is None else args.lanes
-        if lanes < 1 or args.row_timeout_factor <= 0:
-            raise SetupError('--lanes and --row-timeout-factor must be positive')
-        if args.store_root:
-            store_root = Path(args.store_root)
-            if store_root.exists() and (not store_root.is_dir() or any(store_root.iterdir())):
-                raise SetupError(f'--store-root {store_root} is not an empty folder')
-            store_root.mkdir(parents=True, exist_ok=True)
-        import brainscore_core.environment_check  # noqa: F401  (a setup error, before any scoring)
-        baseline = load_baseline(args.baseline, rows) if args.baseline else None
-        probed = (probe or probe_environment)()
-        if baseline is not None and not (commits_known(probed.get('code_commits'))
-                                         and baseline.get('code_commits') == probed.get('code_commits')):
-            raise SetupError('the baseline has other code commits: a difference would not come from the packages only')
+        table, tiers, rows, lanes, baseline, probed = _setup(args, probe, table_path, tiers_path)
     except (SetupError, ImportError, RuntimeError) as error:
         print(f'error: {error}', file=sys.stderr)
         output['error'] = str(error)
         Path(args.output).write_text(json.dumps(output, indent=2, allow_nan=False) + '\n')
         return EXIT_USAGE
+    _state_run(output, args, table, tiers, rows, lanes, probed)
+    start = time.monotonic()
+    results, code = _score_rows(output, args, table, rows, lanes, probed, scorer)
+    if baseline is not None:
+        code = _compare_with_baseline(output, args, rows, results, baseline)
+    total = round(time.monotonic() - start, 2)
+    output.update({
+        'rows': results,
+        'counts': {status: sum(entry['status'] == status for entry in results)
+                   for status in (REBUILD_VERDICTS if baseline is not None else STATUSES)},
+        'total_runtime_sec': total,
+        'within_budget': total <= tiers[args.tier]['budget_minutes'] * 60,
+        'exit_code': code})
+    if args.candidate_table:
+        output['candidate_table'] = {'path': args.candidate_table,
+                                     **write_candidate_table(table, results, args.candidate_table,
+                                                             rebuild=baseline is not None)}
+    Path(args.output).write_text(json.dumps(output, indent=2, allow_nan=False) + '\n')
+    return code
+
+
+def _output_on_an_input(output: str, table_path: Path, tiers_path: Path, baseline: Optional[str]) -> Optional[str]:
+    """The input file that the path ``output`` names (the table, the tiers file or the baseline), or None.
+
+    An output that exists is compared with each input as a file (``os.path.samefile``), so another name of the
+    same file (a hard link, other letter case on a file system that ignores case) is found too; an output that
+    does not exist yet is compared by its resolved path."""
+    named = Path(output).resolve()
+    for name, path in (('the reference table', table_path), ('the tiers file', tiers_path),
+                       ('the baseline', baseline)):
+        if path is None:
+            continue
+        if Path(path).resolve() == named or (named.exists() and Path(path).exists() and os.path.samefile(named, path)):
+            return f'{name} {path}'
+    return None
+
+
+def _setup(args, probe, table_path: Path, tiers_path: Path) -> tuple:
+    """``(table, tiers, rows, lanes, baseline, probed)`` of a run; a ``SetupError`` before any scoring."""
+    if args.baseline and args.require_bit_for_bit:
+        raise SetupError('--baseline compares two passes and is never bit for bit: '
+                         'do not give --require-bit-for-bit')
+    if args.candidate_table and Path(args.candidate_table).resolve() == Path(table_path).resolve():
+        raise SetupError('--candidate-table is the table itself; give another path')
+    table, tiers = load_table(table_path), load_tiers(tiers_path)
+    requested, pairs = (None if text is None else [item.strip() for item in text.split(',') if item.strip()]
+                        for text in (args.rows, args.pairs))
+    if requested == [] or pairs == []:
+        raise SetupError('--rows or --pairs names nothing')
+    rows = select_rows(table, tiers, args.tier, requested, pairs, args.machine)
+    lanes = tiers[args.tier].get('lanes', 1) if args.lanes is None else args.lanes
+    if lanes < 1 or args.row_timeout_factor <= 0:
+        raise SetupError('--lanes and --row-timeout-factor must be positive')
+    if args.store_root:
+        store_root = Path(args.store_root)
+        if store_root.exists() and (not store_root.is_dir() or any(store_root.iterdir())):
+            raise SetupError(f'--store-root {store_root} is not an empty folder')
+        store_root.mkdir(parents=True, exist_ok=True)
+    import brainscore_core.environment_check  # noqa: F401  (a setup error, before any scoring)
+    baseline = load_baseline(args.baseline, rows) if args.baseline else None
+    probed = (probe or probe_environment)()
+    if baseline is not None and not (commits_known(probed.get('code_commits'))
+                                     and baseline.get('code_commits') == probed.get('code_commits')):
+        raise SetupError('the baseline has other code commits: a difference would not come from the packages only')
+    return table, tiers, rows, lanes, baseline, probed
+
+
+def _state_run(output: dict, args, table: dict, tiers: dict, rows: List[dict], lanes: int, probed: dict) -> None:
+    """Add the selection, the environment and the plan of the run to ``output``; print the planned rows."""
     software = probed.get('software') or {}
     planned = tiers[args.tier].get('planned', [])
     output.update({
@@ -670,7 +724,12 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
                   + (f" (hold: {item['hold']})" if item.get('hold') else ''), flush=True)
         else:
             print(f"planned, not run: {item['name']} ({item.get('description')}, {item.get('machine')})", flush=True)
-    start = time.monotonic()
+
+
+def _score_rows(output: dict, args, table: dict, rows: List[dict], lanes: int, probed: dict,
+                scorer: Optional[Callable[[dict], dict]]) -> tuple:
+    """``(results, exit code)``: the rows scored, or none when the environment is not comparable and bit for bit
+    is required."""
     if args.require_bit_for_bit and output['environment_mismatch']:
         print('error: the environment is not comparable with the reference rows; nothing is scored',
               file=sys.stderr)
@@ -682,27 +741,18 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
                                              store_root=args.store_root)
         results = run_rows(rows, table['environments'], scorer, lanes)
         code = exit_code(results, args.require_bit_for_bit)
-    if baseline is not None:
-        drift_table = apply_baseline(rows, results, baseline)
-        code = EXIT_DIFFERENT if any(line['verdict'] == 'error' for line in drift_table) else EXIT_OK
-        output.update(drift_table=drift_table,
-                      baseline={'path': args.baseline, 'environment_fingerprint': baseline.get('environment_fingerprint'),
-                                'accelerator': baseline.get('accelerator'), 'math_threads': baseline.get('math_threads')},
-                      package_differences=package_differences(baseline.get('software_versions'),
-                                                              output['software_versions']))
-    total = round(time.monotonic() - start, 2)
-    output.update({
-        'rows': results,
-        'counts': {status: sum(entry['status'] == status for entry in results)
-                   for status in (REBUILD_VERDICTS if baseline is not None else STATUSES)},
-        'total_runtime_sec': total,
-        'within_budget': total <= tiers[args.tier]['budget_minutes'] * 60,
-        'exit_code': code})
-    if args.candidate_table:
-        output['candidate_table'] = {'path': args.candidate_table,
-                                     **write_candidate_table(table, results, args.candidate_table,
-                                                             rebuild=baseline is not None)}
-    Path(args.output).write_text(json.dumps(output, indent=2, allow_nan=False) + '\n')
+    return results, code
+
+
+def _compare_with_baseline(output: dict, args, rows: List[dict], results: List[dict], baseline: dict) -> int:
+    """Add the drift table against ``baseline`` to ``output``; return the exit code of a rebuild run."""
+    drift_table = apply_baseline(rows, results, baseline)
+    code = EXIT_DIFFERENT if any(line['verdict'] == 'error' for line in drift_table) else EXIT_OK
+    output.update(drift_table=drift_table,
+                  baseline={'path': args.baseline, 'environment_fingerprint': baseline.get('environment_fingerprint'),
+                            'accelerator': baseline.get('accelerator'), 'math_threads': baseline.get('math_threads')},
+                  package_differences=package_differences(baseline.get('software_versions'),
+                                                          output['software_versions']))
     return code
 
 

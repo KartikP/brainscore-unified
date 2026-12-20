@@ -108,8 +108,8 @@ N_VERTICES_PER_HEMI = 10242              # fsaverage5 standard
 N_VERTICES_TOTAL    = 2 * N_VERTICES_PER_HEMI    # 20484
 
 # Padding policy: assume runs vary by ~5 TRs around the median.
-# We compute max actual TR count after first participant's data is read,
-# then pad shorter runs with NaN. n_valid_TR coord tracks per-run length.
+# The assembly takes the largest TR count over all runs read (build_assembly),
+# then pads shorter runs with NaN. n_valid_TR coord tracks per-run length.
 
 # Source-space derivatives path on OpenNeuro S3
 FMRIPREP_PREFIX = 'derivatives/versionB/fmriprep'
@@ -286,10 +286,10 @@ def extract_participant_task_runs(
         ts_LR = np.concatenate([ts_L, ts_R], axis=1).astype(np.float32)  # (n_TR, 20484)
 
         # 5. Parse events.tsv, filter, derive stimulus_id from stim_file.
-        # The existing BoldMoments stimulus_set uses 'stimulus_<N>' as the ID
-        # — N is the integer file number with NO leading zeros (so train/0444.mp4
-        # → 'stimulus_444' and test/1074.mp4 → 'stimulus_1074'). We strip leading
-        # zeros via int() so events join cleanly to the stimulus_set.
+        # The existing BoldMoments stimulus_set uses 'stimulus_<NNNN>' as the ID
+        # — the file number zero-padded to 4 digits (so train/0444.mp4
+        # → 'stimulus_0444' and test/1074.mp4 → 'stimulus_1074'). int() reads the
+        # number and the format pads it, so events join cleanly to the stimulus_set.
         events_df = pd.read_csv(events_local, sep='\t')
         events_df = events_df[events_df['trial_type'].isin(['test', 'train'])].copy()
 

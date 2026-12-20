@@ -27,15 +27,28 @@ region requested with it is recorded during that pass under both values.
 """
 
 import os
+from contextlib import contextmanager
 from typing import Dict, List, Sequence, Tuple
 
 from brainscore_core.io_catalog import canonical_modality
+from brainscore_core.compatibility import ExecutionNotFeasibleError
+import numpy as np
 from . import parts
 from .dispatch import extractor_for, one_call_per_extractor, record
 from .recording import region_modality, region_selector
 
 
 REGIONS_PER_PASS = 'BRAINSCORE_REGIONS_PER_PASS'
+
+
+@contextmanager
+def _request_kept(model):
+    """The recording request as it is now, given back when the block ends: a change made in the block is undone."""
+    state = model._recording_request.snapshot()
+    try:
+        yield
+    finally:
+        model._recording_request.restore(state)
 
 
 def regions_per_pass() -> str:
@@ -67,16 +80,13 @@ def plan_channels(model, stimuli, regions: Sequence[str], time_bins=None,
     """
     regions = list(regions)
     _refuse_duplicates([f'neural:{region}' for region in regions])
-    state = model._recording_request.snapshot()
-    try:
+    with _request_kept(model):
         _start(model, regions[0] if len(regions) == 1 else regions, time_bins)
         order = _plan(model, stimuli, regions)
         shared = _shared_layers(model, stimuli, order) if plan == 'all' else []
         for region in order:
             _start(model, region, time_bins)
             record(model, stimuli, multi_modality, check_only=True)
-    finally:
-        model._recording_request.restore(state)
     return tuple(order), tuple(shared)
 
 
@@ -98,8 +108,7 @@ def run_neural_channels(model, stimuli, channel_regions: Sequence[Tuple[str, str
     if planned is None:     # a batch with no plan of its own: checked and planned here, before its first pass
         planned = plan_channels(model, stimuli, regions, time_bins, multi_modality, plan)
     _start(model, regions[0] if len(regions) == 1 else regions, time_bins)
-    state = model._recording_request.snapshot()   # the combined recording, as before
-    try:
+    with _request_kept(model):      # the combined recording, as before
         payloads = {}
         order, shared = list(planned[0]), list(planned[1])
         split = {region: _part_layers(model, stimuli, region, layers_per_pass) for region in order}
@@ -120,8 +129,6 @@ def run_neural_channels(model, stimuli, channel_regions: Sequence[Tuple[str, str
                 check_layer_provenance(model, output, region)
                 payloads[region] = output
         return {channel: payloads[region] for channel, region in channel_regions}
-    finally:
-        model._recording_request.restore(state)
 
 
 def _part_layers(model, stimuli, region: str, layers_per_pass) -> List[Tuple[str, ...]]:
@@ -150,14 +157,11 @@ def _record_parts(model, stimuli, region, time_bins, multi_modality, part_layers
     caller holds one part at a time. The part is named by its layers, joined by ``+``."""
     dtype = None
     for layers in part_layers:
-        state = model._recording_request.snapshot()
-        try:
+        with _request_kept(model):
             _start(model, region, time_bins)
             model._recording_request.part_layers = layers
             with parts.serving(channels):
                 output = record(model, stimuli, multi_modality)
-        finally:
-            model._recording_request.restore(state)
         check_layer_provenance(model, output, region, layers)
         dtype = output.dtype if dtype is None else dtype
         if output.dtype != dtype:       # one pass of every layer refuses this too (LayerDtypesDiffer)
@@ -189,7 +193,6 @@ def _plan(model, stimuli, regions: List[str]) -> List[str]:
     missing = set(modality_of.values()) - set(detected)
     if missing:
         # A session's refusal (``_plan`` serves sessions only): execution not feasible.
-        from brainscore_core.compatibility import ExecutionNotFeasibleError
         raise ExecutionNotFeasibleError(
             f'Recording targets require missing input modalities: {sorted(missing)}.',
             channels={f'neural:{region}' for region, modality in modality_of.items() if modality in missing})
@@ -245,7 +248,6 @@ def _declares_independent_layers(extractor) -> bool:
 def check_layer_provenance(model, output, region: str, part=None) -> None:
     """Every neuroid names a layer the region records, and every required layer has one (of the
     layers of ``part``, one part of the region, when it is given)."""
-    import numpy as np
 
     selector = region_selector(model, region)
     allowed, required = set(selector.layer_paths), set(selector.required_layers)

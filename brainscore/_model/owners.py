@@ -8,11 +8,12 @@ is missing. Also the one decision of the part that answers a session
 answering code (``behavioral``) reads it from the plan.
 """
 
-from typing import Dict, Optional, Tuple
+from typing import Dict, NamedTuple, Optional, Tuple
+from brainscore_core.compatibility import ExecutionNotFeasibleError
 
 
 # A likelihood part gives each option's summed log probability: the continuation
-# log-probability format (Response Format Standard, F6; no channel yet).
+# log-probability format (Response Format Standard, F6), asked for on this output channel.
 LOG_PROBABILITIES = 'behavior:log_probabilities'
 
 
@@ -234,7 +235,6 @@ def _owner_serving(model, output, can, task, settings, missing=None) -> Optional
     part set) and that states no choice owner is refused, with the statement to write, also
     when it records a region with probabilities; write the statement the error names.
     """
-    from brainscore_core.compatibility import ExecutionNotFeasibleError
     formats = _formats_by_part(model)
     givers = sorted(p for p, given in formats.items() if output in given)
     stated = model._behavioral.owners.get(output)
@@ -306,27 +306,89 @@ def choose_part(model, task, formats=(), recording: bool = False) -> Tuple[str, 
     this choice; the refusal is an error of the run. A session makes it
     once, in its plan (``_model/plan.py``).
     """
-    from brainscore_core.compatibility import ExecutionNotFeasibleError
-    from brainscore_core.responses import Choice, Scale, Segments
+    from brainscore_core.responses import Choice, Segments
     owner, response = model, task.response
     if isinstance(response, Segments):
-        # Only a likelihood part that states the segment layout answers it (ADR-0075).
-        if owner._segment_likelihood is None:
-            raise ExecutionNotFeasibleError(
-                f"Subject '{owner.identifier}' cannot give {LOG_PROBABILITIES} for a "
-                "Segments task: its likelihood= part states no 'segment' layout "
-                "(likelihood={'continuation': ..., 'segment': ...}).", task_type=task.task_type)
-        # The segment part scores the row's parts only: no instruction (it could stand in
-        # for the row's text) and no earlier trials. The parts each trial shows are checked
-        # before any call (_segment_answers).
-        shown = [name for name, on in (('an instruction', bool((task.instruction or '').strip())),
-                                       ("earlier trials (trial_memory='history')",
-                                        task.trial_memory != 'none')) if on]
-        if shown:
-            raise ExecutionNotFeasibleError(
-                f"Subject '{owner.identifier}' scores the parts of a Segments row only; it "
-                f"cannot show {' or '.join(shown)}.", task_type=task.task_type)
-        return 'likelihood', None
+        return _segments_part(owner, task)
+    requested = set(formats)
+    eligible = _eligibility(model, task, requested)
+    source = None
+    wanted = requested & _PROBABILITY_SIDE
+    # Nothing reads the answer of the choice owner: no region is recorded and no later trial reads this one.
+    unread = (not recording and task.trial_memory == 'none'
+              and owner._memory != 'trial_history')
+    # The requested formats decide the passes: the probability owner runs (first,
+    # for a reply, so a recording comes from its pass) only when the session
+    # requests probabilities or a reaction time.
+    if isinstance(response, Choice) and wanted and not eligible.log_probabilities:
+        source = _probability_owner(model, task, eligible)
+        if not requested - _PROBABILITY_SIDE and unread:
+            # Only the probability side is requested, no region is recorded and no later
+            # trial reads this one: nothing reads an answer of the choice owner, so it
+            # needs none and only the probability owner runs (ADR-0063 decision 1,
+            # ADR-0073 decision 5).
+            return source, source
+    path = _answer_owner(model, task, eligible)
+    if eligible.log_probabilities and not (requested == {LOG_PROBABILITIES} and unread):
+        # The task's choice format keeps an owner that can serve the task; the likelihood
+        # answers it here.
+        # A session that requests only the log probabilities and that nothing else reads
+        # needs no choice owner (as the probability-only pass below).
+        choose_part(model, task, ['behavior:choice'])
+    if eligible.log_probabilities:
+        # One likelihood pass gives the log probabilities and what derives from them.
+        return path, (path if wanted else None)
+    if wanted and not requested - _PROBABILITY_SIDE and unread:
+        # A probability-only session of a response with no implied probabilities.
+        return source, source
+    if {path, source} != {'likelihood', 'readout'}:
+        return path, source
+    if requested & _CHOICE_SIDE and wanted:
+        raise ExecutionNotFeasibleError(
+            f"Subject '{owner.identifier}' cannot give choices from its {path} part "
+            f"and probabilities from its {source} part in one session; request one format "
+            "in the session, or state one owner for both outputs.",
+            task_type=task.task_type)
+    return (source, source) if wanted else (path, None)
+
+
+def _segments_part(owner, task) -> Tuple[str, None]:
+    """The likelihood answers a ``Segments`` task, when its part states the segment layout."""
+    # Only a likelihood part that states the segment layout answers it (ADR-0075).
+    if owner._segment_likelihood is None:
+        raise ExecutionNotFeasibleError(
+            f"Subject '{owner.identifier}' cannot give {LOG_PROBABILITIES} for a "
+            "Segments task: its likelihood= part states no 'segment' layout "
+            "(likelihood={'continuation': ..., 'segment': ...}).", task_type=task.task_type)
+    # The segment part scores the row's parts only: no instruction (it could stand in
+    # for the row's text) and no earlier trials. The parts each trial shows are checked
+    # before any call (_segment_answers).
+    shown = [name for name, on in (('an instruction', bool((task.instruction or '').strip())),
+                                   ("earlier trials (trial_memory='history')",
+                                    task.trial_memory != 'none')) if on]
+    if shown:
+        raise ExecutionNotFeasibleError(
+            f"Subject '{owner.identifier}' scores the parts of a Segments row only; it "
+            f"cannot show {' or '.join(shown)}.", task_type=task.task_type)
+    return 'likelihood', None
+
+
+class _Eligibility(NamedTuple):
+    """What each part can serve of a task, and what a refusal names."""
+    can: Dict[str, bool]                # part kind -> whether it can serve the task's settings
+    settings: list                      # the task settings that limit the parts, by name
+    answer_format: str
+    missing: dict                       # part kind -> (what the task leaves absent, what to add)
+    unfitted: str                       # the sentence on absent fitting stimuli, or ''
+    log_probabilities: bool             # the session requests the log probabilities
+    readout_wired: bool
+    per_row: bool                       # each row gives its own labels
+
+
+def _eligibility(model, task, requested) -> _Eligibility:
+    """The parts that can serve ``task``; refuses log probabilities that no part can give."""
+    from brainscore_core.responses import Choice, Scale
+    owner, response = model, task.response
     readout_wired = (owner._behavioral_readout_layer is not None
                      and bool(owner._extractors) and task.fitting_stimuli is not None)
     # A readout that only the task leaves unfitted: its refusal names the absent fitting stimuli.
@@ -335,7 +397,6 @@ def choose_part(model, task, formats=(), recording: bool = False) -> Tuple[str, 
                if owner._behavioral_readout_layer is not None and owner._extractors
                and task.fitting_stimuli is None else {})
     unfitted = ' Here {}; {}.'.format(*missing['readout']) if missing else ''
-    requested = set(formats)
     log_probabilities = isinstance(response, Choice) and LOG_PROBABILITIES in requested
     if log_probabilities and owner._likelihood is None:
         # Log probabilities come only from a likelihood part: no readout, no guess.
@@ -368,59 +429,36 @@ def choose_part(model, task, formats=(), recording: bool = False) -> Tuple[str, 
                                       ('labels per row', per_row)) if on]
     answer_format = (LOG_PROBABILITIES if log_probabilities
                      else dict(_ANSWER_FORMATS)[type(response).__name__])
-    source = None
-    wanted = requested & _PROBABILITY_SIDE
-    # Nothing reads the answer of the choice owner: no region is recorded and no later trial reads this one.
-    unread = (not recording and task.trial_memory == 'none'
-              and owner._memory != 'trial_history')
-    # The requested formats decide the passes: the probability owner runs (first,
-    # for a reply, so a recording comes from its pass) only when the session
-    # requests probabilities or a reaction time.
-    if isinstance(response, Choice) and wanted and not log_probabilities:
-        source = _owner_serving(model, 'behavior:probabilities', {
-            'likelihood': owner._likelihood is not None,
-            'readout': readout_wired and not per_row}, task, settings, missing)
-        if source is None:
-            raise ExecutionNotFeasibleError(
-                f"Subject '{owner.identifier}' cannot give implied probabilities: "
-                'it needs likelihood= or a readout (behavioral_readout_layer=, '
-                'fitting_stimuli).' + unfitted, task_type=task.task_type)
-        if not requested - _PROBABILITY_SIDE and unread:
-            # Only the probability side is requested, no region is recorded and no later
-            # trial reads this one: nothing reads an answer of the choice owner, so it
-            # needs none and only the probability owner runs (ADR-0063 decision 1,
-            # ADR-0073 decision 5).
-            return source, source
-    path = _owner_serving(model, answer_format, can, task, settings, missing)
+    return _Eligibility(can, settings, answer_format, missing, unfitted, log_probabilities, readout_wired,
+                        per_row)
+
+
+def _probability_owner(model, task, eligible: _Eligibility) -> str:
+    """The owner of a Choice's implied probabilities; refuses a subject with none."""
+    source = _owner_serving(model, 'behavior:probabilities', {
+        'likelihood': model._likelihood is not None,
+        'readout': eligible.readout_wired and not eligible.per_row}, task, eligible.settings, eligible.missing)
+    if source is None:
+        raise ExecutionNotFeasibleError(
+            f"Subject '{model.identifier}' cannot give implied probabilities: "
+            'it needs likelihood= or a readout (behavioral_readout_layer=, '
+            'fitting_stimuli).' + eligible.unfitted, task_type=task.task_type)
+    return source
+
+
+def _answer_owner(model, task, eligible: _Eligibility) -> str:
+    """The owner of the answer format; refuses a task that no part can answer, with what each path needs."""
+    path = _owner_serving(model, eligible.answer_format, eligible.can, task, eligible.settings, eligible.missing)
     if path is None:
+        settings, unfitted = eligible.settings, eligible.unfitted
         needs = {'generation': 'reply= (or answer= for a plain Choice with none of the settings '
                                'verbatim, present)',
                  'likelihood': 'likelihood= and a Choice',
                  'readout': 'behavioral_readout_layer=, an extractor and fitting_stimuli'}
         raise ExecutionNotFeasibleError(
-            f"Subject '{owner.identifier}' cannot give a {type(response).__name__} answer"
+            f"Subject '{model.identifier}' cannot give a {type(task.response).__name__} answer"
             + (f" with the task settings {', '.join(settings)}" if settings else '')
             + '. Paths tried: ' + '; '.join(f'{p} needs {need}' for p, need in needs.items()) + ('.' + unfitted
                                                                                          if unfitted else ''),
             task_type=task.task_type)
-    if log_probabilities and not (requested == {LOG_PROBABILITIES} and unread):
-        # The task's choice format keeps an owner that can serve the task; the likelihood
-        # answers it here.
-        # A session that requests only the log probabilities and that nothing else reads
-        # needs no choice owner (as the probability-only pass below).
-        choose_part(model, task, ['behavior:choice'])
-    if log_probabilities:
-        # One likelihood pass gives the log probabilities and what derives from them.
-        return path, (path if wanted else None)
-    if wanted and not requested - _PROBABILITY_SIDE and unread:
-        # A probability-only session of a response with no implied probabilities.
-        return source, source
-    if {path, source} != {'likelihood', 'readout'}:
-        return path, source
-    if requested & _CHOICE_SIDE and wanted:
-        raise ExecutionNotFeasibleError(
-            f"Subject '{owner.identifier}' cannot give choices from its {path} part "
-            f"and probabilities from its {source} part in one session; request one format "
-            "in the session, or state one owner for both outputs.",
-            task_type=task.task_type)
-    return (source, source) if wanted else (path, None)
+    return path

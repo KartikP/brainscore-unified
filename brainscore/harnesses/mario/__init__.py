@@ -11,7 +11,9 @@ same commit.
 
 Each step: the subject's action (one of the 12 button sets of ``ACTIONS``) is held for 4 frames
 (60 frames per second); the next row holds those 4 frames on ``vision:video`` ((4, 224, 240, 3) uint8)
-and their sound on ``audio`` (mono float32 waveform, the emulator's rate in ``sound_rate_hz``). The play
+and their sound on ``audio`` (mono float32 waveform, the emulator's rate in ``sound_rate_hz``). The step
+that ends the play holds the frames up to its end, so it can have fewer than 4. The first row, after
+``reset``, holds the first frame 4 times. The play
 ends as the scenario of the data set ends it (lives at -1, or the next stage), or after ``max_steps``.
 
 The same episode: the emulator has no random input, so the level state and the actions make the episode.
@@ -22,14 +24,13 @@ The same episode: the emulator has no random input, so the level state and the a
 ``_check_level_cleared`` of mario.replays).
 """
 import base64
-import os
 from pathlib import Path
 from typing import Optional
 
 import numpy as np
 
 from brainscore.harnesses._child_process import ChildProcess
-from brainscore.harnesses._environment_folder import Library, RUNTIME_VARIABLES, environment_python, ready_folder
+from brainscore.harnesses._environment_folder import Library, runtime_environment, environment_python, ready_folder
 from brainscore_core.environment import DiscreteSpec
 
 MARIO = Library(
@@ -115,10 +116,9 @@ class RetroEnvironment:
 
     def reset(self, **_):
         self.close()
-        environment = {name: os.environ[name] for name in RUNTIME_VARIABLES if name in os.environ}
         extra = [str(part) for part in self.integration] if self.integration else []
         self._child = ChildProcess([environment_python(self.folder), _WORKER, self.game, self.state, *extra],
-                                   env={**environment, 'PYTHONNOUSERSITE': '1'}, log_directory=self.log_directory,
+                                   env=runtime_environment(), log_directory=self.log_directory,
                                    idle_timeout_s=120).__enter__()
         self.steps, self.trace = 0, []
         row = self._row(self._child.ask({'reset': True}))

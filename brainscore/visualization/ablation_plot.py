@@ -14,6 +14,7 @@ and reusable in any notebook or the website pipeline.
 from typing import Dict, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from brainscore.visualization._plot_io import _save_figure
 
 
 __all__ = ['ablation_effect_bar', 'response_heatmap', 'before_after_difference']
@@ -41,7 +42,8 @@ def ablation_effect_bar(conditions: Dict[str, Union[Sequence[float], Tuple[float
 
     ``conditions`` maps a condition name (``baseline``, ``lesioned``,
     ``random``, ``restored``, ...) to either a sequence of per-seed/per-fold
-    scores (mean + SEM computed) or a ``(mean, sem)`` tuple. Draws an optional
+    scores (mean + SEM computed) or a ``(mean, sem)`` tuple. Any two values
+    are read as ``(mean, sem)``, so give at least three per-seed scores. Draws an optional
     dashed ``chance`` reference line — the null floor the effect must respect.
     """
     import matplotlib
@@ -72,11 +74,7 @@ def ablation_effect_bar(conditions: Dict[str, Union[Sequence[float], Tuple[float
         ax.set_title(title, fontsize=11)
     ax.spines[['top', 'right']].set_visible(False)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
 
 
 def response_heatmap(activations: np.ndarray, *, title: Optional[str] = None,
@@ -100,11 +98,7 @@ def response_heatmap(activations: np.ndarray, *, title: Optional[str] = None,
         ax.set_title(title, fontsize=11)
     fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
 
 
 def before_after_difference(intact: np.ndarray, lesioned: np.ndarray, *,
@@ -132,8 +126,4 @@ def before_after_difference(intact: np.ndarray, lesioned: np.ndarray, *,
     if title:
         fig.suptitle(title, fontsize=12)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)

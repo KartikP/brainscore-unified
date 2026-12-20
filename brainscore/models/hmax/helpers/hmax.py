@@ -11,11 +11,11 @@ Therefore, each scale has its own Conv2d layer, which are executed in parallel.
 Here is a schematic overview of the network architecture:
 layers consisting of units with increasing scale
 S1 S1 S1 S1 S1 S1 S1 S1 S1 S1 S1 S1 S1 S1 S1 S1
- \ /   \ /   \ /   \ /   \ /   \ /   \ /   \ /
+ \\ /   \\ /   \\ /   \\ /   \\ /   \\ /   \\ /   \\ /
   C1    C1    C1    C1    C1    C1    C1    C1
-   \     \     \    |     /     /     /     /
+   \\     \\     \\    |     /     /     /     /
            ALL-TO-ALL CONNECTIVITY
-   /     /     /    |     \     \     \     \
+   /     /     /    |     \\     \\     \\     \
   S2    S2    S2    S2    S2    S2    S2    S2
    |     |     |     |     |     |     |     |
   C2    C2    C2    C2    C2    C2    C2    C2

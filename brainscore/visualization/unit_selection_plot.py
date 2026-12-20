@@ -15,6 +15,7 @@ matplotlib only; no model dependency.
 from typing import Dict, Optional, Sequence
 
 import numpy as np
+from brainscore.visualization._plot_io import _save_figure
 
 
 __all__ = ['composite_selection_map', 'units_per_layer_bar', 'selectivity_histogram']
@@ -56,11 +57,7 @@ def composite_selection_map(selection_by_layer: Dict[str, Sequence[int]],
     ax.set_title(title or f'Composite selection — {n_sel} units across '
                  f'{len(layers)} layers', fontsize=11)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
 
 
 def units_per_layer_bar(selection_by_layer: Dict[str, Sequence[int]], *,
@@ -92,11 +89,7 @@ def units_per_layer_bar(selection_by_layer: Dict[str, Sequence[int]], *,
         ax.set_title(title, fontsize=11)
     ax.spines[['top', 'right']].set_visible(False)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
 
 
 def selectivity_histogram(scores: np.ndarray, selected_mask: np.ndarray, *,
@@ -120,8 +113,4 @@ def selectivity_histogram(scores: np.ndarray, selected_mask: np.ndarray, *,
         ax.set_title(title, fontsize=11)
     ax.spines[['top', 'right']].set_visible(False)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
