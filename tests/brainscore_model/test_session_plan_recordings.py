@@ -225,3 +225,46 @@ def test_a_listed_image_source_with_an_image_and_text_table_records_with_one_cal
     model.participate(session)
     assert log == [('image', 'call', ('a',))]
     assert session.collect('neural:IT').sizes['neuroid'] == 1
+
+
+# ---------------------------------------------------------------- xarray pins of the layer check of brainscore._model.channels (tests/xarray_pins.json)
+
+from types import SimpleNamespace as _Namespace  # noqa: E402
+
+import numpy as _np  # noqa: E402
+
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly as _NeuroidAssembly  # noqa: E402
+from tests.xarray_pin_support import (  # noqa: E402
+    LaterForm, check_pin, later_form_recording, neuroids, outcome, patched, pin_names)
+
+
+def xarray_pin_cases():
+    from brainscore._model import channels
+    selector = _Namespace(layer_paths=['l1', 'l2'], required_layers=['l1', 'l2'])
+    on_presentation = _NeuroidAssembly(_np.zeros((2, 2)), coords={
+        'stimulus_id': ('presentation', ['a', 'b']), 'layer': ('presentation', ['l1', 'l2']),
+        'neuroid_id': ('neuroid', ['n1', 'n2']), 'neuroid_num': ('neuroid', [0, 1])}, dims=['presentation', 'neuroid'])
+    with patched(channels, region_selector=lambda model, region: selector):
+        yield 'channels/layer_on_neuroid', outcome(channels.check_layer_provenance, None, neuroids(), 'IT')
+        yield 'channels/layer_on_neuroid_part', outcome(channels.check_layer_provenance, None,
+                                                        neuroids().isel(neuroid=[2, 3]), 'IT',
+                                                        part=['l2'])
+        yield 'channels/layer_on_presentation', outcome(channels.check_layer_provenance, None, on_presentation, 'IT')
+
+
+@pytest.mark.parametrize('name', pin_names('tests.brainscore_model.test_session_plan_recordings'))
+def test_xarray_pin_result(name):
+    check_pin('tests.brainscore_model.test_session_plan_recordings', xarray_pin_cases, name)
+
+
+@pytest.mark.parametrize('form', [lambda assembly: assembly, LaterForm], ids=['pinned', 'later'])
+def test_xarray_later_form_layer_provenance_reads_the_index_of_each_dimension(form):
+    from brainscore._model import channels
+    selector = _Namespace(layer_paths=['l1', 'l2'], required_layers=['l1', 'l2'])
+    with patched(channels, region_selector=lambda model, region: selector):
+        channels.check_layer_provenance(None, form(later_form_recording()), 'IT')
+        on_presentation = _NeuroidAssembly(_np.zeros((2, 1)), coords={
+            'stimulus_id': ('presentation', ['a', 'b']), 'layer': ('presentation', ['l1', 'l2']),
+            'neuroid_id': ('neuroid', ['n1'])}, dims=['presentation', 'neuroid'])
+        with pytest.raises(ValueError, match="'layer' coordinate on 'presentation'"):
+            channels.check_layer_provenance(None, form(on_presentation), 'IT')

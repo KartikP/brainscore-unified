@@ -527,3 +527,25 @@ def test_the_vision_adapter_is_na_for_every_other_format(fmt):
     score = _score(pseudo.legacy_vision_model(calls), benchmark)
     assert score.attrs['status'] == 'N/A' and math.isnan(float(score))
     assert calls == []
+
+
+# ---------------------------------------------------------------- xarray pins of the readout of brainscore._model.answers (tests/xarray_pins.json)
+
+import numpy as _np  # noqa: E402
+
+from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly as _BehavioralAssembly  # noqa: E402
+from tests.xarray_pin_support import check_pin, outcome, pin_names, stimulus_table  # noqa: E402
+
+
+def xarray_pin_cases():
+    from brainscore._model.answers import readout_probabilities
+    readout = _BehavioralAssembly(_np.arange(8.).reshape(4, 2) / 8, coords={
+        'stimulus_id': ('presentation', ['a', 'b', 'c', 'd']), 'zeta': ('presentation', [1, 2, 3, 4]),
+        'object_name': ('presentation', ['x', 'y', 'x', 'y']), 'choice': ['dog', 'cat']},
+        dims=['presentation', 'choice'])
+    yield 'answers/readout_probabilities', outcome(readout_probabilities, readout, stimulus_table())
+
+
+@pytest.mark.parametrize('name', pin_names('tests.test_model.test_conformance_t4_formats'))
+def test_xarray_pin_result(name):
+    check_pin('tests.test_model.test_conformance_t4_formats', xarray_pin_cases, name)

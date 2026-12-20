@@ -536,7 +536,8 @@ def labelled(assembly, identifier: str):
         import pandas as pd
         arrays = [pd.Index(labels[name], dtype=index.levels[i].dtype) if name in labels
                   else index.get_level_values(i) for i, name in enumerate(index.names)]
-        assembly = assembly.assign_coords(neuroid=pd.MultiIndex.from_arrays(arrays, names=index.names))
+        from brainscore._xarray_forms import with_multi_index
+        assembly = with_multi_index(assembly, 'neuroid', pd.MultiIndex.from_arrays(arrays, names=index.names))
         labels = {name: values for name, values in labels.items() if name not in index.names}
     return assembly.assign_coords({name: ('neuroid', values) for name, values in labels.items()})
 

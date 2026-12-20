@@ -136,3 +136,25 @@ def test_an_atlas_file_with_another_sha256_is_an_error_and_the_files_are_only_re
     monkeypatch.setattr(sys.modules['nilearn.datasets'], 'fetch_atlas_surf_destrieux', parse)
     with pytest.raises(ValueError, match=r'right\.aparc\.a2009s\.annot has sha256 .* Delete the folder'):
         brainscore.score(subject(), brainscore.load_benchmark(name), check_mem=False)
+
+
+# ---------------------------------------------------------------- xarray pins of read_stimulus_ids of brainscore.benchmarks.lahner2024._util (tests/xarray_pins.json)
+
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly  # noqa: E402
+from tests.xarray_pin_support import check_pin, neuroids, outcome, pin_names  # noqa: E402
+
+
+def xarray_pin_cases():
+    clips = NeuroidAssembly(np.zeros((2, 1)), coords={'clip_id': ('presentation', ['c1', 'c2']),
+                                                      'frame': ('presentation', [0, 0]),
+                                                      'neuroid_id': ('neuroid', ['n1'])}, dims=['presentation', 'neuroid'])
+    plain = xr.DataArray(np.zeros((2, 1)), coords={'stimulus_id': ('presentation', ['s1', 's2'])},
+                         dims=['presentation', 'neuroid'])
+    yield 'lahner/read_stimulus_ids_level', outcome(read_stimulus_ids, neuroids())
+    yield 'lahner/read_stimulus_ids_clip_level', outcome(read_stimulus_ids, clips)
+    yield 'lahner/read_stimulus_ids_coordinate', outcome(read_stimulus_ids, plain)
+
+
+@pytest.mark.parametrize('name', pin_names('brainscore.benchmarks.lahner2024.test_multimodal_benchmark'))
+def test_xarray_pin_result(name):
+    check_pin('brainscore.benchmarks.lahner2024.test_multimodal_benchmark', xarray_pin_cases, name)

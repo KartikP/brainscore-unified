@@ -255,8 +255,8 @@ def check_layer_provenance(model, output, region: str, part=None) -> None:
         allowed, required = allowed & set(part), required & set(part)
     if not hasattr(output, 'dims') or 'neuroid' not in output.dims:
         raise ValueError(f"Neural output for region {region!r} has no 'neuroid' dimension.")
-    for dim, index in output.indexes.items():
-        if dim != 'neuroid' and 'layer' in (getattr(index, 'names', None) or ()):
+    for dim, index in output.indexes.items():     # a later xarray also has a key for each level: only dimensions
+        if dim in output.dims and dim != 'neuroid' and 'layer' in (getattr(index, 'names', None) or ()):
             raise ValueError(
                 f"Neural output for region {region!r} has a 'layer' coordinate on "
                 f"{dim!r}; expected it on 'neuroid'.")

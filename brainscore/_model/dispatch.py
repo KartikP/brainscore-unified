@@ -490,7 +490,8 @@ def _layers_of(output, layers):
     if index is not None and getattr(index, 'nlevels', 1) > 1:
         # Index the part as a call for these layers alone builds its index:
         # from its own neuroids, not the levels of the shared call.
-        part = part.assign_coords(neuroid=pd.MultiIndex.from_arrays(
+        from brainscore._xarray_forms import with_multi_index
+        part = with_multi_index(part, 'neuroid', pd.MultiIndex.from_arrays(
             [index.get_level_values(level) for level in range(index.nlevels)], names=index.names))
     part.attrs = deepcopy(dict(output.attrs))
     return part
@@ -504,7 +505,7 @@ def _concat_modalities_along_neuroid(sub_assemblies, xr):
         _reset_presentation_index(assembly)
         for assembly in sub_assemblies
     ]
-    combined = xr.concat(flattened, dim='neuroid')
+    combined = xr.concat(flattened, dim='neuroid', coords='different', compat='equals', join='outer')
     presentation_coords = [
         name for name, coord in combined.coords.items()
         if name != 'presentation' and coord.dims == ('presentation',)

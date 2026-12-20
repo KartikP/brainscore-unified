@@ -24,7 +24,7 @@ def load_timeseries(participant: str, root=None, name='Algonauts2027-mario'):
     for path in paths:
         with xr.open_dataarray(path) as session:
             sessions.append(session.load())
-    return NeuroidAssembly(xr.concat(sessions, dim='presentation'))
+    return NeuroidAssembly(xr.concat(sessions, dim='presentation', coords='different', compat='equals', join='outer'))
 
 
 def load_intervals(participant: str, root=None, name='Algonauts2027-mario'):
