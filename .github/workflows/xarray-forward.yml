@@ -1,0 +1,91 @@
+name: xarray forward check
+# The pin tests and the tests of the repaired sites, on the pinned xarray and on a later one installed over the
+# coordinated packages. Core is at the commit with its xarray repairs; vision and language are at the pins of
+# install/peer-revisions.json. No pin changes. brainscore_core.environment_check warns (RuntimeWarning) on an xarray
+# outside its bound; the warning is expected on the later xarray and does not stop the tests. The tests need no
+# credential and no download.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feat/xarray-*']
+permissions:
+  contents: read
+jobs:
+  pins:
+    name: xarray ${{ matrix.xarray }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        xarray: ['2022.3.0', '2026.09.0']
+    env:
+      CORE_REVISION: 7aa637576e9dd3be3d2a267c9398db6417b07617
+      RESULTCACHING_DISABLE: '1'
+      RESULTCACHING_HOME: ${{ github.workspace }}/.result_caching_empty
+      HF_HUB_OFFLINE: '1'
+      TRANSFORMERS_OFFLINE: '1'
+      BS_INSTALL_DEPENDENCIES: 'no'
+      UMI_TEST_CPU_ONLY: '1'
+      # One OpenBLAS kernel on each hosted runner: another kernel changes the last bits of some results.
+      OPENBLAS_CORETYPE: 'Haswell'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: unified
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check out core, vision and language
+        run: |
+          fetch() {  # name, repository, revision
+            git init -q "$1"
+            git -C "$1" fetch -q --depth 1 "https://github.com/$2.git" "$3"
+            git -C "$1" checkout -q FETCH_HEAD
+            echo "$1 $(git -C "$1" rev-parse HEAD)"
+          }
+          pin() { python -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' unified/install/peer-revisions.json "$1"; }
+          fetch core brain-score/core "$CORE_REVISION"
+          fetch vision brain-score/vision "$(pin vision)"
+          fetch language brain-score/language "$(pin language)"
+      - name: Install the four packages, then xarray ${{ matrix.xarray }} over them
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg
+          python -m pip install --upgrade pip setuptools
+          python -m pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cpu
+          # pyarrow 26.0.0 and later refuse to import with numpy<2, which core holds
+          python -m pip install -c unified/install/v2-constraints.txt ./core ./vision ./language "./unified[test]" "pyarrow<26"
+          python -m pip install "xarray==${{ matrix.xarray }}"
+      - name: Versions
+        run: >-
+          python -c "import numpy, pyarrow, pandas, xarray; print('numpy', numpy.__version__, 'pyarrow',
+          pyarrow.__version__, 'pandas', pandas.__version__, 'xarray', xarray.__version__)"
+      - name: Pin tests
+        working-directory: unified
+        run: python -m pytest -p no:cacheprovider -q -rfE tests/test_xarray_pins.py tests/test_xarray_later_form.py
+      - name: Tests of the repaired sites
+        if: ${{ !cancelled() }}
+        working-directory: unified
+        run: >-
+          python -m pytest -p no:cacheprovider -q -rfE -m "not slow and not private_access"
+          tests/brainscore_model/test_task_recording_grid.py
+          tests/brainscore_model/test_recording_and_intervention_integrity.py
+          tests/brainscore_model/test_task_responses.py
+          tests/brainscore_model/test_session_task_restore.py
+          tests/test_model_helpers/test_wrapper_assembly_builder.py
+          tests/test_experiments/test_record_validation.py
+          tests/test_experiments/test_trial_states_in_results.py
+          tests/test_experiments/test_experiments.py
+          brainscore/benchmarks/lahner2024/test_multimodal_benchmark.py
+          brainscore/benchmarks/lahner2024/test_tr_task_events.py
+          brainscore/benchmarks/lahner2024/test.py
+          tests/test_data/test_lebel2023_data.py
+          tests/test_data/test_hebart2023.py
+          tests/test_data/test_cneuromod_data.py
+          tests/test_data/test_algonauts2027.py
+          tests/test_benchmarks/test_algonauts2027_benchmark.py
+          tests/test_benchmarks/test_benchmark_score_no_ceiling.py
+          tests/test_benchmarks/test_voxel_benchmark.py
+          tests/test_benchmarks/test_voxel_direct.py
