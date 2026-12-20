@@ -44,8 +44,11 @@ def responds_in(space: str, *, identifier: str, regions: Iterable[str], inputs: 
     for name, value in (('identifier', identifier), ('time', time), ('training_data', training_data)):
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f'responds_in needs {name}, a sentence; got {value!r}')
+    if isinstance(regions, str):        # tuple('IT') would be the regions 'I' and 'T'
+        raise TypeError(f'responds_in takes the regions as a collection of names, for example '
+                        f'regions=({regions!r},); got the string {regions!r}')
     regions, inputs = tuple(regions), frozenset(inputs)
-    if isinstance(regions, str) or not regions or not inputs:
+    if not regions or not inputs:
         raise ValueError('responds_in needs the regions the subject answers and the inputs it takes in')
     heads = None if participants is None else tuple(participants)
     facts = {'space': space, 'participants': 'group' if heads is None else list(heads), 'time': time,

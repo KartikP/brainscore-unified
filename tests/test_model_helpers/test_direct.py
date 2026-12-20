@@ -135,3 +135,8 @@ def test_a_decorated_function_is_scored_directly_through_score():
     assert region_score(score) == float(score) and float(score) > 0.5
     assert score.attrs['neural_response']['time'] == STATED['time']
     assert score.attrs['neural_response']['training_data'] == 'none'
+
+
+def test_a_bare_region_name_is_refused_not_read_as_letters():
+    with pytest.raises(TypeError, match="regions=\\('IT',\\)"):
+        responds_in('fsaverage5', **dict(STATED, regions='IT'))
