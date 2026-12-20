@@ -361,17 +361,7 @@ def inspect_model(model: Any, processor: Any = None,
     groups = find_block_groups(model)
     warnings: List[str] = []
     notes: List[str] = []
-
-    # parameter count + dtype (best-effort; never fail inspection over it)
-    n_params, dtype = 0, None
-    try:
-        params = list(model.parameters())
-        n_params = sum(p.numel() for p in params)
-        if params:
-            dtype = str(params[0].dtype).replace('torch.', '')
-    except Exception:
-        pass
-
+    n_params, dtype = _parameters_and_dtype(model)
     recommendations: List[WrapperRecommendation] = []
 
     if not groups:
@@ -389,53 +379,81 @@ def inspect_model(model: Any, processor: Any = None,
             for top in per_tower
         }
         distinct = {_base_modality(m) for m in tower_modality.values()}
-        multi = len(distinct) > 1
-
-        if multi:
-            ordered = sorted(per_tower.items(), key=lambda kv: -kv[1].size)
-            for top, group in ordered:
-                modality, reason = _classify_tower(
-                    top, getattr(model, top, None), meta)
-                rel = [p[len(top) + 1:] if p.startswith(top + '.') else p
-                       for p in group.paths]
-                wrapper, agg, regions = _MODALITY_WRAPPER[modality]
-                recommendations.append(WrapperRecommendation(
-                    modality=modality, wrapper=wrapper, block_layers=rel,
-                    submodule_path=top, layer_aggregation=agg,
-                    regions=regions, reason=reason))
-            notes.append(
-                "Multi-tower model: each tower is wrapped separately because "
-                "the full forward() typically requires every modality's input "
-                "at once (CLIP / BLIP-2 / VLM pattern). Layer paths are "
-                "relative to each tower's sub-module.")
+        if len(distinct) > 1:
+            recommendations += _tower_recommendations(model, meta, per_tower, notes)
         else:
-            # single-modality model: ONE recommendation spanning ALL block stacks.
-            # A ResNet's layer1..layer4 are stages of one backbone; keeping only
-            # the largest stack drops layers 2-4 and mis-maps late regions (IT).
+            recommendations.append(_backbone_recommendation(meta, per_tower, warnings))
+    _sizing_warnings(n_params, dtype, recommendations, warnings, notes)
+    return ModelProfile(identifier=ident, n_parameters=n_params, dtype=dtype,
+                        recommendations=recommendations,
+                        warnings=warnings, notes=notes)
 
-            def _nat(path):  # natural sort so layer2 < layer10, .0 < .1
-                return [int(t) if t.isdigit() else t
-                        for t in re.split(r'(\d+)', path)]
 
-            modality, reason = _classify_global(meta)
-            wrapper, agg, regions = _MODALITY_WRAPPER[modality]
-            all_paths = sorted(
-                (p for group in per_tower.values() for p in group.paths),
-                key=_nat)
-            if _looks_like_single_nested_block(all_paths):
-                warnings.append(
-                    "Auto-detected recording layers all live inside a single "
-                    "indexed block; the recommendation is likely INCOMPLETE for "
-                    "nested-block models (e.g. a torchvision ViT, where only "
-                    "encoder_layer_0's children are captured and late regions "
-                    "get mis-mapped). Verify against model.named_modules() and "
-                    "set block_layers manually before scoring.")
-            recommendations.append(WrapperRecommendation(
-                modality=modality, wrapper=wrapper, block_layers=all_paths,
-                submodule_path=None, layer_aggregation=agg,
-                regions=regions, reason=reason))
+def _parameters_and_dtype(model) -> tuple:
+    """The parameter count and the dtype of the first parameter (best-effort; never fail inspection over it)."""
+    n_params, dtype = 0, None
+    try:
+        params = list(model.parameters())
+        n_params = sum(p.numel() for p in params)
+        if params:
+            dtype = str(params[0].dtype).replace('torch.', '')
+    except Exception:
+        pass
+    return n_params, dtype
 
-    # sizing / precision / gating warnings
+
+def _tower_recommendations(model, meta, per_tower, notes: List[str]) -> List[WrapperRecommendation]:
+    """One recommendation for each tower of a multi-tower model, the largest first."""
+    found: List[WrapperRecommendation] = []
+    ordered = sorted(per_tower.items(), key=lambda kv: -kv[1].size)
+    for top, group in ordered:
+        modality, reason = _classify_tower(
+            top, getattr(model, top, None), meta)
+        rel = [p[len(top) + 1:] if p.startswith(top + '.') else p
+               for p in group.paths]
+        wrapper, agg, regions = _MODALITY_WRAPPER[modality]
+        found.append(WrapperRecommendation(
+            modality=modality, wrapper=wrapper, block_layers=rel,
+            submodule_path=top, layer_aggregation=agg,
+            regions=regions, reason=reason))
+    notes.append(
+        "Multi-tower model: each tower is wrapped separately because "
+        "the full forward() typically requires every modality's input "
+        "at once (CLIP / BLIP-2 / VLM pattern). Layer paths are "
+        "relative to each tower's sub-module.")
+    return found
+
+
+def _backbone_recommendation(meta, per_tower, warnings: List[str]) -> WrapperRecommendation:
+    """The one recommendation of a single-modality model, spanning all its block stacks."""
+    # A ResNet's layer1..layer4 are stages of one backbone; keeping only
+    # the largest stack drops layers 2-4 and mis-maps late regions (IT).
+
+    def _nat(path):  # natural sort so layer2 < layer10, .0 < .1
+        return [int(t) if t.isdigit() else t
+                for t in re.split(r'(\d+)', path)]
+
+    modality, reason = _classify_global(meta)
+    wrapper, agg, regions = _MODALITY_WRAPPER[modality]
+    all_paths = sorted(
+        (p for group in per_tower.values() for p in group.paths),
+        key=_nat)
+    if _looks_like_single_nested_block(all_paths):
+        warnings.append(
+            "Auto-detected recording layers all live inside a single "
+            "indexed block; the recommendation is likely INCOMPLETE for "
+            "nested-block models (e.g. a torchvision ViT, where only "
+            "encoder_layer_0's children are captured and late regions "
+            "get mis-mapped). Verify against model.named_modules() and "
+            "set block_layers manually before scoring.")
+    return WrapperRecommendation(
+        modality=modality, wrapper=wrapper, block_layers=all_paths,
+        submodule_path=None, layer_aggregation=agg,
+        regions=regions, reason=reason)
+
+
+def _sizing_warnings(n_params: int, dtype, recommendations, warnings: List[str], notes: List[str]) -> None:
+    """Add the sizing, precision and gating warnings and the notes of the recommended wrappers."""
     if n_params >= 1_000_000_000:
         warnings.append(
             f"Large model (~{n_params/1e9:.1f}B params). Flattened ViT/encoder "
@@ -456,10 +474,6 @@ def inspect_model(model: Any, processor: Any = None,
             "Flattened-patch VLM vision: VLMVisionWrapper segments patches "
             "back to images from the processor's image_grid_thw (the Qwen-VL "
             "layout). See qwen25_vl_3b for a worked example.")
-
-    return ModelProfile(identifier=ident, n_parameters=n_params, dtype=dtype,
-                        recommendations=recommendations,
-                        warnings=warnings, notes=notes)
 
 
 # ── registration scaffold (emit a real plugin skeleton) ──────────────────────
