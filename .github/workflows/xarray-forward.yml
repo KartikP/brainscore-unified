@@ -64,7 +64,18 @@ jobs:
           pyarrow.__version__, 'pandas', pandas.__version__, 'xarray', xarray.__version__)"
       - name: Pin tests
         working-directory: unified
-        run: python -m pytest -p no:cacheprovider -q -rfE tests/test_xarray_pins.py tests/test_xarray_later_form.py
+        # The pins of private sites are in test files of their modules (PLACES in tests/xarray_pin_support.py); -k
+        # selects only the pin and later-form tests there.
+        run: >-
+          python -m pytest -p no:cacheprovider -q -rfE -k "xarray_pin or xarray_later_form"
+          tests/test_xarray_pins.py tests/test_xarray_later_form.py
+          tests/brainscore_model/test_session_plan_recordings.py
+          tests/brainscore_model/test_task_recording_grid.py
+          tests/test_model/test_conformance_t4_formats.py
+          tests/test_experiments/test_trial_states_in_results.py
+          brainscore/benchmarks/allen2022/test.py
+          brainscore/benchmarks/lahner2024/test_multimodal_benchmark.py
+          brainscore/benchmarks/lahner2024/test.py
       - name: Tests of the repaired sites
         if: ${{ !cancelled() }}
         working-directory: unified
