@@ -17,13 +17,16 @@ Map of the package:
 - ``validation/``: the test and release tools of the repository.
 """
 
+import difflib
 import logging
+import sys
+import time
 from importlib.metadata import PackageNotFoundError as _PackageNotFoundError, version as _version
 from brainscore_core.plugin_management.import_plugin import PluginNotFoundError
 from typing import Dict, Any, Callable, Optional
 
 from .brainscore_model import BrainScoreModel
-from ._declared import _split_registry, declares
+from ._declared import _split_registry, check_loaded, declared_refusal, declares
 from ._load_errors import LoadError, _explained
 from ._plugins import _check_one_package_each, _outside_identifiers, _plugin_packages, _registered
 from ._registry import _Registry
@@ -34,6 +37,11 @@ from .selection import (
 from brainscore_core.contract import Subject
 from brainscore_core.benchmarks import Benchmark
 from brainscore_core.metrics import Metric, Score
+from brainscore_core.compatibility import CompatibilityError, check_compatibility, ensure_legacy_benchmark_modalities
+from brainscore_core.extraction_cache import weight_fingerprint_scope
+from brainscore_core.memory import MemoryError as RunMemoryError
+import numpy as np
+import pandas as pd
 
 __all__ = [
     'model_registry', 'benchmark_registry', 'metric_registry', 'data_registry', 'stimulus_set_registry',
@@ -75,7 +83,6 @@ def _listing(registry: _Registry):
     ``brainscore.plugins`` (its name is the source) and of the registry of the same name in each of
     its domains (brainscore_vision, brainscore_language), with no plugin import. A package of the
     group that is not found, or an identifier on a registry line of two packages, raises ``LoadError``."""
-    import pandas as pd
     outside = [(identifier, package) for package in _plugin_packages()[1:]
                for identifier in sorted(_outside_identifiers(package, registry))]
     _check_one_package_each(registry)
@@ -113,7 +120,6 @@ def list_data():
     function that loads it: ``load_dataset`` or ``load_stimulus_set``; ``build only``: no loader,
     ``python -m brainscore.data package <identifier>`` builds it). A data identifier of both
     loaders is on two rows."""
-    import pandas as pd
     tables = [_listing(data_registry).assign(loader='load_dataset'),
               _listing(stimulus_set_registry).assign(loader='load_stimulus_set')]
     loaded = set(tables[0]['identifier']) | set(tables[1]['identifier'])
@@ -138,7 +144,6 @@ def _not_found(kind: str, identifier: str, sources: str, folder: str, listing: s
     """The one message of a loader that finds no identifier. ``registry``: the registry whose
     line registers one of your own, named in the message; ``near``: the known identifiers, of
     which the near names are named."""
-    import difflib
     lower = {known.lower(): known for known in near}
     close = [lower[known] for known in sorted(lower) if identifier.lower() in known or known in identifier.lower()]
     close = list(dict.fromkeys(close + [lower[known] for known in difflib.get_close_matches(
@@ -206,7 +211,6 @@ def load_model(model_identifier: str) -> Subject:
 def _unified_model(name: str) -> Subject:
     """The model of the unified registration ``name``. Its ``identifier`` must be ``name``, so that the score and
     its provenance name one model; a statement of its channels must fit it."""
-    from ._declared import check_loaded
     factory = model_registry[name]
     with _explained(name, 'unified', 'weights'):     # a download that does not reach the server
         subject = factory()
@@ -225,8 +229,6 @@ def load_benchmark(benchmark_identifier: str, **configuration: Any) -> Benchmark
     registries. Configuration keywords are passed to unified benchmark factories.
     Domain fallbacks accept benchmark identifiers only.
     """
-    from brainscore_core.compatibility import ensure_legacy_benchmark_modalities
-
     if benchmark_identifier in benchmark_registry:
         with _explained(benchmark_identifier, 'unified', 'data'):
             return benchmark_registry[benchmark_identifier](**configuration)
@@ -379,10 +381,8 @@ def _resolve_identifier(obj, default: str) -> str:
 def _raise_gpu_out_of_memory(error: Exception, benchmark_id: str, model_id: str) -> None:
     """Raise the memory error of the memory check, from ``error``, when ``error`` is torch's GPU out-of-memory
     error. torch is not imported for this: an error of torch needs a torch that is loaded."""
-    import sys
     torch = sys.modules.get('torch')
     if torch is not None and isinstance(error, getattr(torch.cuda, 'OutOfMemoryError', ())):
-        from brainscore_core.memory import MemoryError as RunMemoryError
         raise RunMemoryError(
             f'The GPU ran out of memory while {benchmark_id} ran {model_id} ({error}). Next step: free the GPU of '
             'other processes (nvidia-smi lists them), run on a GPU with more memory, or run the model on the CPU.'
@@ -423,9 +423,6 @@ def score(model_identifier, benchmark_identifier,
     that is not a number raises ``ValueError``, unless the score states an invalid
     result (``result_validity == 'invalid'`` with its reason).
     """
-    import numpy as np
-    from brainscore_core.compatibility import CompatibilityError, check_compatibility
-    from brainscore_core.extraction_cache import weight_fingerprint_scope
     from brainscore_core.memory import check_memory
     from brainscore_core.score_status import na_score
     from brainscore_core.score_metadata import (
@@ -440,7 +437,6 @@ def score(model_identifier, benchmark_identifier,
             'install the core revision named in install/peer-revisions.json'
         ) from error
 
-    import time as _time
     # accept either an identifier string or an already-built object
     from brainscore_core.preflight import check_cache_directory
     from ._cache_drives import check_cache_drives
@@ -452,7 +448,6 @@ def score(model_identifier, benchmark_identifier,
     benchmark = (load_benchmark(benchmark_identifier)
                  if isinstance(benchmark_identifier, str) else benchmark_identifier)
     # A registration that states its channels gives the N/A answer of a refused pair before the weights load.
-    from ._declared import declared_refusal
     refused = declared_refusal(model_identifier, benchmark) if isinstance(model_identifier, str) else None
     if refused is not None:
         result = na_score(refused)
@@ -500,7 +495,7 @@ def score(model_identifier, benchmark_identifier,
     received = subject_for_benchmark(subject, benchmark,
                                      visual_degrees=declared_visual_degrees(subject))
 
-    _t0 = _time.time()
+    _t0 = time.time()
     # A session no note names belongs to this score's subject, also when this score runs inside another.
     try:
         with weight_fingerprint_scope(), record_measures(subject=getattr(subject, 'identifier', None)) as measures:
@@ -540,7 +535,7 @@ def score(model_identifier, benchmark_identifier,
             f'{benchmark_id} gave {model_id} a value that is not a number '
             f'({np.asarray(result, dtype=float).tolist()}) and states no invalid result; '
             'a value that is not a number is never a score')
-    result.attrs['runtime_sec'] = round(_time.time() - _t0, 2)
+    result.attrs['runtime_sec'] = round(time.time() - _t0, 2)
     _stamp_subject(result, subject, model_identifier)
     # A benchmark can supply a qualified identity for settings or data subsets.
     stamp_score_metadata(

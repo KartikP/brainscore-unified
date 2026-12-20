@@ -30,6 +30,8 @@ import os
 from typing import Dict, List, Sequence, Tuple
 
 from brainscore_core.io_catalog import canonical_modality
+from brainscore_core.compatibility import ExecutionNotFeasibleError
+import numpy as np
 from . import parts
 from .dispatch import extractor_for, one_call_per_extractor, record
 from .recording import region_modality, region_selector
@@ -189,7 +191,6 @@ def _plan(model, stimuli, regions: List[str]) -> List[str]:
     missing = set(modality_of.values()) - set(detected)
     if missing:
         # A session's refusal (``_plan`` serves sessions only): execution not feasible.
-        from brainscore_core.compatibility import ExecutionNotFeasibleError
         raise ExecutionNotFeasibleError(
             f'Recording targets require missing input modalities: {sorted(missing)}.',
             channels={f'neural:{region}' for region, modality in modality_of.items() if modality in missing})
@@ -245,7 +246,6 @@ def _declares_independent_layers(extractor) -> bool:
 def check_layer_provenance(model, output, region: str, part=None) -> None:
     """Every neuroid names a layer the region records, and every required layer has one (of the
     layers of ``part``, one part of the region, when it is given)."""
-    import numpy as np
 
     selector = region_selector(model, region)
     allowed, required = set(selector.layer_paths), set(selector.required_layers)

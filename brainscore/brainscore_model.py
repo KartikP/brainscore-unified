@@ -5,18 +5,17 @@ from types import MappingProxyType
 from collections.abc import Mapping
 from typing import Any, Callable, Dict, Iterable, Optional, Set, Tuple, Union
 
-from ._model import owners
+from ._model import dispatch, owners, parts
 from ._model.behavioral import BehavioralReadout
 from ._model.owners import statement_hint
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.contract import Subject
-from ._model import dispatch
 from brainscore_core import io_catalog
 from brainscore_core.io_catalog import MODALITY_TO_INPUT_CHANNEL, canonical_modality
 from ._model.intervention import Interventions
 from .model_helpers.intervention import INTERVENTION_CHANNELS
-from ._model.recording import RecordingRequest
 from .selection import UnitSelector, _promote_to_selector, _with_modality
+from ._model.recording import RecordingRequest, region_extractor_keys, validate_region_layers
 from brainscore_core.extraction_cache import weight_fingerprint_scope
 
 
@@ -271,7 +270,6 @@ class BrainScoreModel(Subject):
         policy output can be answered from any input the model takes, perturbation
         from the intervention inputs it takes (core pre-flight, rule 4).
         """
-        from ._model.recording import region_extractor_keys
         listed = {}
         for region, selector in self._region_layer_selectors.items():
             channels = (self._input_channels(region_extractor_keys(self, selector))
@@ -349,7 +347,6 @@ class BrainScoreModel(Subject):
                 region_inputs[region] = modality[1:]
                 selector = _with_modality(selector, modality[0])
             selectors[region] = selector
-        from ._model.recording import region_extractor_keys, validate_region_layers
         validate_region_layers(self, selectors)
         routing = {r: sel.modality for r, sel in selectors.items() if sel.modality is not None}
         if len({id(extractor) for extractor in self._extractors.values()}) > 1:
@@ -426,7 +423,6 @@ class BrainScoreModel(Subject):
         from brainscore_core.score_metadata import note_session
         from ._model.channels import regions_per_pass
         from .model_helpers import provenance
-        from ._model import parts
         from ._model.plan import plan_session
         passes = regions_per_pass()
         self._session_plan = plan_session(self, session, passes)
@@ -520,7 +516,6 @@ def _likelihood_layouts(likelihood):
     """``(continuation part, segment part)`` of a ``likelihood=`` argument: a callable is the
     continuation layout; a mapping names its layouts (``'continuation'``, required, and
     ``'segment'``)."""
-    from collections.abc import Mapping
     if not isinstance(likelihood, Mapping):
         return likelihood, None
     unknown = set(likelihood) - {'continuation', 'segment'}

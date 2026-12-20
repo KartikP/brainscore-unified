@@ -35,10 +35,14 @@ import re
 import warnings
 from pathlib import Path
 from typing import Callable, Optional, Sequence, Tuple, Union
+import io
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.responses import Choice
+from brainscore_core.streaming import StreamEvent
+import numpy as np
 from brainscore.model_helpers.replies import row_parts
+from brainscore._model import parts
 
 __all__ = [
     'answer_text', 'PROVIDERS', 'build_api_answer', 'build_api_reply', 'read_action', 'reply_client',
@@ -137,7 +141,6 @@ def _with_meta(text, reasoning, token_usage, stop=None, dropped=()):
     for example ``'content_filtered'``); and ``dropped_blocks``, the types of the
     reply's parts that are not text and are not read (a tool use, for example).
     The text alone when it gives none of them."""
-    from brainscore_core.streaming import StreamEvent
     stop = stop if isinstance(stop, str) and stop not in _NORMAL_ENDS else None
     stop = 'max_tokens' if stop in _TOKEN_LIMIT else stop
     dropped = [str(kind) for kind in dropped] if isinstance(dropped, (list, tuple)) else []
@@ -312,7 +315,6 @@ def _one_turn(call, model, system, text, image, max_tokens) -> str:
     an OpenAI-compatible endpoint (or a custom client) gets the text before
     the image and a temperature of 0.
     """
-    from brainscore_core.streaming import StreamEvent
     text_part = [{'type': 'text', 'text': text}]
     image_part = ([] if image is None
                   else [{'type': 'image', 'media_type': image[0], 'data': image[1]}])
@@ -331,7 +333,6 @@ def _one_turn_settings(call, model, max_tokens) -> dict:
 def _state_settings(part, provider_name, model, settings) -> None:
     """State the provider, the model and the generation settings of ``part`` in the running
     session's part log, as a caching wrapper states its settings (the score's provenance)."""
-    from brainscore._model import parts
     log = parts.active()
     if log is not None:
         log.settings.setdefault(id(part), set()).add(
@@ -526,7 +527,6 @@ def build_api_reply(
 
     def reply(prompt):
         from brainscore_core.responses import Text
-        from brainscore_core.streaming import StreamEvent
         response = prompt.response
         settings = {'max_tokens': max_tokens}
         if isinstance(response, Text):
@@ -571,8 +571,6 @@ def build_api_reply(
 
 def _encode_frame(frame, resize: int = 384) -> Tuple[str, str]:
     """A numpy RGB frame -> (media_type, base64 PNG)."""
-    import io
-    import numpy as np
     from PIL import Image
     img = Image.fromarray(np.asarray(frame).astype('uint8'))
     if resize:
@@ -617,8 +615,6 @@ _AFTER_AN_ACT = '.,;:!?'
 def reply_client(reply: Callable) -> Callable:
     """A model's own ``reply`` part as an ``build_api_policy`` client: ``(model, system, messages, settings)`` -> text,
     so it is asked as an API model is. A picture arrives as base64 data."""
-    import base64
-    import io
     from brainscore_core.responses import Prompt, Text
 
     def local_model(model, system, messages, settings):
@@ -674,7 +670,6 @@ def build_api_policy(
     for no-op detection). Read it to watch *why* the model moved;
     ``.trace.clear()`` to reset between rollouts.
     """
-    from brainscore_core.streaming import StreamEvent
 
     call = provider if callable(provider) else PROVIDERS[provider]
     provider_name = getattr(provider, '__name__', str(provider))

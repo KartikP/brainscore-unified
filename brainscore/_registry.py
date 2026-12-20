@@ -2,8 +2,8 @@
 import sys
 from typing import Dict
 
-from . import _plugins
 from ._load_errors import LoadError
+import brainscore._plugins as _plugins
 
 
 def _all_registries() -> tuple:

@@ -15,8 +15,11 @@ from typing import Optional, Tuple
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.streaming import parse_channel
 from brainscore_core.session_drivers import refuse_variance, session_outputs
+from brainscore_core.io_catalog import column_channel
 
 from . import owners
+from .behavioral import answered_columns, trial_prompts
+from .recording import region_selector
 
 
 @dataclass(frozen=True)
@@ -138,14 +141,12 @@ def _presented_table(session):
 
 def _spans_several_inputs(stimuli) -> bool:
     """Whether the table's stimulus columns feed more than one channel family (as core's driver reads its events)."""
-    from brainscore_core.io_catalog import column_channel
     channels = {column_channel(column) for column in stimuli.columns} - {None}
     return len({parse_channel(channel)[0] for channel in channels}) > 1
 
 
 def _region_layers(model, regions) -> dict:
     """``{region: its layer paths}``, as the capabilities build it."""
-    from .recording import region_selector
     return {region: list(region_selector(model, region).layer_paths) for region in regions}
 
 
@@ -218,7 +219,6 @@ def _choose_answering_part(model, session, task, answers, regions, delivery, pas
         modality = readout.refuse_readout_regions(stimuli, regions)
         readout.refuse_readout_request(stimuli, modality, _region_layers(model, regions), passes)
     if task.response is not None:
-        from .behavioral import answered_columns, trial_prompts
         shown = stimuli if path == 'readout' else answered_columns(model, task, stimuli, answers)
         trial_prompts(task, shown, compare_options=delivery == 'table')
     return pick

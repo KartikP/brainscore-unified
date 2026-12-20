@@ -1,6 +1,11 @@
 """How brainscore finds its plugins: the plugin folders of each kind (``data``, ``metrics``, ``benchmarks``,
 ``models``, ``tools``) in brainscore and in each package of the entry point group ``brainscore.plugins``, the
 identifiers on their registry lines (read without an import), and the import of a plugin folder."""
+import ast
+import importlib
+import importlib.util
+import os
+import re
 from pathlib import Path
 from typing import Dict
 
@@ -74,7 +79,6 @@ def _plugin_root(package: str, folder: str):
     """The kind folder ``folder`` of ``package`` (for example brainscore_vision/models), or None. Only a top-level
     package name is searched: a name with a dot is not found, because a search for it would import (run) its parent
     package."""
-    import importlib.util
     if '.' in package:
         return None
     try:
@@ -90,8 +94,6 @@ def _import_plugin(package: str, folder: str, plugin: str, registries: tuple) ->
     """Import one plugin folder so that it registers. A failed import removes what the folder
     registered before its error from ``registries`` (the registries of ``brainscore``) and the local
     assets, and raises ``LoadError`` with the cause."""
-    import importlib
-    import os
     from brainscore.data import local
     name = f'{package}.{folder}.{plugin}'
     assets = set(dict.keys(local.REGISTRY))
@@ -156,8 +158,6 @@ def _registry_lines(text: str, registry: str) -> list:
     """The literal identifiers of the assignments ``registry['<identifier>'] = ...`` in a file's
     code (comments and text are not code). A file that does not parse is read as text, so a
     broken plugin still claims its identifiers and its error is raised when one is asked for."""
-    import ast
-    import re
     try:
         tree = ast.parse(text)
     except SyntaxError:

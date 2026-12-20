@@ -7,10 +7,24 @@ in a closed loop (``open_recordings``, ``per_stimulus``, ``trial_regions``).
 
 from functools import partial
 from typing import Dict, List, Optional, Tuple, Union
+from contextlib import ExitStack
+from copy import deepcopy
+import difflib
+import os
+import re
+import warnings
+from brainscore_core.compatibility import ExecutionNotFeasibleError
+from brainscore_core.io_catalog import canonical_modality, stimulus_columns
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+import numpy as np
+import pandas as pd
+import xarray as xr
 
-from brainscore_core.io_catalog import canonical_modality
 from ..selection import LayerSelector, UnitSelector
 from brainscore.model_helpers.sites import split_site
+from . import parts
+from .answers import _presentation
+from .dispatch import extractor_for, extractor_keys, extract_for_modality, extractor_or_refuse
 
 
 
@@ -57,7 +71,6 @@ def records_while_answering(owner, region: str, stimuli=None) -> bool:
     of the network passed as ``model=`` (forward hooks). An extractor for
     another input does not count.
     """
-    from .dispatch import extractor_for, extractor_keys
     from brainscore.model_helpers.extractors import get_layer
     modality = region_modality(owner, region)
     if modality is None:
@@ -93,8 +106,6 @@ def plan_recordings(owner, stimuli, layers):
     session decides this once, in its plan, for its table (``stimuli``; None for
     a policy step).
     """
-    from brainscore_core.compatibility import ExecutionNotFeasibleError
-    from .dispatch import extractor_for
     cannot = [region for region in layers
               if not records_while_answering(owner, region, stimuli)]
     if cannot:
@@ -135,7 +146,6 @@ def open_recordings(owner, stimuli, layers, groups=None):
     """
     groups = plan_recordings(owner, stimuli, layers) if groups is None else groups
     recordings = {}
-    from . import parts
     for extractor, group_layers, regions in groups:
         record = record_part(extractor)
         recordings[tuple(regions)] = (record(list(group_layers), stimuli) if record is not None else
@@ -154,8 +164,6 @@ def _needs_path(cell) -> bool:
     ``file:``) is not a local name and is never replaced. One letter before a colon is read
     as a drive letter of a local path, not as a scheme.
     """
-    import os
-    import re
     return (isinstance(cell, str) and not re.match(r'^[A-Za-z][A-Za-z0-9+.\-]+:', cell)
             and not os.path.exists(cell))
 
@@ -172,7 +180,6 @@ def openable_paths(stimuli, task=None):
     resolved (no guess). The table that is stored with the answer is not this one: it keeps
     the stimulus set's own values. The same table when nothing changes.
     """
-    from brainscore_core.io_catalog import stimulus_columns
     from brainscore_core.responses import PART_CHANNELS
     if getattr(stimuli, 'stimulus_paths', None) is None or 'stimulus_id' not in stimuli.columns:
         return stimuli
@@ -202,7 +209,6 @@ def per_stimulus(owner, stimuli, layers, call, prompts=None, shown=None):
     taken; a difference in coordinates, which only the extractor's result
     shows, is refused after the pass that shows it, before the next stimulus.
     """
-    from contextlib import ExitStack
     recordings = open_recordings(owner, stimuli, layers, planned_recordings(owner, layers))
     replies, trials = [], []
     with ExitStack() as stack:
@@ -239,8 +245,6 @@ def gather_region(owner, region, per_layer):
     Every layer the region requires must have contributed neuroids, as in
     the neural session path, whichever path (readout or generation) recorded.
     """
-    import numpy as np
-    import xarray as xr
     selector = region_selector(owner, region)
     needed = selector.required_layers
     present = {str(layer) for block in per_layer if block.sizes['neuroid']
@@ -279,8 +283,6 @@ def _same_axes(first, trial) -> None:
     """Refuse a trial whose recording differs from the first trial's in sizes, in
     coordinate names or their dimensions, or in coordinate values off the
     presentation axis: one assembly keeps one axis, as the passive recording does."""
-    import numpy as np
-    import pandas as pd
     if first is None or trial is None:
         return                                              # _trials_to_assembly names the layer
     if trial.sizes != first.sizes:
@@ -309,9 +311,6 @@ def _trials_to_assembly(trials, stimuli, layer: str, region: str):
     left out are named in ``attrs['recording']``); the
     extractor gives every trial of a session the same extra axis (a clip's clock).
     """
-    import numpy as np
-    import pandas as pd
-    from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 
     trials = [trial.get(layer) for trial in trials]
     for index, trial in enumerate(trials):
@@ -360,9 +359,6 @@ def _stimulus_coordinates(stimuli):
     rule of the behavior tables (``answers._presentation``): a column with a cell
     that is not a single value is left out, never turned into text.
     """
-    import numpy as np
-    import pandas as pd
-    from .answers import _presentation
     def one(value):
         return value.item() if isinstance(value, np.ndarray) and value.ndim == 0 else value
     # Only a column that holds a zero-dimensional array is rebuilt; every other column keeps its values.
@@ -412,7 +408,6 @@ def unknown_layer_message(owner, path: str, modality: Optional[str] = None) -> O
                 f'brainscore.model_helpers.')
     if names is None or base in names:
         return None
-    import difflib
     # A full path given where the extractor wraps a sub-module ends with a valid one.
     suffixes = sorted((n for n in names if base.endswith('.' + n)), key=len, reverse=True)
     close = list(dict.fromkeys(suffixes + difflib.get_close_matches(base, names, n=5, cutoff=0.6)))[:5]
@@ -440,7 +435,6 @@ def region_extractor_keys(owner, selector) -> List[str]:
     for its modality and layers). ``output_inputs`` lists the input channel of
     each, so declarations, pre-flight and the run agree on the forms of a region,
     except when the run takes the fused path (``dispatch.fused_for``)."""
-    from .dispatch import extractor_keys
     return extractor_keys(owner, selector.modality, selector.layer_paths)
 
 
@@ -475,7 +469,6 @@ class RecordingRequest:
                    else list(recording_target))
         if not targets or any(not isinstance(target, str) or not target for target in targets):
             raise ValueError('Recording targets must be nonempty region or layer names.')
-        import warnings
         for target in targets:
             if target in owner._region_layer_selectors:
                 continue
@@ -511,7 +504,6 @@ class RecordingRequest:
 
     def snapshot(self):
         """Copy all recording configuration, including raw-layer and idle states."""
-        from copy import deepcopy
         return {key: deepcopy(value) for key, value in vars(self).items()
                 if key != 'owner'}
 
@@ -546,7 +538,6 @@ class RecordingRequest:
 
     def tag_neuroids_with_regions(self, assembly, modality=None):
         """Map recorded layer provenance to a per-neuroid ``region`` coord."""
-        import numpy as np
 
         assembly = self.ensure_layer_provenance(
             assembly,
@@ -574,7 +565,6 @@ class RecordingRequest:
         came from one layer. With several requested layers, assigning by position
         would recreate the unstable-order attribution bug, so fail explicitly.
         """
-        import numpy as np
 
         if not hasattr(assembly, 'dims') or 'neuroid' not in assembly.dims:
             raise ValueError(
@@ -608,10 +598,7 @@ class RecordingRequest:
 
         ``check_only``: refuse a region with no extractor, and call none.
         """
-        import numpy as np
-        import xarray as xr
 
-        from .dispatch import extract_for_modality, extractor_or_refuse
         owner = self.owner
         blocks = []
         for region in self.regions_for_modality(modality):
@@ -653,7 +640,6 @@ class RecordingRequest:
     @staticmethod
     def ensure_unit_indices(assembly):
         """Attach original per-layer positions BEFORE any composite subsetting."""
-        import numpy as np
         try:
             assembly['unit_index']
             return assembly

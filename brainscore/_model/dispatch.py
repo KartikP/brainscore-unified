@@ -13,11 +13,18 @@ from collections.abc import Mapping
 from contextlib import contextmanager
 from functools import partial
 from typing import List, Set
+from copy import deepcopy
+import warnings
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.extraction_cache import activation_cache_disabled
-from brainscore_core.io_catalog import canonical_modality
+from brainscore_core.io_catalog import canonical_modality, column_channel, MODALITY_TO_INPUT_CHANNEL, stimulus_columns
+from brainscore_core.streaming import parse_channel
+import numpy as np
+import pandas as pd
+import xarray as xr
 from brainscore.model_helpers.sites import split_site
+from . import parts
 
 
 def fused_for(owner, detected):
@@ -37,7 +44,6 @@ def extractor_for(owner, modality: str, stimuli, layers=()):
     ``stimuli`` is a stimulus table, or None for a policy step (no columns). The choice is
     the first of ``extractor_keys`` for the input channels of its columns.
     """
-    from brainscore_core.io_catalog import column_channel
     columns = getattr(stimuli, 'columns', None)
     channels = (None if columns is None else
                 {column_channel(column) for column in columns} - {None})
@@ -61,7 +67,6 @@ def extractor_keys(owner, modality, layers=(), channels=None) -> List[str]:
     clips are supplied, else the image one first. ``channels`` None (no
     table) keeps both, the image one first.
     """
-    from brainscore_core.io_catalog import MODALITY_TO_INPUT_CHANNEL
     family = [key for key in owner._extractors if modality is None
               or canonical_modality(key) == canonical_modality(modality)]
     bases = {split_site(path)[0] for path in layers}
@@ -93,7 +98,6 @@ def normalize_extractors(owner, extractor):
     ``{('vision', 'text'): fused}``. It also serves each type alone unless a
     single-type extractor is registered for it.
     """
-    from collections.abc import Mapping
 
     if extractor is None:
         return {}
@@ -169,8 +173,6 @@ def _record(model, stimuli, multi_modality, check_only=False):
     request = model._recording_request
     detected = detect_modalities(model, stimuli)
     if not detected:
-        from brainscore_core.io_catalog import stimulus_columns
-        from brainscore_core.streaming import parse_channel
         families = {canonical_modality(key) for key in model._input_keys}
         accepted = {m: sorted(c for c, channel in stimulus_columns().items()
                               if parse_channel(channel)[0] == m)
@@ -215,7 +217,6 @@ def _record(model, stimuli, multi_modality, check_only=False):
     if (multi_modality or fused_for(model, detected) is not None) and len(detected) > 1:
         return extract_modalities(model, stimuli, detected, layers, check_only)
     if not multi_modality and len(detected) > 1 and not check_only:
-        import warnings
         warnings.warn(
             f"Stimulus set contains multiple supported modalities "
             f"{sorted(detected)} for subject '{model.identifier}'. "
@@ -253,7 +254,6 @@ def act(model, row):
             f"requires BrainScoreModel(policy=...), a callable "
             f"policy(row) -> {{output channel: payload}}."
         )
-    from . import parts
     log = parts.active()
     if log is not None:
         log.calling = id(model._policy)    # settings stated inside the call are the noted policy's
@@ -282,8 +282,6 @@ def _declares(model, modality: str) -> bool:
 
 def detect_modalities(model, stimuli) -> Set[str]:
     """Declared input modalities whose columns appear in ``stimuli``."""
-    from brainscore_core.io_catalog import column_channel
-    from brainscore_core.streaming import parse_channel
     detected: Set[str] = set()
     for col in stimuli.columns:
         channel = column_channel(col)
@@ -322,7 +320,6 @@ def call_extractor(extractor, stimuli, layers):
     the store-off result bit for bit, and leaves a C-ordered result as it is.
     """
     from brainscore.model_helpers.extractors import c_order
-    from . import parts
     parts.note('extractor', extractor, layers)    # it runs: listed for the outputs being served
     return c_order(extractor(stimuli, layers=layers))
 
@@ -370,8 +367,6 @@ def extract_modalities(model, stimuli, detected: Set[str], layers: List[str], ch
 
     ``check_only``: make the refusals of each call and call no extractor.
     """
-    import numpy as np
-    import xarray as xr
 
     request = model._recording_request
     fused = fused_for(model, detected)
@@ -462,7 +457,6 @@ class _SharedCall:
     def __call__(self, stimuli, layers):
         from result_caching import NotCachedError
         from brainscore.model_helpers.extractors import LayerDtypesDiffer
-        from . import parts
         if self.shared and set(layers) <= set(self.layers):
             if self.output is None:
                 try:
@@ -481,8 +475,6 @@ class _SharedCall:
 def _layers_of(output, layers):
     """The neuroids of ``layers`` in ``output``, or None when ``output`` cannot
     show them in that order. A new assembly with its own attributes."""
-    from copy import deepcopy
-    import numpy as np
     try:
         labels = output['layer']
     except (KeyError, TypeError):
@@ -498,7 +490,6 @@ def _layers_of(output, layers):
     if index is not None and getattr(index, 'nlevels', 1) > 1:
         # Index the part as a call for these layers alone builds its index:
         # from its own neuroids, not the levels of the shared call.
-        import pandas as pd
         part = part.assign_coords(neuroid=pd.MultiIndex.from_arrays(
             [index.get_level_values(level) for level in range(index.nlevels)], names=index.names))
     part.attrs = deepcopy(dict(output.attrs))

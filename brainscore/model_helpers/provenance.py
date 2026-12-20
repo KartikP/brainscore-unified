@@ -4,16 +4,19 @@ import sys
 from copy import deepcopy
 from dataclasses import replace
 from typing import Mapping, Any
+import inspect
+import json
 
 from brainscore_core.contract import Subject
 from brainscore_core.streaming import Session
+from xarray import DataArray
+from brainscore._model import parts
 
 
 __all__ = ['ProvenanceSubject', 'NOT_STATED', 'state_settings_as']
 
 
 def _attach(provenance, event):
-    from xarray import DataArray
 
     payload = event.payload
     if isinstance(payload, DataArray):
@@ -98,8 +101,6 @@ def state_settings_as(source=None, settings=None) -> None:
     generation settings) and ``settings`` (a mapping) for the policy that the model is calling: for a policy
     that answers through another part, so the score's provenance names them. They go to the policy the model
     calls and notes, whatever callable wraps the one that states them. Nothing outside a model's policy call."""
-    import json
-    from brainscore._model import parts
     log = parts.active()
     if log is None or log.calling is None:
         return
@@ -111,7 +112,6 @@ def state_settings_as(source=None, settings=None) -> None:
 
 def _kind(part) -> str:
     """``<module>.<qualname>`` of a function or method, or of the class of any other part."""
-    import inspect
     if part is None:
         return NOT_STATED
     named = part if inspect.isfunction(part) or inspect.ismethod(part) else type(part)

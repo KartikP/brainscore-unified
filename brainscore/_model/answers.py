@@ -12,11 +12,13 @@ session then gives each trial its state.
 
 import math
 from typing import Tuple
+from decimal import Decimal, ROUND_FLOOR, localcontext
 
 import numpy as np
 
 from brainscore_core.response_formats import response_record
 from brainscore_core.streaming import StreamEvent
+from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly
 
 
 def _raw(values):
@@ -43,7 +45,6 @@ def one_hot(chosen, valid, stimuli, row_labels, axis, record, *, raw, errors=Non
     ``record`` is the answer's response record. ``raw`` is each trial's raw
     response: the reply, or the source row of a derived choice.
     """
-    from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly
     values = np.zeros((len(stimuli), len(axis)), dtype=np.float32)
     for i, (label, ok) in enumerate(zip(chosen, valid)):
         if ok:
@@ -61,7 +62,6 @@ def one_hot(chosen, valid, stimuli, row_labels, axis, record, *, raw, errors=Non
 
 def numbers(parsed, stimuli, record, raw=None):
     """One number per stimulus (a rating); invalid ones are NaN."""
-    from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly
     values = np.array([np.nan if v is None else v for v, _ in parsed], dtype=float)
     coords = {**_presentation(stimuli),
               'answer_valid': ('presentation', [v is not None for v, _ in parsed]),
@@ -93,7 +93,6 @@ def trials_meta(extras):
 
 
 def texts(parsed, replies, stimuli):
-    from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly
     # A reply of None is no answer (missing): its value stays None.
     values = np.array([v if v is not None else (None if r is None else '')
                        for (v, _), r in zip(parsed, replies)], dtype=object)
@@ -111,7 +110,6 @@ def reaction_time(probabilities, valid, source, link, stimuli):
     as probability rows (a reaction time from an invalid row is invalid), ``source``
     their response record. The rows are kept as the source evidence.
     """
-    from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly
     values = np.asarray(probabilities, dtype=float)
     ordered = np.sort(values, axis=1)[:, ::-1]
     if link == 'evidence_margin':
@@ -141,7 +139,6 @@ def implied_array(values, valid, stimuli, axis, record, raw=None):
     link reads; the format keeps float64 when a subject gives it). ``valid`` is the validity
     of each row the conversion returned (or None); an invalid row is marked so. ``raw`` is the source evidence of a derived answer (each source row as text).
     """
-    from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly
     coords = {**_presentation(stimuli), 'choice': list(axis)}
     if valid is not None:
         coords['answer_valid'] = ('presentation', [bool(v) for v in valid])
@@ -154,7 +151,6 @@ def implied_array(values, valid, stimuli, axis, record, raw=None):
 
 def log_probabilities(values, stimuli, axis, record):
     """The log probability of each option, float64, as the likelihood gave it; core checks them."""
-    from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly
     coords = {**_presentation(stimuli), 'choice': list(axis)}
     return BehavioralAssembly(np.asarray(values, dtype=np.float64), coords=coords,
                               dims=['presentation', 'choice'], attrs={'response': record})
@@ -178,7 +174,6 @@ def readout_probabilities(assembly, stimuli):
     coordinate sorted by name (an extractor can give its coordinates in a hash-dependent
     order). The legacy facade adds the benchmark's columns the answer lacks, in the
     benchmark's order, as it did on the bare channel."""
-    from brainscore_core.supported_data_standards.brainio.assemblies import BehavioralAssembly
     index = assembly.indexes.get('presentation')
     present = {name for name in (getattr(index, 'names', None) or ()) if name and name != 'presentation'}
     present |= {name for name, coord in assembly.coords.items()
@@ -234,7 +229,6 @@ def _on_scale_steps(values, scale) -> Tuple[list, dict]:
 
 
 def _grid_point(value, scale):
-    from decimal import Decimal, ROUND_FLOOR, localcontext
     if not (math.isfinite(value) and scale.low <= value <= scale.high):
         return value
     with localcontext() as context:

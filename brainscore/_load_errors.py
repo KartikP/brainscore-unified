@@ -1,8 +1,8 @@
 """The errors of a load that fails for a known reason: ``LoadError`` and the reason and next step of each cause
 (a private file, a server that does not answer, a download that no longer exists, a missing package)."""
 from pathlib import Path
+from brainscore_core.plugin_management.import_plugin import PluginNotFoundError, PluginDependencyError
 
-from brainscore_core.plugin_management.import_plugin import PluginNotFoundError
 
 
 class LoadError(RuntimeError):
@@ -121,7 +121,6 @@ class _explained:
     def __exit__(self, kind, error, traceback):
         if error is None or isinstance(error, (PluginNotFoundError, LoadError)):
             return False
-        from brainscore_core.plugin_management.import_plugin import PluginDependencyError
         if isinstance(error, PluginDependencyError):
             raise LoadError(str(error)) from error
         if self.files != 'weights' and _private(error):

@@ -12,8 +12,15 @@ A model plugin and a harness both read these, so they live here: a model plugin 
 """
 import json
 from typing import Callable, Optional
+from pathlib import Path
+import shutil
+import tempfile
+import weakref
 
 import numpy as np
+from brainscore_core.io_catalog import MOTOR_ACTS, validate
+from brainscore_core.streaming import StreamEvent
+from brainscore._model import parts
 
 __all__ = ['SCREEN_INPUTS', 'SCREEN_FORMS', 'changed_frames', 'requested_act_form', 'build_act_policy',
            'screen_and_grid_parts']
@@ -64,7 +71,6 @@ def requested_act_form() -> str:
     """The act form (``SCREEN_FORMS``) that the running session requests, read from its requested outputs
     (Contract Rules 5.15), for a policy that writes its acts in one form. Outside a session (``process(row)``) no
     output is requested: the policy refuses with this reason."""
-    from brainscore._model import parts
     serving = parts.serving_now()
     forms = [channel for channel in serving if channel in SCREEN_FORMS]
     if len(forms) > 1:
@@ -80,7 +86,6 @@ def requested_act_form() -> str:
 
 def _rules(form: str, grid: Optional[int]) -> str:
     """The part's words for ``form``: the reply's grammar (the catalog's acts) and the position frame."""
-    from brainscore_core.io_catalog import MOTOR_ACTS
     kind = form.split(':')[1]
     lines = [f'You take part in a task. You answer each turn with {"keyboard" if kind == "key" else "pointer"} '
              'acts. Write each act as one JSON object on a line of its own; the acts are done in order. A line with '
@@ -110,7 +115,6 @@ def _read(said: str, form: str, grid: Optional[int], size) -> tuple:
     (None: pixels) made pixels of a ``size`` (w, h) picture; and the problems (None acts when there is one). A line
     with no ``{`` and no ``[`` is not read; a line with one that is not exactly one JSON object, or a position off
     the grid (or the picture), makes the whole reply invalid: no act of it is done."""
-    from brainscore_core.io_catalog import validate
     acts = []
     for number, line in enumerate(str(said or '').splitlines(), 1):
         line = line.strip().rstrip(',')
@@ -182,12 +186,7 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
 
     Limit: a local model's reply (``chat_parts``) keeps no stop reason: a reply cut at its token limit reads as
     any other text."""
-    import shutil
-    import tempfile
-    import weakref
-    from pathlib import Path
     from brainscore_core.responses import Prompt, Text
-    from brainscore_core.streaming import StreamEvent
     from brainscore.model_helpers.provenance import state_settings_as
     stated = {'act_path': 'converted', 'conversion': _CONVERSION,
               'position_grid': position_grid if position_grid else 'pixels', 'turns_kept': turns_kept,
@@ -308,7 +307,6 @@ def screen_and_grid_parts(reply: Callable, grid: Callable, *, pictures=('vision:
     only from ``text`` or a picture the model takes, and ``motor:pointer`` only from ``vision:image``
     (``output_inputs``, Contract Rules 2.5): a text model on a pointer task, or on a key task that sends no text, is
     N/A before any compute. ``reset()`` reaches both policies; ``close()`` is the act part's."""
-    from brainscore._model import parts
     screen = native if native is not None else build_act_policy(reply, **settings)
     if native is not None and settings:
         raise ValueError(f'settings {sorted(settings)} are the general act part\'s; a native policy states its own.')

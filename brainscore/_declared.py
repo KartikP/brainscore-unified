@@ -5,6 +5,10 @@ answer of a pair that the statement refuses before the weights load. ``load_mode
 the loaded model, so that the statement cannot become wrong unnoticed.
 """
 
+from brainscore_core.compatibility import CompatibilityError, check_compatibility
+from brainscore_core.contract import Subject
+from brainscore._model.owners import _PART_FORMATS
+
 
 class _Declared:
     """A model factory that works as the factory it wraps and states ``inputs`` and ``outputs``."""
@@ -68,9 +72,6 @@ def refusal(name: str, stated: _Declared, benchmark):
     A refusal that names a format which a wired part can derive (``statement_hint`` of ``_model/owners.py``,
     for example ``behavior:choice`` by a readout's argmax) is also left to that check: only the loaded model tells
     whether the answer adds the line to write, and the early answer must be the same as the late one."""
-    from brainscore_core.compatibility import CompatibilityError, check_compatibility
-    from brainscore_core.contract import Subject
-    from brainscore._model.owners import _PART_FORMATS
     derivable = {channel for formats in _PART_FORMATS.values() for channel, how in formats.items()
                  if how not in (None, 'link')}
 

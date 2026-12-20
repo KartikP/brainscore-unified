@@ -32,6 +32,7 @@ from typing import Mapping, Optional, Sequence, Tuple
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.responses import Choice, Text
+import numpy as np
 from brainscore.model_helpers.device import input_device
 
 
@@ -203,7 +204,6 @@ def segment_log_probabilities(model, tokenizer, segments: Sequence[str], sliding
     entropy of the new tokens, in the dtype of the model's logits, divided by ln 2; the first
     token of the text has no prediction and is not scored. The model runs where it is.
     """
-    import numpy as np
     import torch
     import torch.nn.functional as F
     from brainscore_core.text import prepare_context

@@ -24,6 +24,7 @@ import time
 import urllib.error
 import urllib.request
 import warnings
+from brainscore_core.memory import MemoryError as CheckpointMemoryError
 
 from brainscore import LoadError
 
@@ -70,7 +71,6 @@ def _check_checkpoint_memory(identifier: str, approximate_gb: float, *, loaded_a
     ``loaded_as_stored=True`` states that the model's code loads the complete checkpoint at its stored precision,
     with no conversion and no offload to the disk: only then is a size larger than the total memory a refusal,
     ``brainscore_core.memory.MemoryError``. Larger than the free memory is always a warning, never a stop."""
-    from brainscore_core.memory import MemoryError as CheckpointMemoryError
     size = approximate_gb * 1e9
     total, free = _memory(size)
     stated = f'{identifier}: the checkpoint is about {approximate_gb:.1f} GB'

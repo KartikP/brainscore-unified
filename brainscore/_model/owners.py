@@ -9,6 +9,7 @@ answering code (``behavioral``) reads it from the plan.
 """
 
 from typing import Dict, Optional, Tuple
+from brainscore_core.compatibility import ExecutionNotFeasibleError
 
 
 # A likelihood part gives each option's summed log probability: the continuation
@@ -234,7 +235,6 @@ def _owner_serving(model, output, can, task, settings, missing=None) -> Optional
     part set) and that states no choice owner is refused, with the statement to write, also
     when it records a region with probabilities; write the statement the error names.
     """
-    from brainscore_core.compatibility import ExecutionNotFeasibleError
     formats = _formats_by_part(model)
     givers = sorted(p for p, given in formats.items() if output in given)
     stated = model._behavioral.owners.get(output)
@@ -306,7 +306,6 @@ def choose_part(model, task, formats=(), recording: bool = False) -> Tuple[str, 
     this choice; the refusal is an error of the run. A session makes it
     once, in its plan (``_model/plan.py``).
     """
-    from brainscore_core.compatibility import ExecutionNotFeasibleError
     from brainscore_core.responses import Choice, Scale, Segments
     owner, response = model, task.response
     if isinstance(response, Segments):

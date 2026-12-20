@@ -19,6 +19,10 @@ from typing import Callable, Iterable, Optional
 import numpy as np
 
 from brainscore_core.contract import Subject
+from brainscore_core.compatibility import ExecutionNotFeasibleError
+from brainscore_core.streaming import StreamEvent
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+import pandas as pd
 
 __all__ = ['responds_in']
 
@@ -81,9 +85,7 @@ class _Direct(Subject):
         return {f'units:{self._facts["space"]}'}
 
     def participate(self, session) -> None:
-        from brainscore_core.compatibility import ExecutionNotFeasibleError
         from brainscore_core.score_metadata import note_session
-        from brainscore_core.streaming import StreamEvent
         from brainscore_core.streaming_helpers import drain_session_inputs
         outputs = set(session.outputs or ())
         if not outputs or outputs - self._outputs:
@@ -101,7 +103,6 @@ class _Direct(Subject):
 
     def _response(self, predicted, stimuli):
         """One assembly of every head; a wrong form is refused."""
-        from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
         space, size, rows = self._facts['space'], _SPACES[self._facts['space']], len(stimuli)
         if self._heads is None:
             heads = {None: predicted}
@@ -133,7 +134,6 @@ class _Direct(Subject):
 
 def _table(events):
     """The stimuli of a session: ``stimulus_id`` and one column for each input channel, in session order."""
-    import pandas as pd
     rows = {}
     for event in events:
         key = event.meta.get('stimulus_index', event.meta.get('stimulus_id'))

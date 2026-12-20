@@ -14,18 +14,20 @@ pass is in ``recording``; the owner of each answer format is in ``owners``.
 from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from typing import Any, Dict, Optional, Tuple
+import json
 
 from brainscore_core.contract import TaskContext
 from brainscore_core.response_formats import argmax, response_record, softmax, softmax_argmax
 from brainscore_core.streaming import StreamEvent
 
 import numpy as np
+from brainscore_core.compatibility import ExecutionNotFeasibleError
 
 from . import answers, parts
-from .dispatch import detect_modalities, extract_for_modality, pick_modality, record
 from .answers import VERBATIM_IN_TEMPLATE, VERBATIM_LOG_PROBABILITIES, _on_scale_steps
 from .owners import ANSWER_METHODS, LOG_PROBABILITIES, _PROBABILITY_SIDE
 from .recording import gather_region, openable_paths, per_stimulus, region_modality, region_selector
+from .dispatch import detect_modalities, extract_for_modality, pick_modality, record, extractor_or_refuse
 
 
 def _softmax_record():
@@ -361,7 +363,6 @@ class BehavioralReadout:
         if 'time_bin' in features.dims:
             # Limit: this refusal comes after one pass at the readout layer, not before compute:
             # no extractor states a time axis before it runs. Name a readout layer with no time axis.
-            from brainscore_core.compatibility import ExecutionNotFeasibleError
             raise ExecutionNotFeasibleError(
                 f"Subject {owner.identifier!r}: the features of the behavioral readout layer "
                 f"{layer!r} keep a time axis (time_bin), and the readout fits one feature "
@@ -560,8 +561,6 @@ class BehavioralReadout:
         such position (position 1: no conditioning context, as no token of the first part
         has a prediction).
         """
-        import json
-        from brainscore_core.compatibility import ExecutionNotFeasibleError
         owner = self.owner
         # Before any compute: one trial that shows one text.
         kinds = {tuple(kind for kind, _ in prompt.parts) for prompt in prompts}
@@ -637,7 +636,6 @@ class BehavioralReadout:
         (``ExecutionNotFeasibleError``). The session's plan calls it before the
         readout is fitted; the readout calls it again for a trial of a stream.
         """
-        from brainscore_core.compatibility import ExecutionNotFeasibleError
         owner = self.owner
         modality = pick_modality(owner, detect_modalities(owner, stimuli))
         for region in regions:
@@ -665,7 +663,6 @@ class BehavioralReadout:
         recording (``extractor_or_refuse``), in the session's class
         (``ExecutionNotFeasibleError``); a direct call of the readout keeps its class.
         """
-        from .dispatch import extractor_or_refuse
         for request in self._readout_requests(layers, passes):
             extractor_or_refuse(self.owner, stimuli, modality, request, in_session=True)
 
@@ -757,7 +754,6 @@ def answered_columns(owner, task, stimuli, channels):
         return cells.notna().any(axis=1).values
     emptied = has_part(stimuli) & ~has_part(kept)
     if emptied.any():
-        from brainscore_core.compatibility import ExecutionNotFeasibleError
         dropped = sorted(set(stimuli.columns) - set(kept.columns))
         raise ExecutionNotFeasibleError(
             f"Subject '{owner.identifier}' answers {list(channels)} only from "

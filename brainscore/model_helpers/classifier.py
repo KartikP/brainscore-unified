@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Callable, List
 
 import numpy as np
+from brainscore_core.compatibility import ExecutionNotFeasibleError
 
 __all__ = ['build_imagenet_answer']
 
@@ -53,7 +54,6 @@ def build_imagenet_answer(extractor) -> Callable:
     from brainscore_vision.model_helpers.brain_transformation.behavior import LabelToImagenetIndices
     from brainscore.model_helpers.replies import row_parts
 
-    from brainscore_core.compatibility import ExecutionNotFeasibleError
 
     synset_index = {synset: index for index, synset in enumerate(_synsets())}
 
