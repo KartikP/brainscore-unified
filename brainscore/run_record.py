@@ -228,9 +228,18 @@ class PayloadCodec:
                 for name in names:
                     coords.pop(name, None)
                 coords[dim] = pd.MultiIndex.from_tuples(entries, names=names)
-            return classes[value['$assembly']](self.decode(value['data']), dims=value['dims'],
-                coords=coords,
-                attrs=self.decode(value['attrs']), name=self.decode(value['name']))
+            cls, data = classes[value['$assembly']], self.decode(value['data'])
+            attrs, name = self.decode(value['attrs']), self.decode(value['name'])
+            from brainscore._xarray_forms import levels_are_coordinates, with_multi_index
+            if not levels_are_coordinates():
+                return cls(data, dims=value['dims'], coords=coords, attrs=attrs, name=name)
+            # A later xarray warns on a pandas MultiIndex given as a coordinate: set each one on the plain array.
+            indexes = {dim: index for dim, index in coords.items() if isinstance(index, pd.MultiIndex)}
+            plain = xr.DataArray(data, dims=value['dims'], attrs=attrs, name=name,
+                                 coords={k: v for k, v in coords.items() if k not in indexes})
+            for dim, index in indexes.items():
+                plain = with_multi_index(plain, dim, index)
+            return plain if cls is xr.DataArray else cls(plain)
         raise ValueError('Unknown payload encoding')
 
 

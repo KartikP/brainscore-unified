@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly, walk_coords
 
 
 class LaterForm:
@@ -73,3 +73,23 @@ def test_trials_of_other_stimuli_have_the_same_axes(form):
     _same_axes(form(recording(stimuli=('a',))), form(recording(stimuli=('b',))))
     with pytest.raises(ValueError, match="Trials gave different 'neuroid(_id)?' coordinates on"):
         _same_axes(form(recording(stimuli=('a',))), form(recording(stimuli=('b',), unit='1')))
+
+
+def test_the_form_is_read_from_the_installed_xarray():
+    import xarray as xr
+    from packaging.version import Version
+    from brainscore._xarray_forms import levels_are_coordinates
+    assert levels_are_coordinates() is (Version(xr.__version__) >= Version('2022.06'))
+
+
+@pytest.mark.parametrize('names', [['layer', 'neuroid_id'], ['layer', 'unit']])
+def test_a_multi_index_replaces_the_index_and_its_levels(names):
+    from brainscore._xarray_forms import with_multi_index
+    index = pd.MultiIndex.from_arrays([['l2', 'l1'], ['q', 'p']], names=names)
+    result = with_multi_index(recording(), 'neuroid', index)
+    assert type(result) is NeuroidAssembly
+    assert list(result.indexes['neuroid'].names) == names
+    assert [list(result[name].values) for name in names] == [['l2', 'l1'], ['q', 'p']]
+    assert [name for name, dims, _ in walk_coords(result) if dims == ('neuroid',)] == names
+    assert list(result['stimulus_id'].values) == ['a', 'b'] and list(result.indexes['presentation'].names) == [
+        'stimulus_id', 'object_name']
