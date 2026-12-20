@@ -100,8 +100,8 @@ def test_a_line_that_its_import_does_not_register_is_refused(fake_package):
 
 def test_the_not_found_message_needs_no_parent_edit():
     message = str(brainscore._not_found('Model', 'x', 'unified', 'models'))
-    assert 'is imported when an identifier on a registry line of its __init__.py is asked for' in message
-    assert 'add' not in message.split('registries.')[1].split('A plugin')[0]
+    assert 'registers the identifiers on the registry lines of its __init__.py' in message
+    assert 'add' not in message.split('registries.')[1].split('A folder')[0]
     assert "from . import" not in message
 
 

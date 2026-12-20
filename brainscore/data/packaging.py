@@ -169,11 +169,9 @@ def _identifiers_of(data_identifier: str) -> tuple:
 
 def _builder(data_identifier: str) -> DataBuilder:
     if data_identifier not in data_builder_registry:
-        from brainscore import _not_found
-        from brainscore._plugins import _registered
-        known = set(dict.keys(data_builder_registry)) | set(_registered('brainscore', 'data', 'data_builder_registry'))
+        from brainscore import _known, _not_found
         raise ValueError(_not_found('Data', data_identifier, 'the unified data builder', 'data',
-                                    '`python -m brainscore.data`', near=known).args[0])
+                                    '`python -m brainscore.data`', near=_known(data_builder_registry)).args[0])
     return data_builder_registry[data_identifier]()
 
 

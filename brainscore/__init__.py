@@ -25,7 +25,7 @@ from typing import Dict, Any, Callable, Optional
 from .brainscore_model import BrainScoreModel
 from ._declared import _split_registry, declares
 from ._load_errors import LoadError, _explained
-from ._plugins import _ENTRY_POINT_GROUP, _check_one_package_each, _outside_identifiers, _plugin_packages, _registered
+from ._plugins import _check_one_package_each, _outside_identifiers, _plugin_packages, _registered
 from ._registry import _Registry
 from .selection import (
     CompositeSelector, FunctionalSelection, IndexSelection, LayerSelector,
@@ -143,14 +143,26 @@ def _not_found(kind: str, identifier: str, sources: str, folder: str, listing: s
     close = [lower[known] for known in sorted(lower) if identifier.lower() in known or known in identifier.lower()]
     close = list(dict.fromkeys(close + [lower[known] for known in difflib.get_close_matches(
         identifier.lower(), list(lower), n=5, cutoff=0.6)]))[:5]
-    listed = (f" Near names: {', '.join(close)}." if close else '') + (f' {listing} lists them all.' if listing else '')
+    near_names = f" Near names: {', '.join(close)}." if close else ''
+    listed = f' {listing} lists them all.' if listing else ''
     own = f" Register one of your own with one line: {registry}['<identifier>'] = <loader>." if registry else ''
     return KeyError(
-        f"{kind} identifier '{identifier}' not found in {sources} registries.{listed} A plugin "
-        f"registers when its package is imported: a folder brainscore/{folder}/<name>/ is imported "
-        f"when an identifier on a registry line of its __init__.py is asked for; a package that names "
-        f"itself in the entry point group {_ENTRY_POINT_GROUP} is searched the same way, and a plugin in "
-        f"another package registers when you import that package before you load it.{own}")
+        f"{kind} identifier '{identifier}' not found in {sources} registries.{near_names}{listed} A folder "
+        f"brainscore/{folder}/<name>/ registers the identifiers on the registry lines of its __init__.py; a plugin "
+        f"in another package registers when you import that package.{own}")
+
+
+def _known(registry: _Registry, unified: bool = True, domains: tuple | None = None) -> set:
+    """The identifiers of ``registry`` that a loader can find, read without an import, for the near names of a
+    "not found" message: those of the unified registry and of each package of the entry point group
+    ``brainscore.plugins`` (``unified``), and those of the registries of ``domains`` (default: the domains of
+    ``registry``)."""
+    names = set(dict.keys(registry)) if unified else set()
+    for package in _plugin_packages() if unified else ():
+        names |= set(_registered(package, registry._folder, registry._name))
+    for domain in registry._domains if domains is None else domains:
+        names |= set(_registered(f'brainscore_{domain}', registry._folder, registry._name))
+    return names
 
 
 def load_model(model_identifier: str) -> Subject:
@@ -170,7 +182,8 @@ def load_model(model_identifier: str) -> Subject:
     registry, name = _split_registry(model_identifier)
     if registry == 'unified':
         if name not in model_registry:
-            raise _not_found('Model', name, 'the unified', 'models', 'brainscore.list_models()')
+            raise _not_found('Model', name, 'the unified', 'models', 'brainscore.list_models()',
+                             near=_known(model_registry, domains=()))
         return _loaded_from(_unified_model(name), 'unified', name)
     if registry == 'legacy':
         model_identifier = name
@@ -186,7 +199,8 @@ def load_model(model_identifier: str) -> Subject:
             continue
         return _loaded_from(subject, domain, model_identifier)
     searched = 'vision or language' if registry == 'legacy' else 'unified, vision, or language'
-    raise _not_found('Model', model_identifier, searched, 'models', 'brainscore.list_models()')
+    raise _not_found('Model', model_identifier, searched, 'models', 'brainscore.list_models()',
+                     near=_known(model_registry, unified=registry != 'legacy'))
 
 
 def _unified_model(name: str) -> Subject:
@@ -229,7 +243,7 @@ def load_benchmark(benchmark_identifier: str, **configuration: Any) -> Benchmark
         except PluginNotFoundError:
             continue
     raise _not_found('Benchmark', benchmark_identifier, 'unified, vision, or language', 'benchmarks',
-                     'brainscore.list_benchmarks()')
+                     'brainscore.list_benchmarks()', near=_known(benchmark_registry))
 
 
 def load_metric(metric_identifier: str, *args, **kwargs) -> Metric:
@@ -249,7 +263,7 @@ def load_metric(metric_identifier: str, *args, **kwargs) -> Metric:
         pass
 
     raise _not_found('Metric', metric_identifier, 'unified or vision', 'metrics',
-                     'brainscore.list_metrics()')
+                     'brainscore.list_metrics()', near=_known(metric_registry))
 
 
 def load_dataset(data_identifier: str, *args, **kwargs):
@@ -281,7 +295,7 @@ def load_dataset(data_identifier: str, *args, **kwargs):
     except PluginNotFoundError:
         pass
     raise _not_found('Data', data_identifier, 'unified, vision, or language dataset', 'data',
-                     'brainscore.list_data()')
+                     'brainscore.list_data()', near=_known(data_registry))
 
 
 def load_stimulus_set(data_identifier: str, *args, **kwargs):
@@ -302,7 +316,7 @@ def load_stimulus_set(data_identifier: str, *args, **kwargs):
     except PluginNotFoundError:
         pass
     raise _not_found('Data', data_identifier, 'unified or vision stimulus set', 'data',
-                     'brainscore.list_data()')
+                     'brainscore.list_data()', near=_known(stimulus_set_registry))
 
 
 def load_tool(tool_identifier: str, **configuration: Any) -> Any:
@@ -310,7 +324,7 @@ def load_tool(tool_identifier: str, **configuration: Any) -> Any:
     state loads that state with ``artifact=<path>``."""
     if tool_identifier not in tool_registry:
         raise _not_found('Tool', tool_identifier, 'the unified', 'tools', 'brainscore.list_tools()',
-                         'tool_registry')
+                         'tool_registry', near=_known(tool_registry))
     return tool_registry[tool_identifier](**configuration)
 
 
