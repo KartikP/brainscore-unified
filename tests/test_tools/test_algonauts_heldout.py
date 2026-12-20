@@ -128,6 +128,29 @@ class TestBuildSubmission:
             build_submission(tmp_path, tmp_path / 'o.zip', 'ood', subjects=(1,))
 
 
+def test_a_subject_that_predicts_the_units_of_a_space_is_refused_before_any_prediction(tmp_path):
+    """Algonauts 2025 has no direct step: core's check refuses a subject with a ``units:`` trait before any input."""
+    from brainscore_core.compatibility import CompatibilityError
+    from brainscore_core.contract import Subject
+    from brainscore.benchmarks.algonauts2025.benchmark import Algonauts2025
+    from brainscore.tools.algonauts2025_predictions import generate_predictions
+
+    class DirectSubject(Subject):
+        identifier = 'direct-subject'
+        in_channels = frozenset({'vision:image'})
+        out_channels = frozenset({'neural:V1', 'neural:V4', 'neural:IT'})
+        traits = frozenset({'units:fsaverage5'})
+
+        def participate(self, session):
+            pytest.fail('the subject received a session')
+
+    held_out = Algonauts2025(identifier='Algonauts2025-test', split='friends_s7', participant=1, stimulus_window=1,
+                             hrf_delay=0, assembly_root=tmp_path)
+    with pytest.raises(CompatibilityError, match='has no direct step for fsaverage5'):
+        generate_predictions(DirectSubject(), held_out, tmp_path / 'predictions')
+    assert not (tmp_path / 'predictions').exists()
+
+
 @pytest.mark.integration
 def test_algonauts_prediction_uses_training_svd(tmp_path, monkeypatch):
     """The held-out reduction is the basis fitted on the training films.
