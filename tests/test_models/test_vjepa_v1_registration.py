@@ -134,3 +134,47 @@ def test_bct_permute_adapter_preserves_values():
     adapter(btc)
     expected_bct = btc.permute(0, 2, 1, 3, 4)
     assert torch.equal(captured['x'], expected_bct)
+
+
+class _SmallBackbone(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.weight = nn.Parameter(torch.zeros(3))
+
+
+@pytest.fixture
+def small_backbone(monkeypatch):
+    from brainscore.models.vjepa_v1 import backbone
+    monkeypatch.setattr(backbone, 'vit_large', lambda **kwargs: _SmallBackbone())
+
+
+def test_a_checkpoint_with_other_bytes_is_refused_before_torch_load(tmp_path, monkeypatch, small_backbone):
+    import hashlib
+    from unittest.mock import Mock
+    from brainscore.models.vjepa_v1 import model
+    path = tmp_path / 'vitl16.pth.tar'
+    path.write_bytes(b'other bytes')
+    load = Mock()
+    monkeypatch.setattr(torch, 'load', load)
+    with pytest.raises(ValueError) as error:
+        model._load_vjepa_v1_vitl(path)
+    load.assert_not_called()
+    message = str(error.value)
+    assert str(path) in message
+    assert hashlib.sha256(b'other bytes').hexdigest() in message
+    assert model.CHECKPOINT_SHA256 in message
+
+
+def test_a_checkpoint_with_the_recorded_digest_loads_its_weights_only(tmp_path, monkeypatch, small_backbone):
+    import hashlib
+    from unittest.mock import Mock
+    from brainscore.models.vjepa_v1 import model
+    path = tmp_path / 'vitl16.pth.tar'
+    weight = torch.tensor([1.0, 2.0, 3.0])
+    torch.save({'epoch': 1, 'encoder': {'module.backbone.weight': weight}}, path)
+    monkeypatch.setattr(model, 'CHECKPOINT_SHA256', hashlib.sha256(path.read_bytes()).hexdigest())
+    load = Mock(wraps=torch.load)
+    monkeypatch.setattr(torch, 'load', load)
+    loaded = model._load_vjepa_v1_vitl(path)
+    assert load.call_args.kwargs['weights_only'] is True
+    assert torch.equal(loaded.weight.detach(), weight)

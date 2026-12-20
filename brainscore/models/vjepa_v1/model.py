@@ -45,6 +45,7 @@ Region-to-layer mapping spreads regions through the 24-layer encoder.
 Lahner2024 only exercises IT today (encoder.layer.23 analog = blocks.23).
 """
 
+import hashlib
 import os
 from pathlib import Path
 import functools
@@ -67,7 +68,8 @@ IMG_SIZE = 224
 NUM_SPATIAL_PATCHES = (IMG_SIZE // PATCH_SIZE) ** 2  # 14*14 = 196
 
 CHECKPOINT_URL = 'https://dl.fbaipublicfiles.com/jepa/vitl16/vitl16.pth.tar'
-CHECKPOINT_SHA256 = None  # Meta publishes no official SHA; skip verification.
+# Measured on the file at CHECKPOINT_URL (5,143,105,394 bytes) on 2026-12-20.
+CHECKPOINT_SHA256 = '0cd3bfce97d04891a31eac70d573ef94f423d858a6b0dc0b3ddf5f8d00b33fe4'
 
 # Match paper convention; can be swapped for layer-mapping-explorer output.
 REGION_LAYER_MAP = {
@@ -115,6 +117,17 @@ def _download_checkpoint(url: str, dest: Path, identifier: str = 'vjepa1-vitl') 
     return download(url, dest, resume='etag')
 
 
+def _check_checkpoint_digest(path: Path) -> None:
+    """Refuse a checkpoint whose SHA256 is not ``CHECKPOINT_SHA256``; read in parts, so the file is never in memory."""
+    digest = hashlib.sha256()
+    with open(path, 'rb') as file:
+        for block in iter(lambda: file.read(1 << 20), b''):
+            digest.update(block)
+    if digest.hexdigest() != CHECKPOINT_SHA256:
+        raise ValueError(f'{path} has sha256 {digest.hexdigest()}, not {CHECKPOINT_SHA256} (the file at '
+                         f'{CHECKPOINT_URL}): delete it and load again.')
+
+
 def _strip_module_prefix(sd: dict) -> dict:
     """Remove 'module.' and 'backbone.' prefixes from state-dict keys if present."""
     out = {}
@@ -129,6 +142,7 @@ def _strip_module_prefix(sd: dict) -> dict:
 
 
 def _load_vjepa_v1_vitl(checkpoint_path: Path) -> nn.Module:
+    _check_checkpoint_digest(checkpoint_path)
     from .backbone import vit_large
     backbone = vit_large(
         patch_size=PATCH_SIZE,
@@ -136,7 +150,7 @@ def _load_vjepa_v1_vitl(checkpoint_path: Path) -> nn.Module:
         num_frames=NUM_INPUT_FRAMES,
         tubelet_size=TUBELET_SIZE,
     )
-    ckpt = torch.load(str(checkpoint_path), map_location='cpu', weights_only=False)
+    ckpt = torch.load(str(checkpoint_path), map_location='cpu', weights_only=True)
     # Meta's vitl16.pth.tar stores a dict with multiple entries; we want
     # the target encoder weights ('target_encoder' or 'encoder').
     if isinstance(ckpt, dict):

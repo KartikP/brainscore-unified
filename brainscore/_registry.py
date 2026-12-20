@@ -1,4 +1,5 @@
 """The registry of one kind of plugin (``brainscore.model_registry`` and the six others), filled on request."""
+import contextlib
 import sys
 from typing import Dict
 
@@ -69,6 +70,23 @@ class _Registry(dict):
             raise LoadError(f"{package}/{self._folder}/{plugin}/__init__.py has the line "
                             f"{self._name}['{key}'] but its import registered no '{key}'. Write the "
                             f"registry line at the top level of that file.")
+
+    @contextlib.contextmanager
+    def _noted(self, key):
+        """Around a call of the factory of ``key``: a ``ModuleNotFoundError`` gets a note with the install command
+        of the plugin folder that registered ``key``, when that folder has a ``requirements.txt``; the same error
+        is raised again. Nothing installs it at the load."""
+        try:
+            yield
+        except ModuleNotFoundError as error:
+            folder = _plugins._plugin_folder(self._sources.get(key) or '', [
+                _plugins._plugin_root(package, self._folder) for package in self._packages()])
+            notes = getattr(error, '__notes__', [])
+            if folder is not None and (folder / 'requirements.txt').is_file() and not any(
+                    'pip install -r' in note for note in notes):
+                error.add_note(f"The plugin {folder.name} needs the package '{error.name or error}', which is "
+                               f"not installed. {_plugins._install_command(folder / 'requirements.txt')}")
+            raise
 
     def _packages(self) -> tuple:
         """The packages whose kind folder this registry searches: brainscore and the outside packages."""
