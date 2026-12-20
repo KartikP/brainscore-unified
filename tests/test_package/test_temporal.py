@@ -523,3 +523,31 @@ class TestLanczosDownsample:
         from brainscore.temporal import lanczos_downsample
         with pytest.raises(ValueError, match='at least two target times'):
             lanczos_downsample(np.zeros((5, 2)), np.arange(5), np.array([1.0]))
+
+
+def _clips(*ids):
+    import pandas as pd
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    clips = StimulusSet(pd.DataFrame({'stimulus_id': list(ids), 'video_path': [f'{i}.mp4' for i in ids]}))
+    clips.identifier = 'clips'
+    return clips
+
+
+def test_frame_ids_of_whole_milliseconds_keep_their_form():
+    from brainscore.temporal import expand_clip_to_frames
+    frames = expand_clip_to_frames(_clips('a'), (500, 1500.0), frame_extractor=lambda video, t: f'{video}@{t}')
+    assert list(frames['stimulus_id']) == ['a_t500', 'a_t1500']
+
+
+def test_fractional_timestamps_give_distinct_frame_ids_and_paths():
+    from brainscore.temporal import expand_clip_to_frames
+    frames = expand_clip_to_frames(_clips('a'), (0.2, 0.8), frame_extractor=lambda video, t: f'{video}@{t}')
+    assert list(frames['stimulus_id']) == ['a_t0.2', 'a_t0.8']
+    assert frames.stimulus_paths == {'a_t0.2': 'a.mp4@0.2', 'a_t0.8': 'a.mp4@0.8'}
+
+
+@pytest.mark.parametrize('times, ids', [((500, 500), ('a',)), ((500,), ('a', 'a'))])
+def test_a_repeated_frame_id_is_refused(times, ids):
+    from brainscore.temporal import expand_clip_to_frames
+    with pytest.raises(ValueError, match='more than once'):
+        expand_clip_to_frames(_clips(*ids), times, frame_extractor=lambda video, t: f'{video}@{t}')
