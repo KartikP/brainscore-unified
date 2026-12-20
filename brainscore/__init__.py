@@ -1,11 +1,20 @@
 """
-Brain-Score Unified — single package for multimodal model evaluation.
+Brain-Score Unified: one package that scores models of any modality on brain and behavioral benchmarks.
 
-Provides unified load_model, load_benchmark, and score functions that work
-across all modalities. New models and benchmarks that comply with the
-Subject/BrainScoreModel interface are registered here. Legacy models
-in brainscore_vision and brainscore_language are accessible via fallback
-registry lookup.
+This file holds the public names: the seven registries, the listings (``list_models`` to ``list_tools``), the
+loaders (``load_model`` to ``load_tool``) and ``score``. A loader reads the unified registry first, then the
+registries of brainscore_vision and brainscore_language, whose models it wraps in their domain adapter.
+
+Map of the package:
+
+- ``_registry.py``: ``_Registry``, the registry of one kind, which imports a plugin folder on request.
+- ``_plugins.py``: how plugin folders are found (their registry lines, read without an import) and imported.
+- ``_load_errors.py``: ``LoadError`` and the reason and next step of each known load failure.
+- ``_declared.py``: ``declares``, a registration that states the channels of its model.
+- ``brainscore_model.py``, ``_model/``, ``model_helpers/``: ``BrainScoreModel`` and the parts it is made of.
+- ``models/``, ``benchmarks/``, ``metrics/``, ``data/``, ``tools/``: the plugin folders of each kind.
+- ``experiments/``, ``harnesses/``, ``visualization/``: experiments, environments and plots on top of a subject.
+- ``validation/``: the test and release tools of the repository.
 """
 
 import logging
@@ -14,7 +23,7 @@ from brainscore_core.plugin_management.import_plugin import PluginNotFoundError
 from typing import Dict, Any, Callable, Optional
 
 from .brainscore_model import BrainScoreModel
-from ._declared import declares
+from ._declared import _split_registry, declares
 from ._load_errors import LoadError, _explained
 from ._plugins import _ENTRY_POINT_GROUP, _check_one_package_each, _outside_identifiers, _plugin_packages, _registered
 from ._registry import _Registry
@@ -158,7 +167,7 @@ def load_model(model_identifier: str) -> Subject:
     name and ``unified/<name>`` load the unified one; ``legacy/<name>`` loads
     the one of the domain registry.
     """
-    registry, _, name = model_identifier.partition('/')
+    registry, name = _split_registry(model_identifier)
     if registry == 'unified':
         if name not in model_registry:
             raise _not_found('Model', name, 'the unified', 'models', 'brainscore.list_models()')
@@ -335,7 +344,7 @@ def _stamp_subject(result, subject, asked=None, source=None) -> str:
         known, identifier = None, None
     source = source or known
     if isinstance(asked, str):
-        identifier = asked.partition('/')[2] if asked.startswith(('unified/', 'legacy/')) else asked
+        identifier = _split_registry(asked)[1]
     identifier = identifier or _resolve_identifier(subject, 'custom-model')
     if result is not None:
         result.attrs.update(model_identifier=identifier, subject_source=source)

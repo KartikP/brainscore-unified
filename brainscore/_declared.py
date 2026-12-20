@@ -37,14 +37,20 @@ def declares(factory, *, inputs, outputs):
     return _Declared(factory, inputs, outputs)
 
 
+def _split_registry(model_identifier: str) -> tuple:
+    """``(registry, name)`` of a model identifier: ``('unified', <name>)`` for ``unified/<name>``, ``('legacy',
+    <name>)`` for ``legacy/<name>``, and ``(None, model_identifier)`` for a plain identifier."""
+    registry, _, name = model_identifier.partition('/')
+    return (registry, name) if registry in ('unified', 'legacy') else (None, model_identifier)
+
+
 def statement(model_identifier: str):
     """``(name, statement)`` when ``model_identifier`` (also ``unified/<name>``) resolves to a unified registration
     that states its channels, else None. ``legacy/<name>`` never does."""
     from brainscore import model_registry
-    registry, _, name = model_identifier.partition('/')
+    registry, name = _split_registry(model_identifier)
     if registry == 'legacy':
         return None
-    name = name if registry == 'unified' else model_identifier
     factory = model_registry.get(name)
     return (name, factory) if isinstance(factory, _Declared) else None
 
