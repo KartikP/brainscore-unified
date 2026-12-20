@@ -27,14 +27,10 @@ every such benchmark; the parts do the steps that belong to one data set:
    benchmark: each benchmark decides how it uses time. A response with its own time bins is averaged over them, and the score states the count
    (``time_bins_averaged``, the largest count when the parts differ; not stated for a response with no time
    axis). A response with a value that is not a number (NaN or infinite) is an error of the run, before any
-   fit (Contract Rule 6.2). ``consume`` (optional) returns
-   ``(add, finish)``: ``add(values, layers, positions)`` takes each session's response (``positions``: its rows
-   in the table) and keeps what the fit needs, so a long session is not held whole; ``finish()`` returns
-   ``(features, layers)``, the features of the fit. With shared stimuli ``consume(stimuli, parts)`` gets the
-   stimulus set and the kept part of each participant (read only; the features are made once for all
-   participants), with own stimuli ``consume(part)`` the participant's part. Without it
-   the sessions are joined and the features are the response. A response without a ``layer`` coordinate is
-   one layer, named ``response``.
+   fit (Contract Rule 6.2). ``consume`` (optional) returns ``(add, finish)``, which keep what the fit needs of
+   each session's response, so a long session is not held whole (``docs/guides/whole_brain.md``, Long responses
+   and memory). Without it the sessions are joined and the features are the response. A response without a
+   ``layer`` coordinate is one layer, named ``response``.
    ``inputs`` can map its one input channel to ``(show, adaptation)``, for a benchmark that shows its stimuli
    in a form of its own (shared stimuli only; one input format per benchmark, Contract Rules 5.1 and 5.9): the
    run shows ``show(stimuli)``, and its first row is the probe of the memory check. ``consume`` then gets that
@@ -50,50 +46,12 @@ every such benchmark; the parts do the steps that belong to one data set:
    has only a count) are the same, in the same order, in each session of a run, for each part of the response
    (step 3); a session with other units is an error.
 3. ``layers_per_pass`` (optional, with ``consume``): the class asks the response in parts of at most that
-   many layers (``Session(layers_per_pass=...)``) and gives each part to ``add`` as it comes, so one part is
-   held at a time, not the whole response. ``add`` then gets the same rows once per part, each time with
-   other layers; a subject that answers in one event gives it once with every layer. The answers of one
-   part (or of no part) are kept until they hold every row of the session, so a subject that answers one
-   row per event is joined as before; a part that never gets every row, or no answer at all, is an error.
-   The parts go to ``add`` in the order of their first answer, the order of the whole response.
-   ``layers_per_pass='memory'``: the class picks one count for the run, before it records the first stimuli:
-   one picture in parts of one layer gives the widest layer ``w`` (its values of one row: neuroids times time
-   bins; a probe outside the score's record: it is not a measurement); the count is the largest ``k`` with
-   ``rows * k * w * b * 2`` (``rows``: ``rows_per_session`` when stated, else the rows shown; ``b`` the plan's
-   ``activation_dtype_bytes``, or the probed layer's item size when larger, 8 for float64; a part held twice
-   while the extractor joins its batches) within 70 percent of the available host memory
-   (30 percent kept for the band, the fit and the rest of the process), and at most the count of layers. Then
-   the memory check of core judges that count (``check_memory`` with the plan's ``layers_per_pass = k`` and the
-   width ``k * w``) when it is above 1; a count it refuses is lowered. One layer per pass is the plan that
-   ``score(..., check_mem=True)`` judges before the run, so ``check_mem=False`` still overrides the check. The values do not depend on
-   ``k``; the score states it once (``layers_per_pass``) and the part count.
-   The activation store: the legacy store (``result_caching``, the vision ``PytorchWrapper``) keeps every layer of a
-   model and stimulus set in one file, and loads and joins all stored layers for each new part (measured: up to 4.4
-   copies of the stored layers). So before the first session of a run the class probes the layers (the picture
-   above, also for an integer ``layers_per_pass``, one time for a run, outside the score's record). The probe runs
-   with the store as it is: it stores its entry of one picture (``<stimuli>-layer-width``), which a later run with
-   stored results only reads. When the response comes in more than one part (the count is below the count of layers), each
-   session records inside ``activation_cache_disabled()`` of core; the fit and the data reading are outside it.
-   One part keeps the store on, but with ``'memory'`` only when ``rows * layers * w * b * 5`` is within the same 70
-   percent; else the count is lowered by one, so the run is in parts with the store off. With one layer the count
-   stays 1 and the sessions record with the store off (``'off: the copies of the store do not fit'``). A later run of the same
-   model and stimuli in parts computes the model passes again. When the user turned every store off
-   (``store_enabled('')`` of core is False), or set stored results only (``RESULTCACHING_CACHEDONLY`` with a value
-   other than empty or ``0``: ``1`` or a list of name prefixes), the class enters no switch and applies no
-   five-copy rule (no probe for an integer). A list of name prefixes in ``RESULTCACHING_DISABLE`` changes nothing
-   here: the switch turns every store off for the sessions and then gives the user's value back.
-   The score states ``activation_store``, what this run did: ``'off: the response came in parts'``,
-   ``'off: the copies of the store do not fit'``, or ``'not changed by this run'`` (the store on, or as the user
-   set it). The provenance of each session states the store state itself (core writes its ``activation_store``).
-   ``execution_plan`` (optional): fields of the ``ExecutionPlan`` that the plugin knows (for example the
-   width the fit sees, ``metric_feature_width``); the fields the class sets itself are refused. A value may be
-   a function with no argument, called when the plan is read (for example the bytes of the participants' data,
-   ``data_bytes``, from small files of the data). ``n_extraction_presentations`` defaults to the rows of one
-   session; a plugin whose shown table has more rows than its stimulus set states it. ``metric_width_factor``
-   states that the fit sees that many times the width of the model (for example a window of feature rows side by
-   side); the plan then counts that width for the fit.
-   The plan's ``n_targets``: the largest target (voxels or vertices) of one participant, or a function that
-   returns it from small files (no response is read); not stated, the memory check assumes 100 and says so.
+   many layers and gives each part to ``add`` as it comes; ``'memory'`` picks the largest count that the host
+   memory holds, once for the run. Before the first session of a run the class probes the width of each layer
+   (one picture, outside the score's record) and decides whether the activation store stays on; the score states
+   ``layers_per_pass`` and ``activation_store``. ``execution_plan`` (optional): fields of the ``ExecutionPlan``
+   that the plugin knows; the fields the class sets itself are refused. The rules of the parts, the memory, the
+   store and the plan are in ``docs/guides/whole_brain.md`` (Long responses and memory).
 4. ``fit(features, layers, part)`` gets the rows of the participant's target and returns
    ``(held-out r per voxel, facts)``; ``layers`` are those of ``finish()``, and ``part['response_layers']`` the
    layers in the order of the response (the order of the model's layers), the order of the facts it states per
@@ -194,7 +152,7 @@ class VoxelBenchmark(BenchmarkBase):
         # The spaces of a subject that this benchmark scores directly: its own, and each one with an exact index map.
         self.direct_spaces = frozenset() if direct is None else frozenset(
             {space, *(source for source, target in _INDEX_MAPS if target == space)})
-        self._direct, self._space, self._path = direct, space, None
+        self._direct, self._space = direct, space
         if (units is None) != (unit_rule is None):
             raise ValueError('give the rows of the units (units) with the rule that makes the value from them '
                              '(unit_rule), both or neither')
@@ -218,7 +176,7 @@ class VoxelBenchmark(BenchmarkBase):
 
             def form(subject):
                 return show, [channel], adaptation
-        self._region, self._form, self._shown, self._time_bins = region, form, None, time_bins
+        self._region, self._form, self._time_bins = region, form, time_bins
         if time_bins is not None:
             self.timebins = [tuple(pair) for pair in time_bins]     # the memory probe asks them too
         self.required_input_channels = frozenset(inputs)
@@ -227,9 +185,7 @@ class VoxelBenchmark(BenchmarkBase):
         self._stimuli, self._participant_stimuli, self._stimulus_set, self._parts = (
             stimuli, participant_stimuli, None, None)
         self._data, self._consume, self._layers_per_pass = data, consume, layers_per_pass
-        self._chosen = self._itemsize = self._store = None
-        self._averaged = set()          # the time-bin counts of the responses this run averaged
-        self._units = {}                # part of the response -> (count, digest of the names or None) of this run
+        self._run_state = _RunState()   # the state of a run; outside a run, empty (the plan of one layer)
         self._plan = {'metric_category': 'ridge', 'runs_ceiling_metric': False, **(execution_plan or {})}
         fields = {field.name for field in dataclasses.fields(_WidthPlan)} - _PLAN_OF_THE_CLASS
         if set(self._plan) - fields:
@@ -272,8 +228,8 @@ class VoxelBenchmark(BenchmarkBase):
         """The plan fields of the plugin, a value given as a function read now (it may read small files of the
         data); the item size of the layer that the count from memory probed, when it is larger."""
         fields = {name: value() if callable(value) else value for name, value in self._plan.items()}
-        if self._itemsize is not None:
-            fields['activation_dtype_bytes'] = max(fields.get('activation_dtype_bytes', 4), self._itemsize)
+        if self._run_state.itemsize is not None:
+            fields['activation_dtype_bytes'] = max(fields.get('activation_dtype_bytes', 4), self._run_state.itemsize)
         return fields
 
     def _record(self, subject, tables: list, add) -> None:
@@ -297,10 +253,10 @@ class VoxelBenchmark(BenchmarkBase):
             if self._layers_per_pass is None:
                 response = neural_response(subject, chunk, [channel], time_bins=self._time_bins)
                 self._check(response, chunk, None)
-                self._averaged.add(_add_response(response, chunk, positions, add, subject, channel))
+                self._run_state.averaged.add(_add_response(response, chunk, positions, add))
                 continue
-            if self._store is None:         # once for the run
-                self._store = self._plan_store(subject, chunk)
+            if self._run_state.store is None:         # once for the run
+                self._run_state.store = self._plan_store(subject, chunk)
             session = stimulus_session(chunk, [channel], time_bins=self._time_bins, layers_per_pass=self._per_pass())
             session.source.history_limit = 0        # each part goes to add when it has every row; none is kept
             waiting, given = {}, []
@@ -318,8 +274,8 @@ class VoxelBenchmark(BenchmarkBase):
                     given.append(first)
                     response = _joined_events(channel, events)
                     self._check(response, chunk, first)
-                    self._averaged.add(_add_response(response, chunk, positions, add, subject, channel))
-            with session.observe(on_output=take), _store_off(self._store in (_OFF_IN_PARTS, _OFF_NO_ROOM)):
+                    self._run_state.averaged.add(_add_response(response, chunk, positions, add))
+            with session.observe(on_output=take), _store_off(self._run_state.store in (_OFF_IN_PARTS, _OFF_NO_ROOM)):
                 subject.participate(session)
             if not given and not waiting:
                 raise ValueError(f'No emitted events for channel {channel!r}.')
@@ -334,7 +290,7 @@ class VoxelBenchmark(BenchmarkBase):
         the run, and its time bins are inside the asked ones (step 2)."""
         channel = f'neural:{self._region}'
         units = (response.sizes['neuroid'], _unit_names(response))
-        if self._units.setdefault(part, units) != units:
+        if self._run_state.units.setdefault(part, units) != units:
             raise ValueError(f'{channel}: the units of the session of {stimuli.identifier}'
                              f'{"" if part is None else f" (part {part!r})"} differ in identity, order or count from '
                              'those of the first session')
@@ -362,19 +318,20 @@ class VoxelBenchmark(BenchmarkBase):
 
     def _per_pass(self):
         """The layers per pass of the sessions: the setting, or the count chosen for this run (1 before it is)."""
-        return (self._chosen or 1) if self._layers_per_pass == 'memory' else self._layers_per_pass
+        return (self._run_state.chosen or 1) if self._layers_per_pass == 'memory' else self._layers_per_pass
 
     def _plan_store(self, subject, stimuli) -> str:
         """Before the first session of a run: the count of layers per pass and the store state (module docstring,
         step 3). Returns the ``activation_store`` the score states."""
         if not store_enabled('') or _cached_only_set():     # the run is as without this rule
             if self._layers_per_pass == 'memory':
-                self._chosen, _ = self._from_memory(subject, stimuli, *self._probe(subject, stimuli), store=False)
+                self._run_state.chosen, _ = self._from_memory(subject, stimuli, *self._probe(subject, stimuli),
+                                                              store=False)
             return _NOT_CHANGED
         widths, items = self._probe(subject, stimuli)
         crowded = False
         if self._layers_per_pass == 'memory':
-            self._chosen, crowded = self._from_memory(subject, stimuli, widths, items, store=True)
+            self._run_state.chosen, crowded = self._from_memory(subject, stimuli, widths, items, store=True)
         return _OFF_IN_PARTS if self._per_pass() < len(widths) else _OFF_NO_ROOM if crowded else _NOT_CHANGED
 
     def _probe(self, subject, stimuli) -> tuple:
@@ -399,8 +356,12 @@ class VoxelBenchmark(BenchmarkBase):
         # Limit: the probe finds the score's record by the name of its context variable ('measure_record'), as core
         # offers no public name for a run with no record; a core test pins that name.
         context = contextvars.copy_context()
-        context.run(lambda: [variable.set(None) for variable in list(context)
-                             if variable.name == 'measure_record'] and None)
+
+        def outside_record():
+            for variable in list(context):
+                if variable.name == 'measure_record':
+                    variable.set(None)
+        context.run(outside_record)
         context.run(probe)
         if not widths or not max(widths) > 0:
             raise ValueError(f'The probe of the layer width of neural:{self._region} gave no neuroid '
@@ -412,11 +373,12 @@ class VoxelBenchmark(BenchmarkBase):
         step 3), and whether one part of one layer has no room for the store's copies. ``store``: one part keeps
         the store on, so it needs room for the store's copies."""
         width = max(widths)
-        self._itemsize = max(items)     # a float64 layer holds 8 bytes a value: the plan and the check count it
+        # a float64 layer holds 8 bytes a value: the plan and the check count it
+        self._run_state.itemsize = max(items)
         # the rows of the largest session (a later participant's first session can have more rows than this one)
         rows = self._rows_per_session or len(stimuli)
         stated = self._plan.get('activation_dtype_bytes', 4)
-        row = rows * width * max(stated() if callable(stated) else stated, self._itemsize)
+        row = rows * width * max(stated() if callable(stated) else stated, self._run_state.itemsize)
         room = memory.get_host_available_memory() * (1 - _RESERVE)
         count = max(1, min(len(widths), int(room // (row * _TRANSIENT))))   # no more than the layers there are
         crowded = store and count == len(widths) and row * count * _STORE_COPIES > room
@@ -425,7 +387,7 @@ class VoxelBenchmark(BenchmarkBase):
         # The memory check of core judges a count above 1, and a refused count is lowered. One layer per pass is
         # the plan score() judged before the run (check_mem=True), so check_mem=False still overrides it.
         for count in range(count, 1, -1):
-            self._chosen = count
+            self._run_state.chosen = count
             try:
                 memory.check_memory(subject, self, feature_dim=count * width)
                 return count, False
@@ -437,9 +399,9 @@ class VoxelBenchmark(BenchmarkBase):
         """The features of the fit: of one participant (``part``), or, with shared stimuli, of all.
         ``response_layers`` gets the layers in the order of the response (the order of the model's layers)."""
         tables = list(stimuli) if isinstance(stimuli, (list, tuple)) else [stimuli]
-        if self._shown is not None:
-            tables = [self._shown[0](table) for table in tables]
-        if self._path is not None:          # the direct path: the response itself, and the place of its units
+        if self._run_state.shown is not None:
+            tables = [self._run_state.shown[0](table) for table in tables]
+        if self._run_state.path is not None:    # the direct path: the response itself, and the place of its units
             return self._direct_response(subject, tables)
         if self._consume is None:
             add, finish = _joined()
@@ -496,17 +458,17 @@ class VoxelBenchmark(BenchmarkBase):
                                  f'one has {response.sizes["time_bin"]} time bins. The model reduces its time course '
                                  'itself and states how (the time sentence of responds_in).')
             response = response.transpose('presentation', 'neuroid')
-            places = _response_units(response, self._path, channel)
+            places = _response_units(response, self._run_state.path, channel)
             if units is None:
                 units = places
-                self._stated_by_subject = dict(response.attrs.get('provenance') or {})
+                self._run_state.stated_by_subject = dict(response.attrs.get('provenance') or {})
             elif any(not np.array_equal(units[name], places[name]) for name in units):
                 raise ValueError(f'{channel}: the units of the session of {stimuli.identifier} differ in identity, '
                                  'order or count from those of the first session')
             ids = np.asarray(response_stimulus_ids(response, stimuli['stimulus_id'])).astype(str)
             blocks.append(np.asarray(response.values)[_rows(
                 ids, stimuli['stimulus_id'], 'the response (a response answers every stimulus shown)')])
-        self._heads = 'group' if units['participant'] is None else 'own'
+        self._run_state.heads = 'group' if units['participant'] is None else 'own'
         return (blocks[0] if len(blocks) == 1 else np.concatenate(blocks)), units
 
     def _direct_step(self, participant: str, values, units: dict, part) -> tuple:
@@ -523,8 +485,8 @@ class VoxelBenchmark(BenchmarkBase):
                                  f'heads: {sorted(set(units["participant"]))}); a model with own heads gives one '
                                  'for each participant of the benchmark')
         index = units['index'][columns]
-        if self._path != self._space:
-            index = _INDEX_MAPS[(self._path, self._space)][0](index)
+        if self._run_state.path != self._space:
+            index = _INDEX_MAPS[(self._run_state.path, self._space)][0](index)
         place = {}
         for column, key in zip(columns.tolist(), index.tolist()):
             if place.setdefault(key, column) != column:
@@ -547,50 +509,52 @@ class VoxelBenchmark(BenchmarkBase):
             permuted = prediction.copy()
             permuted[rows] = prediction[rows[np.random.default_rng(0).permutation(len(rows))]]
             null, _ = self._direct(permuted, deepcopy(part))
-            self._nulls.append(self._value(self, null, deepcopy(part))[1])
+            self._run_state.nulls.append(self._value(self, null, deepcopy(part))[1])
         except Exception as error:      # noqa: BLE001 - the null is a check beside the score, never a condition of it
-            self._null_reasons.append(f'{participant}: {type(error).__name__}: {error}')
+            self._run_state.null_reasons.append(f'{participant}: {type(error).__name__}: {error}')
         return compared
 
     def _direct_record(self) -> dict:
         """``neural_response`` of a direct score (module docstring)."""
-        mapped = self._path != self._space
-        return {'format': f'neural:{self._region}', 'method': 'direct', 'space': self._path,
-                'index_map': _INDEX_MAPS[(self._path, self._space)][1] if mapped else None,
-                'participant_heads': self._heads,
-                'time': self._stated_by_subject.get('time', _NOT_STATED),
-                'training_data': self._stated_by_subject.get('training_data', _NOT_STATED),
-                'null_raw': None if self._null_reasons else float(np.mean(self._nulls)),
-                'null_raw_reason': '; '.join(self._null_reasons) or None}
+        mapped = self._run_state.path != self._space
+        return {'format': f'neural:{self._region}', 'method': 'direct', 'space': self._run_state.path,
+                'index_map': _INDEX_MAPS[(self._run_state.path, self._space)][1] if mapped else None,
+                'participant_heads': self._run_state.heads,
+                'time': self._run_state.stated_by_subject.get('time', _NOT_STATED),
+                'training_data': self._run_state.stated_by_subject.get('training_data', _NOT_STATED),
+                'null_raw': None if self._run_state.null_reasons else float(np.mean(self._run_state.nulls)),
+                'null_raw_reason': '; '.join(self._run_state.null_reasons) or None}
+
+    @property
+    def _units(self) -> dict:
+        """Part of the response -> (count, digest of the names or None) of this run: the same in each session."""
+        return self._run_state.units
 
     def __call__(self, subject) -> Score:
-        self._chosen = self._itemsize = self._store = None      # chosen once for this run (step 3)
-        self._averaged, self._units = set(), {}
-        self._nulls, self._null_reasons, self._stated_by_subject, self._heads = [], [], {}, None
+        self._run_state = _RunState()   # chosen once for this run (step 3)
         try:
             # The path, from the declarations alone: before the form, the probe and the first session.
             refusal = direct_refusal(subject, self)
             if refusal is not None:
                 from brainscore_core.compatibility import ExecutionNotFeasibleError
                 raise ExecutionNotFeasibleError(refusal, channels=self.requested_output_channels)
-            self._path = units_space(subject)
-            self._shown = None if self._form is None else self._form(subject)
+            self._run_state.path = units_space(subject)
+            self._run_state.shown = None if self._form is None else self._form(subject)
             return self._score(subject)
         finally:
-            self._chosen = self._itemsize = self._store = self._shown = None  # used again: the plan of one layer
-            self._path = None
+            self._run_state = _RunState()   # released after the score and its stated attributes: the plan of one layer
 
     def _score(self, subject) -> Score:
         by_participant, fitted, values, raws, ceilings, layers, rows = {}, {}, [], [], [], None, []
         own = self._stimuli is None         # a participant's own stimuli: its part is freed after its value
-        form = {} if self._shown is None else {'scored_inputs': list(self._shown[1]),
-                                               'input_adaptation': self._shown[2]}
+        form = {} if self._run_state.shown is None else {'scored_inputs': list(self._run_state.shown[1]),
+                                               'input_adaptation': self._run_state.shown[2]}
         for participant, part, features, part_layers in self._parts_of(subject):
             if 'excluded' in part:
                 by_participant[participant] = dict(part['facts'], excluded=part['excluded'])
                 continue
             layers = part['response_layers']
-            r, fit_facts = (self._fit(features, part_layers, part) if self._path is None
+            r, fit_facts = (self._fit(features, part_layers, part) if self._run_state.path is None
                             else self._direct_step(participant, features, part_layers, part))
             del features
             value, median_r, ceiling, facts = self._value(self, r, part)
@@ -614,14 +578,14 @@ class VoxelBenchmark(BenchmarkBase):
         if None in ceilings and any(ceiling is not None for ceiling in ceilings):
             raise ValueError(f'some participants of {self.identifier} have a ceiling and some none: {ceilings}')
         measured = None not in ceilings        # else no ceiling: the raw score, benchmark.ceiling not_estimated()
-        averaged = self._averaged - {None}
+        averaged = self._run_state.averaged - {None}
         if averaged:
             form['time_bins_averaged'] = max(averaged)
-        if self._store is not None:
-            form['activation_store'] = self._store
+        if self._run_state.store is not None:
+            form['activation_store'] = self._run_state.store
         if rows:
             form.update(unit_scores=join_unit_rows(rows), unit_rule=dict(self._unit_rule))
-        if self._path is not None:
+        if self._run_state.path is not None:
             form['neural_response'] = self._direct_record()
         return benchmark_score(
             self, value=float(np.mean(values)) if measured else None, raw=float(np.mean(raws)),
@@ -736,7 +700,7 @@ def _joined_events(channel, events):
         'neuroid_id': ('neuroid', [f'{channel}.{i}' for i in range(values.shape[1])])})
 
 
-def _add_response(response, stimuli, positions, add, subject, channel) -> Optional[int]:
+def _add_response(response, stimuli, positions, add) -> Optional[int]:
     """Give one response (an assembly of every row of ``stimuli``, time bins averaged) to ``add`` in table order;
     return the count of its time bins, ``None`` for a response with no time axis.
     A response with a value that is not a number never reaches here: the session refuses it (the channel catalog of
@@ -779,6 +743,22 @@ def _unit_names(response) -> Optional[str]:
             return None
         names = index.values
     return hashlib.sha256(pd.util.hash_array(np.asarray(names, dtype=object)).tobytes()).hexdigest()
+
+
+@dataclasses.dataclass
+class _RunState:
+    """What one run of a ``VoxelBenchmark`` chooses and collects; a new one at the start and at the end of a run."""
+    path: Optional[str] = None          # the space of the subject's own units (the direct path), or None: the fit
+    shown: Optional[tuple] = None       # (show, scored_inputs, adaptation) of the form, or None
+    chosen: Optional[int] = None        # the layers per pass chosen for this run (step 3)
+    itemsize: Optional[int] = None      # the largest item size of the probed layers
+    store: Optional[str] = None         # the activation_store the score states
+    averaged: set = dataclasses.field(default_factory=set)     # the time-bin counts of the responses averaged
+    units: dict = dataclasses.field(default_factory=dict)      # part of the response -> (count, digest or None)
+    nulls: list = dataclasses.field(default_factory=list)      # the raw value of each null of the direct path
+    null_reasons: list = dataclasses.field(default_factory=list)
+    stated_by_subject: dict = dataclasses.field(default_factory=dict)   # the provenance of the direct response
+    heads: Optional[str] = None         # 'group' or 'own': the participant heads of the direct response
 
 
 @dataclasses.dataclass(frozen=True)

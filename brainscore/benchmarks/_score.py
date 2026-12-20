@@ -549,11 +549,18 @@ def checked_table(table, rule: Mapping) -> tuple:
         for participant in dict.fromkeys(participants.tolist()):          # the divisor of region_score
             for fold, label in enumerate(table['fold'].values):
                 rows = (participants == participant) & counted[fold]
-                c = float(np.median(table['ceiling'].values[fold][rows]))
-                if not (math.isfinite(c) and c > 0):     # a unit at or below 0 stays if the median is above 0
-                    raise ValueError(f'{participant}, fold {label}: the ceiling of the selected units is {c}: no '
-                                     'ceiling to divide by.')
+                # a unit at or below 0 stays if the median is above 0
+                _divisor(float(np.median(table['ceiling'].values[fold][rows])), participant, label)
     return table, rule
+
+
+def _divisor(c: float, participant, fold) -> float:
+    """The ceiling ``c`` of a participant's selected units in a fold, refused unless finite and above 0: the check
+    of the benchmarks before they divide."""
+    if not (math.isfinite(c) and c > 0):
+        raise ValueError(f'{participant}, fold {fold}: the ceiling of the selected units is {c}: no ceiling to '
+                         'divide by.')
+    return c
 
 
 def join_unit_rows(rows) -> xr.Dataset:
@@ -626,11 +633,8 @@ def region_score(score, mask=None) -> float:
                                  'units none counts; there is nothing to take the value of')
             m = float(np.median(kept)) if rule['unit_value'] == 'median' else float(np.mean(kept))
             if normalize is not None:
-                c = (float(np.median(ceiling[fold][rows])) if rule['ceiling'] == _MEDIAN_CEILING
-                     else float(rule['ceiling_value']))
-                if not (math.isfinite(c) and c > 0):     # the check of the benchmarks before they divide
-                    raise ValueError(f'{participant}, fold {table["fold"].values[fold]}: the ceiling of the selected '
-                                     f'units is {c}: no ceiling to divide by.')
+                c = _divisor(float(np.median(ceiling[fold][rows])) if rule['ceiling'] == _MEDIAN_CEILING
+                             else float(rule['ceiling_value']), participant, table['fold'].values[fold])
                 m = normalize(m, c)
             of_folds.append(m)
         values.append(float(np.mean(of_folds)))

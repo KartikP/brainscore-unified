@@ -454,6 +454,19 @@ def test_a_benchmark_used_again_plans_one_layer_per_pass_before_its_run(monkeypa
     assert judged == [2] and benchmark.execution_plan.layers_per_pass == 1
 
 
+def test_a_benchmark_scored_twice_gives_the_same_score_and_keeps_no_state_of_a_run(monkeypatch):
+    _counts(monkeypatch)
+    benchmark = _row_benchmark(layers_per_pass='memory')
+    empty = type(benchmark._run_state)()
+    first = brainscore.score(_two_layer_model(), benchmark, check_mem=False)
+    assert benchmark._run_state == empty
+    second = brainscore.score(_two_layer_model(), benchmark, check_mem=False)
+    assert benchmark._run_state == empty
+    assert float(second) == float(first)
+    kept = ('layers_per_pass', 'activation_store', 'per_participant')
+    assert {key: second.attrs.get(key) for key in kept} == {key: first.attrs.get(key) for key in kept}
+
+
 def test_a_refused_count_falls_to_one_layer_which_check_mem_false_overrides(monkeypatch):
     judged = _counts(monkeypatch, refuse=True)
     score = brainscore.score(_two_layer_model(), _row_benchmark(layers_per_pass='memory'), check_mem=False)
