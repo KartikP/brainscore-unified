@@ -692,7 +692,8 @@ def _joined_events(channel, events):
     array of one trial is one row, named by its ``meta['stimulus_id']``."""
     payloads = [event.payload for event in events]
     if all('presentation' in getattr(payload, 'dims', ()) for payload in payloads):
-        return payloads[0] if len(payloads) == 1 else xr.concat(payloads, dim='presentation', join='exact')
+        return payloads[0] if len(payloads) == 1 else xr.concat(payloads, dim='presentation', coords='different',
+                                                                 compat='equals', join='exact')
     values = np.stack([np.asarray(payload).reshape(-1) for payload in payloads])
     return NeuroidAssembly(values, dims=['presentation', 'neuroid'], coords={
         'stimulus_id': ('presentation', [(event.meta or {}).get('stimulus_id', i) for i, event in enumerate(events)]),

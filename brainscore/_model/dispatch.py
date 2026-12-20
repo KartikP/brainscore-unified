@@ -505,7 +505,7 @@ def _concat_modalities_along_neuroid(sub_assemblies, xr):
         _reset_presentation_index(assembly)
         for assembly in sub_assemblies
     ]
-    combined = xr.concat(flattened, dim='neuroid')
+    combined = xr.concat(flattened, dim='neuroid', coords='different', compat='equals', join='outer')
     presentation_coords = [
         name for name, coord in combined.coords.items()
         if name != 'presentation' and coord.dims == ('presentation',)

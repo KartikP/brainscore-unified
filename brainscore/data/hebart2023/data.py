@@ -124,7 +124,8 @@ def load_trials(participant: str, root=None):
     sessions of a participant hold about 9 GB (227,000 voxels); ``load_session`` reads one."""
     import xarray as xr
     voxels = load_voxels(participant, root)
-    trials = xr.concat([load_session(participant, session, root, voxels) for session in SESSIONS], dim='presentation')
+    trials = xr.concat([load_session(participant, session, root, voxels) for session in SESSIONS], dim='presentation',
+                       coords='different', compat='equals', join='outer')
     return trials.assign_coords(region=('neuroid', voxels['region'].to_numpy().astype(str)),
                                 nc_testset=('neuroid', voxels['nc_testset'].to_numpy().astype(float)))
 

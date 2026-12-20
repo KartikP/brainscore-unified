@@ -93,3 +93,23 @@ def test_a_multi_index_replaces_the_index_and_its_levels(names):
     assert [name for name, dims, _ in walk_coords(result) if dims == ('neuroid',)] == names
     assert list(result['stimulus_id'].values) == ['a', 'b'] and list(result.indexes['presentation'].names) == [
         'stimulus_id', 'object_name']
+
+
+def test_each_concat_states_the_arguments_of_xarray_2022_3():
+    """A later xarray changes the defaults of ``xr.concat`` (and warns where the result would differ): each call of the
+    library outside the packaging scripts states the arguments of xarray 2022.3.0."""
+    import ast
+    from pathlib import Path
+    import brainscore
+    root = Path(brainscore.__file__).parent
+    calls, missing = 0, []
+    for path in sorted(root.rglob('*.py')):
+        if 'data_packaging' in path.parts or path.name.startswith('test'):
+            continue
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'concat' \
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id in ('xr', 'xarray'):
+                calls += 1
+                if not {'coords', 'compat', 'join'} <= {keyword.arg for keyword in node.keywords}:
+                    missing.append(f'{path.relative_to(root)}:{node.lineno}')
+    assert calls >= 9 and not missing, missing

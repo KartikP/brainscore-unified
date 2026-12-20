@@ -260,7 +260,8 @@ def gather_region(owner, region, per_layer):
         return per_layer[0]
     from brainscore_core.time_axis import require_one_time_axis
     require_one_time_axis(per_layer, sources=[f'{region}:layer{i}' for i in range(len(per_layer))])
-    combined = xr.concat([RecordingRequest.ensure_unit_indices(a) for a in per_layer], dim='neuroid')
+    combined = xr.concat([RecordingRequest.ensure_unit_indices(a) for a in per_layer], dim='neuroid',
+                         coords='different', compat='equals', join='outer')
     selected = selector.gather_units(combined)
     if not selected.sizes['neuroid']:
         raise ValueError(f'Region {region!r} selects no neuroids from its layers.')
@@ -637,7 +638,8 @@ class RecordingRequest:
         require_one_time_axis(blocks, sources=[str(b['region'].values[0]) if b.sizes['neuroid'] else '?'
                                                for b in blocks])
         # One region: its block as it is (a concatenation of one block would copy the whole response).
-        return blocks[0] if len(blocks) == 1 else xr.concat(blocks, dim='neuroid')
+        return blocks[0] if len(blocks) == 1 else xr.concat(blocks, dim='neuroid', coords='different',
+                                                            compat='equals', join='outer')
 
     @staticmethod
     def ensure_unit_indices(assembly):
