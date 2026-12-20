@@ -287,30 +287,23 @@ model_registry[{key!r}] = {factory}
 '''
 
 
-@pytest.fixture
-def forget():
-    """Removes the given registry keys and plugin modules after the test."""
-    keys, modules = [], []
-    yield lambda key, module: (keys.append(key), modules.append(module))
-    for key in keys:
-        if dict.__contains__(model_registry, key):
-            dict.__delitem__(model_registry, key)
-        model_registry._sources.pop(key, None)
-    for module in modules:
-        sys.modules.pop(module, None)
-
-
 @pytest.mark.parametrize('requirements', [True, False])
 def test_a_factory_that_imports_an_absent_package_late_keeps_its_error_with_the_install_command(
-        tmp_path, own_models, forget, requirements):
+        tmp_path, own_models, requirements):
     own_models('lab_late', [])
     folder = tmp_path / 'own' / 'models' / 'lab_late'
     (folder / '__init__.py').write_text(LATE.format(key='lab-late', factory='_load'))
     if requirements:
         (folder / 'requirements.txt').write_text('a_package_that_is_not_installed\n')
-    forget('lab-late', 'brainscore.models.lab_late')
-    with pytest.raises(ModuleNotFoundError) as raised:
-        brainscore.load_model('lab-late')
+    try:
+        with pytest.raises(ModuleNotFoundError) as raised:
+            brainscore.load_model('lab-late')
+    finally:
+        # Removed before the test ends: the installed-package run refuses a brainscore module outside the wheel.
+        sys.modules.pop('brainscore.models.lab_late', None)
+        if dict.__contains__(model_registry, 'lab-late'):
+            dict.__delitem__(model_registry, 'lab-late')
+        model_registry._sources.pop('lab-late', None)
     notes = getattr(raised.value, '__notes__', [])
     assert notes == ([f"The plugin lab_late needs the package 'a_package_that_is_not_installed', which is not "
                       f"installed. Install the packages that the plugin lists: "
