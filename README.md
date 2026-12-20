@@ -33,6 +33,22 @@ For other cases and for problems, see [Install](docs/guides/install.md).
 
 ## Score a model
 
+First check the install. This needs no download and takes about 45 seconds: a subject that moves at random plays a
+grid game.
+
+```python
+import brainscore
+from brainscore import BrainScoreModel
+from brainscore.harnesses.grid_game import random_action_policy
+
+subject = BrainScoreModel(identifier='random-moves', policy=random_action_policy(seed=0),
+                          policy_in_channels=('observation', 'vision:image'))
+score = brainscore.score(subject, 'GridGame-reach-5x5')
+print(round(float(score), 4))    # 0.5333
+```
+
+Then score a real model on brain data:
+
 ```python
 import brainscore
 

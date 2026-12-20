@@ -164,7 +164,7 @@ def test_capability_readme_example_runs():
 DOCUMENTS = Path(__file__).parents[2]
 # Blocks that need weights, data or a GPU, by (page, index of its python block).
 NEEDS_DOWNLOADS = {
-    ('README.md', 0): 'alexnet weights and the MajajHong2015 data',
+    ('README.md', 1): 'alexnet weights and the MajajHong2015 data',
     ('docs/guides/score_a_model.md', 0): 'alexnet weights and the MajajHong2015 data',
     ('docs/guides/existing_models.md', 0): 'alexnet weights and the MajajHong2015 data',
     ('docs/guides/data.md', 0): 'the hosted MajajHong2015 data',
