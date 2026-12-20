@@ -50,9 +50,9 @@ class YourBenchmark(BenchmarkBase):
         self.stimulus_set = self._assembly.attrs['stimulus_set']
         # TODO: your metric. A predictivity metric REGRESSES model units onto target
         # units, so the two need not have matching unit counts — that is what lets any
-        # model be scored against fixed measurements. An element-wise metric such as
-        # 'direct-comparison' requires identical shapes, so it only works when the model
-        # happens to output exactly as many units as the data has.
+        # model be scored against fixed measurements. A model that predicts the measured
+        # units itself is scored by a direct step of the benchmark (VoxelBenchmark's
+        # direct=), not by a metric.
         #
         # `linear_predictivity` is used here rather than the more common `pls` because
         # PLS defaults to 25 components and raises if a model has fewer units than that

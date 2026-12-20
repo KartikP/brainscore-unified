@@ -899,7 +899,9 @@ def score(model_identifier, benchmark_identifier,
 
     An incompatible pair, known from the declarations, returns the N/A result
     before any compute (``brainscore_core.score_status.na_score``: NaN,
-    ``attrs['status'] == 'N/A'``, ``reason``, ``missing_channels``). On an old
+    ``attrs['status'] == 'N/A'``, ``reason``, ``missing_channels``). A subject that
+    predicts the units of a space itself (the trait ``units:<space>``) on a benchmark
+    with no direct step for that space is N/A in the same way. On an old
     benchmark, which states no requested output, a task or recording the subject
     refuses before any input of the benchmark reached it is N/A too, with the
     refusal as the reason. Any other refusal when the run starts (a subject that
@@ -959,6 +961,10 @@ def score(model_identifier, benchmark_identifier,
     # other refusal during the run is an error.
     try:
         compatibility = check_compatibility(subject, benchmark)
+        # A subject that predicts the units of a space itself (units:<space>) on a benchmark with no direct step
+        # for that space: N/A from the declarations, as a missing trait (one identifier is one path).
+        from .benchmarks._voxel_benchmark import check_direct_step
+        check_direct_step(subject, benchmark)
     except CompatibilityError as error:
         result = na_score(error)
         if isinstance(subject, BrainScoreModel):
