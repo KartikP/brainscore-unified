@@ -503,12 +503,19 @@ def _transfer(url: str, path: Path, name: str, expected_bytes, check, resume) ->
             print(f'{name}: no new byte at {size} of {total} bytes; next attempt in {_RETRY_WAITS[idle - 1]} s',
                   flush=True)
             time.sleep(_RETRY_WAITS[idle - 1])
+    return _published(part, path, url, expected_bytes, check)
+
+
+def _published(part, path: Path, url: str, expected_bytes, check) -> Path:
+    """The finished part, checked and renamed to ``path``; a part that fails a check is removed.
+
+    The checks, in order: the size that the server states, the caller's ``check``, the recorded size."""
     try:
         size = part.size
         if part.total is not None and size != part.total:
             raise OSError(f'{url}: the download has {size} bytes, not the {part.total} bytes that the server '
                           'states. The download is removed; run the command again.')
-        if check is not None:       # first, so that a caller's check gives its own error for a wrong file
+        if check is not None:       # before the recorded size, so that a caller's check gives its own error
             check(part.file)
         if expected_bytes is not None and size != expected_bytes:
             raise OSError(f'{url}: the download has {size} bytes, not the recorded {expected_bytes} bytes'
