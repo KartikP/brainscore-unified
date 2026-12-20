@@ -209,8 +209,8 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
             shutil.rmtree(state['folder'], ignore_errors=True)
         state.update(folder=None, files=0)
 
-    def policy(row):
-        form = requested_act_form()
+    def prompt_parts(row, form):
+        """The parts of this turn's prompt and their names, the screen, the video and the frames shown."""
         seen = dict(row.get('observation') or {})
         times, looks = list(seen.pop('frame_t_ms', [])), seen.pop('looks', {})
         pictures = row.get('vision:image')
@@ -251,13 +251,11 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
                                    + (f', at {at / 1000:.3f} s:' if at is not None else ':')),
                           ('image', picture(look))]
                 names += ['look', 'look']
-        settings = Text(max_tokens=max_tokens, temperature=temperature,
-                        seed=None if seed is None else seed + state['turn'])
-        history = tuple(state['history'][-turns_kept:]) if turns_kept else ()
-        answer = reply(Prompt(parts=tuple(parts), names=tuple(names), response=settings, history=history))
-        state_settings_as(reply, stated)
-        said = answer.payload if isinstance(answer, StreamEvent) else answer
-        meta = answer.meta if isinstance(answer, StreamEvent) else {}
+        return parts, names, screen, video, shown
+
+    def read_reply(said, meta, form, screen):
+        """``(acts, problems, stop reason, dropped parts)`` of the reply; a problem says when the provider ended the
+        reply other than normally or dropped parts that are not text."""
         size = None if screen is None else (screen.shape[1], screen.shape[0])
         acts, problems = _read(said, form, position_grid, size)
         stop, dropped = meta.get('stop_reason'), meta.get('dropped_blocks')
@@ -266,12 +264,29 @@ def build_act_policy(reply: Callable, *, position_grid: Optional[int] = _POSITIO
                    f'the provider ended the reply with stop reason {stop}' if stop else 'the reply was read')
             problems = [why + (f'; its parts that are not text were not read: {", ".join(dropped)}' if dropped else ''),
                         *problems]
+        return acts, problems, stop, dropped
+
+    def remember(parts, names, said, video, problems):
+        """Keep the turn for the next ones and count it."""
         # The kept turns: the facts and the reasons of each turn, as text; no caption of a picture not sent again.
         earlier = [(part, name) for part, name in zip(parts, names) if part[0] == 'text' and name == 'turn']
         state['history'].append((Prompt(parts=tuple(p for p, _ in earlier), names=tuple(n for _, n in earlier)),
                                  said))
         state.update(last=video[-1] if video is not None and len(video) else state['last'], problems=problems,
                      turn=state['turn'] + 1)
+
+    def policy(row):
+        form = requested_act_form()
+        parts, names, screen, video, shown = prompt_parts(row, form)
+        settings = Text(max_tokens=max_tokens, temperature=temperature,
+                        seed=None if seed is None else seed + state['turn'])
+        history = tuple(state['history'][-turns_kept:]) if turns_kept else ()
+        answer = reply(Prompt(parts=tuple(parts), names=tuple(names), response=settings, history=history))
+        state_settings_as(reply, stated)
+        said = answer.payload if isinstance(answer, StreamEvent) else answer
+        meta = answer.meta if isinstance(answer, StreamEvent) else {}
+        acts, problems, stop, dropped = read_reply(said, meta, form, screen)
+        remember(parts, names, said, video, problems)
         trace.append({'turn': state['turn'], 'reply': said, 'acts': acts, 'problems': problems,
                       'frames_shown': [at for at, _ in shown], 'token_usage': meta.get('token_usage'),
                       'reasoning': meta.get('reasoning')})

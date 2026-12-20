@@ -729,22 +729,21 @@ def build_api_policy(
             board = row['text']
             image = None
             payload = hashlib.sha256(str(board).encode('utf-8')).hexdigest()[:16]
-            prompt = (
+            seen = (
                 "You control an agent in a grid world. Read the text board below (P is the player, G the goal, "
                 "# a wall, . an empty cell) and choose the single best next action.\n"
-                f"Mission: {instruction}\n\n{board}\n\n"
-                f"Available actions (reply with the NUMBER):\n{menu}"
-                f"{_history_block(legal, payload)}\n\n{tail}")
+                f"Mission: {instruction}\n\n{board}\n\n")
         else:
             media, b64 = _encode_frame(row['vision:image'], frame_resize)
             image = (media, b64)
             payload = hashlib.sha256(b64.encode('utf-8')).hexdigest()[:16]
-            prompt = (
+            seen = (
                 "You control an agent in a grid world. Look at the image and "
                 "choose the single best next action.\n"
-                f"Mission: {instruction}\n\n"
-                f"Available actions (reply with the NUMBER):\n{menu}"
-                f"{_history_block(legal, payload)}\n\n{tail}")
+                f"Mission: {instruction}\n\n")
+        # The menu, the recent moves and the tail are the same for both forms (the prompt is part of the cache key).
+        prompt = (f"{seen}Available actions (reply with the NUMBER):\n{menu}"
+                  f"{_history_block(legal, payload)}\n\n{tail}")
 
         from brainscore.model_helpers.provenance import state_settings_as
         state_settings_as(settings={'provider': provider_name, 'model': model,
