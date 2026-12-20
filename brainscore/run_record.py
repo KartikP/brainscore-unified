@@ -147,13 +147,15 @@ class PayloadCodec:
             if type(value).__name__ not in ('DataArray', 'Score', 'DataAssembly',
                                             'NeuroidAssembly', 'BehavioralAssembly'):
                 raise TypeError(f'Unsupported assembly type: {type(value).__name__}')
+            multi_indexes = {dim: list(index.names) for dim, index in value.indexes.items()
+                             if dim in value.dims and isinstance(index, pd.MultiIndex)}
+            # A level is in the tuples of its MultiIndex: a later xarray also lists it as a coordinate.
+            levels = {level for names in multi_indexes.values() for level in names}
             return {'$assembly': type(value).__name__, 'dims': list(value.dims),
                     'data': self.encode(value.values), 'attrs': self.encode(value.attrs),
-                    'name': self.encode(value.name),
-                    'multi_indexes': {dim: list(index.names) for dim, index in value.indexes.items()
-                                      if dim in value.dims and isinstance(index, pd.MultiIndex)},
+                    'name': self.encode(value.name), 'multi_indexes': multi_indexes,
                     'coords': {k: {'dims': list(v.dims), 'data': self.encode(v.values)}
-                               for k, v in value.coords.items()}}
+                               for k, v in value.coords.items() if k not in levels}}
         raise TypeError(f'Unsupported record payload: {type(value).__module__}.{type(value).__name__}. '
                         'Use a StreamEvent with dict/list/array payloads or a supported assembly.')
 

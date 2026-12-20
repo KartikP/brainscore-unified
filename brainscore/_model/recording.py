@@ -292,8 +292,9 @@ def _same_axes(first, trial) -> None:
 
     def coordinates(assembly):                              # MultiIndex levels too
         named = {name: coord.dims for name, coord in assembly.coords.items()}
-        for dim, index in assembly.indexes.items():
-            named.update({level: (dim,) for level in index.names if isinstance(index, pd.MultiIndex)})
+        for dim, index in assembly.indexes.items():         # a later xarray also has a key for each level
+            if dim in assembly.dims:
+                named.update({level: (dim,) for level in index.names if isinstance(index, pd.MultiIndex)})
         return named
     named, other = coordinates(first), coordinates(trial)
     for name, dims in {**other, **named}.items():
