@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 import torch
 
-from brainscore_core.extraction_cache import file_inputs, implementation_config
+from brainscore_core.extraction_cache import file_inputs
 from brainscore.model_helpers.extractors import cache_signature
 from tests.test_model_helpers.test_wrapper_cache_guard import (
     MODULES, _audio_files, _image_files, _video_files, audio_wrapper, text_wrapper, video_wrapper,
@@ -60,11 +60,9 @@ def test_an_edited_docstring_or_comment_keeps_the_key(name, monkeypatch):
     inputs, _ = _inputs(name)
     wrapper = BUILD[name]()
     cls, before = type(wrapper), _key(wrapper, inputs)
-    old_form = implementation_config(cls)
     getsource = inspect.getsource
     monkeypatch.setattr(inspect, 'getsource', lambda obj: getsource(obj) + '\n# an edited comment\n')
     monkeypatch.setattr(cls, '__doc__', (cls.__doc__ or '') + ' An edited docstring.')
-    assert implementation_config(cls) != old_form       # the old key, built from source, would change
     assert _key(wrapper, inputs) == before
     assert 'implementation' not in wrapper.cache_config()
 

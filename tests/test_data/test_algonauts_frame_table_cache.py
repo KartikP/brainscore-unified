@@ -55,7 +55,9 @@ def _child(step, root, storage='on'):
 
 
 def _entries(root):
-    return sorted(str(path) for path in (Path(root) / 'store').rglob('*') if path.is_file())
+    # A write record (``<entry>.writes.jsonl``) sits next to its entry; it is not an entry.
+    return sorted(str(path) for path in (Path(root) / 'store').rglob('*')
+                  if path.is_file() and path.suffix != '.jsonl')
 
 
 # -- a store keyed on the name answers the current frames ---------------------
