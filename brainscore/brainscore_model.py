@@ -48,6 +48,55 @@ def _part_to_add(channel: str) -> Optional[str]:
             'behavior:log_probabilities': 'likelihood='}.get(channel)
 
 
+def _check_output_inputs(output_inputs) -> None:
+    """Refuse a region in ``output_inputs``: a region states its inputs in its layer selector."""
+    regions = sorted(output for output in (output_inputs or {}) if output.startswith('neural:'))
+    if regions:
+        raise ValueError(f"output_inputs names {regions}: a region states its inputs in "
+                         f"region_layer_map (LayerSelector modality), not in output_inputs.")
+
+
+def _check_intervention(intervention) -> None:
+    """Refuse ``intervention=`` unless it maps intervention channels to callable parts."""
+    if intervention is not None and not (
+            isinstance(intervention, Mapping) and set(intervention) <= set(INTERVENTION_CHANNELS)
+            and all(map(callable, intervention.values()))):
+        raise TypeError(f"intervention= takes a mapping of channel to part, each channel one of "
+                        f"{list(INTERVENTION_CHANNELS)}, for example {{'lesion': part}}; got {intervention!r}.")
+
+
+def _check_no_intervention_in_channels(in_channels) -> None:
+    """Refuse an intervention channel in ``in_channels``: its part declares it."""
+    stated = sorted(_channels(in_channels) & set(INTERVENTION_CHANNELS))
+    if stated:
+        raise ValueError(f"in_channels names {stated}: an intervention channel is declared by its "
+                         f"part, intervention={{channel: part}}, not in in_channels.")
+
+
+def _check_required_declared(required: Set[str], declared: Set[str]) -> None:
+    """Refuse a required input channel that the subject does not declare."""
+    if not required <= declared:
+        raise ValueError(
+            f"required_channels {sorted(required)} are not all declared: the subject "
+            f"declares {sorted(declared)}. A subject cannot require an input "
+            f"it does not declare."
+        )
+
+
+def _check_policy_out_channels(channels) -> None:
+    """Refuse a policy output channel that is not a registered output channel of a valid form."""
+    for channel in sorted(channels):
+        if not (io_catalog.has(channel) and io_catalog.get(channel).direction
+                in (io_catalog.OUTPUT, io_catalog.BOTH)):
+            raise ValueError(
+                f"policy_out_channels names {channel!r}, which is not a registered output "
+                f"channel. Register it with register_channel (from brainscore_core.io_catalog) "
+                f"before the model is built, or answer on a registered output such as 'motor'.")
+        problem = io_catalog.form_problem(channel)
+        if problem:
+            raise ValueError(f"policy_out_channels: {problem}")
+
+
 class BrainScoreModel(Subject):
     """The one concrete subject, assembled from parts (extractors, region map,
     answer, reply, likelihood, policy, intervention, capabilities). Evaluated
@@ -142,10 +191,7 @@ class BrainScoreModel(Subject):
             _KEY_FOR_CHANNEL.get(channel, channel) for channel in _channels(in_channels)}
         self._install_region_layer_map(region_layer_map or {})
         self._visual_degrees = visual_degrees
-        regions = sorted(output for output in (output_inputs or {}) if output.startswith('neural:'))
-        if regions:
-            raise ValueError(f"output_inputs names {regions}: a region states its inputs in "
-                             f"region_layer_map (LayerSelector modality), not in output_inputs.")
+        _check_output_inputs(output_inputs)
         self._answer_inputs = {output: frozenset(_channels(inputs))
                                for output, inputs in (output_inputs or {}).items()}
         self._behavioral_readout_layer = behavioral_readout_layer
@@ -155,16 +201,9 @@ class BrainScoreModel(Subject):
         self._policy = policy
         self._policy_in_channels = frozenset(policy_in_channels)
         self._policy_out_channels = frozenset(policy_out_channels)
-        if intervention is not None and not (
-                isinstance(intervention, Mapping) and set(intervention) <= set(INTERVENTION_CHANNELS)
-                and all(map(callable, intervention.values()))):
-            raise TypeError(f"intervention= takes a mapping of channel to part, each channel one of "
-                            f"{list(INTERVENTION_CHANNELS)}, for example {{'lesion': part}}; got {intervention!r}.")
+        _check_intervention(intervention)
         self._intervention = dict(intervention or {}) or None
-        stated = sorted(_channels(in_channels) & set(INTERVENTION_CHANNELS))
-        if stated:
-            raise ValueError(f"in_channels names {stated}: an intervention channel is declared by its "
-                             f"part, intervention={{channel: part}}, not in in_channels.")
+        _check_no_intervention_in_channels(in_channels)
         self._capabilities = tuple(capabilities)
 
         self._recording_request = RecordingRequest(self)
@@ -175,25 +214,9 @@ class BrainScoreModel(Subject):
         self._session_plan = None       # the running session's plan (_model/plan.py), set in participate
 
         required = _channels(required_channels)
-        declared_channels = self._input_channels(self._input_keys)
-        if not required <= declared_channels:
-            raise ValueError(
-                f"required_channels {sorted(required)} are not all declared: the subject "
-                f"declares {sorted(declared_channels)}. A subject cannot require an input "
-                f"it does not declare."
-            )
+        _check_required_declared(required, self._input_channels(self._input_keys))
         self._required_channels = frozenset(required)
-
-        for channel in sorted(self._policy_out_channels):
-            if not (io_catalog.has(channel) and io_catalog.get(channel).direction
-                    in (io_catalog.OUTPUT, io_catalog.BOTH)):
-                raise ValueError(
-                    f"policy_out_channels names {channel!r}, which is not a registered output "
-                    f"channel. Register it with register_channel (from brainscore_core.io_catalog) "
-                    f"before the model is built, or answer on a registered output such as 'motor'.")
-            problem = io_catalog.form_problem(channel)
-            if problem:
-                raise ValueError(f"policy_out_channels: {problem}")
+        _check_policy_out_channels(self._policy_out_channels)
 
     @property
     def extractor(self) -> Mapping[str, Callable]:
