@@ -364,3 +364,19 @@ def test_a_finite_choice_row_that_is_not_one_choice_has_no_value(tmp_path):
     trials = _experiment(_Rows(), TaskContext(response=CHOICE), tmp_path / 'run').trials()
     assert _rows(trials, 'stimulus_id', 'choice', 'choice_state') == [
         ('cat', 'animal', 'valid'), ('boat', None, 'invalid'), ('unknown', None, 'invalid')]
+
+
+# ---------------------------------------------------------------- xarray pins of the trial coordinates of brainscore.experiments._trials (tests/xarray_pins.json)
+
+from tests.xarray_pin_support import check_pin, neuroids, outcome, pin_names  # noqa: E402
+
+
+def xarray_pin_cases():
+    from brainscore.experiments._trials import _per_trial_coords
+    yield 'trials/per_trial_coords', outcome(_per_trial_coords, neuroids().assign_coords(
+        trial_state=('presentation', ['ok', 'ok', 'invalid', 'ok'])))
+
+
+@pytest.mark.parametrize('name', pin_names(__file__))
+def test_xarray_pin_result(name):
+    check_pin(__file__, xarray_pin_cases, name)

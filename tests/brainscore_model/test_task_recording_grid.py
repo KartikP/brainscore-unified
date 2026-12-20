@@ -662,3 +662,59 @@ def test_a_trial_with_other_coordinates_stops_the_task_after_its_pass():
     with pytest.raises(ValueError, match="different 'time_bin' coordinates"):
         model.participate(stimulus_session(stimuli, ['behavior:choice', 'neural:R'], TASK))
     assert len(answered) == 2
+
+
+# ---------------------------------------------------------------- xarray pins of brainscore._model.recording and brainscore._model.dispatch (tests/xarray_pins.json)
+
+from types import SimpleNamespace as _Namespace  # noqa: E402
+
+import xarray as _xr  # noqa: E402
+
+from tests.xarray_pin_support import (  # noqa: E402
+    LaterForm, check_pin, later_form_recording, neuroids, one_layer, outcome, patched, pin_names)
+
+
+def xarray_pin_cases():
+    from brainscore._model import recording
+    from brainscore._model.dispatch import _concat_modalities_along_neuroid, _layers_of
+    first, second = neuroids().isel(presentation=[0]), neuroids().isel(presentation=[1])
+    other_units = neuroids(neuroid_ids=['p1', 'p2', 'p3', 'p4']).isel(presentation=[1])
+    yield 'recording/same_axes_other_stimulus', outcome(recording._same_axes, first, second)
+    yield 'recording/same_axes_other_units', outcome(recording._same_axes, first, other_units)
+    yield 'recording/same_axes_other_sizes', outcome(recording._same_axes, first, neuroids().isel(presentation=[1, 2]))
+
+    shared = neuroids()
+    shared.attrs['description'] = 'shared'
+    yield 'dispatch/layers_of_one', outcome(_layers_of, shared, ['l2'])
+    yield 'dispatch/layers_of_two', outcome(_layers_of, shared, ['l1', 'l2'])
+    yield 'dispatch/layers_of_other_order', outcome(_layers_of, shared, ['l2', 'l1'])
+
+    l1, l2 = one_layer('l1', [[1., 2.], [3., 4.]]), one_layer('l2', [[5.], [6.]])
+    yield 'dispatch/concat_modalities', outcome(_concat_modalities_along_neuroid, [l1, l2], _xr)
+
+    selector = _Namespace(required_layers=['l1', 'l2'], gathers_units=True, gather_units=lambda units: units)
+    with patched(recording, region_selector=lambda owner, region: selector):
+        yield 'recording/gather_region', outcome(recording.gather_region, None, 'IT', [l1, l2])
+
+    extracted = {('l1', 'l2'): neuroids(), ('l3',): neuroids(scale=5., neuroid_ids=['m.l3.0', 'm.l3.1'], layers=['l3'])}
+    selectors = {'IT': _Namespace(layer_paths=['l1', 'l2'], required_layers=['l1', 'l2'],
+                                  gather_units=lambda units: units.isel(neuroid=[0, 3])),
+                 'V4': _Namespace(layer_paths=['l3'], required_layers=['l3'], gather_units=lambda units: units)}
+    request = recording.RecordingRequest(_Namespace(_region_modality_map={}))
+    request.recording_regions = ['IT', 'V4']
+    with patched(recording, region_selector=lambda owner, region: selectors[region],
+                 extract_for_modality=lambda owner, stimuli, modality, layers: extracted[tuple(layers)]):
+        yield 'recording/composite_regions', outcome(request.process_composite_regions, None, None)
+
+
+@pytest.mark.parametrize('name', pin_names(__file__))
+def test_xarray_pin_result(name):
+    check_pin(__file__, xarray_pin_cases, name)
+
+
+@pytest.mark.parametrize('form', [lambda assembly: assembly, LaterForm], ids=['pinned', 'later'])
+def test_xarray_later_form_trials_of_other_stimuli_have_the_same_axes(form):
+    from brainscore._model.recording import _same_axes
+    _same_axes(form(later_form_recording(stimuli=('a',))), form(later_form_recording(stimuli=('b',))))
+    with pytest.raises(ValueError, match="Trials gave different 'neuroid(_id)?' coordinates on"):
+        _same_axes(form(later_form_recording(stimuli=('a',))), form(later_form_recording(stimuli=('b',), unit='1')))
