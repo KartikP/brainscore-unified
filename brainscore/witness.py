@@ -35,7 +35,6 @@ __all__ = ['Witness']
 STIMULUS, INTERVENTION, ENV_STEP = 'stimuli', 'intervention', 'environment_step'
 
 _INTERVENTION_FAMILIES = ('lesion', 'stimulation', 'pharmacological')
-_MEDIA_FAMILIES = {'vision': 'vision', 'audio': 'audio'}
 
 
 @dataclass
@@ -191,7 +190,7 @@ class Witness:
                 views.append(self._observation_view(event.payload))
                 modalities.add('embodied')
                 continue
-            modality = address if family == 'vision' and address == 'video' else _MEDIA_FAMILIES.get(family, family)
+            modality = address if family == 'vision' and address == 'video' else family
             modalities.add(modality)
             key = event.meta.get('table_row', len(rows))
             view = rows.get(key)

@@ -68,9 +68,10 @@ def response_stimulus_ids(response, requested):
         raise ValueError(f'the response has {n_rows} rows but stimulus ids of shape {ids.shape}')
     answered = [str(value) for value in ids]
     wanted = [str(value) for value in requested]
-    if Counter(answered) != Counter(wanted):
-        missing = sorted((Counter(wanted) - Counter(answered)).elements())[:3]
-        extra = sorted((Counter(answered) - Counter(wanted)).elements())[:3]
+    answered_counts, wanted_counts = Counter(answered), Counter(wanted)
+    if answered_counts != wanted_counts:
+        missing = sorted((wanted_counts - answered_counts).elements())[:3]
+        extra = sorted((answered_counts - wanted_counts).elements())[:3]
         raise ValueError(f'the response does not answer each presented stimulus exactly once '
                          f'(missing {missing}, unexpected {extra})')
     return ids
