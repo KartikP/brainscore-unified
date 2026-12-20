@@ -151,6 +151,7 @@
     "values": "cf3957a2b0124c9d337c00363fcc3913387d5676bb36d07c5d14f398951067c4"
    }
   },
+  "file_digest": "7f71db18b34cbab2a65b03214a8c99222630cb6a032373061a61b342453a0e9e",
   "version": 1
  },
  "one_layer_pca": {
@@ -470,6 +471,7 @@
     "values": "7f3a79e7c3f99e60a617a11bde12a4d922d536baecc6907086efefb61bad068c"
    }
   },
+  "file_digest": "8d8bfc2606b54f36d3da0c1cf4a2fd999f71ea497586515ad24b7ddaab492a40",
   "version": 1
  },
  "video": {
@@ -733,6 +735,7 @@
     "values": "fc1a457f89579f6fea362da7e04215f4101723a4945c754dd5ad6c2aaac23b2c"
    }
   },
+  "file_digest": "49e45c19b9152d48d70bfaa8084844c9592d2ed7fc5ca7b70ab610ffb03e8d53",
   "version": 1
  },
  "vision_helper": {
@@ -1362,6 +1365,7 @@
     "values": "a1781e3a33d3859d55306cd3050849fb73bd04d48e32fc06ebea9862ce4b199c"
    }
   },
+  "file_digest": "27f5e068fbc7a2095df27872bcaccf03af1f50bfa23d712a9c55f6e7548196e9",
   "version": 1
  }
 }

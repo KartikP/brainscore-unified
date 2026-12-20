@@ -18,7 +18,11 @@ To record the digests after a raise of ``_VERSION``, or of a new case, run this
 file with ``BRAINSCORE_WRAPPER_GUARD_UPDATE=1``. A digest that changed under an
 unchanged ``_VERSION`` is refused in that mode too.
 
-A scan fails when a class of the package states ``_VERSION`` with no case here.
+The reference also holds the syntax digest of the file of each versioned class
+(as core keys a file: comments, docstrings and format do not count). When
+the code changes, a test fails until the cases are run again and the digest is
+recorded, so each edit of a versioned class is checked against its cases. A
+scan fails when a class of the package states ``_VERSION`` with no case here.
 
 The classes of vision (``ActivationsExtractorHelper``, ``PytorchWrapper``,
 ``LayerPCA``) and ``OneLayerPCA`` state no ``_VERSION``: the key holds the
@@ -38,6 +42,7 @@ paths of every wrapper.
 """
 import ast
 import hashlib
+import inspect
 import json
 import os
 import sys
@@ -413,6 +418,19 @@ def class_name(wrapper: str) -> str:
     return f'{MODULES[wrapper]}.{CLASSES[wrapper]}' if wrapper in MODULES else '.'.join(UNVERSIONED[wrapper])
 
 
+def file_digest(wrapper: str) -> str:
+    """The syntax digest of the file that defines the class of ``wrapper``: the sha256 of its syntax tree in file
+    order, without comments, docstrings, format and line numbers, as core's cache key reads a file."""
+    tree = ast.parse(Path(inspect.getsourcefile(wrapper_class(wrapper))).read_bytes())
+    for node in ast.walk(tree):
+        body = getattr(node, 'body', None)
+        if (isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and body
+                and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant)
+                and isinstance(body[0].value.value, str)):
+            node.body = body[1:]
+    return hashlib.sha256(ast.dump(tree).encode('utf-8')).hexdigest()
+
+
 def _reference() -> dict:
     return json.loads(REFERENCE.read_text()) if REFERENCE.exists() else {}
 
@@ -436,7 +454,8 @@ def test_values_are_pinned_for_the_current_version(wrapper):
     if UPDATE:
         assert not (changed and version is not None), raise_message
         reference = _reference()
-        reference[wrapper] = {'version': version, 'cases': actual}
+        reference[wrapper] = {'version': version, 'cases': actual,
+                              **({'file_digest': file_digest(wrapper)} if version is not None else {})}
         REFERENCE.write_text(json.dumps(reference, indent=1, sort_keys=True) + '\n')
         return
     assert recorded is not None, f'No reference for {wrapper}; record it with BRAINSCORE_WRAPPER_GUARD_UPDATE=1.'
@@ -447,6 +466,15 @@ def test_values_are_pinned_for_the_current_version(wrapper):
     assert set(recorded['cases']) == set(actual), (
         f'The guard cases of {wrapper} are {sorted(actual)}; the reference holds {sorted(recorded["cases"])}. '
         f'Record a new case with BRAINSCORE_WRAPPER_GUARD_UPDATE=1.')
+
+
+@pytest.mark.parametrize('wrapper', sorted(MODULES))
+def test_the_code_of_each_versioned_class_is_the_code_its_cases_checked(wrapper):
+    recorded = _reference().get(wrapper, {}).get('file_digest')
+    assert recorded == file_digest(wrapper), (
+        f'the code of {class_name(wrapper)} changed: confirm that the reference case passes, raise _VERSION if '
+        f'activations can move, then update the recorded digest (run this file with '
+        f'BRAINSCORE_WRAPPER_GUARD_UPDATE=1).')
 
 
 def _states_a_version(node) -> bool:
