@@ -18,6 +18,8 @@ To record the digests after a raise of ``_VERSION``, or of a new case, run this
 file with ``BRAINSCORE_WRAPPER_GUARD_UPDATE=1``. A digest that changed under an
 unchanged ``_VERSION`` is refused in that mode too.
 
+A scan fails when a class of the package states ``_VERSION`` with no case here.
+
 The classes of vision (``ActivationsExtractorHelper``, ``PytorchWrapper``,
 ``LayerPCA``) and ``OneLayerPCA`` state no ``_VERSION``: the key holds the
 syntax of their files, so an edit there is a new key. Their cases pin values
@@ -34,6 +36,7 @@ output, and a mask at the resolution of the hooked output; video with a
 ``none`` reduction; other devices and reduced-precision models; the ``record``
 paths of every wrapper.
 """
+import ast
 import hashlib
 import json
 import os
@@ -444,3 +447,29 @@ def test_values_are_pinned_for_the_current_version(wrapper):
     assert set(recorded['cases']) == set(actual), (
         f'The guard cases of {wrapper} are {sorted(actual)}; the reference holds {sorted(recorded["cases"])}. '
         f'Record a new case with BRAINSCORE_WRAPPER_GUARD_UPDATE=1.')
+
+
+def _states_a_version(node) -> bool:
+    targets = [t for s in node.body if isinstance(s, ast.Assign) for t in s.targets] + [
+        s.target for s in node.body if isinstance(s, ast.AnnAssign)]
+    return any(isinstance(target, ast.Name) and target.id == '_VERSION' for target in targets)
+
+
+def test_each_class_that_states_a_version_has_reference_cases():
+    import brainscore
+    root = Path(brainscore.__file__).parent
+    stated = set()
+    for path in sorted(root.rglob('*.py')):
+        text = path.read_text(encoding='utf-8')
+        if '_VERSION' not in text:
+            continue
+        parts = path.relative_to(root).with_suffix('').parts
+        module = '.'.join(('brainscore',) + parts[:-1] + (() if parts[-1] == '__init__' else parts[-1:]))
+        stated |= {f'{module}.{node.name}' for node in ast.walk(ast.parse(text))
+                   if isinstance(node, ast.ClassDef) and _states_a_version(node)}
+    cased = {class_name(wrapper) for wrapper in MODULES}
+    assert stated - cased == set(), (
+        f'{sorted(stated - cased)} state _VERSION with no reference case. A version is a promise that the values '
+        f'stay; add cases for each class to this file (MODULES, CLASSES, CASES) and record them with '
+        f'BRAINSCORE_WRAPPER_GUARD_UPDATE=1, or remove the _VERSION (then the key follows the syntax of its file).')
+    assert stated == cased, f'{sorted(cased - stated)} have reference cases but state no _VERSION'
