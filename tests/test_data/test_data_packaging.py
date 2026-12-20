@@ -957,6 +957,16 @@ def _things_images_source(tmp_path, monkeypatch, offline):
     return tmp_path / 'served'
 
 
+def _hebart2023_source(tmp_path, monkeypatch, offline):
+    from brainscore.data.hebart2023.data_packaging import source
+    from tests.hebart2023_stand_in import PINNED, make_source
+    monkeypatch.setitem(sys.modules, 'nibabel', REAL_NIBABEL)     # the stand-in nibabel reads GIfTI only
+    PINNED.clear()
+    make_source(tmp_path / 'hebart2023', participants=('sub-01', 'sub-02', 'sub-03'))
+    monkeypatch.setattr(source, 'openneuro_record', lambda: dict(PINNED))
+    return tmp_path / 'hebart2023'
+
+
 def _algonauts2027_source(tmp_path, monkeypatch, offline):
     from tests.test_data.test_algonauts2027 import make_source, repetition, video
     return make_source(tmp_path / 'algonauts2027', {
@@ -984,6 +994,7 @@ SOURCES = {'allen2022-nsd': _nsd_source, 'allen2022-nsd-images': _nsd_images_sou
            'Sun2025-second-order-motion': _sun2025_source, 'cneuromod-things': _cneuromod_source,
            'cneuromod-things-timeseries': _cneuromod_source, 'cneuromod-movie10-timeseries': _cneuromod_source,
            'things-eeg2': _things_eeg2_source, 'things-images': _things_images_source,
+           'hebart2023-things-fmri': _hebart2023_source,
            'cneuromod-mario': _cneuromod_source, 'Algonauts2027-mario': _algonauts2027_source,
            'Algonauts2027-mario3': _algonauts2027_mario3_source,
            'Algonauts2027-shinobi': _algonauts2027_shinobi_source}
