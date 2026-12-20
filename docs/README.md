@@ -75,4 +75,5 @@ The experiment sends inputs to the subject on named channels; the subject answer
 - [Large model downloads](reference/model_downloads.md): the download check of the large checkpoints and how to allow the download.
 - [Tools](reference/tools.md): each tool of an experiment and which ones change the model; linear probe, LEACE, contrastive steering, and attribution and activation patching.
 - [Rules that the code cites](reference/rules.md): each rule that the linter, an error or a comment names by number, and where it is checked.
+- [How code in this package is written](reference/code_style.md): where code goes, how functions, arguments and errors are written, what a change keeps, and the test that keeps each rule.
 - [Plugin kinds](guides/extend.md#kinds-of-plugin): every kind of plugin, where it goes and its template, in one table.
