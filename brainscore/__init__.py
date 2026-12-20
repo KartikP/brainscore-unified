@@ -209,7 +209,8 @@ def _unified_model(name: str) -> Subject:
     """The model of the unified registration ``name``. Its ``identifier`` must be ``name``, so that the score and
     its provenance name one model; a statement of its channels must fit it."""
     factory = model_registry[name]
-    with _explained(name, 'unified', 'weights'):     # a download that does not reach the server
+    # _explained: a download that does not reach the server
+    with model_registry._noted(name), _explained(name, 'unified', 'weights'):
         subject = factory()
     identifier = getattr(subject, 'identifier', None)
     if identifier != name:
@@ -227,7 +228,7 @@ def load_benchmark(benchmark_identifier: str, **configuration: Any) -> Benchmark
     Domain fallbacks accept benchmark identifiers only.
     """
     if benchmark_identifier in benchmark_registry:
-        with _explained(benchmark_identifier, 'unified', 'data'):
+        with benchmark_registry._noted(benchmark_identifier), _explained(benchmark_identifier, 'unified', 'data'):
             return benchmark_registry[benchmark_identifier](**configuration)
 
     if configuration:
@@ -253,7 +254,8 @@ def load_metric(metric_identifier: str, *args, **kwargs) -> Metric:
     forwarded here.
     """
     if metric_identifier in metric_registry:
-        return metric_registry[metric_identifier](*args, **kwargs)
+        with metric_registry._noted(metric_identifier):
+            return metric_registry[metric_identifier](*args, **kwargs)
 
     try:
         from brainscore_vision import load_metric as load_vision_metric
@@ -273,7 +275,7 @@ def load_dataset(data_identifier: str, *args, **kwargs):
     load_model/load_benchmark/load_metric.
     """
     if data_identifier in data_registry:
-        with _explained(data_identifier, 'unified', 'neural or behavioral data'):
+        with data_registry._noted(data_identifier), _explained(data_identifier, 'unified', 'neural or behavioral data'):
             return data_registry[data_identifier](*args, **kwargs)
 
     if args or kwargs:
@@ -300,7 +302,7 @@ def load_dataset(data_identifier: str, *args, **kwargs):
 def load_stimulus_set(data_identifier: str, *args, **kwargs):
     """Load a StimulusSet by its data identifier (unified first, then domain repos)."""
     if data_identifier in stimulus_set_registry:
-        with _explained(data_identifier, 'unified', 'stimulus set'):
+        with stimulus_set_registry._noted(data_identifier), _explained(data_identifier, 'unified', 'stimulus set'):
             return stimulus_set_registry[data_identifier](*args, **kwargs)
 
     if args or kwargs:
@@ -324,7 +326,8 @@ def load_tool(tool_identifier: str, **configuration: Any) -> Any:
     if tool_identifier not in tool_registry:
         raise _not_found('Tool', tool_identifier, 'the unified', 'tools', 'brainscore.list_tools()',
                          'tool_registry', near=_known(tool_registry))
-    return tool_registry[tool_identifier](**configuration)
+    with tool_registry._noted(tool_identifier):
+        return tool_registry[tool_identifier](**configuration)
 
 
 # For each subject ``load_model`` made: the registry it took it from ('unified', 'vision' or

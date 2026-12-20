@@ -7,6 +7,7 @@ import importlib.util
 import os
 import re
 import shlex
+import sys
 from pathlib import Path
 from typing import Dict
 
@@ -91,6 +92,29 @@ def _plugin_root(package: str, folder: str):
     return Path(list(spec.submodule_search_locations)[0]) / folder
 
 
+def _install_command(requirements: Path) -> str:
+    """The sentence that tells how to install what a plugin lists, with a command that a shell reads."""
+    return f'Install the packages that the plugin lists: `pip install -r {shlex.quote(str(requirements))}`.'
+
+
+def _plugin_folder(source: str, package_folders) -> 'Path | None':
+    """The plugin folder of a registration source (``module.qualname`` or ``file:line``), or None.
+    ``package_folders``: the kind folders (for example brainscore/models) in which it is searched."""
+    path, line = source.rsplit(':', 1) if ':' in source else (None, '')
+    if not line.isdigit():
+        parts = source.split('.')
+        names = ('.'.join(parts[:end]) for end in range(len(parts) - 1, 0, -1))       # the longest module first
+        path = getattr(sys.modules.get(next((name for name in names if name in sys.modules), '')), '__file__', None)
+    for root in filter(None, package_folders):
+        try:
+            parts = Path(path).resolve().relative_to(root.resolve()).parts
+        except (TypeError, ValueError):
+            continue
+        if len(parts) > 1:
+            return root / parts[0]
+    return None
+
+
 def _import_plugin(package: str, folder: str, plugin: str, registries: tuple) -> None:
     """Import one plugin folder so that it registers. A failed import removes what the folder
     registered before its error from ``registries`` (the registries of ``brainscore``) and the local
@@ -114,8 +138,8 @@ def _import_plugin(package: str, folder: str, plugin: str, registries: tuple) ->
         if isinstance(error, ModuleNotFoundError) and requirements.is_file():
             # Nothing installs the requirements of a plugin of brainscore or of an outside package at its load.
             raise LoadError(f"the plugin {name} failed to import: it needs the package '{error.name or error}', "
-                            f'which is not installed; nothing it registers is loaded. Install the packages that '
-                            f'the plugin lists: `pip install -r {shlex.quote(str(requirements))}`.') from error
+                            f'which is not installed; nothing it registers is loaded. '
+                            f'{_install_command(requirements)}') from error
         raise LoadError(f'the plugin {name} failed to import ({type(error).__name__}: {error}); '
                         f'nothing it registers is loaded. Repair its import: run '
                         f'`python -c "import {name}"` to see the error.') from error

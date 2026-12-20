@@ -273,3 +273,60 @@ def test_the_import_error_keeps_its_text_without_both_an_absent_package_and_a_re
     with pytest.raises(LoadError) as raised:
         brainscore._plugins._import_plugin('brainscore', 'models', 'lab_one', (model_registry,))
     assert str(raised.value) == _old_text('brainscore.models.lab_one', error)
+
+
+LATE = '''
+from brainscore import model_registry
+
+
+def _load():
+    import a_package_that_is_not_installed
+
+
+model_registry[{key!r}] = {factory}
+'''
+
+
+@pytest.fixture
+def forget():
+    """Removes the given registry keys and plugin modules after the test."""
+    keys, modules = [], []
+    yield lambda key, module: (keys.append(key), modules.append(module))
+    for key in keys:
+        if dict.__contains__(model_registry, key):
+            dict.__delitem__(model_registry, key)
+        model_registry._sources.pop(key, None)
+    for module in modules:
+        sys.modules.pop(module, None)
+
+
+@pytest.mark.parametrize('requirements', [True, False])
+def test_a_factory_that_imports_an_absent_package_late_keeps_its_error_with_the_install_command(
+        tmp_path, own_models, forget, requirements):
+    own_models('lab_late', [])
+    folder = tmp_path / 'own' / 'models' / 'lab_late'
+    (folder / '__init__.py').write_text(LATE.format(key='lab-late', factory='_load'))
+    if requirements:
+        (folder / 'requirements.txt').write_text('a_package_that_is_not_installed\n')
+    forget('lab-late', 'brainscore.models.lab_late')
+    with pytest.raises(ModuleNotFoundError) as raised:
+        brainscore.load_model('lab-late')
+    notes = getattr(raised.value, '__notes__', [])
+    assert notes == ([f"The plugin lab_late needs the package 'a_package_that_is_not_installed', which is not "
+                      f"installed. Install the packages that the plugin lists: "
+                      f"`pip install -r {shlex.quote(str(folder / 'requirements.txt'))}`."] if requirements else [])
+
+
+def test_an_outside_factory_registered_as_a_lambda_gets_the_install_command(tmp_path, named, monkeypatch):
+    root = tmp_path / 'a folder'
+    root.mkdir()
+    monkeypatch.syspath_prepend(str(root))
+    _package(root, 'broken_lab', {'late': LATE.format(key='broken-late', factory='lambda: _load()')})
+    requirements = root / 'broken_lab' / 'models' / 'late' / 'requirements.txt'
+    requirements.write_text('a_package_that_is_not_installed\n')
+    named('broken_lab')
+    with pytest.raises(ModuleNotFoundError) as raised:
+        brainscore.load_model('broken-late')
+    assert re.search(r'__init__\.py:\d+$', model_registry._sources['broken-late'])     # the file:line form
+    command = re.search(r'`(pip install -r .*)`', raised.value.__notes__[0]).group(1)
+    assert shlex.split(command) == ['pip', 'install', '-r', str(requirements)]
