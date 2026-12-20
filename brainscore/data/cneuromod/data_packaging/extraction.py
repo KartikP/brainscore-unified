@@ -174,7 +174,8 @@ def read_config(path: Path) -> dict:
 def environment(base: Path, code: Path) -> tuple:
     """``(python, environment variables)`` of a separate environment with the pinned versions of the
     code's ``requirements.txt`` only (its unpinned tools, such as awscli, are left out). The pip cache
-    and the temporary files stay under ``base``; nothing of the caller's environment is visible."""
+    and the temporary files stay under ``base``. The caller's environment variables are kept, except
+    ``PYTHONPATH``, ``PYTHONHOME`` and ``VIRTUAL_ENV``, so no package of the caller is visible."""
     environ = {key: value for key, value in os.environ.items() if key not in ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV')}
     environ.update(PIP_CACHE_DIR=str(base / 'pip-cache'), TMPDIR=str(base / 'tmp'))
     (base / 'tmp').mkdir(parents=True, exist_ok=True)

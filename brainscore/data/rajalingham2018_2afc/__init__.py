@@ -1,7 +1,8 @@
 """Data plugin for the Rajalingham2018 2-AFC scoring library (``brainscore.tools.rajalingham2018_2afc``).
 
 ``trials.csv`` holds the (image, distractor) conditions and ``tokens.csv`` the object token images.
-The human responses come from the hosted ``Rajalingham2018.public`` dataset. This plugin registers nothing.
+The human responses come from the hosted ``Rajalingham2018.public`` dataset. This plugin registers no loader: only the
+build description of ``rajalingham2018-2afc`` (``data_builder_registry``).
 """
 from pathlib import Path
 

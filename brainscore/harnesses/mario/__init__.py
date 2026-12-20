@@ -11,7 +11,9 @@ same commit.
 
 Each step: the subject's action (one of the 12 button sets of ``ACTIONS``) is held for 4 frames
 (60 frames per second); the next row holds those 4 frames on ``vision:video`` ((4, 224, 240, 3) uint8)
-and their sound on ``audio`` (mono float32 waveform, the emulator's rate in ``sound_rate_hz``). The play
+and their sound on ``audio`` (mono float32 waveform, the emulator's rate in ``sound_rate_hz``). The step
+that ends the play holds the frames up to its end, so it can have fewer than 4. The first row, after
+``reset``, holds the first frame 4 times. The play
 ends as the scenario of the data set ends it (lives at -1, or the next stage), or after ``max_steps``.
 
 The same episode: the emulator has no random input, so the level state and the actions make the episode.

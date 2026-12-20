@@ -8,11 +8,11 @@ response screen. This script:
 
   1. Aggregates the human trials into the i2 condition grid
      ``(image_id, sample_obj, dist_obj) -> human n, P(choose sample)``.
-  2. Subsamples ``N_PER_OBJECT`` well-sampled test images per object (the classic
-     ~240-image i2 subset), held out from the token pool.
-  3. Picks one canonical token image per object from the *held-out* pool (the
-     most-recognizable exemplar = highest mean human target-accuracy), so a token
-     is never also a test image (no leakage).
+  2. Picks one canonical token image per object first: the most-recognizable
+     well-sampled exemplar (highest mean human target-accuracy).
+  3. Subsamples ``N_PER_OBJECT`` test images per object from the remaining
+     well-sampled images (the classic ~240-image i2 subset), spread across their
+     difficulty, so a token is never also a test image (no leakage).
   4. Writes ``trials.csv`` (one row per (test image x distractor) condition) and
      ``tokens.csv`` (object -> token image_id). Both reference image_ids only;
      the scoring driver resolves pixels via ``load_stimulus_set('objectome.public')``.

@@ -155,8 +155,8 @@ def _project_to_channel(stimulus_set: StimulusSet, channel: str) -> StimulusSet:
     """Return a view of the stimulus set restricted to one input channel.
 
     Drops the columns belonging to the other channel so that the session sends
-    one input format. Preserves all metadata columns (label, word, etc.) and
-    the stimulus_paths mapping.
+    one input format. Preserves all metadata columns (label, word, etc.); the
+    image view also keeps the stimulus_paths mapping, the text view does not.
     """
     drop = set()
     for other, cols in _CHANNEL_COLUMNS.items():

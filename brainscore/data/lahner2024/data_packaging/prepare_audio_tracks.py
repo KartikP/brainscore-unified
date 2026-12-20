@@ -7,8 +7,10 @@ cache, and writes a parallel WAV per clip into the local asset
 ``~/brainscore-data/lahner2024-sound``), or into ``--audio-dir``.
 
 Silent clips (a small number of source MP4s ship without an audio stream)
-get a zero waveform of matching duration, so every clip ends up with a
-file at the expected path. The AudioWrapper sees a uniform schema.
+get a zero waveform of the clip duration (``VIDEO_DURATION_SEC``), so every
+clip ends up with a file at the expected path. A clip whose ``ffprobe`` or
+``ffmpeg`` call fails gets the same silent placeholder, so count the
+``silent_placeholder`` actions after a run. The AudioWrapper sees a uniform schema.
 
 Usage:
     python -m brainscore.data.lahner2024.data_packaging.prepare_audio_tracks \

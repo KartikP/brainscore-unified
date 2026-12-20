@@ -845,7 +845,7 @@ def _region_values(benchmark, r, ceilings, part) -> dict:
         found = {name: int((part['significant'] & (part['region'] == name)).sum()) for name in REGIONS}
         stated.update(n_vertices_significant_by_region=found, region_share_significant={
             name: found[name] / counts[name] if counts[name] else float('nan') for name in REGIONS})
-    if 'band_weights' in part:      # a stored record of an earlier run has no band weights
+    if 'band_weights' in part:      # a fitted part only: a direct part has none, nor a stored record of an earlier run
         of_selected = part['region'][part['selected']]
         stated['region_band_weights'] = {name: dict(zip(part['band_layer'].tolist(), (
             part['band_weights'][:, of_selected == name].mean(axis=1, dtype=np.float64).tolist()

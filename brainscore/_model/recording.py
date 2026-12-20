@@ -101,7 +101,8 @@ def plan_recordings(owner, stimuli, layers):
     recorded by the extractor the run selects for it (``dispatch.extractor_keys``
     for its input and its own layers, as for a passive recording), so regions on
     an image and a video extractor are recorded by each; the regions on one
-    extractor share one group. A region that no extractor can record during the
+    extractor and one modality share one group (a fused extractor under two
+    modalities gives two groups). A region that no extractor can record during the
     pass is refused before any compute (``ExecutionNotFeasibleError``). A
     session decides this once, in its plan, for its table (``stimuli``; None for
     a policy step).

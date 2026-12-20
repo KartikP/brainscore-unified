@@ -30,9 +30,11 @@ Reading it::
 
     path = local.path(LANA_ATLAS.name)         # raises LocalDataMissing if absent
 
-Seeing what is missing, without running anything (by data identifier)::
+Seeing which local assets are present, without running anything::
 
-    python -m brainscore.data
+    python -c "from brainscore.data import local; print(local.status())"
+
+``python -m brainscore.data`` lists each data identifier with its build command.
 """
 
 import logging

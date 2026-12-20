@@ -1,6 +1,7 @@
 """Render a WitnessEvent into a single "what the model saw / did" panel.
 
-Modality-aware: vision/video/audio stimuli become image thumbnails, text becomes
+Modality-aware: the file of a vision, video or audio stimulus is opened as an image
+thumbnail (a file that PIL cannot open shows its error text in that place), text becomes
 a text card, an embodied step shows the rendered frame, an intervention shows
 its target. The caption always reports the mode, the instruction (if any), the
 recording target (if neural), and a summary of what the model produced.

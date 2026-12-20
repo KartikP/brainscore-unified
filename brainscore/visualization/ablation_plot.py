@@ -42,7 +42,8 @@ def ablation_effect_bar(conditions: Dict[str, Union[Sequence[float], Tuple[float
 
     ``conditions`` maps a condition name (``baseline``, ``lesioned``,
     ``random``, ``restored``, ...) to either a sequence of per-seed/per-fold
-    scores (mean + SEM computed) or a ``(mean, sem)`` tuple. Draws an optional
+    scores (mean + SEM computed) or a ``(mean, sem)`` tuple. Any two values
+    are read as ``(mean, sem)``, so give at least three per-seed scores. Draws an optional
     dashed ``chance`` reference line — the null floor the effect must respect.
     """
     import matplotlib

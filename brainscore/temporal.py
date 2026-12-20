@@ -138,9 +138,10 @@ def temporal_bin(
         values in the order they first appear in the input.
 
     Raises:
-        ValueError: If required coordinates are missing, or if a
-            ``(clip, time_bin)`` pair has no frames and aggregation
-            does not cover that case.
+        ValueError: If required coordinates are missing, if
+            ``aggregation`` is not supported, or if ``aggregation='none'``
+            and a ``(clip, time_bin)`` pair has more than one frame. A
+            pair with no frames is NaN, never an error (see Notes).
 
     Notes:
         - Bins are half-open: ``start <= t < end``.
@@ -507,8 +508,8 @@ def hrf_convolve(
         raise ValueError(f"hrf must be 1-D; got shape {hrf.shape}")
 
     # Causal convolution: truncate 'full' result to the length of the
-    # original time axis. Equivalent to 'same' mode for power-of-2 lengths
-    # but explicit so behavior is unambiguous for any n.
+    # original time axis, so output[t] depends only on inputs up to t. This
+    # is not 'same' mode, which centres the kernel and lets the future in.
     out = np.zeros_like(features)
     for j in range(n_features):
         conv = np.convolve(features[:, j], hrf, mode='full')[:n_time]

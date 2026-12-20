@@ -13,7 +13,7 @@ from brainscore_core.compatibility import ExecutionNotFeasibleError
 
 
 # A likelihood part gives each option's summed log probability: the continuation
-# log-probability format (Response Format Standard, F6; no channel yet).
+# log-probability format (Response Format Standard, F6), asked for on this output channel.
 LOG_PROBABILITIES = 'behavior:log_probabilities'
 
 

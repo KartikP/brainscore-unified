@@ -346,8 +346,11 @@ _CACHE_FORM = 'exact-text-v1'
 
 
 class _ResponseCache:
-    """Tiny disk cache: sha256 key -> response string, one JSON file per key.
-    Pins outputs so re-runs are free and bit-reproducible despite a live model."""
+    """Tiny disk cache: sha256 key -> response, one JSON file per key.
+    Pins outputs so re-runs are free and bit-reproducible despite a live model.
+
+    A response is a string, or for a reply with extra data (``build_api_reply``) a dict
+    ``{'text': ..., 'meta': ...}`` that the reply turns back into its ``StreamEvent``."""
 
     def __init__(self, cache_dir: Union[str, Path]):
         self.dir = Path(os.path.expanduser(str(cache_dir)))
