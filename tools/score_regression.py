@@ -623,6 +623,10 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
         args = _parser().parse_args(argv)
     except SystemExit as error:
         return EXIT_USAGE if error.code else EXIT_OK
+    overwritten = _output_on_an_input(args.output, table_path, tiers_path, args.baseline)
+    if overwritten:     # refused before any write: the error report would replace the input itself
+        print(f'error: --output is {overwritten}; give another path', file=sys.stderr)
+        return EXIT_USAGE
     output = {'tier': args.tier, 'machine': args.machine, 'require_bit_for_bit': args.require_bit_for_bit,
               'mode': 'rebuild' if args.baseline else 'image', 'rows': [], 'exit_code': EXIT_USAGE}
     try:
@@ -651,6 +655,16 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
                                                              rebuild=baseline is not None)}
     Path(args.output).write_text(json.dumps(output, indent=2, allow_nan=False) + '\n')
     return code
+
+
+def _output_on_an_input(output: str, table_path: Path, tiers_path: Path, baseline: Optional[str]) -> Optional[str]:
+    """The input file that the path ``output`` names (the table, the tiers file or the baseline), or None."""
+    named = Path(output).resolve()
+    for name, path in (('the reference table', table_path), ('the tiers file', tiers_path),
+                       ('the baseline', baseline)):
+        if path is not None and Path(path).resolve() == named:
+            return f'{name} {path}'
+    return None
 
 
 def _setup(args, probe, table_path: Path, tiers_path: Path) -> tuple:
