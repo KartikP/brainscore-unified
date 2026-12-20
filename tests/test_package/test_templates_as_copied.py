@@ -31,7 +31,7 @@ for name, folder in (('model_registry', 'models'), ('benchmark_registry', 'bench
                      ('metric_registry', 'metrics'), ('data_registry', 'data'),
                      ('stimulus_set_registry', 'data'), ('data_builder_registry', 'data'),
                      ('tool_registry', 'tools')):
-    setattr(brainscore, name, brainscore._Registry(name, folder, package={PACKAGE!r}))
+    setattr(brainscore, name, brainscore._registry._Registry(name, folder, package={PACKAGE!r}))
 '''
 
 
