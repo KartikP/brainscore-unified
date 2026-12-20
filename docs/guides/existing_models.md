@@ -29,7 +29,7 @@ A listed model may still fail to load in your environment. `load_model` then rai
 | The request for a benchmark's data is refused (403): the file is private | The message names the part (the stimulus set, or the neural or behavioral data) and gives the command that builds it locally from the source, or says that it has no local build. |
 | Its requirements conflict with the packages this environment is pinned to (numpy, torch, transformers, ...) | Nothing is installed. Clone the environment and install the plugin's `requirements.txt` there, as the message shows. |
 | A package it needs has no release for your platform | Try it on Linux. |
-| A package it needs is not installed | Load it with `BS_INSTALL_DEPENDENCIES` unset, so its requirements are installed, or install the package yourself. |
+| A package it needs is not installed | For a model of `brainscore`, nothing is installed at the load: run the command in the message, `pip install -r <plugin folder>/requirements.txt`. For a Brain-Score 2.0 model, load it with `BS_INSTALL_DEPENDENCIES` unset (or `yes`), so its `requirements.txt` is installed, or install the package yourself. |
 
 Requirements files sometimes list Python's own modules (`imp`, `collections`); those lines are skipped.
 
