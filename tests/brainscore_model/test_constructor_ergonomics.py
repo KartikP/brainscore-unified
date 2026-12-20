@@ -46,3 +46,10 @@ def test_in_channels_and_required_channels_are_declared_as_given():
                             required_channels={'vision:video'})
     assert {'text', 'vision:video'} <= model.in_channels
     assert model.required_channels == {'vision:video'}
+
+
+def test_in_channels_given_as_an_iterator_are_read_once_for_every_check():
+    with pytest.raises(ValueError, match='intervention channel is declared by its part'):
+        BrainScoreModel('id', reply=_f, in_channels=iter(['lesion']))
+    model = BrainScoreModel('id', reply=_f, in_channels=iter(['text']))
+    assert 'text' in model.in_channels

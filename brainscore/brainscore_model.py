@@ -186,9 +186,10 @@ class BrainScoreModel(Subject):
         self._extractors = dispatch.normalize_extractors(self, extractor)
         # The declared input keys, raw: a ``video`` key stays ``video`` and
         # declares ``vision:video``. A channel given in ``in_channels`` is
-        # stored as the key that declares it.
+        # stored as the key that declares it. Read once: an iterator gives its channels to one read only.
+        in_channels = _channels(in_channels)
         self._input_keys: Set[str] = set(self._extractors) | {
-            _KEY_FOR_CHANNEL.get(channel, channel) for channel in _channels(in_channels)}
+            _KEY_FOR_CHANNEL.get(channel, channel) for channel in in_channels}
         self._install_region_layer_map(region_layer_map or {})
         self._visual_degrees = visual_degrees
         _check_output_inputs(output_inputs)
