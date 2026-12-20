@@ -75,7 +75,7 @@ def test_a_listing_shows_the_identifiers_of_a_broken_folder(fake_package):
 
 def test_importing_every_plugin_skips_private_folders_and_modules_and_names_a_broken_one(fake_package):
     with pytest.raises(brainscore.LoadError, match=rf'{PACKAGE}\.models\.broken'):
-        brainscore._import_plugins('models', package=PACKAGE)
+        brainscore._plugins._import_plugins('models', package=PACKAGE, registries=brainscore._REGISTRIES)
     assert f'{PACKAGE}.models.good' in sys.modules
     assert f'{PACKAGE}.models._private' not in sys.modules
     assert f'{PACKAGE}.models.helper' not in sys.modules
@@ -159,7 +159,7 @@ def test_a_deleted_entry_of_an_imported_folder_stays_absent_and_can_be_replaced(
 def test_reading_the_local_assets_imports_every_data_folder(monkeypatch):
     from brainscore.data import local
     calls = []
-    monkeypatch.setattr(brainscore, '_import_plugins', lambda *folders, **kwargs: calls.append(folders))
+    monkeypatch.setattr(brainscore._plugins, '_import_plugins', lambda *folders, **kwargs: calls.append(folders))
     assert 'an-asset-no-folder-declares' not in local._Assets()
     assert calls == [('data',)]
     monkeypatch.undo()
@@ -171,7 +171,7 @@ def test_a_data_folder_that_fails_to_import_stops_only_what_needs_it(monkeypatch
 
     def fail(*folders, **kwargs):
         raise brainscore.LoadError('the plugin brainscore.data.broken failed to import')
-    monkeypatch.setattr(brainscore, '_import_plugins', fail)
+    monkeypatch.setattr(brainscore._plugins, '_import_plugins', fail)
     monkeypatch.setattr(local, 'REGISTRY', local._Assets())
     local.check_benchmark_assets('another-benchmark')           # as score() does first: a warning only
     assert 'brainscore.data.broken' in caplog.text
@@ -228,8 +228,8 @@ def test_a_score_states_the_plain_identifier_and_the_registry_however_the_model_
 def test_a_registry_line_in_a_comment_or_a_text_is_not_a_line():
     text = ("# model_registry['in-a-comment'] = 1\n'''model_registry[\"in-a-text\"] = 1'''\n"
             "my_model_registry['other-name'] = 1\nmodel_registry['real'] = lambda: 1\n")
-    assert brainscore._registry_lines(text, 'model_registry') == ['real']
-    assert brainscore._registry_lines('model_registry[ "broken" ] = (', 'model_registry') == ['broken']
+    assert brainscore._plugins._registry_lines(text, 'model_registry') == ['real']
+    assert brainscore._plugins._registry_lines('model_registry[ "broken" ] = (', 'model_registry') == ['broken']
 
 
 def test_an_outside_registration_of_a_key_on_a_folder_line_is_refused_before_the_folder_was_asked(fake_package):
@@ -243,7 +243,7 @@ def test_a_whole_read_names_every_broken_folder(fake_package):
     (fake_package / 'broken_too').mkdir()
     (fake_package / 'broken_too' / '__init__.py').write_text('import another_module_that_does_not_exist\n')
     with pytest.raises(brainscore.LoadError) as failed:
-        brainscore._import_plugins('models', package=PACKAGE)
+        brainscore._plugins._import_plugins('models', package=PACKAGE, registries=brainscore._REGISTRIES)
     assert 'models.broken ' in str(failed.value) and 'models.broken_too ' in str(failed.value)
 
 
@@ -256,7 +256,7 @@ def test_a_failed_folder_leaves_no_local_asset(fake_package):
         "obtain='o'))\nimport a_module_that_does_not_exist_here\n")
     for attempt in range(2):            # the second attempt raises the same cause, not 'already declared'
         with pytest.raises(brainscore.LoadError, match='a_module_that_does_not_exist_here'):
-            brainscore._import_plugin(PACKAGE, 'models', 'asset_then_error')
+            brainscore._plugins._import_plugin(PACKAGE, 'models', 'asset_then_error', brainscore._REGISTRIES)
         assert not dict.__contains__(local.REGISTRY, 'discovery-asset')
 
 
@@ -274,7 +274,7 @@ def test_an_unreachable_line_of_an_imported_folder_is_refused(fake_package):
 def test_the_local_assets_answer_get_copy_and_equality_after_reading_every_data_folder(monkeypatch):
     from brainscore.data import local
     calls = []
-    monkeypatch.setattr(brainscore, '_import_plugins', lambda *folders, **kwargs: calls.append(folders))
+    monkeypatch.setattr(brainscore._plugins, '_import_plugins', lambda *folders, **kwargs: calls.append(folders))
     for read in (lambda assets: assets.get('x'), lambda assets: assets.copy(), lambda assets: assets == {},
                  lambda assets: assets | {}):
         read(local._Assets())

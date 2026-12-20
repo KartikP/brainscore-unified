@@ -160,7 +160,7 @@ def source_folder(name: str) -> Path:
 def _identifiers_of(data_identifier: str) -> tuple:
     """The data identifiers that the build of ``data_identifier`` makes (the keys of its one factory), in the order of
     the registration lines; ``(data_identifier,)`` when no builder is registered under it."""
-    from brainscore import _registered
+    from brainscore._plugins import _registered
     factory = data_builder_registry.get(data_identifier)
     order = list(_registered('brainscore', 'data', 'data_builder_registry'))
     keys = [key for key, value in dict.items(data_builder_registry) if value is factory]
@@ -169,7 +169,8 @@ def _identifiers_of(data_identifier: str) -> tuple:
 
 def _builder(data_identifier: str) -> DataBuilder:
     if data_identifier not in data_builder_registry:
-        from brainscore import _not_found, _registered
+        from brainscore import _not_found
+        from brainscore._plugins import _registered
         known = set(dict.keys(data_builder_registry)) | set(_registered('brainscore', 'data', 'data_builder_registry'))
         raise ValueError(_not_found('Data', data_identifier, 'the unified data builder', 'data',
                                     '`python -m brainscore.data`', near=known).args[0])

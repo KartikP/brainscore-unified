@@ -177,7 +177,7 @@ def test_every_data_metric_and_tool_identifier_is_on_a_literal_line(registry):
     # The model and benchmark kinds are checked above with core's reader; these kinds with the
     # reader of the loader. A key made in a loop or from a constant is not found on request.
     live = getattr(brainscore, registry)
-    stated = brainscore._registered('brainscore', live._folder, registry)
+    stated = brainscore._plugins._registered('brainscore', live._folder, registry)
     list(live)                                      # a whole read imports every folder of the kind
     ours = [key for key, source in live._sources.items()
             if source.startswith((f'brainscore.{live._folder}.', str(PACKAGE / live._folder)))]
@@ -189,5 +189,5 @@ def test_no_identifier_is_on_the_lines_of_two_folders():
     # Read without an import: a duplicate is found before either folder is asked for.
     for registry in brainscore._REGISTRIES:
         twice = {key: folders for key, folders in
-                 brainscore._registered('brainscore', registry._folder, registry._name).items() if len(folders) > 1}
+                 brainscore._plugins._registered('brainscore', registry._folder, registry._name).items() if len(folders) > 1}
         assert not twice, f'{registry._name}: identifiers on the lines of more than one folder: {twice}'

@@ -136,9 +136,9 @@ class _Assets(dict):
     def _import_all(self) -> None:
         if not self._complete:
             self._complete = True
-            from brainscore import _import_plugins
+            from brainscore import _REGISTRIES, _plugins
             try:
-                _import_plugins('data')
+                _plugins._import_plugins('data', registries=_REGISTRIES)
             except BaseException:
                 self._complete = False       # the next read tries again and raises again
                 raise

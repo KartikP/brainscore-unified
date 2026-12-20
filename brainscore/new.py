@@ -78,14 +78,14 @@ def _replaced(text: str, pairs: list) -> str:
 
 def _taken(kind: str, identifier: str) -> list:
     """Where ``identifier`` (and the other identifiers that the template registers) is on a registry line."""
-    import brainscore
+    from brainscore._plugins import _owners, _plugin_packages, _registered
     folder, _, registries, _ = KINDS[kind]
     asked = {identifier, f'{identifier}-stimuli', f'{identifier}-choices'} if kind == 'data' else {identifier}
     found = []
     for registry in registries:
-        lines = brainscore._owners(brainscore._plugin_packages(), folder, registry)
+        lines = _owners(_plugin_packages(), folder, registry)
         for domain in ('vision', 'language'):
-            for key, plugins in brainscore._registered(f'brainscore_{domain}', folder, registry).items():
+            for key, plugins in _registered(f'brainscore_{domain}', folder, registry).items():
                 lines.setdefault(key, []).extend((f'brainscore_{domain}', plugin) for plugin in plugins)
         found += [f'{key} in {package}/{folder}/{plugin}' for key in sorted(asked & set(lines))
                   for package, plugin in lines[key]]

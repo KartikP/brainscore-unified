@@ -25,7 +25,7 @@ def test_no_plugin_registration_loads_a_heavy_package():
     # ``import brainscore`` imports no plugin folder, so every folder is imported here by name.
     _run_fresh(
         "import sys, brainscore\n"
-        "brainscore._import_plugins()\n"
+        "brainscore._plugins._import_plugins(registries=brainscore._REGISTRIES)\n"
         f"loaded = [m for m in {HEAVY!r} if m in sys.modules]\n"
         "assert not loaded, f'the plugin registrations loaded {loaded}'\n"
         "print('OK')\n")
