@@ -412,11 +412,10 @@ def inspect_model(model: Any, processor: Any = None,
             # single-modality model: ONE recommendation spanning ALL block stacks.
             # A ResNet's layer1..layer4 are stages of one backbone; keeping only
             # the largest stack drops layers 2-4 and mis-maps late regions (IT).
-            import re as _re
 
             def _nat(path):  # natural sort so layer2 < layer10, .0 < .1
                 return [int(t) if t.isdigit() else t
-                        for t in _re.split(r'(\d+)', path)]
+                        for t in re.split(r'(\d+)', path)]
 
             modality, reason = _classify_global(meta)
             wrapper, agg, regions = _MODALITY_WRAPPER[modality]

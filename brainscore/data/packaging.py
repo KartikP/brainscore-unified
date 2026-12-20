@@ -36,12 +36,17 @@ import stat
 import sys
 import tempfile
 import warnings
+import importlib.util
 
 from brainscore import data_builder_registry
-from brainscore.data import local
+import brainscore.data.local as local
 from brainscore.data._local_build import write_new
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
+from brainscore._plugins import _registered
 from brainscore_core.supported_data_standards import sha1_hash
+import numpy as np
+import pandas as pd
+import xarray as xr
 
 __all__ = ['source_folder', 'TOLERANCE', 'brainio_home', 'listing']
 
@@ -160,7 +165,6 @@ def source_folder(name: str) -> Path:
 def _identifiers_of(data_identifier: str) -> tuple:
     """The data identifiers that the build of ``data_identifier`` makes (the keys of its one factory), in the order of
     the registration lines; ``(data_identifier,)`` when no builder is registered under it."""
-    from brainscore._plugins import _registered
     factory = data_builder_registry.get(data_identifier)
     order = list(_registered('brainscore', 'data', 'data_builder_registry'))
     keys = [key for key, value in dict.items(data_builder_registry) if value is factory]
@@ -243,12 +247,10 @@ def _read(path: Path):
     stays text); a netCDF file as xarray loads it; JSON as its structure.
     """
     if path.suffix == '.csv':
-        import pandas as pd
         return pd.read_csv(path, keep_default_na=False)
     if path.suffix == '.json':
         return json.loads(path.read_text())
     if path.suffix == '.nc':
-        import xarray as xr
         with xr.open_dataset(path) as data:
             return data.load()
     return NO_PARSER
@@ -266,7 +268,6 @@ def _counts(content) -> str:
 def _array_differences(built, expected, where: str, exact: bool = False) -> list:
     """Type kind and shape exactly; missing values at the same places; each float within the tolerance
     of its own expected value (``exact``: equal); every other value equal."""
-    import numpy as np
     built, expected = np.asarray(built), np.asarray(expected)
     if built.dtype.kind != expected.dtype.kind or built.shape != expected.shape:
         return [f'{where}: type {built.dtype.kind} shape {built.shape} != type {expected.dtype.kind} '
@@ -374,7 +375,6 @@ _PIECE = 1 << 22        # values read at a time: the record of a large array add
 
 def _pieces(values):
     """The values of an array in C order, ``_PIECE`` at a time: a view of a contiguous array, else small copies."""
-    import numpy as np
     flat = values.reshape(-1) if values.flags.c_contiguous else values.flat
     for start in range(0, values.size, _PIECE):
         yield np.asarray(flat[start:start + _PIECE])
@@ -382,7 +382,6 @@ def _pieces(values):
 
 def _sampled(values):
     """The float64 values of an array at its sample positions, which the seed 0 and its size give."""
-    import numpy as np
     positions = np.random.default_rng(0).choice(values.size, min(values.size, _SAMPLE), replace=False)
     found = values[np.unravel_index(positions, values.shape)] if values.ndim else values.reshape(1)[positions]
     return found.astype(np.float64)       # by index: no copy of the whole array
@@ -391,7 +390,6 @@ def _sampled(values):
 def _places(values) -> tuple:
     """``(sha1, count of missing values)`` of each value coded as one byte: 0 (finite), 1 (missing),
     2 (+infinity) or 3 (-infinity)."""
-    import numpy as np
     digest, missing = hashlib.sha1(), 0
     for piece in _pieces(values):
         code = np.isnan(piece).view(np.uint8)
@@ -407,7 +405,6 @@ _STATISTICS = ('minimum', 'maximum', 'mean', 'deviation')
 def _statistics(values) -> dict:
     """Minimum, maximum, mean and standard deviation of the finite values (float64), or ``None`` each; read
     in pieces in two passes (the sum, then the squares about the mean)."""
-    import numpy as np
     finite = lambda piece: piece if np.isfinite(piece).all() else piece[np.isfinite(piece)]   # noqa: E731
     count, total, low, high = 0, 0.0, np.inf, -np.inf
     for piece in map(finite, _pieces(values)):
@@ -445,7 +442,6 @@ def _record_differences(content, record: dict, gaps: list | None = None) -> list
     """What differs from the record: structure, names, dimensions, type kind, shape, exact digests and
     places exactly; each sampled value by the rule of ``_array_differences``; each statistic within
     ``TOLERANCE * max(1, largest absolute value of the record)``. ``gaps`` gets the largest sampled gaps."""
-    import numpy as np
     kind = 'table' if hasattr(content, 'columns') else 'netcdf' if hasattr(content, 'data_vars') else 'other'
     if kind != record['kind'] or record['sample'] != _SAMPLE:
         return [f"a {kind} file with a sample of {_SAMPLE} != a {record['kind']} record with a sample of "
@@ -493,7 +489,6 @@ def brainio_home() -> Path:
 def _packaging_folder(builder: DataBuilder) -> Path | None:
     """The plugin's ``data_packaging`` folder: the folder of the build script, or ``None`` when the
     script (or its package) does not exist yet. A missing dependency of an existing package is raised."""
-    import importlib.util
     module = shlex.split(builder.build)[2]
     try:
         spec = importlib.util.find_spec(module)
@@ -790,7 +785,6 @@ def _same_file(built: Path, existing: Path) -> bool:
     if sha1_hash(built) == sha1_hash(existing):
         return True
     if built.suffix == '.npz':
-        import numpy as np
         with np.load(built) as one, np.load(existing) as other:
             return set(one) == set(other) and not any(
                 _array_differences(one[key], other[key], key, exact=True) for key in one)

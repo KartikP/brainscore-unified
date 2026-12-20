@@ -431,7 +431,6 @@ def play(subject, program, *, form: str, outputs=None, **settings):
     channels the session requests (the act form by default; with ``neural:<region>`` beside it the subject's
     layers for the region are recorded at each turn, ``session.collect``). With ``record=`` the run's trace is
     kept there under the subject's identifier and the time."""
-    import time
     from brainscore_core.streaming_helpers import environment_session
     settings.setdefault('name', f"{subject.identifier}-{time.strftime('%Y%m%dT%H%M%S')}")
     # The frames go only to a subject that takes them (a subject's declared inputs), in the participant view.

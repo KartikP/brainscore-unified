@@ -11,6 +11,7 @@ import threading
 import time
 import uuid
 from typing import Iterator
+import numbers
 
 from brainscore.instrumentation import Call, observed
 from brainscore.run_record import PayloadCodec, RunRecord
@@ -22,6 +23,8 @@ from brainscore_core.contract import Subject
 # These data fields affect built-in session evaluation. Never serialize a live
 # environment, iterator, callback, or clock when recording a replay request.
 from brainscore_core.streaming import Session, StreamEvent
+import numpy as np
+import pandas as pd
 
 __all__ = ['Tool', 'Repetition', 'SessionProtocol', 'CallableProtocol', 'ExperimentResult', 'RunContext', 'Experiment']
 
@@ -190,8 +193,6 @@ def _presented_trials(session):
     column of plain scalar values (text, numbers, booleans, None), as lists; ``None``
     without a table. A numpy scalar becomes its Python value; a column with any other
     value (an array, a list) is left out, unconverted."""
-    import numbers
-    import numpy as np
     table = getattr(session, 'stimuli', None)
     if table is None or 'stimulus_id' not in getattr(table, 'columns', ()):
         return None
@@ -444,7 +445,6 @@ class CallableProtocol:
 def _per_trial_coords(assembly):
     """Every per-presentation coordinate, including levels of a presentation MultiIndex
     (where this xarray version keeps the stimulus set's columns)."""
-    import pandas as pd
     found = {}
     index = assembly.indexes.get('presentation')
     if isinstance(index, pd.MultiIndex):
@@ -487,7 +487,6 @@ def _rows_of(events):
 def _answer_columns(channel, rows, keys, columns):
     """Add ``channel``'s value and detail columns, one value per table key; ``rows`` are
     its answer rows (``_rows_of``), matched to the keys by stimulus and occurrence."""
-    import numpy as np
     by_key = {key: (source, row) for key, source, row in rows}
     # A bare behavior answer (an old model's legacy task) keeps its earlier name: 'choice' when it
     # has a choice axis, else 'answer'.
@@ -671,7 +670,6 @@ class ExperimentResult:
         replay of its record) made no output request. The column ``rows_from`` says which:
         ``'finalized answers'`` or ``'observed events'``.
         """
-        import pandas as pd
         path = self.directory / 'behavior'
         if not path.is_dir():
             raise FileNotFoundError('No behavior record: attach RecordBehavior to the experiment.')
@@ -714,7 +712,6 @@ class ExperimentResult:
         if (len({env['repetition_id'] for env in found}) == 1
                 and all('neuroid_part' in (env['payload'].meta or {}) for env in found)):
             # One answer in parts: joined as its session joined it.
-            from brainscore_core.streaming import Session
             session = Session([], [channel])
             for env in found:
                 session.respond(env['payload'])

@@ -21,6 +21,7 @@ the mean over the folds, and put each value at its ``index`` in the space (NaN
 where a unit has no row).
 """
 from typing import Optional, Sequence, Tuple
+import os
 
 import numpy as np
 
@@ -230,7 +231,6 @@ def fetch_schaefer_fsaverage_annot(n_parcels: int = 1000, networks: int = 7,
     complete. Network/parcel value ``k`` maps to
     every vertex whose label == ``k`` (1-indexed in the annot, 0 = background).
     """
-    import os
     import nibabel as nib
     from brainscore.model_helpers.downloads import download
 
@@ -387,7 +387,6 @@ def cortical_surface_movie(parcel_values_t: np.ndarray, *, times: Optional[Seque
     each frame (seconds); ``title_fmt`` formats it. Returns the list of PNG paths
     (when ``out_dir`` is given) or the list of matplotlib Figures.
     """
-    import os
     arr = np.asarray(parcel_values_t, dtype=float)
     if arr.ndim != 2:
         raise ValueError(f"parcel_values_t must be 2-D (T, n_parcels); got {arr.shape}")
@@ -645,7 +644,6 @@ def glass_brain_movie(parcel_values_t: np.ndarray, *,
     ``times`` labels each frame; ``title_fmt`` formats it. Returns the list of
     PNG paths (when ``out_dir`` is given) or the list of nilearn displays.
     """
-    import os
     arr = np.asarray(parcel_values_t, dtype=float)
     if arr.ndim != 2:
         raise ValueError(f"parcel_values_t must be 2-D (T, n_parcels); got {arr.shape}")
@@ -706,7 +704,6 @@ def quickbrain_outline_movie(parcel_values_t: np.ndarray, *,
     (seconds); ``title_fmt`` formats it. Returns the list of PNG paths (when
     ``out_dir`` is given) or the list of quickbrain Figures.
     """
-    import os
     arr = np.asarray(parcel_values_t, dtype=float)
     if arr.ndim != 2:
         raise ValueError(f"parcel_values_t must be 2-D (T, n_parcels); got {arr.shape}")

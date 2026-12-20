@@ -3,9 +3,12 @@ from contextlib import contextmanager, ExitStack
 import copy
 import math
 from typing import Any, Callable, ContextManager, Iterator, Sequence
+import operator
 from brainscore.run_record import RunRecorder
 from brainscore_core.events import Selection, Perturbation, StateChange
+from brainscore_core.compatibility import ExecutionNotFeasibleError
 from .runner import Tool
+from brainscore.model_helpers.sites import selection_view
 
 
 __all__ = ['RecordInputsOutputs', 'RecordActivity', 'Ablate', 'ScaleActivity', 'PatchActivity', 'TorchInstrumentation']
@@ -110,7 +113,6 @@ def _refuse_intact_fit(tools, task) -> None:
     is refused before any compute. Read for the protocol's task and for each session's."""
     tool = next((tool for tool in tools if isinstance(tool, Ablate)), None)
     if tool is not None and task is not None and task.readout_fit == 'intact':
-        from brainscore_core.compatibility import ExecutionNotFeasibleError
         raise ExecutionNotFeasibleError(
             f"{type(tool).__name__} changes the network outside the subject, so "
             "readout_fit='intact' cannot switch it off for the fit. Send the change "
@@ -267,7 +269,6 @@ class TorchInstrumentation:
                 'selection': 'layer path; optional indices and explicit axis'}
 
     def validate(self, operation, targets):
-        import operator
         import torch
         if operation not in ('record', 'ablate', 'scale', 'attribute', 'patch', 'transform'):
             raise ValueError(f'Unsupported operation: {operation}')
@@ -310,7 +311,6 @@ class TorchInstrumentation:
                     tensor = first_tensor_out(output)
                     if tensor is None:
                         raise TypeError('Activity target must expose a tensor')
-                    from brainscore.model_helpers.sites import selection_view
                     tensor, axis = selection_view(tensor, selection)
                     if selection.indices is not None:
                         import torch

@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from pathlib import Path
 import json
+from copy import deepcopy
 import numpy as np
 import xarray as xr
 from brainscore.run_record import RunRecord
@@ -66,7 +67,6 @@ def replay_sessions(directory):
     @contextmanager
     def factory(repetition):
         # Independent copies prevent a mutating subject altering another replay.
-        from copy import deepcopy
         key = (repetition.condition, repetition.identifier)
         saved = deepcopy(inputs[key])
         context = deepcopy(settings[key])
@@ -108,7 +108,6 @@ def replay_calls(directory, *, methods, reset):
         if not isinstance(request, dict) or request.get('method') not in methods:
             raise ValueError('Saved method is not explicitly allowed')
     def evaluate(subject, context):
-        from copy import deepcopy
         results = []
         try:
             reset(subject)

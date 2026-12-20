@@ -252,7 +252,6 @@ def check_benchmark_assets(identifier: str) -> None:
     A data folder that fails to import is a warning here, so it stops no other benchmark. A later
     read of its data or of an asset it declares raises ``LoadError``.
     """
-    from brainscore import LoadError
     try:
         REGISTRY._import_all()
     except LoadError as error:

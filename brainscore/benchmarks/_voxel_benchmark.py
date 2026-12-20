@@ -133,12 +133,19 @@ from collections.abc import Mapping
 from copy import deepcopy
 from types import MappingProxyType
 from typing import Callable, Iterable, Optional, Union
+import contextvars
 
 import numpy as np
 
 from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
+from brainscore_core import memory
+from brainscore_core.compatibility import CompatibilityError
+from brainscore_core.extraction_cache import activation_cache_disabled, store_enabled
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
+import pandas as pd
+import xarray as xr
 from brainscore.benchmarks._score import benchmark_score, checked_rule, join_unit_rows, not_estimated, unit_rows
 
 
@@ -360,7 +367,6 @@ class VoxelBenchmark(BenchmarkBase):
     def _plan_store(self, subject, stimuli) -> str:
         """Before the first session of a run: the count of layers per pass and the store state (module docstring,
         step 3). Returns the ``activation_store`` the score states."""
-        from brainscore_core.extraction_cache import store_enabled
         if not store_enabled('') or _cached_only_set():     # the run is as without this rule
             if self._layers_per_pass == 'memory':
                 self._chosen, _ = self._from_memory(subject, stimuli, *self._probe(subject, stimuli), store=False)
@@ -375,7 +381,6 @@ class VoxelBenchmark(BenchmarkBase):
         """``(widths, item sizes)`` of each layer, from one picture in parts of one layer: the width of a layer
         is the count of values of one row (its neuroids times its time bins, if any). The store is as it is: the
         entry of one picture is one row, and a later run with stored results only asks the store for it."""
-        import contextvars
         from brainscore_core.streaming_helpers import stimulus_session
         one = stimuli.iloc[:1]
         one.identifier = f'{stimuli.identifier}-layer-width'
@@ -406,7 +411,6 @@ class VoxelBenchmark(BenchmarkBase):
         """``(count, crowded)``: the layers per pass that the host memory holds for ``stimuli`` (module docstring,
         step 3), and whether one part of one layer has no room for the store's copies. ``store``: one part keeps
         the store on, so it needs room for the store's copies."""
-        from brainscore_core import memory
         width = max(widths)
         self._itemsize = max(items)     # a float64 layer holds 8 bytes a value: the plan and the check count it
         # the rows of the largest session (a later participant's first session can have more rows than this one)
@@ -676,7 +680,6 @@ def check_direct_step(subject, benchmark) -> None:
     """Raise ``CompatibilityError`` (N/A in ``score()``) with ``direct_refusal``, if any."""
     refusal = direct_refusal(subject, benchmark)
     if refusal is not None:
-        from brainscore_core.compatibility import CompatibilityError
         raise CompatibilityError(refusal)
 
 
@@ -712,7 +715,6 @@ def _cached_only_set() -> bool:
 
 def _store_off(off: bool):
     """The switch of core that turns the activation store off, when ``off``; else nothing."""
-    from brainscore_core.extraction_cache import activation_cache_disabled
     return activation_cache_disabled() if off else contextlib.nullcontext()
 
 
@@ -724,8 +726,6 @@ def _row_count(payload) -> int:
 def _joined_events(channel, events):
     """The answers of one part as one assembly over presentation, as ``Session.collect`` joins them; a raw
     array of one trial is one row, named by its ``meta['stimulus_id']``."""
-    import xarray as xr
-    from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
     payloads = [event.payload for event in events]
     if all('presentation' in getattr(payload, 'dims', ()) for payload in payloads):
         return payloads[0] if len(payloads) == 1 else xr.concat(payloads, dim='presentation', join='exact')
@@ -771,7 +771,6 @@ def _add_response(response, stimuli, positions, add, subject, channel) -> Option
 def _unit_names(response) -> Optional[str]:
     """A digest of the names of the units (``neuroid_id``, a coordinate or a level of the neuroid index, else the
     plain index), or None for units without names."""
-    import pandas as pd
     try:
         names = response['neuroid_id'].values
     except KeyError:

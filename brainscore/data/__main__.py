@@ -7,6 +7,11 @@
 """
 import argparse
 import sys
+from urllib.parse import urlsplit
+import os
+import re
+import subprocess
+import urllib.error
 
 from . import local
 from .packaging import _builder, _build_command, listing, package_data
@@ -30,7 +35,6 @@ def _address(value) -> str | None:
     """Scheme, host name and port of ``value``, an address from a structured place, with no path, parameters, user
     information, query or fragment (a path can hold a session value); ``None`` when the original value holds a
     white-space or control character, or does not parse as an address with a scheme and a host."""
-    from urllib.parse import urlsplit
     value = str(value)
     if any(c.isspace() or not c.isprintable() for c in value):     # urlsplit removes tab and newline characters
         return None
@@ -48,8 +52,6 @@ def _address(value) -> str | None:
 def _command_failure(error) -> str:
     """The cause of a failed command, as fixed text: its name, its exit status, and whether the last line of its
     error output (used to select the class only, never shown) is an access refusal or a network failure."""
-    import os
-    import re
     stderr = error.stderr.decode(errors='replace') if isinstance(error.stderr, bytes) else error.stderr or ''
     cause = next((line.strip() for line in reversed(stderr.splitlines()) if line.strip()), '')
     words = error.cmd if isinstance(error.cmd, (list, tuple)) and error.cmd else ['command']
@@ -68,8 +70,6 @@ def _command_failure(error) -> str:
 def _download_failure(name: str, error) -> str | None:
     """One line for a refused or failed download of a build: the scheme and host of the address, when the error
     states one, the cause and the remedy; ``None`` for an error that is not a failed download."""
-    import subprocess
-    import urllib.error
     for cause in _causes(error):
         address, code = getattr(cause, 'url', None) or getattr(cause, 'filename', None), getattr(cause, 'code', None)
         response = getattr(cause, 'response', None)
