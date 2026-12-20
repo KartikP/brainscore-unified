@@ -1161,7 +1161,7 @@ _FIXED_FACTS = ('n_images_fitted', 'n_images_scored', 'n_vertices_scored', 'n_ve
 _FIXED_PER_VERTEX = ('vertex', 'hemisphere', 'vertex_index', 'selected', 'n_images_with_data', 'band_layer',
                      'stimulus_id')
 
-FULL_FORM_WITHOUT_THE_FIT = '2f5e5512dfea0db2d18bfea61515ed282df4657bf0c85f7bd07d1ca541304532'      # at 544e1170
+FULL_FORM_WITHOUT_THE_FIT = '2f5e5512dfea0db2d18bfea61515ed282df4657bf0c85f7bd07d1ca541304532'      # before the variant
 
 
 def _plain(value):
@@ -1189,9 +1189,9 @@ def _machine_free(score):
     ('shared1000', 1000, 0.997188104458224, 0.9869586944580078, 0.9768418977529236),
     ('full', None, 0.9916797870628422, 0.9823282957077026, 0.9730696908347176)])
 def test_the_parent_forms_keep_their_values_beside_the_variant(request, form, n_images, value, raw, ceiling):
-    # Measured on the Mac at 544e1170, before the variant (an equal digest of every attribute before and after the
-    # variant on that machine). The tolerance only allows the rounding of another machine; the full form compares
-    # instead its ceiling, its target and what it holds apart from the fit (_machine_free, also measured at 544e1170).
+    # The values of the parent forms before the variant was added; the variant leaves every attribute of them as it
+    # was. The tolerance only allows the rounding of another machine; the full form compares instead what does not
+    # depend on its fit: its ceiling, its target and what it holds apart from the fit (_machine_free).
     if form == 'full':
         benchmark = _own(request.getfixturevalue('packaged_own'), layers_per_pass=None)
     else:
@@ -1199,7 +1199,7 @@ def test_the_parent_forms_keep_their_values_beside_the_variant(request, form, n_
                                     root=request.getfixturevalue('packaged'), n_images=n_images)
     score = brainscore.score(_model(), benchmark, check_mem=False)
     if form == 'full':
-        # The random-search fit of the full form differs by machine (CI: 6e-6 on Linux, 3e-4 on macOS): no fixed value.
+        # The random-search fit of the full form differs between machines (up to about 3e-4): no fixed value.
         assert [float(score), float(score.attrs['raw'])] == pytest.approx([value, raw], rel=1e-2)
         assert float(score.attrs['ceiling']) == pytest.approx(ceiling, rel=1e-9)
         assert _machine_free(score) == FULL_FORM_WITHOUT_THE_FIT, 'a statement, count or selection of full changed'
