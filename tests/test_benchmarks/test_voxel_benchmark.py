@@ -409,7 +409,8 @@ def test_rows_of_one_part_with_other_neuroids_are_refused():
 
         def reset(self):
             pass
-    with pytest.raises(ValueError, match="indexes along dimension 'neuroid' are not equal"):
+    # The exact join of the rows refuses the other neuroid index; each xarray words it in its own order.
+    with pytest.raises(ValueError, match="'neuroid' .*not equal|not equal.*'neuroid'"):
         brainscore.score(Changing(), _row_benchmark(layers_per_pass=1), check_mem=False)
 
 

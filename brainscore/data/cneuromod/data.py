@@ -51,7 +51,7 @@ def load_trials(participant: str, region: str, root=None):
         sessions.append(session.isel(neuroid=keep).load())
         session.close()
     from brainscore.data.cneuromod.data_packaging.things import answered_viewing
-    trials = xr.concat(sessions, dim='presentation')
+    trials = xr.concat(sessions, dim='presentation', coords='different', compat='equals', join='outer')
     return trials.assign_coords(viewing=('presentation', answered_viewing(trials['stimulus_id'].values,
                                                                           trials['response'].values)))
 
@@ -105,7 +105,7 @@ def load_timeseries(participant: str, root=None, name: str = MARIO):
     for path in paths:
         with xr.open_dataarray(path) as session:
             sessions.append(session.load())
-    return xr.concat(sessions, dim='presentation')
+    return xr.concat(sessions, dim='presentation', coords='different', compat='equals', join='outer')
 
 
 def load_mario_media(participant: str, root=None):

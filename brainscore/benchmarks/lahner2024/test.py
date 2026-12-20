@@ -361,3 +361,22 @@ def test_audio_visual_variants_declare_both_towers(name):
     benchmark = _built(name)
     assert_declares(benchmark, {'vision:image', 'vision:video', 'audio'}, {'neural:IT', 'neural:A1'})
     assert_preflight(benchmark)
+
+
+# ---------------------------------------------------------------- xarray pins of the participant mean of brainscore.benchmarks.lahner2024.benchmark (tests/xarray_pins.json)
+
+from tests.xarray_pin_support import check_pin, outcome, pin_names  # noqa: E402
+
+
+def xarray_pin_cases():
+    from brainscore.benchmarks.lahner2024.benchmark import _participant_mean
+    assembly = NeuroidAssembly(np.arange(12.).reshape(4, 3, 1) / 7, coords={
+        'stimulus_id': ('presentation', ['v2', 'v1', 'v2', 'v1']), 'subject': ('presentation', ['s1', 's1', 's2', 's2']),
+        'neuroid_id': ('neuroid', ['n1', 'n2', 'n3']), 'time_bin_start': ('time_bin', [0]),
+        'time_bin_end': ('time_bin', [1000])}, dims=['presentation', 'neuroid', 'time_bin'])
+    yield 'lahner/participant_mean', outcome(_participant_mean, assembly, ['v1', 'v2'])
+
+
+@pytest.mark.parametrize('name', pin_names('brainscore.benchmarks.lahner2024.test'))
+def test_xarray_pin_result(name):
+    check_pin('brainscore.benchmarks.lahner2024.test', xarray_pin_cases, name)

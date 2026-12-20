@@ -1423,3 +1423,35 @@ def test_a_still_clip_holds_the_image_in_each_frame_for_its_duration(tmp_path):
     assert all(np.array_equal(frame, even) for frame in frames)
     written = clip.stat().st_mtime_ns
     assert nsd_benchmark._still_clip(tmp_path / 'image.png', tmp_path) == clip and clip.stat().st_mtime_ns == written
+
+
+# ---------------------------------------------------------------- xarray pins of brainscore.benchmarks._voxel_benchmark (no listed test file of the module) (tests/xarray_pins.json)
+
+from types import SimpleNamespace as _Namespace  # noqa: E402
+
+import numpy as _np  # noqa: E402
+
+from brainscore_core.supported_data_standards.brainio.assemblies import (  # noqa: E402
+    DataAssembly as _DataAssembly, NeuroidAssembly as _NeuroidAssembly)
+from tests.xarray_pin_support import check_pin, neuroids, one_layer, outcome, pin_names  # noqa: E402
+
+
+def xarray_pin_cases():
+    from brainscore.benchmarks._voxel_benchmark import _joined_events, _unit_names
+    no_names = _NeuroidAssembly(_np.zeros((1, 2)), coords={
+        'stimulus_id': ('presentation', ['a']), 'layer': ('neuroid', ['l1', 'l1']),
+        'neuroid_num': ('neuroid', [0, 1])}, dims=['presentation', 'neuroid'])
+    one_unit_index = _DataAssembly([[1., 2.]], coords={'stimulus_id': ('presentation', ['a']),
+                                                        'neuroid_id': ('neuroid', ['n1', 'n2'])},
+                                   dims=['presentation', 'neuroid'])
+    yield 'voxel/unit_names_level', outcome(_unit_names, neuroids())
+    yield 'voxel/unit_names_single_index', outcome(_unit_names, one_unit_index)
+    yield 'voxel/unit_names_none', outcome(_unit_names, no_names)
+    events = [_Namespace(payload=one_layer('l1', [[1., 2.]], stimuli=('a',))),
+              _Namespace(payload=one_layer('l1', [[3., 4.]], stimuli=('b',)))]
+    yield 'voxel/joined_events', outcome(_joined_events, 'neural:IT', events)
+
+
+@pytest.mark.parametrize('name', pin_names('brainscore.benchmarks.allen2022.test'))
+def test_xarray_pin_result(name):
+    check_pin('brainscore.benchmarks.allen2022.test', xarray_pin_cases, name)

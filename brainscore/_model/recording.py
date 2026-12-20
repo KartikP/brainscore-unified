@@ -260,7 +260,8 @@ def gather_region(owner, region, per_layer):
         return per_layer[0]
     from brainscore_core.time_axis import require_one_time_axis
     require_one_time_axis(per_layer, sources=[f'{region}:layer{i}' for i in range(len(per_layer))])
-    combined = xr.concat([RecordingRequest.ensure_unit_indices(a) for a in per_layer], dim='neuroid')
+    combined = xr.concat([RecordingRequest.ensure_unit_indices(a) for a in per_layer], dim='neuroid',
+                         coords='different', compat='equals', join='outer')
     selected = selector.gather_units(combined)
     if not selected.sizes['neuroid']:
         raise ValueError(f'Region {region!r} selects no neuroids from its layers.')
@@ -292,8 +293,9 @@ def _same_axes(first, trial) -> None:
 
     def coordinates(assembly):                              # MultiIndex levels too
         named = {name: coord.dims for name, coord in assembly.coords.items()}
-        for dim, index in assembly.indexes.items():
-            named.update({level: (dim,) for level in index.names if isinstance(index, pd.MultiIndex)})
+        for dim, index in assembly.indexes.items():         # a later xarray also has a key for each level
+            if dim in assembly.dims:
+                named.update({level: (dim,) for level in index.names if isinstance(index, pd.MultiIndex)})
         return named
     named, other = coordinates(first), coordinates(trial)
     for name, dims in {**other, **named}.items():
@@ -636,7 +638,8 @@ class RecordingRequest:
         require_one_time_axis(blocks, sources=[str(b['region'].values[0]) if b.sizes['neuroid'] else '?'
                                                for b in blocks])
         # One region: its block as it is (a concatenation of one block would copy the whole response).
-        return blocks[0] if len(blocks) == 1 else xr.concat(blocks, dim='neuroid')
+        return blocks[0] if len(blocks) == 1 else xr.concat(blocks, dim='neuroid', coords='different',
+                                                            compat='equals', join='outer')
 
     @staticmethod
     def ensure_unit_indices(assembly):

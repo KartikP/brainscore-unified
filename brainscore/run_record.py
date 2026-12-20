@@ -147,13 +147,15 @@ class PayloadCodec:
             if type(value).__name__ not in ('DataArray', 'Score', 'DataAssembly',
                                             'NeuroidAssembly', 'BehavioralAssembly'):
                 raise TypeError(f'Unsupported assembly type: {type(value).__name__}')
+            multi_indexes = {dim: list(index.names) for dim, index in value.indexes.items()
+                             if dim in value.dims and isinstance(index, pd.MultiIndex)}
+            # A level is in the tuples of its MultiIndex: a later xarray also lists it as a coordinate.
+            levels = {level for names in multi_indexes.values() for level in names}
             return {'$assembly': type(value).__name__, 'dims': list(value.dims),
                     'data': self.encode(value.values), 'attrs': self.encode(value.attrs),
-                    'name': self.encode(value.name),
-                    'multi_indexes': {dim: list(index.names) for dim, index in value.indexes.items()
-                                      if dim in value.dims and isinstance(index, pd.MultiIndex)},
+                    'name': self.encode(value.name), 'multi_indexes': multi_indexes,
                     'coords': {k: {'dims': list(v.dims), 'data': self.encode(v.values)}
-                               for k, v in value.coords.items()}}
+                               for k, v in value.coords.items() if k not in levels}}
         raise TypeError(f'Unsupported record payload: {type(value).__module__}.{type(value).__name__}. '
                         'Use a StreamEvent with dict/list/array payloads or a supported assembly.')
 
@@ -226,9 +228,18 @@ class PayloadCodec:
                 for name in names:
                     coords.pop(name, None)
                 coords[dim] = pd.MultiIndex.from_tuples(entries, names=names)
-            return classes[value['$assembly']](self.decode(value['data']), dims=value['dims'],
-                coords=coords,
-                attrs=self.decode(value['attrs']), name=self.decode(value['name']))
+            cls, data = classes[value['$assembly']], self.decode(value['data'])
+            attrs, name = self.decode(value['attrs']), self.decode(value['name'])
+            from brainscore._xarray_forms import levels_are_coordinates, with_multi_index
+            if not levels_are_coordinates():
+                return cls(data, dims=value['dims'], coords=coords, attrs=attrs, name=name)
+            # A later xarray warns on a pandas MultiIndex given as a coordinate: set each one on the plain array.
+            indexes = {dim: index for dim, index in coords.items() if isinstance(index, pd.MultiIndex)}
+            plain = xr.DataArray(data, dims=value['dims'], attrs=attrs, name=name,
+                                 coords={k: v for k, v in coords.items() if k not in indexes})
+            for dim, index in indexes.items():
+                plain = with_multi_index(plain, dim, index)
+            return plain if cls is xr.DataArray else cls(plain)
         raise ValueError('Unknown payload encoding')
 
 

@@ -174,7 +174,7 @@ class Algonauts2027Game(VoxelBenchmark):
                                        f'(`python -m brainscore.data package {self._dataset}`).')
             with xr.open_dataarray(path) as scans:
                 parts.append(scans.load())
-        return xr.concat(parts, dim='presentation')
+        return xr.concat(parts, dim='presentation', coords='different', compat='equals', join='outer')
 
     def _data(self, participant: str, tables: list) -> dict:
         """The packaged intervals and the scans of the fit and evaluation visits of ``participant``; ``ids``: the
