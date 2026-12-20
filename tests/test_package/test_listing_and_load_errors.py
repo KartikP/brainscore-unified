@@ -4,7 +4,8 @@ import urllib.error
 import pytest
 
 import brainscore
-from brainscore import LoadError, _explained
+from brainscore import LoadError
+from brainscore._load_errors import _explained
 
 pytestmark = pytest.mark.unit
 
@@ -131,7 +132,7 @@ def _core_fetch(signed, unsigned):
 
 def test_a_refusal_alone_counts_as_private_not_a_missing_credential_or_network():
     from botocore.exceptions import ClientError, EndpointConnectionError, NoCredentialsError
-    from brainscore import _private
+    from brainscore._load_errors import _private
     refused = ClientError({'Error': {'Code': '403', 'Message': 'Forbidden'}}, 'HeadObject')
     offline = EndpointConnectionError(endpoint_url='https://s3.amazonaws.com/x')
     assert _private(_raise_from(lambda: _core_fetch(NoCredentialsError(), refused)))
@@ -353,7 +354,7 @@ def test_a_refused_request_of_each_unified_data_name_names_the_command_that_writ
 
 
 def test_the_builders_that_a_refusal_names_are_those_that_write_the_refused_name():
-    from brainscore import _local_build
+    from brainscore._load_errors import _local_build
     stimuli = 'stimulus set'
     assert 'It has no local build' in _local_build('allen2022-nsd', stimuli)       # hosted vision image sets
     assert 'It has no local build' in _local_build('allen2022-nsd-1000', stimuli)
