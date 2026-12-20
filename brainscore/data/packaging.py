@@ -42,7 +42,7 @@ from brainscore import data_builder_registry
 import brainscore.data.local as local
 from brainscore.data._local_build import write_new
 from brainscore.data.local import HOME_VARIABLE, LocalDataMissing, data_home
-from brainscore._plugins import _registered
+from brainscore import _plugins
 from brainscore_core.supported_data_standards import sha1_hash
 import numpy as np
 import pandas as pd
@@ -166,7 +166,7 @@ def _identifiers_of(data_identifier: str) -> tuple:
     """The data identifiers that the build of ``data_identifier`` makes (the keys of its one factory), in the order of
     the registration lines; ``(data_identifier,)`` when no builder is registered under it."""
     factory = data_builder_registry.get(data_identifier)
-    order = list(_registered('brainscore', 'data', 'data_builder_registry'))
+    order = list(_plugins._registered('brainscore', 'data', 'data_builder_registry'))
     keys = [key for key, value in dict.items(data_builder_registry) if value is factory]
     return tuple(sorted(keys, key=lambda key: order.index(key) if key in order else len(order))) or (data_identifier,)
 
