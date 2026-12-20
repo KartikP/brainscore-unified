@@ -9,6 +9,7 @@ On the Mario clips (89 frames, 1.49 s) the 64-frame form needs about 80 GPU hour
 A10G; this form about 15 times less.
 """
 import functools
+import types
 from typing import List
 
 import numpy as np
@@ -34,15 +35,17 @@ def _make_preprocessing(processor):
 _post_hook = functools.partial(tubelet_spatial_mean, temporal_steps=NUM_TEMPORAL_STEPS, spatial_patches=NUM_SPATIAL_PATCHES)
 
 
-def bf16_forward(model):
-    """The model's forward under bf16 autocast on CUDA (float32 elsewhere); module names are unchanged."""
-    forward = model.forward
+def _autocast_forward(model, *args, **kwargs):
+    """The forward of the class of ``model`` under bf16 autocast on CUDA (float32 elsewhere)."""
+    device = next(model.parameters()).device.type
+    with torch.autocast(device_type=device, dtype=torch.bfloat16, enabled=device == 'cuda'):
+        return type(model).forward(model, *args, **kwargs)
 
-    def autocast_forward(*args, **kwargs):
-        device = next(model.parameters()).device.type
-        with torch.autocast(device_type=device, dtype=torch.bfloat16, enabled=device == 'cuda'):
-            return forward(*args, **kwargs)
-    model.forward = autocast_forward
+
+def bf16_forward(model):
+    """The model's forward under bf16 autocast on CUDA (float32 elsewhere); module names are unchanged. A method
+    bound to the model, not a closure over it, so the activation cache can key it."""
+    model.forward = types.MethodType(_autocast_forward, model)
     return model
 
 
