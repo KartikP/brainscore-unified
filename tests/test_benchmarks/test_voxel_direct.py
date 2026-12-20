@@ -259,14 +259,29 @@ def test_the_index_map_puts_each_fsaverage5_vertex_on_its_fsaverage_vertex():
     assert _benchmark(space='fsaverage').direct_spaces == {'fsaverage', 'fsaverage5'}
 
 
-@pytest.mark.parametrize('benchmark, subject', [
+REFUSED = [
     (lambda: _benchmark(direct=None, fit=_fit), _Direct()),             # no direct step
     (lambda: _benchmark(space='fsaverage'), _Direct()),                 # another space, no index map
-    (lambda: _benchmark(space='fsaverage5'), _Direct(space='fsaverage'))])  # a map only the other way
+    (lambda: _benchmark(space='fsaverage5'), _Direct(space='fsaverage'))]  # a map only the other way
+
+
+@pytest.mark.parametrize('benchmark, subject', REFUSED)
 def test_another_space_or_no_direct_step_is_refused_before_any_session(benchmark, subject):
     with pytest.raises(ExecutionNotFeasibleError, match='no direct step'):
         benchmark()(subject)
     assert subject.calls == 0
+
+
+@pytest.mark.parametrize('benchmark, subject', REFUSED)
+def test_a_direct_call_is_refused_with_the_text_of_the_core_check(benchmark, subject):
+    """``score()`` gives N/A with the text of core's ``check_compatibility``; a direct call of the benchmark raises
+    with ``direct_refusal``. The two texts are the same."""
+    from brainscore_core.compatibility import CompatibilityError, check_compatibility
+    from brainscore.benchmarks._voxel_benchmark import direct_refusal
+    benchmark = benchmark()
+    with pytest.raises(CompatibilityError) as refused:
+        check_compatibility(subject, benchmark)
+    assert str(refused.value) == direct_refusal(subject, benchmark) and refused.value.channels == frozenset()
 
 
 @pytest.mark.parametrize('subject, match', [

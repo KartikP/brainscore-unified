@@ -99,7 +99,6 @@ from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.metrics import Score
 from brainscore_core import memory
-from brainscore_core.compatibility import CompatibilityError
 from brainscore_core.extraction_cache import activation_cache_disabled, store_enabled
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 import pandas as pd
@@ -638,13 +637,6 @@ def direct_refusal(subject, benchmark) -> Optional[str]:
     return (f'{subject.identifier} predicts the units of {space} itself ({_UNITS}{space}), and '
             f'{getattr(benchmark, "identifier", benchmark)} has no direct step for {space} (its direct spaces: '
             f'{sorted(spaces) or "none"}). Score the fitted twin of the model there.')
-
-
-def check_direct_step(subject, benchmark) -> None:
-    """Raise ``CompatibilityError`` (N/A in ``score()``) with ``direct_refusal``, if any."""
-    refusal = direct_refusal(subject, benchmark)
-    if refusal is not None:
-        raise CompatibilityError(refusal)
 
 
 def _response_units(response, space: str, channel: str) -> dict:
