@@ -147,4 +147,3 @@ def test_no_library_module_imports_a_plugin_folder():
                         and (ROOT / parts[1] / parts[2] / '__init__.py').is_file()):
                     found.add(path)
     compare(found, PLUGIN_IMPORTS, 'library modules that import a plugin folder')
-
