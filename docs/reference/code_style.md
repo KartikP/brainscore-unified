@@ -11,6 +11,7 @@ Each rule below is true of the code today. A rule names the test that keeps it, 
 - A heavy import (`torch`, `transformers`) is inside the function that needs it. `import brainscore` and each listing then take seconds and no GPU library. Test: `tests/test_package/test_import_hygiene.py::test_import_brainscore_does_not_load_heavy_deps`; the linter (`11.4 heavy`) for a registration.
 - One place owns each responsibility (the channel match, the N/A score, the hooks on a network, the cache key). Two owners give two answers. Test: `tests/test_package/test_responsibility_owners.py`.
 - A plugin imports a shared part from its public home, and a benchmark reads its data through `load_dataset`. Plugins then do not break when a private module moves. Tests: `tests/test_package/test_public_homes.py`, `tests/test_package/test_data_boundaries.py`, the linter (`G5`).
+- `VoxelBenchmark` is the canonical class for a benchmark of many units. A benchmark whose steps do not fit it keeps its own class and states the same [table of the units](scores.md#the-table-of-the-units) (`unit_scores`); today `Algonauts2025` and `LeBel2023Encoding` have their own class. Test: `tests/test_benchmarks/test_unit_scores.py`.
 
 ## Functions and arguments
 
@@ -41,4 +42,3 @@ These rules are the aim, but the code does not follow them today, so the lists a
 - No function is longer than 100 lines: 11 library functions are, `score` among them (162 lines), with `build_api_policy`, `build_act_policy` and `temporal_bin`.
 - A cheap import is at the top of its module: 424 imports are still inside functions of library modules. Not each one is heavy, optional or a guard against a cycle.
 - No module reads a private attribute of `BrainScoreModel`: 8 modules do, the seven parts in `brainscore/_model/` and `brainscore/capabilities/built_in.py`.
-- Each benchmark of many units is built on `VoxelBenchmark`: `Algonauts2025` and `LeBel2023Encoding` have their own class.
