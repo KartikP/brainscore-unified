@@ -134,10 +134,25 @@ fit in memory, so this form asks it in parts (``layers_per_pass='memory'``: as m
 memory holds) and multiplies each layer in blocks of ``COLUMN_BLOCK`` units; the sums of the band then run in
 another order than in the other forms, which agree with it to rounding. The score states what differs
 (``differs_from_the_shared_forms``) and holds the per-vertex values in ``per_participant``.
+
+The fsaverage5 variant (``Allen2022CortexFsaverage5``, ``Allen2022-fMRI-nsd-cortex-shared515-fsaverage5``) is
+``Allen2022-fMRI-nsd-cortex-shared515`` on the 20,484 vertices of fsaverage5 only: fsaverage5 vertex i of a hemisphere
+is fsaverage vertex i, so these are the first 10,242 vertices of each fsaverage hemisphere. The images, the folds, the
+target, the vertex rule (on these vertices), the fit, the ceiling and the value are those of the parent; for the same
+fit a vertex has the same r in both. A subject that predicts the vertices of fsaverage5 or fsaverage itself
+(``units:fsaverage5``, ``units:fsaverage``) is scored with no fit (``_direct``): its prediction of the test images of
+each fold, against the target of that fold. A subject that takes clips only (``vision:video``) sees each image as a
+still clip of 3 s, the time NSD showed each image (3 s on, 1 s off; Allen et al. 2022), stated as ``input_adaptation``
+(``CLIP``); a subject that takes images sees the image. The parent benchmarks show images only.
 """
+import atexit
 import csv
 import functools
+import hashlib
+import os
 from pathlib import Path
+import shutil
+import tempfile
 import warnings
 from typing import Optional
 from functools import partial
@@ -189,6 +204,55 @@ REGIONS_TABLE = Path(nsd_data_plugin.__file__).with_name('regions.csv')
 FEW_REGION_VERTICES = 100
 FALSE_DISCOVERY_RATE = 0.05         # Benjamini-Hochberg over the selected vertices of one participant (significance)
 CUTS = tuple(f'fold{k}' for k in range(1, N_FOLDS + 1)) + tuple(f'scene_group{k}' for k in range(1, N_FOLDS + 1))
+FSAVERAGE5_VERTICES = 10242         # per hemisphere: the first vertices of each fsaverage hemisphere (the variant)
+# The still clip of an image for a subject that takes clips only (the variant). A still clip has no motion: the frame
+# rate only sets the count of equal frames. Lossless (FFV1), so every frame is the image.
+CLIP = {'kind': 'clip_from_image', 'duration_s': 3.0, 'fps': 30, 'frames': 90, 'codec': 'FFV1 (lossless), mkv',
+        'note': 'every frame is the image, 3 s as NSD showed it (Allen et al. 2022); a still clip has no motion, so '
+                'the frame rate only sets the count of equal frames; an odd side of the image gets its last row or '
+                'column once more, since the writer keeps even sizes only'}
+STATED_FSAVERAGE5 = {
+    'subset': 'a part of the data set: 515 of the 1,000 shared images, none of the images of one participant only; '
+              'the 20,484 vertices of fsaverage5 (the first 10,242 of each fsaverage hemisphere), of which those '
+              'of voxel_selection count',
+    'space': 'the vertices of fsaverage5 on the fsaverage surface: fsaverage5 vertex i of a hemisphere is fsaverage '
+             'vertex i; `vertex` and the index of unit_scores are the fsaverage numbers (left hemisphere, then right, '
+             '163,842 each)'}
+DIRECT_FIT = ('none: the subject predicts the vertices itself (neural_response); the r of each vertex is that of its '
+              'prediction on the test images of each fold, against the target of that fold; no image is fitted')
+# What a direct score states in place of the parent's sentences that describe a fit (``_stated_fsaverage5``).
+STATED_DIRECT = {
+    'split': 'the 515 shared images that all 8 participants saw three times, in 5 folds of 103; fold 1 is the score '
+             'images of the brainscore_vision Allen2022 benchmarks, folds 2 to 5 a fixed cut of the other images '
+             '(folds.csv of the data plugin); each fold is scored on its own images (the held-out rows), with no fit',
+    'target': 'per image and vertex, the mean of the repetitions that have data; then, in each fold, standardized per '
+              'vertex with the mean and the standard deviation (ddof 0) over the images outside that fold, the other '
+              'four folds (a standard deviation of 0 divides by 1); per_vertex target holds these values, each image '
+              'with the standardization of its own fold (each scene group is standardized the same way with the '
+              'images outside that group). An image without data stays missing and is left out of the r of that '
+              'vertex. The r does not depend on the standardization: a scale or shift per vertex does not change it',
+    'error_method': 'square root of the sum of the squares of error_participants (SD of the values of the participants '
+                    '/ square root of their count) and error_images (SD over 100 fixed bootstrap draws of the images, '
+                    'seeds 5000 to 5099: the images drawn with replacement, the median r and the ceiling of each fold '
+                    'computed again from its drawn images with the same prediction, then the mean over the folds and '
+                    'the participants). Limit: the image part uses only the vertices with every repetition of the '
+                    'images of the fold',
+    'scene_groups': 'value_with_scene_groups_held_out: the mean of the values of the 5 scene groups, each scored on '
+                    'the images of its group with the same prediction; scene_group_values: the value of each, the mean '
+                    'over the participants. The groups: k-means with 5 centres on the COCO supercategories that the '
+                    'annotations of each image name (folds.csv of the data plugin); they differ in size. Not the '
+                    'score. Limit: read no difference between models from it',
+    'regions': 'region_values: the value of the selected vertices in each region, per participant (per_participant) and '
+               'the mean over the participants, by the function of the value (_value_of_one_fit) on the r of the '
+               'prediction in each fold of the score; region_median_r, n_vertices_by_region, '
+               'n_vertices_significant_by_region and region_share_significant as for the value, and region_notes for a '
+               f'region with fewer than {FEW_REGION_VERTICES} selected vertices or no value; the regions are those of '
+               'regions.csv of the data plugin, by the atlas labels of vertices.npz; no layer profile (the subject gives '
+               'one prediction). Limit: no error is stated for a region value',
+    'fit': DIRECT_FIT}
+# The parent's statements of a fit that a direct score leaves out (with those of banded_ridge_stated).
+NOT_STATED_DIRECT = ('fit_images',)
+_CLIP_FOLDER = []                   # the temporary folder of the clips of this process (``_clip_folder``)
 STATED = {
     'responses': 'NSD single-trial responses on the fsaverage surface, version 3 (betas_fithrf_GLMdenoise_RR), '
                  'z-scored per vertex within each session',
@@ -261,6 +325,10 @@ STATED_SIGNIFICANCE = (
     'sqrt(folds), one-sided; Benjamini-Hochberg at a false discovery rate of 0.05 over the selected vertices of the '
     'participant (one family per participant; the regions count from it). A vertex without an r or with 3 test images '
     'or fewer in a fold has p = 1. A fact only: it selects no vertex for the value.')
+# The same for a direct score without region values (vertices.npz without the atlas labels): no sentence of regions.
+STATED_SIGNIFICANCE_WITHOUT_REGIONS = STATED_SIGNIFICANCE.replace(
+    '; per region n_vertices_significant_by_region and region_share_significant', '').replace(
+    '; the regions count from it', '')
 STATED_REGIONS = (
     'region_values: the value of the selected vertices in each region, per participant (per_participant) and the mean '
     'over the participants, by the function of the value (_value_of_one_fit: per fit, (median r) squared with its '
@@ -321,6 +389,30 @@ def Allen2022Cortex(participants=None, *, identifier: str, root=None,
                           fit=_fit, value=_signed_r_squared_over_ceiling,
                           stated=partial(_stated, n_images=n_images, all_vertices=all_vertices),
                           units=partial(_units, folds=CUTS[:N_FOLDS]), unit_rule=UNIT_RULE)
+
+
+def Allen2022CortexFsaverage5(participants=PARTICIPANTS, *, identifier: str, root=None,
+                              hemisphere_vertices: int = FSAVERAGE5_VERTICES) -> VoxelBenchmark:
+    """``Allen2022-fMRI-nsd-cortex-shared515`` on the vertices of fsaverage5, for fitted and direct subjects (module
+    docstring, "The fsaverage5 variant").
+
+    Args:
+        participants: the participants scored (default: all 8).
+        identifier: the registry key.
+        root: the packaged folder (default: the place ``package_data`` writes).
+        hemisphere_vertices: the first vertices of each hemisphere that the variant keeps (10,242: fsaverage5).
+    """
+    banded_ridge_stated(ALPHA_GRID)  # the fit needs himalaya: refused before any model pass
+    # The plan counts the vertices of the parent (``_data_plan``): an upper bound of the variant's.
+    return VoxelBenchmark(identifier, region='cortex', participants=participants, bibtex=BIBTEX, measures_ceiling=True,
+                          stimuli=partial(load_stimulus_set, DATA, 515), inputs=('vision:image', 'vision:video'),
+                          form=_shown, data=partial(_data, root=root, hemisphere_vertices=hemisphere_vertices),
+                          consume=_products,
+                          execution_plan={'metric_feature_width': 515, 'part_copy_bytes': 16,
+                                          **_data_plan(participants, root, False, 515)},
+                          fit=_fit, value=_signed_r_squared_over_ceiling, stated=_stated_fsaverage5,
+                          units=partial(_units, folds=CUTS[:N_FOLDS]), unit_rule=UNIT_RULE,
+                          direct=_direct, space='fsaverage')
 
 
 def Allen2022CortexOwnImages(participants=OWN_IMAGES_PARTICIPANTS, *, identifier: str, root=None, images_root=None,
@@ -532,17 +624,21 @@ def _regions(root, vertex: np.ndarray) -> Optional[np.ndarray]:
     return region
 
 
-def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: bool = False) -> dict:
+def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: bool = False,
+          hemisphere_vertices: Optional[int] = None) -> dict:
     """The mean response, the test rows of each fit (``cuts``) and the ceiling of each fit (cuts x vertices) of one
     participant (steps 1-3); rows in stimulus-set order. The target of a fit is made from the mean by ``_z_scored``.
     ``own``: the stimuli are the participant's own images (``train``) and the shared ones (``test``), one fit; the
     repetitions are those of the shared images, and the mean of an own image is its mean over its repetitions
-    (``allen2022-nsd-means``), as the mean of a shared image is."""
+    (``allen2022-nsd-means``), as the mean of a shared image is. ``hemisphere_vertices``: only the vertices of each
+    hemisphere below that number (the fsaverage5 variant)."""
     trials = load_dataset(DATA, participant, -1.0 if all_vertices else NC_THRESHOLD, root=root)
     test = stimuli['split'].values == 'test'
     cuts = [test] if own else _cuts(stimuli)
     shown = stimuli[test] if own else stimuli           # the images whose repetitions are read
     selected = trials['noise_ceiling'].values > NC_THRESHOLD        # the vertices of the fit's penalty and the score
+    if hemisphere_vertices is not None:
+        selected &= trials['vertex_index'].values < hemisphere_vertices
     if not selected.any():
         raise ValueError(f'{participant} has no vertex with a noise ceiling above {NC_THRESHOLD:g} percent: '
                          'nothing to score.')
@@ -578,7 +674,7 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
             counts[:, cut], cube[cut][:, :, full].astype(np.float64)), axis=1) for cut, full in zip(cuts, complete)])}
     return {'stimulus_id': stimuli['stimulus_id'], 'mean': mean, 'test': test, 'cuts': cuts, **drawn,
             'ceiling': np.stack([_internal_consistency(cube if own else cube[cut]) for cut in cuts]),
-            **place, 'selected': selected, 'region': region,
+            **place, 'index': place['vertex'], 'selected': selected, 'region': region,     # index: the direct path
             'facts': {'n_vertices_selected': int(selected.sum()), 'n_images_fitted': int((~test).sum()),
                       'n_images_scored': int(test.sum()),
                       'n_vertices_without_data_in_a_repetition': int(np.isnan(of_selected).any(axis=(0, 1)).sum()),
@@ -667,6 +763,33 @@ def _one_fit(products, target, test, selected, with_data) -> tuple:
         raise ValueError('the fit gave a prediction that is not a number: the response of the subject or the fit '
                          'is not usable.')
     return held, chosen
+
+
+def _direct(prediction, part) -> tuple:
+    """The r of each vertex in each fit (cuts x vertices) of a direct prediction (images x vertices, no fit): on the
+    test images of each cut, against the target of ``_fit`` (``_z_scored``). It keeps on ``part`` what ``_fit`` keeps,
+    without band weights, and the facts lose ``n_images_fitted`` (a part of this run, not the kept one). ``test`` is
+    removed, so the null of the class permutes every image: each one is a test image of a fold, and nothing is
+    fitted."""
+    prediction = np.asarray(prediction)
+    if prediction.dtype.kind != 'f' or not np.isfinite(prediction).all():
+        raise ValueError('the direct prediction holds a value that is not a number: the response of the subject is '
+                         'not usable.')
+    mean, cuts = part['mean'], part['cuts']     # the mean is kept: the null runs the step again on a copy
+    scored = np.logical_or.reduce(cuts[:N_FOLDS])
+    shape = (int(scored.sum()), mean.shape[1])
+    kept, target_kept, fold, r, counted = np.full(shape, np.nan, np.float32), np.full(shape, np.nan, np.float32), \
+        np.zeros(len(scored), dtype=int), [], []
+    for index, test in enumerate(cuts):
+        target = _z_scored(mean, test)[0][test]
+        r.append(_pearson_over_rows_with_data(target, prediction[test]))
+        if index < N_FOLDS:
+            kept[test[scored]], target_kept[test[scored]], fold[test] = prediction[test], target, index + 1
+            counted.append(np.isfinite(target).sum(axis=0))         # the rows of the r
+    part.pop('test', None)
+    part.update(prediction=kept, target=target_kept, fold=fold, n_images_with_data=np.array(counted, dtype=np.int16),
+                direct=True, facts={key: value for key, value in part['facts'].items() if key != 'n_images_fitted'})
+    return np.stack(r), {}
 
 
 def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
@@ -817,8 +940,9 @@ def _per_vertex(part, r) -> dict:
             'r': r if several else r[0], 'ceiling': part['ceiling'] if several else part['ceiling'][0],
             'selected': part['selected'],
             'n_images_with_data': part['n_images_with_data'] if several else part['n_images_with_data'][0],
-            'band_weights': part['band_weights'],       # layers x selected vertices (the vertices of `selected`)
-            'band_layer': part['band_layer'],           # the layer of each row of band_weights
+            # layers x selected vertices (the vertices of `selected`), and the layer of each row; none for a direct score
+            **({'band_weights': part['band_weights'], 'band_layer': part['band_layer']} if 'band_weights' in part
+               else {}),
             'stimulus_id': np.asarray(part['stimulus_id']).astype(str)[scored],   # rows of the next two
             'prediction': part['prediction'],                  # images x vertices
             'target': part['target'],
@@ -858,6 +982,76 @@ def _stated(layers, fitted, *, n_images: int = 515, all_vertices: bool = False) 
                              'before the atlas labels); package the data again for them')
     stated.update(banded_ridge_stated(ALPHA_GRID))
     return dict(ceiling_aggregation='median_over_vertices', per_vertex=per_vertex, layers=layers, **stated)
+
+
+def _stated_fsaverage5(layers, fitted) -> dict:
+    """``_stated`` of the parent with the vertices of the variant. A direct score states no fit: its split, target,
+    error, scene groups and regions are those of a prediction scored on held-out rows (``STATED_DIRECT``), and the
+    statements of a fit or a penalty choice are left out."""
+    stated = dict(_stated(layers, fitted), **STATED_FSAVERAGE5)
+    if any(part.get('direct') for part, _ in fitted.values()):
+        for key in (*banded_ridge_stated(ALPHA_GRID), *NOT_STATED_DIRECT):
+            del stated[key]
+        # Without the atlas labels there are no region values: the absent-atlas sentence of _stated stays, and the
+        # significance names no region count.
+        with_regions = 'region_values' in stated
+        stated.update({key: sentence for key, sentence in STATED_DIRECT.items() if key != 'regions' or with_regions})
+        if not with_regions:
+            stated['significance'] = STATED_SIGNIFICANCE_WITHOUT_REGIONS
+    return stated
+
+
+def _shown(subject) -> tuple:
+    """The form of the images for ``subject`` (``VoxelBenchmark`` ``form``, Contract Rule 5.9): the image itself for a
+    subject that takes images; for one that takes clips only, a still clip of each image (``_clips``)."""
+    from brainscore.presentation import takes_images
+    if takes_images(subject):
+        return (lambda stimuli: stimuli), ['vision:image'], None
+    return _clips, ['vision:video'], dict(CLIP)
+
+
+def _clips(stimuli):
+    """The stimulus set with a still clip of each image (``video_path``) in place of the image; the identifier names
+    the clips. The clips are written once per process into a temporary folder (``_clip_folder``)."""
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    folder = _clip_folder()
+    paths = [str(_still_clip(Path(image), folder)) for image in stimuli['image_path']]
+    shown = StimulusSet(pd.DataFrame(stimuli).drop(columns='image_path').assign(video_path=paths))
+    shown.identifier = f"{stimuli.identifier}-still-clips-{CLIP['duration_s']:g}s"
+    shown.stimulus_paths = dict(zip(shown['stimulus_id'], paths))
+    return shown
+
+
+def _clip_folder() -> Path:
+    """The temporary folder of the clips, made at first use and removed when the process ends: never a data folder."""
+    if not _CLIP_FOLDER:
+        folder = Path(tempfile.mkdtemp(prefix='allen2022-still-clips-'))
+        atexit.register(shutil.rmtree, folder, ignore_errors=True)
+        _CLIP_FOLDER.append(folder)
+    return _CLIP_FOLDER[0]
+
+
+def _still_clip(image: Path, folder: Path) -> Path:
+    """The still clip of ``image`` in ``folder`` (``CLIP``): written once, named by the image's path."""
+    import cv2
+    clip = folder / f'{hashlib.sha1(str(image.resolve()).encode()).hexdigest()[:20]}.mkv'
+    if clip.exists():
+        return clip
+    picture = cv2.imread(str(image), cv2.IMREAD_COLOR)
+    if picture is None:
+        raise ValueError(f'the image {image} cannot be read: no clip can be made of it')
+    height, width = picture.shape[:2]
+    picture = cv2.copyMakeBorder(picture, 0, height % 2, 0, width % 2, cv2.BORDER_REPLICATE)     # even sizes only
+    written = clip.with_suffix('.part.mkv')
+    writer = cv2.VideoWriter(str(written), cv2.VideoWriter_fourcc(*'FFV1'), CLIP['fps'],
+                             (picture.shape[1], picture.shape[0]))
+    if not writer.isOpened():
+        raise RuntimeError('OpenCV cannot write an FFV1 clip here: install an opencv-python build with FFmpeg')
+    for _ in range(CLIP['frames']):
+        writer.write(picture)
+    writer.release()
+    os.replace(written, clip)
+    return clip
 
 
 def _products(stimuli, parts) -> tuple:

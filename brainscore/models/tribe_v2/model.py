@@ -17,6 +17,8 @@ from brainscore.model_helpers.direct import responds_in
 PROGRAM = Path(__file__).with_name('predict.py')    # runs in the environment of the model
 CHECKPOINT = 'facebook/tribev2'
 VERTICES = 20484
+# The regions it answers, each with the same prediction of every vertex: IT (Lahner2024) and the cortex (Allen2022).
+REGIONS = ('IT', 'cortex')
 TIME = ('TRIBE v2 predicts each vertex for each second (1 Hz) of a window of 100 s; its fMRI target was shifted by '
         '5 s in training, so the delay is inside the model. Each clip is shown alone from 0 s, and the value of a clip '
         'is the mean of the predictions of the seconds that hold the clip (the model drops the seconds with no event). '
@@ -53,7 +55,7 @@ def _environment() -> dict:
     return dict(_ENVIRONMENT)
 
 
-tribe_v2 = responds_in('fsaverage5', identifier='tribe-v2', regions=('IT',), inputs={'vision:video'}, time=TIME,
+tribe_v2 = responds_in('fsaverage5', identifier='tribe-v2', regions=REGIONS, inputs={'vision:video'}, time=TIME,
                        training_data=TRAINING_DATA, environment=_environment)(_predict)
 
 
@@ -61,7 +63,7 @@ class TribeV2Fitted(Subject):
     """The prediction as the features of a benchmark's fit."""
     identifier = 'tribe-v2-fitted'
     in_channels = {'vision:video'}
-    out_channels = {'neural:IT'}
+    out_channels = {f'neural:{region}' for region in REGIONS}
 
     def participate(self, session) -> None:
         import pandas as pd
@@ -70,17 +72,20 @@ class TribeV2Fitted(Subject):
         from brainscore_core.streaming import StreamEvent
         from brainscore_core.streaming_helpers import drain_session_inputs
         from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
-        if set(session.outputs or ()) != {'neural:IT'}:
+        outputs = set(session.outputs or ())
+        if not outputs or outputs - self.out_channels:
             raise ExecutionNotFeasibleError(
-                f'tribe-v2-fitted answers only neural:IT; got {sorted(session.outputs or ())}.',
-                channels=set(session.outputs or ()) - {'neural:IT'})
+                f'tribe-v2-fitted answers {sorted(self.out_channels)}; got {sorted(outputs)}.',
+                channels=outputs - self.out_channels)
         clips = {event.meta['stimulus_id']: event.payload for event in drain_session_inputs(session)}
         values = _predict(pd.DataFrame({'stimulus_id': list(clips), 'vision:video': list(clips.values())}))
         note_session(session, provenance={'subject': self.identifier, 'environment': _environment()})
-        session.respond(StreamEvent('neural:IT', NeuroidAssembly(values, dims=['presentation', 'neuroid'], coords={
+        response = NeuroidAssembly(values, dims=['presentation', 'neuroid'], coords={
             'stimulus_id': ('presentation', list(clips)), 'stimulus_index': ('presentation', np.arange(len(clips))),
             'neuroid_id': ('neuroid', [f'fsaverage5.{i}' for i in range(VERTICES)]),
-            'layer': ('neuroid', ['prediction'] * VERTICES)}), None, {}))
+            'layer': ('neuroid', ['prediction'] * VERTICES)})
+        for channel in sorted(outputs):
+            session.respond(StreamEvent(channel, response.copy(), None, {}))
 
 
 def tribe_v2_fitted():

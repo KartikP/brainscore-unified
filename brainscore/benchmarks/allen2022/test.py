@@ -1,8 +1,10 @@
 """The NSD whole-cortex benchmark and its data plugin on small made-up files (no download, no real model)."""
+import hashlib
 import json
 import pickle
 import warnings
 import zlib
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -1138,3 +1140,286 @@ def test_the_score_states_the_significant_vertices_per_participant_region_and_me
         shares.append(facts['share_significant'])
     assert score.attrs['share_significant'] == pytest.approx(np.mean(shares), rel=1e-12)
     assert 'Benjamini-Hochberg' in score.attrs['significance'] and 'region_share_significant' in score.attrs
+
+
+# The fsaverage5 variant on the made-up surface: 40 vertices a hemisphere, of which the first 10 are kept (the 20 of
+# FIVE_VERTICES), as fsaverage5 keeps the first 10,242 of the 163,842 of fsaverage.
+FIVE_VERTICES = np.r_[0:10, 40:50]
+
+
+def _variant(root, participants=('subj01', 'subj02')):
+    return nsd_benchmark.Allen2022CortexFsaverage5(
+        participants, identifier='Allen2022-fMRI-nsd-cortex-shared515-fsaverage5', root=root, hemisphere_vertices=10)
+
+
+# What a full-form score holds apart from the numbers of its random-search fit, which change with the machine.
+_NOT_THE_SAME_ON_EACH_MACHINE = ('code_commits', 'software', 'runtime_sec', 'provenance', 'himalaya_version',
+                                 'fit_backend', 'raw', 'ceiling', 'unit_scores', 'per_participant')
+_FIXED_FACTS = ('n_images_fitted', 'n_images_scored', 'n_vertices_scored', 'n_vertices_selected',
+                'n_vertices_with_own_ceiling', 'n_vertices_without_data_in_a_repetition', 'n_vertices_by_region',
+                'region_notes')
+_FIXED_PER_VERTEX = ('vertex', 'hemisphere', 'vertex_index', 'selected', 'n_images_with_data', 'band_layer',
+                     'stimulus_id')
+
+FULL_FORM_WITHOUT_THE_FIT = '2f5e5512dfea0db2d18bfea61515ed282df4657bf0c85f7bd07d1ca541304532'      # before the variant
+
+
+def _plain(value):
+    if isinstance(value, dict):
+        return {str(key): _plain(item) for key, item in sorted(value.items())}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    return value.item() if isinstance(value, np.generic) else value
+
+
+def _machine_free(score):
+    """SHA-256 of the statements, the structure, the counts and the vertex selection of a full-form score."""
+    shown = {'attrs': {key: _plain(value) for key, value in score.attrs.items()
+                       if key not in _NOT_THE_SAME_ON_EACH_MACHINE},
+             'facts': {name: {'keys': sorted(of), 'fixed': {key: _plain(of[key]) for key in _FIXED_FACTS},
+                              'per_vertex': {key: [str(value.dtype), list(value.shape)] + (
+                                  np.asarray(value).astype(str).tolist() if key in _FIXED_PER_VERTEX else [])
+                                  for key, value in sorted(of['per_vertex'].items())}}
+                       for name, of in sorted(score.attrs['per_participant'].items())}}
+    return hashlib.sha256(json.dumps(shown, sort_keys=True, default=str).encode()).hexdigest()
+
+
+@pytest.mark.parametrize('form, n_images, value, raw, ceiling', [
+    ('shared515', 515, 0.9975500485049233, 0.9864117681980134, 0.975404153297146),
+    ('shared1000', 1000, 0.997188104458224, 0.9869586944580078, 0.9768418977529236),
+    ('full', None, 0.9916797870628422, 0.9823282957077026, 0.9730696908347176)])
+def test_the_parent_forms_keep_their_values_beside_the_variant(request, form, n_images, value, raw, ceiling):
+    # The values of the parent forms before the variant was added; the variant leaves every attribute of them as it
+    # was. The tolerance only allows the rounding of another machine; the full form compares instead what does not
+    # depend on its fit: its ceiling, its target and what it holds apart from the fit (_machine_free).
+    if form == 'full':
+        benchmark = _own(request.getfixturevalue('packaged_own'), layers_per_pass=None)
+    else:
+        benchmark = Allen2022Cortex(('subj01',) if n_images == 1000 else ('subj01', 'subj02'), identifier=form,
+                                    root=request.getfixturevalue('packaged'), n_images=n_images)
+    score = brainscore.score(_model(), benchmark, check_mem=False)
+    if form == 'full':
+        # The random-search fit of the full form differs between machines (up to about 3e-4): no fixed value.
+        assert [float(score), float(score.attrs['raw'])] == pytest.approx([value, raw], rel=1e-2)
+        assert float(score.attrs['ceiling']) == pytest.approx(ceiling, rel=1e-9)
+        assert _machine_free(score) == FULL_FORM_WITHOUT_THE_FIT, 'a statement, count or selection of full changed'
+        facts = score.attrs['per_participant']
+        assert [np.abs(facts[p]['per_vertex']['target']).sum(dtype=np.float64) for p in ('subj01', 'subj02')] == (
+            pytest.approx([963.4459433110896, 916.6599369801115], rel=1e-6))
+        assert [facts[p]['per_vertex']['ceiling'].sum(dtype=np.float64) for p in ('subj01', 'subj02')] == (
+            pytest.approx([57.95879585270752, 57.27174552624034], rel=1e-6))
+    else:
+        assert [float(score), float(score.attrs['raw']), float(score.attrs['ceiling'])] == pytest.approx(
+            [value, raw, ceiling], rel=1e-9)
+    assert benchmark.required_input_channels == {'vision:image'} and 'input_adaptation' not in score.attrs
+    kept = score.attrs['per_participant']['subj01']['per_vertex'] if form == 'full' else score.attrs['per_vertex'][
+        'subj01']
+    assert 'band_weights' in kept and 'direct' not in kept
+
+
+def test_a_fitted_subject_has_on_the_variant_the_r_of_the_parent_on_those_vertices(packaged):
+    images = []
+    original = _Extractor.__call__
+    _Extractor.__call__ = lambda self, stimuli, layers: images.append(list(stimuli['image_path'])) or original(
+        self, stimuli, layers)
+    try:
+        variant = brainscore.score(_model(), _variant(packaged), check_mem=False)
+    finally:
+        _Extractor.__call__ = original
+    parent = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    assert images and images[0] == list(nsd_benchmark.load_stimulus_set(None, None)['image_path'])   # the images
+    for participant in ('subj01', 'subj02'):
+        mine, theirs = variant.attrs['per_vertex'][participant], parent.attrs['per_vertex'][participant]
+        place = np.searchsorted(theirs['vertex'], FIVE_VERTICES)
+        assert list(mine['vertex']) == list(FIVE_VERTICES)
+        np.testing.assert_allclose(mine['r'], theirs['r'][:, place], rtol=1e-9, atol=1e-12)
+        np.testing.assert_array_equal(mine['ceiling'], theirs['ceiling'][:, place])
+        assert variant.attrs['per_participant'][participant]['n_vertices_selected'] == 20
+    table = variant.attrs['unit_scores']
+    assert set(table['space'].values) == {'fsaverage'} and table.sizes == {'fold': 5, 'unit': 40}
+    assert region_score(variant) == float(variant)
+    assert variant.attrs['fit'] == nsd_benchmark.STATED['fit'] and 'himalaya_version' in variant.attrs
+    assert variant.attrs['scored_inputs'] == ['vision:image'] and variant.attrs['input_adaptation'] is None
+    assert 'fsaverage5' in variant.attrs['subset'] and 'neural_response' not in variant.attrs
+
+
+def _direct_subject(monkeypatch, inputs=('vision:image',)):
+    """A made-up subject that predicts the 20 vertices of the made-up fsaverage5 itself (``responds_in``): the signal
+    of subj01, the same for every participant. ``seen`` holds the table of each prediction."""
+    from brainscore.benchmarks import _voxel_benchmark
+    from brainscore.model_helpers import direct
+    monkeypatch.setitem(direct._SPACES, 'fsaverage5', 20)
+    monkeypatch.setattr(_voxel_benchmark, '_FSAVERAGE5_HEMISPHERE', 10)
+    monkeypatch.setattr(_voxel_benchmark, '_FSAVERAGE_HEMISPHERE', N_VERTICES // 2)
+    weights = np.random.default_rng(0).standard_normal((N_LATENT, N_VERTICES))[:, FIVE_VERTICES]
+    seen = []
+
+    @direct.responds_in('fsaverage5', identifier='made-up-direct', regions=('cortex',), inputs=set(inputs),
+                        time='one value for each image, chosen on no row of the benchmark', training_data='none')
+    def predict(stimuli):
+        seen.append(stimuli)
+        return np.array([LATENT[i] for i in stimuli['stimulus_id']]) @ weights
+    return predict, seen
+
+
+def test_a_direct_subject_in_fsaverage5_is_scored_with_no_fit_and_equals_numpy_pearson(packaged, monkeypatch):
+    predict, seen = _direct_subject(monkeypatch)
+    score = brainscore.score(predict(), _variant(packaged), check_mem=False)
+    record = score.attrs['neural_response']
+    assert record['method'] == 'direct' and record['space'] == 'fsaverage5' and record['index_map']
+    assert record['participant_heads'] == 'group' and abs(record['null_raw']) < 0.5 * float(score.attrs['raw'])
+    assert region_score(score) == float(score) and np.isfinite(float(score))
+    assert score.attrs['fit'] == nsd_benchmark.DIRECT_FIT and 'himalaya_version' not in score.attrs
+    assert 'n_images_fitted' not in score.attrs['per_participant']['subj01']
+    assert 'band_weights' not in score.attrs['per_vertex']['subj01'] and len(seen) == 1
+    # The independent check: numpy's Pearson r of the prediction and the mean of the repetitions, fold by fold.
+    stimuli = nsd_benchmark.load_stimulus_set(None, None)
+    predicted = np.array([LATENT[i] for i in stimuli['stimulus_id']]) @ np.random.default_rng(0).standard_normal(
+        (N_LATENT, N_VERTICES))[:, FIVE_VERTICES]
+    table = score.attrs['unit_scores']
+    for participant in ('subj01', 'subj02'):
+        mean = np.load(packaged / participant / 'shared_per_rep.npy').mean(axis=1)[:, FIVE_VERTICES]
+        mean = mean[[IMAGES.index(i) for i in stimuli['stimulus_id']]]
+        mine = table['participant'].values == participant
+        assert list(table['index'].values[mine]) == list(FIVE_VERTICES)
+        for fold in range(1, 6):
+            rows = stimuli['fold'].values == fold
+            expected = [np.corrcoef(mean[rows, v], predicted[rows, v])[0, 1] for v in range(20)]
+            np.testing.assert_allclose(table['r'].values[fold - 1, mine], expected, rtol=1e-5, atol=1e-6)
+
+
+def _texts(value, key=''):
+    """Every string of a score attribute, with its key."""
+    if isinstance(value, str):
+        yield key, value
+    elif isinstance(value, dict):
+        for name, item in value.items():
+            yield from _texts(item, f'{key}/{name}')
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _texts(item, key)
+
+
+def test_a_direct_score_states_no_fit_and_the_fitted_variant_keeps_its_statements(packaged, monkeypatch):
+    fitted = brainscore.score(_model(), _variant(packaged), check_mem=False)
+    predict, _ = _direct_subject(monkeypatch)
+    score = brainscore.score(predict(), _variant(packaged), check_mem=False)
+    for key, sentence in nsd_benchmark.STATED_DIRECT.items():
+        assert score.attrs[key] == sentence and fitted.attrs[key] != sentence, key
+    gone = set(nsd_benchmark.NOT_STATED_DIRECT) | set(nsd_benchmark.banded_ridge_stated(nsd_benchmark.ALPHA_GRID))
+    assert gone <= set(fitted.attrs) and not gone & set(score.attrs)
+    assert 'region_band_weights' in fitted.attrs and 'region_band_weights' not in score.attrs
+    assert {key: fitted.attrs[key] for key in ('split', 'error_method', 'scene_groups', 'fit_images', 'fit')} == {
+        'split': nsd_benchmark.STATED['split'], 'fit': nsd_benchmark.STATED['fit'],
+        **{key: nsd_benchmark.STATED_OF_THE_FOLDS[key] for key in ('error_method', 'scene_groups', 'fit_images')}}
+    # No sentence of the direct score speaks of a fit, a penalty, training images or band weights, but the one that
+    # says there is none.
+    words = ('412', 'inner fold', 'penalt', 'training', 'band weight', 'fit image', 'fitted on', 'each fit', 'the fit')
+    said = [(key, word) for key, sentence in _texts(dict(score.attrs)) if key != '/fit'
+            for word in words if word in sentence.lower()]
+    assert said == []
+
+
+REGION_ATTRS = ('region_values', 'region_median_r', 'n_vertices_by_region', 'n_vertices_significant_by_region',
+                'region_share_significant')
+
+
+@pytest.mark.parametrize('atlas', [True, False])
+def test_the_region_sentences_of_a_direct_score_match_its_region_values(packaged, monkeypatch, atlas):
+    if not atlas:       # packaged before the atlas labels: no region values
+        np.savez(packaged / 'vertices.npz', **{key: value for key, value in np.load(packaged / 'vertices.npz').items()
+                                               if key not in ATLASES})
+    fitted = brainscore.score(_model(), _variant(packaged), check_mem=False)
+    predict, _ = _direct_subject(monkeypatch)
+    score = brainscore.score(predict(), _variant(packaged), check_mem=False)
+    facts = score.attrs['per_participant']['subj01']
+    if atlas:
+        assert score.attrs['regions'] == nsd_benchmark.STATED_DIRECT['regions']
+        assert score.attrs['significance'] == nsd_benchmark.STATED_SIGNIFICANCE
+        assert all(name in score.attrs and name in score.attrs['regions'] for name in REGION_ATTRS)
+        assert set(REGION_ATTRS) <= set(facts) and 'region_band_weights' not in score.attrs
+    else:
+        assert score.attrs['regions'] == fitted.attrs['regions'] and score.attrs['regions'].startswith('no region values')
+        assert score.attrs['significance'] == nsd_benchmark.STATED_SIGNIFICANCE_WITHOUT_REGIONS
+        assert 'region' not in score.attrs['significance']
+        assert not [name for name in score.attrs if name.startswith('region_') or name.endswith('_by_region')]
+        assert not [name for name in facts if 'region' in name]
+    # Each other sentence of a direct score is the same with or without the atlas: those of STATED_DIRECT, and those of
+    # the fitted score that do not speak of the fit or of the regions.
+    for key, sentence in nsd_benchmark.STATED_DIRECT.items():
+        if key != 'regions':
+            assert score.attrs[key] == sentence, key
+    for key in ('responses', 'voxel_selection', 'ceiling_method', 'normalization', 'median_of_vertex_values',
+                'differs_from_brainscore_vision', 'subset', 'space', 'value_method', 'visual_degrees'):
+        assert score.attrs[key] == fitted.attrs[key], key
+    assert score.attrs['layers'] == [] and 'n_images_fitted' not in facts and 'band_weights' not in facts
+
+
+def test_the_stored_target_of_a_direct_score_is_the_mean_standardized_on_the_images_outside_each_fold(packaged,
+                                                                                                         monkeypatch):
+    predict, _ = _direct_subject(monkeypatch)
+    score = brainscore.score(predict(), _variant(packaged), check_mem=False)
+    assert 'outside that fold' in score.attrs['target'] and 'divides by 1' in score.attrs['target']
+    stimuli = nsd_benchmark.load_stimulus_set(None, None)
+    order, fold = [IMAGES.index(i) for i in stimuli['stimulus_id']], stimuli['fold'].values
+    for participant in ('subj01', 'subj02'):
+        kept = score.attrs['per_vertex'][participant]
+        assert list(kept['stimulus_id']) == list(stimuli['stimulus_id'])
+        mean = np.nanmean(np.load(packaged / participant / 'shared_per_rep.npy').astype(np.float64), axis=1)
+        mean = mean[order][:, FIVE_VERTICES]
+        for k in range(1, 6):
+            outside = mean[fold != k]
+            spread = np.nanstd(outside, axis=0)
+            expected = (mean[fold == k] - np.nanmean(outside, axis=0)) / np.where(spread > 0, spread, 1)
+            assert not np.allclose(kept['target'][kept['fold'] == k], mean[fold == k], atol=1e-3)     # not the mean
+            np.testing.assert_allclose(kept['target'][kept['fold'] == k], expected, rtol=1e-5, atol=1e-5)
+
+
+def test_a_direct_subject_stays_refused_on_the_parent_benchmarks(packaged, monkeypatch):
+    predict, seen = _direct_subject(monkeypatch)
+    for benchmark in (_benchmark(packaged), Allen2022Cortex(('subj01',), identifier='Allen2022-fMRI-nsd-cortex-shared1000',
+                                                            root=packaged, n_images=1000)):
+        score = brainscore.score(predict(), benchmark, check_mem=False)
+        assert score.attrs['status'] == 'N/A' and 'no direct step for fsaverage5' in score.attrs['reason']
+    assert seen == []
+
+
+def _images(packaged, size=(11, 15)):
+    """Write a small picture of odd size at each image path of the made-up stimulus set."""
+    import cv2
+    for index, path in enumerate(nsd_benchmark.load_stimulus_set(None, None)['image_path']):
+        cv2.imwrite(path, np.random.default_rng(index).integers(0, 255, (*size, 3), dtype=np.uint8))
+
+
+def test_a_subject_that_takes_clips_only_sees_still_clips_in_a_temporary_place(packaged, monkeypatch):
+    import tempfile
+    pytest.importorskip('cv2')
+    _images(packaged)
+    predict, seen = _direct_subject(monkeypatch, inputs=('vision:video',))
+    score = brainscore.score(predict(), _variant(packaged), check_mem=False)
+    assert score.attrs['scored_inputs'] == ['vision:video'] and score.attrs['input_adaptation'] == nsd_benchmark.CLIP
+    clips = [path for table in seen for path in table['vision:video']]
+    folder = nsd_benchmark._clip_folder()
+    assert clips and all(Path(clip).parent == folder and Path(clip).suffix == '.mkv' for clip in clips)
+    assert Path(tempfile.gettempdir()) in folder.parents and packaged not in folder.parents
+    assert not list(packaged.rglob('*.mkv')) and np.isfinite(float(score))
+    assert set(seen[0].columns) == {'stimulus_id', 'vision:video'}
+
+
+def test_a_still_clip_holds_the_image_in_each_frame_for_its_duration(tmp_path):
+    cv2 = pytest.importorskip('cv2')
+    picture = np.random.default_rng(1).integers(0, 255, (11, 15, 3), dtype=np.uint8)
+    cv2.imwrite(str(tmp_path / 'image.png'), picture)
+    clip = nsd_benchmark._still_clip(tmp_path / 'image.png', tmp_path)
+    capture, frames = cv2.VideoCapture(str(clip)), []
+    while True:
+        ok, frame = capture.read()
+        if not ok:
+            break
+        frames.append(frame)
+    assert capture.get(cv2.CAP_PROP_FPS) == 30 and len(frames) / 30 == nsd_benchmark.CLIP['duration_s'] == 3.0
+    even = np.concatenate([picture, picture[-1:]], axis=0)          # the last row once more: 12 x 15
+    even = np.concatenate([even, even[:, -1:]], axis=1)             # the last column once more: 12 x 16
+    assert all(np.array_equal(frame, even) for frame in frames)
+    written = clip.stat().st_mtime_ns
+    assert nsd_benchmark._still_clip(tmp_path / 'image.png', tmp_path) == clip and clip.stat().st_mtime_ns == written

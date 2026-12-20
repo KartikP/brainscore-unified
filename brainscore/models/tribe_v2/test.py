@@ -52,7 +52,28 @@ def test_the_two_registrations_differ_only_in_the_trait():
     direct, fitted = brainscore.load_model('tribe-v2'), brainscore.load_model('tribe-v2-fitted')
     assert direct.traits == {'units:fsaverage5'} and fitted.traits == set()
     for subject in (direct, fitted):
-        assert subject.in_channels == {'vision:video'} and subject.out_channels == {'neural:IT'}
+        assert subject.in_channels == {'vision:video'} and subject.out_channels == {'neural:IT', 'neural:cortex'}
+
+
+def test_both_take_part_in_the_allen2022_fsaverage5_variant_by_clips_and_not_in_its_parent():
+    from brainscore_core.compatibility import check_compatibility
+    from brainscore.benchmarks._voxel_benchmark import direct_refusal
+    variant = brainscore.load_benchmark('Allen2022-fMRI-nsd-cortex-shared515-fsaverage5')
+    parent = brainscore.load_benchmark('Allen2022-fMRI-nsd-cortex-shared515')
+    for identifier in ('tribe-v2', 'tribe-v2-fitted'):
+        subject = brainscore.load_model(identifier)
+        assert check_compatibility(subject, variant).consumed_inputs == {'vision:video'}
+        assert direct_refusal(subject, variant) is None
+    assert direct_refusal(brainscore.load_model('tribe-v2'), parent) is not None
+    assert brainscore.score('tribe-v2-fitted', parent, check_mem=False).attrs['status'] == 'N/A'    # images only
+
+
+@pytest.mark.parametrize('identifier', ['tribe-v2', 'tribe-v2-fitted'])
+def test_each_region_asked_gets_the_same_prediction(stand_in, identifier):
+    from brainscore_core.streaming_helpers import stimulus_session
+    session = stimulus_session(_clips(['a', 'b']), ['neural:IT', 'neural:cortex'])
+    brainscore.load_model(identifier).participate(session)
+    np.testing.assert_array_equal(session.collect('neural:IT').values, session.collect('neural:cortex').values)
 
 
 @pytest.mark.parametrize('identifier', ['tribe-v2', 'tribe-v2-fitted'])
