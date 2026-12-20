@@ -6,6 +6,7 @@ import importlib
 import importlib.util
 import os
 import re
+import shlex
 from pathlib import Path
 from typing import Dict
 
@@ -109,6 +110,12 @@ def _import_plugin(package: str, folder: str, plugin: str, registries: tuple) ->
                 if source.startswith((f'{name}.', f'{directory}{os.sep}')):
                     dict.__delitem__(registry, key)     # a rollback, not a key deleted on purpose
                     registry._sources.pop(key, None)
+        requirements = directory / 'requirements.txt'
+        if isinstance(error, ModuleNotFoundError) and requirements.is_file():
+            # Nothing installs the requirements of a plugin of brainscore or of an outside package at its load.
+            raise LoadError(f"the plugin {name} failed to import: it needs the package '{error.name or error}', "
+                            f'which is not installed; nothing it registers is loaded. Install the packages that '
+                            f'the plugin lists: `pip install -r {shlex.quote(str(requirements))}`.') from error
         raise LoadError(f'the plugin {name} failed to import ({type(error).__name__}: {error}); '
                         f'nothing it registers is loaded. Repair its import: run '
                         f'`python -c "import {name}"` to see the error.') from error

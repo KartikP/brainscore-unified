@@ -2,6 +2,7 @@
 same text search, imported only when one of its identifiers is asked for, listed with the package as source."""
 import importlib.metadata
 import re
+import shlex
 import subprocess
 import sys
 import textwrap
@@ -216,3 +217,59 @@ def test_the_linter_checks_a_plugin_folder_of_an_outside_package(tmp_path):
     (tmp_path / 'my_lab' / 'models' / 'reader' / '__init__.py').write_text(
         "from brainscore import model_registry\nfor key in ['a']:\n    model_registry[key] = None\n")
     assert any('11.4' in finding for finding in lint([tmp_path / 'my_lab' / 'models' / 'reader']))
+
+
+MISSING = ("from brainscore import model_registry\n"
+           "model_registry['{key}'] = lambda: None\n"
+           "import a_package_that_is_not_installed\n")
+
+
+def _old_text(name, error):
+    return (f'the plugin {name} failed to import ({error}); nothing it registers is loaded. Repair its import: '
+            f'run `python -c "import {name}"` to see the error.')
+
+
+def test_a_plugin_of_brainscore_with_an_absent_package_names_its_requirements_file(tmp_path, own_models):
+    own_models('lab_one', [])
+    folder = tmp_path / 'own' / 'models' / 'lab_one'
+    (folder / '__init__.py').write_text(MISSING.format(key='lab-absent'))
+    (folder / 'requirements.txt').write_text('a_package_that_is_not_installed\n')
+    with pytest.raises(LoadError) as raised:
+        brainscore._plugins._import_plugin('brainscore', 'models', 'lab_one', (model_registry,))
+    assert str(raised.value) == (
+        "the plugin brainscore.models.lab_one failed to import: it needs the package "
+        "'a_package_that_is_not_installed', which is not installed; nothing it registers is loaded. Install the "
+        f"packages that the plugin lists: `pip install -r {shlex.quote(str(folder / 'requirements.txt'))}`.")
+    assert isinstance(raised.value.__cause__, ModuleNotFoundError)
+    assert not dict.__contains__(model_registry, 'lab-absent')
+
+
+def test_an_outside_plugin_with_an_absent_package_gives_a_command_that_the_shell_reads(tmp_path, named, monkeypatch):
+    root = tmp_path / 'a folder'
+    root.mkdir()
+    monkeypatch.syspath_prepend(str(root))
+    _package(root, 'broken_lab', {'bad': MISSING.format(key='broken-absent')})
+    requirements = root / 'broken_lab' / 'models' / 'bad' / 'requirements.txt'
+    requirements.write_text('a_package_that_is_not_installed\n')
+    named('broken_lab')
+    with pytest.raises(LoadError, match='the plugin broken_lab.models.bad failed to import') as raised:
+        brainscore.load_model('broken-absent')
+    command = re.search(r'`(pip install -r .*)`', str(raised.value)).group(1)
+    assert shlex.split(command) == ['pip', 'install', '-r', str(requirements)]
+
+
+@pytest.mark.parametrize('text, requirements, error', [
+    ("raise ImportError('another error')\n", True, 'ImportError: another error'),
+    ("import a_package_that_is_not_installed\n", False,
+     "ModuleNotFoundError: No module named 'a_package_that_is_not_installed'"),
+])
+def test_the_import_error_keeps_its_text_without_both_an_absent_package_and_a_requirements_file(
+        tmp_path, own_models, text, requirements, error):
+    own_models('lab_one', [])
+    folder = tmp_path / 'own' / 'models' / 'lab_one'
+    (folder / '__init__.py').write_text(text)
+    if requirements:
+        (folder / 'requirements.txt').write_text('a_package\n')
+    with pytest.raises(LoadError) as raised:
+        brainscore._plugins._import_plugin('brainscore', 'models', 'lab_one', (model_registry,))
+    assert str(raised.value) == _old_text('brainscore.models.lab_one', error)
