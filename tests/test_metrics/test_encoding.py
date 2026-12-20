@@ -179,6 +179,16 @@ class TestChoosers:
         assert len(tuples) == 60 and tuples == penalty_grid(grid, 4, 60, 0)
         assert all((a,) * 4 in tuples for a in grid)
 
+    @pytest.mark.parametrize('values, n_bands, n_candidates, words', [
+        ([1.0, 1.0, 2.0], 2, 5, 'distinct penalty values'),  # 4 distinct tuples: a draw for 5 never ends
+        ([], 2, None, 'distinct penalty values'),
+        ([1.0, 2.0], 0, None, 'n_bands'),
+        ([1.0, 2.0], 2, 0, 'n_candidates'),
+    ])
+    def test_penalty_grid_refuses_a_grid_it_cannot_give(self, values, n_bands, n_candidates, words):
+        with pytest.raises(ValueError, match=words):
+            penalty_grid(values, n_bands, n_candidates)
+
 
 class TestSplits:
 
