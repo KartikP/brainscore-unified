@@ -11,7 +11,7 @@ is how we show, at a glance, that the unified interface measures something real.
 
 matplotlib only.
 """
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, Optional, Sequence
 
 import numpy as np
 

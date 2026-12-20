@@ -20,7 +20,7 @@ they read the r of one participant from its table of the units (``unit_scores``)
 the mean over the folds, and put each value at its ``index`` in the space (NaN
 where a unit has no row).
 """
-from typing import Optional, Sequence, Tuple
+from typing import Optional, Sequence
 import os
 
 import numpy as np

@@ -35,7 +35,7 @@ the recorder and the pure reconstruction functions need only numpy + torch.
 """
 import json
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np

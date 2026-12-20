@@ -1,5 +1,5 @@
 """Turn-based Gymnasium evaluation with RGB observations and discrete actions."""
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 import numpy as np
 

@@ -18,12 +18,11 @@ Map of the package:
 """
 
 import difflib
-import logging
 import sys
 import time
 from importlib.metadata import PackageNotFoundError as _PackageNotFoundError, version as _version
 from brainscore_core.plugin_management.import_plugin import PluginNotFoundError
-from typing import Dict, Any, Callable, Optional
+from typing import Dict, Any, Callable
 
 from .brainscore_model import BrainScoreModel
 from ._declared import _split_registry, check_loaded, declared_refusal, declares
@@ -52,8 +51,6 @@ __all__ = [
     'CompositeSelector', 'FunctionalSelection', 'IndexSelection', 'LayerSelector', 'RandomSelection',
     'UnitSelection', 'UnitSelector', 'Subject', 'Benchmark', 'Metric', 'Score',
 ]
-
-_logger = logging.getLogger(__name__)
 
 try:
     __version__ = _version('brainscore')    # the version of the installed package

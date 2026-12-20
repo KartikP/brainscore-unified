@@ -8,7 +8,7 @@ weight) for each modality tower, normalized per modality.
 
 matplotlib only.
 """
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, Optional, Sequence
 
 import numpy as np
 

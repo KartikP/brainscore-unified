@@ -5,7 +5,7 @@ form: the rendered frame on ``vision:image`` or the text board on ``text``. The 
 """
 import zlib
 from types import SimpleNamespace
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
 import numpy as np
 
