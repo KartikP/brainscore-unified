@@ -71,7 +71,7 @@ The experiment sends inputs to the subject on named channels; the subject answer
 - [Feature status](reference/features.md): what is core, what is advanced, and what is still experimental.
 - [Answers](reference/answers.md): each response and its channels, how an answer is given and recorded, and the parts of a model that answer.
 - [How a score is made and recorded](reference/scores.md): the steps inside `score`, the memory check, how each metric makes one number, and the record of each score.
-- [Activation caching](reference/caching.md): what the activation cache key holds, its limits, and how to turn it off.
+- [Activation caching](reference/caching.md): what the activation cache key holds and does not hold, when nothing is stored, its limits, and how to turn it off.
 - [Large model downloads](reference/model_downloads.md): the download check of the large checkpoints and how to allow the download.
 - [Tools](reference/tools.md): each tool of an experiment and which ones change the model; linear probe, LEACE, contrastive steering, and attribution and activation patching.
 - [Rules that the code cites](reference/rules.md): each rule that the linter, an error or a comment names by number, and where it is checked.
