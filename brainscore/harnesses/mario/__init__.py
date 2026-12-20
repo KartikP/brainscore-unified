@@ -22,14 +22,13 @@ The same episode: the emulator has no random input, so the level state and the a
 ``_check_level_cleared`` of mario.replays).
 """
 import base64
-import os
 from pathlib import Path
 from typing import Optional
 
 import numpy as np
 
 from brainscore.harnesses._child_process import ChildProcess
-from brainscore.harnesses._environment_folder import Library, RUNTIME_VARIABLES, environment_python, ready_folder
+from brainscore.harnesses._environment_folder import Library, runtime_environment, environment_python, ready_folder
 from brainscore_core.environment import DiscreteSpec
 
 MARIO = Library(
@@ -115,10 +114,9 @@ class RetroEnvironment:
 
     def reset(self, **_):
         self.close()
-        environment = {name: os.environ[name] for name in RUNTIME_VARIABLES if name in os.environ}
         extra = [str(part) for part in self.integration] if self.integration else []
         self._child = ChildProcess([environment_python(self.folder), _WORKER, self.game, self.state, *extra],
-                                   env={**environment, 'PYTHONNOUSERSITE': '1'}, log_directory=self.log_directory,
+                                   env=runtime_environment(), log_directory=self.log_directory,
                                    idle_timeout_s=120).__enter__()
         self.steps, self.trace = 0, []
         row = self._row(self._child.ask({'reset': True}))

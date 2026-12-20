@@ -45,6 +45,14 @@ _COMMAND_TIMEOUT_S = 3600
 # pip's destination (PIP_TARGET, PIP_PREFIX, PIP_ROOT, PIP_USER, a pip configuration file) or
 # git's repository (GIT_DIR, GIT_WORK_TREE) passes.
 RUNTIME_VARIABLES = ('PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR')
+
+
+def runtime_environment() -> dict:
+    """The environment of a child Python: the run-time variables of this process (``RUNTIME_VARIABLES``) and
+    no user site folder (``PYTHONNOUSERSITE``)."""
+    return {**{name: os.environ[name] for name in RUNTIME_VARIABLES if name in os.environ}, 'PYTHONNOUSERSITE': '1'}
+
+
 _PASSED_VARIABLES = RUNTIME_VARIABLES + (
     'SSL_CERT_FILE', 'SSL_CERT_DIR', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE',
     'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy',
