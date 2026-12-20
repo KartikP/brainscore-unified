@@ -383,11 +383,10 @@ class BehavioralReadout:
         probabilities next to a reply are scored first, from the same prompt,
         so the recording is still the prompt pass.
         """
-        from brainscore_core.responses import Choice, Scale, Segments, Text, labels_of
+        from brainscore_core.responses import Choice, Segments
         owner, task, plan = self.owner, self.task, self._plan()
-        response, path, probability_source = task.response, plan.answer_part, plan.probability_part
+        response, path = task.response, plan.answer_part
         layers = {region: list(region_selector(owner, region).layer_paths) for region in regions}
-        labels = labels_of(response)
         # Every trial's prompt is built first, so a bad layout fails before any compute
         # (for a session with its table, the plan built them before the readout fit).
         # The parts see paths that open, and only the columns they read; the stored answer keeps the table.
@@ -396,132 +395,12 @@ class BehavioralReadout:
         prompts, row_labels, axis = trial_prompts(task, shown)
         if isinstance(response, Segments):
             return self._segment_answers(stimuli, shown, prompts, channels, layers)
-        neural, outputs, extras = {}, {}, []
-        rt_source = None   # (float64 probabilities, row validity, record) for a reaction time
-
-        # The outputs each part answers here: what the code below writes from its result.
-        probability_side = [c for c in channels if c in _PROBABILITY_SIDE]
-        answer_side = [c for c in channels if c not in _PROBABILITY_SIDE and c != LOG_PROBABILITIES]
+        # rt_source: (float64 probabilities, row validity, record) for a reaction time, or None
         if path == 'readout':
-            with parts.serving(channels):
-                values, neural = self._read_out_and_record(stimuli, layers)
-            if isinstance(response, Scale):
-                # The readout answers on the task's scale: the regression value is put on the
-                # nearest step (the raw answer keeps it); a value outside the bounds stays.
-                rated, parameters = _on_scale_steps([v for v, _ in values], response)
-                outputs['behavior:rating'] = answers.numbers(
-                    [(v, None) for v in rated], stimuli,
-                    response_record('behavior:rating', 'readout', parameters=parameters),
-                    raw=[v for v, _ in values])
-            else:
-                # The readout's own column order, as before: ties go to its first column.
-                source = np.asarray(values.values)
-                indices, chose = argmax(source)
-                options = values['choice'].values
-                outputs['behavior:choice'] = answers.one_hot(
-                    [str(options[i]) if ok else None for i, ok in zip(indices, chose)],
-                    list(chose), stimuli, row_labels, axis, response_record(
-                        'behavior:choice', 'readout', conversion='argmax',
-                        source_format='behavior:probabilities',
-                        parameters={'tie': 'first', 'option_order': 'readout'}),
-                    raw=answers.source_rows(source),
-                    errors=answers.conversion_errors(chose))
-                if probability_source == 'readout':
-                    rt_source = self._readout_probabilities(
-                        outputs, answers.in_order(values, labels), stimuli)
+            outputs, neural, rt_source, extras = self._readout_answers(stimuli, channels, layers, row_labels, axis)
         else:
-            score_first = path == 'generation' and probability_source == 'likelihood'
-            # Trial history without a reply or likelihood part: the session's plan refused it.
-            remember = owner._memory == 'trial_history'
-
-            def with_history(prompt):
-                return replace(prompt, history=tuple(self.history)) if remember else prompt
-
-            # Within generation: the answer part or the reply part (the plan's decision).
-            by_reply = owner._reply is not None and not plan.by_answer
-            if path == 'likelihood':
-                def call(row, prompt):
-                    parts.note('likelihood', owner._likelihood, serves=channels)
-                    scores = owner._likelihood(with_history(prompt), list(prompt.response.labels))
-                    if remember:
-                        self.history.append((prompt, max(scores, key=scores.get)))
-                    return scores
-            elif by_reply:
-                def call(row, prompt):
-                    shown = with_history(prompt)
-                    # Scoring first keeps the recorded first pass the prompt alone.
-                    if score_first:
-                        parts.note('likelihood', owner._likelihood, serves=probability_side)
-                    scores = (owner._likelihood(shown, list(prompt.response.labels))
-                              if score_first else None)
-                    parts.note('reply', owner._reply, serves=answer_side)
-                    reply, extra = answers.reply_and_meta(owner._reply(shown))
-                    if remember:
-                        self.history.append((prompt, str(reply)))
-                    return reply, scores, extra
-            else:   # a registration's answer: it phrases a Choice itself; the reply is parsed below
-                def call(row, prompt):
-                    # The likelihood scores the prompt first when it owns the probabilities.
-                    if score_first:
-                        parts.note('likelihood', owner._likelihood, serves=probability_side)
-                    scores = (owner._likelihood(prompt, list(prompt.response.labels))
-                              if score_first else None)
-                    parts.note('answer', owner._answer, serves=answer_side)
-                    reply, extra = answers.reply_and_meta(owner._answer(
-                        stimulus_row=row, instruction=task.instruction,
-                        label_set=list(prompt.response.labels)))
-                    return reply, scores, extra
-            replies, neural = per_stimulus(owner, stimuli, layers, call, prompts, shown)
-            scores = None
-            if path == 'generation':
-                replies, scores, extras = (list(column) for column in zip(*replies)) if replies else ([], [], [])
-            if path == 'likelihood':
-                logp = answers.score_rows(replies, row_labels)
-                indices, chose = softmax_argmax(logp)
-                chosen = [options[i] if ok else None
-                          for options, i, ok in zip(row_labels, indices, chose)]
-                outputs['behavior:choice'] = answers.one_hot(
-                    chosen, list(chose), stimuli, row_labels, axis, response_record(
-                        'behavior:choice', 'likelihood', conversion='softmax_argmax',
-                        source_format=LOG_PROBABILITIES),
-                    raw=answers.source_rows(logp), errors=answers.conversion_errors(chose))
-                if LOG_PROBABILITIES in channels:
-                    outputs[LOG_PROBABILITIES] = answers.log_probabilities(
-                        logp, stimuli, axis, response_record(
-                            LOG_PROBABILITIES, 'likelihood', category='model-derived',
-                            parameters=VERBATIM_LOG_PROBABILITIES))
-                if probability_source == 'likelihood':
-                    rt_source = _softmax_probabilities(outputs, logp, stimuli, axis)
-            elif isinstance(response, Text):
-                parsed = [response.parse(reply) for reply in replies]
-                outputs['behavior:text'] = answers.texts(parsed, replies, stimuli)
-            elif isinstance(response, Scale):
-                parsed = [response.parse(reply) for reply in replies]
-                outputs['behavior:rating'] = answers.numbers(
-                    parsed, stimuli, response_record('behavior:rating', 'generation',
-                                                     parsed_by='model'), raw=replies)
-            else:
-                parsed = [prompt.response.parse(str(reply)) for prompt, reply in zip(prompts, replies)]
-                # The declared method of the part that answered (rule 4.11): the answer
-                # part states generation or a method of ANSWER_METHODS; the reply states generation.
-                stated = self.owners.get('behavior:choice')
-                method = stated if not by_reply and stated in ANSWER_METHODS else 'generation'
-                outputs['behavior:choice'] = answers.one_hot(
-                    [label for label, _ in parsed], [label is not None for label, _ in parsed],
-                    stimuli, row_labels, axis,
-                    response_record('behavior:choice', method, parsed_by='model',
-                                    parameters=(VERBATIM_IN_TEMPLATE if response.verbatim
-                                                and owner._reply is not None else None)),
-                    raw=replies, errors=[error for _, error in parsed])
-                if score_first:
-                    rt_source = _softmax_probabilities(
-                        outputs, answers.score_rows(scores, row_labels), stimuli, axis)
-                elif probability_source == 'readout':
-                    with parts.serving(probability_side):    # a separate probability pass
-                        features = self.extract_behavioral_features(stimuli)
-                        parts.note('readout', self.readout_classifier, [owner._behavioral_readout_layer])
-                    rt_source = self._readout_probabilities(outputs, answers.in_order(
-                        self.readout_classifier.predict_proba(features), labels), stimuli)
+            outputs, neural, rt_source, extras = self._prompt_answers(
+                stimuli, shown, prompts, channels, layers, row_labels, axis)
         if isinstance(response, Choice) and response.reaction_time and rt_source is not None:
             # From the probabilities each path read before the response format standard, with their validity.
             outputs['behavior:rt'] = answers.reaction_time(*rt_source, response.reaction_time,
@@ -552,6 +431,165 @@ class BehavioralReadout:
         return ({c: outputs[c] for c in channels},
                 {r: a.assign_attrs(recording={**a.attrs.get('recording', {}), **stamp})
                  for r, a in neural.items()})
+
+    def _readout_answers(self, stimuli, channels, layers, row_labels, axis):
+        """The readout's answers: ``(outputs, neural, rt_source, extras)``, regions recorded
+        during its own extraction."""
+        from brainscore_core.responses import Scale, labels_of
+        response, outputs, rt_source = self.task.response, {}, None
+        with parts.serving(channels):
+            values, neural = self._read_out_and_record(stimuli, layers)
+        if isinstance(response, Scale):
+            # The readout answers on the task's scale: the regression value is put on the
+            # nearest step (the raw answer keeps it); a value outside the bounds stays.
+            rated, parameters = _on_scale_steps([v for v, _ in values], response)
+            outputs['behavior:rating'] = answers.numbers(
+                [(v, None) for v in rated], stimuli,
+                response_record('behavior:rating', 'readout', parameters=parameters),
+                raw=[v for v, _ in values])
+        else:
+            # The readout's own column order, as before: ties go to its first column.
+            source = np.asarray(values.values)
+            indices, chose = argmax(source)
+            options = values['choice'].values
+            outputs['behavior:choice'] = answers.one_hot(
+                [str(options[i]) if ok else None for i, ok in zip(indices, chose)],
+                list(chose), stimuli, row_labels, axis, response_record(
+                    'behavior:choice', 'readout', conversion='argmax',
+                    source_format='behavior:probabilities',
+                    parameters={'tie': 'first', 'option_order': 'readout'}),
+                raw=answers.source_rows(source),
+                errors=answers.conversion_errors(chose))
+            if self._plan().probability_part == 'readout':
+                rt_source = self._readout_probabilities(
+                    outputs, answers.in_order(values, labels_of(response)), stimuli)
+        return outputs, neural, rt_source, []
+
+    def _prompt_answers(self, stimuli, shown, prompts, channels, layers, row_labels, axis):
+        """The answers of a likelihood or generation part, one prompt for each stimulus:
+        ``(outputs, neural, rt_source, extras)``, regions recorded during the prompt pass."""
+        path = self._plan().answer_part
+        call, by_reply, score_first = self._prompt_call(channels)
+        replies, neural = per_stimulus(self.owner, stimuli, layers, call, prompts, shown)
+        if path == 'likelihood':
+            outputs, rt_source = self._likelihood_choice(replies, stimuli, channels, row_labels, axis)
+            return outputs, neural, rt_source, []
+        replies, scores, extras = (list(column) for column in zip(*replies)) if replies else ([], [], [])
+        outputs, rt_source = self._generation_answers(
+            replies, scores, stimuli, prompts, channels, row_labels, axis, by_reply, score_first)
+        return outputs, neural, rt_source, extras
+
+    def _prompt_call(self, channels):
+        """The call that answers one trial's prompt on the plan's path: ``(call, by_reply, score_first)``.
+
+        A likelihood call returns the scores of the options; a generation call returns
+        ``(reply, scores, extra)``, where ``scores`` are the likelihood's, taken first from the
+        same prompt when the likelihood owns the probabilities, else None.
+        """
+        owner, task, plan = self.owner, self.task, self._plan()
+        path = plan.answer_part
+        score_first = path == 'generation' and plan.probability_part == 'likelihood'
+        # Trial history without a reply or likelihood part: the session's plan refused it.
+        remember = owner._memory == 'trial_history'
+        probability_side = [c for c in channels if c in _PROBABILITY_SIDE]
+        answer_side = [c for c in channels if c not in _PROBABILITY_SIDE and c != LOG_PROBABILITIES]
+
+        def with_history(prompt):
+            return replace(prompt, history=tuple(self.history)) if remember else prompt
+
+        def scored_first(prompt):
+            # Scoring first keeps the recorded first pass the prompt alone.
+            if not score_first:
+                return None
+            parts.note('likelihood', owner._likelihood, serves=probability_side)
+            return owner._likelihood(prompt, list(prompt.response.labels))
+
+        # Within generation: the answer part or the reply part (the plan's decision).
+        by_reply = owner._reply is not None and not plan.by_answer
+        if path == 'likelihood':
+            def call(row, prompt):
+                parts.note('likelihood', owner._likelihood, serves=channels)
+                scores = owner._likelihood(with_history(prompt), list(prompt.response.labels))
+                if remember:
+                    self.history.append((prompt, max(scores, key=scores.get)))
+                return scores
+        elif by_reply:
+            def call(row, prompt):
+                shown = with_history(prompt)
+                scores = scored_first(shown)
+                parts.note('reply', owner._reply, serves=answer_side)
+                reply, extra = answers.reply_and_meta(owner._reply(shown))
+                if remember:
+                    self.history.append((prompt, str(reply)))
+                return reply, scores, extra
+        else:   # a registration's answer: it phrases a Choice itself; the reply is parsed below
+            def call(row, prompt):
+                scores = scored_first(prompt)
+                parts.note('answer', owner._answer, serves=answer_side)
+                reply, extra = answers.reply_and_meta(owner._answer(
+                    stimulus_row=row, instruction=task.instruction,
+                    label_set=list(prompt.response.labels)))
+                return reply, scores, extra
+        return call, by_reply, score_first
+
+    def _likelihood_choice(self, replies, stimuli, channels, row_labels, axis):
+        """The choice of the likelihood's scores (and the scores when asked): ``(outputs, rt_source)``."""
+        outputs, rt_source = {}, None
+        logp = answers.score_rows(replies, row_labels)
+        indices, chose = softmax_argmax(logp)
+        chosen = [options[i] if ok else None
+                  for options, i, ok in zip(row_labels, indices, chose)]
+        outputs['behavior:choice'] = answers.one_hot(
+            chosen, list(chose), stimuli, row_labels, axis, response_record(
+                'behavior:choice', 'likelihood', conversion='softmax_argmax',
+                source_format=LOG_PROBABILITIES),
+            raw=answers.source_rows(logp), errors=answers.conversion_errors(chose))
+        if LOG_PROBABILITIES in channels:
+            outputs[LOG_PROBABILITIES] = answers.log_probabilities(
+                logp, stimuli, axis, response_record(
+                    LOG_PROBABILITIES, 'likelihood', category='model-derived',
+                    parameters=VERBATIM_LOG_PROBABILITIES))
+        if self._plan().probability_part == 'likelihood':
+            rt_source = _softmax_probabilities(outputs, logp, stimuli, axis)
+        return outputs, rt_source
+
+    def _generation_answers(self, replies, scores, stimuli, prompts, channels, row_labels, axis, by_reply,
+                            score_first):
+        """The parsed replies of a generation part: ``(outputs, rt_source)``."""
+        from brainscore_core.responses import Scale, Text, labels_of
+        owner, response, outputs, rt_source = self.owner, self.task.response, {}, None
+        if isinstance(response, Text):
+            parsed = [response.parse(reply) for reply in replies]
+            outputs['behavior:text'] = answers.texts(parsed, replies, stimuli)
+        elif isinstance(response, Scale):
+            parsed = [response.parse(reply) for reply in replies]
+            outputs['behavior:rating'] = answers.numbers(
+                parsed, stimuli, response_record('behavior:rating', 'generation',
+                                                 parsed_by='model'), raw=replies)
+        else:
+            parsed = [prompt.response.parse(str(reply)) for prompt, reply in zip(prompts, replies)]
+            # The declared method of the part that answered (rule 4.11): the answer
+            # part states generation or a method of ANSWER_METHODS; the reply states generation.
+            stated = self.owners.get('behavior:choice')
+            method = stated if not by_reply and stated in ANSWER_METHODS else 'generation'
+            outputs['behavior:choice'] = answers.one_hot(
+                [label for label, _ in parsed], [label is not None for label, _ in parsed],
+                stimuli, row_labels, axis,
+                response_record('behavior:choice', method, parsed_by='model',
+                                parameters=(VERBATIM_IN_TEMPLATE if response.verbatim
+                                            and owner._reply is not None else None)),
+                raw=replies, errors=[error for _, error in parsed])
+            if score_first:
+                rt_source = _softmax_probabilities(
+                    outputs, answers.score_rows(scores, row_labels), stimuli, axis)
+            elif self._plan().probability_part == 'readout':
+                probability_side = [c for c in channels if c in _PROBABILITY_SIDE]
+                with parts.serving(probability_side):    # a separate probability pass
+                    features = self.extract_behavioral_features(stimuli)
+                    parts.note('readout', self.readout_classifier, [owner._behavioral_readout_layer])
+                rt_source = self._readout_probabilities(outputs, answers.in_order(
+                    self.readout_classifier.predict_proba(features), labels_of(response)), stimuli)
+        return outputs, rt_source
 
     def _segment_answers(self, stimuli, shown, prompts, channels, layers):
         """Answer a ``Segments`` task with the likelihood's ``segment`` part: one row of log
