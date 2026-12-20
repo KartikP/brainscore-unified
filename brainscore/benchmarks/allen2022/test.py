@@ -1452,6 +1452,6 @@ def xarray_pin_cases():
     yield 'voxel/joined_events', outcome(_joined_events, 'neural:IT', events)
 
 
-@pytest.mark.parametrize('name', pin_names(__file__))
+@pytest.mark.parametrize('name', pin_names('brainscore.benchmarks.allen2022.test'))
 def test_xarray_pin_result(name):
-    check_pin(__file__, xarray_pin_cases, name)
+    check_pin('brainscore.benchmarks.allen2022.test', xarray_pin_cases, name)

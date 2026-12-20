@@ -546,6 +546,6 @@ def xarray_pin_cases():
     yield 'answers/readout_probabilities', outcome(readout_probabilities, readout, stimulus_table())
 
 
-@pytest.mark.parametrize('name', pin_names(__file__))
+@pytest.mark.parametrize('name', pin_names('tests.test_model.test_conformance_t4_formats'))
 def test_xarray_pin_result(name):
-    check_pin(__file__, xarray_pin_cases, name)
+    check_pin('tests.test_model.test_conformance_t4_formats', xarray_pin_cases, name)

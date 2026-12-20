@@ -707,9 +707,9 @@ def xarray_pin_cases():
         yield 'recording/composite_regions', outcome(request.process_composite_regions, None, None)
 
 
-@pytest.mark.parametrize('name', pin_names(__file__))
+@pytest.mark.parametrize('name', pin_names('tests.brainscore_model.test_task_recording_grid'))
 def test_xarray_pin_result(name):
-    check_pin(__file__, xarray_pin_cases, name)
+    check_pin('tests.brainscore_model.test_task_recording_grid', xarray_pin_cases, name)
 
 
 @pytest.mark.parametrize('form', [lambda assembly: assembly, LaterForm], ids=['pinned', 'later'])

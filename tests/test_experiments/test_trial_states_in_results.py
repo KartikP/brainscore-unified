@@ -377,6 +377,6 @@ def xarray_pin_cases():
         trial_state=('presentation', ['ok', 'ok', 'invalid', 'ok'])))
 
 
-@pytest.mark.parametrize('name', pin_names(__file__))
+@pytest.mark.parametrize('name', pin_names('tests.test_experiments.test_trial_states_in_results'))
 def test_xarray_pin_result(name):
-    check_pin(__file__, xarray_pin_cases, name)
+    check_pin('tests.test_experiments.test_trial_states_in_results', xarray_pin_cases, name)

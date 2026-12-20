@@ -377,6 +377,6 @@ def xarray_pin_cases():
     yield 'lahner/participant_mean', outcome(_participant_mean, assembly, ['v1', 'v2'])
 
 
-@pytest.mark.parametrize('name', pin_names(__file__))
+@pytest.mark.parametrize('name', pin_names('brainscore.benchmarks.lahner2024.test'))
 def test_xarray_pin_result(name):
-    check_pin(__file__, xarray_pin_cases, name)
+    check_pin('brainscore.benchmarks.lahner2024.test', xarray_pin_cases, name)

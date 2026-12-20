@@ -155,6 +155,6 @@ def xarray_pin_cases():
     yield 'lahner/read_stimulus_ids_coordinate', outcome(read_stimulus_ids, plain)
 
 
-@pytest.mark.parametrize('name', pin_names(__file__))
+@pytest.mark.parametrize('name', pin_names('brainscore.benchmarks.lahner2024.test_multimodal_benchmark'))
 def test_xarray_pin_result(name):
-    check_pin(__file__, xarray_pin_cases, name)
+    check_pin('brainscore.benchmarks.lahner2024.test_multimodal_benchmark', xarray_pin_cases, name)

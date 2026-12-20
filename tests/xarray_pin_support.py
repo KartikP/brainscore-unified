@@ -3,8 +3,9 @@
 The pins are in ``xarray_pins.json`` beside this file. They were made on xarray 2022.3.0 (numpy 1.26, pandas 2.3)
 with ``python -m tests.test_xarray_pins --write``, before any repair. On a later xarray they show each place where a
 result differs from the frozen one. ``test_xarray_pins.py`` holds the pins of the public sites. A pin of a site that
-only a private name reaches is in a test file of the site's module, which ``PLACES`` names; each such file computes
-its own cases in ``xarray_pin_cases``. The test functions of these files are named ``test_xarray_pin_*`` and
+only a private name reaches is in a test file of the site's module, which ``PLACES`` names by its module name; each
+such file computes its own cases in ``xarray_pin_cases`` and names itself by that key, not by its path, so that it
+finds its pins also where it is installed (the installed-package run collects plugin tests from site-packages). The test functions of these files are named ``test_xarray_pin_*`` and
 ``test_xarray_later_form_*``, so that the forward workflow selects them with ``-k``.
 
 Each result is described in one form for each xarray: an assembly by its class, its dimensions, the index names of
@@ -31,23 +32,22 @@ from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidA
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 PINS_PATH = Path(__file__).parent / 'xarray_pins.json'
-ROOT = Path(__file__).parent.parent
 
-# The test file of each pin of a private site (the other pins are in test_xarray_pins.py).
+# The test module of each pin of a private site (the other pins are in test_xarray_pins.py).
 PLACES = {
-    'tests/brainscore_model/test_session_plan_recordings.py': [
+    'tests.brainscore_model.test_session_plan_recordings': [
         'channels/layer_on_neuroid', 'channels/layer_on_neuroid_part', 'channels/layer_on_presentation'],
-    'tests/brainscore_model/test_task_recording_grid.py': [
+    'tests.brainscore_model.test_task_recording_grid': [
         'recording/same_axes_other_stimulus', 'recording/same_axes_other_units', 'recording/same_axes_other_sizes',
         'recording/gather_region', 'recording/composite_regions', 'dispatch/layers_of_one', 'dispatch/layers_of_two',
         'dispatch/layers_of_other_order', 'dispatch/concat_modalities'],
-    'tests/test_model/test_conformance_t4_formats.py': ['answers/readout_probabilities'],
-    'tests/test_experiments/test_trial_states_in_results.py': ['trials/per_trial_coords'],
-    'brainscore/benchmarks/allen2022/test.py': [
+    'tests.test_model.test_conformance_t4_formats': ['answers/readout_probabilities'],
+    'tests.test_experiments.test_trial_states_in_results': ['trials/per_trial_coords'],
+    'brainscore.benchmarks.allen2022.test': [
         'voxel/unit_names_level', 'voxel/unit_names_single_index', 'voxel/unit_names_none', 'voxel/joined_events'],
-    'brainscore/benchmarks/lahner2024/test_multimodal_benchmark.py': [
+    'brainscore.benchmarks.lahner2024.test_multimodal_benchmark': [
         'lahner/read_stimulus_ids_level', 'lahner/read_stimulus_ids_clip_level', 'lahner/read_stimulus_ids_coordinate'],
-    'brainscore/benchmarks/lahner2024/test.py': ['lahner/participant_mean'],
+    'brainscore.benchmarks.lahner2024.test': ['lahner/participant_mean'],
 }
 
 
@@ -177,9 +177,9 @@ def pins():
     return json.loads(PINS_PATH.read_text())
 
 
-def pin_names(test_file):
-    """The names of the pins of ``test_file`` (none before the first ``--write``)."""
-    return PLACES[Path(test_file).resolve().relative_to(ROOT).as_posix()] if PINS_PATH.is_file() else []
+def pin_names(key):
+    """The names of the pins of the test module ``key`` of ``PLACES`` (none before the first ``--write``)."""
+    return PLACES[key] if PINS_PATH.is_file() else []
 
 
 @functools.lru_cache(maxsize=None)
@@ -193,18 +193,18 @@ def pin_results(cases):
     return results
 
 
-def check_pin(test_file, cases, name):
-    """The result ``name`` of ``cases`` equals its pin; ``cases`` gives exactly the pins of ``test_file``."""
+def check_pin(key, cases, name):
+    """The result ``name`` of ``cases`` equals its pin; ``cases`` gives exactly the pins of the test module ``key``."""
     results = pin_results(cases)
-    assert sorted(results) == sorted(pin_names(test_file))
+    assert sorted(results) == sorted(pin_names(key))
     assert results[name] == pins()['results'][name]
 
 
 def placed_results():
     """The results of the pins of ``PLACES``, each from the cases of its own test file."""
     results = {}
-    for path in PLACES:
-        module = importlib.import_module(path[:-3].replace('/', '.'))
+    for key in PLACES:
+        module = importlib.import_module(key)
         results.update(pin_results(module.xarray_pin_cases))
     return results
 
