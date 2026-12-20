@@ -29,9 +29,7 @@ _COPY = ('copies variables of the user\'s own system to a child process by a lis
          'certificates, proxies, the package index); it reads no Brain-Score setting')
 BY_NO_NAME = {
     ('brainscore/harnesses/_environment_folder.py', 'command_environment'): _COPY,
-    ('brainscore/harnesses/coggym/__init__.py', '_evaluator'): _COPY,
-    ('brainscore/harnesses/nodekit/__init__.py', 'NodeKitEnvironment.child_environment'): _COPY,
-    ('brainscore/harnesses/mario/__init__.py', 'RetroEnvironment.reset'): _COPY,
+    ('brainscore/harnesses/_environment_folder.py', 'runtime_environment'): _COPY,
     ('brainscore/model_helpers/api_behavioral.py', '_make_openai_compatible.call'):
         'the key name is the parameter ``api_key_env``; each string given to it is counted as a read (KEY_PARAMETER)',
 }
