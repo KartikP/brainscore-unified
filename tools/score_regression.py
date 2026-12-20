@@ -658,11 +658,17 @@ def main(argv: Optional[List[str]] = None, scorer: Optional[Callable[[dict], dic
 
 
 def _output_on_an_input(output: str, table_path: Path, tiers_path: Path, baseline: Optional[str]) -> Optional[str]:
-    """The input file that the path ``output`` names (the table, the tiers file or the baseline), or None."""
+    """The input file that the path ``output`` names (the table, the tiers file or the baseline), or None.
+
+    An output that exists is compared with each input as a file (``os.path.samefile``), so another name of the
+    same file (a hard link, other letter case on a file system that ignores case) is found too; an output that
+    does not exist yet is compared by its resolved path."""
     named = Path(output).resolve()
     for name, path in (('the reference table', table_path), ('the tiers file', tiers_path),
                        ('the baseline', baseline)):
-        if path is not None and Path(path).resolve() == named:
+        if path is None:
+            continue
+        if Path(path).resolve() == named or (named.exists() and Path(path).exists() and os.path.samefile(named, path)):
             return f'{name} {path}'
     return None
 
