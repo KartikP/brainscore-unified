@@ -18,8 +18,9 @@ BIBTEX = """TODO: @article{...} citation for the data."""
 
 # 32 stimuli in 4 categories: the metric's default test fold is 10 % of the stimuli,
 # stratified by `object_name`, so it needs one stimulus per category (4 of 32). A
-# correlation on fewer stimuli means nothing and the metric does not warn; with fewer
-# stimuli, set a larger test fold (see the metric in benchmark.py).
+# correlation on fewer stimuli means nothing; the metric only warns when a test fold has
+# fewer than three, and still gives a number. With fewer stimuli, set a larger test fold
+# (see the metric in benchmark.py).
 N_STIMULI, N_NEUROIDS = 32, 16
 CATEGORIES = ['alpha', 'beta', 'gamma', 'delta']
 

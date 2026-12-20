@@ -4,7 +4,7 @@
 
 ## The steps inside `score`
 
-`score` takes registered names or objects that you built yourself. The two arguments also have names: `brainscore.score(model_identifier=..., benchmark_identifier=...)`. A subject with a random policy keeps its random state between runs, so build a new subject for each score.
+`score` takes registered names or objects that you built yourself. The two arguments also have names: `brainscore.score(model_identifier=..., benchmark_identifier=...)`. The random policy of `random_action_policy` (`brainscore.harnesses.grid_game`) takes a new generator at the start of each episode, from its seed and the first board, so each run of a subject gives the same score. A random policy of your own that keeps its random state between runs needs a new subject for each score.
 
 1. **Compatibility check.** The channels that the subject declares are compared with what the benchmark sends and requests. A pair that does not fit gets the N/A result before any compute: `attrs['reason']` says why, and `attrs['missing_channels']` names the channels. A reason can name the registration line to add, for example `behavior_map={'behavior:choice': ('readout', 'argmax')}`. See [Core concepts, section 6](../concepts.md#6-compatibility).
 2. **Memory check.** One stimulus runs, to estimate the memory that the full benchmark needs. See [Memory check](#memory-check).
@@ -124,14 +124,14 @@ A score of a model that predicts brain units itself (the trait `units:<space>`, 
 | `index_map` | `None` when the prediction is in the space of the data; else the sentence of the exact map (fsaverage5 into fsaverage) |
 | `participant_heads` | `group` (one prediction, compared with each participant) or `own` (one head for each participant) |
 | `time`, `training_data` | the two sentences of the model |
-| `null_raw` | the raw value with the held-out rows of the prediction permuted among themselves (seed 0): near 0 shows a correct unit order |
+| `null_raw` | the raw value with the held-out stimulus rows of the prediction permuted among themselves (seed 0), so that each stimulus gets the prediction of another: near 0 shows that the score depends on which stimulus each prediction belongs to |
 | `null_raw_reason` | `None`, or why the null could not be computed (then `null_raw` is `None`; the score stands) |
 
 `unit_scores` and `unit_rule` are the same as for a fitted score, so `region_score(score) == float(score)` holds. A fitted score has no `neural_response`. `score()` gives N/A, before any compute, for a subject with a `units:` trait on a benchmark that has no direct step for its space.
 
 ## How a score was produced
 
-Every score from `score` names the pair and its check: `model_identifier`, `benchmark_identifier`, `entry_point`, `compatibility`, `requested_outputs`, `subject_traits` and `trial_memory`. It also records how it was made:
+Every score that `score` computes names the pair and its check: `model_identifier`, `benchmark_identifier`, `entry_point`, `compatibility`, `requested_outputs`, `subject_traits` and `trial_memory`. It also records how it was made. An N/A result made before any compute names only the pair, with `status`, `reason` and `missing_channels`, and has none of the attributes below:
 
 | Attribute | What it holds |
 | --- | --- |

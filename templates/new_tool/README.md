@@ -2,7 +2,8 @@
 
 A tool is equipment attached to an experiment: it observes the run (inputs, outputs,
 layer activity) or changes the subject through a declared channel. This template observes
-the outputs and returns the mean response of each recorded region. See
+the outputs and returns, for each recorded region, the mean response of its latest output batch
+(a later batch replaces it; one batch when the stimuli go in one pass). See
 `docs/guides/extend.md` ("A new tool") for the event keys and `docs/guides/experiments.md`
 for experiments.
 

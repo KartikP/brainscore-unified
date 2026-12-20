@@ -1,8 +1,10 @@
 """TODO: one-line description of what your metric measures and WHICH alignment
 axis it is (predictivity / representational / topographic / behavioral / causal).
 
-A metric compares two assemblies and returns a Score in roughly [0, 1] (1 = identical,
-0 = no match). It must NOT depend on a particular model — only on the two assemblies.
+A metric compares two assemblies and returns a Score (here a mean Pearson r in [-1, 1]:
+1 = identical, 0 = no match). It must NOT depend on a particular model — only on the two
+assemblies. This example compares rows by position: give it two assemblies in the same
+`presentation` order (for example, both sorted by `stimulus_id`).
 
 **This file runs as-is.** It implements mean per-unit Pearson correlation — a real, if
 plain, predictivity metric that scores identical inputs at 1.0 and unrelated inputs near

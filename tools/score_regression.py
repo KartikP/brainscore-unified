@@ -7,7 +7,8 @@
 
 Rows: the tier's rows of ``--machine`` in ``tests/fixtures/regression-tiers.json``, or the ids
 ``<kind>:<subject>:<benchmark>`` of ``--rows``; ``--pairs`` adds pairs the table does not hold
-(``reported``). A new process first records the environment; with ``--require-bit-for-bit`` a
+(``reported``) to the rows of ``--rows``. ``--rows`` or ``--pairs`` replaces the tier's rows: ``--pairs``
+alone scores only its pairs. A new process first records the environment; with ``--require-bit-for-bit`` a
 fingerprint or accelerator that differs from a selected reference row stops the run (exit 3,
 nothing scored). A ``planned`` entry of a tier is printed as "planned, not run" and listed in the
 result; it is never scored and never changes the exit code (a planned legacy row is scored only

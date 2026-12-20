@@ -1,7 +1,8 @@
 """TODO: one-line description of what your tool observes or changes.
 
 A tool is equipment attached to an experiment. This one watches the outputs of a run and
-keeps, for each recorded region, the mean response over stimuli and units.
+keeps, for each recorded region, the mean response over the stimuli and units of the
+latest output batch of that region: a later batch replaces it.
 
 **This file runs as-is.** `region_means(subject, stimuli, regions)` runs a passive
 experiment with the tool and returns `{region: mean}`. Replace `on_event` with your own

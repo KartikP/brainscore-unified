@@ -72,7 +72,7 @@ It prints `no finding`, or one line for each finding with the file, the line and
 ## What nothing checks for you
 
 - **The identifier is the same in two places**: the key of the registry line and `IDENTIFIER` in `model.py`. The command writes both. If you change one, change the other: `load_model` raises `LoadError` when they differ.
-- **Responses are matched to stimuli by `stimulus_id`**, never by position (the row number). The response row with `stimulus_id` `cat` goes with the measured row whose `stimulus_id` is `cat`, also when that is measured row 5 and not row 1. A wrapper copies the `stimulus_id` of each row to its response. Your own code that builds a response must do the same.
+- **Responses are matched to stimuli by `stimulus_id`** in the registered regression metrics, such as `pls`, not by position (the row number). The response row with `stimulus_id` `cat` goes with the measured row whose `stimulus_id` is `cat`, also when that is measured row 5 and not row 1. A metric that compares arrays by position needs both in the same order. A wrapper copies the `stimulus_id` of each row to its response. Your own code that builds a response must do the same.
 - **The column name tells the model what each stimulus is**: `image_path` for pictures, `sentence` for text, `audio_path` for sound, `video_path` for clips. A file path in a column that is not on the list in [Try it on your own images](#try-it-on-your-own-images) does not reach the model.
 - **The layer map is a hypothesis.** A layer that does not exist fails when the model is built, with close matches. Whether the layer is a good choice for the region, only a benchmark can tell. To choose layers from data, see [The layer for a region](#the-layer-for-a-region).
 

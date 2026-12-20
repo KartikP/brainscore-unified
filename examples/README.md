@@ -16,7 +16,7 @@ The linear probe, LEACE and contrastive steering are shown in [Lesson 12](../not
 
 | Script | What it tests |
 | --- | --- |
-| `interpretability_qualification.py`, with `interpretability_models.json` (the models to put on the machine first) | The linear probe, LEACE and contrastive steering on real pretrained models |
+| `interpretability_qualification.py`, with `interpretability_models.json` (the models to put on the machine first); run it with `RESULTCACHING_DISABLE=1` and `--model`, `--snapshot` and `--out` | The linear probe, LEACE and contrastive steering on real pretrained models |
 | `coggym_toolbox.py`, `native_environment_toolbox.py`, with `example_qualification.py` (their shared checks and report) | Recording and changing a model while it does a task |
 | [`external_environment_checks/`](external_environment_checks/README.md) | Long runs, tool effects and independent workers, with a fixed stand-in model |
 

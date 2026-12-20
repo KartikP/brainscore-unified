@@ -57,7 +57,7 @@ The other terms, one line per term, alphabetical:
 | **`SessionProtocol`** | A protocol that creates a fresh session for each repetition and resets the subject around it. |
 | **`StateChange`** | The payload of an intervention: apply a change to a selection, or undo one by its handle. |
 | **Task** | The `TaskContext` of a session, given as `task`: what the subject is asked to do. |
-| **`TaskContext`** | The instruction (or `task_type='passive'`), the form of the answer (`Choice`, `Scale`, `Text`) and the `fitting_stimuli` for a readout. |
+| **`TaskContext`** | The instruction (or `task_type='passive'`), the form of the answer (`Choice`, `Scale`, `Text`, `Segments`) and the `fitting_stimuli` for a readout. |
 | **`UnitSelection`** | A recipe for choosing units (`IndexSelection`, `RandomSelection`, `FunctionalSelection`) that resolves to a `Selection`. |
 | **Verbatim, log probabilities** | `Choice(verbatim=True)` shows the trial text exactly as given; `behavior:log_probabilities` gives each option's summed log probability from a `likelihood` part. |
 | **Wrapper** | An extractor shipped with Brain-Score: `PytorchWrapper`, `VLMVisionWrapper`, `VLMVideoWrapper`, `VideoWrapper`, `TextWrapper`, `AudioWrapper`. |
@@ -177,7 +177,8 @@ class ToyReadingTimes(Benchmark):
 Before a benchmark runs, Brain-Score compares declarations only:
 
 - every requested output channel must be in the subject's `out_channels`;
-- at least one provided input channel must be in the subject's `in_channels`;
+- at least one provided input channel must be in the subject's `in_channels`, and it must be a stimulus: an `instruction` alone does not make a pair applicable;
+- every input that the benchmark names in `essential_input_channels` must be in the subject's `in_channels`;
 - every input the subject requires must be provided;
 - for every requested output listed in the subject's `output_inputs`, the subject must take in at least one of its listed inputs.
 

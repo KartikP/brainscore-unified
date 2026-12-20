@@ -266,7 +266,7 @@ replay = Experiment(subject=subject, protocol=replay_sessions(result.directory),
 print(compare_outputs(result.directory, replay.directory)['equal'])   # True
 ```
 
-Replay sends the saved inputs again. It does not re-run a simulator; in closed-loop tasks the new actions do not change the saved observations. Reattach intervention tools explicitly when replaying.
+Replay sends the saved inputs again. It does not re-run a simulator; in closed-loop tasks the new actions do not change the saved observations. It applies no intervention: the replay above has no `Intervene`, so its `silenced` repetitions run on the unchanged subject, and `equal` is `True` only because silencing layer3 did not change these choices. To replay a change, attach the same `Intervene` tool to the replay.
 
 The output folder holds `experiment.json` (setup, status, provenance), `result.json`, and `inputs_outputs/` (events and arrays). A tool's `.identifier` is the tool identifier and identifies the tool; its `.name` is the label of this instance in the record: the setup lists each tool with both (`tool_identifier` and `name`), and each event that a tool publishes states both (`tool_identifier` and `source`). Without `output_dir`, that folder is temporary and is deleted with the result; replay and inspection need a kept run, so pass `output_dir` or call `result.save(path)` first. A failed run stays readable for diagnosis in a folder you named; `RunRecord.inspect(path)` reports what survived an interrupted run.
 

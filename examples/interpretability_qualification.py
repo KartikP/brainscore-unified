@@ -2,6 +2,11 @@
 
 Stage the files in interpretability_models.json first. No causal ground truth or
 minimum probe accuracy is assumed. Reports distinguish checks from diagnostics.
+
+    RESULTCACHING_DISABLE=1 python examples/interpretability_qualification.py \
+        --model <key of interpretability_models.json> --snapshot <staged model folder> --out <new folder>
+
+Without RESULTCACHING_DISABLE=1 the run fails its first check. The report is <new folder>/qualification.json.
 """
 import argparse
 from contextlib import contextmanager
