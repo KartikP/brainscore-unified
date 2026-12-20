@@ -153,6 +153,128 @@
   },
   "version": 1
  },
+ "one_layer_pca": {
+  "cases": {
+   "conv_fc": {
+    "coords": {
+     "channel": [
+      [
+       "neuroid"
+      ],
+      "int64",
+      "66c20cd6a318de860ded3f2dca632dd6ff2632103f962f533af4acc8ce38a608"
+     ],
+     "channel_x": [
+      [
+       "neuroid"
+      ],
+      "float64",
+      "59cd1c1533c5cbc93a087f7a995f7ac840082e7b722dd99b27b998c09ebca614"
+     ],
+     "channel_y": [
+      [
+       "neuroid"
+      ],
+      "float64",
+      "59cd1c1533c5cbc93a087f7a995f7ac840082e7b722dd99b27b998c09ebca614"
+     ],
+     "layer": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "31dd0c877b1c65799f7c05bf554d74340455e668a00ce760291c6d9b70466c4c"
+     ],
+     "microsaccade_shift_x_degrees": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "microsaccade_shift_x_pixels": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "microsaccade_shift_y_degrees": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "microsaccade_shift_y_pixels": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "model": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "eef7e4fd19257acac12454b840263069940b427ff6188230172bc21cb3561005"
+     ],
+     "neuroid_id": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "44cafd731e7661521658ede9269eb9d36ad59d826dde2b358e14e8e911637979"
+     ],
+     "neuroid_num": [
+      [
+       "neuroid"
+      ],
+      "int64",
+      "66c20cd6a318de860ded3f2dca632dd6ff2632103f962f533af4acc8ce38a608"
+     ],
+     "stimulus_path": [
+      [
+       "presentation"
+      ],
+      "object",
+      "9b3c46e62d8ba80e4dbbecbeac25adf658985be5388dad7034394adb9fa7b752"
+     ]
+    },
+    "dims": [
+     "presentation",
+     "neuroid"
+    ],
+    "dtype": "float32",
+    "shape": [
+     3,
+     6
+    ],
+    "values": [
+     -0.10387563705444336,
+     1.7298524379730225,
+     -3.28662371635437,
+     -11.0,
+     -8.21875,
+     -0.171875,
+     2.1528661251068115,
+     2.5727853775024414,
+     -1.834926724433899,
+     -10.296875,
+     -5.765625,
+     -0.015625,
+     -8.448665618896484,
+     1.8384572267532349,
+     1.32404625415802,
+     -2.046875,
+     1.859375,
+     -3.890625
+    ]
+   }
+  },
+  "version": null
+ },
  "text": {
   "cases": {
    "last_token": {
@@ -612,6 +734,441 @@
    }
   },
   "version": 1
+ },
+ "vision_helper": {
+  "cases": {
+   "duplicate_paths": {
+    "coords": {
+     "channel": [
+      [
+       "neuroid"
+      ],
+      "int64",
+      "ef2442507d6dc6d4176f5ed231efef1fd9903884f340175b6520739ee849b9ca"
+     ],
+     "channel_x": [
+      [
+       "neuroid"
+      ],
+      "float64",
+      "337fe49a257169eab93207cec8b386db50c0d73d6b00fae6022fc6720e9903ce"
+     ],
+     "channel_y": [
+      [
+       "neuroid"
+      ],
+      "float64",
+      "3de7db22e9eab2f2844d652fb80f6e4e3a6bf69a81e7b6a0934ef77df9ad7600"
+     ],
+     "layer": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "7aeb1a8ce8464fd0a3e4e8c5e970b73c414b20cdaa7ba058e61542ddeb79734d"
+     ],
+     "microsaccade_shift_x_degrees": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "dfac241f0ff7f5b4c266b67068907137d4c44f545d954f91fc230c835b470ffb"
+     ],
+     "microsaccade_shift_x_pixels": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "dfac241f0ff7f5b4c266b67068907137d4c44f545d954f91fc230c835b470ffb"
+     ],
+     "microsaccade_shift_y_degrees": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "dfac241f0ff7f5b4c266b67068907137d4c44f545d954f91fc230c835b470ffb"
+     ],
+     "microsaccade_shift_y_pixels": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "dfac241f0ff7f5b4c266b67068907137d4c44f545d954f91fc230c835b470ffb"
+     ],
+     "model": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "0611f21fca77c041df283c4d169fcafcba5aafc328a51aa61cfb34a9d87df77c"
+     ],
+     "neuroid_id": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "9b6a88065e2220a5828195bc6319c1e0513c574584afdfeef7339c1f84300c58"
+     ],
+     "neuroid_num": [
+      [
+       "neuroid"
+      ],
+      "int64",
+      "3fd5261b2c04293a2a0ec6f3edb2fb46b285a5453c1c310a10dce3b0eda2b1f7"
+     ],
+     "stimulus_path": [
+      [
+       "presentation"
+      ],
+      "object",
+      "afe3930049c1f6a96f61da4eff2a5efde311737bedfd0f66814f041f4252350d"
+     ]
+    },
+    "dims": [
+     "presentation",
+     "neuroid"
+    ],
+    "dtype": "float32",
+    "shape": [
+     5,
+     21
+    ],
+    "values": "41e9e50a2120d1f4843ad526dca6ec090c5827af9576ce98bdad563bad67b629"
+   },
+   "plain": {
+    "coords": {
+     "channel": [
+      [
+       "neuroid"
+      ],
+      "int64",
+      "ef2442507d6dc6d4176f5ed231efef1fd9903884f340175b6520739ee849b9ca"
+     ],
+     "channel_x": [
+      [
+       "neuroid"
+      ],
+      "float64",
+      "337fe49a257169eab93207cec8b386db50c0d73d6b00fae6022fc6720e9903ce"
+     ],
+     "channel_y": [
+      [
+       "neuroid"
+      ],
+      "float64",
+      "3de7db22e9eab2f2844d652fb80f6e4e3a6bf69a81e7b6a0934ef77df9ad7600"
+     ],
+     "layer": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "7aeb1a8ce8464fd0a3e4e8c5e970b73c414b20cdaa7ba058e61542ddeb79734d"
+     ],
+     "microsaccade_shift_x_degrees": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "microsaccade_shift_x_pixels": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "microsaccade_shift_y_degrees": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "microsaccade_shift_y_pixels": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "model": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "0611f21fca77c041df283c4d169fcafcba5aafc328a51aa61cfb34a9d87df77c"
+     ],
+     "neuroid_id": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "9b6a88065e2220a5828195bc6319c1e0513c574584afdfeef7339c1f84300c58"
+     ],
+     "neuroid_num": [
+      [
+       "neuroid"
+      ],
+      "int64",
+      "3fd5261b2c04293a2a0ec6f3edb2fb46b285a5453c1c310a10dce3b0eda2b1f7"
+     ],
+     "stimulus_path": [
+      [
+       "presentation"
+      ],
+      "object",
+      "9b3c46e62d8ba80e4dbbecbeac25adf658985be5388dad7034394adb9fa7b752"
+     ]
+    },
+    "dims": [
+     "presentation",
+     "neuroid"
+    ],
+    "dtype": "float32",
+    "shape": [
+     3,
+     21
+    ],
+    "values": "b9790785814dcb49decffd12c01692ff3a06ea0ded626a2abf71ac507e80e8c7"
+   },
+   "stimulus_set": {
+    "coords": {
+     "channel": [
+      [
+       "neuroid"
+      ],
+      "int64",
+      "ef2442507d6dc6d4176f5ed231efef1fd9903884f340175b6520739ee849b9ca"
+     ],
+     "channel_x": [
+      [
+       "neuroid"
+      ],
+      "float64",
+      "337fe49a257169eab93207cec8b386db50c0d73d6b00fae6022fc6720e9903ce"
+     ],
+     "channel_y": [
+      [
+       "neuroid"
+      ],
+      "float64",
+      "3de7db22e9eab2f2844d652fb80f6e4e3a6bf69a81e7b6a0934ef77df9ad7600"
+     ],
+     "image_path": [
+      [
+       "presentation"
+      ],
+      "object",
+      "9b3c46e62d8ba80e4dbbecbeac25adf658985be5388dad7034394adb9fa7b752"
+     ],
+     "label": [
+      [
+       "presentation"
+      ],
+      "object",
+      "d254c97e414305f100a593e9a58140d996b06a202dafff92555080c7d1d851d9"
+     ],
+     "layer": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "7aeb1a8ce8464fd0a3e4e8c5e970b73c414b20cdaa7ba058e61542ddeb79734d"
+     ],
+     "microsaccade_shift_x_degrees": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "microsaccade_shift_x_pixels": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "microsaccade_shift_y_degrees": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "microsaccade_shift_y_pixels": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "model": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "0611f21fca77c041df283c4d169fcafcba5aafc328a51aa61cfb34a9d87df77c"
+     ],
+     "neuroid_id": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "9b6a88065e2220a5828195bc6319c1e0513c574584afdfeef7339c1f84300c58"
+     ],
+     "neuroid_num": [
+      [
+       "neuroid"
+      ],
+      "int64",
+      "3fd5261b2c04293a2a0ec6f3edb2fb46b285a5453c1c310a10dce3b0eda2b1f7"
+     ],
+     "stimulus_id": [
+      [
+       "presentation"
+      ],
+      "object",
+      "532b18dbd1e7bcdc59354f6f122fb419c22d14542c9838fa6479765b1de468a9"
+     ]
+    },
+    "dims": [
+     "presentation",
+     "neuroid"
+    ],
+    "dtype": "float32",
+    "shape": [
+     3,
+     21
+    ],
+    "values": "b9790785814dcb49decffd12c01692ff3a06ea0ded626a2abf71ac507e80e8c7"
+   }
+  },
+  "version": null
+ },
+ "vision_pca": {
+  "cases": {
+   "conv_fc": {
+    "coords": {
+     "channel": [
+      [
+       "neuroid"
+      ],
+      "int64",
+      "66c20cd6a318de860ded3f2dca632dd6ff2632103f962f533af4acc8ce38a608"
+     ],
+     "channel_x": [
+      [
+       "neuroid"
+      ],
+      "float64",
+      "59cd1c1533c5cbc93a087f7a995f7ac840082e7b722dd99b27b998c09ebca614"
+     ],
+     "channel_y": [
+      [
+       "neuroid"
+      ],
+      "float64",
+      "59cd1c1533c5cbc93a087f7a995f7ac840082e7b722dd99b27b998c09ebca614"
+     ],
+     "layer": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "31dd0c877b1c65799f7c05bf554d74340455e668a00ce760291c6d9b70466c4c"
+     ],
+     "microsaccade_shift_x_degrees": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "microsaccade_shift_x_pixels": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "microsaccade_shift_y_degrees": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "microsaccade_shift_y_pixels": [
+      [
+       "presentation"
+      ],
+      "float64",
+      "c8a5e790e02c8e64e04af754891c532e27eb87ad41a5e8281bf358d3a7cbb0da"
+     ],
+     "model": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "eef7e4fd19257acac12454b840263069940b427ff6188230172bc21cb3561005"
+     ],
+     "neuroid_id": [
+      [
+       "neuroid"
+      ],
+      "object",
+      "44cafd731e7661521658ede9269eb9d36ad59d826dde2b358e14e8e911637979"
+     ],
+     "neuroid_num": [
+      [
+       "neuroid"
+      ],
+      "int64",
+      "66c20cd6a318de860ded3f2dca632dd6ff2632103f962f533af4acc8ce38a608"
+     ],
+     "stimulus_path": [
+      [
+       "presentation"
+      ],
+      "object",
+      "9b3c46e62d8ba80e4dbbecbeac25adf658985be5388dad7034394adb9fa7b752"
+     ]
+    },
+    "dims": [
+     "presentation",
+     "neuroid"
+    ],
+    "dtype": "float32",
+    "shape": [
+     3,
+     6
+    ],
+    "values": [
+     -0.10387563705444336,
+     1.7298524379730225,
+     -3.28662371635437,
+     -11.0,
+     -8.21875,
+     -0.171875,
+     2.1528661251068115,
+     2.5727853775024414,
+     -1.834926724433899,
+     -10.296875,
+     -5.765625,
+     -0.015625,
+     -8.448665618896484,
+     1.8384572267532349,
+     1.32404625415802,
+     -2.046875,
+     1.859375,
+     -3.890625
+    ]
+   }
+  },
+  "version": null
  },
  "vlm_vision": {
   "cases": {
