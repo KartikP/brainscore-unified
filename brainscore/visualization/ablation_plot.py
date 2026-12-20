@@ -14,6 +14,7 @@ and reusable in any notebook or the website pipeline.
 from typing import Dict, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from brainscore.visualization._plot_io import _save_figure
 
 
 __all__ = ['ablation_effect_bar', 'response_heatmap', 'before_after_difference']
@@ -72,11 +73,7 @@ def ablation_effect_bar(conditions: Dict[str, Union[Sequence[float], Tuple[float
         ax.set_title(title, fontsize=11)
     ax.spines[['top', 'right']].set_visible(False)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
 
 
 def response_heatmap(activations: np.ndarray, *, title: Optional[str] = None,
@@ -100,11 +97,7 @@ def response_heatmap(activations: np.ndarray, *, title: Optional[str] = None,
         ax.set_title(title, fontsize=11)
     fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
 
 
 def before_after_difference(intact: np.ndarray, lesioned: np.ndarray, *,
@@ -132,8 +125,4 @@ def before_after_difference(intact: np.ndarray, lesioned: np.ndarray, *,
     if title:
         fig.suptitle(title, fontsize=12)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)

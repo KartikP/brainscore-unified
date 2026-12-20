@@ -11,6 +11,7 @@ matplotlib only.
 from typing import Dict, Optional, Sequence
 
 import numpy as np
+from brainscore.visualization._plot_io import _save_figure
 
 
 __all__ = ['layer_modality_heatmap', 'layer_unit_heatmap']
@@ -69,11 +70,7 @@ def layer_modality_heatmap(contribution: Dict[str, Sequence[float]], *,
     cb = fig.colorbar(im, ax=ax, fraction=0.025, pad=0.02)
     cb.set_label(cbar_label, fontsize=9)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
 
 
 def layer_unit_heatmap(unit_predictivity, *, layer_labels=None,
@@ -124,8 +121,4 @@ def layer_unit_heatmap(unit_predictivity, *, layer_labels=None,
     cb = fig.colorbar(im, ax=ax, fraction=0.02, pad=0.02)
     cb.set_label(cbar_label, fontsize=9)
     fig.tight_layout()
-    if out_png:
-        fig.savefig(out_png, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        return out_png
-    return fig
+    return _save_figure(fig, out_png)
