@@ -358,7 +358,8 @@ def cortical_surface_map(parcel_values: np.ndarray, *, n_parcels: int = 1000,
 
 def _prepare_movie_frames(parcel_values_t, n_parcels: int, times, vmin, vmax, share_scale: bool, symmetric: bool,
                           out_dir, prefix: str, title_fmt):
-    """``(values (T, n_parcels), vmin, vmax, [(title, png path or None) of each frame])`` of a movie, its folder made.
+    """``(values (T, n_parcels), vmin, vmax, frame)`` of a movie, its folder made; ``frame(i)`` gives the title and
+    the png path (or None) of frame ``i``, so that each frame reads its time only when it is drawn.
 
     With ``share_scale``, a bound not given is taken over all frames: ``symmetric``, ``vmax`` the 98th percentile of
     ``|values|`` and ``vmin = -vmax``; else the 2nd and 98th percentiles of the values."""
@@ -384,9 +385,11 @@ def _prepare_movie_frames(parcel_values_t, n_parcels: int, times, vmin, vmax, sh
     times = list(times) if times is not None else list(range(T))
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
-    shown = [(title_fmt.format(t=times[i]) if title_fmt else None,
-              os.path.join(out_dir, f'{prefix}_{i:03d}.png') if out_dir else None) for i in range(T)]
-    return arr, vmin, vmax, shown
+
+    def frame(i: int):
+        return (title_fmt.format(t=times[i]) if title_fmt else None,
+                os.path.join(out_dir, f'{prefix}_{i:03d}.png') if out_dir else None)
+    return arr, vmin, vmax, frame
 
 
 def cortical_surface_movie(parcel_values_t: np.ndarray, *, times: Optional[Sequence[float]] = None,
@@ -409,10 +412,11 @@ def cortical_surface_movie(parcel_values_t: np.ndarray, *, times: Optional[Seque
     each frame (seconds); ``title_fmt`` formats it. Returns the list of PNG paths
     (when ``out_dir`` is given) or the list of matplotlib Figures.
     """
-    arr, vmin, vmax, shown = _prepare_movie_frames(parcel_values_t, n_parcels, times, vmin, vmax, share_scale,
+    arr, vmin, vmax, frame = _prepare_movie_frames(parcel_values_t, n_parcels, times, vmin, vmax, share_scale,
                                                    False, out_dir, prefix, title_fmt)
     frames = []
-    for i, (title, png) in enumerate(shown):
+    for i in range(arr.shape[0]):
+        title, png = frame(i)
         frames.append(cortical_surface_map(
             arr[i], n_parcels=n_parcels, networks=networks, resolution=resolution,
             hemi=hemi, view=view, cmap=cmap, threshold=threshold,
@@ -642,10 +646,11 @@ def glass_brain_movie(parcel_values_t: np.ndarray, *,
     ``times`` labels each frame; ``title_fmt`` formats it. Returns the list of
     PNG paths (when ``out_dir`` is given) or the list of nilearn displays.
     """
-    arr, vmin, vmax, shown = _prepare_movie_frames(parcel_values_t, n_parcels, times, vmin, vmax, share_scale,
+    arr, vmin, vmax, frame = _prepare_movie_frames(parcel_values_t, n_parcels, times, vmin, vmax, share_scale,
                                                    symmetric, out_dir, prefix, title_fmt)
     frames = []
-    for i, (title, png) in enumerate(shown):
+    for i in range(arr.shape[0]):
+        title, png = frame(i)
         frames.append(glass_brain_map(
             arr[i], n_parcels=n_parcels, networks=networks, display_mode=display_mode,
             cmap=cmap, vmin=vmin, vmax=vmax, plot_abs=plot_abs, title=title,
@@ -680,10 +685,11 @@ def quickbrain_outline_movie(parcel_values_t: np.ndarray, *,
     (seconds); ``title_fmt`` formats it. Returns the list of PNG paths (when
     ``out_dir`` is given) or the list of quickbrain Figures.
     """
-    arr, vmin, vmax, shown = _prepare_movie_frames(parcel_values_t, n_parcels, times, vmin, vmax, share_scale,
+    arr, vmin, vmax, frame = _prepare_movie_frames(parcel_values_t, n_parcels, times, vmin, vmax, share_scale,
                                                    symmetric, out_dir, prefix, title_fmt)
     frames = []
-    for i, (title, png) in enumerate(shown):
+    for i in range(arr.shape[0]):
+        title, png = frame(i)
         frames.append(quickbrain_outline_map(
             arr[i], n_parcels=n_parcels, networks=networks, cmap=cmap,
             vmin=vmin, vmax=vmax, title=title, out_png=png, **quickbrain_kwargs))
