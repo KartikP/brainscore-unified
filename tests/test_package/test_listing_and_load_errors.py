@@ -320,12 +320,13 @@ _REGISTERED = {
         'Algonauts2027-mario', 'Algonauts2027-mario3', 'Algonauts2027-shinobi', 'EWoK-core-1.0', 'Lahner2024-fMRI', 'Lahner2024-fMRI-timeresolved', 'Lahner2024-fMRI-timeresolved-events',
         'Lahner2024-fMRI-timeresolved-motion', 'LeBel2023-UTS03', 'Sun2025-second-order-motion', 'Yeatman2021',
         'allen2022-nsd', 'allen2022-nsd-means', 'allen2022-nsd-noise-ceiling', 'cneuromod-mario', 'cneuromod-things',
-        'things-eeg2'},
+        'hebart2023-things-fmri', 'things-eeg2'},
     'stimulus set': {
         'Algonauts2025-friends', 'Algonauts2025-friends-s7', 'Algonauts2025-ood', 'Algonauts2027-mario',
         'Algonauts2027-mario3', 'Algonauts2027-shinobi', 'BOLDMoments', 'EWoK-core-1.0',
         'LeBel2023-UTS03', 'LeBel2023-UTS03-words', 'Sun2025-second-order-motion', 'Yeatman2021', 'allen2022-nsd',
-        'allen2022-nsd-1000', 'allen2022-nsd-images', 'cneuromod-mario', 'cneuromod-things', 'things-eeg2'},
+        'allen2022-nsd-1000', 'allen2022-nsd-images', 'cneuromod-mario', 'cneuromod-things', 'hebart2023-things-fmri',
+        'things-eeg2'},
 }
 
 
@@ -358,7 +359,7 @@ def test_the_builders_that_a_refusal_names_are_those_that_write_the_refused_name
     assert 'It has no local build' in _local_build('allen2022-nsd-1000', stimuli)
     assert 'package allen2022-nsd-images' in _local_build('allen2022-nsd-images', stimuli)
     assert 'package allen2022-nsd ' in _local_build('allen2022-nsd')
-    for name in ('cneuromod-things', 'things-eeg2'):        # the THINGS images: the things-images builder
+    for name in ('cneuromod-things', 'hebart2023-things-fmri', 'things-eeg2'):     # the THINGS images: things-images
         assert _local_build(name, stimuli) == (
             f'Build it locally with: python -m brainscore.data package {name} (its README.md, section Rebuild, '
             f'names the source and its terms). It also needs the THINGS images: python -m brainscore.data package '
