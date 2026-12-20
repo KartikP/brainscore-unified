@@ -63,6 +63,9 @@ def lana_mask(top_fraction=DEFAULT_TOP_FRACTION, atlas_dir=None):
         raise ValueError(f'top_fraction must be in (0, 1]; got {top_fraction}')
     probabilities = lana_probabilities(atlas_dir)
     n_selected = int(round(len(probabilities) * top_fraction))
+    if n_selected == 0:      # the cutoff would be the smallest value: every vertex
+        raise ValueError(f'top_fraction {top_fraction} of {len(probabilities)} vertices selects no vertex; '
+                         f'give at least 1/{len(probabilities)}')
     cutoff = np.partition(probabilities, -n_selected)[-n_selected]
     mask = probabilities >= cutoff
     return mask
