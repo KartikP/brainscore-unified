@@ -286,9 +286,9 @@ def test_a_missing_unrecorded_or_changed_image_is_refused_by_name(tmp_path, monk
 
 
 def test_the_record_of_the_real_build_holds_every_packaged_file_of_the_three_participants():
-    """``data_packaging/expected.json``, copied from the lines of the cloud build: for each participant the layout, the
-    brain mask, the voxel table (one row per brain-mask voxel) and 12 sessions of 820 trials, and the two shared
-    tables; each file with its sha1, its size and an exact digest of its values (none for the mask, read as bytes)."""
+    """``data_packaging/expected.json`` records the sha1, the size and the exact content digest of the 47 files of the
+    hosted build: for each participant the layout, the brain mask, the voxel table (one row per brain-mask voxel) and
+    12 sessions of 820 trials, and the two shared tables (no digest for the mask, read as bytes)."""
     record = json.loads(data.EXPECTED.read_text())
     assert list(record) == [data.NAME]
     files = record[data.NAME]
@@ -311,9 +311,9 @@ def test_the_record_of_the_real_build_holds_every_packaged_file_of_the_three_par
 
 
 def test_the_image_list_of_this_plugin_records_each_other_image_once():
-    """``things_images_sha1.csv``, copied from the lines of the cloud run that checked the images of images_THINGS.zip:
-    the 4,420 images of THINGS-fMRI that the CNeuroMod list (exemplars 01 to 06) does not record, each once with a
-    sha1; with that list, the loader has a sha1 for each of the 8,740 images of the stimulus set and none twice."""
+    """``things_images_sha1.csv`` records the sha1 of 4,420 images, taken from the files of images_THINGS.zip: the
+    images of THINGS-fMRI that the CNeuroMod list (exemplars 01 to 06) does not record, each once; with that list,
+    the loader has a sha1 for each of the 8,740 images of the stimulus set and none twice."""
     own = pd.read_csv(data.OWN_IMAGE_CHECKSUMS)
     shared = pd.read_csv(data.IMAGE_CHECKSUMS[0])
     assert list(own.columns) == ['stimulus_id', 'sha1'] and len(own) == 4_420 and own['stimulus_id'].is_unique
