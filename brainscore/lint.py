@@ -12,6 +12,7 @@ The finders that the tests of the repository also run are in ``brainscore.valida
 rule has one finder. A static read cannot see what needs a run: that a declaration is true, a value made
 at run time, an import reached through a library module, a score.
 """
+import argparse
 import ast
 import sys
 from pathlib import Path
@@ -232,7 +233,11 @@ def _heavy_imports(folder, own, trees=None):
 
 
 def _main(argv=None) -> int:
-    folders = (sys.argv[1:] if argv is None else argv) or None
+    parser = argparse.ArgumentParser(prog='python -m brainscore.lint', description=__doc__.split('\n\n', 1)[1],
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('folder', nargs='*', help='a plugin folder, such as brainscore/models/my_model; with none, '
+                                                  'every plugin folder of the package is read')
+    folders = parser.parse_args(argv).folder or None
     try:
         findings = lint(folders)
     except ValueError as error:
