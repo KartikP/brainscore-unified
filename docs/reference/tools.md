@@ -34,7 +34,7 @@ Targets are layer paths or `Selection` objects, the same ones used in [Perturb a
 | `intervene` | Sends one `StateChange` (lesion, stimulation or pharmacological) with `apply_state_change` to the subject's own `intervention` part, and undoes it at the end of each matching repetition. The subject must declare that channel (`BrainScoreModel(intervention={'lesion': part})`); other subjects are refused before the run. |
 | `record-io`, `record-activity`, `record-neural`, `record-behavior`, `record-reasoning`, `record-percept`, `linear-probe` | Change nothing; they record. |
 
-Load each with `load_tool('<tool identifier>', **configuration)`; `list_tools()` names them all. [Two ways to change activity](#two-ways-to-change-activity) compares the two ways in more detail.
+Load each with `load_tool('<tool identifier>', **configuration)`; `list_tools()` lists them all, in a table of `identifier` and `source`. [Two ways to change activity](#two-ways-to-change-activity) compares the two ways in more detail.
 
 ### Two ways to change activity
 

@@ -41,7 +41,7 @@ def built(identifier, subject):
     return load_tool(identifier, **configuration), 3
 
 
-SHIPPED = list_tools()    # the tool identifiers of the registry
+SHIPPED = tuple(list_tools()['identifier'])    # the tool identifiers of the registry
 TASK_TOOLS = ('intervene', 'record-behavior', 'record-neural')    # they need a task and a subject's own channels
 
 

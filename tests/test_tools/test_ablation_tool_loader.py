@@ -54,7 +54,7 @@ def test_a_loaded_tool_is_the_existing_class_with_the_same_configuration(tool, a
     assert (loaded.name, loaded.phase) == (name, phase)
     assert loaded.describe() == constructed().describe()
     assert loaded is not load_tool(tool, **arguments)    # a fresh instance each time
-    assert tool in list_tools()
+    assert tool in set(list_tools()['identifier'])
 
 
 def test_loaded_and_constructed_ablation_have_identical_filtered_results(tmp_path):

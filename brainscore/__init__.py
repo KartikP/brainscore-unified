@@ -127,15 +127,10 @@ def list_data():
     return pd.concat(tables, ignore_index=True)
 
 
-def list_tools() -> tuple:
-    """Every tool ``load_tool`` can find, as a sorted tuple of tool identifiers. Nothing is imported to
-    list them."""
-    outside = {identifier for package in _plugin_packages()[1:]
-               for identifier in _outside_identifiers(package, tool_registry)}
-    _check_one_package_each(tool_registry)
-    return tuple(sorted(set(dict.keys(tool_registry))
-                        | set(_registered(tool_registry._package, tool_registry._folder, tool_registry._name))
-                        | outside))
+def list_tools():
+    """Every tool identifier ``load_tool`` can find, as a table of ``identifier`` and ``source`` (unified,
+    or the name of an outside package). Nothing is imported to list them."""
+    return _listing(tool_registry)
 
 
 def _not_found(kind: str, identifier: str, sources: str, folder: str, listing: str = '',
