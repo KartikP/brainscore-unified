@@ -24,21 +24,27 @@ Any other change of a public name, of behavior or of the score of an existing pa
   is verified against an independent run.
 - New benchmark `Hebart2023-fMRI-things-cortex` and data set `hebart2023-things-fmri` (THINGS-fMRI, Hebart et al.
   2023): every brain-mask voxel of 3 participants, each in its own T1w space, fitted from the model's `cortex` layers; a
-  voxel counts when its released test-set noise ceiling is above 10 percent. The loader fetches the public hosted copy;
-  a local build from OpenNeuro is read in its place. Limit: the test images are new images of concepts that are also in
+  voxel counts when its released test-set noise ceiling is above 10 percent and its r is finite. A file of a local build
+  from OpenNeuro is read first when it is there; else the loader fetches the public hosted copy, the default of a new
+  installation. Limit: the test images are new images of concepts that are also in
   the fit, not new concepts. See the [benchmark page](brainscore/benchmarks/hebart2023/README.md).
 - New benchmark `Allen2022-fMRI-nsd-cortex-shared515-fsaverage5`: `Allen2022-fMRI-nsd-cortex-shared515` on the 20,484
   vertices of fsaverage5. A subject that takes clips only sees each image as a still clip of 3 s (`input_adaptation`).
   The values of the parent forms do not change.
 - Models that predict the units of a brain space themselves: `responds_in` (`brainscore.model_helpers.direct`) gives
-  the trait `units:<space>`. Such a subject is scored with no fit (a direct step) by the two Lahner2024 clip forms and
-  the Allen2022 fsaverage5 variant, and is N/A on every other benchmark; its score states `neural_response`. New models
+  the trait `units:<space>`. Such a subject is scored with no fit (a direct step) only by a benchmark whose channels it
+  matches and that states a direct step for its space, or for a space with an exact index map from it: today the two
+  Lahner2024 clip forms and the Allen2022 fsaverage5 variant, for `units:fsaverage5` (and `units:fsaverage` on the
+  Allen2022 variant). Each other pair, for example a `units:fsaverage6` subject, is N/A; a direct score states
+  `neural_response`. New models
   `tribe-v2` (direct) and `tribe-v2-fitted`. Limit: a Lahner2024 score of TRIBE v2 is not a score on unseen videos,
   because the Lahner2024 test-set videos are in its training runs. The metric `direct_comparison` is removed. See
   [the tribe-v2 page](brainscore/models/tribe_v2/README.md).
 - The activation cache key holds the code of each class of the model (its `_VERSION`, else the version of its library,
-  else the syntax of its files: every `.py` file of a model plugin folder but `test.py`), the path and the contents of
-  each input file, and a record of each write (`<entry>.writes.jsonl`). Each stored activation misses one time after
+  else the syntax of its files: every `.py` file of a model plugin folder but `test.py`), and the path and the contents of
+  each input file. Each write to a local store also appends one line to a separate file beside the entry
+  (`<entry>.writes.jsonl`), after the save; it is not part of the key, no lookup reads it, and an S3 store writes none.
+  Each stored activation misses one time after
   this change and is computed again. Limit: a class with `_VERSION` whose values move with no raise of the number gives
   the stored values where no reference case or score regression runs the changed code. Limit: the key does not see a
   data file, an environment variable, a seed, the thread count, a GPU kernel or a library edited in place at one
