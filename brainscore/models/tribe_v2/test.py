@@ -21,10 +21,11 @@ STAND_IN = textwrap.dedent('''
     import numpy as np
     request = json.loads(open(sys.argv[1]).read())
     assert request['checkpoint'] == 'facebook/tribev2'
+    assert request['revision'] == 'f894e783020944dcd96e5568550afe2aa9743f9f'
     values = np.stack([np.random.default_rng(zlib.crc32(stimulus_id.encode())).standard_normal(20484)
                        for stimulus_id, path in request['clips']]).astype(np.float32)
     np.save(sys.argv[2], values)
-    json.dump({'python': 'stand-in', 'clips': [path for _, path in request['clips']]},
+    json.dump({'python': 'stand-in', 'revision': request['revision'], 'clips': [path for _, path in request['clips']]},
               open(sys.argv[2].rsplit('.', 1)[0] + '.json', 'w'))
 ''')
 
@@ -84,6 +85,69 @@ def test_the_second_process_answers_each_clip_in_order(stand_in, identifier):
     np.testing.assert_array_equal(response.transpose('presentation', 'neuroid').values[0], first)
 
 
+def test_the_request_names_the_pinned_revision_and_the_provenance_states_it(stand_in):
+    from brainscore.models.tribe_v2 import model
+    assert model.REVISION == 'f894e783020944dcd96e5568550afe2aa9743f9f'
+    neural_response(brainscore.load_model('tribe-v2'), _clips(['a']), ['neural:IT'])
+    assert model._environment()['revision'] == model.REVISION
+
+
+@pytest.fixture
+def fake_hub(monkeypatch, tmp_path):
+    """``snapshot_download`` and ``TribeModel`` as fakes that record their calls: no network, no weights."""
+    import types
+    calls = {}
+    folder = tmp_path / 'snapshot'
+
+    def snapshot_download(repo_id, **kwargs):
+        calls['download'] = dict(kwargs, repo_id=repo_id)
+        return str(folder)
+
+    class TribeModel:
+        @classmethod
+        def from_pretrained(cls, checkpoint_dir, **kwargs):
+            calls['load'] = dict(kwargs, checkpoint_dir=checkpoint_dir)
+            return cls()
+
+        def predict(self, events, verbose):
+            segments = [types.SimpleNamespace(timeline=timeline) for timeline in events['timeline']]
+            return [np.full(20484, index, dtype=np.float32) for index in range(len(segments))], segments
+
+    monkeypatch.setitem(sys.modules, 'huggingface_hub', types.SimpleNamespace(snapshot_download=snapshot_download))
+    monkeypatch.setitem(sys.modules, 'tribev2', types.SimpleNamespace(TribeModel=TribeModel))
+    return calls, folder
+
+
+def _run_predict(tmp_path, **request):
+    import json
+    from brainscore.models.tribe_v2 import predict
+    request_path, output = tmp_path / 'request.json', tmp_path / 'prediction.npy'
+    request_path.write_text(json.dumps(dict({'clips': [['a', '/clips/a.mp4'], ['b', '/clips/b.mp4']],
+                                             'checkpoint': 'facebook/tribev2', 'cache': str(tmp_path / 'cache')},
+                                            **request)))
+    predict.main(str(request_path), str(output))
+    return np.load(output), json.loads(output.with_suffix('.json').read_text())
+
+
+def test_the_program_downloads_the_two_files_at_the_revision_and_loads_the_local_folder(fake_hub, tmp_path):
+    calls, folder = fake_hub
+    revision = 'f894e783020944dcd96e5568550afe2aa9743f9f'
+    values, versions = _run_predict(tmp_path, revision=revision)
+    assert calls['download'] == {'repo_id': 'facebook/tribev2', 'revision': revision,
+                                 'allow_patterns': ['config.yaml', 'best.ckpt'], 'cache_dir': str(tmp_path / 'cache')}
+    assert calls['load']['checkpoint_dir'] == str(folder) and calls['load']['checkpoint_name'] == 'best.ckpt'
+    assert versions['revision'] == revision and versions['checkpoint'] == 'facebook/tribev2'
+    assert values.shape == (2, 20484) and values[1, 0] == 1
+
+
+@pytest.mark.parametrize('revision', [None, 'main', 'f894e78', 'F894E783020944DCD96E5568550AFE2AA9743F9F'])
+def test_the_program_refuses_a_request_with_no_full_revision_before_any_download(fake_hub, tmp_path, revision):
+    calls, _ = fake_hub
+    with pytest.raises(ValueError, match='full commit of the checkpoint'):
+        _run_predict(tmp_path, **({} if revision is None else {'revision': revision}))
+    assert calls == {}
+
+
 def test_without_the_model_environment_the_error_names_the_variable(monkeypatch):
     monkeypatch.delenv('TRIBE_V2_PYTHON', raising=False)
     with pytest.raises(RuntimeError, match='TRIBE_V2_PYTHON'):
@@ -120,6 +184,7 @@ def test_the_folder_never_calls_the_transcription_path_and_holds_no_weight_or_to
     files = {path.name for path in FOLDER.iterdir() if path.is_file()}
     assert files <= {'__init__.py', 'model.py', 'predict.py', 'test.py', 'README.md', 'model_environment.txt'}
     text = ' '.join((FOLDER / name).read_text() for name in files - {'test.py'})
+    text = text.replace("'best.ckpt')", "')", 1)        # the one name of the file in the model repository
     assert not re.search(r'hf_[A-Za-z0-9]{20,}|\.(ckpt|safetensors|pt|bin)\b', text)     # no token, no weight file
     readme = ' '.join((FOLDER / 'README.md').read_text().split())
     assert 'CC BY-NC 4.0' in readme and 'Download them on the machine that scores, for scoring only' in readme

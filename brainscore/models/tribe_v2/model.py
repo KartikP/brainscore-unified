@@ -16,6 +16,9 @@ from brainscore.model_helpers.direct import responds_in
 
 PROGRAM = Path(__file__).with_name('predict.py')    # runs in the environment of the model
 CHECKPOINT = 'facebook/tribev2'
+# The full commit of CHECKPOINT that each prediction loads (the commit of the recorded scores of 2026-12-19 and -20).
+# A new upload to the model repository changes nothing until this line changes.
+REVISION = 'f894e783020944dcd96e5568550afe2aa9743f9f'
 VERTICES = 20484
 # The regions it answers, each with the same prediction of every vertex: IT (Lahner2024) and the cortex (Allen2022).
 REGIONS = ('IT', 'cortex')
@@ -39,7 +42,7 @@ def _predict(stimuli) -> np.ndarray:
         request.write_text(json.dumps({
             'clips': [[str(stimulus_id), str(path)] for stimulus_id, path in zip(stimuli['stimulus_id'],
                                                                                   stimuli['vision:video'])],
-            'checkpoint': CHECKPOINT,
+            'checkpoint': CHECKPOINT, 'revision': REVISION,
             'cache': os.environ.get('TRIBE_V2_CACHE', str(Path.home() / '.cache' / 'tribe-v2'))}))
         subprocess.run([python, str(PROGRAM), str(request), str(output)], check=True)
         values = np.load(output)

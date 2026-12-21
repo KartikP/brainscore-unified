@@ -38,7 +38,9 @@ Any other change of a public name, of behavior or of the score of an existing pa
   Allen2022 variant). Each other pair, for example a `units:fsaverage6` subject, is N/A; a direct score states
   `neural_response`. New models
   `tribe-v2` (direct) and `tribe-v2-fitted`. Limit: a Lahner2024 score of TRIBE v2 is not a score on unseen videos,
-  because the Lahner2024 test-set videos are in its training runs. The metric `direct_comparison` is removed. See
+  because the Lahner2024 test-set videos are in its training runs. Both load the checkpoint `facebook/tribev2` at the
+  pinned commit `f894e783020944dcd96e5568550afe2aa9743f9f` and state it in the provenance. The metric
+  `direct_comparison` is removed. See
   [the tribe-v2 page](brainscore/models/tribe_v2/README.md).
 - The activation cache key holds the code of each class of the model (its `_VERSION`, else the version of its library,
   else the syntax of its files: every `.py` file of a model plugin folder but `test.py`), and the path and the contents of
