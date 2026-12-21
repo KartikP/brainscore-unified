@@ -40,6 +40,7 @@ Seeing which local assets are present, without running anything::
 import logging
 import os
 import pathlib
+import re
 
 from brainscore import LoadError
 from dataclasses import dataclass, field
@@ -87,8 +88,9 @@ class LocalAsset:
     :param why_local: why Brain-Score cannot ship it; shown to the user
     :param source: where to get it
     :param obtain: what to download, in a sentence
-    :param prepare: shell command converting it into the benchmark's format,
-        if conversion is needed. Downloads that are read directly leave this empty.
+    :param prepare: shell command that writes this asset from the download, if the benchmark does not read the
+        download itself: ``python -m brainscore.data package <data identifier>`` reads
+        ``$BRAINSCORE_DATA_HOME/sources/<folder of the build>``. Downloads that are read directly leave this empty.
     :param used_by: registered benchmark identifiers that need it; empty when
         only settings that no registered benchmark uses need it
     """
@@ -108,6 +110,18 @@ class LocalAsset:
     def present(self) -> bool:
         return self.resolved().exists()
 
+    def _build_source(self) -> Optional[pathlib.Path]:
+        """The folder from which ``prepare`` reads the download, when it is the build of a data identifier
+        (``python -m brainscore.data package <data identifier>``); None for a build that fetches its source
+        itself and for another command."""
+        from brainscore import data_builder_registry
+        from brainscore.data.packaging import _identifiers_of, source_folder
+        command = re.match(r'python -m brainscore\.data package (\S+)', self.prepare)
+        if command is None or command.group(1) not in data_builder_registry:
+            return None
+        builder = data_builder_registry[command.group(1)]()
+        return None if builder.fetches else source_folder(builder.folder or _identifiers_of(command.group(1))[0])
+
     def instructions(self) -> str:
         lines = [
             f'{self.name} ({self.kind}) is required but was not found at',
@@ -117,11 +131,17 @@ class LocalAsset:
             f'Get it from: {self.source}',
             f'What to download: {self.obtain}',
             '',
-            f'Then put it at the path above ({HOME_VARIABLE}/{self.name}), or put a link there '
-            f'to where it already is.',
         ]
-        if self.prepare:
-            lines += ['', 'Then convert it:', f'    {self.prepare}']
+        if self.prepare:        # the path above is the output of the command, never the place of the download
+            source = self._build_source()
+            if source is not None:
+                lines += ['Then put it in the source folder of the build:', f'    {source}', '']
+            lines += ['Then run:', f'    {self.prepare}',
+                      f'It writes the files at the path at the top ({HOME_VARIABLE}/{self.name}); the download does not go there. If you already '
+                      'have the files that it writes, put a link there to them.']
+        else:
+            lines += [f'Then put it at the path above ({HOME_VARIABLE}/{self.name}), or put a link there '
+                      f'to where it already is.']
         if self.used_by:
             lines += ['', f'Needed by: {", ".join(self.used_by)}']
         return '\n'.join(lines)

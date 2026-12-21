@@ -120,7 +120,7 @@ print(data_builder_registry['MyStudy2026']().readme('MyStudy2026'))
 
 ## Hosted files and data you may not share
 
-Hosted files are fetched once, checked against a sha1 and cached (see `brainscore/data/lebel2023/hosted.py`). Data you may not redistribute stays local: declare it as a `LocalAsset` in your plugin's `__init__.py`, so users get instructions instead of a missing-file error, and `python -m brainscore.data` lists it. Name the command that prepares it in `prepare`. Its place follows from its name: `$BRAINSCORE_DATA_HOME/<asset name>`. Read the location with `local.path(...)` when the data is needed, not at import. A second asset with the same name is refused.
+Hosted files are fetched once, checked against a sha1 and cached (see `brainscore/data/lebel2023/hosted.py`). Data you may not redistribute stays local: declare it as a `LocalAsset` in your plugin's `__init__.py`, so users get instructions instead of a missing-file error, and `python -m brainscore.data` lists it. Name the command that makes it from the download in `prepare`; the message then sends the user to the source folder of that build, `$BRAINSCORE_DATA_HOME/sources/<folder of the build>`, and not to the place of the asset, which the command writes. The place of the asset follows from its name: `$BRAINSCORE_DATA_HOME/<asset name>`. Read the location with `local.path(...)` when the data is needed, not at import. A second asset with the same name is refused.
 
 ```python
 from brainscore.data import local

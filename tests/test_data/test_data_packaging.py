@@ -774,7 +774,7 @@ def test_the_algonauts_recovery_command_reads_the_folder_the_benchmark_names(tmp
     with pytest.raises(LocalDataMissing) as missing:
         local.check_benchmark_assets('Algonauts2025-friends-sub01')
     # Run the command the message gives, as written, with the folder it names.
-    command = str(missing.value).split('Then convert it:')[1].split('\n')[1].strip()
+    command = str(missing.value).split('Then run:')[1].split('\n')[1].strip()
     assert main(shlex.split(command)[3:]) == 0
     local.check_benchmark_assets('Algonauts2025-friends-sub01')
     assert brainscore.load_dataset('Algonauts2025-friends-sub01', root=prepared).sizes['presentation'] == 3
@@ -1097,7 +1097,7 @@ def test_missing_prepared_data_names_its_place_in_the_data_home_and_the_command(
     with pytest.raises(LocalDataMissing) as missing:
         local.check_benchmark_assets('Algonauts2025-friends-sub01')
     assert str(tmp_path / 'home' / 'algonauts2025-prepared') in str(missing.value)
-    command = str(missing.value).split('Then convert it:')[1].split('\n')[1].strip()
+    command = str(missing.value).split('Then run:')[1].split('\n')[1].strip()
     assert command == 'python -m brainscore.data package Algonauts2025-friends'
 
 
