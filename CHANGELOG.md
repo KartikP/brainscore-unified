@@ -13,6 +13,11 @@ Any other change of a public name, of behavior or of the score of an existing pa
   of this package and of an outside package. Before, a package that the factory imports gave `ModuleNotFoundError`. A
   download with urllib (torchvision weights) that gets no answer, and a Hugging Face file that is neither in the cache
   nor reachable, raise `LoadError` too.
+- `BrainScoreModel(...)` refuses, when it is built, an extractor key that is no input type, a bare torch network, a
+  `behavioral_readout_layer` that the extractor does not have, and a `region_layer_map` that no part of the model reads.
+  Before, such a model failed at its first score or gave a wrong N/A.
+- `python -m brainscore` lists the commands. The benchmark template measures its ceiling from repeated trials and scores
+  against their mean.
 - Benchmarks of many brain units (Allen2022, Lahner2024, LeBel2023, Algonauts2025, Algonauts2027, Paugam2025,
   StLaurent2026) keep the result of each unit in one table, `score.attrs['unit_scores']`, with the rule that makes the
   number from it, `score.attrs['unit_rule']`. The new `region_score(score, mask)` (`brainscore.benchmarks`) gives the

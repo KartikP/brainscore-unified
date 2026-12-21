@@ -323,7 +323,8 @@ class StimulusExtractor:
 
 def test_benchmark_keeps_its_identity_and_scores_a_participate_only_subject(benchmark):
     assert (benchmark.identifier, benchmark.version) == ('your-benchmark', 1)
-    assert benchmark.ceiling.attrs['status'] == 'not_estimated'
+    assert 0.8 < float(benchmark.ceiling) < 1        # split-half reliability of the 4 repetitions
+    assert dict(benchmark._assembly.sizes) == {'presentation': 32, 'neuroid': 16}    # their mean
     assert benchmark.parent == 'neural'
     assert len(benchmark.stimulus_set) == 32
     subject = ParticipateOnlySubject()
@@ -335,8 +336,9 @@ def test_benchmark_keeps_its_identity_and_scores_a_participate_only_subject(benc
     assert list(responses['stimulus_id'].values) == list(benchmark.stimulus_set['stimulus_id'])
     score = benchmark(subject)
     assert np.isfinite(float(score))
-    assert score.attrs['ceiling'] is benchmark.ceiling and 'raw' in score.attrs
-    assert score.attrs['normalized'] is False and float(score) == float(score.attrs['raw'])
+    assert float(score.attrs['ceiling']) == float(benchmark.ceiling) and 'raw' in score.attrs
+    raw = float(score.attrs['raw'])
+    assert score.attrs['normalized'] is True and float(score) == abs(raw) * raw / float(benchmark.ceiling)
     assert float(score) == float(benchmark(ParticipateOnlySubject()))   # deterministic
 
 
@@ -354,7 +356,7 @@ def test_benchmark_scores_a_model_as_the_earlier_template_did(benchmark):
     current = subject(extractor)
     check_compatibility(current, benchmark)
     score = benchmark(current)
-    assert float(score) == float(expected)   # the ceiling is not estimated: the score is raw
+    assert float(score) == abs(float(expected)) * float(expected) / float(benchmark.ceiling)
     np.testing.assert_array_equal(score.attrs['raw'].values, expected.values)
     assert extractor.calls == [(list(benchmark.stimulus_set['stimulus_id']), ['layer2'])]
 

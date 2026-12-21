@@ -16,14 +16,14 @@ It writes a new folder, `brainscore/benchmarks/my_it_test/`, into your unified c
 | --- | --- |
 | `__init__.py` | The one registry line, `benchmark_registry['my-it-test'] = MyItTestBenchmark`. |
 | `benchmark.py` | The benchmark class: what it requests, its ceiling, its metric and `__call__(subject)`, which shows the stimuli, records the response and returns the score. |
-| `standin_data.py` | Made-up data, so that everything runs now: 32 images in 4 categories and 16 made-up IT units. On the first load it writes the images once to the Brain-Score data home (`BRAINSCORE_DATA_HOME`, default `~/brainscore-data`). |
+| `standin_data.py` | Made-up data, so that everything runs now: 32 images in 4 categories, and 16 made-up IT units with 4 trials for each image. On the first load it writes the images once to the Brain-Score data home (`BRAINSCORE_DATA_HOME`, default `~/brainscore-data`). |
 | `test.py` | The tests of the benchmark, with a small stand-in subject. |
 | `README.md` | A short note in the new folder: what each file is, and where this page is. |
 
 **2. Fill in the `TODO` places.**
 
-- `standin_data.py`: replace it with your data: `load_assembly()` returns your measurements, with the stimulus set in `attrs['stimulus_set']`, and `BIBTEX` is the citation of the data.
-- `benchmark.py`: the region you request (`requested_output_channels`), the time window, the metric, and the ceiling. Until you have a ceiling, keep `not_estimated(reference)` and write what the raw value is read against. With a correlation and a reliability ceiling, give the value `sign(r) * r ** 2 / reliability` to `benchmark_score` ([the score](#inside-benchmarkpy)).
+- `standin_data.py`: replace it with your data: `load_assembly()` returns your measurements, one row for each trial with a `repetition` coordinate, and the stimulus set in `attrs['stimulus_set']`, and `BIBTEX` is the citation of the data.
+- `benchmark.py`: the region you request (`requested_output_channels`), the time window and the metric. The ceiling is ready: `internal_consistency` takes the split-half reliability from the trials, the metric gets their mean, and the score is `sign(r) * r ** 2 / reliability` ([the score](#inside-benchmarkpy)). If your data has one trial for each stimulus, there is no such ceiling: give `ceiling=not_estimated(reference)`, write what the raw value is read against, and remove `value=` from `benchmark_score`.
 
 **3. Test it.** Run the test command that step 1 printed:
 
@@ -31,7 +31,7 @@ It writes a new folder, `brainscore/benchmarks/my_it_test/`, into your unified c
 pytest <unified checkout>/brainscore/benchmarks/my_it_test/test.py
 ```
 
-You see `6 passed, 1 skipped`. One test scores the registered `pixels` model (no weights, no download) on the stand-in data. The skipped test scores a real model on your data: enable it when you have both.
+You see `7 passed, 1 skipped`. One test scores the registered `pixels` model (no weights, no download) on the stand-in data. The skipped test scores a real model on your data: enable it when you have both.
 
 **4. Score a model on it.** With the model of [Wrap your model](wrap_your_model.md):
 
