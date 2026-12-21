@@ -72,21 +72,27 @@ class _Registry(dict):
                             f"registry line at the top level of that file.")
 
     @contextlib.contextmanager
-    def _noted(self, key):
-        """Around a call of the factory of ``key``: a ``ModuleNotFoundError`` gets a note with the install command
-        of the plugin folder that registered ``key``, when that folder has a ``requirements.txt``; the same error
-        is raised again. Nothing installs it at the load."""
+    def _explains_missing_package(self, key):
+        """Around a call of the factory of ``key``: a ``ModuleNotFoundError`` becomes a ``LoadError`` that names the
+        package and the install command of the plugin folder that registered ``key``, when that folder has a
+        ``requirements.txt``. An absent module of brainscore itself is an error of the code and stays as it is.
+        Nothing installs a package at the load."""
         try:
             yield
         except ModuleNotFoundError as error:
+            package = error.name or str(error)
+            if package.split('.')[0] == 'brainscore':
+                raise
             folder = _plugins._plugin_folder(self._sources.get(key) or '', [
-                _plugins._plugin_root(package, self._folder) for package in self._packages()])
-            notes = getattr(error, '__notes__', [])
-            if folder is not None and (folder / 'requirements.txt').is_file() and not any(
-                    'pip install -r' in note for note in notes):
-                error.add_note(f"The plugin {folder.name} needs the package '{error.name or error}', which is "
-                               f"not installed. {_plugins._install_command(folder / 'requirements.txt')}")
-            raise
+                _plugins._plugin_root(package_, self._folder) for package_ in self._packages()])
+            listed = folder is not None and (folder / 'requirements.txt').is_file()
+            # The text of a plugin's own message (how to install a package that needs more than its name).
+            own = '' if str(error).startswith('No module named') else f' {error}.'
+            step = (_plugins._install_command(folder / 'requirements.txt') if listed else
+                    f"Next step: install '{package.split('.')[0]}' in this environment"
+                    + (f', and list it in {folder / "requirements.txt"} if the plugin is yours.' if folder else '.'))
+            raise LoadError(f"'{key}' can't load: it needs the package '{package}', which is not installed.{own} "
+                            f"{step}") from error
 
     def _packages(self) -> tuple:
         """The packages whose kind folder this registry searches: brainscore and the outside packages."""

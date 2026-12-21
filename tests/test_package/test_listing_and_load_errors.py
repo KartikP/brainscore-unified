@@ -176,6 +176,46 @@ def test_a_request_that_gets_no_answer_gives_a_load_error(domain, files, kind):
 
 
 @pytest.mark.parametrize('domain', ['vision', 'unified'])
+@pytest.mark.parametrize('reason', [ConnectionRefusedError(61, 'refused'), __import__('socket').gaierror(8, 'no name'),
+                                    TimeoutError('timed out')], ids=['refused', 'no name', 'timeout'])
+def test_a_urllib_download_that_gets_no_answer_gives_a_load_error(domain, reason):
+    """torch.hub downloads with urllib: the weights of alexnet."""
+    with pytest.raises(LoadError, match=r'a request to a server got no answer while its weights loaded \(URLError; the '
+                                        r'error above has the cause\)\. Next step: check the network') as caught:
+        with _explained('alexnet', domain, 'weights'):
+            raise urllib.error.URLError(reason)
+    assert isinstance(caught.value.__cause__, urllib.error.URLError)
+
+
+@pytest.mark.parametrize('error', [
+    urllib.error.URLError('unknown url type: htp'), urllib.error.URLError(FileNotFoundError(2, 'absent')),
+    urllib.error.URLError(__import__('ssl').SSLCertVerificationError('self-signed certificate'))],
+    ids=['wrong address', 'local file', 'certificate'])
+def test_a_urllib_error_of_another_cause_passes_through_unchanged(error):
+    with pytest.raises(urllib.error.URLError) as caught, _explained('some-model', 'unified', 'weights'):
+        raise error
+    assert caught.value is error
+
+
+@pytest.mark.parametrize('error', [
+    OSError("We couldn't connect to 'https://huggingface.co' to load the files, and couldn't find them in the cached "
+            "files. token=hunter2"),
+    OSError("Can't load image processor for 'openai/clip-vit-base-patch32'. If you were trying to load it from "
+            "'https://huggingface.co/models', make sure you don't have a local directory with the same name."),
+    OSError("Can't load the configuration of 'gpt2'. If you were trying to load it from 'https://huggingface.co/models'"),
+    _library_error('huggingface_hub.errors', 'LocalEntryNotFoundError')('Cannot find the requested files')],
+    ids=['connect', 'processor', 'configuration', 'hub'])
+def test_a_hugging_face_file_that_is_nowhere_gives_a_load_error(error):
+    with pytest.raises(LoadError) as caught, _explained('random-vit-b-32', 'unified', 'weights'):
+        raise error
+    assert str(caught.value) == (
+        "'random-vit-b-32' can't load: a file of its weights is not in the local Hugging Face cache and did not come "
+        "from the Hugging Face Hub (the error above names the repository). Next step: check the network connection "
+        "and any proxy setting (HTTPS_PROXY, HTTP_PROXY), unset HF_HUB_OFFLINE if it is set, then load it again.")
+    assert caught.value.__cause__ is error
+
+
+@pytest.mark.parametrize('domain', ['vision', 'unified'])
 @pytest.mark.parametrize('error', [TimeoutError('simulator startup'), ConnectionRefusedError(61, 'policy server'),
                                    OSError('disk'), __import__('socket').gaierror(8, 'no name')],
                          ids=['timeout', 'refused', 'oserror', 'gaierror'])

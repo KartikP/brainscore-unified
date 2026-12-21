@@ -9,6 +9,10 @@ Any other change of a public name, of behavior or of the score of an existing pa
 
 ## Unreleased
 
+- A load that fails because a package is absent raises `brainscore.LoadError` with the install command, for each plugin
+  of this package and of an outside package. Before, a package that the factory imports gave `ModuleNotFoundError`. A
+  download with urllib (torchvision weights) that gets no answer, and a Hugging Face file that is neither in the cache
+  nor reachable, raise `LoadError` too.
 - Benchmarks of many brain units (Allen2022, Lahner2024, LeBel2023, Algonauts2025, Algonauts2027, Paugam2025,
   StLaurent2026) keep the result of each unit in one table, `score.attrs['unit_scores']`, with the rule that makes the
   number from it, `score.attrs['unit_rule']`. The new `region_score(score, mask)` (`brainscore.benchmarks`) gives the

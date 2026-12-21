@@ -44,6 +44,8 @@ The command refuses an identifier that another plugin has, and an identifier wit
 
 Keep the imports of torch and of the wrappers inside `get_model`: `__init__.py` imports `model.py` when Brain-Score looks for an identifier, and that look must stay fast.
 
+If your model needs a package that the normal install does not have, list it in a file `requirements.txt` in the model's folder. Nothing installs it at the load: a person without the package gets a `LoadError` with the command `pip install -r <that file>`.
+
 **3. Test it.** Run the test command that step 1 printed:
 
 ```bash

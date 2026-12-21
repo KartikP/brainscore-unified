@@ -1,5 +1,7 @@
 """The errors of a load that fails for a known reason: ``LoadError`` and the reason and next step of each cause
 (a private file, a server that does not answer, a download that no longer exists, a missing package)."""
+import re
+import urllib.error
 from pathlib import Path
 from brainscore_core.plugin_management.import_plugin import PluginNotFoundError, PluginDependencyError
 
@@ -49,8 +51,36 @@ def _connection_failure(error):
         kind = type(error)
         if kind.__module__.split('.')[0] in _REQUEST_LIBRARIES and ('Connect' in kind.__name__ or 'Timeout' in kind.__name__):
             return error
+        if _urllib_no_answer(error):
+            return error
         error = error.__cause__ or error.__context__
     return None
+
+
+def _urllib_no_answer(error) -> bool:
+    """Whether ``error`` is the ``URLError`` of a request that got no answer (torch.hub downloads with urllib). An
+    ``HTTPError`` is an answer. So is a refused certificate; an absent local file (``file://``) and a wrong address
+    (a text as the reason) are no request to a server."""
+    return (isinstance(error, urllib.error.URLError) and not isinstance(error, urllib.error.HTTPError)
+            and isinstance(error.reason, OSError)
+            and not isinstance(error.reason, (FileNotFoundError, IsADirectoryError, PermissionError))
+            and type(error.reason).__name__ != 'SSLCertVerificationError')
+
+
+# transformers raises a plain OSError when the Hub gives no file and the cache has none (no network, or
+# HF_HUB_OFFLINE=1); its chain often holds no error of a request library, so the start of its text counts.
+_HUB_NO_FILE = re.compile(r"We couldn't connect to '|Can't load [^']{1,60}'[^']*'\. If you were trying to load it from ")
+
+
+def _hub_file_absent(error) -> bool:
+    """Whether an error (or one it was raised from) says that a file of the Hugging Face Hub is not in the cache
+    and did not come from the Hub."""
+    while error is not None:
+        if type(error).__name__ == 'LocalEntryNotFoundError' or (
+                type(error) is OSError and _HUB_NO_FILE.match(str(error))):
+            return True
+        error = error.__cause__ or error.__context__
+    return False
 
 
 def _private(error) -> bool:
@@ -133,10 +163,17 @@ class _explained:
         if failure is not None and not _gone(error):
             raise LoadError(   # no text of the cause, which can hold a signed address or a password
                 f"'{self.identifier}' can't load: a request to a server got no answer while its {self.files} loaded "
-                f"({type(failure).__name__}; the error above has the address). Next step: check the network "
+                f"({type(failure).__name__}; the error above has the "
+                f"{'cause' if isinstance(failure, urllib.error.URLError) else 'address'}). Next step: check the network "
                 f"connection and any proxy setting (HTTPS_PROXY, HTTP_PROXY), or the server that the plugin connects "
                 f"to, then load it again.") from error
-        if self.domain == 'unified':        # a unified data load: only the private-data and connection texts
+        if _hub_file_absent(error) and not _gone(error):
+            raise LoadError(   # no text of the cause here too
+                f"'{self.identifier}' can't load: a file of its {self.files} is not in the local Hugging Face cache "
+                f"and did not come from the Hugging Face Hub (the error above names the repository). Next step: check "
+                f"the network connection and any proxy setting (HTTPS_PROXY, HTTP_PROXY), unset HF_HUB_OFFLINE if it "
+                f"is set, then load it again.") from error
+        if self.domain == 'unified':        # only the texts above; a missing package: _Registry._explains_missing_package
             return False
         if _gone(error) and 'NoCredentialsError' not in repr(error):   # no credentials: not gone
             verb = 'is' if self.files == 'stimulus set' else 'are'
