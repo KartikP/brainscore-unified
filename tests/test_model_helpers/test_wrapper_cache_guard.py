@@ -431,6 +431,14 @@ def same(recorded: dict, actual: dict, tolerance=None) -> bool:
     return rest[0] == rest[1] and np.allclose(recorded['values'], actual['values'], rtol=0, atol=tolerance)
 
 
+def _largest_difference(recorded: dict, actual: dict):
+    """The largest absolute difference of the values of two digests made with a tolerance; None if their shapes
+    differ."""
+    if recorded['shape'] != actual['shape']:
+        return None
+    return float(np.abs(np.subtract(recorded['values'], actual['values'])).max())
+
+
 def current_version(wrapper: str):
     """The ``_VERSION`` in the body of the class of ``wrapper``; None for a class with no version."""
     return vars(wrapper_class(wrapper)).get('_VERSION')
@@ -480,6 +488,10 @@ def test_values_are_pinned_for_the_current_version(wrapper):
                          f'_VERSION is still {version}. The activation cache would serve the old values. Raise '
                          f'_VERSION in the body of {CLASSES[wrapper]}, then record the new digests with '
                          f'BRAINSCORE_WRAPPER_GUARD_UPDATE=1.')
+    if changed and tolerance is not None:
+        raise_message += ' Largest value difference per case (tolerance {}): {}.'.format(tolerance, {
+            case: _largest_difference(recorded['cases'][case], digest_)
+            for case, digest_ in actual.items() if case in recorded['cases']})
     if UPDATE:
         assert not (changed and version is not None), raise_message
         reference = _reference()
