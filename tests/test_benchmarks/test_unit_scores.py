@@ -408,13 +408,10 @@ def test_every_path_to_a_table_checks_it_with_the_score():
 
 
 def test_the_plain_rows_of_lahner2024_give_the_table_of_voxel_score_to_the_bit():
-    """Lahner2024 states its rows and rule with the functions of voxel_score (the reliability in float64, the voxels
-    that count): on made-up voxels with undefined r and reliabilities at or below 0, NaN or inf, in float32 and
-    float64, these rows and rule give the table and the rule that voxel_score with units gives."""
-    from brainscore.benchmarks._score import voxel_rule, voxel_units as voxel_rows
-    from brainscore.benchmarks.lahner2024 import benchmark as lahner
-    assert not hasattr(lahner, 'voxel_rows') and not hasattr(lahner, 'PER_VOXEL_RULE')     # one rule, in _score
-    PER_VOXEL_RULE = voxel_rule(None, per_voxel=True)
+    """Lahner2024 states its rows as voxel_score reads them (the reliability in float64, the voxels that count): on
+    made-up voxels with undefined r and reliabilities at or below 0, NaN or inf, in float32 and float64, its rows
+    and rule give the table and the rule that voxel_score with units gives."""
+    from brainscore.benchmarks.lahner2024.benchmark import PER_VOXEL_RULE, voxel_rows
     units = {'participant': 'p', 'space': 'fsaverage5'}
     for seed in range(30):
         rng = np.random.default_rng(seed)
