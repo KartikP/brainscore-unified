@@ -57,12 +57,13 @@ the channels and the declarations ([Core concepts](../concepts.md)).
 
 ## Communication rules
 
-These rules are for text about scores: pages, figures and score attributes.
+These rules are for text about scores: pages, figures and score attributes. Their numbers start with C, so that no
+number on this page names two rules.
 
 | Rule | What it says | Where it is checked |
 | --- | --- | --- |
-| 2.3 | How scores of different experiments are combined is an open question of method. No text shows one number that mixes sources. | review |
-| 2.4 | A raw score and a score divided by its ceiling never share a column or an axis. | review of each table and figure; `benchmark_score` supports it with the attribute `normalized` of each score |
+| C2.3 | How scores of different experiments are combined is an open question of method. No text shows one number that mixes sources. | review |
+| C2.4 | A raw score and a score divided by its ceiling never share a column or an axis. | review of each table and figure; `benchmark_score` supports it with the attribute `normalized` of each score |
 
 ## Names of checks
 

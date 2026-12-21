@@ -58,7 +58,7 @@ def adapter_score(benchmark, value: float, *, metric: str, input_adaptation: dic
 
     No human ceiling is applied (``normalized`` is ``False``).
     ``input_adaptation`` says why the number can differ from the library's own
-    evaluator (Contract Rule 3.9; Communication Rule 2.3).
+    evaluator (Contract Rule 3.9; Communication Rule C2.3).
     """
     return benchmark_score(
         benchmark, raw=value, metric=metric,
