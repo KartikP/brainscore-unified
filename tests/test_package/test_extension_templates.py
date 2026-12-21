@@ -492,3 +492,26 @@ def test_new_model_template_supports_public_recording_workflow(tmp_path):
     result = neural_response(subject, stimuli, ['neural:IT'])
     assert result.sizes['presentation'] == 1 and result.sizes['neuroid'] > 0
     subject.reset()
+
+
+@pytest.mark.parametrize('scored', [(), ('resnet-50-robust',)], ids=['all failed', 'one scored'])
+def test_the_compare_models_example_gives_a_table_when_models_fail(scored, monkeypatch, capsys):
+    """The block needs downloads (NEEDS_DOWNLOADS), so ``brainscore.score`` is a stand-in here."""
+    import brainscore
+    from brainscore_core.memory import MemoryError
+    from brainscore_core.metrics import Score
+    page = (DOCUMENTS / 'docs/guides/score_a_model.md').read_text(encoding='utf-8')
+    block, = re.findall(r'^## Compare models\n.*?^```python\n(.*?)^```', page, flags=re.S | re.M)
+
+    def score(model, benchmark):
+        if model in scored:
+            return Score(0.4)
+        raise MemoryError('too large') if model == 'alexnet' else brainscore.LoadError('no network')
+    monkeypatch.setattr(brainscore, 'score', score)
+    names = {}
+    exec(block, names)
+    table = names['table'].set_index('model')
+    assert list(table.columns) == ['score', 'status', 'normalized', 'raw'] and len(table) == 3
+    assert table['score'].notna().sum() == len(scored)
+    assert table.loc['alexnet', 'status'] == 'MemoryError' and table.loc['random-vit-b-32', 'status'] == 'LoadError'
+    assert 'random-vit-b-32' in capsys.readouterr().out

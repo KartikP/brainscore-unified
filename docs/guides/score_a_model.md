@@ -51,7 +51,7 @@ for model in ['alexnet', 'resnet-50-robust', 'random-vit-b-32']:    # the last o
                  'status': score.attrs.get('status', 'scored'),      # 'N/A': the pair does not fit
                  'normalized': score.attrs.get('normalized', True),  # not written by a Brain-Score 2.0 benchmark
                  'raw': float(score.attrs.get('raw', float('nan')))})
-table = pd.DataFrame(rows)
+table = pd.DataFrame(rows, columns=['model', 'score', 'status', 'normalized', 'raw'])
 print(table.sort_values('score', ascending=False))
 ```
 
