@@ -10,6 +10,7 @@ Map of the package:
 - ``_registry.py``: ``_Registry``, the registry of one kind, which imports a plugin folder on request.
 - ``_plugins.py``: how plugin folders are found (their registry lines, read without an import) and imported.
 - ``_load_errors.py``: ``LoadError`` and the reason and next step of each known load failure.
+- ``_metric_errors.py``: what to change when a metric of brainscore_vision stops on its data.
 - ``_declared.py``: ``declares``, a registration that states the channels of its model.
 - ``brainscore_model.py``, ``_model/``, ``model_helpers/``: ``BrainScoreModel`` and the parts it is made of.
 - ``models/``, ``benchmarks/``, ``metrics/``, ``data/``, ``tools/``: the plugin folders of each kind.
@@ -27,6 +28,7 @@ from typing import Dict, Any, Callable
 from .brainscore_model import BrainScoreModel
 from ._declared import _split_registry, check_loaded, declared_refusal, declares
 from ._load_errors import LoadError, _explained
+from ._metric_errors import explained as _explained_metric
 from ._plugins import _check_one_package_each, _outside_identifiers, _plugin_packages, _registered
 from ._registry import _Registry
 from .selection import (
@@ -252,7 +254,8 @@ def load_metric(metric_identifier: str, *args, **kwargs) -> Metric:
 
     Checks the unified registry first, then falls back to the brainscore_vision
     registry. Metric factories may take arguments (e.g. a region or n_components),
-    forwarded here.
+    forwarded here. A brainscore_vision metric that stops on its data for a known reason (too few stimuli
+    or units, an absent coordinate, a repeated stimulus) raises the same type of error with what to change.
     """
     if metric_identifier in metric_registry:
         with metric_registry._explains_missing_package(metric_identifier):
@@ -260,7 +263,7 @@ def load_metric(metric_identifier: str, *args, **kwargs) -> Metric:
 
     try:
         from brainscore_vision import load_metric as load_vision_metric
-        return load_vision_metric(metric_identifier, *args, **kwargs)
+        return _explained_metric(load_vision_metric(metric_identifier, *args, **kwargs), metric_identifier)
     except PluginNotFoundError:
         pass
 
