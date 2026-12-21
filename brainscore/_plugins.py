@@ -142,8 +142,12 @@ def _import_plugin(package: str, folder: str, plugin: str, registries: tuple) ->
             raise LoadError(f'the plugin {name} failed to import: it needs {package}, '
                             f'which is not installed; nothing it registers is loaded. '
                             f'{_install_command(requirements)}') from error
-        # The text of a LoadError is of this package; no other text is copied (see LoadError).
-        text = str(error) if isinstance(error, LoadError) else f"No module named '{module}'" if module else ''
+        # No text of the error is copied, also not of a LoadError, which an outside plugin can raise with any text. An
+        # identifier of two packages, which stops an import too, is found again in the registry lines.
+        clash = next((_in_two_packages(key, folder, owners) for registry in registries if registry._folder == folder
+                      for key, owners in _clashes(registry, _owners(registry._packages(), folder, registry._name)).items()
+                      if (package, plugin) in owners), None) if isinstance(error, LoadError) else None
+        text = str(clash) if clash else f"No module named '{module}'" if module else ''
         reason = type(error).__name__ + (f': {text}' if text else '')
         raise LoadError(f'the plugin {name} failed to import ({reason}); '
                         f'nothing it registers is loaded. Repair its import: run '

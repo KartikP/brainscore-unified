@@ -258,9 +258,13 @@ def test_an_outside_plugin_with_an_absent_package_gives_a_command_that_the_shell
     assert shlex.split(command) == ['pip', 'install', '-r', str(requirements)]
 
 
+SECRET = 'https://someone:hunter2@host.example/x.whl?X-Amz-Signature=0123abcd'
+
+
 @pytest.mark.parametrize('text, requirements, error', [
-    ("raise ImportError('get it from https://someone:hunter2@host/x')\n", True, 'ImportError'),
-    ("raise ModuleNotFoundError('get it from https://someone:hunter2@host/x')\n", False, 'ModuleNotFoundError'),
+    (f"raise ImportError('get it from {SECRET}')\n", True, 'ImportError'),
+    (f"raise ModuleNotFoundError('get it from {SECRET}')\n", False, 'ModuleNotFoundError'),
+    (f"from brainscore import LoadError\nraise LoadError('get it from {SECRET}')\n", False, 'LoadError'),
     ("import a_package_that_is_not_installed\n", False,
      "ModuleNotFoundError: No module named 'a_package_that_is_not_installed'"),
 ])
@@ -274,6 +278,24 @@ def test_an_import_error_gives_its_class_and_the_absent_module_and_no_other_text
     with pytest.raises(LoadError) as raised:
         brainscore._plugins._import_plugin('brainscore', 'models', 'lab_one', (model_registry,))
     assert str(raised.value) == _old_text('brainscore.models.lab_one', error)
+    assert type(raised.value.__cause__).__name__ == error.partition(':')[0]
+
+
+@pytest.mark.parametrize('kind', ['LoadError', 'ImportError'])
+def test_a_load_and_a_whole_list_of_an_outside_plugin_that_fails_copy_no_text_of_its_error(tmp_path, named, kind):
+    _package(tmp_path, 'broken_lab', {'bad': "from brainscore import LoadError, model_registry\n"
+                                             "model_registry['broken-secret'] = lambda: None\n"
+                                             f"raise {kind}('get it from {SECRET}')\n"})
+    named('broken_lab')
+    for ask in (lambda: brainscore.load_model('broken-secret'),
+                lambda: brainscore._plugins._import_plugins('models', package='broken_lab', registries=(model_registry,))):
+        with pytest.raises(LoadError) as raised:
+            ask()
+        assert f'the plugin broken_lab.models.bad failed to import ({kind}); nothing' in str(raised.value)
+        for secret in ('someone', 'hunter2', 'host.example', 'X-Amz', '0123abcd'):
+            assert secret not in str(raised.value)
+        cause = raised.value.__cause__
+        assert SECRET in str(cause) or SECRET in str(cause.__cause__)
 
 
 LATE = '''
@@ -312,9 +334,6 @@ def test_a_factory_that_imports_an_absent_package_late_gives_a_load_error_with_t
         f"Next step: install 'a_package_that_is_not_installed' in this environment, and list it in {listed} if the "
         f"plugin is yours.")
     assert isinstance(raised.value.__cause__, ModuleNotFoundError)
-
-
-SECRET = 'https://someone:hunter2@host.example/x.whl?X-Amz-Signature=0123abcd'
 
 
 @pytest.mark.parametrize('error, expected, text', [
