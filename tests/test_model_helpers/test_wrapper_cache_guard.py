@@ -386,7 +386,8 @@ def test_the_pca_tolerance_covers_the_rounding_of_the_fit():
     corpus, pictures = (wrapper(paths, layers=['conv']).values.astype(np.float64) for paths in (_corpus(), _pictures()))
     mean = corpus.mean(axis=0)
     _, singular, components = np.linalg.svd(corpus - mean, full_matrices=False)
-    gap = -np.diff(singular[:PCA_COMPONENTS + 1]).min()
+    gap = (-np.diff(singular[:PCA_COMPONENTS + 1])).min()
+    assert gap > 0, singular
     component_bound = np.finfo(np.float32).eps * singular[0] / gap
     value_bound = component_bound * np.linalg.norm(pictures - mean, axis=1).max()
     assert 10 * value_bound <= min(TOLERANCE.values()), (value_bound, TOLERANCE)
