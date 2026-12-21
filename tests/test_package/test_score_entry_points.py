@@ -89,11 +89,6 @@ STATED_EXCEPTIONS = {
         'Contract Rule 11.5: for a unified registration that states its channels (declares), unified score() '
         'gives the N/A answer of a refused pair before the model loads, equal to the answer after the load; '
         'vision and language registrations state no channels',
-    ('call check_direct_step', 'unified'):
-        'Contract Rule 11.5: unified score() gives the N/A answer of a subject that predicts the units of a space '
-        'itself (the trait units:<space>) on a benchmark with no direct step for that space, from the declarations; '
-        'vision and language have no such subject (owner, 2026-12-19; a move of the check into core '
-        'check_compatibility removes this entry)',
     ('call _raise_gpu_out_of_memory', 'unified'):
         "Contract Rule 11.5: unified score() raises torch's GPU out-of-memory error of the run as core's "
         'MemoryError with the next step, from the error of torch; vision and language raise the error as it is',

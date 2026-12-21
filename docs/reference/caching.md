@@ -19,18 +19,58 @@ python -m brainscore.doctor     # checks that the folder is writable
 
 ## What the key holds
 
-- The model parameters and buffers: their values, shapes and dtypes.
-- The wrapper configuration, the preprocessing, and the supported hook configuration.
-- The text contents, or the file bytes of an image, audio or video input.
-- The stimulus identifier, and the channel where one is declared.
+| Part | What the key holds |
+|---|---|
+| Inputs | each image, audio or video file: its path as given and the sha256 of its contents; each text |
+| Weights | each parameter and buffer by its name, in the order the model registers it: its values (sha256), shape, dtype and device |
+| Model | module names, class names and `extra_repr`, `model.config`, the model's `cache_config()`, forward hooks |
+| Model code | each class of the model's modules: a class with `_VERSION` in its own body by that number, else a library class by its package and version, else the syntax of its files; each function or method stored on a module, by its code |
+| Numbers | device, dtypes, matmul precision, the autocast dtype, the versions of torch, numpy, pillow, torchvision, scikit-learn and opencv |
+| Settings | batch size, `CACHE_FIELDS`, forward arguments, microsaccade settings |
+| Wrapper code | a class with `_VERSION` in its own body: its name and that number (`TextWrapper`, `AudioWrapper`, `VideoWrapper`, `VLMVisionWrapper`); any other class: the syntax of its files (vision's `ActivationsExtractorHelper`, `PytorchWrapper` and `LayerPCA`, `OneLayerPCA`, a subclass in a plugin) |
+| Functions | preprocessing, the provider and hooks: their loaded code, defaults, closure values and the names they read |
+| Declared files | the contents of each `file_inputs([...])` in a `cache_config()` |
 
-A change of any of these is a cache miss. Identical contents can use the same entries, also across model instances.
+The syntax of a file is the sha256 of its syntax tree, without comments, docstrings and format, with the Python minor version. A class in a model plugin folder (`brainscore.models.<name>`) is keyed by every `.py` file of that folder except `test.py`; any other class by the file that defines it. The key holds the name of each file with its syntax, so a renamed file is a new key.
 
-Vision's `PytorchWrapper` also keys by its model or backbone identifier and the source of its classes. It keeps its `backbone_id` argument, because that argument names the path of its stored activations; registrations that pass it keep their paths.
+The key does not hold the source of a class with `_VERSION`, comments, docstrings, format, line numbers, the folder where the code is installed, commit ids or the time. A change of any part in the table is a cache miss. An input path is part of the key: the same file under another path (`docs/a.png` and `./docs/a.png`) gets a new entry. Identical contents can use the same entries, also across model instances.
 
-The text, VLM, audio and video wrappers of this package use an explicit key: the wrapper class, the `_VERSION` in its class body, its settings (`CACHE_FIELDS`, batch size included), the model state above, the input device, and the inputs. The identifier and the source text are not part of it, so two registrations with the same weights and settings share one entry, and an edit that keeps values keeps the key. These wrappers use the cache only when the input has a stimulus identifier (a `StimulusSet` with an `identifier`, or `stimuli_identifier=`); with no identifier they extract each time. A change that moves the values a wrapper extracts must raise `_VERSION` in its class body; `tests/test_model_helpers/test_wrapper_cache_guard.py` fails when values move under an unchanged `_VERSION`. The version is read only from the body of the wrapper's own class, never inherited and never from its module: a subclass without `_VERSION` in its own class body extracts every time and warns once, wherever it is defined; with it, it is cached under its own key, and it needs its own guard test.
+The wrappers of this package do not key by the identifier, so two registrations with the same weights and settings share one entry. Vision's `PytorchWrapper` names its stored entry by its model or backbone identifier; it keeps its `backbone_id` argument, because that argument names the path of its stored activations.
 
-These keys apply to vision's standard `PytorchWrapper` and to the text, VLM, audio and `VideoWrapper` extraction of this package. Vision's separate `activations.temporal` extractor keys by name only, and it removes its hooks only on success. Turn result caching off when you use that extractor with weights or inputs that change.
+The wrappers of this package use the cache only when the input has a stimulus identifier (a `StimulusSet` with an `identifier`, or `stimuli_identifier=`); with no identifier they extract each time. The version is read only from the body of the wrapper's own class, never inherited: a subclass without `_VERSION` in its own class body extracts every time and warns once; with it, it is cached under its own key.
+
+## A class with `_VERSION`
+
+A version is a promise that the values stay the same until the number goes up. So each class that states `_VERSION` has reference cases in `tests/test_model_helpers/test_wrapper_cache_guard.py`, which pin the values it extracts from tiny networks; a scan in that file fails for a class with no cases. The reference also holds the syntax of the class's file. After an edit of that code, the test fails until the cases run again: run the file with `BRAINSCORE_WRAPPER_GUARD_UPDATE=1`. That run records the new syntax, and it refuses values that moved under the same `_VERSION`. Raise `_VERSION` when a change can move values, also for a change in code that the class calls in another file.
+
+Before the merge of such an edit, a kept store gives the old values under the old version. Run an extraction edit with `RESULTCACHING_DISABLE=1` or a new `RESULTCACHING_HOME`.
+
+The same file has cases for vision's helper, its `LayerPCA` and `OneLayerPCA`, which state no version. Their key follows their files, but existing scores must not move, so a change of their values also fails.
+
+## When nothing is stored
+
+When the key cannot hold the code, nothing is stored: one warning, and the extraction runs each time. The key never holds less code than this page says. This occurs for:
+
+- a value or a callable whose code the key cannot tell;
+- a function stored on a model module that holds the model itself. Store a method bound to the module instead (`types.MethodType(function, module)`);
+- a file of the code that changed after the process started, so the loaded code can differ from the file;
+- a machine with no process start time (other than Linux and macOS).
+
+## Who wrote an entry
+
+Each write adds one line to `<entry>.writes.jsonl` beside the stored entry: the time, the software versions and code commits, the layers, the dtype and the shape. No lookup reads it; it is a record. When the record cannot be written, a warning names the entry, and the entry stays with no record. An S3 store and the stored PCA fits get no record.
+
+## Limits
+
+The key is exact for ordinary models. An unusual construction is refused (above) or is not guaranteed:
+
+- a class with `_VERSION` whose values move with no raise of the number, where no reference case and no score regression runs the changed code;
+- plugin code that `get_model` uses only through a plain value (no class and no function of the plugin is in the model);
+- a setting held only in the closure of a method: make it a field of the class;
+- a data file, an environment variable, a seed, the thread count, a GPU kernel, or a library edited in place at one version: declare it with `cache_config()` and `file_inputs()`;
+- vision's `activations.temporal` extractor, which keys by name only, and removes its hooks only on success. Turn result caching off when you use it with weights or inputs that change.
+
+An edit of a plugin folder, also one that keeps values, gives that plugin new keys. A new Python minor version gives new keys to all code keyed by syntax.
 
 ## Cost and limits
 

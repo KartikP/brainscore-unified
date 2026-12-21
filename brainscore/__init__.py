@@ -468,10 +468,6 @@ def score(model_identifier, benchmark_identifier,
     # other refusal during the run is an error.
     try:
         compatibility = check_compatibility(subject, benchmark)
-        # A subject that predicts the units of a space itself (units:<space>) on a benchmark with no direct step
-        # for that space: N/A from the declarations, as a missing trait (one identifier is one path).
-        from .benchmarks._voxel_benchmark import check_direct_step
-        check_direct_step(subject, benchmark)
     except CompatibilityError as error:
         result = na_score(error)
         if isinstance(subject, BrainScoreModel):

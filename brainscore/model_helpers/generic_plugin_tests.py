@@ -81,12 +81,14 @@ def test_identifier_and_declaration(identifier: str):
     assert out_channels, 'the model declares no output channel'
     # Core's own pre-flight validates the whole declaration (catalog names, forms,
     # directions, addresses, required_channels, output_inputs, traits). The experiment
-    # presents the subject's own inputs and requests its own outputs, so only a
-    # defect of the declaration can fail.
+    # presents the subject's own inputs and requests its own outputs, and has a
+    # direct step in the space of a model that predicts its units (units:<space>),
+    # so only a defect of the declaration can fail.
     check_compatibility(model, SimpleNamespace(
         identifier='declaration-check',
         required_input_channels=in_channels - {'control'},
-        requested_output_channels=out_channels))
+        requested_output_channels=out_channels,
+        direct_spaces={trait[len('units:'):] for trait in model.traits if trait.startswith('units:')}))
 
 
 # --- The session duties of the Subject base: input filter and one session at a time ---

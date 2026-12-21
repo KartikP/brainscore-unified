@@ -1,5 +1,7 @@
 """Guard: what each caching wrapper extracts from a tiny network is pinned per ``_VERSION``.
 
+``docs/reference/caching.md`` says what the activation cache key holds.
+
 The activation cache key of a wrapper names the ``_VERSION`` of its class, not its
 source text. So a change that moves extracted values must raise ``_VERSION`` by
 hand, or the cache serves old activations. This test holds, for each wrapper and
@@ -16,6 +18,18 @@ To record the digests after a raise of ``_VERSION``, or of a new case, run this
 file with ``BRAINSCORE_WRAPPER_GUARD_UPDATE=1``. A digest that changed under an
 unchanged ``_VERSION`` is refused in that mode too.
 
+The reference also holds the syntax digest of the file of each versioned class
+(as core keys a file: comments, docstrings and format do not count). When
+the code changes, a test fails until the cases are run again and the digest is
+recorded, so each edit of a versioned class is checked against its cases. A
+scan fails when a class of the package states ``_VERSION`` with no case here.
+
+The classes of vision (``ActivationsExtractorHelper``, ``PytorchWrapper``,
+``LayerPCA``) and ``OneLayerPCA`` state no ``_VERSION``: the key holds the
+syntax of their files, so an edit there is a new key. Their cases pin values
+too, because existing scores must not move. The two PCA cases compare values
+with a tolerance of 1e-5 (the fit is a library SVD).
+
 The guards are samples: they catch a change of values only in code that their
 inputs run. Code they do not run still needs a manual raise of ``_VERSION`` when
 a change there can move values. Not run by these cases: text inputs longer than
@@ -26,7 +40,9 @@ output, and a mask at the resolution of the hooked output; video with a
 ``none`` reduction; other devices and reduced-precision models; the ``record``
 paths of every wrapper.
 """
+import ast
 import hashlib
+import inspect
 import json
 import os
 import sys
@@ -49,6 +65,13 @@ MODULES = {
     'vlm_vision': 'brainscore.model_helpers.vlm_vision_wrapper',
 }
 CLASSES = {'text': 'TextWrapper', 'audio': 'AudioWrapper', 'video': 'VideoWrapper', 'vlm_vision': 'VLMVisionWrapper'}
+# Cases of classes with no _VERSION: (module, name of the class or of the function that makes it).
+UNVERSIONED = {
+    'vision_helper': ('brainscore_vision.model_helpers.activations.pytorch', 'PytorchWrapper'),
+    'vision_pca': ('brainscore_vision.model_helpers.activations.pca', 'LayerPCA'),
+    'one_layer_pca': ('brainscore.models._shared', 'one_layer_pca'),
+}
+TOLERANCE = {'vision_pca': 1e-5, 'one_layer_pca': 1e-5}
 
 
 # Case names are the reference keys, recorded under the layer_aggregation names
@@ -282,7 +305,68 @@ def _vlm_vision_cases():
     yield 'per_image_mean_patches', wrapper(same_size, layers=['blocks.0', 'blocks.1'])
 
 
-CASES = {'text': _text_cases, 'audio': _audio_cases, 'video': _video_cases, 'vlm_vision': _vlm_vision_cases}
+# -- vision (no _VERSION) --------------------------------------------------------
+
+class _PictureNet(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.conv = nn.Conv2d(3, 2, kernel_size=2)
+        self.fc = nn.Linear(18, 3)
+
+    def forward(self, images):
+        return self.fc(torch.relu(self.conv(images)).flatten(1))
+
+
+def _quarters(paths):
+    """Each picture as ``(3, 4, 4)`` float32 of pixel quarters (0..3): whole numbers, so every sum is exact."""
+    from PIL import Image
+    return [(np.asarray(Image.open(path).convert('RGB'), dtype=np.int64) // 64).transpose(2, 0, 1).astype(np.float32)
+            for path in paths]
+
+
+def vision_wrapper(**settings):
+    from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
+    return PytorchWrapper(_eighths(_PictureNet(), 8), _quarters, identifier='guard-vision', device='cpu', **settings)
+
+
+def _pictures():
+    return _image_files(((4, 4),) * 3, seed=8)
+
+
+def _vision_helper_cases():
+    pictures = _pictures()
+    yield 'plain', vision_wrapper(batch_size=2)(pictures, layers=['conv', 'fc'])
+    duplicates = [pictures[0], pictures[1], pictures[0], pictures[2], pictures[1]]
+    yield 'duplicate_paths', vision_wrapper(batch_size=2)(duplicates, layers=['conv', 'fc'])
+    stimuli = _stimuli('guard-vision-stimuli', image_path=pictures, label=['a', 'b', 'a'])
+    yield 'stimulus_set', vision_wrapper(batch_size=2)(stimuli, layers=['conv', 'fc'])
+
+
+def _reduced(reduction_class):
+    """The pictures through ``reduction_class`` (3 components) fitted on 6 seeded pictures in place of ImageNet.
+    Layer ``conv`` (18 units) is reduced; ``fc`` (3 units) passes unchanged."""
+    from brainscore_vision.model_helpers.activations import pca as vision_pca
+    corpus, pictures = _image_files(((4, 4),) * 6, seed=9), _pictures()
+    wrapper = vision_wrapper(batch_size=2)
+    reduction = reduction_class(wrapper, 3)
+    reduction.handle = wrapper.register_batch_activations_hook(reduction)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(vision_pca, '_get_imagenet_val', lambda num_images: corpus)
+        return wrapper(pictures, layers=['conv', 'fc'])
+
+
+def _vision_pca_cases():
+    from brainscore_vision.model_helpers.activations.pca import LayerPCA
+    yield 'conv_fc', _reduced(LayerPCA)
+
+
+def _one_layer_pca_cases():
+    from brainscore.models._shared import one_layer_pca
+    yield 'conv_fc', _reduced(one_layer_pca())
+
+
+CASES = {'text': _text_cases, 'audio': _audio_cases, 'video': _video_cases, 'vlm_vision': _vlm_vision_cases,
+         'vision_helper': _vision_helper_cases, 'vision_pca': _vision_pca_cases, 'one_layer_pca': _one_layer_pca_cases}
 
 
 # -- digest -------------------------------------------------------------------
@@ -296,8 +380,9 @@ def _coordinate_names(assembly):
     return sorted(names)
 
 
-def digest(assembly) -> dict:
-    """Values, dtype, dims and every coordinate of ``assembly``, in a form that compares exactly."""
+def digest(assembly, tolerance=None) -> dict:
+    """Values, dtype, dims and every coordinate of ``assembly``, in a form that compares exactly. With a
+    ``tolerance``, the values themselves, compared within it (``same``)."""
     values = np.ascontiguousarray(assembly.values)
     coords = {}
     for name in _coordinate_names(assembly):
@@ -306,16 +391,44 @@ def digest(assembly) -> dict:
         coords[name] = [list(coordinate.dims), str(coordinate.values.dtype),
                         hashlib.sha256(listed.encode()).hexdigest()]
     return {'dims': list(assembly.dims), 'shape': list(values.shape), 'dtype': str(values.dtype),
-            'values': hashlib.sha256(values.tobytes()).hexdigest(), 'coords': coords}
+            'values': (values.astype(np.float64).ravel().tolist() if tolerance is not None
+                       else hashlib.sha256(values.tobytes()).hexdigest()), 'coords': coords}
 
 
-def current_version(wrapper: str) -> int:
-    return vars(wrapper_class(wrapper))['_VERSION']
+def same(recorded: dict, actual: dict, tolerance=None) -> bool:
+    if tolerance is None:
+        return recorded == actual
+    rest = [{key: value for key, value in item.items() if key != 'values'} for item in (recorded, actual)]
+    return rest[0] == rest[1] and np.allclose(recorded['values'], actual['values'], rtol=0, atol=tolerance)
+
+
+def current_version(wrapper: str):
+    """The ``_VERSION`` in the body of the class of ``wrapper``; None for a class with no version."""
+    return vars(wrapper_class(wrapper)).get('_VERSION')
 
 
 def wrapper_class(wrapper: str):
-    __import__(MODULES[wrapper])
-    return getattr(sys.modules[MODULES[wrapper]], CLASSES[wrapper])
+    module, name = (MODULES[wrapper], CLASSES[wrapper]) if wrapper in MODULES else UNVERSIONED[wrapper]
+    __import__(module)
+    found = getattr(sys.modules[module], name)
+    return found if isinstance(found, type) else found()
+
+
+def class_name(wrapper: str) -> str:
+    return f'{MODULES[wrapper]}.{CLASSES[wrapper]}' if wrapper in MODULES else '.'.join(UNVERSIONED[wrapper])
+
+
+def file_digest(wrapper: str) -> str:
+    """The syntax digest of the file that defines the class of ``wrapper``: the sha256 of its syntax tree in file
+    order, without comments, docstrings, format and line numbers, as core's cache key reads a file."""
+    tree = ast.parse(Path(inspect.getsourcefile(wrapper_class(wrapper))).read_bytes())
+    for node in ast.walk(tree):
+        body = getattr(node, 'body', None)
+        if (isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and body
+                and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant)
+                and isinstance(body[0].value.value, str)):
+            node.body = body[1:]
+    return hashlib.sha256(ast.dump(tree).encode('utf-8')).hexdigest()
 
 
 def _reference() -> dict:
@@ -324,18 +437,25 @@ def _reference() -> dict:
 
 @pytest.mark.parametrize('wrapper', sorted(CASES))
 def test_values_are_pinned_for_the_current_version(wrapper):
-    actual = {case: digest(assembly) for case, assembly in CASES[wrapper]()}
+    tolerance = TOLERANCE.get(wrapper)
+    actual = {case: digest(assembly, tolerance) for case, assembly in CASES[wrapper]()}
     version, recorded = current_version(wrapper), _reference().get(wrapper)
     changed = recorded is not None and recorded['version'] == version and any(
-        recorded['cases'].get(case, digest_) != digest_ for case, digest_ in actual.items())
-    raise_message = (f'The values that {MODULES[wrapper]}.{CLASSES[wrapper]} extracts changed, and its '
-                     f'_VERSION is still {version}. The activation cache would serve the old values. Raise '
-                     f'_VERSION in the body of {CLASSES[wrapper]}, then record the new digests with '
-                     f'BRAINSCORE_WRAPPER_GUARD_UPDATE=1.')
+        not same(recorded['cases'].get(case, digest_), digest_, tolerance) for case, digest_ in actual.items())
+    if version is None:
+        raise_message = (f'The values that {class_name(wrapper)} extracts changed. It states no _VERSION, so the '
+                         f'cache key follows the syntax of its files, but existing scores must not move. If the '
+                         f'change is intended, record the new digests with BRAINSCORE_WRAPPER_GUARD_UPDATE=1.')
+    else:
+        raise_message = (f'The values that {class_name(wrapper)} extracts changed, and its '
+                         f'_VERSION is still {version}. The activation cache would serve the old values. Raise '
+                         f'_VERSION in the body of {CLASSES[wrapper]}, then record the new digests with '
+                         f'BRAINSCORE_WRAPPER_GUARD_UPDATE=1.')
     if UPDATE:
-        assert not changed, raise_message
+        assert not (changed and version is not None), raise_message
         reference = _reference()
-        reference[wrapper] = {'version': version, 'cases': actual}
+        reference[wrapper] = {'version': version, 'cases': actual,
+                              **({'file_digest': file_digest(wrapper)} if version is not None else {})}
         REFERENCE.write_text(json.dumps(reference, indent=1, sort_keys=True) + '\n')
         return
     assert recorded is not None, f'No reference for {wrapper}; record it with BRAINSCORE_WRAPPER_GUARD_UPDATE=1.'
@@ -346,3 +466,38 @@ def test_values_are_pinned_for_the_current_version(wrapper):
     assert set(recorded['cases']) == set(actual), (
         f'The guard cases of {wrapper} are {sorted(actual)}; the reference holds {sorted(recorded["cases"])}. '
         f'Record a new case with BRAINSCORE_WRAPPER_GUARD_UPDATE=1.')
+
+
+@pytest.mark.parametrize('wrapper', sorted(MODULES))
+def test_the_code_of_each_versioned_class_is_the_code_its_cases_checked(wrapper):
+    recorded = _reference().get(wrapper, {}).get('file_digest')
+    assert recorded == file_digest(wrapper), (
+        f'the code of {class_name(wrapper)} changed: confirm that the reference case passes, raise _VERSION if '
+        f'activations can move, then update the recorded digest (run this file with '
+        f'BRAINSCORE_WRAPPER_GUARD_UPDATE=1).')
+
+
+def _states_a_version(node) -> bool:
+    targets = [t for s in node.body if isinstance(s, ast.Assign) for t in s.targets] + [
+        s.target for s in node.body if isinstance(s, ast.AnnAssign)]
+    return any(isinstance(target, ast.Name) and target.id == '_VERSION' for target in targets)
+
+
+def test_each_class_that_states_a_version_has_reference_cases():
+    import brainscore
+    root = Path(brainscore.__file__).parent
+    stated = set()
+    for path in sorted(root.rglob('*.py')):
+        text = path.read_text(encoding='utf-8')
+        if '_VERSION' not in text:
+            continue
+        parts = path.relative_to(root).with_suffix('').parts
+        module = '.'.join(('brainscore',) + parts[:-1] + (() if parts[-1] == '__init__' else parts[-1:]))
+        stated |= {f'{module}.{node.name}' for node in ast.walk(ast.parse(text))
+                   if isinstance(node, ast.ClassDef) and _states_a_version(node)}
+    cased = {class_name(wrapper) for wrapper in MODULES}
+    assert stated - cased == set(), (
+        f'{sorted(stated - cased)} state _VERSION with no reference case. A version is a promise that the values '
+        f'stay; add cases for each class to this file (MODULES, CLASSES, CASES) and record them with '
+        f'BRAINSCORE_WRAPPER_GUARD_UPDATE=1, or remove the _VERSION (then the key follows the syntax of its file).')
+    assert stated == cased, f'{sorted(cased - stated)} have reference cases but state no _VERSION'

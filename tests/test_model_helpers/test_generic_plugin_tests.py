@@ -49,6 +49,12 @@ def test_a_valid_declaration_passes_with_one_load(monkeypatch):
     assert loads == ['dummy']
 
 
+def test_a_model_that_predicts_the_units_of_a_space_passes_the_declaration_check(monkeypatch):
+    subject = _declared(in_channels=('vision:video',), out_channels=('neural:IT',), traits=('units:fsaverage5',))
+    monkeypatch.setattr(generic_plugin_tests, 'load_model', lambda identifier: subject)
+    generic_plugin_tests.test_identifier_and_declaration('dummy')
+
+
 @pytest.mark.parametrize('declared', [
     dict(identifier=None),
     dict(identifier='other'),
@@ -61,6 +67,7 @@ def test_a_valid_declaration_passes_with_one_load(monkeypatch):
     dict(required_channels=('audio',)),             # not an input channel
     dict(output_inputs={'behavior:choice': {'audio'}}),   # answers from an input it does not take
     dict(traits=('memory:trial_history',)),         # keeps trials but cannot see where one starts
+    dict(traits=('units:fsaverage5', 'units:fsaverage')),     # predicts the units of two spaces
 ])
 def test_a_bad_identifier_or_declaration_fails(monkeypatch, declared):
     monkeypatch.setattr(generic_plugin_tests, 'load_model', lambda identifier: _declared(**declared))
