@@ -27,13 +27,16 @@ scan fails when a class of the package states ``_VERSION`` with no case here.
 The classes of vision (``ActivationsExtractorHelper``, ``PytorchWrapper``,
 ``LayerPCA``) and ``OneLayerPCA`` state no ``_VERSION``: the key holds the
 syntax of their files, so an edit there is a new key. Their cases pin values
-too, because existing scores must not move. The two PCA cases compare values
-with a tolerance of 1e-3: the fit is a float32 library SVD, and its rounding
-depends on the CPU kernel of the linear algebra library (other summation orders
-move these values by up to about 3e-5), while a change of the reduction moves
-them by more than 1e-2. A test checks that a first-order estimate of the
-rounding of the fit stays below the tolerance with a margin, and that the sign
-rule of each component is far from a tie.
+too, because existing scores must not move. The two PCA cases compare the
+values of the reduced layer (``conv``) with a tolerance of 1e-3: the fit is a
+float32 library SVD, and its rounding depends on the CPU kernel of the linear
+algebra library (other summation orders move these values by up to about 3e-5).
+The unreduced ``fc`` values compare exactly. The tolerance misses a change that
+moves each reduced value by less than 1e-3, for example a rounding of the
+projected values to three decimals (about 4e-4), though such a change can move
+scores. A test checks that a first-order estimate of the rounding of the fit
+stays below the tolerance with a margin, and that the sign rule of each
+component is far from a tie.
 
 The guards are samples: they catch a change of values only in code that their
 inputs run. Code they do not run still needs a manual raise of ``_VERSION`` when
