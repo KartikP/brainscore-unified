@@ -166,7 +166,8 @@ def normalize_by_ceiling(r: np.ndarray, ceiling: np.ndarray,
     Puts the score on a 'fraction of explainable signal' scale. Voxels whose
     ceiling is below ``min_ceiling`` are dropped (set to NaN) because their
     normalized score is dominated by measurement noise — standard practice in
-    encoding-model evaluation. Aggregate with ``nanmedian`` afterwards.
+    encoding-model evaluation. Aggregate with ``nanmedian`` afterwards. This is not the formula
+    of a benchmark score, which is that of ``brainscore.benchmarks.voxel_score``.
     """
     r = np.asarray(r, np.float64); c = np.asarray(ceiling, np.float64)
     out = np.full(r.shape, np.nan)
