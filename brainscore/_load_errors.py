@@ -1,6 +1,10 @@
 """The errors of a load that fails for a known reason: ``LoadError`` and the reason and next step of each cause
 (a private file, a server that does not answer, a download that no longer exists, a missing package)."""
+import errno
 import re
+import socket
+import ssl
+import sys
 import urllib.error
 from pathlib import Path
 from brainscore_core.plugin_management.import_plugin import PluginNotFoundError, PluginDependencyError
@@ -99,30 +103,50 @@ def _connection_failure(error):
     return None
 
 
+_NETWORK_ERRNOS = {errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTDOWN, errno.EHOSTUNREACH, errno.ETIMEDOUT,
+                   errno.EADDRNOTAVAIL}
+
+
 def _urllib_no_answer(error) -> bool:
-    """Whether ``error`` is the ``URLError`` of a request that got no answer (torch.hub downloads with urllib). An
-    ``HTTPError`` is an answer. So is a refused certificate; an absent local file (``file://``) and a wrong address
-    (a text as the reason) are no request to a server."""
-    return (isinstance(error, urllib.error.URLError) and not isinstance(error, urllib.error.HTTPError)
-            and isinstance(error.reason, OSError)
-            and not isinstance(error.reason, (FileNotFoundError, IsADirectoryError, PermissionError))
-            and type(error.reason).__name__ != 'SSLCertVerificationError')
+    """Whether ``error`` is the ``URLError`` of a request that got no answer (torch.hub downloads with urllib): its
+    reason is an error of the network. An ``HTTPError`` is an answer, and so is a refused certificate. Each other
+    reason (an error of a local file of ``file://``, a wrong address) is no failure of a request."""
+    if not isinstance(error, urllib.error.URLError) or isinstance(error, urllib.error.HTTPError):
+        return False
+    reason = error.reason
+    if isinstance(reason, ssl.SSLError):
+        return not isinstance(reason, ssl.SSLCertVerificationError)
+    return (isinstance(reason, (ConnectionError, TimeoutError, socket.gaierror, socket.herror))
+            or isinstance(reason, OSError) and (reason.errno in _NETWORK_ERRNOS
+                                                or str(reason).startswith('Tunnel connection failed')))     # a proxy
 
 
 # transformers raises a plain OSError when the Hub gives no file and the cache has none (no network, or
-# HF_HUB_OFFLINE=1); its chain often holds no error of a request library, so the start of its text counts.
-_HUB_NO_FILE = re.compile(r"We couldn't connect to '|Can't load [^']{1,60}'[^']*'\. If you were trying to load it from ")
+# HF_HUB_OFFLINE=1). The first text is only of that case. The second one is also the text for a local folder and for
+# a file that the repository does not have, and its chain names no cause.
+_HUB_NO_CONNECTION = "We couldn't connect to '"
+_HUB_NO_FILE = re.compile(r"Can't load [^']{1,60}'([^']*)'\. If you were trying to load it from ")
+_REPOSITORY = re.compile(r'\w[\w.-]*(/\w[\w.-]*)?', re.ASCII)
 
 
 def _hub_file_absent(error) -> bool:
     """Whether an error (or one it was raised from) says that a file of the Hugging Face Hub is not in the cache
     and did not come from the Hub."""
     while error is not None:
-        if type(error).__name__ == 'LocalEntryNotFoundError' or (
-                type(error) is OSError and _HUB_NO_FILE.match(str(error))):
+        if type(error).__name__ == 'LocalEntryNotFoundError' or (type(error) is OSError and (
+                str(error).startswith(_HUB_NO_CONNECTION) or _hub_is_off_for(_HUB_NO_FILE.match(str(error))))):
             return True
         error = error.__cause__ or error.__context__
     return False
+
+
+def _hub_is_off_for(named) -> bool:
+    """Whether the general text ``named`` (a match of ``_HUB_NO_FILE``, or None) is of a Hub failure: it names a
+    repository and no local path, and huggingface_hub is set offline (``HF_HUB_OFFLINE``), so nothing asked the Hub.
+    Limit: with no network and no such setting, this text alone does not tell the cause, so its error stays."""
+    hub = sys.modules.get('huggingface_hub.constants')
+    return bool(named and _REPOSITORY.fullmatch(named.group(1)) and not Path(named.group(1)).exists()
+                and getattr(hub, 'HF_HUB_OFFLINE', False))
 
 
 def _private(error) -> bool:

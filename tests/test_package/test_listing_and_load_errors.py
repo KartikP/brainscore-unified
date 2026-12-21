@@ -177,7 +177,10 @@ def test_a_request_that_gets_no_answer_gives_a_load_error(domain, files, kind):
 
 @pytest.mark.parametrize('domain', ['vision', 'unified'])
 @pytest.mark.parametrize('reason', [ConnectionRefusedError(61, 'refused'), __import__('socket').gaierror(8, 'no name'),
-                                    TimeoutError('timed out')], ids=['refused', 'no name', 'timeout'])
+                                    TimeoutError('timed out'), OSError(__import__('errno').ENETUNREACH, 'unreachable'),
+                                    OSError('Tunnel connection failed: 407 Proxy Authentication Required'),
+                                    __import__('ssl').SSLError(1, 'handshake failure')],
+                         ids=['refused', 'no name', 'timeout', 'unreachable', 'proxy', 'handshake'])
 def test_a_urllib_download_that_gets_no_answer_gives_a_load_error(domain, reason):
     """torch.hub downloads with urllib: the weights of alexnet."""
     with pytest.raises(LoadError, match=r'a request to a server got no answer while its weights loaded \(URLError; the '
@@ -189,10 +192,53 @@ def test_a_urllib_download_that_gets_no_answer_gives_a_load_error(domain, reason
 
 @pytest.mark.parametrize('error', [
     urllib.error.URLError('unknown url type: htp'), urllib.error.URLError(FileNotFoundError(2, 'absent')),
+    urllib.error.URLError(NotADirectoryError(20, 'a file in the path')), urllib.error.URLError(OSError(5, 'disk')),
+    urllib.error.URLError(OSError('another error')),
     urllib.error.URLError(__import__('ssl').SSLCertVerificationError('self-signed certificate'))],
-    ids=['wrong address', 'local file', 'certificate'])
+    ids=['wrong address', 'local file', 'local folder', 'disk', 'no number', 'certificate'])
 def test_a_urllib_error_of_another_cause_passes_through_unchanged(error):
     with pytest.raises(urllib.error.URLError) as caught, _explained('some-model', 'unified', 'weights'):
+        raise error
+    assert caught.value is error
+
+
+def test_a_local_address_of_urllib_that_fails_stays_the_error_of_the_file(tmp_path):
+    import urllib.request
+    (tmp_path / 'file').write_text('')
+    with pytest.raises(urllib.error.URLError) as caught, _explained('some-model', 'unified', 'weights'):
+        urllib.request.urlopen((tmp_path / 'file').as_uri() + '/model.bin')
+    assert isinstance(caught.value.reason, OSError)
+
+
+def _transformers_error(name):
+    return OSError(f"Can't load tokenizer for '{name}'. If you were trying to load it from "
+                   "'https://huggingface.co/models', make sure you don't have a local directory with the same name.")
+
+
+@pytest.fixture
+def hub_offline(monkeypatch):
+    """Sets ``HF_HUB_OFFLINE`` of huggingface_hub, as the variable does at its import."""
+    constants = pytest.importorskip('huggingface_hub.constants')
+    return lambda value: monkeypatch.setattr(constants, 'HF_HUB_OFFLINE', value)
+
+
+@pytest.mark.parametrize('offline', [True, False])
+@pytest.mark.parametrize('name', ['/data/my-model', './my-model', '~/my-model', 'my-folder', 'a/b/c'])
+def test_a_transformers_error_of_a_local_folder_passes_through_unchanged(name, offline, hub_offline, tmp_path, monkeypatch):
+    hub_offline(offline)
+    (tmp_path / 'my-folder').mkdir()
+    monkeypatch.chdir(tmp_path)
+    error = _transformers_error(name)
+    with pytest.raises(OSError) as caught, _explained('some-model', 'unified', 'weights'):
+        raise error
+    assert caught.value is error
+
+
+def test_a_transformers_error_of_a_repository_counts_only_when_the_hub_was_not_asked(hub_offline):
+    """Online, the same text says that the repository has no such file."""
+    error = _transformers_error('openai/clip-vit-base-patch32')
+    hub_offline(False)
+    with pytest.raises(OSError) as caught, _explained('some-model', 'unified', 'weights'):
         raise error
     assert caught.value is error
 
@@ -205,7 +251,8 @@ def test_a_urllib_error_of_another_cause_passes_through_unchanged(error):
     OSError("Can't load the configuration of 'gpt2'. If you were trying to load it from 'https://huggingface.co/models'"),
     _library_error('huggingface_hub.errors', 'LocalEntryNotFoundError')('Cannot find the requested files')],
     ids=['connect', 'processor', 'configuration', 'hub'])
-def test_a_hugging_face_file_that_is_nowhere_gives_a_load_error(error):
+def test_a_hugging_face_file_that_is_nowhere_gives_a_load_error(error, hub_offline):
+    hub_offline(True)
     with pytest.raises(LoadError) as caught, _explained('random-vit-b-32', 'unified', 'weights'):
         raise error
     assert str(caught.value) == (
