@@ -42,8 +42,8 @@ Any other change of a public name, of behavior or of the score of an existing pa
   [the tribe-v2 page](brainscore/models/tribe_v2/README.md).
 - The activation cache key holds the code of each class of the model (its `_VERSION`, else the version of its library,
   else the syntax of its files: every `.py` file of a model plugin folder but `test.py`), and the path and the contents of
-  each input file. Each write to a local store also appends one line to a separate file beside the entry
-  (`<entry>.writes.jsonl`), after the save; it is not part of the key, no lookup reads it, and an S3 store writes none.
+  each input file. Each write to a local store also attempts to append one line to a separate file beside the entry
+  (`<entry>.writes.jsonl`), after the save (a failed append gives a warning and keeps the result); it is not part of the key, no lookup reads it, and an S3 store writes none.
   Each stored activation misses one time after
   this change and is computed again. Limit: a class with `_VERSION` whose values move with no raise of the number gives
   the stored values where no reference case or score regression runs the changed code. Limit: the key does not see a
