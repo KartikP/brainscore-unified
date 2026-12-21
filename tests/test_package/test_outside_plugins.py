@@ -259,11 +259,12 @@ def test_an_outside_plugin_with_an_absent_package_gives_a_command_that_the_shell
 
 
 @pytest.mark.parametrize('text, requirements, error', [
-    ("raise ImportError('another error')\n", True, 'ImportError: another error'),
+    ("raise ImportError('get it from https://someone:hunter2@host/x')\n", True, 'ImportError'),
+    ("raise ModuleNotFoundError('get it from https://someone:hunter2@host/x')\n", False, 'ModuleNotFoundError'),
     ("import a_package_that_is_not_installed\n", False,
      "ModuleNotFoundError: No module named 'a_package_that_is_not_installed'"),
 ])
-def test_the_import_error_keeps_its_text_without_both_an_absent_package_and_a_requirements_file(
+def test_an_import_error_gives_its_class_and_the_absent_module_and_no_other_text(
         tmp_path, own_models, text, requirements, error):
     own_models('lab_one', [])
     folder = tmp_path / 'own' / 'models' / 'lab_one'
@@ -313,14 +314,21 @@ def test_a_factory_that_imports_an_absent_package_late_gives_a_load_error_with_t
     assert isinstance(raised.value.__cause__, ModuleNotFoundError)
 
 
+SECRET = 'https://someone:hunter2@host.example/x.whl?X-Amz-Signature=0123abcd'
+
+
 @pytest.mark.parametrize('error, expected, text', [
     (ModuleNotFoundError("No module named 'brainscore.no_such'", name='brainscore.no_such'), ModuleNotFoundError,
      "No module named 'brainscore.no_such'"),
-    (ModuleNotFoundError('needs VOneNet; install it with: pip install "vonenet @ git"', name='vonenet'), LoadError,
-     """'own-late' can't load: it needs the package 'vonenet', which is not installed. needs VOneNet; install it """
-     """with: pip install "vonenet @ git". Next step: install 'vonenet' in this environment."""),
-])
-def test_an_absent_module_of_brainscore_stays_and_the_message_of_a_plugin_is_kept(error, expected, text):
+    (ModuleNotFoundError(f'install it from {SECRET}', name='vonenet.vonenet'), LoadError,
+     "'own-late' can't load: it needs the package 'vonenet.vonenet', which is not installed. Next step: install "
+     "'vonenet' in this environment."),
+    *((error, LoadError, "'own-late' can't load: it needs a package (the error above names it), which is not "
+                         "installed. Next step: install it in this environment.")
+      for error in (ModuleNotFoundError(f'install it from {SECRET}'), ModuleNotFoundError('absent', name=SECRET),
+                    ModuleNotFoundError(f"No module named '{SECRET}'"), ModuleNotFoundError('absent', name='a b')))],
+    ids=['of brainscore', 'a name', 'no name', 'an address as name', 'an address as module', 'no identifier'])
+def test_an_absent_module_of_brainscore_stays_and_no_text_of_a_plugin_is_copied(error, expected, text):
     def late():
         raise error
     model_registry['own-late'] = late

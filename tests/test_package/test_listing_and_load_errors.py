@@ -419,9 +419,61 @@ def test_missing_package_names_it_and_the_next_step():
     assert "needs the package 'timm'" in message and 'BS_INSTALL_DEPENDENCIES' in message
 
 
-def test_dependency_conflict_keeps_the_plugin_explanation():
-    from brainscore_core.plugin_management.import_plugin import PluginDependencyError
-    assert _raise_inside(PluginDependencyError('conflict explained')) == 'conflict explained'
+SIGNED = 'https://someone:hunter2@host.example/w.pth?X-Amz-Signature=0123abcd'
+
+
+def _requests_error(status):
+    """What ``Response.raise_for_status`` of requests raises: its text holds the whole address."""
+    error = _library_error('requests.exceptions', 'HTTPError')(f'{status} Client Error: Not Found for url: {SIGNED}')
+    error.response = type('Response', (), {'status_code': status})()
+    return error
+
+
+def _pip_failure(output):
+    """What core raises for a plugin whose packages pip cannot install, from the output of pip."""
+    from brainscore_core.plugin_management import import_plugin
+    return import_plugin.PluginDependencyError(import_plugin._explain_install_failure('some-model', output))
+
+
+@pytest.mark.parametrize('error, domain, files, told', [
+    (_requests_error(403), 'vision', 'data', 'was refused (HTTPError 403; the error above has the address), so'),
+    (_requests_error(403), 'unified', 'data', 'was refused (HTTPError 403; the error above has the address), so'),
+    (_requests_error(404), 'vision', 'weights', 'recorded for it (HTTPError 404; the error above has the address).'),
+    (_library_error('huggingface_hub.errors', 'EntryNotFoundError')(f'404 for {SIGNED}'), 'vision', 'weights',
+     'recorded for it (EntryNotFoundError; the error above has the address).'),
+    (ModuleNotFoundError(f'install it from {SIGNED}'), 'vision', 'weights', 'needs a package (the error above names it)'),
+    (ModuleNotFoundError('absent', name=SIGNED), 'vision', 'weights', 'needs a package (the error above names it)'),
+    (_pip_failure(f'ERROR: No matching distribution found for x (from {SIGNED})'), 'vision', 'weights',
+     'could not be installed here. The error above has the lines of pip. Next step: load it on Linux'),
+    (_pip_failure(f'Looking in indexes: {SIGNED}\nERROR: failed'), 'vision', 'weights',
+     'could not be installed here. The error above has the lines of pip. Next step: install them in an environment'),
+    (_pip_failure(f'ResolutionImpossible\nThe user requested x @ {SIGNED}\nx {SIGNED} depends on y'), 'vision', 'weights',
+     'conflict with the versions of this environment, so nothing was installed. The error above')])
+def test_no_load_error_holds_an_address_a_user_a_password_or_a_signature_of_its_cause(error, domain, files, told):
+    with pytest.raises(LoadError) as caught, _explained('some-model', domain, files):
+        raise error
+    message = str(caught.value)
+    assert told in message and message.startswith("'some-model' ")
+    for secret in ('someone', 'hunter2', 'host.example', 'X-Amz', '0123abcd'):
+        assert secret not in message
+    assert caught.value.__cause__ is error
+
+
+def test_a_refused_file_gives_only_a_packaging_command_of_its_loader():
+    from brainscore._load_errors import _local_build
+    command = 'python -m brainscore.data package things-eeg2 --part sub-03'
+    assert command in _local_build('things-eeg2', command=command)
+    assert 'hunter2' not in _local_build('things-eeg2', command=f'{command} {SIGNED}')
+
+
+def test_dependency_conflict_names_the_versions_that_conflict():
+    message = _raise_inside(_pip_failure(
+        'ERROR: ResolutionImpossible\nThe user requested scipy<1.10,>=1.8\nThe user requested (constraint) scipy==1.13.1'))
+    assert message == (
+        "'some-model' can't load: the packages that its plugin lists conflict with the versions of this environment, so "
+        "nothing was installed (the plugin asks for scipy<1.10,>=1.8; this environment holds scipy==1.13.1). The error "
+        "above has the lines of pip. Next step: install them in an environment of its own, so that this one keeps its "
+        "versions, and load it there.")
 
 
 def test_other_errors_pass_through_unchanged():

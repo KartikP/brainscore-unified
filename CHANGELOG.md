@@ -12,7 +12,8 @@ Any other change of a public name, of behavior or of the score of an existing pa
 - A load that fails because a package is absent raises `brainscore.LoadError` with the install command, for each plugin
   of this package and of an outside package. Before, a package that the factory imports gave `ModuleNotFoundError`. A
   download with urllib (torchvision weights) that gets no answer, and a Hugging Face file that is neither in the cache
-  nor reachable, raise `LoadError` too.
+  nor reachable, raise `LoadError` too. The text of a `LoadError` no longer copies the text of its cause, which can
+  hold a signed address or a password: it gives the class and the status, and the traceback shows the cause above it.
 - `BrainScoreModel(...)` refuses, when it is built, an extractor key that is no input type, a bare torch network, a
   `behavioral_readout_layer` that the extractor does not have, and a `region_layer_map` that no part of the model reads.
   Before, such a model failed at its first score or gave a wrong N/A.

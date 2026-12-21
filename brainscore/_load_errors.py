@@ -8,7 +8,11 @@ from brainscore_core.plugin_management.import_plugin import PluginNotFoundError,
 
 
 class LoadError(RuntimeError):
-    """A registered model or benchmark that cannot load here, with the reason and a next step."""
+    """A registered model or benchmark that cannot load here, with the reason and a next step.
+
+    A ``LoadError`` made from another error holds no text of that error, which can carry a signed address, a user or
+    a password: only the name of its class, a known status (``_answer``) and a checked module name
+    (``_module_name``). The other error stays its cause."""
 
     __module__ = 'brainscore'       # users catch and see it as brainscore.LoadError
 
@@ -34,8 +38,46 @@ def _chain(error):
 
 def _gone(error) -> bool:
     """Whether an error (or one it was raised from) says a download no longer exists."""
-    return any(name in _GONE_CLASSES or status in _GONE_STATUS or code in _GONE_CODES
-               for name, status, code in _chain(error))
+    return bool(_answer(error))
+
+
+def _answer(error) -> str:
+    """The answer of the server in the chain of ``error`` that says that a file is refused or gone: the class name of
+    the error and its status, when it is one of the known ones (``HTTPError 404``). Empty when there is none."""
+    for name, status, code in _chain(error):
+        if name in _GONE_CLASSES or status in _GONE_STATUS or code in _GONE_CODES:
+            known = [str(value) for value, values in ((status, _GONE_STATUS), (code, _GONE_CODES)) if value in values]
+            return ' '.join([name, *known])
+    return ''
+
+
+def _module_name(error) -> 'str | None':
+    """The module that a ``ModuleNotFoundError`` names, when it is a path of Python identifiers, else None: a plugin
+    can raise the error with any text as the name."""
+    name = getattr(error, 'name', None)
+    return name if isinstance(name, str) and re.fullmatch(r'[A-Za-z_]\w*(\.[A-Za-z_]\w*)*', name, re.ASCII) else None
+
+
+# The lines of core's ``PluginDependencyError`` that name one package and its versions; its other lines are the output
+# of pip, which can hold the address of a package index or of a repository.
+_VERSION_LINE = re.compile(r' *((?:this environment holds|the plugin asks for) [A-Za-z0-9][\w.-]*'
+                           r'(?: ?(?:[<>=!~]=|[<>])[\w.*+]+,?)*)', re.ASCII)
+
+_NO_BUILD_HERE = re.compile('no release for this platform|failed to build')
+
+
+def _install_failure(identifier: str, error) -> str:
+    """The text for a plugin whose packages pip could not install: core's reason, with no line of pip."""
+    text = str(error)
+    versions = [match.group(1) for match in map(_VERSION_LINE.fullmatch, text.splitlines()) if match]
+    conflict = bool(versions) or 'conflict with this environment' in text
+    return (f"'{identifier}' can't load: the packages that its plugin lists "
+            + ('conflict with the versions of this environment, so nothing was installed' if conflict
+               else 'could not be installed here')
+            + (f" ({'; '.join(versions)})" if versions else '')
+            + '. The error above has the lines of pip. Next step: '
+            + ('load it on Linux, where more packages have a ready build.' if not conflict and _NO_BUILD_HERE.search(text)
+               else 'install them in an environment of its own, so that this one keeps its versions, and load it there.'))
 
 
 # A request to a server got no answer: an error in the chain whose class comes from a request library and names a
@@ -133,7 +175,7 @@ def _local_build(identifier: str, files: str = 'neural or behavioral data', comm
               'shows their licence and puts them in place.' if files == 'stimulus set' and identifier in _THINGS_IMAGES
               else '')
     accept = ' --accept-licence' if '{accept}' in builder.build else ''
-    if not (command or '').startswith(f'python -m brainscore.data package {name}'):
+    if not re.fullmatch(rf'python -m brainscore\.data package {re.escape(name)}( [\w.-]+)*', command or '', re.ASCII):
         command = f'python -m brainscore.data package {name}{accept}'
     return (f'Build it locally with: {command} (its README.md, section Rebuild, names the source and its terms).'
             f'{images}')
@@ -152,23 +194,23 @@ class _explained:
         if error is None or isinstance(error, (PluginNotFoundError, LoadError)):
             return False
         if isinstance(error, PluginDependencyError):
-            raise LoadError(str(error)) from error
+            raise LoadError(_install_failure(self.identifier, error)) from error
         if self.files != 'weights' and _private(error):
             raise LoadError(
                 f"'{self.identifier}' can't load: the request for its {self.files} was refused "
-                f"({type(error).__name__}: {str(error).splitlines()[0][:200]}), so the file is private. "
+                f"({_answer(error)}; the error above has the address), so the file is private. "
                 f"{_local_build(self.identifier, self.files, getattr(error, 'command', None), self.domain)}"
             ) from error
         failure = _connection_failure(error)
         if failure is not None and not _gone(error):
-            raise LoadError(   # no text of the cause, which can hold a signed address or a password
+            raise LoadError(
                 f"'{self.identifier}' can't load: a request to a server got no answer while its {self.files} loaded "
                 f"({type(failure).__name__}; the error above has the "
                 f"{'cause' if isinstance(failure, urllib.error.URLError) else 'address'}). Next step: check the network "
                 f"connection and any proxy setting (HTTPS_PROXY, HTTP_PROXY), or the server that the plugin connects "
                 f"to, then load it again.") from error
         if _hub_file_absent(error) and not _gone(error):
-            raise LoadError(   # no text of the cause here too
+            raise LoadError(
                 f"'{self.identifier}' can't load: a file of its {self.files} is not in the local Hugging Face cache "
                 f"and did not come from the Hugging Face Hub (the error above names the repository). Next step: check "
                 f"the network connection and any proxy setting (HTTPS_PROXY, HTTP_PROXY), unset HF_HUB_OFFLINE if it "
@@ -179,12 +221,14 @@ class _explained:
             verb = 'is' if self.files == 'stimulus set' else 'are'
             raise LoadError(
                 f"'{self.identifier}' can't load: its {self.files} {verb} no longer at the address "
-                f"recorded for it ({type(error).__name__}: {str(error).splitlines()[0][:200]}). "
+                f"recorded for it ({_answer(error)}; the error above has the address). "
                 f"This is a problem with the {self.domain} plugin, not your setup. "
                 f"Please tell a maintainer, quoting this message: {_ISSUES[self.domain]}") from error
         if isinstance(error, ModuleNotFoundError):
+            module = _module_name(error)
+            package = f"the package '{module}'" if module else 'a package (the error above names it)'
             raise LoadError(
-                f"'{self.identifier}' needs the package '{error.name}', which is not installed. "
+                f"'{self.identifier}' needs {package}, which is not installed. "
                 f"Next step: load it with BS_INSTALL_DEPENDENCIES unset (or 'yes'), so Brain-Score "
-                f"installs what the plugin lists, or install '{error.name}' yourself.") from error
+                f"installs what the plugin lists, or install {repr(module) if module else 'it'} yourself.") from error
         return False
