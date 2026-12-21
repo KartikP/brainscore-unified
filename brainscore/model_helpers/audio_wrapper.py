@@ -87,9 +87,11 @@ def _default_audio_loader(
         return wav.astype(np.float32)
     except ImportError as e:
         raise ImportError(
-            "AudioWrapper default loader requires torchaudio or librosa. "
-            "Install one of them, or pass a custom audio_loader to "
-            "AudioWrapper(...)."
+            f"AudioWrapper cannot read {audio_path}: its own loader needs the package torchaudio or librosa, and "
+            "neither is installed. Install one (pip install torchaudio, or pip install librosa) and list it in the "
+            "requirements.txt of your plugin, or give a loader of your own: AudioWrapper(..., audio_loader=load), where "
+            "load(path, sampling_rate) returns a mono float32 waveform at that rate. templates/new_model_audio/model.py "
+            "has one for wav files that needs neither package."
         ) from e
 
 
@@ -101,8 +103,8 @@ class AudioWrapper(CachingExtractor):
     Args:
         model: PyTorch audio model (has hook-compatible named children).
         processor: HuggingFace processor / feature extractor that accepts
-            ``(audio=<1-D waveform>, sampling_rate=<int>)`` and returns a
-            dict of input tensors. Must expose a ``sampling_rate``
+            ``(<list of 1-D waveforms>, sampling_rate=<int>,
+            return_tensors='pt', padding=True)`` and returns a dict of input tensors. Must expose a ``sampling_rate``
             attribute (or be queryable with ``processor.feature_extractor
             .sampling_rate`` — Wav2Vec2 convention). If neither is present,
             ``target_sample_rate`` must be passed explicitly.

@@ -78,7 +78,7 @@ Each `BrainScoreModel` part is a slot. Fill it with the class that matches your 
 | Video clips (V-JEPA, VideoMAE) | `VideoWrapper`, keyed `'video'` | `preprocessing=`, `post_hook_fn=` |
 | Video clips through a vision-language model (Qwen-VL) | `VLMVideoWrapper`, keyed `'video'` next to the image wrapper | the model's own processor |
 | Text | `TextWrapper` | `tokenizer=`, `layer_aggregation=` (`last`, `mean`, `sequence`) |
-| Audio | `AudioWrapper` | `processor=`, `layer_aggregation=` (`mean`, `sequence`) |
+| Audio | `AudioWrapper` | `processor=`, `layer_aggregation=` (`mean`, `sequence`); `audio_loader=` when neither torchaudio nor librosa is installed ([an example](../templates/new_model_audio/model.py)) |
 | Something else | Any callable `extractor(stimuli, layers=[...])` returning a `NeuroidAssembly` | |
 
 ```python
