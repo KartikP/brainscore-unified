@@ -25,6 +25,7 @@ from tests.command_stand_ins import PINNED_COMMIT, commands  # noqa: F401  (comm
 
 pytestmark = pytest.mark.unit
 
+SIGNED = 'https://someone:hunter2@host.example/simple?X-Amz-Signature=0123abcd'
 BENCHMARK = 'CogGym.Hu2023Fine.exp1'
 REQUIREMENTS = Path(brainscore.__file__).parent / 'harnesses' / 'coggym' / 'requirements.txt'
 
@@ -87,13 +88,32 @@ def test_with_installs_off_a_missing_folder_is_one_clear_error_and_nothing_runs(
     assert fresh.calls == [] and not (tmp_path / 'folders').exists()
 
 
-@pytest.mark.parametrize('failing', ['clone', 'venv', 'install', 'check'])
-def test_a_failed_creation_is_a_clear_error_and_leaves_no_folder(fresh, tmp_path, failing):
-    fresh.behave(fail=failing)
+@pytest.mark.parametrize('failing, step', [('clone', 'git clone'), ('venv', 'python -m venv'),
+                                           ('install', 'pip install'), ('check', 'pip check')])
+def test_a_failed_creation_names_the_step_and_copies_no_output_and_leaves_no_folder(fresh, tmp_path, failing, step):
+    says = "Retrying: '/simple/x?X-Amz-Signature=0123abcd' at https://someone:hunter2@host.example"
+    fresh.behave(fail=failing, says=says)
     with pytest.raises(LoadError) as failed:
         _load()
-    assert BENCHMARK in str(failed.value) and 'Nothing was left' in str(failed.value)
+    message = str(failed.value)
+    assert BENCHMARK in message and 'Nothing was left' in message
+    assert f'{step} failed with exit code 1. The end of its error output is in the attribute __cause__.stderr' in message
+    for secret in ('someone', 'hunter2', 'host.example', 'X-Amz', '0123abcd', 'Retrying'):
+        assert secret not in message
+    assert says in failed.value.__cause__.stderr
     assert [path for path in (tmp_path / 'folders' / 'CogGym').iterdir() if not path.name.endswith('.lock')] == []
+
+
+@pytest.mark.parametrize('error, told', [
+    (subprocess.TimeoutExpired(['git', 'clone', SIGNED], 1), 'git clone stopped (TimeoutExpired)'),
+    (subprocess.CalledProcessError(2, ['x', SIGNED], stderr=SIGNED), 'a command failed with exit code 2'),
+    (OSError(28, SIGNED), 'OSError: No space left on device'), (OSError(SIGNED), 'OSError'),
+    (UnicodeDecodeError('utf-8', SIGNED.encode(), 0, 1, SIGNED), 'UnicodeDecodeError')],
+    ids=['time limit', 'other command', 'disk', 'no number', 'decode'])
+def test_no_text_of_a_command_or_of_an_error_is_in_the_reason_of_a_failed_creation(error, told):
+    from brainscore.harnesses._environment_folder import _failure
+    reason = _failure(error)
+    assert reason.startswith(told) and not any(part in reason for part in ('someone', 'hunter2', '0123abcd'))
 
 
 def test_a_clone_at_another_commit_is_refused_and_leaves_no_folder(fresh, tmp_path):
