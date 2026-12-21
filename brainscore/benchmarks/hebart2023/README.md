@@ -71,7 +71,7 @@ compute it.
 
 ## Limits
 
-- The test is on new images, not on new concepts: each test concept has 12 other images in the fit. A test on
+- Limit: the test is on new images, not on new concepts: each test concept has 12 other images in the fit. A test on
   concepts absent from the fit would be another benchmark with its own identifier.
 - The limit of the counted voxels reads the test responses (the released noise ceiling), never a model.
 - The r of one voxel comes from 100 images: its standard error is about 0.1.

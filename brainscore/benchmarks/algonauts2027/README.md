@@ -72,5 +72,5 @@ This does not verify: the two Mario benchmarks; a number of the challenge paper 
 
 - The registered game score is a within-game score on fixed visits. It does not reproduce the hidden in-distribution or All-Stars results of the challenge, or the tutorial value, which use other protocols.
 - No real data, model or fit is run in the tests: a synthetic Shinobi III package, a participate-only subject and a stub ridge. The verified score above comes from a separate run on the released data.
-- The scores of the two Mario benchmarks can still change, also in a beta version, until a model score on their released data is verified.
+- Limit: no model score on the released data of the two Mario benchmarks (`Algonauts2027-fMRI-mario-cortex`, `Algonauts2027-fMRI-mario3-cortex`) is verified against an independent run, so their scores can still change, also in a beta version.
 - The whole feature matrix of the fit and of the evaluation role of one participant is held in memory before the fit.
