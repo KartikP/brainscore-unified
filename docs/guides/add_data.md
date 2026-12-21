@@ -133,6 +133,38 @@ print(data_builder_registry['MyStudy2026']().readme('MyStudy2026'))
 
 `requires` names what the source folder must hold; a source that lacks it gets the error with the facts above. A script reads the source and never changes it: it writes into `{output}`, and downloads or intermediate files go into `{work}`, a private folder removed after the build. A dataset that cannot be rebuilt yet states `cannot=` (what is known, what a maintainer needs); one that is read as published leaves out `build`. `tests/test_data/test_data_packaging.py` fails a data plugin without a declaration or with a README that differs from it, and prints the block to paste.
 
+## Write the packaged files
+
+A packaged assembly is one netCDF file. Write it with `write_netcdf` of core, not with `assembly.to_netcdf`: the axes of an assembly hold several coordinates each (a MultiIndex), which `to_netcdf` refuses. Write the stimulus table as a CSV file, with the file name of each stimulus and not its full path. With the `responses` of the example above:
+
+```python
+import tempfile
+from pathlib import Path
+from brainscore_core.supported_data_standards.brainio.packaging import write_netcdf
+
+output = Path(tempfile.mkdtemp())               # {output} of your build
+sha1 = write_netcdf(responses, output / 'assy_MyStudy2026.nc')
+print(len(sha1))                                # pin this sha1 in the loader
+# 40
+
+# The loader of a local file
+again = NeuroidAssembly.from_files(output / 'assy_MyStudy2026.nc')
+print(again.shape, bool((again.values == responses.values).all()))
+# (24, 4) True
+```
+
+`write_netcdf` leaves out attributes that are tables, such as `stimulus_set`: the loader puts it back (`assembly.attrs['stimulus_set'] = load_stimuli()`). The bytes of a netCDF file can differ between two builds of the same values, so the sha1 is that of the one file that is hosted.
+
+## From local files to hosted files
+
+You do not need hosted files to develop a benchmark or to open its pull request: a loader that reads the local build is enough. To have the files hosted:
+
+1. **Ask.** Open an [issue](https://github.com/KartikP/brainscore-unified/issues) with the title "Host data: `<data identifier>`". A maintainer uploads the files; there is no upload command for a contributor. Do not attach data to the issue.
+2. **Say in the issue:** the source and its licence, with the sentence that permits a copy to be shared; the build command (`python -m brainscore.data package <data identifier>`); and the name, size and sha1 of each file that it prints. The maintainer builds the files with that command, or asks you for a place to get them.
+3. **You get back,** for each file: the bucket, the version id and the sha1. Put them in the loader, which then downloads the file once and refuses other bytes: `load_assembly_from_s3(identifier=..., version_id=..., sha1=..., bucket=..., cls=NeuroidAssembly, stimulus_set_loader=...)` for the assembly and `load_stimulus_set_from_s3(...)` for the stimuli, as in `brainscore/data/lahner2024/__init__.py`.
+
+If the licence does not permit a copy, the files stay local: the next section.
+
 ## Hosted files and data you may not share
 
 Hosted files are fetched once, checked against a sha1 and cached (see `brainscore/data/lebel2023/hosted.py`). Data you may not redistribute stays local: declare it as a `LocalAsset` in your plugin's `__init__.py`, so users get instructions instead of a missing-file error, and `python -m brainscore.data` lists it. Name the command that makes it from the download in `prepare`; the message then sends the user to the source folder of that build, `$BRAINSCORE_DATA_HOME/sources/<folder of the build>`, and not to the place of the asset, which the command writes. The place of the asset follows from its name: `$BRAINSCORE_DATA_HOME/<asset name>`. Read the location with `local.path(...)` when the data is needed, not at import. A second asset with the same name is refused.
