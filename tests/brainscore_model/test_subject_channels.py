@@ -23,9 +23,12 @@ def test_brainscore_model_gets_channel_identity_from_extractors():
 
 
 def test_region_map_without_extractor_declares_no_neural_output():
-    """Rule 2.4: a declared channel must work; a map alone cannot record."""
+    """Rule 2.4: a declared channel must work; a map alone cannot record. A map that no part reads is refused."""
     from brainscore import BrainScoreModel
-    model = BrainScoreModel('unwired', region_layer_map={'IT': 'layer'})
+    with pytest.raises(ValueError, match=r"region_layer_map names \['IT'\], but the model has no extractor"):
+        BrainScoreModel('unwired', region_layer_map={'IT': 'layer'})
+    # An intervention reads the map: its layers are the targets.
+    model = BrainScoreModel('unwired', region_layer_map={'IT': 'layer'}, intervention={'lesion': lambda change: None})
     assert 'neural:IT' not in model.out_channels
     with pytest.raises(ExecutionNotFeasibleError, match=r"does not produce \['neural:IT'\]"):
         model._check_session_support({'neural:IT'})

@@ -433,6 +433,14 @@ def validate_region_layers(owner, selectors) -> None:
                              f'the layers {list(selector.layer_paths)}.')
 
 
+def validate_readout_layer(owner, layer: Optional[str]) -> None:
+    """Fail at registration when ``behavioral_readout_layer`` is a layer that no extractor has. Without this the
+    error comes at the first task."""
+    names = declared_layers(owner)
+    if layer is not None and names is not None and split_site(layer)[0] not in names:
+        raise ValueError(f'behavioral_readout_layer: {unknown_layer_message(owner, split_site(layer)[0])}')
+
+
 def region_extractor_keys(owner, selector) -> List[str]:
     """The extractor keys a region is recorded from (``dispatch.extractor_keys``
     for its modality and layers). ``output_inputs`` lists the input channel of
