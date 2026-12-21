@@ -52,7 +52,7 @@ A raw score and a normalized score are not on one scale. Two benchmarks have oth
 | `brainscore.LoadError`, a file is not in the Hugging Face cache | No network, or `HF_HUB_OFFLINE` is set. | Connect once so that the file downloads, then run again. |
 | `brainscore.LoadError`, a package is not installed | The plugin needs a package that the normal install does not have. | Run the install command in the message. |
 | `brainscore.LoadError`, absent local data or a large checkpoint | A file is not on the machine. | Do the step that the message gives. Catch `LoadError` to go on with the next pair. |
-| `MemoryError`, or a memory check refusal | The pair needs more memory than the machine has. | Choose a smaller pair from [Laptop](laptop.md), or use a GPU machine. |
+| `brainscore_core.memory.MemoryError`: a memory check refusal, or a GPU out of memory | It is not the `MemoryError` of Python, so `except MemoryError` does not catch it: write `from brainscore_core.memory import MemoryError` first. The pair needs more memory than the machine has. | Choose a smaller pair from [Laptop](laptop.md), or use a GPU machine. |
 
 ## Find models and benchmarks
 

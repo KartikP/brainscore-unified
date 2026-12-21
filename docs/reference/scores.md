@@ -50,7 +50,7 @@ for model in ['chance-baseline']:
 - A model that loads a large checkpoint compares its stated size with the memory of the machine, also when the checkpoint is cached. A size above the total of host and GPU memory, or above the free memory, gives a warning.
 - It is a refusal (`brainscore_core.memory.MemoryError`) only for a model whose code states `loaded_as_stored=True`: it loads the whole checkpoint at its stored precision, with no conversion and no offload to the disk (`vjepa2-vitl`, `vjepa2-vitl-16f`). A model that converts its weights, for example to float16, can need less memory than its download.
 - On Apple computers the GPU uses the host memory, so that memory counts once.
-- If the GPU runs out of memory during the run, `score` raises the same `MemoryError`, with the next step.
+- If the GPU runs out of memory during the run, `score` raises the same `brainscore_core.memory.MemoryError`, with the next step. It is not the built-in `MemoryError` of Python.
 - A benchmark that you call directly (`benchmark(model)`, without `score`) gets no memory check. Call `check_memory(model, benchmark)` from `brainscore_core.memory` first.
 
 ## How a regression metric makes one number
