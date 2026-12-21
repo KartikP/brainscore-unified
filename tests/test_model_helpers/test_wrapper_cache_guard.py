@@ -31,9 +31,9 @@ too, because existing scores must not move. The two PCA cases compare values
 with a tolerance of 1e-3: the fit is a float32 library SVD, and its rounding
 depends on the CPU kernel of the linear algebra library (other summation orders
 move these values by up to about 3e-5), while a change of the reduction moves
-them by more than 1e-2. A test checks that the rounding bound of the fit stays
-below the tolerance with a margin, and that the sign rule of each component is
-far from a tie.
+them by more than 1e-2. A test checks that a first-order estimate of the
+rounding of the fit stays below the tolerance with a margin, and that the sign
+rule of each component is far from a tie.
 
 The guards are samples: they catch a change of values only in code that their
 inputs run. Code they do not run still needs a manual raise of ``_VERSION`` when
@@ -375,24 +375,27 @@ def _one_layer_pca_cases():
     yield 'conv_fc', _reduced(one_layer_pca())
 
 
-def test_the_pca_tolerance_covers_the_rounding_of_the_fit():
+def test_the_pca_tolerance_covers_the_estimated_rounding_of_the_fit():
     """The PCA cases fit in float32, and the rounding of the fit depends on the machine. To first order a component
     moves by eps * s1 / gap (s1 the largest singular value of the centered corpus, gap the smallest distance between
     the singular values of the kept components and the next one), and a reduced value by that times the length of its
-    centered row. That bound must stay 10 times below the tolerance, and each component's two largest entries (the
-    sign rule of sklearn's ``svd_flip``) must differ by 10 times the component bound, so that no machine flips a sign.
-    A new corpus, network or number of components that breaks this needs a better separated corpus."""
+    centered row. That estimate must stay 10 times below the tolerance, and each component's two largest entries (the
+    sign rule of sklearn's ``svd_flip``) must differ by 10 times the component estimate, so that a sign flip is far.
+    The estimate assumes that the SVD of the library has a backward error of about eps * s1 and that first-order
+    perturbation holds; it is not a bound: it does not cover every SVD implementation, the rounding of the mean and of
+    the projection, or the difference between two runs. The margin of 10 stands for these.
+    A new corpus, network or number of components that fails this needs a better separated corpus."""
     wrapper = vision_wrapper(batch_size=2)
     corpus, pictures = (wrapper(paths, layers=['conv']).values.astype(np.float64) for paths in (_corpus(), _pictures()))
     mean = corpus.mean(axis=0)
     _, singular, components = np.linalg.svd(corpus - mean, full_matrices=False)
     gap = (-np.diff(singular[:PCA_COMPONENTS + 1])).min()
     assert gap > 0, singular
-    component_bound = np.finfo(np.float32).eps * singular[0] / gap
-    value_bound = component_bound * np.linalg.norm(pictures - mean, axis=1).max()
-    assert 10 * value_bound <= min(TOLERANCE.values()), (value_bound, TOLERANCE)
+    component_estimate = np.finfo(np.float32).eps * singular[0] / gap
+    value_estimate = component_estimate * np.linalg.norm(pictures - mean, axis=1).max()
+    assert 10 * value_estimate <= min(TOLERANCE.values()), (value_estimate, TOLERANCE)
     largest = np.sort(np.abs(components[:PCA_COMPONENTS]), axis=1)
-    assert (largest[:, -1] - largest[:, -2]).min() >= 10 * component_bound, (largest[:, -2:], component_bound)
+    assert (largest[:, -1] - largest[:, -2]).min() >= 10 * component_estimate, (largest[:, -2:], component_estimate)
 
 
 CASES = {'text': _text_cases, 'audio': _audio_cases, 'video': _video_cases, 'vlm_vision': _vlm_vision_cases,
