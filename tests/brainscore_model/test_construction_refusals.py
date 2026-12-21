@@ -53,6 +53,23 @@ def test_an_absent_readout_layer_is_refused_with_close_matches():
     BrainScoreModel('m', extractor={'vision': lambda stimuli, layers=None: None}, behavioral_readout_layer='lat')
 
 
+@pytest.mark.parametrize('layer, names', [
+    ('lat', r"Close matches: \['late'\]"),
+    ('head.pre_logits', r"The nearest layer names: \['(early', 'late|late', 'early)'\] \(2 in all")])
+def test_a_registered_model_with_an_absent_readout_layer_gives_a_load_error_with_the_nearest_layers(layer, names):
+    import brainscore
+    brainscore.model_registry['absent-readout-x7'] = lambda: BrainScoreModel(
+        'absent-readout-x7', extractor={'vision': _Extractor()}, behavioral_readout_layer=layer)
+    try:
+        with pytest.raises(brainscore.LoadError, match=(
+                rf"^'absent-readout-x7' can't load: behavioral_readout_layer: '{layer}' is not a layer of the "
+                rf"extractor of 'absent-readout-x7'\. {names}")) as refused:
+            brainscore.load_model('absent-readout-x7')
+    finally:
+        del brainscore.model_registry['absent-readout-x7']
+    assert isinstance(refused.value.__cause__, ValueError)
+
+
 def test_the_message_of_an_absent_input_column_names_the_key_that_reads_each_column():
     model = BrainScoreModel('m', region_layer_map={'IT': 'late'}, extractor={'vision': _Extractor()})
     clips = StimulusSet({'stimulus_id': ['a'], 'video_path': ['a.mp4'], 'note': [1]})

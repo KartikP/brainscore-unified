@@ -16,7 +16,8 @@ Any other change of a public name, of behavior or of the score of an existing pa
   hold a signed address or a password: it gives the class and the status, and the traceback shows the cause above it.
 - `BrainScoreModel(...)` refuses, when it is built, an extractor key that is no input type, a bare torch network, a
   `behavioral_readout_layer` that the extractor does not have, and a `region_layer_map` that no part of the model reads.
-  Before, such a model failed at its first score or gave a wrong N/A.
+  Before, such a model failed at its first score or gave a wrong N/A. `load_model` gives the refusal of a readout layer
+  as a `LoadError` with the nearest layer names.
 - `list_tools()` gives a table of `identifier` and `source`, as the other listings do. Before, it gave a tuple of
   identifiers: write `list_tools()['identifier']`.
 - `brainscore.tools.normalize_by_ceiling` gives `sign(r) * r**2 / ceiling`, the formula of the benchmark scores. Before, it

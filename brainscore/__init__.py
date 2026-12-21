@@ -28,6 +28,7 @@ from typing import Dict, Any, Callable
 from .brainscore_model import BrainScoreModel
 from ._declared import _split_registry, check_loaded, declared_refusal, declares
 from ._load_errors import LoadError, _explained
+from ._model.recording import AbsentReadoutLayer as _AbsentReadoutLayer
 from ._metric_errors import explained as _explained_metric
 from ._plugins import _check_one_package_each, _outside_identifiers, _plugin_packages, _registered
 from ._registry import _Registry
@@ -207,8 +208,11 @@ def _unified_model(name: str) -> Subject:
     its provenance name one model; a statement of its channels must fit it."""
     factory = model_registry[name]
     # _explained: a download that does not reach the server
-    with model_registry._explains_missing_package(name), _explained(name, 'unified', 'weights'):
-        subject = factory()
+    try:
+        with model_registry._explains_missing_package(name), _explained(name, 'unified', 'weights'):
+            subject = factory()
+    except _AbsentReadoutLayer as error:         # its text is of this package: the layer and the nearest names
+        raise LoadError(f"'{name}' can't load: {error}") from error
     identifier = getattr(subject, 'identifier', None)
     if identifier != name:
         raise LoadError(f"the registration '{name}' makes a model with the identifier '{identifier}'. Give the "

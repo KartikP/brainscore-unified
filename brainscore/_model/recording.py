@@ -416,8 +416,8 @@ def unknown_layer_message(owner, path: str, modality: Optional[str] = None) -> O
     close = list(dict.fromkeys(suffixes + difflib.get_close_matches(base, names, n=5, cutoff=0.6)))[:5]
     tower = f'the {modality!r} extractor' if modality else 'the extractor'
     hint = (f'Close matches: {close}.' if close else
-            f'Some valid layers: {sorted(names)[:10]} ({len(names)} in all; '
-            'see extractor.layer_names()).')
+            f'The nearest layer names: {difflib.get_close_matches(base, sorted(names), n=5, cutoff=0.0)} '
+            f'({len(names)} in all; see extractor.layer_names()).')
     return f'{path!r} is not a layer of {tower} of {owner.identifier!r}. {hint}'
 
 
@@ -433,12 +433,16 @@ def validate_region_layers(owner, selectors) -> None:
                              f'the layers {list(selector.layer_paths)}.')
 
 
+class AbsentReadoutLayer(ValueError):
+    """``behavioral_readout_layer`` names a layer that no extractor has. ``load_model`` turns it into a ``LoadError``."""
+
+
 def validate_readout_layer(owner, layer: Optional[str]) -> None:
     """Fail at registration when ``behavioral_readout_layer`` is a layer that no extractor has. Without this the
     error comes at the first task."""
     names = declared_layers(owner)
     if layer is not None and names is not None and split_site(layer)[0] not in names:
-        raise ValueError(f'behavioral_readout_layer: {unknown_layer_message(owner, split_site(layer)[0])}')
+        raise AbsentReadoutLayer(f'behavioral_readout_layer: {unknown_layer_message(owner, split_site(layer)[0])}')
 
 
 def region_extractor_keys(owner, selector) -> List[str]:
