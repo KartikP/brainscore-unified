@@ -18,6 +18,7 @@ Any other change of a public name, of behavior or of the score of an existing pa
   Before, such a model failed at its first score or gave a wrong N/A.
 - `list_tools()` gives a table of `identifier` and `source`, as the other listings do. Before, it gave a tuple of
   identifiers: write `list_tools()['identifier']`.
+- `python -m brainscore.new model <identifier> --input text|audio|video` makes a model of text, sound or clips.
 - `python -m brainscore` lists the commands. The benchmark template measures its ceiling from repeated trials and scores
   against their mean.
 - Benchmarks of many brain units (Allen2022, Lahner2024, LeBel2023, Algonauts2025, Algonauts2027, Paugam2025,

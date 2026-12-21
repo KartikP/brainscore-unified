@@ -34,12 +34,20 @@ Fill the TODO places:
 | `test.py` | The tests of the model: it loads by its identifier, it takes images, and a session returns activity. |
 | `README.md` | A short note in the new folder: what each file is, and where this page is. |
 
+**A model of text, sound or clips.** The folder above is for a model of images. For another input, say which:
+
+```bash
+python -m brainscore.new model my-lm --input text        # or audio, video
+```
+
+The folder has the same files, with the wrapper, a small network and test stimuli of that input. Steps 2, 3 and 5 are the same; step 4 names a benchmark for each input.
+
 The command refuses an identifier that another plugin has, and an identifier with a character other than letters, digits and `. _ - + :` or with no letter first. With `--package <folder>` it writes into a package of your own ([Your own package](your_own_package.md)).
 
 **2. Fill in `model.py`.** Each `TODO` line names one place. Three things make your model:
 
 - the network: replace `backbone` with your network, loaded with its trained weights;
-- the wrapper that runs it (`extractor={'vision': ...}`): `PytorchWrapper` for images; the other input types are in the [class map](../class_map.md#extractor-one-per-input-type);
+- the wrapper that runs it (`extractor={'vision': ...}`): `PytorchWrapper` for images; `--input` gives the wrapper of another input, and the [class map](../class_map.md#extractor-one-per-input-type) lists them all;
 - `region_layer_map`: which layer stands for which brain region, such as `{'IT': 'layer4'}`.
 
 Keep the imports of torch and of the wrappers inside `get_model`: `__init__.py` imports `model.py` when Brain-Score looks for an identifier, and that look must stay fast.
@@ -61,7 +69,14 @@ python -c "import brainscore
 print(float(brainscore.score('my-cnn', 'my-it-test')))"
 ```
 
-You see progress bars, then one number near zero, such as `-0.1`. The weights are random and the data is made up, so the number changes from run to run and means nothing yet. [Score a model](score_a_model.md) says how to read a score. With a registered benchmark, for example `MajajHong2015public.IT-pls`, the first run downloads its data.
+You see progress bars, then one number near zero, such as `-0.1`. The weights are random and the data is made up, so the number changes from run to run and means nothing yet. [Score a model](score_a_model.md) says how to read a score. With a registered benchmark the first run downloads its data. The stand-in benchmark shows images and asks for `IT`, so for another input use a registered one:
+
+| Input | A benchmark with public data | Region that it asks for |
+| --- | --- | --- |
+| `image` | `MajajHong2015public.IT-pls` | `IT` |
+| `text` | `Pereira2018.243sentences-ridge` | `language_system` |
+| `video` | `Algonauts2025-friends-sub01-video` (a build from a large public release, [Data](data.md#plugins-that-need-access)) | `V1`, `V4` and `IT` |
+| `audio` | None for sound alone. `Algonauts2025-friends-sub01-video-audio` sends clips with their sound and asks for `A1` too: it needs a model of both ([Models with several inputs](#models-with-several-inputs)) | `A1`, `V1`, `V4` and `IT` |
 
 **5. Check it before you share it.** The linter reads the folder, loads no model and takes seconds:
 

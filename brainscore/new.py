@@ -1,10 +1,13 @@
-"""Start a plugin from its template: ``python -m brainscore.new <kind> <identifier> [--package <folder>]``.
+"""Start a plugin from its template: ``python -m brainscore.new <kind> <identifier> [--input <input>] [--package <folder>]``.
 
 The kinds are ``model``, ``benchmark``, ``metric``, ``data``, ``tool`` and ``capability``. The command copies
 ``templates/new_<kind>/`` of the checkout to ``<kind folder>/<name>/`` of ``brainscore`` (or of the package that
 ``--package`` names), writes the identifier on the registry line and in the class names, and prints the files, the
 test command and the ``TODO`` places. ``<name>`` is the identifier in a form that Python accepts (``my-model``:
 ``my_model``). The test of each kind is ``test.py`` in the new folder.
+
+``--input`` is for a model: what it takes, ``image`` (the default), ``text``, ``audio`` or ``video``. The folder is that
+of the image template with the ``model.py`` and ``test.py`` of ``templates/new_model_<input>/``.
 
 It never changes a folder that exists: it builds the plugin in a new hidden folder of its own beside it, renames
 it at the end when the target is still absent, and removes only that folder on a failure. An identifier is letters,
@@ -32,6 +35,7 @@ KINDS = {
     'tool': ('tools', 'new_tool', ('tool_registry',), 'Tool'),
     'capability': ('capabilities', 'new_capability', (), ''),
 }
+INPUTS = ('image', 'text', 'audio', 'video')      # of a model; the image model is templates/new_model/ itself
 IDENTIFIER = re.compile(r'[A-Za-z][A-Za-z0-9._+:-]*')
 IDENTIFIER_RULE = "use only letters, digits and '.', '_', '-', '+', ':', and start with a letter"
 _PYPROJECT_LINES = '[project.entry-points."brainscore.plugins"]\n{name} = "{name}"'
@@ -92,9 +96,12 @@ def _taken(kind: str, identifier: str) -> list:
     return found
 
 
-def make(kind: str, identifier: str, package: Path | None = None, templates: Path | None = None) -> Path:
+def make(kind: str, identifier: str, package: Path | None = None, templates: Path | None = None,
+         input: str = 'image') -> Path:
     """Make the plugin folder and return it; ``SystemExit`` with the reason when it refuses."""
     import brainscore
+    if input != 'image' and kind != 'model':
+        raise SystemExit(f'--input is for a model: a {kind} template has no input type.')
     folder, template, _, _ = KINDS[kind]
     if not IDENTIFIER.fullmatch(identifier):
         raise SystemExit(f'{identifier!r} is no identifier here: {IDENTIFIER_RULE}.')
@@ -121,6 +128,9 @@ def make(kind: str, identifier: str, package: Path | None = None, templates: Pat
     building = Path(tempfile.mkdtemp(prefix=f'.{name}.', suffix='.new', dir=root / folder)) / name
     try:
         shutil.copytree(templates / template, building, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+        if input != 'image':
+            for file in ('model.py', 'test.py'):
+                shutil.copyfile(templates / f'{template}_{input}' / file, building / file)
         pairs = _replacements(kind, identifier, name, root.name)
         for path in building.rglob('*'):
             if path.is_file() and path.suffix in ('.py', '.md'):
@@ -152,9 +162,10 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog='python -m brainscore.new', description=__doc__.split('\n\n')[0])
     parser.add_argument('kind', choices=sorted(KINDS))
     parser.add_argument('identifier')
+    parser.add_argument('--input', choices=INPUTS, default='image', help='what a model takes (default: image)')
     parser.add_argument('--package', help='the folder of your own package, in place of brainscore')
     arguments = parser.parse_args(argv)
-    target = make(arguments.kind, arguments.identifier, arguments.package)
+    target = make(arguments.kind, arguments.identifier, arguments.package, input=arguments.input)
     print(_report(target, arguments.package))
     return 0
 
