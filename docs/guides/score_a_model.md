@@ -30,6 +30,36 @@ It needs no GPU and no credentials. On a machine with 16 GB of memory it downloa
 
 For MajajHong2015, the metric fits the model units to each recorded unit on part of the images. It correlates the prediction with the recording on the other images. It takes the median correlation over the recorded units, and the mean of these medians over 10 splits: that is `raw`. The number is `raw` squared, divided by `ceiling`: the square of a correlation is the share of the variance that the model explains. Other benchmarks use other formulas ([How the number is made](../reference/scores.md#how-the-number-is-made-from-raw-and-ceiling)).
 
+## Compare models
+
+Score each model on the same benchmark, with a null baseline among them, and keep for each score what says how to read it:
+
+```python
+import brainscore
+import pandas as pd
+from brainscore_core.memory import MemoryError
+
+benchmark = 'MajajHong2015public.IT-pls'
+rows = []
+for model in ['alexnet', 'resnet-50-robust', 'random-vit-b-32']:    # the last one is the null baseline
+    try:
+        score = brainscore.score(model, benchmark)
+    except (brainscore.LoadError, MemoryError) as error:             # go on with the next model
+        rows.append({'model': model, 'status': type(error).__name__})
+        continue
+    rows.append({'model': model, 'score': float(score),
+                 'status': score.attrs.get('status', 'scored'),      # 'N/A': the pair does not fit
+                 'normalized': score.attrs.get('normalized', True),  # not written by a Brain-Score 2.0 benchmark
+                 'raw': float(score.attrs.get('raw', float('nan')))})
+table = pd.DataFrame(rows)
+print(table.sort_values('score', ascending=False))
+```
+
+- Rank only the rows with the status `scored` and one value of `normalized`. An N/A is not a low score: leave it out, and say so.
+- Read each score against the null baseline of the same benchmark, not against zero. A model that is not above it shows no effect of training.
+- Do not take a mean over benchmarks: their units and ceilings differ (next section).
+- `brainscore.score` gives no test of the difference between two models. A small difference can come from the splits or the stimuli: do not read it as a rank.
+
 ## When two scores cannot be compared
 
 A raw score and a normalized score are not on one scale. Two benchmarks have other data, units and ceilings, so their numbers are not on one scale either. Before you interpret a score, compare it with a **null baseline** on the same benchmark:
