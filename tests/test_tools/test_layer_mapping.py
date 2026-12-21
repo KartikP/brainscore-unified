@@ -118,12 +118,20 @@ class TestRigorousScoring:
                                  alpha=(0.1, 1., 10.))))
         assert r_cv >= r_fixed - 0.05      # CV never much worse; usually better
 
-    def test_normalize_by_ceiling_divides_and_drops_unreliable(self):
-        r = np.array([0.4, 0.2, 0.1])
+    def test_normalize_by_ceiling_is_the_benchmark_formula_and_drops_unreliable(self):
+        r = np.array([0.4, -0.2, 0.1])
         ceiling = np.array([0.8, 0.5, 0.05])      # last voxel below min_ceiling
         out = normalize_by_ceiling(r, ceiling, min_ceiling=0.1)
-        assert np.isclose(out[0], 0.5) and np.isclose(out[1], 0.4)
+        np.testing.assert_allclose(out[:2], [0.2, -0.08])      # sign(r) * r ** 2 / ceiling
         assert np.isnan(out[2])                    # unreliable voxel dropped
+
+    def test_normalize_by_ceiling_gives_the_value_of_voxel_score_for_equal_voxels(self):
+        from types import SimpleNamespace
+        from brainscore.benchmarks import voxel_score
+        r, reliability = np.full(5, 0.6), np.full(5, 0.9)
+        benchmark = SimpleNamespace(identifier='equal-voxels', version=1, ceiling=0.9, parent='neural_vision')
+        score = voxel_score(benchmark, r, reliability)
+        assert float(score) == np.nanmedian(normalize_by_ceiling(r, reliability))
 
     def test_top_units_pooled_ranks_signal_units(self):
         layers, Y, signal_units = _synthetic()
@@ -171,8 +179,8 @@ class TestRigorousScoring:
                                   alpha_grid=(1., 10.), n_null_seeds=2,
                                   noise_ceiling=ceiling)
         assert raw['normalized'] is False and norm['normalized'] is True
-        # dividing by 0.9 inflates the score by ~1/0.9
-        assert norm['within_layer'][0]['r'] > raw['within_layer'][0]['r']
+        median_r = raw['within_layer'][0]['r']      # one ceiling for all voxels: the median voxel stays the median
+        assert median_r > 0 and abs(norm['within_layer'][0]['r'] - median_r ** 2 / 0.9) < 3e-4      # both are rounded
 
     def test_effective_dimensionality_bounds(self):
         rng = np.random.RandomState(0)

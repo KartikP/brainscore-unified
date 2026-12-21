@@ -36,6 +36,7 @@ import numpy as np
 from brainscore_core.metrics import per_unit_pearson
 
 from brainscore import CompositeSelector
+from brainscore.benchmarks._score import signed_explained_variance
 from brainscore.metrics.encoding import NormalEquations, grid_search, ridge, row_kfold
 
 
@@ -161,18 +162,19 @@ def effective_dimensionality(X: np.ndarray) -> float:
 
 def normalize_by_ceiling(r: np.ndarray, ceiling: np.ndarray,
                          min_ceiling: float = 0.1) -> np.ndarray:
-    """Divide per-voxel r by each voxel's noise ceiling (split-half reliability).
+    """``sign(r) * r ** 2 / ceiling`` of each voxel: its explained variance as a share of its noise ceiling.
 
-    Puts the score on a 'fraction of explainable signal' scale. Voxels whose
-    ceiling is below ``min_ceiling`` are dropped (set to NaN) because their
-    normalized score is dominated by measurement noise — standard practice in
-    encoding-model evaluation. Aggregate with ``nanmedian`` afterwards. This is not the formula
-    of a benchmark score, which is that of ``brainscore.benchmarks.voxel_score``.
+    ``ceiling`` is the reliability of the voxel (a share of variance, as
+    ``brainscore.benchmarks.noise_ceiling`` measures it). The formula is that of a benchmark score
+    (``brainscore.benchmarks.voxel_score``), here for each voxel: a benchmark applies it once, to the
+    median r and the median reliability, so a ``nanmedian`` of this result can differ from its score.
+    Voxels whose ceiling is not above ``min_ceiling`` are dropped (set to NaN), because measurement noise
+    dominates their normalized score.
     """
     r = np.asarray(r, np.float64); c = np.asarray(ceiling, np.float64)
     out = np.full(r.shape, np.nan)
     ok = c > min_ceiling
-    out[ok] = r[ok] / c[ok]
+    out[ok] = signed_explained_variance(r[ok], c[ok])
     return out
 
 
@@ -403,7 +405,7 @@ def score_budget_curve(features_by_layer: Dict[str, np.ndarray], target: np.ndar
     and **pooled across the top-N layers** (top-K units ranked over all of them)
     — so the comparison isolates the *selection strategy* from the feature count.
     Every fit chooses the penalty of each voxel from ``alpha_grid`` (per-voxel tuning),
-    removing the fixed-α confound, and divides by the noise ceiling when given.
+    removing the fixed-α confound, and :func:`normalize_by_ceiling` applies the noise ceiling when given.
     Each strategy is paired with a matched random-selection null at the same K.
 
     Two full-budget **reference points** (the whole best layer; all top-N layers
@@ -412,8 +414,9 @@ def score_budget_curve(features_by_layer: Dict[str, np.ndarray], target: np.ndar
 
     :returns: dict with ``within_layer`` and ``pooled_layers`` (each a list of
         ``{k, r, random_null, random_null_sd}``), ``whole_layer_r``,
-        ``several_layers_r``, plus metadata. Scores are ceiling-normalized iff
-        ``noise_ceiling`` is provided (``normalized`` flag records which).
+        ``several_layers_r``, plus metadata. With ``noise_ceiling``,
+        ``normalized`` is True and each score (also under ``r``) is the median of
+        ``sign(r) * r ** 2 / ceiling``; without it, the median r.
     """
     Y = np.asarray(target, np.float64)
     L, T = result.localizer_idx, result.test_idx
