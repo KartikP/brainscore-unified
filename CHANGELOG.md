@@ -20,8 +20,9 @@ Any other change of a public name, of behavior or of the score of an existing pa
   as a `LoadError` with the nearest layer names.
 - `list_tools()` gives a table of `identifier` and `source`, as the other listings do. Before, it gave a tuple of
   identifiers: write `list_tools()['identifier']`.
-- `brainscore.tools.normalize_by_ceiling` gives `sign(r) * r**2 / ceiling`, the formula of the benchmark scores. Before, it
-  gave `r / ceiling`. The values of `score_budget_curve(..., noise_ceiling=...)` change with it. No benchmark score changes.
+- `brainscore.tools.normalize_by_ceiling` keeps its name and gives another result. Old formula: `r / ceiling`. New formula:
+  `sign(r) * r**2 / ceiling`, that of the benchmark scores. Do not compare a value of the old formula with a new one. The
+  values of `score_budget_curve(..., noise_ceiling=...)` change with it. No benchmark score changes.
 - `python -m brainscore.new model <identifier> --input text|audio|video` makes a model of text, sound or clips.
 - `python -m brainscore` lists the commands. The benchmark template measures its ceiling from repeated trials and scores
   against their mean.
