@@ -59,7 +59,7 @@ The checks that every model gets are four tests. The first reads the registratio
 - Existing scores do not move. A change that moves the score of an existing pair of model and benchmark is a bug,
   unless it is a deliberate change of the science: that is a new version of the benchmark, not a change of the old one.
 - A new benchmark first reproduces one figure of its paper from the packaged data. Say in the pull request which
-  figure, and how close the result is.
+  figure, and how close the result is ([how to do it](docs/guides/write_a_benchmark.md#reproduce-one-figure)).
 
 ## When a plugin folder has a README
 

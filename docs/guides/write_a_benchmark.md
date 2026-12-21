@@ -273,11 +273,43 @@ Keys of `crossvalidation_kwargs`: `splits` (10), `train_size` (0.9) or `test_siz
   - Offline, for a first run: your own network with untrained (randomly initialized) weights, wrapped like the model you test, is a valid floor. Fix its random seed, and report the registered null once you have the download.
   - `chance-baseline` answers a choice task by chance (`behavior`, `behavior:choice`, `behavior:probabilities`). Use it for a choice task such as `Yeatman2021-lexical_decision_answer-image`. It is N/A on neural benchmarks, on tasks that request other formats (text, ratings) and on closed-loop benchmarks.
   - For a closed-loop benchmark, score a random policy: `BrainScoreModel(identifier='random-moves', policy=random_action_policy(seed=0), policy_in_channels=('observation', 'vision:image'))`, with `random_action_policy` from `brainscore.harnesses.grid_game` ([Score a model](score_a_model.md)).
+- [Reproduce one figure](#reproduce-one-figure) of the paper from the packaged data, before you score a model.
 - Fit any readout or regression on different stimuli from the ones you test on.
 - Build the score with `benchmark_score`, so it says whether the value is raw or ceiled (`normalized`) and carries its `ceiling`; record how the ceiling was computed.
 - A benchmark of many brain units states `unit_scores` and `unit_rule`, in the space of the authors' release, and a test shows `region_score(score) == float(score)`.
 - A user can build the data of the benchmark on their own computer from the authors' release with the `data_packaging/` steps of its data plugin ([Add data](add_data.md)).
 - Mark a test that needs real data or weights with `pytest.mark.slow`. More test files for the same benchmark go beside `test.py` as `test_<topic>.py`.
 - Optional: give the benchmark an `execution_plan` (`brainscore_core.execution_plan.ExecutionPlan`) with the rows, the width the fit sees and the target count (`n_targets`), so that the memory check before a run is closer.
+
+### Reproduce one figure
+
+A wrong unit, a shuffled row or a lost participant gives a plausible score. A figure of the paper that comes out again from your packaged data shows that the data are right. It needs no model.
+
+1. **Choose one number that the paper prints** and that uses all rows and the labels: a reliability for each region, an accuracy for each condition, a correlation between two groups. A value in a table or in the text is better than one read from a plot.
+2. **Compute it from `load_dataset`** and the stimulus set, not from the authors' files, with the method of the paper.
+3. **State the tolerance before you look**: half of the last digit that the paper prints, or the error of the reading from a plot.
+4. **Keep it as a test** in `test.py`, marked `slow` when it loads real data, and write in the pull request the figure, the two numbers and the difference. If they do not agree, say so and why; do not change the tolerance.
+
+Here with made-up data, for a paper that prints an accuracy of 0.75 for words and 0.50 for pseudowords:
+
+```python
+import pandas as pd
+
+# In your test: choices = brainscore.load_dataset('MyStudy2026')
+choices = pd.DataFrame({
+    'condition': ['word'] * 4 + ['pseudoword'] * 4,
+    'correct': [1, 1, 1, 0, 1, 0, 0, 1]})
+PUBLISHED = {'word': 0.75, 'pseudoword': 0.50}      # Figure 2b
+TOLERANCE = 0.005                                   # half of the last digit
+
+
+def test_the_data_reproduce_figure_2b():
+    accuracy = choices.groupby('condition')['correct'].mean()
+    for condition, published in PUBLISHED.items():
+        assert abs(accuracy[condition] - published) <= TOLERANCE, condition
+
+
+test_the_data_reproduce_figure_2b()
+```
 
 [Lesson 2](../../notebooks/lessons/02_your_first_benchmark.ipynb) builds a complete toy benchmark. [External libraries](external_libraries.md) maps the experiments of an existing library. Registered examples live in `brainscore/benchmarks/`.
