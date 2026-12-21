@@ -26,7 +26,10 @@ CLEAN = {
         "benchmark_registry['good'] = Good\n"),
     'benchmarks/good/benchmark.py': (
         'from brainscore.benchmarks import benchmark_score\n'
+        'from brainscore_core.metrics import Score\n'
         'class Good:\n'
+        '    def __init__(self):\n'
+        '        super().__init__(ceiling=Score(0.8))\n'                           # a measured value
         "    required_input_channels = ('vision:image',)\n"
         "    requested_output_channels = ('neural:IT',)\n"
         '    def __call__(self, subject):\n'
@@ -52,6 +55,7 @@ FAULTY = {
         'def build(module):\n'
         '    module.register_forward_hook(print)  # expect: R11\n'
         '    return Agent()\n'),
+    'models/bad/notes.py': 'BIBTEX = """TODO: the citation"""  # expect: TODO\n# TODO the layers  # expect: TODO\n',
     'models/bad/extra.py': "from brainscore import model_registry\nmodel_registry['other'] = None  # expect: 11.4\n",
     'benchmarks/bad/__init__.py': (
         'from brainscore import benchmark_registry\n'
@@ -63,6 +67,11 @@ FAULTY = {
         'class Bad:  # expect: 4.12\n'
         "    available_modalities = {'vision'}  # expect: 5.1\n"
         "    requested_output_channels = ('behavior:choice',)\n"
+        '    @property\n'
+        '    def ceiling(self):\n'
+        '        return Score(1)  # expect: 5.13\n'
+        '    def __init__(self):\n'
+        '        super().__init__(ceiling=Score(1.0))  # expect: 5.13\n'
         '    def __call__(self, subject):\n'
         '        subject.reset()  # expect: 5.12\n'
         '        layers = subject.region_layer_map  # expect: 7.4\n'

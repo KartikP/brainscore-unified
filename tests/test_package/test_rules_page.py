@@ -77,5 +77,5 @@ def test_the_check_reads_a_citation_over_two_lines_and_a_communication_rule():
 
 def test_the_check_takes_each_rule_that_the_linter_prints():
     """Written out by reading lint.py and source_checks.py: a new rule id of the linter must also come here."""
-    assert linter_rules() == {'1.3', '2.2', '3.7', '3.8', '4.12', '5.1', '5.12', '7.4', '11.4', 'E3', 'G5',
+    assert linter_rules() == {'1.3', '2.2', '3.7', '3.8', '4.12', '5.1', '5.12', '5.13', '7.4', '11.4', 'E3', 'G5',
                               'R1', 'R2', 'R4', 'R6', 'R7', 'R9', 'R11', 'R12', 'R14', 'R15', 'R17', 'R18', 'R20'}

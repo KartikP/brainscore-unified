@@ -14,6 +14,7 @@ at run time, an import reached through a library module, a score.
 """
 import argparse
 import ast
+import re
 import sys
 from pathlib import Path
 
@@ -36,6 +37,8 @@ _REMEDY = {
     '4.12': 'pass answers= and answer_policy= to benchmark_score',
     '5.12': 'send begin and end on the control channel; a benchmark does not call reset() on its subject',
     '7.4': 'name regions; the subject maps them to its layers',
+    '5.13': "give the measured ceiling, or ceiling=not_estimated('<what the raw value is read against>')",
+    'TODO': 'fill it in, or remove it: a registered plugin has no open place of a template',
     'voxel unit': 'pass the reliability to voxel_score; do not take its square root',
     '11.4 key': "write <kind>_registry['<identifier>'] = <factory> with a literal identifier, one line for each",
     '11.4 file': 'register in the folder\'s __init__.py: the plugin runner and the loader read only that file',
@@ -112,6 +115,8 @@ def _file(tree, source, kind, place, module, own, parts, subjects, tables):
               for name, line in _checks.named_method_findings(tree, subjects, module, tables).items()]
     found += [(line, '3.7', "the bare channel 'vision'", '3.7') for line in _bare_vision(tree)]
     found += [(line, '11.4', what, remedy) for line, what, remedy in _registrations(tree, place)]
+    found += [(number, 'TODO', f'a TODO is left: {text.strip()[:60]!r}', 'TODO')
+              for number, text in enumerate(source.splitlines(), 1) if re.search(r'\bTODO\b', text)]
     if kind == 'models':
         found += [(line, '3.8', f'imports the harness {module_} {name or ""}'.rstrip(), '3.8')
                   for line, single in _each_import(tree)
@@ -124,6 +129,8 @@ def _file(tree, source, kind, place, module, own, parts, subjects, tables):
     if kind == 'benchmarks':
         found += [(line, '4.12', f'the behavior class {name} passes no answers= and answer_policy=', '4.12')
                   for name, line, passes in _checks.behavior_classes(tree) if not passes]
+        found += [(line, '5.13', 'a constant ceiling of 1: it says that the data has no noise', '5.13')
+                  for line in _constant_ceilings(tree)]
         found += [(line, '5.12', 'reset() called on the subject', '5.12') for line in _checks.subject_reset_calls(tree)]
         found += [(line, '7.4', 'region_layer_map named', '7.4') for line in _checks.region_layer_map_reads(tree)]
         found += [(line, 'voxel unit', 'a square root of a ceiling or a reliability', 'voxel unit')
@@ -150,6 +157,23 @@ def _named(tree, name):
                    if (isinstance(node, (ast.Assign, ast.AnnAssign)) and name in _targets(node))
                    or (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name)
                    or (isinstance(node, ast.keyword) and node.arg == name)})
+
+
+def _constant_ceilings(tree):
+    """The lines that give ``Score(1)`` or ``Score(1.0)`` as a ceiling in the two places where a benchmark may build one:
+    the argument ``ceiling=`` and a function (a property) of that name. R15 finds a ``Score`` built elsewhere."""
+    def is_one(node):
+        return (isinstance(node, ast.Call) and ast.unparse(node.func).split('.')[-1] == 'Score' and len(node.args) == 1
+                and isinstance(node.args[0], ast.Constant) and node.args[0].value == 1)
+    lines = set()
+    for node in ast.walk(tree):
+        values = []
+        if isinstance(node, ast.keyword) and node.arg == 'ceiling':
+            values = [node.value]
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == 'ceiling':
+            values = [child.value for child in ast.walk(node) if isinstance(child, ast.Return)]
+        lines |= {value.lineno for value in values if value is not None and is_one(value)}
+    return sorted(lines)
 
 
 def _bare_vision(tree):

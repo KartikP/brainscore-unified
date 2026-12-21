@@ -58,3 +58,18 @@ def test_the_copied_templates_pass_their_own_tests(tmp_path):
         cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=600)
     assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-2000:]
     assert 'model template is not installed' not in result.stdout     # the model scored on the benchmark
+
+
+@pytest.mark.parametrize('kind, identifier', MADE)
+def test_the_linter_finds_only_the_open_places_in_a_new_folder(tmp_path, kind, identifier):
+    """A new folder breaks no rule: what the linter names are the ``TODO`` places that its author fills in."""
+    from brainscore.lint import lint
+    from brainscore.new import make
+    (tmp_path / PACKAGE).mkdir()
+    (tmp_path / PACKAGE / '__init__.py').touch()
+    folder = make(kind, identifier, package=tmp_path / PACKAGE, templates=TEMPLATES)
+    if kind == 'capability':
+        with pytest.raises(ValueError, match='not a plugin folder'):      # a capability is not a plugin kind
+            lint([folder])
+        return
+    assert [line for line in lint([folder]) if ': TODO: ' not in line] == []

@@ -48,7 +48,7 @@ You see one number near zero: a model with random weights on made-up data. [Scor
 python -m brainscore.lint <unified checkout>/brainscore/benchmarks/my_it_test
 ```
 
-It prints `no finding`, or one line for each finding. Then go through the [checklist](#checklist).
+It prints one line for each finding: at first the `TODO` places that are left, and `no finding` when nothing is left to do. Then go through the [checklist](#checklist).
 
 ## What nothing checks for you
 

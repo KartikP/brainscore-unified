@@ -69,7 +69,7 @@ You see progress bars, then one number near zero, such as `-0.1`. The weights ar
 python -m brainscore.lint <unified checkout>/brainscore/models/my_cnn
 ```
 
-It prints `no finding`, or one line for each finding with the file, the line and what to do.
+It prints one line for each finding, with the file, the line and what to do: at first the `TODO` places that are left, and `no finding` when nothing is left to do.
 
 ## What nothing checks for you
 
