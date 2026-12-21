@@ -532,12 +532,17 @@ class VoxelBenchmark(BenchmarkBase):
     def __call__(self, subject) -> Score:
         self._run_state = _RunState()   # chosen once for this run (step 3)
         try:
-            # The path, from the declarations alone: before the form, the probe and the first session.
-            refusal = direct_refusal(subject, self)
-            if refusal is not None:
-                from brainscore_core.compatibility import ExecutionNotFeasibleError
-                raise ExecutionNotFeasibleError(refusal, channels=self.requested_output_channels)
+            # The path, from the declarations alone: before the form, the probe and the first session. A direct call
+            # of the benchmark skips the pre-flight of score(); a units: subject is refused here by the same check.
             self._run_state.path = units_space(subject)
+            if self._run_state.path is not None:
+                from brainscore_core.compatibility import (CompatibilityError, ExecutionNotFeasibleError,
+                                                           check_compatibility)
+                try:
+                    check_compatibility(subject, self)
+                except CompatibilityError as refusal:
+                    raise ExecutionNotFeasibleError(str(refusal),
+                                                    channels=self.requested_output_channels) from refusal
             self._run_state.shown = None if self._form is None else self._form(subject)
             return self._score(subject)
         finally:
@@ -626,17 +631,6 @@ def units_space(subject) -> Optional[str]:
         raise ValueError(f'a subject predicts the units of one space; {subject.identifier} declares '
                          f'{[_UNITS + space for space in spaces]}')
     return spaces[0] if spaces else None
-
-
-def direct_refusal(subject, benchmark) -> Optional[str]:
-    """Why ``benchmark`` (its ``direct_spaces``) cannot score the ``units:`` subject directly, or None."""
-    space = units_space(subject)
-    spaces = getattr(benchmark, 'direct_spaces', frozenset())
-    if space is None or space in spaces:
-        return None
-    return (f'{subject.identifier} predicts the units of {space} itself ({_UNITS}{space}), and '
-            f'{getattr(benchmark, "identifier", benchmark)} has no direct step for {space} (its direct spaces: '
-            f'{sorted(spaces) or "none"}). Score the fitted twin of the model there.')
 
 
 def _response_units(response, space: str, channel: str) -> dict:
