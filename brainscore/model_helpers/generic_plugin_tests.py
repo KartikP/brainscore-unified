@@ -27,6 +27,10 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
+pytest.importorskip('pytest_check', reason="core's plugin runner needs pytest-check: install the `test` extra of unified, "
+                                           '"./unified[notebooks,test]" (docs/guides/install.md)')
 from brainscore_core.compatibility import check_compatibility
 # the following import is needed to configure pytest
 # noinspection PyUnresolvedReferences
