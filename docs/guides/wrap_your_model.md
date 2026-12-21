@@ -310,6 +310,113 @@ print(sorted(both.in_channels), regions)
 
 **Pictures and clips.** A `'vision'` key takes pictures (`vision:image`) and a `'video'` key takes clips (`vision:video`). A model that takes both registers one of each. Never wrap a picture as a one-frame video for a model that takes pictures. The [Qwen3.6 registration](../../brainscore/models/qwen36_27b/model.py) registers both.
 
+### A model with its own environment
+
+A network that needs other versions of Python, torch or transformers than Brain-Score cannot run in the same process. Do not change the environment of Brain-Score, because the scores depend on its versions. Run the network in a second process, with the Python of its own environment. The extractor sends it the inputs and gets the activity back as arrays.
+
+The first file runs in the environment of the network. It imports nothing of Brain-Score:
+
+```python
+import pathlib
+
+server = pathlib.Path(folder) / 'serve_my_network.py'
+server.write_text("""
+import json, sys
+import numpy as np          # and the packages of your network
+
+results = sys.stdout        # answers only: send every other print to stderr
+sys.stdout = sys.stderr
+
+def activity(sentence, layer):      # your network: the activity of one layer
+    seed = sum(map(ord, sentence + layer))
+    return np.random.RandomState(seed).rand(8)
+
+for line in sys.stdin:              # one request on each line
+    request = json.loads(line)
+    values = np.stack([activity(text, request['layer'])
+                       for text in request['sentences']])
+    np.save(request['file'], values.astype(np.float32))
+    print('done', file=results, flush=True)
+""")
+```
+
+The second part goes in `model.py`. It starts the process at the first call and keeps it:
+
+```python
+import json
+import subprocess
+import sys
+
+import numpy as np
+from brainscore import BrainScoreModel
+from brainscore_core.supported_data_standards.brainio.assemblies import (
+    NeuroidAssembly)
+
+# The Python of the other environment: here the one of this page,
+# for you <the other environment>/bin/python
+OTHER_PYTHON = sys.executable
+
+
+class OtherProcess:
+    """extractor(stimuli, layers) that runs in another environment."""
+
+    def __init__(self, python, script):
+        self.command, self.process = [str(python), str(script)], None
+
+    def layer_names(self):              # a wrong layer name fails at the build
+        return ['encoder.1', 'encoder.2']
+
+    def __call__(self, stimuli, layers):
+        if self.process is None:
+            self.process = subprocess.Popen(
+                self.command, stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, text=True)
+        parts = [self.ask(list(stimuli['sentence']), name)
+                 for name in layers]
+        names = np.repeat(layers, [part.shape[1] for part in parts])
+        rows = len(stimuli)
+        # Two coordinates on each axis: one alone loses its name
+        return NeuroidAssembly(
+            np.concatenate(parts, axis=1), dims=['presentation', 'neuroid'],
+            coords={
+                'stimulus_id': ('presentation', list(stimuli['stimulus_id'])),
+                'stimulus_index': ('presentation', np.arange(rows)),
+                'neuroid_id': ('neuroid', [f'{name}.{unit}' for unit, name
+                                           in enumerate(names)]),
+                'layer': ('neuroid', names)})
+
+    def ask(self, sentences, layer):
+        with tempfile.TemporaryDirectory() as exchange:
+            file = os.path.join(exchange, 'activity.npy')
+            self.process.stdin.write(json.dumps(
+                {'sentences': sentences, 'layer': layer, 'file': file}) + '\n')
+            self.process.stdin.flush()
+            if self.process.stdout.readline().strip() != 'done':
+                raise RuntimeError('the process of the network stopped; '
+                                   'its error is printed above')
+            return np.load(file)
+
+
+extractor = OtherProcess(OTHER_PYTHON, server)
+model = BrainScoreModel(identifier='my-other-model',
+                        extractor={'text': extractor},
+                        region_layer_map={'language_system': 'encoder.2'})
+sentences = StimulusSet(pd.DataFrame({
+    'stimulus_id': ['s0', 's1'], 'sentence': ['a cat', 'a dog']}))
+sentences.identifier = 'my-sentences'
+response = neural_response(model, sentences, ['neural:language_system'])
+print(response.shape, list(response['stimulus_id'].values))
+# (2, 8) ['s0', 's1']
+extractor.process.stdin.close()         # the process ends
+code = extractor.process.wait()
+```
+
+- For images, sound or clips, send the paths: the column `image_path`, `audio_path` or `video_path` has the file of each row.
+- Commit the first file in the model's folder, with a `requirements.txt` or a `README.md` that says how to make the other environment. Read the path of its Python from an environment variable, and stop with a clear message when it is not set.
+- This extractor stores nothing. A wrapper that stores activations also states the versions of the other environment in its settings ([Your own wrapper](extend.md#your-own-wrapper)).
+- A tool that changes activity inside the network (`Ablate`, an `intervention`) does not reach a network in another process.
+- A model that only answers in words, in another process or on a server, needs no extractor: see the next section.
+
 ### A model behind a web service, or without accessible layers
 
 Use `BrainScoreModel(reply=...)`. A hosted model, or any system that only returns answers, has no wrapper. Declare its input and give it the parts that answer: a `reply` for tasks with a response (choices, ratings, written answers) and an `answer` for a plain choice. Both return the text the model generated; Brain-Score reads the choice from it. A function that returns a label also works:

@@ -92,7 +92,7 @@ from brainscore.model_helpers.audio_wrapper import AudioWrapper
 
 Each wrapper is named after what it wraps; pick the one for your model. A tower is the part of a network that takes one kind of input: CLIP has an image tower and a text tower. A model with two towers, such as CLIP, gets two entries: `extractor={'vision': image_wrapper, 'text': text_wrapper}`.
 
-A callable extractor returns a `NeuroidAssembly` with one row per stimulus, in the order of `stimuli`. It cannot list its layers, so it counts as having every layer: next to another extractor, every region then names its input with `LayerSelector(name=..., modality=...)`.
+A callable extractor returns a `NeuroidAssembly` with one row per stimulus, in the order of `stimuli`. Give each axis at least two coordinates (`stimulus_id` and `stimulus_index`; `neuroid_id` and `layer`): with one alone, the assembly keeps the values and loses the name, and a metric then stops with `KeyError: 'stimulus_id'`. It cannot list its layers, so it counts as having every layer: next to another extractor, every region then names its input with `LayerSelector(name=..., modality=...)`.
 
 ### `region_layer_map` values
 
