@@ -78,6 +78,7 @@ UNVERSIONED = {
 }
 TOLERANCE = {'vision_pca': 1e-3, 'one_layer_pca': 1e-3}
 PCA_COMPONENTS = 3
+REDUCED_LAYER = 'conv'     # of the PCA cases: only its values get the tolerance; the fc values compare exactly
 
 
 # Case names are the reference keys, recorded under the layer_aggregation names
@@ -428,11 +429,25 @@ def digest(assembly, tolerance=None) -> dict:
                        else hashlib.sha256(values.tobytes()).hexdigest()), 'coords': coords}
 
 
-def same(recorded: dict, actual: dict, tolerance=None) -> bool:
+def reduced(assembly) -> np.ndarray:
+    """Which values of ``assembly`` belong to ``REDUCED_LAYER``, flat in the order of ``digest``'s values."""
+    layer = assembly['layer']
+    shape = [-1 if dim in layer.dims else 1 for dim in assembly.dims]
+    return np.broadcast_to((np.asarray(layer.values) == REDUCED_LAYER).reshape(shape), assembly.shape).ravel()
+
+
+def same(recorded: dict, actual: dict, tolerance=None, loose=None) -> bool:
+    """Equal digests; with a ``tolerance``, the values at ``loose`` (a flat mask, all values if None) within it and
+    the other values exactly."""
     if tolerance is None:
         return recorded == actual
     rest = [{key: value for key, value in item.items() if key != 'values'} for item in (recorded, actual)]
-    return rest[0] == rest[1] and np.allclose(recorded['values'], actual['values'], rtol=0, atol=tolerance)
+    if rest[0] != rest[1]:
+        return False
+    before, after = np.asarray(recorded['values']), np.asarray(actual['values'])
+    loose = np.ones(after.shape, dtype=bool) if loose is None else loose
+    return (np.array_equal(before[~loose], after[~loose])
+            and np.allclose(before[loose], after[loose], rtol=0, atol=tolerance))
 
 
 def _largest_difference(recorded: dict, actual: dict):
@@ -479,10 +494,13 @@ def _reference() -> dict:
 @pytest.mark.parametrize('wrapper', sorted(CASES))
 def test_values_are_pinned_for_the_current_version(wrapper):
     tolerance = TOLERANCE.get(wrapper)
-    actual = {case: digest(assembly, tolerance) for case, assembly in CASES[wrapper]()}
+    assemblies = dict(CASES[wrapper]())
+    actual = {case: digest(assembly, tolerance) for case, assembly in assemblies.items()}
+    loose = {case: reduced(assembly) if tolerance is not None else None for case, assembly in assemblies.items()}
     version, recorded = current_version(wrapper), _reference().get(wrapper)
     changed = recorded is not None and recorded['version'] == version and any(
-        not same(recorded['cases'].get(case, digest_), digest_, tolerance) for case, digest_ in actual.items())
+        not same(recorded['cases'].get(case, digest_), digest_, tolerance, loose[case])
+        for case, digest_ in actual.items())
     if version is None:
         raise_message = (f'The values that {class_name(wrapper)} extracts changed. It states no _VERSION, so the '
                          f'cache key follows the syntax of its files, but existing scores must not move. If the '
