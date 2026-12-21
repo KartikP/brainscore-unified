@@ -128,10 +128,11 @@ class TestRigorousScoring:
     def test_normalize_by_ceiling_gives_the_value_of_voxel_score_for_equal_voxels(self):
         from types import SimpleNamespace
         from brainscore.benchmarks import voxel_score
-        r, reliability = np.full(5, 0.6), np.full(5, 0.9)
         benchmark = SimpleNamespace(identifier='equal-voxels', version=1, ceiling=0.9, parent='neural_vision')
-        score = voxel_score(benchmark, r, reliability)
-        assert float(score) == np.nanmedian(normalize_by_ceiling(r, reliability))
+        for r, reliability in [(0.6, 0.9), (-0.37, 0.41), (0.1234567, 0.7654321), (0.0, 0.5)]:
+            tool = normalize_by_ceiling(np.full(3, r), np.full(3, reliability))
+            score = voxel_score(benchmark, np.full(3, r), np.full(3, reliability))
+            assert (tool == float(score)).all()         # to the bit
 
     def test_top_units_pooled_ranks_signal_units(self):
         layers, Y, signal_units = _synthetic()

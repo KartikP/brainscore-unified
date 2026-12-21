@@ -14,7 +14,7 @@ keys on every unified score:
 - ``normalized``: ``True`` when the score is the raw value normalized by a measured
   ceiling (``raw / ceiling`` by default; a voxel score takes the unit of
   :func:`voxel_score`, stated in its ``unit``), ``False`` when the score is the raw
-  value (Communication Rule C2.4: the two never share a column). It follows from the
+  value (Communication Rule 2.4: the two never share a column). It follows from the
   ceiling;
 - ``metric``: what was measured;
 - ``benchmark_version``: the benchmark's version;
@@ -48,7 +48,7 @@ its own extra attributes beside these.
 
 The voxel benchmarks share two functions here: :func:`noise_ceiling` (the voxelwise
 noise ceiling from repeated trials) and :func:`voxel_score` (the median r over the
-voxels, normalized with :func:`signed_explained_variance` when a reliability is measured:
+voxels, normalized with :func:`_signed_explained_variance` when a reliability is measured:
 the one unit of a normalized voxel score, ``_NORMALIZED_UNIT``).
 
 A benchmark that scores many brain units (voxels, surface vertices or parcels) states the result of each unit in
@@ -265,7 +265,7 @@ _NORMALIZED_UNIT = 'sign(m) * m ** 2 / reliability, m the median r over the voxe
 _RAW_UNIT = 'Pearson r (median over the voxels that count)'
 
 
-def signed_explained_variance(r, reliability):
+def _signed_explained_variance(r, reliability):
     """``sign(r) * r ** 2 / reliability``: r squared over a reliability (a share of variance), as brainscore_vision's
     ``explained_variance``, with the sign of r kept. brainscore_vision squares without the sign, so a negative r
     scores above an r of 0 there; here it stays negative."""
@@ -324,9 +324,9 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     A reliability is a share of variance (a split-half reliability with the
     Spearman-Brown step, or a noise ceiling in percent divided by 100), never its
     square root. With ``reliability_per_voxel`` the score is
-    ``signed_explained_variance(m, C)``: m the median r and C the median reliability
+    ``_signed_explained_variance(m, C)``: m the median r and C the median reliability
     over the same voxels (the order of brainscore_vision: median, then normalize).
-    The median over the voxels of ``signed_explained_variance(r_i, c_i)`` is stated
+    The median over the voxels of ``_signed_explained_variance(r_i, c_i)`` is stated
     beside it (``median_of_voxel_values``). Without it the median r is normalized the
     same way by ``benchmark.ceiling`` when that is measured, and is the score when it
     is not. ``benchmark.ceiling`` must then be a reliability, a share of variance: a
@@ -356,16 +356,16 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     if reliability_per_voxel is not None:
         ceiling = float(np.median(reliability_per_voxel[counts]))
         score = benchmark_score(
-            benchmark, value=float(signed_explained_variance(median_r, ceiling)),
+            benchmark, value=float(_signed_explained_variance(median_r, ceiling)),
             raw=median_r, metric='median_per_voxel_pearson_r', ceiling=Score(ceiling),
             ceiling_aggregation='median_over_voxels', unit=_NORMALIZED_UNIT,
             median_of_voxel_values=float(np.median(
-                signed_explained_variance(kept, reliability_per_voxel[counts]))), **table)
+                _signed_explained_variance(kept, reliability_per_voxel[counts]))), **table)
     else:
         measured = not math.isnan(float(benchmark.ceiling))
         score = benchmark_score(
             benchmark, raw=median_r, metric='median_per_voxel_pearson_r',
-            value=float(signed_explained_variance(median_r, float(benchmark.ceiling))) if measured else None,
+            value=float(_signed_explained_variance(median_r, float(benchmark.ceiling))) if measured else None,
             ceiling_aggregation='scalar', unit=_NORMALIZED_UNIT if measured else _RAW_UNIT, **table)
     score.attrs['mean_r'] = float(np.mean(kept))
     score.attrs['n_voxels_scored'] = int(counts.sum())
@@ -381,7 +381,7 @@ _TIMES_ITSELF = 'sign(m) * m * m / C'           # numpy: the square of a 0-d arr
 _POWER = 'sign(m) * pow(m, 2) / C'              # Python floats: m ** 2 is pow(m, 2) (Allen2022)
 _NORMALIZATIONS = {
     'none': None,
-    _TIMES_ITSELF: lambda m, c: float(signed_explained_variance(m, c)),
+    _TIMES_ITSELF: lambda m, c: float(_signed_explained_variance(m, c)),
     _POWER: lambda m, c: float(np.sign(m)) * m ** 2 / c,
 }
 _FOLDS = 'mean of the fold values'

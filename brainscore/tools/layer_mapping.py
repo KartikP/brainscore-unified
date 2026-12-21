@@ -36,7 +36,6 @@ import numpy as np
 from brainscore_core.metrics import per_unit_pearson
 
 from brainscore import CompositeSelector
-from brainscore.benchmarks._score import signed_explained_variance
 from brainscore.metrics.encoding import NormalEquations, grid_search, ridge, row_kfold
 
 
@@ -174,7 +173,7 @@ def normalize_by_ceiling(r: np.ndarray, ceiling: np.ndarray,
     r = np.asarray(r, np.float64); c = np.asarray(ceiling, np.float64)
     out = np.full(r.shape, np.nan)
     ok = c > min_ceiling
-    out[ok] = signed_explained_variance(r[ok], c[ok])
+    out[ok] = np.sign(r[ok]) * r[ok] ** 2 / c[ok]       # as voxel_score; a test compares the two
     return out
 
 
