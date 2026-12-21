@@ -56,6 +56,21 @@ stimulus_set_registry['MyStudy2026'] = load_stimuli     # returns a StimulusSet
 print(brainscore.load_dataset('MyStudy2026').shape)      # (2, 3)
 ```
 
+**Reserved column names.** The name of a stimulus column decides what a model receives. A column with one
+of these names is an input, and its value goes to the model:
+
+| Input | Column names |
+| --- | --- |
+| Picture (`vision:image`) | `image_path`, `image_file_name`, `filename`, `image`, `vision` |
+| Clip (`vision:video`) | `video_path`, `video_file_name`, `video` |
+| Text (`text`) | `sentence`, `text` |
+| Sound (`audio`) | `audio_path`, `audio_file_name`, `audio_file`, `audio` |
+
+Do not use these names for other information: a note in a column `text` is shown to a language model as a
+sentence, and makes text one more input of the benchmark. A name that is not in the table is information for the
+benchmark, such as `object_name`. A model does not get the columns of an input that it does not take. A
+package can add names ([A new channel](extend.md#a-new-channel)); `brainscore_core.io_catalog.stimulus_columns()` gives all of them.
+
 Behavioral data (what participants answered) is a `BehavioralAssembly` with one row per
 (participant, trial): `stimulus_id` and `participant` on `presentation`, the chosen label as
 the value.
