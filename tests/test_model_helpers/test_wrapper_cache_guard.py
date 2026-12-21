@@ -27,8 +27,16 @@ scan fails when a class of the package states ``_VERSION`` with no case here.
 The classes of vision (``ActivationsExtractorHelper``, ``PytorchWrapper``,
 ``LayerPCA``) and ``OneLayerPCA`` state no ``_VERSION``: the key holds the
 syntax of their files, so an edit there is a new key. Their cases pin values
-too, because existing scores must not move. The two PCA cases compare values
-with a tolerance of 1e-5 (the fit is a library SVD).
+too, because existing scores must not move. The two PCA cases compare the
+values of the reduced layer (``conv``) with a tolerance of 1e-3: the fit is a
+float32 library SVD, and its rounding depends on the CPU kernel of the linear
+algebra library (other summation orders move these values by up to about 3e-5).
+The unreduced ``fc`` values compare exactly. The tolerance misses a change that
+moves each reduced value by less than 1e-3, for example a rounding of the
+projected values to three decimals (about 4e-4), though such a change can move
+scores. A test checks that a first-order estimate of the rounding of the fit
+stays below the tolerance with a margin, and that the sign rule of each
+component is far from a tie.
 
 The guards are samples: they catch a change of values only in code that their
 inputs run. Code they do not run still needs a manual raise of ``_VERSION`` when
@@ -71,7 +79,9 @@ UNVERSIONED = {
     'vision_pca': ('brainscore_vision.model_helpers.activations.pca', 'LayerPCA'),
     'one_layer_pca': ('brainscore.models._shared', 'one_layer_pca'),
 }
-TOLERANCE = {'vision_pca': 1e-5, 'one_layer_pca': 1e-5}
+TOLERANCE = {'vision_pca': 1e-3, 'one_layer_pca': 1e-3}
+PCA_COMPONENTS = 3
+REDUCED_LAYER = 'conv'     # of the PCA cases: only its values get the tolerance; the fc values compare exactly
 
 
 # Case names are the reference keys, recorded under the layer_aggregation names
@@ -342,13 +352,17 @@ def _vision_helper_cases():
     yield 'stimulus_set', vision_wrapper(batch_size=2)(stimuli, layers=['conv', 'fc'])
 
 
+def _corpus():
+    return _image_files(((4, 4),) * 6, seed=9)
+
+
 def _reduced(reduction_class):
     """The pictures through ``reduction_class`` (3 components) fitted on 6 seeded pictures in place of ImageNet.
     Layer ``conv`` (18 units) is reduced; ``fc`` (3 units) passes unchanged."""
     from brainscore_vision.model_helpers.activations import pca as vision_pca
-    corpus, pictures = _image_files(((4, 4),) * 6, seed=9), _pictures()
+    corpus, pictures = _corpus(), _pictures()
     wrapper = vision_wrapper(batch_size=2)
-    reduction = reduction_class(wrapper, 3)
+    reduction = reduction_class(wrapper, PCA_COMPONENTS)
     reduction.handle = wrapper.register_batch_activations_hook(reduction)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(vision_pca, '_get_imagenet_val', lambda num_images: corpus)
@@ -363,6 +377,29 @@ def _vision_pca_cases():
 def _one_layer_pca_cases():
     from brainscore.models._shared import one_layer_pca
     yield 'conv_fc', _reduced(one_layer_pca())
+
+
+def test_the_pca_tolerance_covers_the_estimated_rounding_of_the_fit():
+    """The PCA cases fit in float32, and the rounding of the fit depends on the machine. To first order a component
+    moves by eps * s1 / gap (s1 the largest singular value of the centered corpus, gap the smallest distance between
+    the singular values of the kept components and the next one), and a reduced value by that times the length of its
+    centered row. That estimate must stay 10 times below the tolerance, and each component's two largest entries (the
+    sign rule of sklearn's ``svd_flip``) must differ by 10 times the component estimate, so that a sign flip is far.
+    The estimate assumes that the SVD of the library has a backward error of about eps * s1 and that first-order
+    perturbation holds; it is not a bound: it does not cover every SVD implementation, the rounding of the mean and of
+    the projection, or the difference between two runs. The margin of 10 stands for these.
+    A new corpus, network or number of components that fails this needs a better separated corpus."""
+    wrapper = vision_wrapper(batch_size=2)
+    corpus, pictures = (wrapper(paths, layers=['conv']).values.astype(np.float64) for paths in (_corpus(), _pictures()))
+    mean = corpus.mean(axis=0)
+    _, singular, components = np.linalg.svd(corpus - mean, full_matrices=False)
+    gap = (-np.diff(singular[:PCA_COMPONENTS + 1])).min()
+    assert gap > 0, singular
+    component_estimate = np.finfo(np.float32).eps * singular[0] / gap
+    value_estimate = component_estimate * np.linalg.norm(pictures - mean, axis=1).max()
+    assert 10 * value_estimate <= min(TOLERANCE.values()), (value_estimate, TOLERANCE)
+    largest = np.sort(np.abs(components[:PCA_COMPONENTS]), axis=1)
+    assert (largest[:, -1] - largest[:, -2]).min() >= 10 * component_estimate, (largest[:, -2:], component_estimate)
 
 
 CASES = {'text': _text_cases, 'audio': _audio_cases, 'video': _video_cases, 'vlm_vision': _vlm_vision_cases,
@@ -395,11 +432,33 @@ def digest(assembly, tolerance=None) -> dict:
                        else hashlib.sha256(values.tobytes()).hexdigest()), 'coords': coords}
 
 
-def same(recorded: dict, actual: dict, tolerance=None) -> bool:
+def reduced(assembly) -> np.ndarray:
+    """Which values of ``assembly`` belong to ``REDUCED_LAYER``, flat in the order of ``digest``'s values."""
+    layer = assembly['layer']
+    shape = [-1 if dim in layer.dims else 1 for dim in assembly.dims]
+    return np.broadcast_to((np.asarray(layer.values) == REDUCED_LAYER).reshape(shape), assembly.shape).ravel()
+
+
+def same(recorded: dict, actual: dict, tolerance=None, loose=None) -> bool:
+    """Equal digests; with a ``tolerance``, the values at ``loose`` (a flat mask, all values if None) within it and
+    the other values exactly."""
     if tolerance is None:
         return recorded == actual
     rest = [{key: value for key, value in item.items() if key != 'values'} for item in (recorded, actual)]
-    return rest[0] == rest[1] and np.allclose(recorded['values'], actual['values'], rtol=0, atol=tolerance)
+    if rest[0] != rest[1]:
+        return False
+    before, after = np.asarray(recorded['values']), np.asarray(actual['values'])
+    loose = np.ones(after.shape, dtype=bool) if loose is None else loose
+    return (np.array_equal(before[~loose], after[~loose])
+            and np.allclose(before[loose], after[loose], rtol=0, atol=tolerance))
+
+
+def _largest_difference(recorded: dict, actual: dict):
+    """The largest absolute difference of the values of two digests made with a tolerance; None if their shapes
+    differ."""
+    if recorded['shape'] != actual['shape']:
+        return None
+    return float(np.abs(np.subtract(recorded['values'], actual['values'])).max())
 
 
 def current_version(wrapper: str):
@@ -438,10 +497,13 @@ def _reference() -> dict:
 @pytest.mark.parametrize('wrapper', sorted(CASES))
 def test_values_are_pinned_for_the_current_version(wrapper):
     tolerance = TOLERANCE.get(wrapper)
-    actual = {case: digest(assembly, tolerance) for case, assembly in CASES[wrapper]()}
+    assemblies = dict(CASES[wrapper]())
+    actual = {case: digest(assembly, tolerance) for case, assembly in assemblies.items()}
+    loose = {case: reduced(assembly) if tolerance is not None else None for case, assembly in assemblies.items()}
     version, recorded = current_version(wrapper), _reference().get(wrapper)
     changed = recorded is not None and recorded['version'] == version and any(
-        not same(recorded['cases'].get(case, digest_), digest_, tolerance) for case, digest_ in actual.items())
+        not same(recorded['cases'].get(case, digest_), digest_, tolerance, loose[case])
+        for case, digest_ in actual.items())
     if version is None:
         raise_message = (f'The values that {class_name(wrapper)} extracts changed. It states no _VERSION, so the '
                          f'cache key follows the syntax of its files, but existing scores must not move. If the '
@@ -451,6 +513,10 @@ def test_values_are_pinned_for_the_current_version(wrapper):
                          f'_VERSION is still {version}. The activation cache would serve the old values. Raise '
                          f'_VERSION in the body of {CLASSES[wrapper]}, then record the new digests with '
                          f'BRAINSCORE_WRAPPER_GUARD_UPDATE=1.')
+    if changed and tolerance is not None:
+        raise_message += ' Largest value difference per case (tolerance {}): {}.'.format(tolerance, {
+            case: _largest_difference(recorded['cases'][case], digest_)
+            for case, digest_ in actual.items() if case in recorded['cases']})
     if UPDATE:
         assert not (changed and version is not None), raise_message
         reference = _reference()
