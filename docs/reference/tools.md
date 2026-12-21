@@ -26,6 +26,8 @@ outside experiments, is the exception: inside its `with` block it replaces the s
 
 Targets are layer paths or `Selection` objects, the same ones used in [Perturb and select units](../guides/perturb_and_select_units.md).
 
+The functions that help to build a model are no tools of an experiment: `inspect_model`, `auto_register`, `sweep_model` and `build_causal_lm_subject` are in [Wrap your model](../guides/wrap_your_model.md#let-a-tool-propose-the-wrapper-and-the-layers).
+
 ## Which tool changes the model
 
 | Tool identifier | How it changes the model |

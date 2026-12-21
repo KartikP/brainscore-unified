@@ -222,7 +222,7 @@ print(activations.dims, activations.shape)
 
 ### The layer for a region
 
-To choose layers from data, score each layer against measured responses. For a model in the vision registry, the vision layer mapping explorer (`brainscore_vision.tools.layer_mapping_explorer`) scores each layer on standard region benchmarks. For a model of your own, `brainscore.tools.layer_mapping.sweep_model(wrapper, stimuli, target, target_stimulus_ids, layers)` scores each layer against a response array that you give. The layer that a tool picks scores best on the data it was picked on, so report the model's score on other data.
+To choose layers from data, score each layer against measured responses. For a model in the vision registry, the vision layer mapping explorer (`brainscore_vision.tools.layer_mapping_explorer`) scores each layer on standard region benchmarks. For a model of your own, `sweep_model` scores each layer against a response array that you give ([Let a tool propose the wrapper and the layers](#let-a-tool-propose-the-wrapper-and-the-layers)). The layer that a tool picks scores best on the data it was picked on, so report the model's score on other data.
 
 ### Wrapper limits
 
@@ -309,6 +309,75 @@ print(sorted(both.in_channels), regions)
 ```
 
 **Pictures and clips.** A `'vision'` key takes pictures (`vision:image`) and a `'video'` key takes clips (`vision:video`). A model that takes both registers one of each. Never wrap a picture as a one-frame video for a model that takes pictures. The [Qwen3.6 registration](../../brainscore/models/qwen36_27b/model.py) registers both.
+
+### Let a tool propose the wrapper and the layers
+
+Three functions do a part of the four steps for you. Each result is a proposal: check it, then write it in `model.py`.
+
+- `inspect_model(net)` reads the modules of a torch network, with no forward pass, and names the wrapper, the repeated blocks and an evenly spaced region map. It reads names, so an unusual name can mislead it.
+- `auto_register(net, identifier=..., preprocessing=...)` (or `tokenizer=...`) builds the model with that map, for a network of images or of text.
+- `sweep_model(wrapper, stimuli, target, target_stimulus_ids, layers)` scores each layer against measured responses.
+
+```python
+from brainscore.tools.auto_register import auto_register, inspect_model
+
+
+class Block(torch.nn.Module):
+    def __init__(self, channels_in):
+        super().__init__()
+        self.conv = torch.nn.Conv2d(channels_in, 8, 3, padding=1)
+
+    def forward(self, x):
+        return torch.relu(self.conv(x))
+
+
+# Stand-in network with four blocks
+blocks = torch.nn.Sequential(
+    *[Block(3 if index == 0 else 8) for index in range(4)])
+deep = torch.nn.Sequential()
+deep.add_module('blocks', blocks)
+
+profile = inspect_model(deep.eval(), identifier='my-deep-cnn')
+print(profile.primary.wrapper, profile.primary.block_layers)
+# PytorchWrapper ['blocks.0', 'blocks.1', 'blocks.2', 'blocks.3']
+print(profile.provisional_region_layer_map())
+# {'V1': 'blocks.0', 'V2': 'blocks.1', 'V4': 'blocks.2', 'IT': 'blocks.3'}
+
+proposed = auto_register(deep, identifier='my-deep-cnn',
+                         preprocessing=preprocess)
+print(sorted(proposed.out_channels))
+# ['neural:IT', 'neural:V1', 'neural:V2', 'neural:V4']
+```
+
+`profile.summary()` gives the same as text, with warnings on size and number format. Now score the layers. The responses here are random numbers, so no layer is good; give the recordings of your study:
+
+```python
+from brainscore.tools.layer_mapping import sweep_model
+
+# 60 random images and the responses of 5 made-up sites
+rng, sweep_paths = np.random.RandomState(0), {}
+for index in range(60):
+    path = os.path.join(folder, f'sweep{index}.png')
+    Image.fromarray(rng.randint(0, 256, (16, 16, 3), np.uint8)).save(path)
+    sweep_paths[f'sweep{index}'] = path
+sweep_stimuli = StimulusSet(pd.DataFrame({
+    'stimulus_id': list(sweep_paths), 'image_path': list(sweep_paths.values())}))
+sweep_stimuli.identifier = 'my-sweep-images'
+measured = rng.rand(60, 5)                    # images x recorded sites
+
+deep_wrapper = PytorchWrapper(identifier='my-deep-cnn', model=deep,
+                              preprocessing=preprocess)
+result, approaches, selector = sweep_model(
+    deep_wrapper, sweep_stimuli, measured,
+    target_stimulus_ids=list(sweep_paths),
+    layers=profile.primary.block_layers)
+print(len(result.per_layer_r), result.best_layer in result.layer_order)
+# 4 True
+```
+
+`result.best_layer` is the layer for the region, and `result.per_layer_r` has the correlation of each layer (in the order of `result.layer_order`) on images that took no part in the choice. `selector` is a value for `region_layer_map` that takes the best units of the best layers.
+
+**A causal language model.** `build_causal_lm_subject(identifier, model, tokenizer, region_layer_map=...)` (from `brainscore.model_helpers.causal_lm`) makes the whole model from a Hugging Face causal language model: activity, written answers, log probabilities, interventions and the grid game. The [Qwen2.5 registration](../../brainscore/models/qwen25_05b_instruct/model.py) is an example; its tokenizer needs a chat template for the written answers.
 
 ### A model with its own environment
 
