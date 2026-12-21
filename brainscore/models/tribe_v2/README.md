@@ -20,7 +20,12 @@ model) is never called.
 value of a clip is the mean of the predicted seconds that hold the clip.
 
 **Training data.** BOLD Moments (the data of Lahner2024: its test-set videos are in the training runs of TRIBE v2),
-CNeuroMod (Algonauts 2025), Lebel2023 and Wen2017. A Lahner2024 score is not a score on unseen videos. The Natural Scenes Dataset (Allen2022) is not in this list.
+CNeuroMod (Algonauts 2025), Lebel2023 and Wen2017. Limit: a Lahner2024 score of `tribe-v2` or `tribe-v2-fitted` is
+not a score on unseen videos, because the Lahner2024 test-set videos are in the training runs of TRIBE v2. The Natural
+Scenes Dataset (Allen2022) is not in this list.
+
+**Checkpoint.** Limit: the checkpoint `facebook/tribev2` is loaded at the revision that the Hugging Face Hub serves at
+the time of the run; no revision is pinned, and the score does not state it.
 
 **How to run.** Install `model_environment.txt` into a new Python 3.11 environment, set `TRIBE_V2_PYTHON` to its
 Python (`TRIBE_V2_CACHE`: the folder of the features), then `brainscore.score('tribe-v2', '<benchmark>')`. The score

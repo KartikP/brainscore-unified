@@ -424,10 +424,14 @@ class CachingExtractor:
 
         Parts: the kind (``<module>.<Class>``); the ``_VERSION`` in the body of the
         wrapper's class; the settings ``CACHE_FIELDS`` (batch size included; a
-        callable counts by its code); the model (weights hash, structure, dtypes,
-        library versions, precision, hooks); the input device. ``cache_signature``
-        adds the inputs. No source text is part of it, so an edit that keeps values
-        (a comment, a docstring, a move) keeps the key.
+        callable counts by its code); the model (``model_config`` of core: weights
+        hash, structure, dtypes, library versions, precision, hooks, and the code of
+        each class of its modules); the input device. ``cache_signature`` adds the
+        inputs. The wrapper's own code enters by its ``_VERSION``, not by its source,
+        so an edit of the wrapper class that keeps values keeps the key. A model class
+        with no ``_VERSION`` and no library version enters by the syntax of its files
+        (comments, docstrings and format left out): any other edit of those files,
+        also a move or a rename, is a new key (``docs/reference/caching.md``).
 
         ``_VERSION`` is read from the body of the wrapper's own class only. A
         subclass does not inherit it, since its own code can change values; without

@@ -3,8 +3,9 @@ to 8,740 THINGS images, every voxel of each participant's brain mask in its own 
 
 The packaging keeps the release as it is: every non-catch trial and every brain-mask voxel, by session, with the
 voxel table (noise ceilings, region membership) and the brain mask. The loader gives every brain-mask voxel; the
-benchmark decides which voxels count. A user packages the files locally from OpenNeuro (CC0); the images are the
-THINGS images at the one ``things-images`` place. See ``README.md``.
+benchmark decides which voxels count. The loader fetches the public hosted copy of the packaged files; a local build
+from OpenNeuro (CC0) is read in its place when it is there. The images are the THINGS images at the one
+``things-images`` place. See ``README.md``.
 
 Registered, with no I/O until called: dataset ``hebart2023-things-fmri`` (``load_dataset('hebart2023-things-fmri',
 participant)``), stimulus set ``hebart2023-things-fmri`` and its builder.

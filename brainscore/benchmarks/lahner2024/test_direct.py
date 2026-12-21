@@ -7,7 +7,7 @@ import pytest
 import brainscore
 from brainscore.benchmarks import region_score
 from brainscore.model_helpers.direct import responds_in
-from brainscore_core.compatibility import ExecutionNotFeasibleError
+from brainscore_core.compatibility import CompatibilityError, ExecutionNotFeasibleError, check_compatibility
 from tests.lahner_synthetic import GLM_CLIPS, GLM_REPS, N_VOXELS, TEST_CLIPS, glm_values, install
 
 CALLS = []
@@ -54,6 +54,9 @@ def test_the_frame_forms_have_no_direct_step(monkeypatch, tmp_path, identifier):
     benchmark = brainscore.load_benchmark(identifier)
     assert benchmark.direct_spaces == frozenset()
     CALLS.clear()
-    with pytest.raises(ExecutionNotFeasibleError, match='no direct step for fsaverage5'):
+    with pytest.raises(CompatibilityError) as refused:        # the frames are images: the first reason of the check
+        check_compatibility(made_up_vertices(), benchmark)
+    with pytest.raises(ExecutionNotFeasibleError) as direct:
         benchmark(made_up_vertices())
+    assert str(direct.value) == str(refused.value)
     assert CALLS == []

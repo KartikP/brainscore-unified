@@ -275,13 +275,15 @@ def test_another_space_or_no_direct_step_is_refused_before_any_session(benchmark
 @pytest.mark.parametrize('benchmark, subject', REFUSED)
 def test_a_direct_call_is_refused_with_the_text_of_the_core_check(benchmark, subject):
     """``score()`` gives N/A with the text of core's ``check_compatibility``; a direct call of the benchmark raises
-    with ``direct_refusal``. The two texts are the same."""
+    with the same text, from the same check."""
     from brainscore_core.compatibility import CompatibilityError, check_compatibility
-    from brainscore.benchmarks._voxel_benchmark import direct_refusal
     benchmark = benchmark()
     with pytest.raises(CompatibilityError) as refused:
         check_compatibility(subject, benchmark)
-    assert str(refused.value) == direct_refusal(subject, benchmark) and refused.value.channels == frozenset()
+    assert refused.value.channels == frozenset()
+    with pytest.raises(ExecutionNotFeasibleError) as direct:
+        benchmark(subject)
+    assert str(direct.value) == str(refused.value)
 
 
 @pytest.mark.parametrize('subject, match', [
