@@ -12,6 +12,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -110,10 +111,19 @@ def test_a_failed_creation_names_the_step_and_copies_no_output_and_leaves_no_fol
     (OSError(28, SIGNED), 'OSError: No space left on device'), (OSError(SIGNED), 'OSError'),
     (UnicodeDecodeError('utf-8', SIGNED.encode(), 0, 1, SIGNED), 'UnicodeDecodeError')],
     ids=['time limit', 'other command', 'disk', 'no number', 'decode'])
-def test_no_text_of_a_command_or_of_an_error_is_in_the_reason_of_a_failed_creation(error, told):
-    from brainscore.harnesses._environment_folder import _failure
-    reason = _failure(error)
-    assert reason.startswith(told) and not any(part in reason for part in ('someone', 'hunter2', '0123abcd'))
+def test_no_text_of_a_command_or_of_an_error_is_in_the_reason_of_a_failed_creation(fresh, monkeypatch, error, told):
+    logs = tempfile.TemporaryDirectory
+
+    def stop(*args, prefix=None, **options):        # the folder of the output of each command, once git is on
+        if prefix == 'brainscore-command-' and fresh.of('git'):
+            raise error
+        return logs(*args, prefix=prefix, **options)
+    monkeypatch.setattr(tempfile, 'TemporaryDirectory', stop)
+    with pytest.raises(LoadError) as failed:
+        _load()
+    message = str(failed.value)
+    assert f': {told}' in message and failed.value.__cause__ is error
+    assert not any(part in message for part in ('someone', 'hunter2', '0123abcd'))
 
 
 def test_a_clone_at_another_commit_is_refused_and_leaves_no_folder(fresh, tmp_path):
