@@ -71,6 +71,8 @@ Any other change of a public name, of behavior or of the score of an existing pa
   version, unless `cache_config()` and `file_inputs()` declare it. See [Activation caching](docs/reference/caching.md).
 - transformers 5: the 37 rows of the score regression give the same bits with transformers 4.57.6 and with 5.27.1, the
   version that 0.3.0rc1 installs. The rows now name that environment. No score changes.
+- New `brainscore_core.environment_check.bit_for_bit_differences`: the reasons why two scores
+  are not comparable bit for bit (empty when they are). The score regression records and prints them.
 
 ## 0.3.0rc1 (2026-12-16)
 
