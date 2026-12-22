@@ -27,7 +27,9 @@ Scenes Dataset (Allen2022) is not in this list.
 **Checkpoint.** Each run downloads the configuration and the checkpoint file of `facebook/tribev2` at the full commit
 `f894e783020944dcd96e5568550afe2aa9743f9f` (`REVISION` in `model.py`), then loads the model from that local folder. A
 new upload to the model repository does not change the prediction until `REVISION` changes. The score states the
-revision in its provenance.
+revision in its provenance. Limit: the pin holds for the configuration and the checkpoint file of `facebook/tribev2`
+only. The pretrained networks that the library of the model loads for its video features have no revision stated
+here, so a new upload of one of them can change the prediction with no change of this folder.
 
 **How to run.** Install `model_environment.txt` into a new Python 3.11 environment, set `TRIBE_V2_PYTHON` to its
 Python (`TRIBE_V2_CACHE`: the folder of the features), then `brainscore.score('tribe-v2', '<benchmark>')`. The score
