@@ -107,6 +107,18 @@ def test_peer_manifest_must_name_the_code_of_the_peer_source(pins, tmp_path, cap
     assert 'vision source' in out and 'MISMATCH' in out
 
 
+def test_ci_reads_one_peer_branch_whatever_the_unified_branch_is(pins, tmp_path):
+    """The peers have no branch with the name of a long unified branch."""
+    import yaml
+    for name in ('core', 'vision', 'language'):
+        assert pins.source(name, None, tmp_path).ref == 'unified-model-interface-v2'
+    workflows = SCRIPT.parents[1] / '.github' / 'workflows'
+    offline = (workflows / 'offline-tests.yml').read_text()
+    assert yaml.safe_load(offline)['env']['PEER_BRANCH'] == pins.DEFAULT_BRANCH
+    for text in (offline, (workflows / 'pin-agreement.yml').read_text()):
+        assert 'github.ref_name' not in text and 'github.base_ref' not in text
+
+
 def test_abbreviated_sha_is_invalid(pins):
     rows = [pins.Row('core', 'one', CORE), pins.Row('core', 'two', CORE[:7])]
     assert not pins.judge(rows)
