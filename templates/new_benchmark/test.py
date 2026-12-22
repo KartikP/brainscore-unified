@@ -132,10 +132,9 @@ def test_asks_the_candidate_for_its_region():
 def test_composes_with_a_real_model():
     """The obvious first thing a newcomer tries: score a model on MY benchmark.
 
-    Regression test. This combination used to fail three separate ways — stimulus paths
-    pointing at files that did not exist, a metric requiring matching unit counts, and a
-    prediction missing the coord the CV splitter stratifies on. Every one of them failed
-    only for a REAL subject, so the other template tests stayed green throughout.
+    A real subject finds what the other template tests cannot: a stimulus path to a file
+    that does not exist, a metric that needs equal unit counts, and a prediction without
+    the coord that the cross-validation splitter stratifies on.
     'pixels' is registered in every checkout and install: no weights, no download.
     """
     import brainscore
