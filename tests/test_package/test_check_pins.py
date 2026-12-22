@@ -22,21 +22,13 @@ def pins(monkeypatch):
     monkeypatch.setitem(sys.modules, 'check_pins', module)
     spec.loader.exec_module(module)
     monkeypatch.delenv('GITHUB_STEP_SUMMARY', raising=False)
-    served = {UNIFIED: json.dumps({'core': CORE, 'vision': 'c' * 40, 'language': 'd' * 40})}
-    monkeypatch.setattr(module, 'github_file',
-                        lambda repository, ref, path: served.get(ref))
+    monkeypatch.setattr(module, 'github_file', lambda repository, ref, path: None)
     return module
 
 
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
-
-
-def _workflow(unified: str, field: str = None) -> str:
-    return ('jobs:\n  coordinated:\n'
-            f'    uses: KartikP/brainscore-unified/.github/workflows/offline-tests.yml@{unified}\n'
-            f'    with:\n      unified_revision: {field or unified}\n')
 
 
 def _commit(checkout: Path, message: str) -> str:
@@ -50,26 +42,20 @@ def _commit(checkout: Path, message: str) -> str:
                           text=True).stdout.strip()
 
 
-def _repositories(root: Path, *, vision_core: str = CORE, language_unified: str = UNIFIED,
-                  layout_unified: str = UNIFIED) -> Path:
+def _repositories(root: Path, *, vision_core: str = CORE) -> Path:
     for name, core in (('vision', vision_core), ('language', CORE)):
         _write(root / name / 'requirements-v2.txt',
                f'brainscore-core @ git+https://github.com/brain-score/core.git@{core}\n')
-    for name, unified in (('core', UNIFIED), ('vision', UNIFIED), ('language', language_unified)):
-        _write(root / name / '.github/workflows/umi-v2.yml', _workflow(unified))
     peers = {name: _commit(root / name, 'code and pins') for name in ('vision', 'language')}
     _write(root / 'unified/install/peer-revisions.json', json.dumps({'core': CORE, **peers}))
-    _write(root / 'core/.github/workflows/core-layout.yml',
-           f'      - uses: actions/checkout@v4\n        with:\n'
-           f'          repository: KartikP/brainscore-unified\n          ref: {layout_unified}\n')
     return root
 
 
-def _run(module, root: Path) -> int:
+def _run(module, root: Path, infrastructure: str = 'skip') -> int:
     arguments = []
     for name in ('core', 'vision', 'language', 'unified'):
         arguments += [f'--{name}', str(root / name)]
-    return module.main([*arguments, '--infrastructure', 'skip'])
+    return module.main([*arguments, '--infrastructure', infrastructure])
 
 
 def test_agreeing_pins_pass(pins, tmp_path, capsys):
@@ -83,24 +69,36 @@ def test_core_pin_disagreement_fails_with_a_table(pins, tmp_path, capsys):
     assert 'vision requirements-v2.txt' in out and 'MISMATCH' in out
 
 
-def test_caller_unified_disagreement_fails(pins, tmp_path, capsys):
-    assert _run(pins, _repositories(tmp_path, language_unified='f' * 40)) == 1
-    out = capsys.readouterr().out
-    assert 'language umi-v2.yml uses' in out
-    # The manifest of an unknown unified commit cannot be read.
-    assert 'UNREADABLE' in out
+def test_warning_sites_do_not_fail(pins, tmp_path, capsys, monkeypatch):
+    """No required site pins unified, so the two Jenkins scripts are compared with each other."""
+    scripts = {'ci/vision/run_tests.sh': f'unified_revision={UNIFIED}\n',
+               'ci/language/run_tests.sh': f'unified_revision={"9" * 40}\n'}
+    monkeypatch.setattr(pins, 'github_file', lambda repository, ref, path: scripts.get(path))
+    assert _run(pins, _repositories(tmp_path), infrastructure='main') == 0
+    lines = capsys.readouterr().out.splitlines()
+    for path in scripts:
+        assert any(path in line and 'warning: mismatch' in line for line in lines)
 
 
-def test_warning_sites_do_not_fail(pins, tmp_path, capsys):
-    assert _run(pins, _repositories(tmp_path, layout_unified='9' * 40)) == 0
-    assert 'warning: mismatch' in capsys.readouterr().out
+@pytest.mark.parametrize('values, statuses', [
+    (['b' * 40, '9' * 40], ['warning: mismatch'] * 2),
+    (['b' * 40, 'b' * 40, '9' * 40], ['warning: mismatch'] * 3),
+    (['b' * 40, 'b' * 40], ['ok'] * 2),
+    (['b' * 40, 'main'], ['ok', 'warning: invalid']),
+])
+def test_optional_sites_are_compared_without_a_required_site(pins, values, statuses):
+    rows = [pins.Row('unified', f'site {number}', value, required=False) for number, value in enumerate(values)]
+    assert pins.judge(rows)
+    assert [row.status for row in rows] == statuses
 
 
 def test_peer_manifest_must_name_the_code_of_the_peer_source(pins, tmp_path, capsys):
-    """A later commit that moves only pins keeps the named commit's code; a code change does not."""
+    """A later commit with another core pin line or CI keeps the named commit's code; a code change does not."""
     root = _repositories(tmp_path)
-    _write(root / 'vision/.github/workflows/umi-v2.yml', _workflow(UNIFIED) + '# pin moved\n')
-    _commit(root / 'vision', 'move the unified pin')
+    _write(root / 'vision/.github/workflows/tests.yml', 'name: tests\n')
+    with (root / 'vision/requirements-v2.txt').open('a') as requirements:
+        requirements.write('# the core pin\n')
+    _commit(root / 'vision', 'change CI and the pin file')
     assert _run(pins, root) == 0
     _write(root / 'vision/brainscore_vision/model.py', 'changed = True\n')
     _commit(root / 'vision', 'change code')
@@ -131,23 +129,9 @@ def test_comment_cannot_hide_an_active_requirement(pins, tmp_path, capsys):
     assert 'INVALID' in out and 'main' in out
 
 
-def test_commented_workflow_pin_is_ignored(pins, tmp_path):
-    root = _repositories(tmp_path)
-    _write(root / 'vision/.github/workflows/umi-v2.yml',
-           '# uses: KartikP/brainscore-unified/.github/workflows/offline-tests.yml@' + 'c' * 40
-           + '\n' + _workflow(UNIFIED))
-    assert _run(pins, root) == 0
-
-
 def test_missing_required_site_fails(pins, tmp_path):
     root = _repositories(tmp_path)
     (root / 'vision/requirements-v2.txt').unlink()
-    assert _run(pins, root) == 1
-
-
-def test_mismatch_inside_one_workflow_fails(pins, tmp_path):
-    root = _repositories(tmp_path)
-    _write(root / 'core/.github/workflows/umi-v2.yml', _workflow(UNIFIED, field='c' * 40))
     assert _run(pins, root) == 1
 
 

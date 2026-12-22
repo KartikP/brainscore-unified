@@ -1,17 +1,16 @@
-"""Check that every UMI pin site names the same core and unified commits.
+"""Check that every UMI pin site names the same core commit.
 
-It also checks the vision and language entries of unified's
+Only unified pins its peers; vision and language also pin core, because they
+install it. The script also checks the vision and language entries of unified's
 ``install/peer-revisions.json``: the named commit must have the code of the
-vision and language sources it reads. Only the pin files of a peer
-(``requirements-v2.txt``, ``.github/workflows/umi-v2.yml``) may differ,
-because a peer commit that moves its unified pin comes after the commit that
-unified names.
+vision and language sources it reads. This comparison ignores
+``requirements-v2.txt`` and every file under ``.github/``, which hold no package
+code.
 
-The coordinated v2 repositories pin each other in several files. A pin that
-differs between sites makes a change pass in one CI system and fail in another.
-This script reads every site and prints one table. It exits with status 1 when
+A pin that differs between sites makes a change pass in one CI system and fail
+in another. This script reads every site and prints one table. It exits with status 1 when
 a required site disagrees or cannot be read. The infrastructure Jenkins scripts
-and the core layout workflow are reported as warnings only.
+are reported as warnings only.
 
 Each repository is a local checkout (a directory; its working tree is read) or
 a Git ref on GitHub (a commit SHA or branch name). Without an argument, the
@@ -50,24 +49,18 @@ REPOSITORIES = {
 }
 INFRASTRUCTURE = 'brain-score/infrastructure'
 DEFAULT_BRANCH = 'unified-model-interface-v2'
-CALLERS = ('core', 'vision', 'language')
 FULL_SHA = re.compile('[0-9a-f]{40}')
 # Each pattern captures the complete ref token of an active (uncommented) line.
 # judge() then requires a full 40-character SHA, so a partial or decorated ref
 # such as "deadbeef-other" is reported as INVALID instead of matching a prefix.
 REQUIREMENT_LINE = re.compile(r'^\s*brainscore-core\b.*$', re.MULTILINE)
 REQUIREMENT_REF = re.compile(r'\.git@([^\s;]+)')
-USES_UNIFIED = re.compile(
-    r'^\s*(?:-\s*)?uses:\s*KartikP/brainscore-unified/\.github/workflows/offline-tests\.yml@(\S+)',
-    re.MULTILINE)
-INPUT_UNIFIED = re.compile(r'^\s*unified_revision:\s*(\S+)', re.MULTILINE)
-LAYOUT_UNIFIED = re.compile(r'repository:\s*KartikP/brainscore-unified\s*\n\s*ref:\s*(\S+)')
 JENKINS_UNIFIED = re.compile(r'^\s*unified_revision=(\S+)', re.MULTILINE)
 CODE_DIFFERS = 'code differs: '    # the value of a peer source whose code is not the named commit's
-# The files of a peer that only move pins. A peer commit that changes only these
-# has the code of the commit before it, so the peer manifest of unified may name
-# that earlier commit (each peer pins unified, and unified names each peer).
-PEER_PIN_FILES = frozenset({'requirements-v2.txt', '.github/workflows/umi-v2.yml'})
+# The files of a peer that hold its core pin or its CI, not package code. A peer
+# commit that changes only these has the code of the commit before it, so the peer
+# manifest of unified may name that earlier commit.
+NOT_PACKAGE_CODE = re.compile(r'requirements-v2\.txt|\.github/.*')
 
 
 def _token() -> Optional[str]:
@@ -158,15 +151,6 @@ class Source:
             return set(result.stdout.split()) if result.returncode == 0 else None
         return _tree_difference(self.repository, revision, self.ref)
 
-    def read_at(self, revision: str, path: str) -> Optional[str]:
-        """Read a file at another commit of this repository."""
-        if self.path is not None:
-            result = subprocess.run(['git', '-C', str(self.path), 'show', f'{revision}:{path}'],
-                                    capture_output=True, text=True)
-            if result.returncode == 0:
-                return result.stdout
-        return github_file(self.repository, revision, path)
-
 
 def source(name: str, value: Optional[str], root: Path, default_path: Optional[Path] = None) -> Source:
     repository = REPOSITORIES.get(name, INFRASTRUCTURE)
@@ -235,29 +219,13 @@ def collect(sources: dict[str, Source], infrastructure: Optional[Source]) -> lis
         named = peers.get(name)
         rows.append(Row(name, 'unified install/peer-revisions.json', named))
         changed = sources[name].changed_since(named) if _valid(named) else None
-        other = sorted(changed - PEER_PIN_FILES) if changed is not None else None
+        other = (sorted(path for path in changed if not NOT_PACKAGE_CODE.fullmatch(path))
+                 if changed is not None else None)
         code = None if other is None else f'{CODE_DIFFERS}{other[0]}' if other else named
         rows.append(Row(name, f'{name} source: code of the named commit', code))
     for name in ('vision', 'language'):
         for value in _requirement_refs(sources[name].read('requirements-v2.txt')):
             rows.append(Row('core', f'{name} requirements-v2.txt', value))
-    caller_pins = set()
-    for name in CALLERS:
-        workflow = sources[name].read('.github/workflows/umi-v2.yml')
-        for pattern, field in ((USES_UNIFIED, 'uses'), (INPUT_UNIFIED, 'unified_revision')):
-            for value in _matches(workflow, pattern):
-                rows.append(Row('unified', f'{name} umi-v2.yml {field}', value))
-                if value and FULL_SHA.fullmatch(value):
-                    caller_pins.add(value)
-    for revision in sorted(caller_pins):
-        # The peer manifest of the pinned unified commit decides the core that
-        # GitHub Actions installs for core, vision and language PRs.
-        text = sources['unified'].read_at(revision, 'install/peer-revisions.json')
-        rows.append(Row('core', f'unified@{revision[:12]} peer-revisions.json (caller CI)',
-                        json.loads(text).get('core') if text else None))
-    layout = sources['core'].read('.github/workflows/core-layout.yml')
-    for value in _matches(layout, LAYOUT_UNIFIED):
-        rows.append(Row('unified', 'core core-layout.yml checkout ref', value, required=False))
     if infrastructure is not None:
         for name in ('vision', 'language'):
             script = infrastructure.read(f'ci/{name}/run_tests.sh')
@@ -275,13 +243,16 @@ def judge(rows: list[Row]) -> bool:
     """Mark each row; return True when every required site agrees.
 
     Every pin must be a full 40-character SHA, and pins agree only when they
-    are identical.
+    are identical. When no required site gives a valid pin, the optional sites
+    are compared with each other.
     """
     ok = True
     for pin in ('core', 'unified', 'vision', 'language'):
         group = [row for row in rows if row.pin == pin]
         votes = Counter(row.value for row in group if row.required and _valid(row.value))
-        expected = votes.most_common(1)[0][0] if votes else None
+        # No required vote: optional sites that name one commit agree; with more, none is expected.
+        agreed = {votes.most_common(1)[0][0]} if votes else {row.value for row in group if _valid(row.value)}
+        expected = agreed.pop() if len(agreed) == 1 else None
         for row in group:
             if row.value is None:
                 row.status = 'UNREADABLE'
@@ -289,7 +260,7 @@ def judge(rows: list[Row]) -> bool:
                 row.status = 'MISMATCH'
             elif not _valid(row.value):
                 row.status = 'INVALID'
-            elif expected is None or row.value == expected:
+            elif row.value == expected:
                 row.status = 'ok'
             else:
                 row.status = 'MISMATCH'
