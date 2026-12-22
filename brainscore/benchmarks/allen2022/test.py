@@ -393,7 +393,7 @@ def test_a_participant_that_lacks_an_image_is_refused(packaged):
 
 def test_the_packaging_z_scores_each_session_and_averages_the_repetitions_that_have_data(tmp_path):
     import nibabel
-    from tests.nsd_stand_in import ORDER, make_source
+    from brainscore.data.allen2022.test_source import ORDER, make_source
     betas = make_source(tmp_path / 'store', nibabel)
     package.main(['--source', str(tmp_path / 'store'), '--out', str(tmp_path / 'out')])
 

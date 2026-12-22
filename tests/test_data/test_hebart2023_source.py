@@ -9,7 +9,7 @@ import pytest
 
 from brainscore.data.hebart2023.data_packaging import source
 from brainscore.data.hebart2023.data_packaging.source import Responses, by_trial, checksum, fetch, file_name
-from tests.hebart2023_stand_in import PINNED, make_source, write_responses
+from brainscore.data.hebart2023.test_source import PINNED, make_source, write_responses
 
 pytestmark = pytest.mark.unit
 

@@ -2,6 +2,7 @@
 refused inputs and an exact round trip of every column. No real data, video or network."""
 import filecmp
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -11,10 +12,12 @@ import xarray as xr
 
 import brainscore
 from brainscore.data.algonauts2027.data_packaging.package import N_PARCELS, package, whole_scans
+from brainscore.data.algonauts2027.test_source import make_source
 
 pytestmark = pytest.mark.unit
 
 FMRI = 'sub-{p}_task-mario_space-MNI152NLin2009cAsym_atlas-cneuromod2026_desc-1134Parcels_timeseries.h5'
+make_source = partial(make_source, task='mario')
 
 
 def video(p, session, run, level='w1l1', rep=0):
@@ -23,23 +26,6 @@ def video(p, session, run, level='w1l1', rep=0):
 
 def repetition(onset, duration, stim_file):
     return {'trial_type': 'Repetition', 'onset': onset, 'duration': duration, 'stim_file': stim_file}
-
-
-def make_source(root: Path, runs: dict, parcels: int = N_PARCELS) -> Path:
-    """``runs``: ``{(participant, session, run): (scans, [event rows])}``. Every value is distinct: the value of
-    scan ``i``, column ``j`` of the ``k``-th run written is ``(k * 1000 + i) * parcels + j``, exact in float32."""
-    import h5py
-    (root / 'mario' / 'fmri').mkdir(parents=True, exist_ok=True)
-    for k, ((p, session, run), (scans, events)) in enumerate(sorted(runs.items())):
-        with h5py.File(root / 'mario' / 'fmri' / FMRI.format(p=p), 'a') as h5:
-            h5[f'{session}_run-{run:02d}'] = ((k * 1000 + np.arange(scans)[:, None]) * parcels
-                                              + np.arange(parcels)[None, :]).astype(np.float32)
-        folder = root / 'mario' / 'gamelogs' / f'sub-{p}' / session / 'game_events'
-        folder.mkdir(parents=True, exist_ok=True)
-        rows = [{'trial_type': 'gym-retro_game', 'onset': '0.0', 'duration': '1.0', 'stim_file': 'n/a'}] + events
-        pd.DataFrame(rows).to_csv(folder / f'sub-{p}_{session}_task-mario_run-{run:02d}_desc-annotated_events.tsv',
-                                  sep='\t', index=False)
-    return root
 
 
 def build(tmp_path, runs, name='out', **kwargs):

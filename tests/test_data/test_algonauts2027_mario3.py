@@ -2,6 +2,7 @@
 videos, the lives and the links of their restarts, the four documented videos past the scanner limit, the public
 command and both loaders. No real data, video or network."""
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -10,10 +11,12 @@ import pytest
 
 import brainscore
 from brainscore.data.algonauts2027.data_packaging.package import N_PARCELS, package, whole_scans
+from brainscore.data.algonauts2027.test_source import make_source
 
 pytestmark = pytest.mark.unit
 
 FMRI = 'sub-{p}_task-mario3_space-MNI152NLin2009cAsym_atlas-cneuromod2026_desc-1134Parcels_timeseries.h5'
+make_source = partial(make_source, task='mario3')
 START, RESTART, DONE = 'LevelStarted', 'LevelRestarted', 'LevelCompleted'
 
 
@@ -29,23 +32,6 @@ def life(onset, duration, stim_file, *markers):
 
 def lost(onset='0.0', duration='1.0'):
     return life(onset, duration, 'Missing file')
-
-
-def make_source(root: Path, runs: dict, parcels: int = N_PARCELS) -> Path:
-    """``runs``: ``{(participant, session, run): (scans, [event rows])}``. The value of scan ``i``, column ``j`` of
-    the ``k``-th run written is ``(k * 1000 + i) * parcels + j``: every value is distinct and exact in float32."""
-    import h5py
-    (root / 'mario3' / 'fmri').mkdir(parents=True, exist_ok=True)
-    for k, ((p, session, run), (scans, events)) in enumerate(sorted(runs.items())):
-        with h5py.File(root / 'mario3' / 'fmri' / FMRI.format(p=p), 'a') as h5:
-            h5[f'{session}_run-{run:02d}'] = ((k * 1000 + np.arange(scans)[:, None]) * parcels
-                                              + np.arange(parcels)[None, :]).astype(np.float32)
-        folder = root / 'mario3' / 'gamelogs' / f'sub-{p}' / session / 'game_events'
-        folder.mkdir(parents=True, exist_ok=True)
-        rows = [{'trial_type': 'gym-retro_game', 'onset': '0.0', 'duration': '1.0', 'stim_file': 'n/a'}, *events]
-        pd.DataFrame(rows, columns=['trial_type', 'onset', 'duration', 'stim_file']).to_csv(
-            folder / f'sub-{p}_{session}_task-mario3_run-{run:02d}_desc-annotated_events.tsv', sep='\t', index=False)
-    return root
 
 
 def build(tmp_path, runs, name='out', **kwargs):

@@ -2,6 +2,7 @@
 videos, the one documented video past the end of its run, the public command and both loaders. No real data,
 video or network."""
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -10,11 +11,11 @@ import pytest
 
 import brainscore
 from brainscore.data.algonauts2027.data_packaging.package import N_PARCELS, package, whole_scans
+from brainscore.data.algonauts2027.test_source import FMRI, make_source
 
 pytestmark = pytest.mark.unit
 
-FMRI = 'sub-{p}_task-{task}_space-MNI152NLin2009cAsym_atlas-cneuromod2026_desc-1134Parcels_timeseries.h5'
-EVENTS = 'sub-{p}_{session}_task-{task}_run-{run:02d}_desc-annotated_events.tsv'
+make_source = partial(make_source, task='shinobi')
 TEXT = {'level': str, 'stim_file': str, 'video': str, 'session': str, 'participant': str}
 
 
@@ -30,23 +31,6 @@ def play(onset, duration, stim_file, *events):
 
 def lost(onset='0.0', duration='1.0'):
     return play(onset, duration, 'Missing file')
-
-
-def make_source(root: Path, runs: dict, task: str = 'shinobi') -> Path:
-    """``runs``: ``{(participant, session, run): (scans, [event rows])}``. The value of scan ``i``, column ``j`` of
-    the ``k``-th run written is ``(k * 1000 + i) * 1134 + j``: every value is distinct and exact in float32."""
-    import h5py
-    (root / task / 'fmri').mkdir(parents=True, exist_ok=True)
-    for k, ((p, session, run), (scans, events)) in enumerate(sorted(runs.items())):
-        with h5py.File(root / task / 'fmri' / FMRI.format(p=p, task=task), 'a') as h5:
-            h5[f'{session}_run-{run:02d}'] = ((k * 1000 + np.arange(scans)[:, None]) * N_PARCELS
-                                              + np.arange(N_PARCELS)[None, :]).astype(np.float32)
-        folder = root / task / 'gamelogs' / f'sub-{p}' / session / 'game_events'
-        folder.mkdir(parents=True, exist_ok=True)
-        rows = [{'trial_type': 'gym-retro_game', 'onset': '0.0', 'duration': '1.0', 'stim_file': 'n/a'}, *events]
-        pd.DataFrame(rows, columns=['trial_type', 'onset', 'duration', 'stim_file']).to_csv(
-            folder / EVENTS.format(p=p, session=session, task=task, run=run), sep='\t', index=False)
-    return root
 
 
 def build(tmp_path, runs, name='out'):

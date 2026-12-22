@@ -16,7 +16,7 @@ from brainscore.data.hebart2023.data_packaging import source
 from brainscore.data.hebart2023.data_packaging.package import package
 from brainscore.data.hebart2023.data_packaging.source import PARTICIPANTS, file_name
 from brainscore.data.local import LocalDataMissing
-from tests.hebart2023_stand_in import MASK_SHAPE, PINNED, SESSIONS, TEST_IMAGES, make_source, pin, write_mask
+from brainscore.data.hebart2023.test_source import MASK_SHAPE, PINNED, SESSIONS, TEST_IMAGES, make_source, pin, write_mask
 
 pytestmark = pytest.mark.unit
 

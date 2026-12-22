@@ -8,7 +8,7 @@ from PIL import Image
 
 from brainscore.data.allen2022.data import load_own_stimulus_set
 from brainscore.data.allen2022.data_packaging import images
-from tests.nsd_stand_in import make_images
+from brainscore.data.allen2022.test_source import make_images
 
 pytestmark = pytest.mark.unit
 

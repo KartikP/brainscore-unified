@@ -31,8 +31,6 @@ from brainscore import data_builder_registry
 from brainscore.data import DataBuilder, package_data
 from brainscore.data import local
 from brainscore.data.local import LocalDataMissing
-# Imported here, at collection: imported first under the nibabel stand-in of ``offline``, it would keep the stand-in.
-from tests.cneuromod_stand_in import REAL_NIBABEL, make_source as make_cneuromod_source
 
 pytestmark = pytest.mark.unit
 
@@ -144,11 +142,7 @@ def offline(monkeypatch, tmp_path):
     botocore.UNSIGNED = None
     botocore_config = types.ModuleType('botocore.config')
     botocore_config.Config = lambda **kwargs: None
-    # The GIfTI reading of the Lahner time-series builder: nibabel.load(path).agg_data(), one array per TR.
-    nibabel = types.ModuleType('nibabel')
-    nibabel.load = lambda path: types.SimpleNamespace(agg_data=lambda: tuple(np.load(path)))
-    for name, module in (('boto3', boto3), ('botocore', botocore), ('botocore.config', botocore_config),
-                         ('nibabel', nibabel)):
+    for name, module in (('boto3', boto3), ('botocore', botocore), ('botocore.config', botocore_config)):
         monkeypatch.setitem(sys.modules, name, module)
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     monkeypatch.setenv('BRAINIO_HOME', str(tmp_path / 'brainio'))
@@ -664,14 +658,18 @@ def test_a_file_with_no_expected_record_states_its_counts(tmp_path, monkeypatch,
 
 def _gifti(path, n_tr):
     """A made-up surface time series: ``n_tr`` arrays over a full fsaverage hemisphere, stored as the
-    nibabel stand-in of ``offline`` reads it."""
+    nibabel stand-in of ``_lahner_source`` reads it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open('wb') as handle:
         np.save(handle, np.stack([np.full(10242 + 5, t, dtype=np.float32) for t in range(n_tr)]))
 
 
-def _lahner_source(source):
+def _lahner_source(source, monkeypatch):
     """One run of ds005165 laid out as the bucket, with a file of the user beside it."""
+    # The GIfTI reading of the builder: nibabel.load(path).agg_data(), one array per TR.
+    nibabel = types.ModuleType('nibabel')
+    nibabel.load = lambda path: types.SimpleNamespace(agg_data=lambda: tuple(np.load(path)))
+    monkeypatch.setitem(sys.modules, 'nibabel', nibabel)
     func = source / 'derivatives/versionB/fmriprep/sub-01/ses-02/func'
     stem = 'sub-01_ses-02_task-test_run-1'
     for hemi in 'LR':
@@ -689,7 +687,7 @@ def _lahner_source(source):
 def test_lahner_time_series_reads_the_source_and_never_changes_it(tmp_path, monkeypatch, offline, listed):
     _without_record('Lahner2024-fMRI-timeresolved', monkeypatch)
     source = tmp_path / 'ds005165'
-    key = _lahner_source(source)
+    key = _lahner_source(source, monkeypatch)
     before = _tree(source)
     # The bucket listing names the run (or nothing); a download of a file the source holds fails.
     def aws(argv):
@@ -863,7 +861,7 @@ def _lahner_clips_source(tmp_path, monkeypatch, offline):
 
 
 def _lahner_series_source(tmp_path, monkeypatch, offline):
-    key = _lahner_source(tmp_path / 'ds005165')
+    key = _lahner_source(tmp_path / 'ds005165', monkeypatch)
 
     def aws(argv):
         assert argv[1:3] == ['s3', 'ls'], argv
@@ -922,29 +920,28 @@ def _sun2025_source(tmp_path, monkeypatch, offline):
 
 def _cneuromod_source(tmp_path, monkeypatch, offline):
     from brainscore.data.cneuromod.data_packaging import mario
-    from tests.test_data.test_cneuromod_data import _replays
-    monkeypatch.setitem(sys.modules, 'nibabel', REAL_NIBABEL)     # the stand-in nibabel reads GIfTI only
-    source = make_cneuromod_source(tmp_path / 'cneuromod')
-    _replays(source, mario.PARTICIPANTS)    # the play videos of each participant that the mario command reads (ffmpeg)
+    from brainscore.data.cneuromod.test_source import make_replays, make_source
+    source = make_source(tmp_path / 'cneuromod')
+    make_replays(source, mario.PARTICIPANTS)    # the play videos of each participant that the mario command reads (ffmpeg)
     return source
 
 
 def _nsd_source(tmp_path, monkeypatch, offline):
-    from tests.nsd_stand_in import make_source
-    monkeypatch.setitem(sys.modules, 'nibabel', REAL_NIBABEL)     # the stand-in nibabel reads GIfTI only
-    make_source(tmp_path / 'nsd', REAL_NIBABEL)
+    import nibabel
+    from brainscore.data.allen2022.test_source import make_source
+    make_source(tmp_path / 'nsd', nibabel)
     return tmp_path / 'nsd'
 
 
 def _nsd_images_source(tmp_path, monkeypatch, offline):
-    from tests.nsd_stand_in import make_images
+    from brainscore.data.allen2022.test_source import make_images
     make_images(tmp_path / 'nsd')
     return tmp_path / 'nsd'
 
 
 def _things_eeg2_source(tmp_path, monkeypatch, offline):
     from brainscore.data.things_eeg2 import data
-    from tests.test_data.test_things_eeg2 import PINNED, make_source
+    from brainscore.data.things_eeg2.test_source import PINNED, make_source
     PINNED.clear()
     source = make_source(tmp_path / 'things-eeg2')
     monkeypatch.setattr(data, 'osf_record', lambda: dict(PINNED))
@@ -952,15 +949,14 @@ def _things_eeg2_source(tmp_path, monkeypatch, offline):
 
 
 def _things_images_source(tmp_path, monkeypatch, offline):
-    from tests.test_data.test_things_images import make_source
-    make_source(tmp_path / 'served', monkeypatch)
+    from brainscore.data.things_eeg2.test_source import make_images_source
+    make_images_source(tmp_path / 'served', monkeypatch)
     return tmp_path / 'served'
 
 
 def _hebart2023_source(tmp_path, monkeypatch, offline):
     from brainscore.data.hebart2023.data_packaging import source
-    from tests.hebart2023_stand_in import PINNED, make_source
-    monkeypatch.setitem(sys.modules, 'nibabel', REAL_NIBABEL)     # the stand-in nibabel reads GIfTI only
+    from brainscore.data.hebart2023.test_source import PINNED, make_source
     PINNED.clear()
     make_source(tmp_path / 'hebart2023', participants=('sub-01', 'sub-02', 'sub-03'))
     monkeypatch.setattr(source, 'openneuro_record', lambda: dict(PINNED))

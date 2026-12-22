@@ -5,10 +5,10 @@ import os
 import subprocess
 import sys
 
+import nibabel
 import pytest
 
-from tests.cneuromod_stand_in import REAL_NIBABEL
-from tests.nsd_stand_in import make_images, make_source
+from brainscore.data.allen2022.test_source import make_images, make_source
 
 pytestmark = pytest.mark.unit
 
@@ -33,7 +33,7 @@ def test_the_images_package_one_participant_after_the_other(tmp_path):
 
 
 def test_the_responses_package_one_participant_after_the_other(tmp_path):
-    make_source(tmp_path / 'nsd', REAL_NIBABEL, participants=2)
+    make_source(tmp_path / 'nsd', nibabel, participants=2)
     out = tmp_path / 'out'
     for part in ('subj01', 'subj02'):
         _package('allen2022-nsd', tmp_path / 'nsd', out, part, tmp_path / 'home')

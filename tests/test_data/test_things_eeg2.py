@@ -8,11 +8,8 @@ import numpy as np
 import pytest
 
 from brainscore.data.things_eeg2 import data as things_eeg2_data
-from brainscore.data.things_eeg2.data_packaging.package import PARTICIPANTS, fetch, package
-
-TRAIN = ['aardvark_01b.jpg', 'aardvark_02s.jpg', 'abacus_01b.jpg']
-TEST = ['aircraft_carrier_06s.jpg', 'antelope_01b.jpg']
-PINNED = {}     # the OSF record of the made-up source files of a test: file name to its row
+from brainscore.data.things_eeg2.data_packaging.package import fetch, package
+from brainscore.data.things_eeg2.test_source import PINNED, TEST, TRAIN, make_source
 
 
 @pytest.fixture(autouse=True)
@@ -21,33 +18,6 @@ def pinned(monkeypatch):
     PINNED.clear()
     monkeypatch.setattr(things_eeg2_data, 'osf_record', lambda: dict(PINNED))
     return PINNED
-
-
-def make_source(folder):
-    """object_images/ and osf/ (image_metadata.npy and one zip per participant) with tiny made-up values; the
-    osf/ files are the pinned OSF record of the test."""
-    for name in TRAIN + TEST:
-        path = folder / 'object_images' / name.rsplit('_', 1)[0] / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(name.encode())
-    concepts = lambda names: [f'{i:05d}_{n.rsplit("_", 1)[0]}' for i, n in enumerate(names, 1)]
-    (folder / 'osf').mkdir()
-    np.save(folder / 'osf' / 'image_metadata.npy', {
-        'train_img_files': TRAIN, 'train_img_concepts': concepts(TRAIN), 'train_img_concepts_THINGS': concepts(TRAIN),
-        'test_img_files': TEST, 'test_img_concepts': concepts(TEST), 'test_img_concepts_THINGS': concepts(TEST)})
-    for p, participant in enumerate(PARTICIPANTS):
-        with zipfile.ZipFile(folder / 'osf' / f'{participant}.zip', 'w') as archive:
-            for split, images, repetitions in (('training', TRAIN, 4), ('test', TEST, 80)):
-                values = np.random.default_rng(p).standard_normal((len(images), repetitions, 17, 100)).astype(np.float32)
-                path = folder / f'{participant}_{split}.npy'
-                np.save(path, {'preprocessed_eeg_data': values, 'ch_names': [f'c{i}' for i in range(17)],
-                               'times': np.linspace(-0.2, 0.79, 100)})
-                archive.write(path, f'{participant}/preprocessed_eeg_{split}.npy')
-                path.unlink()
-    for path in (folder / 'osf').iterdir():
-        PINNED[path.name] = {'url': path.as_uri(), 'bytes': str(path.stat().st_size),
-                             'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
-    return folder
 
 
 def things_images(home, source):

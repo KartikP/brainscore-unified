@@ -18,7 +18,7 @@ import pytest
 import xarray as xr
 
 from brainscore.data.cneuromod.data_packaging import extraction, movie10, package, shared, things
-from tests.cneuromod_stand_in import N_TRS, make_source
+from brainscore.data.cneuromod.test_source import N_TRS, make_source
 
 pytestmark = pytest.mark.unit
 
