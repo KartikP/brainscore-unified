@@ -511,7 +511,7 @@ brainscore_core | brainscore_core.environment | DiscreteSpec
 brainscore_core | brainscore_core.environment | MappingSpec
 brainscore_core | brainscore_core.environment | TextSpec
 brainscore_core | brainscore_core.environment_check | UNAVAILABLE
-brainscore_core | brainscore_core.environment_check | bit_for_bit_comparable
+brainscore_core | brainscore_core.environment_check | bit_for_bit_differences
 brainscore_core | brainscore_core.environment_check | check_env_bounds
 brainscore_core | brainscore_core.environment_check | code_commit
 brainscore_core | brainscore_core.environment_check | describe_env

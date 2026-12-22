@@ -22,7 +22,8 @@ lanes end; that run gives the verdict, and ``lane_effect`` says whether the two 
 
 A reference row is compared when its fingerprint, accelerator and thread record are stated and
 equal on both sides and all four commits of the code under test are known; the commits of the
-code under test and of the stored runs are recorded, not compared. A production row by its tolerance,
+code under test and of the stored runs are recorded, not compared. A ``not_comparable`` row states why in
+``not_comparable_reasons`` ("first" is the stored measurement, "second" this run). A production row by its tolerance,
 against ``production_baseline`` when ``match`` is true, else against ``value``. A production row
 with ``exact`` (``value_hex``, ``environment``, ``math_threads``) on a machine comparable with it is
 also equal bit for bit to ``exact.value_hex``; the result holds ``tolerance_verdict`` and
@@ -219,25 +220,31 @@ def _reference_software(row: dict, environments: dict) -> dict:
 
 def same_environment(first: dict, second: dict, keys=('environment_fingerprint', 'accelerator', 'math_threads')) -> bool:
     """Whether each of ``keys`` is stated and equal in the two ``software`` mappings. The rule of
-    ``bit_for_bit_comparable`` for a subset of its keys, which that function does not take."""
+    ``bit_for_bit_differences`` for a subset of its keys, which that function does not take."""
     from brainscore_core.environment_check import UNAVAILABLE
     return all(isinstance(first.get(key), str) and 'not stated' not in first[key]
                and not first[key].startswith(UNAVAILABLE) and first[key] == second.get(key) for key in keys)
 
 
-def _comparable(stored: dict, scored: dict) -> bool:
-    """Whether a stored measurement and a scored row may be compared bit for bit: the core rule for
-    the environment (the stored commits are left out) and every commit of the code under test known."""
-    from brainscore_core.environment_check import bit_for_bit_comparable
-    return (bit_for_bit_comparable({'software': stored}, {'software': scored.get('software') or {}},
-                                   commits_left_out=PACKAGES)
-            and commits_known(scored.get('code_commits')))
+def _differences(stored: dict, scored: dict) -> List[str]:
+    """Why a stored measurement (first) and a scored row (second) may not be compared bit for bit; empty when
+    they may: the core rule for the environment (the stored commits are left out) and every commit of the code
+    under test known."""
+    from brainscore_core.environment_check import bit_for_bit_differences
+    return [*bit_for_bit_differences({'software': stored}, {'software': scored.get('software') or {}},
+                                     commits_left_out=PACKAGES),
+            *(f'code_commits of {package}: not known for the code under test.'
+              for package in _unknown_commits(scored.get('code_commits')))]
+
+
+def _unknown_commits(code_commits) -> List[str]:
+    return [package for package in PACKAGES
+            if not (isinstance((code_commits or {}).get(package), str) and code_commits[package])]
 
 
 def commits_known(code_commits) -> bool:
     """Whether the commit of each of the four packages is known."""
-    return all(isinstance((code_commits or {}).get(package), str) and code_commits[package]
-               for package in PACKAGES)
+    return not _unknown_commits(code_commits)
 
 
 def compare(row: dict, environments: dict, scored: dict) -> dict:
@@ -247,17 +254,19 @@ def compare(row: dict, environments: dict, scored: dict) -> dict:
         return {'status': 'reported', 'comparable': False}
     same = row['value'] is not None and new.hex() == float(row['value']).hex()
     if row['kind'] == 'reference':
-        comparable = _comparable(_reference_software(row, environments), scored)
-        status = ('equal' if same else 'different') if comparable else 'not_comparable'
-        return {'status': status, 'comparable': comparable}
+        differences = _differences(_reference_software(row, environments), scored)
+        if differences:
+            return {'status': 'not_comparable', 'comparable': False, 'not_comparable_reasons': differences}
+        return {'status': 'equal' if same else 'different', 'comparable': True}
     anchor = row['production_baseline'] if row.get('match') is True else row['value']
     within = math.isfinite(new) and abs(new - anchor) < row['tolerance']
     result = {'tolerance_verdict': 'within_tolerance' if within else 'different', 'comparable': False}
     exact = row.get('exact')
     if exact is None:
         result.update(exact_verdict='not_checked', exact_reason='the row states no exact value')
-    elif not _comparable(_exact_software(exact, environments), scored):
-        result.update(exact_verdict='not_checked', exact_reason='the machine is not comparable with exact')
+    elif differences := _differences(_exact_software(exact, environments), scored):
+        result.update(exact_verdict='not_checked',
+                      exact_reason=f"the machine is not comparable with exact: {' '.join(differences)}")
     else:
         result.update(comparable=True,
                       exact_verdict='equal' if new.hex() == float.fromhex(exact['value_hex']).hex() else 'different')
@@ -436,7 +445,8 @@ def _run_row(row: dict, environments: dict, scorer: Callable[[dict], dict], lane
     except Exception as error:
         entry['status'], entry['error'] = 'error', f'{type(error).__name__}: {error}'
     entry['runtime_sec'] = round(time.monotonic() - start, 2)
-    print(f"{entry['status']:>16}  {entry['runtime_sec']:>9.1f}s  lane {lane}  {entry['id']}", flush=True)
+    print(f"{entry['status']:>16}  {entry['runtime_sec']:>9.1f}s  lane {lane}  {entry['id']}"
+          + ''.join(f'\n{"":>18}{reason}' for reason in entry.get('not_comparable_reasons', ())), flush=True)
     return entry
 
 
@@ -731,10 +741,16 @@ def _score_rows(output: dict, args, table: dict, rows: List[dict], lanes: int, p
     """``(results, exit code)``: the rows scored, or none when the environment is not comparable and bit for bit
     is required."""
     if args.require_bit_for_bit and output['environment_mismatch']:
-        print('error: the environment is not comparable with the reference rows; nothing is scored',
-              file=sys.stderr)
-        results = [dict(_entry(row, None), status='not_comparable', code_commits=probed.get('code_commits'))
-                   for row in rows]
+        # the probe compares neither threads nor commits: give those of the row and a stated value
+        reasons = {row['id']: _differences(_reference_software(row, table['environments']), {
+            'software': {**(probed.get('software') or {}), 'math_threads': row.get('math_threads')},
+            'code_commits': dict.fromkeys(PACKAGES, 'not compared')})
+            for row in rows if row['id'] in output['environment_mismatch']}
+        print('\n  '.join(['error: the environment is not comparable with the reference rows; nothing is scored',
+                           *dict.fromkeys(sum(reasons.values(), []))]), file=sys.stderr)
+        other = [f"not scored: the environment is not comparable with {', '.join(reasons)}."]
+        results = [dict(_entry(row, None), status='not_comparable', code_commits=probed.get('code_commits'),
+                        not_comparable_reasons=reasons.get(row['id'], other)) for row in rows]
         code = EXIT_NOT_COMPARABLE
     else:
         scorer = scorer or functools.partial(score_in_process, timeout_factor=args.row_timeout_factor,

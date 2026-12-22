@@ -220,13 +220,19 @@ def test_a_production_row_outside_its_tolerance_is_different(tmp_path):
 @pytest.mark.unit
 @pytest.mark.parametrize('change', [{'environment_fingerprint': 'f' * 64}, {'math_threads': 'torch=4'},
                                     {'accelerator': 'cpu'}, {'math_threads': 'pools=not stated,torch=8'}])
-def test_a_reference_row_in_another_environment_is_not_comparable(tmp_path, change):
+def test_a_reference_row_in_another_environment_is_not_comparable(tmp_path, change, capsys):
     row = BY_ID[REFERENCE]
     scorer = _scorer(software={REFERENCE: _environment(row, **change)})
     code, output = _run(tmp_path, [REFERENCE], scorer)          # the value is equal bit for bit
     assert code == 0 and output['rows'][0]['status'] == 'not_comparable'
+    (name, value), = change.items()
+    reason, = output['rows'][0]['not_comparable_reasons']       # one sentence, of the entry that differs
+    assert reason.startswith(f'{name}: ') and reason in capsys.readouterr().out
+    assert 'not stated in the second score' in reason if 'not stated' in value else repr(value) in reason
     code, output = _run(tmp_path, [REFERENCE], scorer, '--require-bit-for-bit')
     assert code == 3 and output['rows'][0]['status'] == 'not_comparable'
+    code, output = _run(tmp_path, [REFERENCE], _scorer())
+    assert output['rows'][0]['status'] == 'equal' and 'not_comparable_reasons' not in output['rows'][0]
 
 
 @pytest.mark.unit
@@ -238,6 +244,8 @@ def test_an_unknown_code_commit_makes_a_row_not_comparable(tmp_path):
         return dict(result, code_commits=dict(COMMITS, brainscore_vision=None))
     code, output = _run(tmp_path, [REFERENCE], unknown_commit, '--require-bit-for-bit')
     assert code == 3 and output['rows'][0]['status'] == 'not_comparable'
+    assert output['rows'][0]['not_comparable_reasons'] == [
+        'code_commits of brainscore_vision: not known for the code under test.']
 
 
 @pytest.mark.unit
@@ -368,11 +376,14 @@ def test_a_row_whose_thread_record_differs_is_not_comparable_and_the_other_rows_
 @pytest.mark.unit
 @pytest.mark.parametrize('change', [{'environment_fingerprint': 'f' * 64}, {'accelerator': 'NVIDIA L40S'},
                                     {'environment_fingerprint': 'unavailable: no metadata'}])
-def test_an_environment_that_is_not_comparable_stops_before_any_scoring(tmp_path, change):
+def test_an_environment_that_is_not_comparable_stops_before_any_scoring(tmp_path, change, capsys):
     scorer = _scorer()
     code, output = _run(tmp_path, [REFERENCE, PRODUCTION], scorer, '--require-bit-for-bit',
-                        probe=_probe(**change))
+                        probe=_probe(**change, math_threads='torch=1'))
     assert code == 3 and scorer.seen == []
+    (reason,), (not_scored,) = (row['not_comparable_reasons'] for row in output['rows'])
+    assert reason.startswith(f'{next(iter(change))}: ') and reason in capsys.readouterr().err   # never the threads
+    assert not_scored == f'not scored: the environment is not comparable with {REFERENCE}.'
     assert [row['status'] for row in output['rows']] == ['not_comparable', 'not_comparable']
     assert output['environment_mismatch'] == [REFERENCE] and output['code_commits'] == COMMITS
     code, output = _run(tmp_path, [REFERENCE], scorer, probe=_probe(**change))   # without the flag: scored
@@ -588,12 +599,12 @@ def test_the_result_holds_the_machine_the_leaderboard_delta_and_the_table_run_co
 @pytest.mark.unit
 def test_a_reference_row_is_compared_without_its_stored_commits_and_without_made_up_commits(tmp_path, monkeypatch):
     import brainscore_core.environment_check as environment_check
-    calls, rule = [], environment_check.bit_for_bit_comparable
+    calls, rule = [], environment_check.bit_for_bit_differences
 
     def recorded(first, second, commits_left_out=()):
         calls.append((first, second, tuple(commits_left_out)))
         return rule(first, second, commits_left_out=commits_left_out)
-    monkeypatch.setattr(environment_check, 'bit_for_bit_comparable', recorded)
+    monkeypatch.setattr(environment_check, 'bit_for_bit_differences', recorded)
     stored = {run: TABLE['runs'][run]['commits'] for run in BY_ID[REFERENCE]['runs']}
     assert all(commits != COMMITS for commits in stored.values())          # the stored runs have other commits
     code, output = _run(tmp_path, [REFERENCE], _scorer())
@@ -714,6 +725,8 @@ def test_a_row_off_its_exact_value_on_a_machine_that_is_not_comparable_passes_on
     entry = output['rows'][0]
     assert code == 0 and entry['status'] == 'within_tolerance' and entry['comparable'] is False
     assert entry['exact_verdict'] == 'not_checked' and 'not comparable' in entry['exact_reason']
+    assert entry['exact_reason'].endswith('.') and any(name in entry['exact_reason'] for name in (
+        'math_threads: ', 'accelerator: ', 'code_commits of brainscore_vision: '))
     code, output = _run_table(tmp_path, {PRODUCTION: {'exact': _exact(new)}}, [PRODUCTION],
                               _stated_scorer({PRODUCTION: row['production_baseline'] + 0.001}, software))
     assert code == 1 and output['rows'][0]['tolerance_verdict'] == 'different'   # the tolerance check stays

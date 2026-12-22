@@ -11,7 +11,7 @@
     "scikit-learn": "1.7.2",
     "xarray": "2022.3.0"
    },
-   "note": "The cloud machine whose installed packages were the full lock of the Linux CUDA platform of 2026-11-15 (install/lock-linux-py311-cu124.txt). Every run of the runs reference2-run1 and reference2-run2 carries this fingerprint. A row is compared bit for bit only with an equal fingerprint, accelerator and math_threads record (brainscore_core.environment_check.bit_for_bit_comparable). On 2026-12-16 the rows of this table moved to the environment reference-2026-12-16 with the same values: the runs build13-image (this environment) and build13-rebuild (that one) gave equal bits for each of the 37 rows. The thread record of gpt2-small:Futrell2018-pearsonr in this environment is openblas=16,openblas=16,openmp=16,openmp=8,torch=8.",
+   "note": "The cloud machine whose installed packages were the full lock of the Linux CUDA platform of 2026-11-15 (install/lock-linux-py311-cu124.txt). Every run of the runs reference2-run1 and reference2-run2 carries this fingerprint. A row is compared bit for bit only with an equal fingerprint, accelerator and math_threads record (brainscore_core.environment_check.bit_for_bit_differences). On 2026-12-16 the rows of this table moved to the environment reference-2026-12-16 with the same values: the runs build13-image (this environment) and build13-rebuild (that one) gave equal bits for each of the 37 rows. The thread record of gpt2-small:Futrell2018-pearsonr in this environment is openblas=16,openblas=16,openmp=16,openmp=8,torch=8.",
    "accelerator": "NVIDIA A10G"
   },
   "not stated": {
@@ -35,7 +35,7 @@
     "scikit-learn": "1.7.2",
     "xarray": "2022.3.0"
    },
-   "note": "The g5.4xlarge environment built from install/lock-linux-py311-cu124.txt of unified v0.3.0rc1 (transformers 5.27.1): the environment of the score regression image. The run build13-rebuild carries this fingerprint; each of the 37 rows gave the bits of run build13-image in reference-2026-11-15. A row is compared bit for bit only with an equal fingerprint, accelerator and math_threads record (brainscore_core.environment_check.bit_for_bit_comparable).",
+   "note": "The g5.4xlarge environment built from install/lock-linux-py311-cu124.txt of unified v0.3.0rc1 (transformers 5.27.1): the environment of the score regression image. The run build13-rebuild carries this fingerprint; each of the 37 rows gave the bits of run build13-image in reference-2026-11-15. A row is compared bit for bit only with an equal fingerprint, accelerator and math_threads record (brainscore_core.environment_check.bit_for_bit_differences).",
    "accelerator": "NVIDIA A10G"
   },
   "reference-2026-12-16-cpu": {
