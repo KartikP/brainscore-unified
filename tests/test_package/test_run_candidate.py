@@ -9,6 +9,8 @@ import subprocess
 import pytest
 import yaml  # installed with transformers
 
+from brainscore.validation import revisions
+
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / 'install' / 'run_candidate.sh'
@@ -209,9 +211,11 @@ def _resolve(tmp_path: Path, core: str):
                                            capture_output=True, text=True).stdout.strip()
     (tmp_path / '.gitconfig').write_text(f'[url "file://{github}/"]\n\tinsteadOf = https://github.com/\n')
     unified = work / 'unified'
-    for name in ('install/peer-revisions.json', 'brainscore/validation/revisions.py'):
+    # The installed-package run has no brainscore/ beside the tests: take the file of the imported package.
+    for source, name in ((ROOT / 'install' / 'peer-revisions.json', 'install/peer-revisions.json'),
+                         (revisions.__file__, 'brainscore/validation/revisions.py')):
         (unified / name).parent.mkdir(parents=True)
-        shutil.copy(ROOT / name, unified / name)
+        shutil.copy(source, unified / name)
     subprocess.run([*git, 'init', '-q', str(unified)], check=True)
     subprocess.run([*git, '-C', str(unified), 'commit', '-q', '--allow-empty', '-m', 'unified'], check=True)
     head = subprocess.run([*git, '-C', str(unified), 'rev-parse', 'HEAD'], check=True,
