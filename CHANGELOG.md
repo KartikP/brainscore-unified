@@ -9,6 +9,8 @@ Any other change of a public name, of behavior or of the score of an existing pa
 
 ## Unreleased
 
+## 0.3.0rc2 (2026-12-22)
+
 - A load that fails because a package is absent raises `brainscore.LoadError` with the install command, for each plugin
   of this package and of an outside package. Before, a package that the factory imports gave `ModuleNotFoundError`. A
   download with urllib (torchvision weights) that gets no answer, and a Hugging Face file that is neither in the cache

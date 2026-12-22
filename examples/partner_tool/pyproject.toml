@@ -7,7 +7,7 @@ name = "umi-partner-tool-example"
 version = "0.1.0"
 description = "Independent UMI capability and experiment examples"
 requires-python = ">=3.11,<3.12"
-dependencies = ["brainscore==0.3.0rc1", "numpy<2", "torch"]
+dependencies = ["brainscore==0.3.0rc2", "numpy<2", "torch"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
