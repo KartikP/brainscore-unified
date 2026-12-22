@@ -80,7 +80,7 @@ unified/install/run_candidate.sh --work /path/to/new-folder --venv /path/to/new-
 
 The script builds a copy of each local checkout, so local paths are only read; `--work` must be new or empty, and `--venv` must be inside it. A failed step skips the rest of its job, and any failure fails the run. On GitHub, start the offline workflow by hand with the `core_revision`, `vision_revision` and `language_revision` inputs (each a full SHA or a branch, with `owner/repo@` before it for a fork). Do this with the branch of a peer change before that change merges.
 
-Check that the pins agree. `check_pins.py` fails when the pin sites name different core or unified commits, or when the vision or language commit of `peer-revisions.json` has other code than the source it reads (only the pin files of a peer may differ):
+Check that the pins agree. `check_pins.py` fails when the pin sites name different core commits, or when the vision or language commit of `peer-revisions.json` has other code than the source it reads (`requirements-v2.txt` and `.github/` of the peer may differ):
 
 ```bash
 python unified/install/check_pins.py --root /path/to/siblings
