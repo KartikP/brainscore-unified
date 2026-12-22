@@ -1,8 +1,8 @@
 name: pin agreement
-# Compare this unified revision's peer pins with core, vision and language. A
-# pull request or a push reads the peer branches that have the name of its base
-# branch or pushed branch; a manual start names them. The infrastructure Jenkins
-# pins are warnings; they need UMI_PIN_READ_TOKEN to be read.
+# Compare this unified revision's peer pins with core, vision and language. It
+# reads the peer branch that check_pins.py names (DEFAULT_BRANCH), whatever the
+# unified branch is; a manual start can name another ref. The infrastructure
+# Jenkins pins are warnings; they need UMI_PIN_READ_TOKEN to be read.
 on:
   push:
     branches: [unified-model-interface-v2, version-update]
@@ -10,17 +10,14 @@ on:
   workflow_dispatch:
     inputs:
       core:
-        description: core ref (SHA or branch)
+        description: core ref (SHA or branch; default is DEFAULT_BRANCH of check_pins.py)
         required: false
-        default: unified-model-interface-v2
       vision:
-        description: vision ref (SHA or branch)
+        description: vision ref (SHA or branch; default is DEFAULT_BRANCH of check_pins.py)
         required: false
-        default: unified-model-interface-v2
       language:
-        description: language ref (SHA or branch)
+        description: language ref (SHA or branch; default is DEFAULT_BRANCH of check_pins.py)
         required: false
-        default: unified-model-interface-v2
 permissions:
   contents: read
 jobs:
@@ -39,9 +36,10 @@ jobs:
       - name: Check every pin site
         env:
           GH_TOKEN: ${{ secrets.UMI_PIN_READ_TOKEN || github.token }}
-          CORE_REF: ${{ github.event.inputs.core || github.base_ref || github.ref_name }}
-          VISION_REF: ${{ github.event.inputs.vision || github.base_ref || github.ref_name }}
-          LANGUAGE_REF: ${{ github.event.inputs.language || github.base_ref || github.ref_name }}
+          CORE_REF: ${{ github.event.inputs.core }}
+          VISION_REF: ${{ github.event.inputs.vision }}
+          LANGUAGE_REF: ${{ github.event.inputs.language }}
         run: |
           python -I unified/install/check_pins.py --unified unified \
-            --core "$CORE_REF" --vision "$VISION_REF" --language "$LANGUAGE_REF"
+            ${CORE_REF:+--core "$CORE_REF"} ${VISION_REF:+--vision "$VISION_REF"} \
+            ${LANGUAGE_REF:+--language "$LANGUAGE_REF"}

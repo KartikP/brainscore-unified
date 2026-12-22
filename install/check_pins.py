@@ -48,6 +48,7 @@ REPOSITORIES = {
     'unified': 'KartikP/brainscore-unified',
 }
 INFRASTRUCTURE = 'brain-score/infrastructure'
+# The branch on which core, vision and language continue, whatever the unified branch is.
 DEFAULT_BRANCH = 'unified-model-interface-v2'
 FULL_SHA = re.compile('[0-9a-f]{40}')
 # Each pattern captures the complete ref token of an active (uncommented) line.

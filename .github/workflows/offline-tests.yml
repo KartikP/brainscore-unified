@@ -5,9 +5,9 @@ name: offline tests
 # qualification tests and the examples run on push to v2 or version-update, each
 # night, on a manual start, and on pull requests that carry the run-macos label.
 # Skipped jobs report success, so required checks stay green.
-# The nightly run tests the peer branches that have the name of the unified branch
-# it runs on, not the pins, so a red night can mean that a peer change broke
-# unified. It only reads. GitHub starts it only from the default branch of this
+# The nightly run tests the tips of PEER_BRANCH of core, vision and language, not
+# the pins, so a red night can mean that a peer change broke unified. It only
+# reads. GitHub starts it only from the default branch of this
 # repository, so another branch needs a manual start.
 # To test a peer change before its merge, start this workflow by hand:
 # gh workflow run offline-tests.yml --ref <unified branch> -f core_revision=<branch or SHA>
@@ -37,6 +37,10 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  # The branch on which core, vision and language continue, whatever the unified
+  # branch is. It is DEFAULT_BRANCH of install/check_pins.py.
+  PEER_BRANCH: unified-model-interface-v2
 jobs:
   offline:
     strategy:
@@ -94,9 +98,9 @@ jobs:
         env:
           UNIFIED_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           UNIFIED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-          OVERRIDE_CORE: ${{ github.event_name == 'schedule' && github.ref_name || github.event.inputs.core_revision }}
-          OVERRIDE_VISION: ${{ github.event_name == 'schedule' && github.ref_name || github.event.inputs.vision_revision }}
-          OVERRIDE_LANGUAGE: ${{ github.event_name == 'schedule' && github.ref_name || github.event.inputs.language_revision }}
+          OVERRIDE_CORE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.core_revision }}
+          OVERRIDE_VISION: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.vision_revision }}
+          OVERRIDE_LANGUAGE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.language_revision }}
         run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" resolve
       - uses: actions/checkout@v4
         if: steps.scope.outputs.skip != 'true'
@@ -217,9 +221,9 @@ jobs:
         env:
           UNIFIED_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           UNIFIED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-          OVERRIDE_CORE: ${{ github.event_name == 'schedule' && github.ref_name || github.event.inputs.core_revision }}
-          OVERRIDE_VISION: ${{ github.event_name == 'schedule' && github.ref_name || github.event.inputs.vision_revision }}
-          OVERRIDE_LANGUAGE: ${{ github.event_name == 'schedule' && github.ref_name || github.event.inputs.language_revision }}
+          OVERRIDE_CORE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.core_revision }}
+          OVERRIDE_VISION: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.vision_revision }}
+          OVERRIDE_LANGUAGE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.language_revision }}
         run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" resolve
       - uses: actions/checkout@v4
         if: steps.scope.outputs.skip != 'true'
@@ -319,9 +323,9 @@ jobs:
         env:
           UNIFIED_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           UNIFIED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-          OVERRIDE_CORE: ${{ github.event_name == 'schedule' && github.ref_name || github.event.inputs.core_revision }}
-          OVERRIDE_VISION: ${{ github.event_name == 'schedule' && github.ref_name || github.event.inputs.vision_revision }}
-          OVERRIDE_LANGUAGE: ${{ github.event_name == 'schedule' && github.ref_name || github.event.inputs.language_revision }}
+          OVERRIDE_CORE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.core_revision }}
+          OVERRIDE_VISION: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.vision_revision }}
+          OVERRIDE_LANGUAGE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.language_revision }}
         run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" resolve
       - uses: actions/checkout@v4
         if: steps.scope.outputs.skip != 'true'
@@ -405,9 +409,9 @@ jobs:
         env:
           UNIFIED_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           UNIFIED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-          OVERRIDE_CORE: ${{ github.event_name == 'schedule' && github.ref_name || github.event.inputs.core_revision }}
-          OVERRIDE_VISION: ${{ github.event_name == 'schedule' && github.ref_name || github.event.inputs.vision_revision }}
-          OVERRIDE_LANGUAGE: ${{ github.event_name == 'schedule' && github.ref_name || github.event.inputs.language_revision }}
+          OVERRIDE_CORE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.core_revision }}
+          OVERRIDE_VISION: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.vision_revision }}
+          OVERRIDE_LANGUAGE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.language_revision }}
         run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" resolve
       - uses: actions/checkout@v4
         if: steps.scope.outputs.skip != 'true'
