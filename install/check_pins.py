@@ -10,7 +10,7 @@ code.
 A pin that differs between sites makes a change pass in one CI system and fail
 in another. This script reads every site and prints one table. It exits with status 1 when
 a required site disagrees or cannot be read. The infrastructure Jenkins scripts
-and the core layout workflow are reported as warnings only.
+are reported as warnings only.
 
 Each repository is a local checkout (a directory; its working tree is read) or
 a Git ref on GitHub (a commit SHA or branch name). Without an argument, the
@@ -55,7 +55,6 @@ FULL_SHA = re.compile('[0-9a-f]{40}')
 # such as "deadbeef-other" is reported as INVALID instead of matching a prefix.
 REQUIREMENT_LINE = re.compile(r'^\s*brainscore-core\b.*$', re.MULTILINE)
 REQUIREMENT_REF = re.compile(r'\.git@([^\s;]+)')
-LAYOUT_UNIFIED = re.compile(r'repository:\s*KartikP/brainscore-unified\s*\n\s*ref:\s*(\S+)')
 JENKINS_UNIFIED = re.compile(r'^\s*unified_revision=(\S+)', re.MULTILINE)
 CODE_DIFFERS = 'code differs: '    # the value of a peer source whose code is not the named commit's
 # The files of a peer that hold its core pin or its CI, not package code. A peer
@@ -227,9 +226,6 @@ def collect(sources: dict[str, Source], infrastructure: Optional[Source]) -> lis
     for name in ('vision', 'language'):
         for value in _requirement_refs(sources[name].read('requirements-v2.txt')):
             rows.append(Row('core', f'{name} requirements-v2.txt', value))
-    layout = sources['core'].read('.github/workflows/core-layout.yml')
-    for value in _matches(layout, LAYOUT_UNIFIED):
-        rows.append(Row('unified', 'core core-layout.yml checkout ref', value, required=False))
     if infrastructure is not None:
         for name in ('vision', 'language'):
             script = infrastructure.read(f'ci/{name}/run_tests.sh')

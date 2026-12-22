@@ -11,7 +11,7 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / 'install' / 'check_pins.py'
 CORE = 'a' * 40
-LAYOUT = 'b' * 40
+UNIFIED = 'b' * 40
 
 
 @pytest.fixture
@@ -42,15 +42,12 @@ def _commit(checkout: Path, message: str) -> str:
                           text=True).stdout.strip()
 
 
-def _repositories(root: Path, *, vision_core: str = CORE, layout_unified: str = LAYOUT) -> Path:
+def _repositories(root: Path, *, vision_core: str = CORE) -> Path:
     for name, core in (('vision', vision_core), ('language', CORE)):
         _write(root / name / 'requirements-v2.txt',
                f'brainscore-core @ git+https://github.com/brain-score/core.git@{core}\n')
     peers = {name: _commit(root / name, 'code and pins') for name in ('vision', 'language')}
     _write(root / 'unified/install/peer-revisions.json', json.dumps({'core': CORE, **peers}))
-    _write(root / 'core/.github/workflows/core-layout.yml',
-           f'      - uses: actions/checkout@v4\n        with:\n'
-           f'          repository: KartikP/brainscore-unified\n          ref: {layout_unified}\n')
     return root
 
 
@@ -74,7 +71,7 @@ def test_core_pin_disagreement_fails_with_a_table(pins, tmp_path, capsys):
 
 def test_warning_sites_do_not_fail(pins, tmp_path, capsys, monkeypatch):
     """No required site pins unified, so the two Jenkins scripts are compared with each other."""
-    scripts = {'ci/vision/run_tests.sh': f'unified_revision={LAYOUT}\n',
+    scripts = {'ci/vision/run_tests.sh': f'unified_revision={UNIFIED}\n',
                'ci/language/run_tests.sh': f'unified_revision={"9" * 40}\n'}
     monkeypatch.setattr(pins, 'github_file', lambda repository, ref, path: scripts.get(path))
     assert _run(pins, _repositories(tmp_path), infrastructure='main') == 0
