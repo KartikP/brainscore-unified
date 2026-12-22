@@ -32,9 +32,6 @@ from brainscore import data_builder_registry
 from brainscore.data import DataBuilder, package_data
 from brainscore.data import local
 from brainscore.data.local import LocalDataMissing
-from brainscore.data.algonauts2025.test_source import make_film, make_source as make_algonauts_source
-from brainscore.data.lahner2024.test_source import make_clips, make_run, stand_in_nibabel
-from brainscore.data.rajalingham2018_2afc.test_source import vision_loaders
 
 pytestmark = pytest.mark.unit
 
@@ -254,7 +251,7 @@ def test_a_second_ewok_run_is_refused_until_the_output_is_deleted_and_then_build
 
 def test_rajalingham_checks_a_rebuild_against_the_files_its_tool_reads(tmp_path, monkeypatch, capsys, offline):
     original = data_builder_registry['rajalingham2018-2afc']()
-    monkeypatch.setitem(sys.modules, 'brainscore_vision', vision_loaders())
+    _source_of('rajalingham2018-2afc')(tmp_path, monkeypatch, offline)
     # The made-up rebuild differs from the registered files, which ship in the plugin folder: the check fails.
     with pytest.raises(ValueError, match=r'trials\.csv: its content differs from the registered copy .*rows'):
         package_data('rajalingham2018-2afc', output=tmp_path / 'first')
@@ -643,9 +640,10 @@ def test_a_file_with_no_expected_record_states_its_counts(tmp_path, monkeypatch,
 @pytest.mark.parametrize('listed', [True, False], ids=['builds', 'fails'])
 def test_lahner_time_series_reads_the_source_and_never_changes_it(tmp_path, monkeypatch, offline, listed):
     _without_record('Lahner2024-fMRI-timeresolved', monkeypatch)
-    stand_in_nibabel(monkeypatch)
+    lahner = _source_module('lahner2024')
+    lahner.stand_in_nibabel(monkeypatch)
     source = tmp_path / 'ds005165'
-    key = make_run(source)
+    key = lahner.make_run(source)
     before = _tree(source)
     # The bucket listing names the run (or nothing); a download of a file the source holds fails.
     def aws(argv):
@@ -667,7 +665,7 @@ def test_lahner_time_series_reads_the_source_and_never_changes_it(tmp_path, monk
 
 
 def test_algonauts_fails_as_a_whole_when_a_participant_lacks_its_input(tmp_path, offline):
-    make_algonauts_source(tmp_path / 'native', participants=(1, 3, 5))
+    _source_module('algonauts2025').make_source(tmp_path / 'native', participants=(1, 3, 5))
     with pytest.raises(LocalDataMissing) as missing:
         package_data('Algonauts2025-friends', source=tmp_path / 'native', output=tmp_path / 'out')
     assert 'algonauts2025_friends_sub02.nc' in str(missing.value)
@@ -679,7 +677,8 @@ def test_algonauts_fails_as_a_whole_when_a_participant_lacks_its_input(tmp_path,
 def test_algonauts_builds_every_file_the_registered_benchmarks_read(tmp_path, monkeypatch, offline):
     _without_record('Algonauts2025-friends', monkeypatch)
     from brainscore.data.algonauts2025 import per_scan_stimuli, scans_per_stimulus
-    make_algonauts_source(tmp_path / 'native', film=make_film(tmp_path / 'film.mkv'))
+    algonauts = _source_module('algonauts2025')
+    algonauts.make_source(tmp_path / 'native', film=algonauts.make_film(tmp_path / 'film.mkv'))
     output = package_data('Algonauts2025-friends', source=tmp_path / 'native', output=tmp_path / 'out')
     # Read the result as the benchmarks do: the registered loaders, then the media table of each variant.
     for participant, media in ((1, ['frames']), (1, ['clips']), (1, ['clips', 'sound']), (2, ['frames']),
@@ -695,7 +694,9 @@ def test_the_algonauts_recovery_command_reads_the_folder_the_benchmark_names(tmp
     _without_record('Algonauts2025-friends', monkeypatch)
     from brainscore.data.__main__ import main
     # The competition files are in the one source folder.
-    make_algonauts_source(tmp_path / 'home' / 'sources' / 'algonauts2025', film=make_film(tmp_path / 'film.mkv'))
+    algonauts = _source_module('algonauts2025')
+    algonauts.make_source(tmp_path / 'home' / 'sources' / 'algonauts2025',
+                          film=algonauts.make_film(tmp_path / 'film.mkv'))
     prepared = local.REGISTRY['algonauts2025-prepared'].resolved()
     with pytest.raises(LocalDataMissing) as missing:
         local.check_benchmark_assets('Algonauts2025-friends-sub01')
@@ -711,7 +712,7 @@ def test_algonauts_packaged_from_the_common_source_folder_passes_the_benchmark_c
         tmp_path, monkeypatch, offline):
     _without_record('Algonauts2025-friends', monkeypatch)
     # Two steps: the source in the one source folder, package_data, then the benchmark's pre-check.
-    source = SOURCES['Algonauts2025-friends'](tmp_path, monkeypatch, offline)
+    source = _source_of('Algonauts2025-friends')(tmp_path, monkeypatch, offline)
     (tmp_path / 'home' / 'sources').mkdir(parents=True)
     source.rename(tmp_path / 'home' / 'sources' / 'algonauts2025')
     package_data('Algonauts2025-friends')
@@ -722,7 +723,7 @@ def test_algonauts_packaged_from_the_common_source_folder_passes_the_benchmark_c
 @pytest.mark.skipif(__import__('shutil').which('ffmpeg') is None, reason='ffmpeg is needed')
 def test_the_lahner_sound_manifest_names_files_that_exist_after_the_build(tmp_path, monkeypatch, offline):
     import json
-    make_clips(tmp_path / 'clips', monkeypatch)
+    _source_module('lahner2024').make_clips(tmp_path / 'clips', monkeypatch)
     output = package_data('lahner2024-sound', output=tmp_path / 'sound')
     manifest = json.loads((output / 'manifest.json').read_text())
     assert len(manifest['entries']) == 2
@@ -754,17 +755,82 @@ def _without_a_source(registry, plugins, sources) -> list:
             for names in builds.values() if not set(names) & set(sources)]
 
 
+def _by_identifier(registry, sources) -> dict:
+    """``{data identifier: the made-up source of its build}``: a source holds for each data identifier of its build,
+    whichever of them ``SOURCES`` names."""
+    found = {id(registry[name]): source for name, source in sources.items() if name in registry}
+    return {name: found[id(factory)] for name, factory in registry.items() if id(factory) in found}
+
+
 SOURCES = _made_up_sources(PLUGINS)
+SOURCE_OF = _by_identifier(data_builder_registry, SOURCES)      # made here: a test may replace a factory
+# One absent source fails one test, the gate, which says what to add; a test that needs the source is skipped.
+ABSENT = 'no made-up source: see test_every_builder_has_a_made_up_source_in_its_plugin_folder'
+
+
+def _source_of(name):
+    return SOURCE_OF[name] if name in SOURCE_OF else pytest.skip(f'{name}: {ABSENT}')
+
+
+def _source_module(plugin):
+    """The ``test_source.py`` of a plugin folder, for a test that uses its helpers."""
+    if not (DATA / plugin / 'test_source.py').exists():
+        pytest.skip(f'{plugin}: {ABSENT}')
+    return importlib.import_module(f'brainscore.data.{plugin}.test_source')
+
+
 UPLOAD_FLAGS = {'LeBel2023-UTS03': '--upload', 'Lahner2024-fMRI-timeresolved': '--upload-to-s3',
                 'Lahner2024-fMRI-timeresolved-motion': '--upload-to-s3'}
 
 
 def test_every_builder_has_a_made_up_source_in_its_plugin_folder():
     # Intended gate: a new builder gets a tiny made-up source, so the test below runs it.
-    lacking = _without_a_source(data_builder_registry, PLUGINS, SOURCES)
-    assert not lacking, '\n'.join(lacking)
-    unknown = sorted(set(SOURCES) - set(data_builder_registry))
-    assert not unknown, f'SOURCES of a test_source.py names {unknown}, which no plugin registers as a build'
+    wrong = _without_a_source(data_builder_registry, PLUGINS, SOURCES)
+    wrong += [f'SOURCES of a test_source.py names {name!r}, which no plugin registers as a build'
+              for name in sorted(set(SOURCES) - set(data_builder_registry))]
+    assert not wrong, '\n'.join(wrong)
+
+
+def _run_with_other_sources(tmp_path, change, tests):
+    """This file, run on a copy of the package whose ``test_source.py`` files ``change(data folder)`` changed: the
+    exit code, the counts of pytest and the output."""
+    shutil.copytree(DATA.parent, tmp_path / 'brainscore', ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    change(tmp_path / 'brainscore' / 'data')
+    # The first -p imports the copy (from the working folder) before pytest puts the checkout on the path.
+    done = subprocess.run([sys.executable, '-m', 'pytest', '-p', 'brainscore.validation.cpu_profile', '-q', '-p',
+                           'no:cacheprovider', '-k', f'({tests}) and not through_the_public_command', __file__],
+                          cwd=tmp_path, capture_output=True, text=True, timeout=300)
+    counts = {kind: int(n) for n, kind in re.findall(r'(\d+) (\w+)', done.stdout.strip().splitlines()[-1])}
+    return done.returncode, counts, done.stdout + done.stderr
+
+
+def test_absent_and_misspelled_sources_fail_only_the_gate_which_names_each_file(tmp_path):
+    def change(data):
+        for path in data.glob('*/test_source.py'):
+            path.unlink()
+        (data / 'ewok' / 'test_source.py').write_text("SOURCES = {'EWoK-core': None}\n")
+    code, counts, output = _run_with_other_sources(
+        tmp_path, change, 'every_builder or planted or rajalingham or lahner or algonauts or lebel or rebuilt')
+    assert code == 1 and counts['failed'] == 1 and 'error' not in counts and 'errors' not in counts, output
+    for plugin, name in (('lebel2023', 'LeBel2023-UTS03'), ('algonauts2025', 'Algonauts2025-friends'),
+                         ('rajalingham2018_2afc', 'rajalingham2018-2afc'), ('ewok', 'EWoK-core-1.0')):
+        folder = tmp_path / 'brainscore' / 'data' / plugin
+        assert f"{folder}/test_source.py: SOURCES = {{'{name}': make_source}}" in output
+    assert "names 'EWoK-core', which no plugin registers as a build" in output
+
+
+def test_a_source_under_any_data_identifier_of_a_build_serves_each_test_of_the_build(tmp_path):
+    def change(data):
+        for plugin, name, other in (('lebel2023', 'LeBel2023-UTS03', 'LeBel2023-UTS03-words'),
+                                    ('lahner2024', 'Lahner2024-fMRI-timeresolved', 'Lahner2024-fMRI-timeresolved-events')):
+            path = data / plugin / 'test_source.py'
+            text = path.read_text()
+            assert f"'{name}': " in text
+            path.write_text(text.replace(f"'{name}': ", f"'{other}': "))
+    code, counts, output = _run_with_other_sources(
+        tmp_path, change, 'test_every_builder_has or test_a_planted_upload or test_the_lebel_source or test_a_rebuilt_hosted')
+    assert code == 0 and set(counts) <= {'passed', 'deselected', 'warning', 'warnings'}, output
+    assert counts['passed'] == 3 + len(UPLOAD_FLAGS), output       # the gate, the two LeBel tests, the uploads
 
 
 def test_a_plugin_loads_without_its_made_up_source():
@@ -810,7 +876,7 @@ def test_the_gate_covers_a_plugin_made_from_the_template_with_edits_in_its_own_f
 
 def _package(name, tmp_path, monkeypatch, offline):
     from brainscore.data.__main__ import main
-    source = SOURCES[name](tmp_path, monkeypatch, offline)
+    source = _source_of(name)(tmp_path, monkeypatch, offline)
     _without_record(name, monkeypatch)
     arguments = ['package', name, '--output', str(tmp_path / 'out')] + (
         ['--accept-licence'] if '{accept}' in data_builder_registry[name]().build else [])
@@ -818,7 +884,8 @@ def _package(name, tmp_path, monkeypatch, offline):
 
 
 @pytest.mark.skipif(__import__('shutil').which('ffmpeg') is None, reason='ffmpeg is needed')
-@pytest.mark.parametrize('name', sorted(name for name in SOURCES if data_builder_registry[name]().build))
+@pytest.mark.parametrize('name', sorted(
+    name for name in SOURCES if name in SOURCE_OF and data_builder_registry[name]().build))
 def test_every_builder_runs_through_the_public_command_and_uploads_nothing(name, tmp_path, monkeypatch, offline):
     assert _package(name, tmp_path, monkeypatch, offline) == 0
     written = [p for p in (tmp_path / 'out').rglob('*') if p.is_file() and p.name != 'build.json']
@@ -840,7 +907,7 @@ def test_the_lebel_source_pickle_is_read_in_the_source_folder_of_the_data_home(t
     from brainscore.data.lebel2023 import data
     with pytest.raises(LocalDataMissing, match=re.escape(str(tmp_path / 'home' / 'sources' / 'lebel2023'))):
         data.build()
-    source = SOURCES['LeBel2023-UTS03'](tmp_path, monkeypatch, offline)
+    source = _source_of('LeBel2023-UTS03')(tmp_path, monkeypatch, offline)
     (tmp_path / 'home' / 'sources').mkdir(parents=True)
     source.rename(tmp_path / 'home' / 'sources' / 'lebel2023')     # the folder package_data reads
     stimuli, assembly = data.build()
@@ -875,7 +942,7 @@ def test_a_rebuilt_hosted_file_goes_where_the_loader_reads_it(tmp_path, monkeypa
 @pytest.mark.skipif(__import__('shutil').which('ffmpeg') is None, reason='ffmpeg is needed')
 def test_algonauts_fails_as_a_whole_when_an_assembly_names_an_absent_film(tmp_path, offline):
     import h5py
-    source = SOURCES['Algonauts2025-friends'](tmp_path, None, offline)
+    source = _source_of('Algonauts2025-friends')(tmp_path, None, offline)
     # The fMRI of every participant also holds a second film, whose file the source lacks.
     for h5_path in source.glob('fmri/sub-0*/func/*.h5'):
         with h5py.File(h5_path, 'a') as h5:
