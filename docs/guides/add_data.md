@@ -21,9 +21,10 @@ brainscore/data/<name>/
     __init__.py          registration: data identifiers, loader functions and local assets, no I/O until called
     README.md            where the data come from, their license, how to cite them
     data_packaging/      the script that builds the plugin's files from the source data
+    test_source.py       a tiny made-up source for each build, for the tests only
 ```
 
-The folder registers by its presence: a subpackage of `brainscore/data/` is imported when one of its data identifiers is asked for (an identifier on no literal registry line imports nothing; a read of the local assets, `brainscore.data.local.REGISTRY`, imports every data plugin folder). One exception: a plugin whose builder states `build=` (see below) also adds a tiny made-up source to the `SOURCES` mapping in `tests/test_data/test_data_packaging.py`, so that the packaging test runs the build; `test_every_builder_has_a_made_up_source_here` fails until you add it. A plugin in another package (another repository) registers when you import that package before you load it.
+The folder registers by its presence: a subpackage of `brainscore/data/` is imported when one of its data identifiers is asked for (an identifier on no literal registry line imports nothing; a read of the local assets, `brainscore.data.local.REGISTRY`, imports every data plugin folder). No file outside the folder changes. A plugin in another package (another repository) registers when you import that package before you load it.
 
 ## Loaders
 
@@ -132,6 +133,28 @@ print(data_builder_registry['MyStudy2026']().readme('MyStudy2026'))
 ```
 
 `requires` names what the source folder must hold; a source that lacks it gets the error with the facts above. A script reads the source and never changes it: it writes into `{output}`, and downloads or intermediate files go into `{work}`, a private folder removed after the build. A dataset that cannot be rebuilt yet states `cannot=` (what is known, what a maintainer needs); one that is read as published leaves out `build`. `tests/test_data/test_data_packaging.py` fails a data plugin without a declaration or with a README that differs from it, and prints the block to paste.
+
+## The made-up source of a build
+
+A plugin whose builder states `build=` also has a tiny made-up source: the file names and the layout of the real source, with a few made-up values and no real data. Write it in `test_source.py` of the plugin folder, as a function, and name the function in `SOURCES` under one data identifier of the build:
+
+```python
+import numpy as np
+import scipy.io
+
+
+# In brainscore/data/mystudy2026/test_source.py
+def made_up_source(tmp_path, monkeypatch, offline):
+    source = tmp_path / 'mystudy2026'
+    (source / 'stimuli').mkdir(parents=True)
+    scipy.io.savemat(source / 'responses.mat', {'responses': np.zeros((2, 3))})
+    return source                               # the folder that the command gets as --source
+
+
+SOURCES = {'MyStudy2026': made_up_source}       # one entry for each build of the plugin
+```
+
+`tests/test_data/test_data_packaging.py` finds the file by its name and runs `python -m brainscore.data package <data identifier>` on each source, with no network. `test_every_build_has_a_made_up_source_in_its_plugin_folder` fails while a build has none, and names the file to write. Two builds that read the same files can share one function. A script that fetches its source gets the stand-ins of `offline`: `offline.objects` (S3 key: bytes) and `offline.programs` (program name: a function that takes the command line); the function then returns nothing. The plugin never imports `test_source.py`, and `templates/new_data/test_source.py` is an example to start from.
 
 ## Write the packaged files
 

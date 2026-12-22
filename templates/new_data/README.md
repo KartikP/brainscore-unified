@@ -18,9 +18,9 @@ What a data plugin provides: [Add a data plugin](https://github.com/KartikP/brai
 
 `python -m brainscore.new data <identifier>` makes a data folder from this template; run its `test.py` with
 `pytest`. If your plugin
-registers a builder with `build=`, also add a tiny made-up source for it to the `SOURCES` mapping
-in `tests/test_data/test_data_packaging.py`; `test_every_builder_has_a_made_up_source_here`
-fails until you do.
+registers a builder with `build=`, also write a tiny made-up source for it in `test_source.py` of this folder and
+name it in `SOURCES` there. The packaging test of the repository finds that file and runs your build on it;
+`test_every_build_has_a_made_up_source_in_its_plugin_folder` fails until you do.
 
 Then, typically from inside a benchmark (here from the `templates/` folder, where
 importing the template registers it):

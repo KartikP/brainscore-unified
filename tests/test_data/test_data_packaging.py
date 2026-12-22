@@ -43,6 +43,7 @@ pytestmark = pytest.mark.unit
 
 DATA = pathlib.Path(brainscore.data.__file__).parent
 PLUGINS = sorted(p for p in DATA.iterdir() if (p / '__init__.py').exists() and not p.name.startswith('_'))
+TEMPLATES = pathlib.Path(__file__).parents[2] / 'templates'
 
 
 def _made_up_sources(plugins, package='brainscore.data') -> dict:
@@ -782,6 +783,43 @@ def test_every_build_has_a_made_up_source_in_its_plugin_folder():
     # Intended gate: a new build gets a tiny made-up source in its plugin folder, so the test below runs it.
     lacking = _builds_with_no_source(data_builder_registry, MADE_UP)
     assert not lacking, '\n'.join(lacking)
+
+
+def test_a_plugin_made_from_the_template_is_covered_with_no_edit_outside_its_folder(tmp_path, monkeypatch, offline):
+    from brainscore.data.__main__ import main
+    from brainscore.new import make
+    package = tmp_path / 'umi_made_up_lab'
+    package.mkdir()
+    (package / '__init__.py').touch()
+    folder = make('data', 'my-study', package=package, templates=TEMPLATES)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    for registry in ('data_builder_registry', 'data_registry', 'stimulus_set_registry'):
+        monkeypatch.setattr(brainscore, registry, {})          # the plugin registers here, not in the real registries
+
+    def edit(file, old, new):
+        text = (folder / file).read_text()
+        assert text.count(old) == 1, f'{file} of the template has no single {old!r}'
+        (folder / file).write_text(text.replace(old, new))
+    # The author adds a build. The gate names the file of the folder that lacks the source.
+    (folder / 'data_packaging').mkdir()
+    (folder / 'data_packaging' / '__init__.py').touch()
+    (folder / 'data_packaging' / 'package.py').write_text(
+        'import shutil, sys\nshutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True)\n')
+    edit('__init__.py', "    layout='none.',\n", "    layout='responses.csv',\n    build='python -m umi_made_up_lab.data."
+         "my_study.data_packaging.package {source} {output}',\n")
+    importlib.import_module('umi_made_up_lab.data.my_study')
+    made_up = _made_up_sources([folder], 'umi_made_up_lab.data')
+    message, = _builds_with_no_source(brainscore.data_builder_registry, made_up)
+    assert 'umi_made_up_lab/data/my_study/test_source.py' in message and "SOURCES = {'my-study':" in message
+    # The author names the example source of the template. The build is covered, and it runs.
+    edit('test_source.py', 'SOURCES = {}', "SOURCES = {'my-study': made_up_source}")
+    monkeypatch.delitem(sys.modules, 'umi_made_up_lab.data.my_study.test_source')
+    made_up = _made_up_sources([folder], 'umi_made_up_lab.data')
+    assert _builds_with_no_source(brainscore.data_builder_registry, made_up) == []
+    monkeypatch.setitem(data_builder_registry, 'my-study', brainscore.data_builder_registry['my-study'])
+    source = made_up['my_study']['my-study'](tmp_path, monkeypatch, offline)
+    assert main(['package', 'my-study', '--source', str(source), '--output', str(tmp_path / 'out')]) == 0
+    assert (tmp_path / 'out' / 'responses.csv').is_file()
 
 
 @pytest.mark.serial
