@@ -23,7 +23,7 @@ def test_loaded_scaling_preserves_existing_class_defaults_and_filters(tmp_path):
     assert type(loaded) is ScaleActivity and loaded.name == 'scale_activity'
     assert loaded.describe() == native.describe()
     assert loaded is not load_tool('scale-activity', targets=[target], factor=0.5)
-    assert 'scale-activity' in list_tools()
+    assert 'scale-activity' in set(list_tools()['identifier'])
     for name, tool in [('native', native), ('loaded', loaded)]:
         Experiment(subject=subject, protocol=protocol(), tools=[load_tool('record-io'), tool],
                    instrumentation=provider, output_dir=tmp_path / name).run()

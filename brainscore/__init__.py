@@ -10,6 +10,7 @@ Map of the package:
 - ``_registry.py``: ``_Registry``, the registry of one kind, which imports a plugin folder on request.
 - ``_plugins.py``: how plugin folders are found (their registry lines, read without an import) and imported.
 - ``_load_errors.py``: ``LoadError`` and the reason and next step of each known load failure.
+- ``_metric_errors.py``: what to change when a metric of brainscore_vision stops on its data.
 - ``_declared.py``: ``declares``, a registration that states the channels of its model.
 - ``brainscore_model.py``, ``_model/``, ``model_helpers/``: ``BrainScoreModel`` and the parts it is made of.
 - ``models/``, ``benchmarks/``, ``metrics/``, ``data/``, ``tools/``: the plugin folders of each kind.
@@ -27,6 +28,8 @@ from typing import Dict, Any, Callable
 from .brainscore_model import BrainScoreModel
 from ._declared import _split_registry, check_loaded, declared_refusal, declares
 from ._load_errors import LoadError, _explained
+from ._model.recording import AbsentReadoutLayer as _AbsentReadoutLayer
+from ._metric_errors import explained as _explained_metric
 from ._plugins import _check_one_package_each, _outside_identifiers, _plugin_packages, _registered
 from ._registry import _Registry
 from .selection import (
@@ -125,15 +128,10 @@ def list_data():
     return pd.concat(tables, ignore_index=True)
 
 
-def list_tools() -> tuple:
-    """Every tool ``load_tool`` can find, as a sorted tuple of tool identifiers. Nothing is imported to
-    list them."""
-    outside = {identifier for package in _plugin_packages()[1:]
-               for identifier in _outside_identifiers(package, tool_registry)}
-    _check_one_package_each(tool_registry)
-    return tuple(sorted(set(dict.keys(tool_registry))
-                        | set(_registered(tool_registry._package, tool_registry._folder, tool_registry._name))
-                        | outside))
+def list_tools():
+    """Every tool identifier ``load_tool`` can find, as a table of ``identifier`` and ``source`` (unified,
+    or the name of an outside package). Nothing is imported to list them."""
+    return _listing(tool_registry)
 
 
 def _not_found(kind: str, identifier: str, sources: str, folder: str, listing: str = '',
@@ -210,8 +208,11 @@ def _unified_model(name: str) -> Subject:
     its provenance name one model; a statement of its channels must fit it."""
     factory = model_registry[name]
     # _explained: a download that does not reach the server
-    with model_registry._noted(name), _explained(name, 'unified', 'weights'):
-        subject = factory()
+    try:
+        with model_registry._explains_missing_package(name), _explained(name, 'unified', 'weights'):
+            subject = factory()
+    except _AbsentReadoutLayer as error:         # its text is of this package: the layer and the nearest names
+        raise LoadError(f"'{name}' can't load: {error}") from error
     identifier = getattr(subject, 'identifier', None)
     if identifier != name:
         raise LoadError(f"the registration '{name}' makes a model with the identifier '{identifier}'. Give the "
@@ -228,7 +229,8 @@ def load_benchmark(benchmark_identifier: str, **configuration: Any) -> Benchmark
     Domain fallbacks accept benchmark identifiers only.
     """
     if benchmark_identifier in benchmark_registry:
-        with benchmark_registry._noted(benchmark_identifier), _explained(benchmark_identifier, 'unified', 'data'):
+        with (benchmark_registry._explains_missing_package(benchmark_identifier),
+              _explained(benchmark_identifier, 'unified', 'data')):
             return benchmark_registry[benchmark_identifier](**configuration)
 
     if configuration:
@@ -251,15 +253,16 @@ def load_metric(metric_identifier: str, *args, **kwargs) -> Metric:
 
     Checks the unified registry first, then falls back to the brainscore_vision
     registry. Metric factories may take arguments (e.g. a region or n_components),
-    forwarded here.
+    forwarded here. A brainscore_vision metric that stops on its data for a known reason (too few stimuli
+    or units, an absent coordinate, a repeated stimulus) raises the same type of error with what to change.
     """
     if metric_identifier in metric_registry:
-        with metric_registry._noted(metric_identifier):
+        with metric_registry._explains_missing_package(metric_identifier):
             return metric_registry[metric_identifier](*args, **kwargs)
 
     try:
         from brainscore_vision import load_metric as load_vision_metric
-        return load_vision_metric(metric_identifier, *args, **kwargs)
+        return _explained_metric(load_vision_metric(metric_identifier, *args, **kwargs), metric_identifier)
     except PluginNotFoundError:
         pass
 
@@ -275,7 +278,8 @@ def load_dataset(data_identifier: str, *args, **kwargs):
     load_model/load_benchmark/load_metric.
     """
     if data_identifier in data_registry:
-        with data_registry._noted(data_identifier), _explained(data_identifier, 'unified', 'neural or behavioral data'):
+        with (data_registry._explains_missing_package(data_identifier),
+              _explained(data_identifier, 'unified', 'neural or behavioral data')):
             return data_registry[data_identifier](*args, **kwargs)
 
     if args or kwargs:
@@ -302,7 +306,8 @@ def load_dataset(data_identifier: str, *args, **kwargs):
 def load_stimulus_set(data_identifier: str, *args, **kwargs):
     """Load a StimulusSet by its data identifier (unified first, then domain repos)."""
     if data_identifier in stimulus_set_registry:
-        with stimulus_set_registry._noted(data_identifier), _explained(data_identifier, 'unified', 'stimulus set'):
+        with (stimulus_set_registry._explains_missing_package(data_identifier),
+              _explained(data_identifier, 'unified', 'stimulus set')):
             return stimulus_set_registry[data_identifier](*args, **kwargs)
 
     if args or kwargs:
@@ -326,7 +331,7 @@ def load_tool(tool_identifier: str, **configuration: Any) -> Any:
     if tool_identifier not in tool_registry:
         raise _not_found('Tool', tool_identifier, 'the unified', 'tools', 'brainscore.list_tools()',
                          'tool_registry', near=_known(tool_registry))
-    with tool_registry._noted(tool_identifier):
+    with tool_registry._explains_missing_package(tool_identifier):
         return tool_registry[tool_identifier](**configuration)
 
 

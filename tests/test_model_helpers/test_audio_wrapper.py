@@ -400,3 +400,15 @@ class TestTemporalCoords:
             a1['time_bin_start_ms'].values, a2['time_bin_start_ms'].values)
         np.testing.assert_allclose(
             a1['time_bin_end_ms'].values, a2['time_bin_end_ms'].values)
+
+
+def test_without_a_loader_package_the_error_names_both_packages_and_the_argument(wrapper, monkeypatch):
+    import sys
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    stimuli = StimulusSet({'stimulus_id': ['tone'], 'audio_path': ['tone.wav']})
+    stimuli.identifier = 'one-tone'
+    monkeypatch.setitem(sys.modules, 'torchaudio', None)
+    monkeypatch.setitem(sys.modules, 'librosa', None)
+    with pytest.raises(ImportError, match=r'cannot read tone\.wav.*pip install torchaudio, or pip install librosa.*'
+                                          r'requirements\.txt.*audio_loader=load'):
+        wrapper(stimuli, layers=['0'])

@@ -136,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
         print(local.REGISTRY[asset].instructions() if asset in local.REGISTRY
               else f'{argv[0]}: {_build_command(argv[0])}. Access: {builder.access}')
         return 0
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(prog='python -m brainscore.data', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
     package = commands.add_parser('package', help='Build a data identifier from its original source')
     package.add_argument('data_identifier')

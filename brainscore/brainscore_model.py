@@ -15,7 +15,7 @@ from brainscore_core.io_catalog import MODALITY_TO_INPUT_CHANNEL, canonical_moda
 from ._model.intervention import Interventions
 from .model_helpers.intervention import INTERVENTION_CHANNELS
 from .selection import UnitSelector, _promote_to_selector, _with_modality
-from ._model.recording import RecordingRequest, region_extractor_keys, validate_region_layers
+from ._model.recording import RecordingRequest, region_extractor_keys, validate_readout_layer, validate_region_layers
 from brainscore_core.extraction_cache import weight_fingerprint_scope
 
 
@@ -71,6 +71,15 @@ def _check_no_intervention_in_channels(in_channels) -> None:
     if stated:
         raise ValueError(f"in_channels names {stated}: an intervention channel is declared by its "
                          f"part, intervention={{channel: part}}, not in in_channels.")
+
+
+def _check_map_has_a_reader(model) -> None:
+    """Refuse a region map that nothing reads: without an extractor no region is an output of the model."""
+    if model._region_layer_map_dict and not (model._extractors or model._intervention or model._capabilities):
+        raise ValueError(
+            f"region_layer_map names {sorted(model._region_layer_map_dict)}, but the model has no extractor to record "
+            f"them, so it would have no neural output. Give one, for example extractor={{'vision': PytorchWrapper(...)}} "
+            f"(docs/class_map.md lists the wrappers), or leave region_layer_map out.")
 
 
 def _check_required_declared(required: Set[str], declared: Set[str]) -> None:
@@ -191,6 +200,7 @@ class BrainScoreModel(Subject):
         self._input_keys: Set[str] = set(self._extractors) | {
             _KEY_FOR_CHANNEL.get(channel, channel) for channel in in_channels}
         self._install_region_layer_map(region_layer_map or {})
+        validate_readout_layer(self, behavioral_readout_layer)
         self._visual_degrees = visual_degrees
         _check_output_inputs(output_inputs)
         self._answer_inputs = {output: frozenset(_channels(inputs))
@@ -206,6 +216,7 @@ class BrainScoreModel(Subject):
         self._intervention = dict(intervention or {}) or None
         _check_no_intervention_in_channels(in_channels)
         self._capabilities = tuple(capabilities)
+        _check_map_has_a_reader(self)
 
         self._recording_request = RecordingRequest(self)
         self._behavioral = BehavioralReadout(self)

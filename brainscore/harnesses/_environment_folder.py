@@ -127,11 +127,13 @@ def _reported_version(python, name: str) -> str:
     except subprocess.CalledProcessError:
         version = ''
     except subprocess.SubprocessError as error:
-        version = f'{type(error).__name__}: {error}'
+        version = type(error).__name__
     if not re.fullmatch(r'3\.\d+\.\d+', version):
+        # Only a number or a time limit is told: the program can print any text.
+        told = version if re.fullmatch(r'[0-9.]+|TimeoutExpired', version) else 'no version'
         raise ValueError(
             f"{name}'s environment is made with the Python program {python}, and it is not "
-            f"found or is not Python 3 ({version or 'no version'}). Next step: install Python 3 "
+            f"found or is not Python 3 ({told}). Next step: install Python 3 "
             f"and name it as the python of the library's description; Brain-Score installs no "
             f"Python.")
     return version
@@ -201,6 +203,25 @@ def _check_ready(library, identifier, folder, version):
             f'remove it yourself, or use another place (BRAINSCORE_ENVIRONMENTS_HOME, or folder=).')
 
 
+# A word of a command of ``_make``, and the step that it is.
+_STEPS = {'clone': 'git clone', 'checkout': 'git checkout', 'rev-parse': 'git rev-parse', 'venv': 'python -m venv',
+          'install': 'pip install', 'check': 'pip check', 'freeze': 'pip freeze'}
+
+
+def _failure(error) -> str:
+    """What stopped ``_make``, with no text of a command, of its output or of an error of another package: they can
+    hold the address of a package index or of a proxy, with its password."""
+    if isinstance(error, subprocess.SubprocessError):
+        step = next((name for word, name in _STEPS.items() if word in getattr(error, 'cmd', ())), 'a command')
+        if isinstance(error, subprocess.CalledProcessError):
+            return (f'{step} failed with exit code {error.returncode}. The end of its error output is in the '
+                    f'attribute __cause__.stderr of this error; it can hold a password')
+        return f'{step} stopped ({type(error).__name__})'
+    if isinstance(error, OSError):
+        return f'{type(error).__name__}: {os.strerror(error.errno)}' if error.errno else type(error).__name__
+    return str(error).rstrip('.') if type(error) is ValueError else type(error).__name__        # a check of _make
+
+
 def _make(library, identifier, folder, version):
     from brainscore import LoadError
     folder.parent.mkdir(parents=True, exist_ok=True)
@@ -218,7 +239,7 @@ def _make(library, identifier, folder, version):
               library.commit])
         head = _run(['git', '-C', str(checkout), 'rev-parse', 'HEAD']).strip()
         if head != library.commit:
-            raise ValueError(f'the clone is at {head}, not at {library.commit}')
+            raise ValueError(f'the clone is at another commit than {library.commit}')
         missing = [name for name in library.required_files if not (checkout / name).exists()]
         if missing:
             raise ValueError(f'the checkout lacks {missing}')
@@ -246,14 +267,13 @@ def _make(library, identifier, folder, version):
         _rename_no_replace(partial, folder)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         shutil.rmtree(partial, ignore_errors=True)
-        detail = getattr(error, 'stderr', None) or ''
+        detail = _failure(error)
         if isinstance(error, OSError) and error.errno in (errno.EEXIST, errno.ENOTEMPTY):
             detail = (f'{folder} appeared while Brain-Score made the folder; it belongs to another '
-                      f'program or person and is not changed.')
+                      f'program or person and is not changed')
         raise LoadError(
             f"{identifier}: Brain-Score could not make {library.name}'s folder {folder}: "
-            f"{type(error).__name__}: {error}" + (f'\n{detail.strip()[-2000:]}' if detail else '')
-            + f"\nNothing was left at {folder}. Next step: check the network, the disk and the "
+            f"{detail}.\nNothing was left at {folder}. Next step: check the network, the disk and the "
             f"permissions of {folder.parent}, and load the benchmark again.") from error
     # The rename above is the success boundary: the folder is complete and published. Removing
     # the creation record is best effort. A record left behind never leads to a deletion: a folder

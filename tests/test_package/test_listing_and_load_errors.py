@@ -176,6 +176,93 @@ def test_a_request_that_gets_no_answer_gives_a_load_error(domain, files, kind):
 
 
 @pytest.mark.parametrize('domain', ['vision', 'unified'])
+@pytest.mark.parametrize('reason', [ConnectionRefusedError(61, 'refused'), __import__('socket').gaierror(8, 'no name'),
+                                    TimeoutError('timed out'), OSError(__import__('errno').ENETUNREACH, 'unreachable'),
+                                    OSError('Tunnel connection failed: 407 Proxy Authentication Required'),
+                                    __import__('ssl').SSLError(1, 'handshake failure')],
+                         ids=['refused', 'no name', 'timeout', 'unreachable', 'proxy', 'handshake'])
+def test_a_urllib_download_that_gets_no_answer_gives_a_load_error(domain, reason):
+    """torch.hub downloads with urllib: the weights of alexnet."""
+    with pytest.raises(LoadError, match=r'a request to a server got no answer while its weights loaded \(URLError; the '
+                                        r'error above has the cause\)\. Next step: check the network') as caught:
+        with _explained('alexnet', domain, 'weights'):
+            raise urllib.error.URLError(reason)
+    assert isinstance(caught.value.__cause__, urllib.error.URLError)
+
+
+@pytest.mark.parametrize('error', [
+    urllib.error.URLError('unknown url type: htp'), urllib.error.URLError(FileNotFoundError(2, 'absent')),
+    urllib.error.URLError(NotADirectoryError(20, 'a file in the path')), urllib.error.URLError(OSError(5, 'disk')),
+    urllib.error.URLError(OSError('another error')),
+    urllib.error.URLError(__import__('ssl').SSLCertVerificationError('self-signed certificate'))],
+    ids=['wrong address', 'local file', 'local folder', 'disk', 'no number', 'certificate'])
+def test_a_urllib_error_of_another_cause_passes_through_unchanged(error):
+    with pytest.raises(urllib.error.URLError) as caught, _explained('some-model', 'unified', 'weights'):
+        raise error
+    assert caught.value is error
+
+
+def test_a_local_address_of_urllib_that_fails_stays_the_error_of_the_file(tmp_path):
+    import urllib.request
+    (tmp_path / 'file').write_text('')
+    with pytest.raises(urllib.error.URLError) as caught, _explained('some-model', 'unified', 'weights'):
+        urllib.request.urlopen((tmp_path / 'file').as_uri() + '/model.bin')
+    assert isinstance(caught.value.reason, OSError)
+
+
+def _transformers_error(name):
+    return OSError(f"Can't load tokenizer for '{name}'. If you were trying to load it from "
+                   "'https://huggingface.co/models', make sure you don't have a local directory with the same name.")
+
+
+@pytest.fixture
+def hub_offline(monkeypatch):
+    """Sets ``HF_HUB_OFFLINE`` of huggingface_hub, as the variable does at its import."""
+    constants = pytest.importorskip('huggingface_hub.constants')
+    return lambda value: monkeypatch.setattr(constants, 'HF_HUB_OFFLINE', value)
+
+
+@pytest.mark.parametrize('offline', [True, False])
+@pytest.mark.parametrize('name', ['/data/my-model', './my-model', '~/my-model', 'my-folder', 'a/b/c'])
+def test_a_transformers_error_of_a_local_folder_passes_through_unchanged(name, offline, hub_offline, tmp_path, monkeypatch):
+    hub_offline(offline)
+    (tmp_path / 'my-folder').mkdir()
+    monkeypatch.chdir(tmp_path)
+    error = _transformers_error(name)
+    with pytest.raises(OSError) as caught, _explained('some-model', 'unified', 'weights'):
+        raise error
+    assert caught.value is error
+
+
+def test_a_transformers_error_of_a_repository_counts_only_when_the_hub_was_not_asked(hub_offline):
+    """Online, the same text says that the repository has no such file."""
+    error = _transformers_error('openai/clip-vit-base-patch32')
+    hub_offline(False)
+    with pytest.raises(OSError) as caught, _explained('some-model', 'unified', 'weights'):
+        raise error
+    assert caught.value is error
+
+
+@pytest.mark.parametrize('error', [
+    OSError("We couldn't connect to 'https://huggingface.co' to load the files, and couldn't find them in the cached "
+            "files. token=hunter2"),
+    OSError("Can't load image processor for 'openai/clip-vit-base-patch32'. If you were trying to load it from "
+            "'https://huggingface.co/models', make sure you don't have a local directory with the same name."),
+    OSError("Can't load the configuration of 'gpt2'. If you were trying to load it from 'https://huggingface.co/models'"),
+    _library_error('huggingface_hub.errors', 'LocalEntryNotFoundError')('Cannot find the requested files')],
+    ids=['connect', 'processor', 'configuration', 'hub'])
+def test_a_hugging_face_file_that_is_nowhere_gives_a_load_error(error, hub_offline):
+    hub_offline(True)
+    with pytest.raises(LoadError) as caught, _explained('random-vit-b-32', 'unified', 'weights'):
+        raise error
+    assert str(caught.value) == (
+        "'random-vit-b-32' can't load: a file of its weights is not in the local Hugging Face cache and did not come "
+        "from the Hugging Face Hub (the error above names the repository). Next step: check the network connection "
+        "and any proxy setting (HTTPS_PROXY, HTTP_PROXY), unset HF_HUB_OFFLINE if it is set, then load it again.")
+    assert caught.value.__cause__ is error
+
+
+@pytest.mark.parametrize('domain', ['vision', 'unified'])
 @pytest.mark.parametrize('error', [TimeoutError('simulator startup'), ConnectionRefusedError(61, 'policy server'),
                                    OSError('disk'), __import__('socket').gaierror(8, 'no name')],
                          ids=['timeout', 'refused', 'oserror', 'gaierror'])
@@ -379,9 +466,61 @@ def test_missing_package_names_it_and_the_next_step():
     assert "needs the package 'timm'" in message and 'BS_INSTALL_DEPENDENCIES' in message
 
 
-def test_dependency_conflict_keeps_the_plugin_explanation():
-    from brainscore_core.plugin_management.import_plugin import PluginDependencyError
-    assert _raise_inside(PluginDependencyError('conflict explained')) == 'conflict explained'
+SIGNED = 'https://someone:hunter2@host.example/w.pth?X-Amz-Signature=0123abcd'
+
+
+def _requests_error(status):
+    """What ``Response.raise_for_status`` of requests raises: its text holds the whole address."""
+    error = _library_error('requests.exceptions', 'HTTPError')(f'{status} Client Error: Not Found for url: {SIGNED}')
+    error.response = type('Response', (), {'status_code': status})()
+    return error
+
+
+def _pip_failure(output):
+    """What core raises for a plugin whose packages pip cannot install, from the output of pip."""
+    from brainscore_core.plugin_management import import_plugin
+    return import_plugin.PluginDependencyError(import_plugin._explain_install_failure('some-model', output))
+
+
+@pytest.mark.parametrize('error, domain, files, told', [
+    (_requests_error(403), 'vision', 'data', 'was refused (HTTPError 403; the error above has the address), so'),
+    (_requests_error(403), 'unified', 'data', 'was refused (HTTPError 403; the error above has the address), so'),
+    (_requests_error(404), 'vision', 'weights', 'recorded for it (HTTPError 404; the error above has the address).'),
+    (_library_error('huggingface_hub.errors', 'EntryNotFoundError')(f'404 for {SIGNED}'), 'vision', 'weights',
+     'recorded for it (EntryNotFoundError; the error above has the address).'),
+    (ModuleNotFoundError(f'install it from {SIGNED}'), 'vision', 'weights', 'needs a package (the error above names it)'),
+    (ModuleNotFoundError('absent', name=SIGNED), 'vision', 'weights', 'needs a package (the error above names it)'),
+    (_pip_failure(f'ERROR: No matching distribution found for x (from {SIGNED})'), 'vision', 'weights',
+     'could not be installed here. The error above has the lines of pip. Next step: load it on Linux'),
+    (_pip_failure(f'Looking in indexes: {SIGNED}\nERROR: failed'), 'vision', 'weights',
+     'could not be installed here. The error above has the lines of pip. Next step: install them in an environment'),
+    (_pip_failure(f'ResolutionImpossible\nThe user requested x @ {SIGNED}\nx {SIGNED} depends on y'), 'vision', 'weights',
+     'conflict with the versions of this environment, so nothing was installed. The error above')])
+def test_no_load_error_holds_an_address_a_user_a_password_or_a_signature_of_its_cause(error, domain, files, told):
+    with pytest.raises(LoadError) as caught, _explained('some-model', domain, files):
+        raise error
+    message = str(caught.value)
+    assert told in message and message.startswith("'some-model' ")
+    for secret in ('someone', 'hunter2', 'host.example', 'X-Amz', '0123abcd'):
+        assert secret not in message
+    assert caught.value.__cause__ is error
+
+
+def test_a_refused_file_gives_only_a_packaging_command_of_its_loader():
+    from brainscore._load_errors import _local_build
+    command = 'python -m brainscore.data package things-eeg2 --part sub-03'
+    assert command in _local_build('things-eeg2', command=command)
+    assert 'hunter2' not in _local_build('things-eeg2', command=f'{command} {SIGNED}')
+
+
+def test_dependency_conflict_names_the_versions_that_conflict():
+    message = _raise_inside(_pip_failure(
+        'ERROR: ResolutionImpossible\nThe user requested scipy<1.10,>=1.8\nThe user requested (constraint) scipy==1.13.1'))
+    assert message == (
+        "'some-model' can't load: the packages that its plugin lists conflict with the versions of this environment, so "
+        "nothing was installed (the plugin asks for scipy<1.10,>=1.8; this environment holds scipy==1.13.1). The error "
+        "above has the lines of pip. Next step: install them in an environment of its own, so that this one keeps its "
+        "versions, and load it there.")
 
 
 def test_other_errors_pass_through_unchanged():

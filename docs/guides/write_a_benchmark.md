@@ -16,14 +16,14 @@ It writes a new folder, `brainscore/benchmarks/my_it_test/`, into your unified c
 | --- | --- |
 | `__init__.py` | The one registry line, `benchmark_registry['my-it-test'] = MyItTestBenchmark`. |
 | `benchmark.py` | The benchmark class: what it requests, its ceiling, its metric and `__call__(subject)`, which shows the stimuli, records the response and returns the score. |
-| `standin_data.py` | Made-up data, so that everything runs now: 32 images in 4 categories and 16 made-up IT units. On the first load it writes the images once to the Brain-Score data home (`BRAINSCORE_DATA_HOME`, default `~/brainscore-data`). |
+| `standin_data.py` | Made-up data, so that everything runs now: 32 images in 4 categories, and 16 made-up IT units with 4 trials for each image. On the first load it writes the images once to the Brain-Score data home (`BRAINSCORE_DATA_HOME`, default `~/brainscore-data`). |
 | `test.py` | The tests of the benchmark, with a small stand-in subject. |
 | `README.md` | A short note in the new folder: what each file is, and where this page is. |
 
 **2. Fill in the `TODO` places.**
 
-- `standin_data.py`: replace it with your data: `load_assembly()` returns your measurements, with the stimulus set in `attrs['stimulus_set']`, and `BIBTEX` is the citation of the data.
-- `benchmark.py`: the region you request (`requested_output_channels`), the time window, the metric, and the ceiling. Until you have a ceiling, keep `not_estimated(reference)` and write what the raw value is read against. With a correlation and a reliability ceiling, give the value `sign(r) * r ** 2 / reliability` to `benchmark_score` ([the score](#inside-benchmarkpy)).
+- `standin_data.py`: replace it with your data: `load_assembly()` returns your measurements, one row for each trial with a `repetition` coordinate, and the stimulus set in `attrs['stimulus_set']`, and `BIBTEX` is the citation of the data.
+- `benchmark.py`: the region you request (`requested_output_channels`), the time window and the metric. The ceiling is ready: `internal_consistency` takes the split-half reliability from the trials, the metric gets their mean, and the score is `sign(r) * r ** 2 / reliability` ([the score](#inside-benchmarkpy)). If your data has one trial for each stimulus, there is no such ceiling: give `ceiling=not_estimated(reference)`, write what the raw value is read against, and remove `value=` from `benchmark_score`.
 
 **3. Test it.** Run the test command that step 1 printed:
 
@@ -31,7 +31,7 @@ It writes a new folder, `brainscore/benchmarks/my_it_test/`, into your unified c
 pytest <unified checkout>/brainscore/benchmarks/my_it_test/test.py
 ```
 
-You see `6 passed, 1 skipped`. One test scores the registered `pixels` model (no weights, no download) on the stand-in data. The skipped test scores a real model on your data: enable it when you have both.
+You see `7 passed, 1 skipped`. One test scores the registered `pixels` model (no weights, no download) on the stand-in data. The skipped test scores a real model on your data: enable it when you have both.
 
 **4. Score a model on it.** With the model of [Wrap your model](wrap_your_model.md):
 
@@ -48,7 +48,7 @@ You see one number near zero: a model with random weights on made-up data. [Scor
 python -m brainscore.lint <unified checkout>/brainscore/benchmarks/my_it_test
 ```
 
-It prints `no finding`, or one line for each finding. Then go through the [checklist](#checklist).
+It prints one line for each finding: at first the `TODO` places that are left, and `no finding` when nothing is left to do. Then go through the [checklist](#checklist).
 
 ## What nothing checks for you
 
@@ -273,11 +273,43 @@ Keys of `crossvalidation_kwargs`: `splits` (10), `train_size` (0.9) or `test_siz
   - Offline, for a first run: your own network with untrained (randomly initialized) weights, wrapped like the model you test, is a valid floor. Fix its random seed, and report the registered null once you have the download.
   - `chance-baseline` answers a choice task by chance (`behavior`, `behavior:choice`, `behavior:probabilities`). Use it for a choice task such as `Yeatman2021-lexical_decision_answer-image`. It is N/A on neural benchmarks, on tasks that request other formats (text, ratings) and on closed-loop benchmarks.
   - For a closed-loop benchmark, score a random policy: `BrainScoreModel(identifier='random-moves', policy=random_action_policy(seed=0), policy_in_channels=('observation', 'vision:image'))`, with `random_action_policy` from `brainscore.harnesses.grid_game` ([Score a model](score_a_model.md)).
+- [Reproduce one figure](#reproduce-one-figure) of the paper from the packaged data, before you score a model.
 - Fit any readout or regression on different stimuli from the ones you test on.
 - Build the score with `benchmark_score`, so it says whether the value is raw or ceiled (`normalized`) and carries its `ceiling`; record how the ceiling was computed.
 - A benchmark of many brain units states `unit_scores` and `unit_rule`, in the space of the authors' release, and a test shows `region_score(score) == float(score)`.
 - A user can build the data of the benchmark on their own computer from the authors' release with the `data_packaging/` steps of its data plugin ([Add data](add_data.md)).
 - Mark a test that needs real data or weights with `pytest.mark.slow`. More test files for the same benchmark go beside `test.py` as `test_<topic>.py`.
 - Optional: give the benchmark an `execution_plan` (`brainscore_core.execution_plan.ExecutionPlan`) with the rows, the width the fit sees and the target count (`n_targets`), so that the memory check before a run is closer.
+
+### Reproduce one figure
+
+A wrong unit, a shuffled row or a lost participant gives a plausible score. A figure of the paper that comes out again from your packaged data shows that the data are right. It needs no model.
+
+1. **Choose one number that the paper prints** and that uses all rows and the labels: a reliability for each region, an accuracy for each condition, a correlation between two groups. A value in a table or in the text is better than one read from a plot.
+2. **Compute it from `load_dataset`** and the stimulus set, not from the authors' files, with the method of the paper.
+3. **State the tolerance before you look**: half of the last digit that the paper prints, or the error of the reading from a plot.
+4. **Keep it as a test** in `test.py`, marked `slow` when it loads real data, and write in the pull request the figure, the two numbers and the difference. If they do not agree, say so and why; do not change the tolerance.
+
+Here with made-up data, for a paper that prints an accuracy of 0.75 for words and 0.50 for pseudowords:
+
+```python
+import pandas as pd
+
+# In your test: choices = brainscore.load_dataset('MyStudy2026')
+choices = pd.DataFrame({
+    'condition': ['word'] * 4 + ['pseudoword'] * 4,
+    'correct': [1, 1, 1, 0, 1, 0, 0, 1]})
+PUBLISHED = {'word': 0.75, 'pseudoword': 0.50}      # Figure 2b
+TOLERANCE = 0.005                                   # half of the last digit
+
+
+def test_the_data_reproduce_figure_2b():
+    accuracy = choices.groupby('condition')['correct'].mean()
+    for condition, published in PUBLISHED.items():
+        assert abs(accuracy[condition] - published) <= TOLERANCE, condition
+
+
+test_the_data_reproduce_figure_2b()
+```
 
 [Lesson 2](../../notebooks/lessons/02_your_first_benchmark.ipynb) builds a complete toy benchmark. [External libraries](external_libraries.md) maps the experiments of an existing library. Registered examples live in `brainscore/benchmarks/`.

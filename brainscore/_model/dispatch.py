@@ -18,7 +18,9 @@ import warnings
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 from brainscore_core.extraction_cache import activation_cache_disabled
-from brainscore_core.io_catalog import canonical_modality, column_channel, MODALITY_TO_INPUT_CHANNEL, stimulus_columns
+from brainscore_core.io_catalog import (
+    BOTH, INPUT, MODALITY_TO_INPUT_CHANNEL, canonical_modality, column_channel, get, has, stimulus_columns,
+)
 from brainscore_core.streaming import parse_channel
 import numpy as np
 import pandas as pd
@@ -121,7 +123,24 @@ def normalize_extractors(owner, extractor):
         raise TypeError(
             'Every extractor must be callable as extractor(stimuli, layers=...). '
             'Check the values passed in extractor={modality: extractor}.')
+    for key, value in extractors.items():
+        _check_input_key(key)
     return extractors
+
+
+def _check_input_key(key) -> None:
+    """Refuse an extractor key that is no input type: the model would declare an input that no benchmark sends."""
+    if key in MODALITY_TO_INPUT_CHANNEL:
+        return
+    if isinstance(key, str) and ':' not in key and has(key) and get(key).direction in (INPUT, BOTH):
+        return                          # an input family of its own (register_channel)
+    channel = column_channel(key) or key
+    meant = [name for name, of in MODALITY_TO_INPUT_CHANNEL.items() if of == channel]
+    raise ValueError(
+        f'extractor={{{key!r}: ...}}: {key!r} is not an input type.' + (f' Use {meant[0]!r}.' if meant else '')
+        + " The keys are 'vision' (images), 'video' (clips), 'text', 'audio', a tuple of them for one network that "
+        'takes several, or an input channel that you registered with register_channel() (from '
+        'brainscore_core.io_catalog) before you build the model.')
 
 
 @contextmanager
@@ -173,17 +192,20 @@ def _record(model, stimuli, multi_modality, check_only=False):
     request = model._recording_request
     detected = detect_modalities(model, stimuli)
     if not detected:
-        families = {canonical_modality(key) for key in model._input_keys}
-        accepted = {m: sorted(c for c, channel in stimulus_columns().items()
-                              if parse_channel(channel)[0] == m)
-                    for m in families}
+        columns = {key: sorted(c for c, channel in stimulus_columns().items()
+                               if channel == MODALITY_TO_INPUT_CHANNEL.get(key, key))
+                   for key in (*MODALITY_TO_INPUT_CHANNEL, *sorted(model._input_keys - set(MODALITY_TO_INPUT_CHANNEL)))}
+        accepted = {key: names for key, names in columns.items() if key in model._input_keys}
+        others = {key: names for key, names in columns.items() if key not in model._input_keys}
         raise ValueError(
             f"No column in this stimulus set says what kind of input it holds "
-            f"(columns present: {list(stimuli.columns)}). Add one column per input "
+            f"(columns present: {list(stimuli.columns)}; a column of an input that this subject does not take "
+            f"was removed before this list was made). Add one column per input "
             f"this subject takes; each row holds the input itself or its file path, "
             f"for example stimuli['image_path'] = [...] for images. Columns this "
-            f"subject reads: {accepted}. A stimulus_paths dict alone is not enough: "
-            f"the column names the input type."
+            f"subject reads, by its extractor key: {accepted}. If your table has one of the other input columns, the "
+            f"model needs an extractor under the key of that column: {others}. "
+            f"A stimulus_paths dict alone is not enough: the column names the input type."
         )
 
     layers = request.current_layers()
@@ -321,7 +343,28 @@ def call_extractor(extractor, stimuli, layers):
     """
     from brainscore.model_helpers.extractors import c_order
     parts.note('extractor', extractor, layers)    # it runs: listed for the outputs being served
-    return c_order(extractor(stimuli, layers=layers))
+    try:
+        result = extractor(stimuli, layers=layers)
+    except TypeError as error:
+        if not _takes_no_layers(error):
+            raise
+        raise TypeError(
+            f'the extractor {type(extractor).__name__} does not take layers: an extractor is called as '
+            f'extractor(stimuli, layers=[...]) and returns the activity of those layers. If it is a network, wrap it, '
+            f"for example extractor={{'vision': PytorchWrapper(identifier=..., model=network, preprocessing=...)}} "
+            f'(docs/class_map.md lists the wrapper of each input type), and give the network itself as model=.') from error
+    return c_order(result)
+
+
+def _takes_no_layers(error) -> bool:
+    """Whether the call of the extractor itself, and no call inside it, refused the argument ``layers``. A network and an
+    extractor that is a torch module look the same before this call: no code finds an ability by a class check."""
+    if "unexpected keyword argument 'layers'" not in str(error):
+        return False
+    inside = error.__traceback__.tb_next        # the frames below call_extractor: none, or those of Module.__call__
+    while inside is not None and inside.tb_frame.f_globals.get('__name__') == 'torch.nn.modules.module':
+        inside = inside.tb_next
+    return inside is None
 
 
 def _extract(model, stimuli, extractor, layers: List[str]):

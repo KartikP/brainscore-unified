@@ -258,12 +258,17 @@ def test_an_outside_plugin_with_an_absent_package_gives_a_command_that_the_shell
     assert shlex.split(command) == ['pip', 'install', '-r', str(requirements)]
 
 
+SECRET = 'https://someone:hunter2@host.example/x.whl?X-Amz-Signature=0123abcd'
+
+
 @pytest.mark.parametrize('text, requirements, error', [
-    ("raise ImportError('another error')\n", True, 'ImportError: another error'),
+    (f"raise ImportError('get it from {SECRET}')\n", True, 'ImportError'),
+    (f"raise ModuleNotFoundError('get it from {SECRET}')\n", False, 'ModuleNotFoundError'),
+    (f"from brainscore import LoadError\nraise LoadError('get it from {SECRET}')\n", False, 'LoadError'),
     ("import a_package_that_is_not_installed\n", False,
      "ModuleNotFoundError: No module named 'a_package_that_is_not_installed'"),
 ])
-def test_the_import_error_keeps_its_text_without_both_an_absent_package_and_a_requirements_file(
+def test_an_import_error_gives_its_class_and_the_absent_module_and_no_other_text(
         tmp_path, own_models, text, requirements, error):
     own_models('lab_one', [])
     folder = tmp_path / 'own' / 'models' / 'lab_one'
@@ -273,6 +278,24 @@ def test_the_import_error_keeps_its_text_without_both_an_absent_package_and_a_re
     with pytest.raises(LoadError) as raised:
         brainscore._plugins._import_plugin('brainscore', 'models', 'lab_one', (model_registry,))
     assert str(raised.value) == _old_text('brainscore.models.lab_one', error)
+    assert type(raised.value.__cause__).__name__ == error.partition(':')[0]
+
+
+@pytest.mark.parametrize('kind', ['LoadError', 'ImportError'])
+def test_a_load_and_a_whole_list_of_an_outside_plugin_that_fails_copy_no_text_of_its_error(tmp_path, named, kind):
+    _package(tmp_path, 'broken_lab', {'bad': "from brainscore import LoadError, model_registry\n"
+                                             "model_registry['broken-secret'] = lambda: None\n"
+                                             f"raise {kind}('get it from {SECRET}')\n"})
+    named('broken_lab')
+    for ask in (lambda: brainscore.load_model('broken-secret'),
+                lambda: brainscore._plugins._import_plugins('models', package='broken_lab', registries=(model_registry,))):
+        with pytest.raises(LoadError) as raised:
+            ask()
+        assert f'the plugin broken_lab.models.bad failed to import ({kind}); nothing' in str(raised.value)
+        for secret in ('someone', 'hunter2', 'host.example', 'X-Amz', '0123abcd'):
+            assert secret not in str(raised.value)
+        cause = raised.value.__cause__
+        assert SECRET in str(cause) or SECRET in str(cause.__cause__)
 
 
 LATE = '''
@@ -288,7 +311,7 @@ model_registry[{key!r}] = {factory}
 
 
 @pytest.mark.parametrize('requirements', [True, False])
-def test_a_factory_that_imports_an_absent_package_late_keeps_its_error_with_the_install_command(
+def test_a_factory_that_imports_an_absent_package_late_gives_a_load_error_with_the_next_step(
         tmp_path, own_models, requirements):
     own_models('lab_late', [])
     folder = tmp_path / 'own' / 'models' / 'lab_late'
@@ -296,7 +319,7 @@ def test_a_factory_that_imports_an_absent_package_late_keeps_its_error_with_the_
     if requirements:
         (folder / 'requirements.txt').write_text('a_package_that_is_not_installed\n')
     try:
-        with pytest.raises(ModuleNotFoundError) as raised:
+        with pytest.raises(LoadError) as raised:
             brainscore.load_model('lab-late')
     finally:
         # Removed before the test ends: the installed-package run refuses a brainscore module outside the wheel.
@@ -304,10 +327,36 @@ def test_a_factory_that_imports_an_absent_package_late_keeps_its_error_with_the_
         if dict.__contains__(model_registry, 'lab-late'):
             dict.__delitem__(model_registry, 'lab-late')
         model_registry._sources.pop('lab-late', None)
-    notes = getattr(raised.value, '__notes__', [])
-    assert notes == ([f"The plugin lab_late needs the package 'a_package_that_is_not_installed', which is not "
-                      f"installed. Install the packages that the plugin lists: "
-                      f"`pip install -r {shlex.quote(str(folder / 'requirements.txt'))}`."] if requirements else [])
+    needs = "'lab-late' can't load: it needs the package 'a_package_that_is_not_installed', which is not installed. "
+    listed = folder / 'requirements.txt'
+    assert str(raised.value) == needs + (
+        f'Install the packages that the plugin lists: `pip install -r {shlex.quote(str(listed))}`.' if requirements else
+        f"Next step: install 'a_package_that_is_not_installed' in this environment, and list it in {listed} if the "
+        f"plugin is yours.")
+    assert isinstance(raised.value.__cause__, ModuleNotFoundError)
+
+
+@pytest.mark.parametrize('error, expected, text', [
+    (ModuleNotFoundError("No module named 'brainscore.no_such'", name='brainscore.no_such'), ModuleNotFoundError,
+     "No module named 'brainscore.no_such'"),
+    (ModuleNotFoundError(f'install it from {SECRET}', name='vonenet.vonenet'), LoadError,
+     "'own-late' can't load: it needs the package 'vonenet.vonenet', which is not installed. Next step: install "
+     "'vonenet' in this environment."),
+    *((error, LoadError, "'own-late' can't load: it needs a package (the error above names it), which is not "
+                         "installed. Next step: install it in this environment.")
+      for error in (ModuleNotFoundError(f'install it from {SECRET}'), ModuleNotFoundError('absent', name=SECRET),
+                    ModuleNotFoundError(f"No module named '{SECRET}'"), ModuleNotFoundError('absent', name='a b')))],
+    ids=['of brainscore', 'a name', 'no name', 'an address as name', 'an address as module', 'no identifier'])
+def test_an_absent_module_of_brainscore_stays_and_no_text_of_a_plugin_is_copied(error, expected, text):
+    def late():
+        raise error
+    model_registry['own-late'] = late
+    try:
+        with pytest.raises(expected) as raised:
+            brainscore.load_model('own-late')
+    finally:
+        del model_registry['own-late']
+    assert str(raised.value) == text
 
 
 def test_an_outside_factory_registered_as_a_lambda_gets_the_install_command(tmp_path, named, monkeypatch):
@@ -318,8 +367,8 @@ def test_an_outside_factory_registered_as_a_lambda_gets_the_install_command(tmp_
     requirements = root / 'broken_lab' / 'models' / 'late' / 'requirements.txt'
     requirements.write_text('a_package_that_is_not_installed\n')
     named('broken_lab')
-    with pytest.raises(ModuleNotFoundError) as raised:
+    with pytest.raises(LoadError) as raised:
         brainscore.load_model('broken-late')
     assert re.search(r'__init__\.py:\d+$', model_registry._sources['broken-late'])     # the file:line form
-    command = re.search(r'`(pip install -r .*)`', raised.value.__notes__[0]).group(1)
+    command = re.search(r'`(pip install -r .*)`', str(raised.value)).group(1)
     assert shlex.split(command) == ['pip', 'install', '-r', str(requirements)]

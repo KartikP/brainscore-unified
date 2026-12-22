@@ -1,7 +1,7 @@
 """TODO: one-line description — what measurements, which model capability, which metric.
 
-A benchmark drives the subject and returns a Score: raw divided by a measured ceiling,
-or raw when the ceiling is not estimated. It runs the subject
+A benchmark drives the subject and returns a Score: the metric value read against a
+measured ceiling, or the raw value when the ceiling is not estimated. It runs the subject
 through typed helpers such as `neural_response`, which hand it a session via
 `subject.participate(session)`. Any Subject can be scored, including one that implements
 only `participate` (no `start_recording` / `process`).
@@ -18,7 +18,7 @@ from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.metrics import Score
 from brainscore_core.streaming_helpers import neural_response
 from brainscore import load_metric
-from brainscore.benchmarks import benchmark_score, not_estimated
+from brainscore.benchmarks import benchmark_score
 
 from .standin_data import BIBTEX, load_assembly   # TODO: your data package
 
@@ -33,21 +33,25 @@ class YourBenchmark(BenchmarkBase):
     requested_output_channels = frozenset({'neural:IT'})   # TODO: your region
 
     def __init__(self):
-        # TODO: estimate the data ceiling (e.g. split-half reliability) and pass it as
-        # Score(estimate). Until then the ceiling is not estimated and the score is the raw
+        # The measurements, one row for each trial: a stimulus shown 4 times has 4 rows,
+        # told apart by the `repetition` coord.
+        trials = load_assembly()
+        # The ceiling: how well the data predicts itself. `internal_consistency` splits the
+        # repetitions in two halves, correlates their means over the stimuli and applies the
+        # Spearman-Brown correction. It is a reliability, which __call__ uses.
+        # With one trial for each stimulus there is no such estimate. Then give
+        #   ceiling=not_estimated('what the raw value is read against')
+        # (from brainscore.benchmarks), and in __call__ no `value`: the score is the raw
         # value (normalized=False), which is not comparable to a ceiled score.
-        # With a raw correlation r and a ceiling that is a reliability (split-half,
-        # Spearman-Brown), the value is sign(r) * r ** 2 / reliability, as in Brain-Score
-        # 2.0 with the sign kept: r squared and a reliability are both shares of variance.
-        # Give that value to benchmark_score in __call__ (see there).
         super().__init__(identifier='your-benchmark',
-                         ceiling=not_estimated('TODO: what the raw value is read against: '
-                                               'human data, a criterion or reference models'),
+                         ceiling=load_metric('internal_consistency')(trials),
                          version=1,
                          parent='neural',            # 'neural' | 'behavior' | 'engineering'
                          bibtex=BIBTEX)
-        self._assembly = load_assembly()
-        self.stimulus_set = self._assembly.attrs['stimulus_set']
+        # The target of the metric: the mean over the repetitions, one row for each stimulus.
+        # Group by every presentation coord except `repetition`.
+        self._assembly = trials.multi_groupby(['stimulus_id', 'object_name']).mean(dim='presentation')
+        self.stimulus_set = trials.attrs['stimulus_set']
         # TODO: your metric. A predictivity metric REGRESSES model units onto target
         # units, so the two need not have matching unit counts — that is what lets any
         # model be scored against fixed measurements. A model that predicts the measured
@@ -86,11 +90,11 @@ class YourBenchmark(BenchmarkBase):
         )
         # 3) score against the target
         raw = self._metric(predictions, self._assembly)
-        # benchmark_score divides by a measured ceiling (the score is raw otherwise) and
-        # writes raw, ceiling, normalized, metric and benchmark_version. raw / ceiling is
-        # right for an accuracy against people. For a correlation and a reliability ceiling,
-        # give the value yourself once the ceiling is measured (it needs one):
-        #   r = float(raw)
-        #   value = abs(r) * r / float(self.ceiling)   # sign(r) * r ** 2 / reliability
-        #   return benchmark_score(self, raw=raw, metric='linear_predictivity', value=value)
-        return benchmark_score(self, raw=raw, metric='linear_predictivity')
+        # 4) read the correlation r against the ceiling: sign(r) * r ** 2 / reliability, the
+        #    formula of Brain-Score 2.0 with the sign kept (r squared and a reliability are
+        #    both shares of variance). For an accuracy against people, give no `value`:
+        #    benchmark_score then divides raw by the ceiling. It also writes raw, ceiling,
+        #    normalized, metric and benchmark_version on the score.
+        r = float(raw)
+        return benchmark_score(self, raw=raw, metric='linear_predictivity',
+                               value=abs(r) * r / float(self.ceiling))

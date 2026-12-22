@@ -34,15 +34,25 @@ Fill the TODO places:
 | `test.py` | The tests of the model: it loads by its identifier, it takes images, and a session returns activity. |
 | `README.md` | A short note in the new folder: what each file is, and where this page is. |
 
+**A model of text, sound or clips.** The folder above is for a model of images. For another input, say which:
+
+```bash
+python -m brainscore.new model my-lm --input text        # or audio, video
+```
+
+The folder has the same files, with the wrapper, a small network and test stimuli of that input. Steps 2, 3 and 5 are the same; step 4 names a benchmark for each input.
+
 The command refuses an identifier that another plugin has, and an identifier with a character other than letters, digits and `. _ - + :` or with no letter first. With `--package <folder>` it writes into a package of your own ([Your own package](your_own_package.md)).
 
 **2. Fill in `model.py`.** Each `TODO` line names one place. Three things make your model:
 
 - the network: replace `backbone` with your network, loaded with its trained weights;
-- the wrapper that runs it (`extractor={'vision': ...}`): `PytorchWrapper` for images; the other input types are in the [class map](../class_map.md#extractor-one-per-input-type);
+- the wrapper that runs it (`extractor={'vision': ...}`): `PytorchWrapper` for images; `--input` gives the wrapper of another input, and the [class map](../class_map.md#extractor-one-per-input-type) lists them all;
 - `region_layer_map`: which layer stands for which brain region, such as `{'IT': 'layer4'}`.
 
 Keep the imports of torch and of the wrappers inside `get_model`: `__init__.py` imports `model.py` when Brain-Score looks for an identifier, and that look must stay fast.
+
+If your model needs a package that the normal install does not have, list it in a file `requirements.txt` in the model's folder. Nothing installs it at the load: a person without the package gets a `LoadError` with the command `pip install -r <that file>`.
 
 **3. Test it.** Run the test command that step 1 printed:
 
@@ -59,7 +69,14 @@ python -c "import brainscore
 print(float(brainscore.score('my-cnn', 'my-it-test')))"
 ```
 
-You see progress bars, then one number near zero, such as `-0.1`. The weights are random and the data is made up, so the number changes from run to run and means nothing yet. [Score a model](score_a_model.md) says how to read a score. With a registered benchmark, for example `MajajHong2015public.IT-pls`, the first run downloads its data.
+You see progress bars, then one number near zero, such as `-0.1`. The weights are random and the data is made up, so the number changes from run to run and means nothing yet. [Score a model](score_a_model.md) says how to read a score. With a registered benchmark the first run downloads its data. The stand-in benchmark shows images and asks for `IT`, so for another input use a registered one:
+
+| Input | A benchmark with public data | Region that it asks for |
+| --- | --- | --- |
+| `image` | `MajajHong2015public.IT-pls` | `IT` |
+| `text` | `Pereira2018.243sentences-ridge` | `language_system` |
+| `video` | `Algonauts2025-friends-sub01-video` (a build from a large public release, [Data](data.md#plugins-that-need-access)) | `V1`, `V4` and `IT` |
+| `audio` | None for sound alone. `Algonauts2025-friends-sub01-video-audio` sends clips with their sound and asks for `A1` too: it needs a model of both ([Models with several inputs](#models-with-several-inputs)) | `A1`, `V1`, `V4` and `IT` |
 
 **5. Check it before you share it.** The linter reads the folder, loads no model and takes seconds:
 
@@ -67,7 +84,7 @@ You see progress bars, then one number near zero, such as `-0.1`. The weights ar
 python -m brainscore.lint <unified checkout>/brainscore/models/my_cnn
 ```
 
-It prints `no finding`, or one line for each finding with the file, the line and what to do.
+It prints one line for each finding, with the file, the line and what to do: at first the `TODO` places that are left, and `no finding` when nothing is left to do.
 
 ## What nothing checks for you
 
@@ -205,7 +222,7 @@ print(activations.dims, activations.shape)
 
 ### The layer for a region
 
-To choose layers from data, score each layer against measured responses. For a model in the vision registry, the vision layer mapping explorer (`brainscore_vision.tools.layer_mapping_explorer`) scores each layer on standard region benchmarks. For a model of your own, `brainscore.tools.layer_mapping.sweep_model(wrapper, stimuli, target, target_stimulus_ids, layers)` scores each layer against a response array that you give. The layer that a tool picks scores best on the data it was picked on, so report the model's score on other data.
+To choose layers from data, score each layer against measured responses. For a model in the vision registry, the vision layer mapping explorer (`brainscore_vision.tools.layer_mapping_explorer`) scores each layer on standard region benchmarks. For a model of your own, `sweep_model` scores each layer against a response array that you give ([Let a tool propose the wrapper and the layers](#let-a-tool-propose-the-wrapper-and-the-layers)). The layer that a tool picks scores best on the data it was picked on, so report the model's score on other data.
 
 ### Wrapper limits
 
@@ -292,6 +309,182 @@ print(sorted(both.in_channels), regions)
 ```
 
 **Pictures and clips.** A `'vision'` key takes pictures (`vision:image`) and a `'video'` key takes clips (`vision:video`). A model that takes both registers one of each. Never wrap a picture as a one-frame video for a model that takes pictures. The [Qwen3.6 registration](../../brainscore/models/qwen36_27b/model.py) registers both.
+
+### Let a tool propose the wrapper and the layers
+
+Three functions do a part of the four steps for you. Each result is a proposal: check it, then write it in `model.py`.
+
+- `inspect_model(net)` reads the modules of a torch network, with no forward pass, and names the wrapper, the repeated blocks and an evenly spaced region map. It reads names, so an unusual name can mislead it.
+- `auto_register(net, identifier=..., preprocessing=...)` (or `tokenizer=...`) builds the model with that map, for a network of images or of text.
+- `sweep_model(wrapper, stimuli, target, target_stimulus_ids, layers)` scores each layer against measured responses.
+
+```python
+from brainscore.tools.auto_register import auto_register, inspect_model
+
+
+class Block(torch.nn.Module):
+    def __init__(self, channels_in):
+        super().__init__()
+        self.conv = torch.nn.Conv2d(channels_in, 8, 3, padding=1)
+
+    def forward(self, x):
+        return torch.relu(self.conv(x))
+
+
+# Stand-in network with four blocks
+blocks = torch.nn.Sequential(
+    *[Block(3 if index == 0 else 8) for index in range(4)])
+deep = torch.nn.Sequential()
+deep.add_module('blocks', blocks)
+
+profile = inspect_model(deep.eval(), identifier='my-deep-cnn')
+print(profile.primary.wrapper, profile.primary.block_layers)
+# PytorchWrapper ['blocks.0', 'blocks.1', 'blocks.2', 'blocks.3']
+print(profile.provisional_region_layer_map())
+# {'V1': 'blocks.0', 'V2': 'blocks.1', 'V4': 'blocks.2', 'IT': 'blocks.3'}
+
+proposed = auto_register(deep, identifier='my-deep-cnn',
+                         preprocessing=preprocess)
+print(sorted(proposed.out_channels))
+# ['neural:IT', 'neural:V1', 'neural:V2', 'neural:V4']
+```
+
+`profile.summary()` gives the same as text, with warnings on size and number format. Now score the layers. The responses here are random numbers, so no layer is good; give the recordings of your study:
+
+```python
+from brainscore.tools.layer_mapping import sweep_model
+
+# 60 random images and the responses of 5 made-up sites
+rng, sweep_paths = np.random.RandomState(0), {}
+for index in range(60):
+    path = os.path.join(folder, f'sweep{index}.png')
+    Image.fromarray(rng.randint(0, 256, (16, 16, 3), np.uint8)).save(path)
+    sweep_paths[f'sweep{index}'] = path
+sweep_stimuli = StimulusSet(pd.DataFrame({
+    'stimulus_id': list(sweep_paths), 'image_path': list(sweep_paths.values())}))
+sweep_stimuli.identifier = 'my-sweep-images'
+measured = rng.rand(60, 5)                    # images x recorded sites
+
+deep_wrapper = PytorchWrapper(identifier='my-deep-cnn', model=deep,
+                              preprocessing=preprocess)
+result, approaches, selector = sweep_model(
+    deep_wrapper, sweep_stimuli, measured,
+    target_stimulus_ids=list(sweep_paths),
+    layers=profile.primary.block_layers)
+print(len(result.per_layer_r), result.best_layer in result.layer_order)
+# 4 True
+```
+
+`result.best_layer` is the layer for the region, and `result.per_layer_r` has the correlation of each layer (in the order of `result.layer_order`) on images that took no part in the choice. `selector` is a value for `region_layer_map` that takes the best units of the best layers.
+
+**A causal language model.** `build_causal_lm_subject(identifier, model, tokenizer, region_layer_map=...)` (from `brainscore.model_helpers.causal_lm`) makes the whole model from a Hugging Face causal language model: activity, written answers, log probabilities, interventions and the grid game. The [Qwen2.5 registration](../../brainscore/models/qwen25_05b_instruct/model.py) is an example; its tokenizer needs a chat template for the written answers.
+
+### A model with its own environment
+
+A network that needs other versions of Python, torch or transformers than Brain-Score cannot run in the same process. Do not change the environment of Brain-Score, because the scores depend on its versions. Run the network in a second process, with the Python of its own environment. The extractor sends it the inputs and gets the activity back as arrays.
+
+The first file runs in the environment of the network. It imports nothing of Brain-Score:
+
+```python
+import pathlib
+
+server = pathlib.Path(folder) / 'serve_my_network.py'
+server.write_text("""
+import json, sys
+import numpy as np          # and the packages of your network
+
+results = sys.stdout        # answers only: send every other print to stderr
+sys.stdout = sys.stderr
+
+def activity(sentence, layer):      # your network: the activity of one layer
+    seed = sum(map(ord, sentence + layer))
+    return np.random.RandomState(seed).rand(8)
+
+for line in sys.stdin:              # one request on each line
+    request = json.loads(line)
+    values = np.stack([activity(text, request['layer'])
+                       for text in request['sentences']])
+    np.save(request['file'], values.astype(np.float32))
+    print('done', file=results, flush=True)
+""")
+```
+
+The second part goes in `model.py`. It starts the process at the first call and keeps it:
+
+```python
+import json
+import subprocess
+import sys
+
+import numpy as np
+from brainscore import BrainScoreModel
+from brainscore_core.supported_data_standards.brainio.assemblies import (
+    NeuroidAssembly)
+
+# The Python of the other environment: here the one of this page,
+# for you <the other environment>/bin/python
+OTHER_PYTHON = sys.executable
+
+
+class OtherProcess:
+    """extractor(stimuli, layers) that runs in another environment."""
+
+    def __init__(self, python, script):
+        self.command, self.process = [str(python), str(script)], None
+
+    def layer_names(self):              # a wrong layer name fails at the build
+        return ['encoder.1', 'encoder.2']
+
+    def __call__(self, stimuli, layers):
+        if self.process is None:
+            self.process = subprocess.Popen(
+                self.command, stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, text=True)
+        parts = [self.ask(list(stimuli['sentence']), name)
+                 for name in layers]
+        names = np.repeat(layers, [part.shape[1] for part in parts])
+        rows = len(stimuli)
+        # Two coordinates on each axis: one alone loses its name
+        return NeuroidAssembly(
+            np.concatenate(parts, axis=1), dims=['presentation', 'neuroid'],
+            coords={
+                'stimulus_id': ('presentation', list(stimuli['stimulus_id'])),
+                'stimulus_index': ('presentation', np.arange(rows)),
+                'neuroid_id': ('neuroid', [f'{name}.{unit}' for unit, name
+                                           in enumerate(names)]),
+                'layer': ('neuroid', names)})
+
+    def ask(self, sentences, layer):
+        with tempfile.TemporaryDirectory() as exchange:
+            file = os.path.join(exchange, 'activity.npy')
+            self.process.stdin.write(json.dumps(
+                {'sentences': sentences, 'layer': layer, 'file': file}) + '\n')
+            self.process.stdin.flush()
+            if self.process.stdout.readline().strip() != 'done':
+                raise RuntimeError('the process of the network stopped; '
+                                   'its error is printed above')
+            return np.load(file)
+
+
+extractor = OtherProcess(OTHER_PYTHON, server)
+model = BrainScoreModel(identifier='my-other-model',
+                        extractor={'text': extractor},
+                        region_layer_map={'language_system': 'encoder.2'})
+sentences = StimulusSet(pd.DataFrame({
+    'stimulus_id': ['s0', 's1'], 'sentence': ['a cat', 'a dog']}))
+sentences.identifier = 'my-sentences'
+response = neural_response(model, sentences, ['neural:language_system'])
+print(response.shape, list(response['stimulus_id'].values))
+# (2, 8) ['s0', 's1']
+extractor.process.stdin.close()         # the process ends
+code = extractor.process.wait()
+```
+
+- For images, sound or clips, send the paths: the column `image_path`, `audio_path` or `video_path` has the file of each row.
+- Commit the first file in the model's folder, with a `requirements.txt` or a `README.md` that says how to make the other environment. Read the path of its Python from an environment variable, and stop with a clear message when it is not set.
+- This extractor stores nothing. A wrapper that stores activations also states the versions of the other environment in its settings ([Your own wrapper](extend.md#your-own-wrapper)).
+- A tool that changes activity inside the network (`Ablate`, an `intervention`) does not reach a network in another process.
+- A model that only answers in words, in another process or on a server, needs no extractor: see the next section.
 
 ### A model behind a web service, or without accessible layers
 

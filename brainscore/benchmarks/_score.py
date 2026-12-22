@@ -14,7 +14,7 @@ keys on every unified score:
 - ``normalized``: ``True`` when the score is the raw value normalized by a measured
   ceiling (``raw / ceiling`` by default; a voxel score takes the unit of
   :func:`voxel_score`, stated in its ``unit``), ``False`` when the score is the raw
-  value (Communication Rule 2.4: the two never share a column). It follows from the
+  value (Communication Rule C2.4: the two never share a column). It follows from the
   ceiling;
 - ``metric``: what was measured;
 - ``benchmark_version``: the benchmark's version;

@@ -189,7 +189,7 @@ def test_duplicate_names_fail_before_attachment(tmp_path):
 
 
 def test_registry_is_explicit_and_rejects_silent_replacement():
-    assert 'linear-probe' in list_tools()
+    assert 'linear-probe' in set(list_tools()['identifier'])
     with pytest.raises(ValueError, match='registered'):
         tool_registry['linear-probe'] = lambda: None
     with pytest.raises(KeyError, match='unknown-tool'):
@@ -295,7 +295,7 @@ def test_attached_probe_preserves_training_mode_rng_outputs_and_gradients(tmp_pa
 def test_loading_tool_catalog_does_not_import_heavy_model_dependencies():
     result = subprocess.run([sys.executable, '-c',
         'import sys; from brainscore import list_tools, load_tool; '
-        'assert "linear-probe" in list_tools(); '
+        'assert "linear-probe" in set(list_tools()["identifier"]); '
         'load_tool("linear-probe", target="language"); '
         'assert not ({"torch", "transformers", "sklearn"} & set(sys.modules))'],
         capture_output=True, text=True)
