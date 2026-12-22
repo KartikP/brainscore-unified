@@ -159,6 +159,30 @@ def test_capability_readme_example_runs():
     assert [event.payload for event in session.emitted] == [0]
 
 
+# --- new_model_audio --------------------------------------------------------------
+
+@pytest.mark.parametrize('kind, silence, largest', [
+    ('uint8', 128, 128), ('int16', 0, 2 ** 15 - 1), ('int32', 0, 2 ** 31 - 1), ('float32', 0, 1)])
+@pytest.mark.parametrize('channels', [1, 2])
+def test_the_audio_template_reads_each_sample_type_as_the_same_waveform(tmp_path, kind, silence, largest, channels):
+    from scipy.io import wavfile
+    tone = np.sin(2 * np.pi * 220 * np.arange(1600) / 16000) * 0.75
+    samples = tone * largest + silence
+    samples = (samples if kind == 'float32' else np.round(samples)).astype(kind)
+    wavfile.write(tmp_path / 'tone.wav', 16000, samples if channels == 1 else np.stack([samples] * 2, axis=1))
+    wave = _load('new_model_audio/model.py', 'umi_template_audio').load_wav(tmp_path / 'tone.wav', 16000)
+    assert wave.dtype == np.float32 and wave.shape == tone.shape
+    np.testing.assert_allclose(wave, tone, atol=0.5 / 128 if kind == 'uint8' else 1e-4)
+
+
+@pytest.mark.parametrize('kind', ['float64', 'int64'])
+def test_the_audio_template_refuses_another_sample_type(tmp_path, kind):
+    from scipy.io import wavfile
+    wavfile.write(tmp_path / 'tone.wav', 16000, np.zeros(16, dtype=kind))
+    with pytest.raises(ValueError, match=f'samples of type {kind}; this loader reads uint8, int16, int32, float32'):
+        _load('new_model_audio/model.py', 'umi_template_audio').load_wav(tmp_path / 'tone.wav', 16000)
+
+
 # --- every code block of the user documents ----------------------------------------
 
 DOCUMENTS = Path(__file__).parents[2]

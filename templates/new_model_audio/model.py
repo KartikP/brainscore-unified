@@ -33,8 +33,13 @@ def load_wav(path, sampling_rate):
     if rate != sampling_rate:
         raise ValueError(f'{path} has {rate} samples per second and the model takes {sampling_rate}: resample the file, '
                          'or remove audio_loader= and install torchaudio or librosa.')
-    scale = np.iinfo(wave.dtype).max if wave.dtype.kind == 'i' else 1
-    wave = wave.astype(np.float32) / scale
+    # Sample type: (the value of silence, the largest distance from it). An 8-bit file is unsigned.
+    ranges = {'uint8': (128, 128), 'int16': (0, 2 ** 15 - 1), 'int32': (0, 2 ** 31 - 1), 'float32': (0, 1)}
+    if wave.dtype.name not in ranges:
+        raise ValueError(f'{path} has samples of type {wave.dtype.name}; this loader reads {", ".join(ranges)}. '
+                         'Convert the file, or remove audio_loader= and install torchaudio or librosa.')
+    silence, largest = ranges[wave.dtype.name]
+    wave = (wave.astype(np.float32) - silence) / np.float32(largest)
     return wave.mean(axis=-1) if wave.ndim > 1 else wave
 
 
