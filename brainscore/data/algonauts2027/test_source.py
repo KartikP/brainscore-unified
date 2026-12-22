@@ -25,3 +25,19 @@ def make_source(root: Path, runs: dict, task: str, parcels: int = N_PARCELS) -> 
         pd.DataFrame(rows, columns=['trial_type', 'onset', 'duration', 'stim_file']).to_csv(
             folder / EVENTS.format(p=p, session=session, task=task, run=run), sep='\t', index=False)
     return root
+
+
+def one_video(task: str, level: str, *markers):
+    """A source function: one run of 60 scans with one video, and one event row for each of ``markers``."""
+    def source(tmp_path, monkeypatch, offline):
+        video = f'sub-01_ses-001_task-{task}_run-01_level-{level}_rep-000_recording.mp4'
+        events = [{'trial_type': 'Repetition', 'onset': '0.013', 'duration': '80.517', 'stim_file': video}]
+        events += [{'trial_type': marker, 'onset': '0.013', 'duration': '0.0', 'stim_file': 'n/a'}
+                   for marker in markers]
+        return make_source(tmp_path / 'algonauts2027', {('01', 'ses-001', 1): (60, events)}, task)
+    return source
+
+
+SOURCES = {'Algonauts2027-mario': one_video('mario', 'w1l1'),
+           'Algonauts2027-mario3': one_video('mario3', 'w1l1', 'LevelStarted'),
+           'Algonauts2027-shinobi': one_video('shinobi', '1')}

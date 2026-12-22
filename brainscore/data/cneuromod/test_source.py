@@ -155,3 +155,14 @@ def make_replays(clones: Path, participants=('sub-01',)) -> Path:
                             f'sine=frequency=440:sample_rate=32000:duration={seconds}', '-shortest', str(video)],
                            check=True)
     return clones / 'mario.replays'
+
+
+def cneuromod_source(tmp_path, monkeypatch, offline):
+    from brainscore.data.cneuromod.data_packaging import mario
+    source = make_source(tmp_path / 'cneuromod')
+    make_replays(source, mario.PARTICIPANTS)    # the play videos of each participant that the mario command reads (ffmpeg)
+    return source
+
+
+SOURCES = dict.fromkeys(('cneuromod-things', 'cneuromod-things-timeseries', 'cneuromod-movie10-timeseries',
+                         'cneuromod-mario'), cneuromod_source)

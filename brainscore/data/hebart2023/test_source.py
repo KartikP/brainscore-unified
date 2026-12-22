@@ -126,3 +126,14 @@ def make_source(folder, participants=PARTICIPANTS, change=None, voxels_first=Tru
     for path in sorted(folder.iterdir()):
         pin(path)
     return responses
+
+
+def hebart2023_source(tmp_path, monkeypatch, offline):
+    from brainscore.data.hebart2023.data_packaging import source
+    PINNED.clear()
+    make_source(tmp_path / 'hebart2023', participants=('sub-01', 'sub-02', 'sub-03'))
+    monkeypatch.setattr(source, 'openneuro_record', lambda: dict(PINNED))
+    return tmp_path / 'hebart2023'
+
+
+SOURCES = {'hebart2023-things-fmri': hebart2023_source}

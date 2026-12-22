@@ -96,3 +96,18 @@ def make_images_source(folder, monkeypatch) -> dict:
                                                         for name, data in IMAGES.items()))
     monkeypatch.setattr(cneuromod, 'IMAGE_CHECKSUMS', checksums)
     return record
+
+
+def things_eeg2_source(tmp_path, monkeypatch, offline):
+    PINNED.clear()
+    source = make_source(tmp_path / 'things-eeg2')
+    monkeypatch.setattr(things_eeg2_data, 'osf_record', lambda: dict(PINNED))
+    return source
+
+
+def things_images_source(tmp_path, monkeypatch, offline):
+    make_images_source(tmp_path / 'served', monkeypatch)
+    return tmp_path / 'served'
+
+
+SOURCES = {'things-eeg2': things_eeg2_source, 'things-images': things_images_source}
