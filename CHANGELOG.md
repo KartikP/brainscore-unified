@@ -14,10 +14,11 @@ Any other change of a public name, of behavior or of the score of an existing pa
   download with urllib (torchvision weights) that gets no answer, and a Hugging Face file that is neither in the cache
   nor reachable, raise `LoadError` too. The text of a `LoadError` no longer copies the text of its cause, which can
   hold a signed address or a password: it gives the class and the status, and the traceback shows the cause above it.
-- `BrainScoreModel(...)` refuses, when it is built, an extractor key that is no input type, a bare torch network, a
+- `BrainScoreModel(...)` refuses, when it is built, an extractor key that is no input type, a
   `behavioral_readout_layer` that the extractor does not have, and a `region_layer_map` that no part of the model reads.
   Before, such a model failed at its first score or gave a wrong N/A. `load_model` gives the refusal of a readout layer
-  as a `LoadError` with the nearest layer names.
+  as a `LoadError` with the nearest layer names. A bare network as an extractor is refused at its first call, with the
+  wrapper to use; a torch module that takes stimuli and layers is a valid extractor, also without `layer_names()`.
 - `list_tools()` gives a table of `identifier` and `source`, as the other listings do. Before, it gave a tuple of
   identifiers: write `list_tools()['identifier']`.
 - `brainscore.tools.normalize_by_ceiling` keeps its name and gives another result. Old formula: `r / ceiling`. New formula:

@@ -1,8 +1,10 @@
 """A model that is put together wrong is refused when it is built, with what to write, not at its first score."""
+import numpy as np
 import pytest
 
 from brainscore import BrainScoreModel
 from brainscore_core.streaming_helpers import neural_response
+from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 pytestmark = pytest.mark.unit
@@ -33,15 +35,48 @@ def test_each_input_type_and_each_registered_input_is_a_key(key):
     BrainScoreModel('m', extractor={key: _Extractor()})
 
 
-def test_a_bare_network_is_refused_with_the_wrapper_to_use():
-    torch = pytest.importorskip('torch')
-    with pytest.raises(TypeError, match=r"extractor=\{'vision': Linear\} is a network, not an extractor.*"
-                                        r"PytorchWrapper\(identifier=\.\.\., model=network"):
-        BrainScoreModel('m', extractor={'vision': torch.nn.Linear(2, 2)})
+def _record(extractor):
+    stimuli = StimulusSet({'stimulus_id': ['a', 'b'], 'image_path': ['a.png', 'b.png']})
+    stimuli.stimulus_paths, stimuli.identifier = {'a': 'a.png', 'b': 'b.png'}, 'two-images'
+    model = BrainScoreModel('m', extractor={'vision': extractor}, region_layer_map={'IT': 'late'})
+    return neural_response(model, stimuli, ['neural:IT'])
 
-    class ModuleWrapper(torch.nn.Module, _Extractor):       # a wrapper that is itself a module
-        pass
-    BrainScoreModel('m', extractor={'vision': ModuleWrapper()})
+
+def test_a_torch_module_that_takes_stimuli_and_layers_is_an_extractor_with_no_layer_names():
+    torch = pytest.importorskip('torch')
+
+    class ModuleExtractor(torch.nn.Module):
+        identifier = 'module-extractor'
+
+        def forward(self, stimuli, layers):
+            return NeuroidAssembly(np.ones((len(stimuli), 3)), dims=['presentation', 'neuroid'], coords={
+                'stimulus_id': ('presentation', list(stimuli['stimulus_id'])), 'neuroid_id': ('neuroid', [0, 1, 2]),
+                'image_path': ('presentation', list(stimuli['image_path'])), 'layer': ('neuroid', list(layers) * 3)})
+    assert _record(ModuleExtractor()).shape == (2, 3)
+
+
+def test_a_bare_network_is_refused_at_its_first_call_with_the_wrapper_to_use():
+    """Only its call shows that it is no extractor, so this one refusal is not made when the model is built."""
+    torch = pytest.importorskip('torch')
+    for network in (torch.nn.Linear(2, 2), torch.nn.Sequential(torch.nn.Linear(2, 2)), lambda stimuli: None):
+        with pytest.raises(TypeError, match=r"does not take layers: .*PytorchWrapper\(identifier=\.\.\., model=network"
+                                            r".*as model=\.$") as refused:
+            _record(network)
+        assert type(network).__name__ in str(refused.value) and isinstance(refused.value.__cause__, TypeError)
+
+
+def test_an_extractor_that_gives_layers_to_a_network_inside_keeps_its_own_error():
+    torch = pytest.importorskip('torch')
+
+    class Inside(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.network = torch.nn.Linear(2, 2)
+
+        def forward(self, stimuli, layers):
+            return self.network(stimuli, layers=layers)
+    with pytest.raises(TypeError, match=r"unexpected keyword argument 'layers'$"):
+        _record(Inside())
 
 
 def test_an_absent_readout_layer_is_refused_with_close_matches():

@@ -14,7 +14,6 @@ from contextlib import contextmanager
 from functools import partial
 from typing import List, Set
 from copy import deepcopy
-import sys
 import warnings
 
 from brainscore_core.compatibility import ExecutionNotFeasibleError
@@ -126,7 +125,6 @@ def normalize_extractors(owner, extractor):
             'Check the values passed in extractor={modality: extractor}.')
     for key, value in extractors.items():
         _check_input_key(key)
-        _check_not_a_network(key, value)
     return extractors
 
 
@@ -143,21 +141,6 @@ def _check_input_key(key) -> None:
         + " The keys are 'vision' (images), 'video' (clips), 'text', 'audio', a tuple of them for one network that "
         'takes several, or an input channel that you registered with register_channel() (from '
         'brainscore_core.io_catalog) before you build the model.')
-
-
-def _check_not_a_network(key, value) -> None:
-    """Refuse a bare torch network as an extractor: its forward takes a batch, not a stimulus table and layers. A
-    wrapper that is itself a module says so with ``layer_names()``."""
-    module = getattr(sys.modules.get('torch.nn'), 'Module', None)      # a network of torch needs a torch that is loaded
-    if module is not None and isinstance(value, module) and not hasattr(value, 'layer_names'):
-        wrapper = {'vision': "PytorchWrapper(identifier=..., model=network, preprocessing=...)",
-                   'video': 'VideoWrapper(model=network, ...)', 'text': 'TextWrapper(model=network, tokenizer=...)',
-                   'audio': 'AudioWrapper(model=network, processor=...)'}.get(key, 'a wrapper of your own')
-        raise TypeError(
-            f'extractor={{{key!r}: {type(value).__name__}}} is a network, not an extractor: an extractor is called as '
-            f'extractor(stimuli, layers=[...]) and returns the activity of those layers. Wrap the network: '
-            f'extractor={{{key!r}: {wrapper}}} (docs/class_map.md lists the wrappers), and give the network itself as '
-            f'model=.')
 
 
 @contextmanager
@@ -360,7 +343,28 @@ def call_extractor(extractor, stimuli, layers):
     """
     from brainscore.model_helpers.extractors import c_order
     parts.note('extractor', extractor, layers)    # it runs: listed for the outputs being served
-    return c_order(extractor(stimuli, layers=layers))
+    try:
+        result = extractor(stimuli, layers=layers)
+    except TypeError as error:
+        if not _takes_no_layers(error):
+            raise
+        raise TypeError(
+            f'the extractor {type(extractor).__name__} does not take layers: an extractor is called as '
+            f'extractor(stimuli, layers=[...]) and returns the activity of those layers. If it is a network, wrap it, '
+            f"for example extractor={{'vision': PytorchWrapper(identifier=..., model=network, preprocessing=...)}} "
+            f'(docs/class_map.md lists the wrapper of each input type), and give the network itself as model=.') from error
+    return c_order(result)
+
+
+def _takes_no_layers(error) -> bool:
+    """Whether the call of the extractor itself, and no call inside it, refused the argument ``layers``. A network and an
+    extractor that is a torch module look the same before this call: no code finds an ability by a class check."""
+    if "unexpected keyword argument 'layers'" not in str(error):
+        return False
+    inside = error.__traceback__.tb_next        # the frames below call_extractor: none, or those of Module.__call__
+    while inside is not None and inside.tb_frame.f_globals.get('__name__') == 'torch.nn.modules.module':
+        inside = inside.tb_next
+    return inside is None
 
 
 def _extract(model, stimuli, extractor, layers: List[str]):
