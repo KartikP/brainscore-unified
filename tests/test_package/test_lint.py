@@ -116,6 +116,24 @@ def test_each_fault_gives_one_line_with_its_rule_and_a_remedy(tmp_path):
     assert sorted((match[1], int(match[2]), match[3]) for match in found) == expected, result.stdout
 
 
+def test_the_rules_page_states_which_spellings_of_a_constant_ceiling_are_found(tmp_path):
+    """The rows of ``found`` give finding 5.13; the page names the others as work for the review."""
+    from pathlib import Path
+    found = ['super().__init__(ceiling=Score(1))', 'super().__init__(ceiling=Score(1.0))']
+    missed = ['c = Score(1.0); super().__init__(ceiling=c)', 'self.ceiling = Score(1.0)', 'super().__init__(Score(1.0))']
+    lines = ['from brainscore_core.metrics import Score', 'class Good:', '    ceiling = Score(1.0)', '    def __init__(self):',
+             *(f'        {line}' for line in found + missed), 'class Other:', '    def ceiling(self):',
+             '        return Score(1.0)']
+    _write(tmp_path, {**CLEAN, 'benchmarks/good/benchmark.py': '\n'.join(lines) + '\n'})
+    result = _lint(tmp_path, 'benchmarks/good')
+    assert [int(line) for line in re.findall(r'benchmark\.py:(\d+): 5\.13', result.stdout)] == [5, 6, 12], result.stdout
+    page = (Path(__file__).parents[2] / 'docs/reference/rules.md').read_text(encoding='utf-8')
+    row = next(line for line in page.splitlines() if line.startswith('| 5.13 |'))
+    for spelling in ('`Score(1)` or `Score(1.0)`', '`ceiling=`', 'property `ceiling`', 'a variable',
+                     '`self.ceiling = Score(1.0)`', 'a class attribute', 'a positional argument'):
+        assert spelling in row
+
+
 def test_a_folder_that_is_not_a_plugin_folder_is_refused(tmp_path):
     (tmp_path / 'brainscore' / 'helpers' / 'x').mkdir(parents=True)
     result = _lint(tmp_path, 'helpers/x')
