@@ -2,6 +2,7 @@
 videos, the one documented video past the end of its run, the public command and both loaders. No real data,
 video or network."""
 from decimal import Decimal
+import functools
 from pathlib import Path
 
 import numpy as np
@@ -9,44 +10,19 @@ import pandas as pd
 import pytest
 
 import brainscore
+from brainscore.data.algonauts2027 import test_source
 from brainscore.data.algonauts2027.data_packaging.package import N_PARCELS, package, whole_scans
+from brainscore.data.algonauts2027.test_source import FMRI, play
 
 pytestmark = pytest.mark.unit
 
-FMRI = 'sub-{p}_task-{task}_space-MNI152NLin2009cAsym_atlas-cneuromod2026_desc-1134Parcels_timeseries.h5'
-EVENTS = 'sub-{p}_{session}_task-{task}_run-{run:02d}_desc-annotated_events.tsv'
 TEXT = {'level': str, 'stim_file': str, 'video': str, 'session': str, 'participant': str}
-
-
-def video(p, session, run, level='1', rep=0, task='shinobi'):
-    return f'sub-{p}_{session}_task-{task}_run-{run:02d}_level-{level}_rep-{rep:03d}_recording.mp4'
-
-
-def play(onset, duration, stim_file, *events):
-    """One ``Repetition`` row and the rows of its game events, in file order; no level marker."""
-    return [{'trial_type': 'Repetition', 'onset': onset, 'duration': duration, 'stim_file': stim_file}] + [
-        {'trial_type': kind, 'onset': onset, 'duration': '0.0', 'stim_file': 'n/a'} for kind in events]
+make_source = functools.partial(test_source.make_source, task='shinobi')
+video = functools.partial(test_source.video, task='shinobi')
 
 
 def lost(onset='0.0', duration='1.0'):
     return play(onset, duration, 'Missing file')
-
-
-def make_source(root: Path, runs: dict, task: str = 'shinobi') -> Path:
-    """``runs``: ``{(participant, session, run): (scans, [event rows])}``. The value of scan ``i``, column ``j`` of
-    the ``k``-th run written is ``(k * 1000 + i) * 1134 + j``: every value is distinct and exact in float32."""
-    import h5py
-    (root / task / 'fmri').mkdir(parents=True, exist_ok=True)
-    for k, ((p, session, run), (scans, events)) in enumerate(sorted(runs.items())):
-        with h5py.File(root / task / 'fmri' / FMRI.format(p=p, task=task), 'a') as h5:
-            h5[f'{session}_run-{run:02d}'] = ((k * 1000 + np.arange(scans)[:, None]) * N_PARCELS
-                                              + np.arange(N_PARCELS)[None, :]).astype(np.float32)
-        folder = root / task / 'gamelogs' / f'sub-{p}' / session / 'game_events'
-        folder.mkdir(parents=True, exist_ok=True)
-        rows = [{'trial_type': 'gym-retro_game', 'onset': '0.0', 'duration': '1.0', 'stim_file': 'n/a'}, *events]
-        pd.DataFrame(rows, columns=['trial_type', 'onset', 'duration', 'stim_file']).to_csv(
-            folder / EVENTS.format(p=p, session=session, task=task, run=run), sep='\t', index=False)
-    return root
 
 
 def build(tmp_path, runs, name='out'):
@@ -240,15 +216,14 @@ def test_other_participants_and_other_games_are_not_read_as_shinobi(tmp_path):
 
 
 def test_mario_and_mario3_keep_their_columns_and_limits(tmp_path):
-    from tests.test_data.test_algonauts2027 import make_source as make_mario, repetition
-    from tests.test_data.test_algonauts2027_mario3 import make_source as make_mario3, life
-    package(make_mario(tmp_path / 'mario', {('01', 'ses-001', 1): (10, [repetition('1.0', '5.0', video(
+    from tests.test_data.test_algonauts2027 import repetition
+    package(test_source.make_source(tmp_path / 'mario', {('01', 'ses-001', 1): (10, [repetition('1.0', '5.0', video(
         '01', 'ses-001', 1, 'w1l1', task='mario'))])}), tmp_path / 'outm')
     assert list(pd.read_csv(tmp_path / 'outm' / 'intervals.csv').columns)[-3:] == ['offset', 'onset', 'duration']
     assert not (tmp_path / 'outm' / 'plays.csv').exists()
     name = PARTIAL_VIDEO.replace('shinobi', 'mario3')          # the Shinobi III limit is not a Mario 3 limit
     with pytest.raises(ValueError, match='after the 655.60 s'):
-        package(make_mario3(tmp_path / 'mario3', {PARTIAL: (440, life('501.0', '158.0', name, 'LevelStarted'))}),
+        package(make_source(tmp_path / 'mario3', {PARTIAL: (440, play('501.0', '158.0', name, 'LevelStarted'))}, task='mario3'),
                 tmp_path / 'out3', game='mario3')
 
 

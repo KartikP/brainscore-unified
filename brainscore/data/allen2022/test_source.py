@@ -55,3 +55,17 @@ def make_images(source, participants: int = 2) -> np.ndarray:
     with h5py.File(source / images.IMAGES, 'w') as file:
         file['imgBrick'] = pixels
     return pixels
+
+
+def responses(tmp_path, monkeypatch, offline):
+    import nibabel
+    make_source(tmp_path / 'nsd', nibabel)
+    return tmp_path / 'nsd'
+
+
+def image_file(tmp_path, monkeypatch, offline):
+    make_images(tmp_path / 'nsd')
+    return tmp_path / 'nsd'
+
+
+SOURCES = {'allen2022-nsd': responses, 'allen2022-nsd-images': image_file}

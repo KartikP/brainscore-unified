@@ -78,7 +78,7 @@ def test_a_stopped_whole_run_leaves_no_output_and_the_next_run_builds_again(sour
 def test_nsd_packages_one_participant_after_the_other(tmp_path, monkeypatch):
     import nibabel
     from brainscore.data import packaging
-    from tests.nsd_stand_in import make_source
+    from brainscore.data.allen2022.test_source import make_source
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     monkeypatch.setattr(packaging, '_expected', lambda name, builder: {})
     make_source(tmp_path / 'nsd', nibabel, participants=2)
@@ -98,7 +98,7 @@ def test_nsd_packages_one_participant_after_the_other(tmp_path, monkeypatch):
 def test_nsd_adds_a_participant_from_a_larger_source_after_the_refused_whole_command(tmp_path, monkeypatch):
     import nibabel
     from brainscore.data import packaging
-    from tests.nsd_stand_in import make_source
+    from brainscore.data.allen2022.test_source import make_source
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     monkeypatch.setattr(packaging, '_expected', lambda name, builder: {})
     make_source(tmp_path / 'one', nibabel, participants=1)

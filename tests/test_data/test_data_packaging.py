@@ -2,8 +2,8 @@
 
 The first two tests are an intended gate: a new data plugin fails them until it
 registers a ``DataBuilder`` and its README carries the ``## Rebuild`` block of that
-declaration, and every builder has a tiny made-up source below (also a gate). The
-others run each builder through the public command on that source, with sockets,
+declaration, and every builder has a tiny made-up source in ``test_source.py`` of its
+plugin folder (also a gate). The others run each builder through the public command on that source, with sockets,
 network programs (git, aws) and S3 replaced by stand-ins whose uploads fail.
 """
 import dataclasses
@@ -17,6 +17,7 @@ import shlex
 import shutil
 import socket
 import stat
+import subprocess
 import sys
 import types
 
@@ -31,8 +32,9 @@ from brainscore import data_builder_registry
 from brainscore.data import DataBuilder, package_data
 from brainscore.data import local
 from brainscore.data.local import LocalDataMissing
-# Imported here, at collection: imported first under the nibabel stand-in of ``offline``, it would keep the stand-in.
-from tests.cneuromod_stand_in import REAL_NIBABEL, make_source as make_cneuromod_source
+from brainscore.data.algonauts2025.test_source import make_film, make_source as make_algonauts_source
+from brainscore.data.lahner2024.test_source import make_clips, make_run, stand_in_nibabel
+from brainscore.data.rajalingham2018_2afc.test_source import vision_loaders
 
 pytestmark = pytest.mark.unit
 
@@ -116,7 +118,6 @@ def offline(monkeypatch, tmp_path):
     """No network: sockets fail, S3 is a stand-in whose uploads fail, and a program that
     reaches the network (git, aws, ...) runs only as a stand-in the test gives. The default source and output root
     is a temporary folder."""
-    import subprocess
     stand_ins = _Offline()
 
     def refuse(*args, **kwargs):
@@ -144,11 +145,7 @@ def offline(monkeypatch, tmp_path):
     botocore.UNSIGNED = None
     botocore_config = types.ModuleType('botocore.config')
     botocore_config.Config = lambda **kwargs: None
-    # The GIfTI reading of the Lahner time-series builder: nibabel.load(path).agg_data(), one array per TR.
-    nibabel = types.ModuleType('nibabel')
-    nibabel.load = lambda path: types.SimpleNamespace(agg_data=lambda: tuple(np.load(path)))
-    for name, module in (('boto3', boto3), ('botocore', botocore), ('botocore.config', botocore_config),
-                         ('nibabel', nibabel)):
+    for name, module in (('boto3', boto3), ('botocore', botocore), ('botocore.config', botocore_config)):
         monkeypatch.setitem(sys.modules, name, module)
     monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path / 'home'))
     monkeypatch.setenv('BRAINIO_HOME', str(tmp_path / 'brainio'))
@@ -255,28 +252,9 @@ def test_a_second_ewok_run_is_refused_until_the_output_is_deleted_and_then_build
     assert len(load_prepared()[0]) == 1 and 'target C' in (output / 'items.json').read_text()
 
 
-def _made_up_rajalingham():
-    """A tiny 2-AFC data set: 6 objects, 11 images each, 5 distractors, 4 trials per condition."""
-    objects = list('abcdef')
-    rows = []
-    for o, sample in enumerate(objects):
-        for i in range(11):
-            for distractor in objects:
-                if distractor != sample:
-                    rows += [(f'{sample}{i}', sample, distractor,
-                              sample if (t + i + o) % (2 + i % 3) else distractor) for t in range(4)]
-    image, sample, distractor, choice = map(list, zip(*rows))
-    assembly = xr.DataArray(np.array(choice, dtype=object), dims=['presentation'], coords={
-        'image_id': ('presentation', image), 'sample_obj': ('presentation', sample),
-        'dist_obj': ('presentation', distractor)})
-    stimuli = types.SimpleNamespace(stimulus_paths={i: f'{i}.png' for i in set(image)})
-    return types.SimpleNamespace(load_dataset=lambda identifier: assembly,
-                                 load_stimulus_set=lambda identifier: stimuli)
-
-
 def test_rajalingham_checks_a_rebuild_against_the_files_its_tool_reads(tmp_path, monkeypatch, capsys, offline):
     original = data_builder_registry['rajalingham2018-2afc']()
-    monkeypatch.setitem(sys.modules, 'brainscore_vision', _made_up_rajalingham())
+    monkeypatch.setitem(sys.modules, 'brainscore_vision', vision_loaders())
     # The made-up rebuild differs from the registered files, which ship in the plugin folder: the check fails.
     with pytest.raises(ValueError, match=r'trials\.csv: its content differs from the registered copy .*rows'):
         package_data('rajalingham2018-2afc', output=tmp_path / 'first')
@@ -662,34 +640,12 @@ def test_a_file_with_no_expected_record_states_its_counts(tmp_path, monkeypatch,
         'no expected record: rows 2'
 
 
-def _gifti(path, n_tr):
-    """A made-up surface time series: ``n_tr`` arrays over a full fsaverage hemisphere, stored as the
-    nibabel stand-in of ``offline`` reads it."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open('wb') as handle:
-        np.save(handle, np.stack([np.full(10242 + 5, t, dtype=np.float32) for t in range(n_tr)]))
-
-
-def _lahner_source(source):
-    """One run of ds005165 laid out as the bucket, with a file of the user beside it."""
-    func = source / 'derivatives/versionB/fmriprep/sub-01/ses-02/func'
-    stem = 'sub-01_ses-02_task-test_run-1'
-    for hemi in 'LR':
-        _gifti(func / f'{stem}_hemi-{hemi}_space-fsaverage_bold.func.gii', n_tr=4)
-    events = source / 'sub-01/ses-02/func' / f'{stem}_events.tsv'
-    events.parent.mkdir(parents=True)
-    pd.DataFrame({'onset': [0.0, 4.0], 'duration': [3.0, 3.0], 'trial_type': ['test', 'oddball'],
-                  'stim_file': ['test/0001.mp4', 'n/a']}).to_csv(events, sep='\t', index=False)
-    (source / 'derivatives/versionB/fmriprep/sub-01/my-notes.txt').write_text('mine')
-    (source / 'run_records.pkl').write_bytes(b'an older checkpoint of mine')
-    return f'ds005165/derivatives/versionB/fmriprep/sub-01/ses-02/func/{stem}_hemi-L_space-fsaverage_bold.func.gii'
-
-
 @pytest.mark.parametrize('listed', [True, False], ids=['builds', 'fails'])
 def test_lahner_time_series_reads_the_source_and_never_changes_it(tmp_path, monkeypatch, offline, listed):
     _without_record('Lahner2024-fMRI-timeresolved', monkeypatch)
+    stand_in_nibabel(monkeypatch)
     source = tmp_path / 'ds005165'
-    key = _lahner_source(source)
+    key = make_run(source)
     before = _tree(source)
     # The bucket listing names the run (or nothing); a download of a file the source holds fails.
     def aws(argv):
@@ -710,28 +666,8 @@ def test_lahner_time_series_reads_the_source_and_never_changes_it(tmp_path, monk
     assert not list(tmp_path.glob('.brainscore-*'))
 
 
-def _algonauts_source(root, participants=(1, 2, 3, 5), film=b''):
-    """A tiny competition tree: one Friends film of 3 scans, one S7 and one OOD film."""
-    import h5py
-    for participant in participants:
-        sub = f'sub-{participant:02d}'
-        (root / 'fmri' / sub / 'func').mkdir(parents=True)
-        with h5py.File(root / 'fmri' / sub / 'func' / f'{sub}_task-friends_s1_bold.h5', 'w') as h5:
-            h5['ses-001_task-s01e01a'] = np.full((3, 1000), participant, dtype=np.float32)
-        counts = root / 'fmri' / sub / 'target_sample_number'
-        counts.mkdir()
-        np.save(counts / f'{sub}_friends-s7_fmri_samples.npy', {'s07e01a': 2})
-        np.save(counts / f'{sub}_ood_fmri_samples.npy', {'chaplin1': 2})
-    films = {'friends/s1/friends_s01e01a.mkv': film, 'friends/s7/friends_s07e01a.mkv': b'',
-             'ood/chaplin/task-chaplin1_video.mkv': b''}
-    for relative, content in films.items():
-        (root / 'stimuli/movies' / relative).parent.mkdir(parents=True, exist_ok=True)
-        (root / 'stimuli/movies' / relative).write_bytes(content)
-    (root / 'stimuli/movies/movie10').mkdir()
-
-
 def test_algonauts_fails_as_a_whole_when_a_participant_lacks_its_input(tmp_path, offline):
-    _algonauts_source(tmp_path / 'native', participants=(1, 3, 5))
+    make_algonauts_source(tmp_path / 'native', participants=(1, 3, 5))
     with pytest.raises(LocalDataMissing) as missing:
         package_data('Algonauts2025-friends', source=tmp_path / 'native', output=tmp_path / 'out')
     assert 'algonauts2025_friends_sub02.nc' in str(missing.value)
@@ -742,13 +678,8 @@ def test_algonauts_fails_as_a_whole_when_a_participant_lacks_its_input(tmp_path,
 @pytest.mark.skipif(__import__('shutil').which('ffmpeg') is None, reason='ffmpeg is needed')
 def test_algonauts_builds_every_file_the_registered_benchmarks_read(tmp_path, monkeypatch, offline):
     _without_record('Algonauts2025-friends', monkeypatch)
-    import subprocess
     from brainscore.data.algonauts2025 import per_scan_stimuli, scans_per_stimulus
-    film = tmp_path / 'film.mkv'
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=duration=5:size=64x48:rate=25',
-                    '-f', 'lavfi', '-i', 'sine=duration=5:sample_rate=16000', '-shortest',
-                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', str(film)], check=True)
-    _algonauts_source(tmp_path / 'native', film=film.read_bytes())
+    make_algonauts_source(tmp_path / 'native', film=make_film(tmp_path / 'film.mkv'))
     output = package_data('Algonauts2025-friends', source=tmp_path / 'native', output=tmp_path / 'out')
     # Read the result as the benchmarks do: the registered loaders, then the media table of each variant.
     for participant, media in ((1, ['frames']), (1, ['clips']), (1, ['clips', 'sound']), (2, ['frames']),
@@ -762,14 +693,9 @@ def test_algonauts_builds_every_file_the_registered_benchmarks_read(tmp_path, mo
 @pytest.mark.skipif(__import__('shutil').which('ffmpeg') is None, reason='ffmpeg is needed')
 def test_the_algonauts_recovery_command_reads_the_folder_the_benchmark_names(tmp_path, monkeypatch, offline):
     _without_record('Algonauts2025-friends', monkeypatch)
-    import subprocess
     from brainscore.data.__main__ import main
-    film = tmp_path / 'film.mkv'
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=duration=5:size=64x48:rate=25',
-                    '-f', 'lavfi', '-i', 'sine=duration=5:sample_rate=16000', '-shortest',
-                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', str(film)], check=True)
     # The competition files are in the one source folder.
-    _algonauts_source(tmp_path / 'home' / 'sources' / 'algonauts2025', film=film.read_bytes())
+    make_algonauts_source(tmp_path / 'home' / 'sources' / 'algonauts2025', film=make_film(tmp_path / 'film.mkv'))
     prepared = local.REGISTRY['algonauts2025-prepared'].resolved()
     with pytest.raises(LocalDataMissing) as missing:
         local.check_benchmark_assets('Algonauts2025-friends-sub01')
@@ -785,7 +711,7 @@ def test_algonauts_packaged_from_the_common_source_folder_passes_the_benchmark_c
         tmp_path, monkeypatch, offline):
     _without_record('Algonauts2025-friends', monkeypatch)
     # Two steps: the source in the one source folder, package_data, then the benchmark's pre-check.
-    source = _algonauts_film_source(tmp_path, monkeypatch, offline)
+    source = SOURCES['Algonauts2025-friends'](tmp_path, monkeypatch, offline)
     (tmp_path / 'home' / 'sources').mkdir(parents=True)
     source.rename(tmp_path / 'home' / 'sources' / 'algonauts2025')
     package_data('Algonauts2025-friends')
@@ -793,29 +719,10 @@ def test_algonauts_packaged_from_the_common_source_folder_passes_the_benchmark_c
     local.check_benchmark_assets('Algonauts2025-friends-sub01')
 
 
-def _clips(folder, monkeypatch):
-    """Two tiny hosted clips, one with sound and one without, as ``load_stimulus_set`` gives them."""
-    import subprocess
-    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-    folder.mkdir()
-    paths = {'stimulus_0001': folder / '0001.mp4', 'stimulus_0002': folder / '0002.mp4'}
-    for path, sound in zip(paths.values(), (True, False)):
-        inputs = ['-f', 'lavfi', '-i', 'testsrc=duration=3:size=64x48:rate=25']
-        if sound:
-            inputs += ['-f', 'lavfi', '-i', 'sine=duration=3:sample_rate=16000']
-        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *inputs, '-shortest', '-c:v', 'libx264',
-                        '-pix_fmt', 'yuv420p', str(path)], check=True)
-    stimuli = StimulusSet(pd.DataFrame({'stimulus_id': list(paths)}))
-    stimuli.identifier = 'BOLDMoments'
-    stimuli.stimulus_paths = {key: str(path) for key, path in paths.items()}
-    monkeypatch.setattr(brainscore, 'load_stimulus_set', lambda identifier: stimuli)
-    return paths
-
-
 @pytest.mark.skipif(__import__('shutil').which('ffmpeg') is None, reason='ffmpeg is needed')
 def test_the_lahner_sound_manifest_names_files_that_exist_after_the_build(tmp_path, monkeypatch, offline):
     import json
-    _clips(tmp_path / 'clips', monkeypatch)
+    make_clips(tmp_path / 'clips', monkeypatch)
     output = package_data('lahner2024-sound', output=tmp_path / 'sound')
     manifest = json.loads((output / 'manifest.json').read_text())
     assert len(manifest['entries']) == 2
@@ -824,192 +731,49 @@ def test_the_lahner_sound_manifest_names_files_that_exist_after_the_build(tmp_pa
 
 
 # --- every builder through the public command --------------------------------------
-# A tiny made-up source for each builder: (source folder or None when the script fetches it).
 
-def _ewok_source(tmp_path, monkeypatch, offline):
-    source = tmp_path / 'ewok'
-    source.mkdir()
-    pd.DataFrame([dict(Domain='synthetic', MetaTemplateID='1', TemplateID='0', Version='0',
-                       Context1='context A', Context2='context B', Target1='target A', Target2='target B')]
-                 ).to_csv(source / 'native.csv', index=False)
-    return source
+def _made_up_sources(plugins, package='brainscore.data') -> dict:
+    """``{data identifier: its made-up source}``: ``SOURCES`` of the ``test_source.py`` of each plugin folder."""
+    return {name: source for plugin in plugins if (plugin / 'test_source.py').exists()
+            for name, source in getattr(importlib.import_module(f'{package}.{plugin.name}.test_source'),
+                                        'SOURCES', {}).items()}
 
 
-def _lebel_source(tmp_path, monkeypatch, offline):
-    import pickle
-    n_tr = 6
-    story = types.SimpleNamespace(brain_data=np.arange(n_tr * 4, dtype=np.float32).reshape(n_tr, 4),
-                                  tr_times=np.arange(n_tr + 15) * 2.0, words=['one', 'two', 'three'],
-                                  data_times=[21.0, 23.0, 25.0])
-    source = tmp_path / 'lebel'
-    source.mkdir()
-    (source / 'assembly_lebel_uts03.pkl').write_bytes(
-        pickle.dumps(types.SimpleNamespace(stories=['story'], story_data={'story': story})))
-    return source
+def _without_a_source(registry, plugins, sources) -> list:
+    """What to add, and where, for each build that no made-up source runs."""
+    builds = {}         # the data identifiers of each build: the keys of one factory
+    for name, factory in registry.items():
+        if factory().build:
+            builds.setdefault(id(factory), []).append(name)
+    folders = {name: plugin for plugin in plugins
+               for name in re.findall(r"data_builder_registry\['([^']+)'\]", (plugin / '__init__.py').read_text())}
+    return [f'{", ".join(names)}: add a tiny made-up source to '
+            f'{folders.get(names[0], "the plugin folder")}/test_source.py: '
+            f"SOURCES = {{'{names[0]}': make_source}}, where make_source(tmp_path, monkeypatch, offline) writes the "
+            f'source under tmp_path and returns its folder. See docs/guides/add_data.md, "The made-up source".'
+            for names in builds.values() if not set(names) & set(sources)]
 
 
-def _algonauts_film_source(tmp_path, monkeypatch, offline):
-    import subprocess
-    film = tmp_path / 'film.mkv'
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=duration=5:size=64x48:rate=25',
-                    '-f', 'lavfi', '-i', 'sine=duration=5:sample_rate=16000', '-shortest',
-                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', str(film)], check=True)
-    _algonauts_source(tmp_path / 'native', film=film.read_bytes())
-    return tmp_path / 'native'
-
-
-def _lahner_clips_source(tmp_path, monkeypatch, offline):
-    _clips(tmp_path / 'clips', monkeypatch)
-
-
-def _lahner_series_source(tmp_path, monkeypatch, offline):
-    key = _lahner_source(tmp_path / 'ds005165')
-
-    def aws(argv):
-        assert argv[1:3] == ['s3', 'ls'], argv
-        named = argv[-1].endswith('/sub-01/')
-        return types.SimpleNamespace(stdout=f'2026-01-01 00:00:00 1 {key}\n' if named else '', returncode=0)
-    offline.programs['aws'] = aws
-    return tmp_path / 'ds005165'
-
-
-def _lahner_motion_source(tmp_path, monkeypatch, offline):
-    tsv = pd.DataFrame({column: [0.0, 0.1] for column in (
-        'trans_x', 'trans_y', 'trans_z', 'rot_x', 'rot_y', 'rot_z', 'csf', 'white_matter')})
-    tsv['framewise_displacement'] = ['n/a', 0.2]
-    offline.objects['ds005165/derivatives/versionB/fmriprep/sub-01/ses-02/func/'
-                    'sub-01_ses-02_task-test_run-1_desc-confounds_timeseries.tsv'] = \
-        tsv.to_csv(sep='\t', index=False).encode()
-
-
-def _rajalingham_source(tmp_path, monkeypatch, offline):
-    monkeypatch.setitem(sys.modules, 'brainscore_vision', _made_up_rajalingham())
-
-
-def _sun2025_source(tmp_path, monkeypatch, offline):
-    """An earlier fetch of scene 1 in the fetched layout; the trial table is a stand-in for the
-    spreadsheet (read_excel), the frames are flat gray PNGs."""
-    import cv2
-    from brainscore.data.sun2025.data_packaging.fetch import GITHUB_REVISION, HF_REVISION
-    source = tmp_path / 'sun2025'
-    table = pd.DataFrame([dict(MovI=scene, modulation=modulation, fliptype=flip, flowU=scene / 10, flowV=-scene / 10,
-                               R=0.0, G=0.0, B=0.0, picX=512.0, picY=512.0)
-                          for scene in range(1, 41) for modulation in range(1, 8) for flip in (1, 2, 3, 4)])
-    monkeypatch.setattr(pd, 'read_excel', lambda path: table.copy())
-    gt = {'Avg_gt_X': [scene / 10 * 1.5 / np.sqrt(2) for scene in range(1, 41)],
-          'Avg_gt_Y': [-scene / 10 * 1.5 / np.sqrt(2) for scene in range(1, 41)]}
-    responses = {f'Mod{m}_avg_res_{axis}': [1.0] * 40 for m in range(1, 8) for axis in ('X', 'Y')}
-    names = ['second-order-exp/Static_AllTrails_Final_shuffled.xlsx']
-    (source / 'second-order-exp').mkdir(parents=True)
-    (source / names[0]).write_bytes(b'stand-in: read_excel gives the table')
-    for participant in (1, 2, 3):
-        names.append(f'second-order-exp/data/participant{participant}/data.csv')
-        (source / names[-1]).parent.mkdir(parents=True)
-        pd.DataFrame({**gt, **responses}).to_csv(source / names[-1], index=False)
-    gray = np.full((1024, 1024, 3), 128, dtype=np.uint8)
-    for modulation in range(1, 8):
-        folder = source / f'human_static/image/Scene_1/type_{modulation}'
-        folder.mkdir(parents=True)
-        for frame in range(16):
-            cv2.imwrite(str(folder / f'frame_{frame:04d}.png'), gray)
-            names.append(f'human_static/image/Scene_1/type_{modulation}/frame_{frame:04d}.png')
-    files = {name: {'sha256': hashlib.sha256((source / name).read_bytes()).hexdigest()} for name in names}
-    (source / 'source-manifest.json').write_text(json.dumps(
-        {'schema_version': 1, 'github_revision': GITHUB_REVISION, 'hf_revision': HF_REVISION,
-         'scenes': [1], 'files': files}))
-    return source
-
-
-def _cneuromod_source(tmp_path, monkeypatch, offline):
-    from brainscore.data.cneuromod.data_packaging import mario
-    from tests.test_data.test_cneuromod_data import _replays
-    monkeypatch.setitem(sys.modules, 'nibabel', REAL_NIBABEL)     # the stand-in nibabel reads GIfTI only
-    source = make_cneuromod_source(tmp_path / 'cneuromod')
-    _replays(source, mario.PARTICIPANTS)    # the play videos of each participant that the mario command reads (ffmpeg)
-    return source
-
-
-def _nsd_source(tmp_path, monkeypatch, offline):
-    from tests.nsd_stand_in import make_source
-    monkeypatch.setitem(sys.modules, 'nibabel', REAL_NIBABEL)     # the stand-in nibabel reads GIfTI only
-    make_source(tmp_path / 'nsd', REAL_NIBABEL)
-    return tmp_path / 'nsd'
-
-
-def _nsd_images_source(tmp_path, monkeypatch, offline):
-    from tests.nsd_stand_in import make_images
-    make_images(tmp_path / 'nsd')
-    return tmp_path / 'nsd'
-
-
-def _things_eeg2_source(tmp_path, monkeypatch, offline):
-    from brainscore.data.things_eeg2 import data
-    from tests.test_data.test_things_eeg2 import PINNED, make_source
-    PINNED.clear()
-    source = make_source(tmp_path / 'things-eeg2')
-    monkeypatch.setattr(data, 'osf_record', lambda: dict(PINNED))
-    return source
-
-
-def _things_images_source(tmp_path, monkeypatch, offline):
-    from tests.test_data.test_things_images import make_source
-    make_source(tmp_path / 'served', monkeypatch)
-    return tmp_path / 'served'
-
-
-def _hebart2023_source(tmp_path, monkeypatch, offline):
-    from brainscore.data.hebart2023.data_packaging import source
-    from tests.hebart2023_stand_in import PINNED, make_source
-    monkeypatch.setitem(sys.modules, 'nibabel', REAL_NIBABEL)     # the stand-in nibabel reads GIfTI only
-    PINNED.clear()
-    make_source(tmp_path / 'hebart2023', participants=('sub-01', 'sub-02', 'sub-03'))
-    monkeypatch.setattr(source, 'openneuro_record', lambda: dict(PINNED))
-    return tmp_path / 'hebart2023'
-
-
-def _algonauts2027_source(tmp_path, monkeypatch, offline):
-    from tests.test_data.test_algonauts2027 import make_source, repetition, video
-    return make_source(tmp_path / 'algonauts2027', {
-        ('01', 'ses-001', 1): (60, [repetition('0.013', '80.517', video('01', 'ses-001', 1))])})
-
-
-def _algonauts2027_mario3_source(tmp_path, monkeypatch, offline):
-    from tests.test_data.test_algonauts2027_mario3 import START, life, make_source, video
-    return make_source(tmp_path / 'algonauts2027-mario3', {
-        ('01', 'ses-001', 1): (60, life('0.013', '80.517', video('01', 'ses-001', 1), START))})
-
-
-def _algonauts2027_shinobi_source(tmp_path, monkeypatch, offline):
-    from tests.test_data.test_algonauts2027_shinobi import make_source, play, video
-    return make_source(tmp_path / 'algonauts2027-shinobi', {
-        ('01', 'ses-001', 1): (60, play('0.013', '80.517', video('01', 'ses-001', 1)))})
-
-
-# A made-up source for each build, under its first data identifier.
-SOURCES = {'allen2022-nsd': _nsd_source, 'allen2022-nsd-images': _nsd_images_source,
-           'EWoK-core-1.0': _ewok_source, 'LeBel2023-UTS03': _lebel_source,
-           'Algonauts2025-friends': _algonauts_film_source, 'lahner2024-frames': _lahner_clips_source,
-           'lahner2024-sound': _lahner_clips_source, 'Lahner2024-fMRI-timeresolved': _lahner_series_source,
-           'Lahner2024-fMRI-timeresolved-motion': _lahner_motion_source, 'rajalingham2018-2afc': _rajalingham_source,
-           'Sun2025-second-order-motion': _sun2025_source, 'cneuromod-things': _cneuromod_source,
-           'cneuromod-things-timeseries': _cneuromod_source, 'cneuromod-movie10-timeseries': _cneuromod_source,
-           'things-eeg2': _things_eeg2_source, 'things-images': _things_images_source,
-           'hebart2023-things-fmri': _hebart2023_source,
-           'cneuromod-mario': _cneuromod_source, 'Algonauts2027-mario': _algonauts2027_source,
-           'Algonauts2027-mario3': _algonauts2027_mario3_source,
-           'Algonauts2027-shinobi': _algonauts2027_shinobi_source}
+SOURCES = _made_up_sources(PLUGINS)
 UPLOAD_FLAGS = {'LeBel2023-UTS03': '--upload', 'Lahner2024-fMRI-timeresolved': '--upload-to-s3',
                 'Lahner2024-fMRI-timeresolved-motion': '--upload-to-s3'}
 
 
-def test_every_builder_has_a_made_up_source_here():
-    # Intended gate: a new builder gets a tiny made-up source in SOURCES, so the test below runs it.
-    builds = {}         # the data identifiers of each build: the keys of one factory
-    for name, factory in data_builder_registry.items():
-        if factory().build:
-            builds.setdefault(id(factory), set()).add(name)
-    lacking = [sorted(names) for names in builds.values() if not names & set(SOURCES)]
-    assert not lacking, f'add a tiny made-up source to SOURCES for one data identifier of each of {lacking}'
+def test_every_builder_has_a_made_up_source_in_its_plugin_folder():
+    # Intended gate: a new builder gets a tiny made-up source, so the test below runs it.
+    lacking = _without_a_source(data_builder_registry, PLUGINS, SOURCES)
+    assert not lacking, '\n'.join(lacking)
+    unknown = sorted(set(SOURCES) - set(data_builder_registry))
+    assert not unknown, f'SOURCES of a test_source.py names {unknown}, which no plugin registers as a build'
+
+
+def test_a_plugin_loads_without_its_made_up_source():
+    code = ('import sys, brainscore\n'
+            'for registry in (brainscore.data_registry, brainscore.stimulus_set_registry): len(registry)\n'
+            'for factory in brainscore.data_builder_registry.values(): factory()\n'
+            "print([name for name in sys.modules if name.endswith('.test_source')])")
+    done = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True)
+    assert done.stdout.strip().splitlines()[-1:] == ['[]'], done.stdout + done.stderr
 
 
 def _package(name, tmp_path, monkeypatch, offline):
@@ -1022,7 +786,7 @@ def _package(name, tmp_path, monkeypatch, offline):
 
 
 @pytest.mark.skipif(__import__('shutil').which('ffmpeg') is None, reason='ffmpeg is needed')
-@pytest.mark.parametrize('name', sorted(SOURCES))
+@pytest.mark.parametrize('name', sorted(name for name in SOURCES if data_builder_registry[name]().build))
 def test_every_builder_runs_through_the_public_command_and_uploads_nothing(name, tmp_path, monkeypatch, offline):
     assert _package(name, tmp_path, monkeypatch, offline) == 0
     written = [p for p in (tmp_path / 'out').rglob('*') if p.is_file() and p.name != 'build.json']
@@ -1044,7 +808,7 @@ def test_the_lebel_source_pickle_is_read_in_the_source_folder_of_the_data_home(t
     from brainscore.data.lebel2023 import data
     with pytest.raises(LocalDataMissing, match=re.escape(str(tmp_path / 'home' / 'sources' / 'lebel2023'))):
         data.build()
-    source = _lebel_source(tmp_path, monkeypatch, offline)
+    source = SOURCES['LeBel2023-UTS03'](tmp_path, monkeypatch, offline)
     (tmp_path / 'home' / 'sources').mkdir(parents=True)
     source.rename(tmp_path / 'home' / 'sources' / 'lebel2023')     # the folder package_data reads
     stimuli, assembly = data.build()
@@ -1079,7 +843,7 @@ def test_a_rebuilt_hosted_file_goes_where_the_loader_reads_it(tmp_path, monkeypa
 @pytest.mark.skipif(__import__('shutil').which('ffmpeg') is None, reason='ffmpeg is needed')
 def test_algonauts_fails_as_a_whole_when_an_assembly_names_an_absent_film(tmp_path, offline):
     import h5py
-    source = _algonauts_film_source(tmp_path, None, offline)
+    source = SOURCES['Algonauts2025-friends'](tmp_path, None, offline)
     # The fMRI of every participant also holds a second film, whose file the source lacks.
     for h5_path in source.glob('fmri/sub-0*/func/*.h5'):
         with h5py.File(h5_path, 'a') as h5:

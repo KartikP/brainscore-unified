@@ -11,35 +11,13 @@ import xarray as xr
 
 import brainscore
 from brainscore.data.algonauts2027.data_packaging.package import N_PARCELS, package, whole_scans
+from brainscore.data.algonauts2027.test_source import FMRI, make_source, video
 
 pytestmark = pytest.mark.unit
-
-FMRI = 'sub-{p}_task-mario_space-MNI152NLin2009cAsym_atlas-cneuromod2026_desc-1134Parcels_timeseries.h5'
-
-
-def video(p, session, run, level='w1l1', rep=0):
-    return f'sub-{p}_{session}_task-mario_run-{run:02d}_level-{level}_rep-{rep:03d}_recording.mp4'
 
 
 def repetition(onset, duration, stim_file):
     return {'trial_type': 'Repetition', 'onset': onset, 'duration': duration, 'stim_file': stim_file}
-
-
-def make_source(root: Path, runs: dict, parcels: int = N_PARCELS) -> Path:
-    """``runs``: ``{(participant, session, run): (scans, [event rows])}``. Every value is distinct: the value of
-    scan ``i``, column ``j`` of the ``k``-th run written is ``(k * 1000 + i) * parcels + j``, exact in float32."""
-    import h5py
-    (root / 'mario' / 'fmri').mkdir(parents=True, exist_ok=True)
-    for k, ((p, session, run), (scans, events)) in enumerate(sorted(runs.items())):
-        with h5py.File(root / 'mario' / 'fmri' / FMRI.format(p=p), 'a') as h5:
-            h5[f'{session}_run-{run:02d}'] = ((k * 1000 + np.arange(scans)[:, None]) * parcels
-                                              + np.arange(parcels)[None, :]).astype(np.float32)
-        folder = root / 'mario' / 'gamelogs' / f'sub-{p}' / session / 'game_events'
-        folder.mkdir(parents=True, exist_ok=True)
-        rows = [{'trial_type': 'gym-retro_game', 'onset': '0.0', 'duration': '1.0', 'stim_file': 'n/a'}] + events
-        pd.DataFrame(rows).to_csv(folder / f'sub-{p}_{session}_task-mario_run-{run:02d}_desc-annotated_events.tsv',
-                                  sep='\t', index=False)
-    return root
 
 
 def build(tmp_path, runs, name='out', **kwargs):
@@ -105,7 +83,7 @@ def test_every_value_and_coordinate_round_trips_and_no_scan_is_dropped(tmp_path)
     import h5py
     for p in ('01', '02'):
         scans = brainscore.load_dataset('Algonauts2027-mario', f'sub-{p}', root=out)
-        with h5py.File(tmp_path / 'source' / 'mario' / 'fmri' / FMRI.format(p=p)) as h5:
+        with h5py.File(tmp_path / 'source' / 'mario' / 'fmri' / FMRI.format(p=p, task='mario')) as h5:
             keys = sorted(h5)
             expected = np.concatenate([h5[key][()] for key in keys])
             lengths = [len(h5[key]) for key in keys]
@@ -266,7 +244,7 @@ def test_package_data_builds_from_the_source_folder_into_the_folder_the_loaders_
 def test_runs_that_differ_only_by_padding_are_refused_and_not_overwritten(tmp_path):
     import h5py
     source = make_source(tmp_path / 'source', {('01', 'ses-001', 1): (10, [])})
-    with h5py.File(source / 'mario' / 'fmri' / FMRI.format(p='01'), 'a') as h5:
+    with h5py.File(source / 'mario' / 'fmri' / FMRI.format(p='01', task='mario'), 'a') as h5:
         h5['ses-001_run-1'] = np.zeros((4, N_PARCELS), np.float32)
     with pytest.raises(ValueError, match="ses-001 run 1 is in two keys: 'ses-001_run-01' and 'ses-001_run-1'"):
         package(source, tmp_path / 'out')
@@ -282,7 +260,7 @@ def test_a_time_series_file_with_no_run_is_refused(tmp_path):
     import h5py
     (tmp_path / 'source' / 'mario' / 'fmri').mkdir(parents=True)
     (tmp_path / 'source' / 'mario' / 'gamelogs' / 'sub-01').mkdir(parents=True)
-    h5py.File(tmp_path / 'source' / 'mario' / 'fmri' / FMRI.format(p='01'), 'w').close()
+    h5py.File(tmp_path / 'source' / 'mario' / 'fmri' / FMRI.format(p='01', task='mario'), 'w').close()
     with pytest.raises(ValueError, match='has no run'):
         package(tmp_path / 'source', tmp_path / 'out')
     assert not (tmp_path / 'out' / 'intervals.csv').exists()

@@ -21,9 +21,10 @@ brainscore/data/<name>/
     __init__.py          registration: data identifiers, loader functions and local assets, no I/O until called
     README.md            where the data come from, their license, how to cite them
     data_packaging/      the script that builds the plugin's files from the source data
+    test_source.py       a tiny made-up source for each build, read by the packaging test only
 ```
 
-The folder registers by its presence: a subpackage of `brainscore/data/` is imported when one of its data identifiers is asked for (an identifier on no literal registry line imports nothing; a read of the local assets, `brainscore.data.local.REGISTRY`, imports every data plugin folder). One exception: a plugin whose builder states `build=` (see below) also adds a tiny made-up source to the `SOURCES` mapping in `tests/test_data/test_data_packaging.py`, so that the packaging test runs the build; `test_every_builder_has_a_made_up_source_here` fails until you add it. A plugin in another package (another repository) registers when you import that package before you load it.
+The folder registers by its presence: a subpackage of `brainscore/data/` is imported when one of its data identifiers is asked for (an identifier on no literal registry line imports nothing; a read of the local assets, `brainscore.data.local.REGISTRY`, imports every data plugin folder). No file outside the folder changes. A plugin in another package (another repository) registers when you import that package before you load it.
 
 ## Loaders
 
@@ -132,6 +133,34 @@ print(data_builder_registry['MyStudy2026']().readme('MyStudy2026'))
 ```
 
 `requires` names what the source folder must hold; a source that lacks it gets the error with the facts above. A script reads the source and never changes it: it writes into `{output}`, and downloads or intermediate files go into `{work}`, a private folder removed after the build. A dataset that cannot be rebuilt yet states `cannot=` (what is known, what a maintainer needs); one that is read as published leaves out `build`. `tests/test_data/test_data_packaging.py` fails a data plugin without a declaration or with a README that differs from it, and prints the block to paste.
+
+### The made-up source
+
+A test runs each build that states `build=` through the public command, on a tiny made-up source and with no network. The source is in your plugin folder, in `test_source.py`: a mapping `SOURCES` from a data identifier of the build to a function that writes the source files.
+
+```python
+# In brainscore/data/mystudy2026/test_source.py
+import numpy as np
+import pandas as pd
+
+def make_source(tmp_path, monkeypatch, offline):
+    """Two images and three units, in the layout that the builder states."""
+    from scipy.io import savemat
+    source = tmp_path / 'mystudy2026'
+    (source / 'stimuli').mkdir(parents=True)
+    savemat(source / 'responses.mat', {'responses': np.arange(6.0).reshape(2, 3)})
+    pd.DataFrame({'image': ['a.png', 'b.png']}).to_csv(source / 'stimuli' / 'images.csv', index=False)
+    return source
+
+SOURCES = {'MyStudy2026': make_source}
+```
+
+- Write the files under `tmp_path`, with made-up values only: no line of the real data. Return the folder, or nothing when the script fetches its source itself.
+- One data identifier of each build is enough. Two builds may name the same function.
+- `monkeypatch` is the pytest fixture; use it to replace the pinned checksums of the real files. In `offline`, `offline.objects['<key>'] = <bytes>` is a made-up S3 object, and `offline.programs['aws'] = <function of the arguments>` answers for a program that reaches the network.
+- The packaging test imports the file; your `__init__.py` and your loaders never do.
+
+`tests/test_data/test_data_packaging.py` finds the file by its name. It fails for a build with no made-up source, and says which file needs it.
 
 ## Write the packaged files
 

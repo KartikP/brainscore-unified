@@ -2,6 +2,7 @@
 videos, the lives and the links of their restarts, the four documented videos past the scanner limit, the public
 command and both loaders. No real data, video or network."""
 from decimal import Decimal
+import functools
 from pathlib import Path
 
 import numpy as np
@@ -9,43 +10,19 @@ import pandas as pd
 import pytest
 
 import brainscore
+from brainscore.data.algonauts2027 import test_source
 from brainscore.data.algonauts2027.data_packaging.package import N_PARCELS, package, whole_scans
+from brainscore.data.algonauts2027.test_source import FMRI, play as life
 
 pytestmark = pytest.mark.unit
 
-FMRI = 'sub-{p}_task-mario3_space-MNI152NLin2009cAsym_atlas-cneuromod2026_desc-1134Parcels_timeseries.h5'
 START, RESTART, DONE = 'LevelStarted', 'LevelRestarted', 'LevelCompleted'
-
-
-def video(p, session, run, level='w1l1', rep=0, task='mario3'):
-    return f'sub-{p}_{session}_task-{task}_run-{run:02d}_level-{level}_rep-{rep:03d}_recording.mp4'
-
-
-def life(onset, duration, stim_file, *markers):
-    """One ``Repetition`` row and the rows of its events, in file order."""
-    return [{'trial_type': 'Repetition', 'onset': onset, 'duration': duration, 'stim_file': stim_file}] + [
-        {'trial_type': kind, 'onset': onset, 'duration': '0.0', 'stim_file': 'n/a'} for kind in markers]
+make_source = functools.partial(test_source.make_source, task='mario3')
+video = functools.partial(test_source.video, task='mario3')
 
 
 def lost(onset='0.0', duration='1.0'):
     return life(onset, duration, 'Missing file')
-
-
-def make_source(root: Path, runs: dict, parcels: int = N_PARCELS) -> Path:
-    """``runs``: ``{(participant, session, run): (scans, [event rows])}``. The value of scan ``i``, column ``j`` of
-    the ``k``-th run written is ``(k * 1000 + i) * parcels + j``: every value is distinct and exact in float32."""
-    import h5py
-    (root / 'mario3' / 'fmri').mkdir(parents=True, exist_ok=True)
-    for k, ((p, session, run), (scans, events)) in enumerate(sorted(runs.items())):
-        with h5py.File(root / 'mario3' / 'fmri' / FMRI.format(p=p), 'a') as h5:
-            h5[f'{session}_run-{run:02d}'] = ((k * 1000 + np.arange(scans)[:, None]) * parcels
-                                              + np.arange(parcels)[None, :]).astype(np.float32)
-        folder = root / 'mario3' / 'gamelogs' / f'sub-{p}' / session / 'game_events'
-        folder.mkdir(parents=True, exist_ok=True)
-        rows = [{'trial_type': 'gym-retro_game', 'onset': '0.0', 'duration': '1.0', 'stim_file': 'n/a'}, *events]
-        pd.DataFrame(rows, columns=['trial_type', 'onset', 'duration', 'stim_file']).to_csv(
-            folder / f'sub-{p}_{session}_task-mario3_run-{run:02d}_desc-annotated_events.tsv', sep='\t', index=False)
-    return root
 
 
 def build(tmp_path, runs, name='out', **kwargs):
@@ -133,9 +110,9 @@ def test_a_life_without_one_marker_or_with_another_identity_or_an_overrun_is_ref
 
 
 def test_mario_files_and_a_missing_source_are_not_read_as_mario3(tmp_path):
-    from tests.test_data.test_algonauts2027 import make_source as make_mario, repetition, video as mario_video
-    source = make_mario(tmp_path / 'source', {('01', 'ses-001', 1): (10, [
-        repetition('1.0', '5.0', mario_video('01', 'ses-001', 1))])})
+    from tests.test_data.test_algonauts2027 import repetition
+    source = test_source.make_source(tmp_path / 'source', {('01', 'ses-001', 1): (10, [
+        repetition('1.0', '5.0', video('01', 'ses-001', 1, task='mario'))])})
     with pytest.raises(FileNotFoundError, match='mario3/fmri has no time series for any participant'):
         package(source, tmp_path / 'out', game='mario3')
     (source / 'mario3' / 'fmri').mkdir(parents=True)
@@ -155,7 +132,7 @@ def test_every_value_parcel_and_scan_round_trips_in_source_order(tmp_path):
             ('01', 'ses-001', 2): (7, life('1.49', '4.47', v('w2l1', 0, run=2), START)),
             ('01', 'ses-001', 1): (5, lost())}
     source = make_source(tmp_path / 'source', runs)
-    path = source / 'mario3' / 'fmri' / FMRI.format(p='01')
+    path = source / 'mario3' / 'fmri' / FMRI.format(p='01', task='mario3')
     with h5py.File(path, 'a') as h5:        # swap two parcels and two scans of one run: the package keeps them so
         data = h5['ses-001_run-02'][()]
         data[:, [0, 5]] = data[:, [5, 0]]

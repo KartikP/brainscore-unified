@@ -6,13 +6,13 @@ segmentation of a THINGS run and ``cneuromod2026`` time series. sub-06 has no ow
 Kanwisher group parcels), as in the release. A 4 x 4 x 4 voxel grid; 3 trials per THINGS run, 2 runs, 1 session.
 """
 from pathlib import Path
+import subprocess
 
 import h5py
 import nibabel
 import numpy as np
 import pandas as pd
 
-REAL_NIBABEL = nibabel          # some packaging tests replace nibabel; the CNeuroMod source needs the real one
 TR = 1.49
 N_TRS = 9                       # 13.41 s per run
 AFFINE = np.diag([2.0, 2.0, 2.0, 1.0])
@@ -140,3 +140,30 @@ def mario_events(participant: str) -> pd.DataFrame:
         'stim_file': [game.format('w1l1', 0), np.nan, np.nan, game.format('w1l2', 1), np.nan],
         'frame_start': [0.0, 30.0, 354.0, 0.0, 30.0], 'frame_stop': [360.0, 90.0, 354.0, 240.0, 42.0],
         'duration': [6.0, 1.0, 0.0, 4.0, 0.2], 'phase': ['discovery', np.nan, np.nan, 'discovery', np.nan]})
+
+
+def make_replays(clones, participants=('sub-01',)):
+    """The two made-up play videos of each participant in a mario.replays folder of the clones: 60 frames per
+    second, with sound."""
+    for participant in participants:
+        for name, seconds in (('w1l1_rep-000', 6), ('w1l2_rep-001', 4)):
+            video = (clones / 'mario.replays' / participant / 'ses-001' / 'beh' / 'videos'
+                     / f'{participant}_ses-001_task-mario_level-{name}.mp4')
+            video.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+                            f'testsrc=size=240x224:rate=60:duration={seconds}', '-f', 'lavfi', '-i',
+                            f'sine=frequency=440:sample_rate=32000:duration={seconds}', '-shortest', str(video)],
+                           check=True)
+    return clones / 'mario.replays'
+
+
+def whole_source(tmp_path, monkeypatch, offline):
+    """The source of the four builds: ``make_source`` and the play videos of each participant of mario (ffmpeg)."""
+    from brainscore.data.cneuromod.data_packaging import mario
+    source = make_source(tmp_path / 'cneuromod')
+    make_replays(source, mario.PARTICIPANTS)
+    return source
+
+
+SOURCES = {'cneuromod-things': whole_source, 'cneuromod-things-timeseries': whole_source,
+           'cneuromod-movie10-timeseries': whole_source, 'cneuromod-mario': whole_source}
