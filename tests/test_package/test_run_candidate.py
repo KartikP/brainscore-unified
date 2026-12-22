@@ -1,10 +1,12 @@
 """The shared CI runner must protect local paths and behave like the workflow."""
 
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 
+import pytest
 import yaml  # installed with transformers
 
 
@@ -190,3 +192,68 @@ def test_failed_phase_skips_later_phases_except_records(tmp_path):
     assert '==> openpi-client-install skipped after a failure' in output
     assert '==> openpi-client-record\n' in output
     assert '==> openpi-client-test skipped after a failure' in output
+
+
+def _resolve(tmp_path: Path, core: str):
+    """Run the resolve phase; GitHub is the folder ``tmp_path/github``. Return the result and the record."""
+    github, work = tmp_path / 'github', tmp_path / 'work'
+    git = ['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com']
+    heads = {}
+    for repository in ('brain-score/core', 'contributor/core'):
+        path = github / f'{repository}.git'
+        subprocess.run([*git, 'init', '-q', '-b', 'main', str(path)], check=True)
+        # The path in the message gives each repository its own commit.
+        subprocess.run([*git, '-C', str(path), 'commit', '-q', '--allow-empty', '-m', repository], check=True)
+        subprocess.run([*git, '-C', str(path), 'branch', 'feature/new'], check=True)
+        heads[repository] = subprocess.run([*git, '-C', str(path), 'rev-parse', 'HEAD'], check=True,
+                                           capture_output=True, text=True).stdout.strip()
+    (tmp_path / '.gitconfig').write_text(f'[url "file://{github}/"]\n\tinsteadOf = https://github.com/\n')
+    unified = work / 'unified'
+    for name in ('install/peer-revisions.json', 'brainscore/validation/revisions.py'):
+        (unified / name).parent.mkdir(parents=True)
+        shutil.copy(ROOT / name, unified / name)
+    subprocess.run([*git, 'init', '-q', str(unified)], check=True)
+    subprocess.run([*git, '-C', str(unified), 'commit', '-q', '--allow-empty', '-m', 'unified'], check=True)
+    head = subprocess.run([*git, '-C', str(unified), 'rev-parse', 'HEAD'], check=True,
+                          capture_output=True, text=True).stdout.strip()
+    result = subprocess.run(
+        [shutil.which('bash'), str(SCRIPT), '--work', str(work), 'resolve'], capture_output=True, text=True,
+        timeout=120, env={'PATH': os.environ['PATH'], 'HOME': str(tmp_path), 'OVERRIDE_CORE': core,
+                          'UNIFIED_REPOSITORY': 'KartikP/brainscore-unified', 'UNIFIED_REVISION': head})
+    record = work / 'qualification' / 'revisions.json'
+    return result, heads, json.loads(record.read_text())['checkouts'] if record.exists() else None
+
+
+@pytest.mark.parametrize('value, repository', [
+    ('feature/new', 'brain-score/core'), ('contributor/core@feature/new', 'contributor/core')])
+def test_resolve_takes_the_tip_of_a_peer_branch(tmp_path, value, repository):
+    result, heads, checkouts = _resolve(tmp_path, value)
+    assert result.returncode == 0, result.stderr
+    assert checkouts['core'] == {'repository': repository, 'revision': heads[repository]}
+    assert heads[repository] in result.stderr
+    pins = json.loads((ROOT / 'install' / 'peer-revisions.json').read_text())
+    assert checkouts['vision'] == {'repository': 'brain-score/vision', 'revision': pins['vision']}
+
+
+@pytest.mark.parametrize('value, repository', [
+    ('e' * 40, 'brain-score/core'), ('contributor/core@' + 'e' * 40, 'contributor/core')])
+def test_resolve_keeps_a_full_sha(tmp_path, value, repository):
+    result, _, checkouts = _resolve(tmp_path, value)
+    assert result.returncode == 0, result.stderr
+    assert checkouts['core'] == {'repository': repository, 'revision': 'e' * 40}
+
+
+@pytest.mark.parametrize('value', ['no-such-branch', 'new', 'feature/*', 'e' * 7])
+def test_resolve_refuses_an_unknown_branch(tmp_path, value):
+    result, _, checkouts = _resolve(tmp_path, value)
+    assert result.returncode != 0
+    assert f"core: '{value}' is not a full commit SHA and not a branch of brain-score/core" in result.stderr
+    assert checkouts is None
+
+
+def test_workflow_inputs_reach_scripts_only_through_the_environment():
+    workflow = yaml.safe_load(WORKFLOW.read_text())
+    assert workflow['permissions'] == {'contents': 'read'}
+    for name, job in workflow['jobs'].items():
+        for step in job['steps']:
+            assert '${{' not in step.get('run', ''), (name, step['name'])

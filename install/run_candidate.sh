@@ -46,7 +46,7 @@
 #                    run independently, a failed phase skips the later phases
 #                    of its job except the record phases, and any failure
 #                    fails the run.
-#   resolve          GitHub Actions only: resolve the candidate and its peers.
+#   resolve          GitHub Actions only: resolve the commits of the peers.
 #   print-env        Print the environment of --job (used by the tests).
 #
 # Example on a development machine (test four branch tips together):
@@ -337,20 +337,45 @@ phase_print_env() {
     env | grep -E '^(RESULTCACHING_DISABLE|HF_HUB_OFFLINE|TRANSFORMERS_OFFLINE|BS_INSTALL_DEPENDENCIES|UMI_TEST_CPU_ONLY|JAX_PLATFORMS)=' | sort
 }
 
-# GitHub Actions only: resolve the candidate (CANDIDATE* and UNIFIED_REPOSITORY
-# from the workflow) and optional OVERRIDE_CORE/VISION/LANGUAGE peers
-# ([owner/repo@]full-sha). Writes the record and the checkout step outputs.
+# Print [owner/repo@]full-sha for a peer value [owner/repo@]ref, where ref is a
+# full SHA (kept as it is) or a branch (its tip on GitHub).
+exact_revision() {
+    local name=$1 value=$2 repository ref tips revision
+    repository=$(repository_of "$name")
+    ref=$value
+    case "$value" in
+        */*@*) repository=${value%@*}; ref=${value##*@} ;;
+    esac
+    if ! [[ $ref =~ ^[0-9a-f]{40}$ ]]; then
+        tips=$(GIT_TERMINAL_PROMPT=0 git_quiet ls-remote "https://github.com/$repository.git" "refs/heads/$ref") \
+            || die "$name: cannot read the branches of $repository"
+        # The pattern of ls-remote can match other refs: take the exact name only.
+        revision=$(printf '%s\n' "$tips" | REF="refs/heads/$ref" awk '$2 == ENVIRON["REF"] { print $1 }')
+        [ -n "$revision" ] || die "$name: '$ref' is not a full commit SHA and not a branch of $repository"
+        echo "$name: branch $ref of $repository is at $revision" >&2
+        ref=$revision
+    fi
+    echo "$repository@$ref"
+}
+
+# GitHub Actions only: check that unified is at UNIFIED_REVISION of
+# UNIFIED_REPOSITORY, and take each peer from OVERRIDE_CORE/VISION/LANGUAGE
+# ([owner/repo@]full SHA or branch) or else from its pin. Writes the record and
+# the outputs that the checkout steps read.
 phase_resolve() {
-    local overrides=() name value
+    local overrides=() name value head
     for name in core vision language; do
         case "$name" in
             core) value=$OVERRIDE_CORE ;; vision) value=$OVERRIDE_VISION ;; language) value=$OVERRIDE_LANGUAGE ;;
         esac
         if [ -n "$value" ]; then
+            value=$(exact_revision "$name" "$value")
             overrides+=(--override "$name=$value")
         fi
     done
-    UNIFIED_REVISION=$(git_quiet -C "$WORK/unified" rev-parse HEAD) \
+    head=$(git_quiet -C "$WORK/unified" rev-parse HEAD)
+    CANDIDATE=unified CANDIDATE_REPOSITORY=$UNIFIED_REPOSITORY CANDIDATE_REVISION=$UNIFIED_REVISION \
+    UNIFIED_REVISION=$head \
         "$PYTHON" "$WORK/unified/brainscore/validation/revisions.py" \
         --manifest "$WORK/unified/install/peer-revisions.json" --record "$RECORD" \
         ${overrides[@]+"${overrides[@]}"}

@@ -23,7 +23,7 @@ SERIAL_FILES = {
     'test_generic_plugin_suite.py', 'test_templates_as_copied.py',
 }
 # Qualification and documented-example tests. The per-PR tier skips them (see
-# brainscore.validation.workspace); push to v2 and a manual full run include them.
+# brainscore.validation.workspace); a push to v2 or version-update, the nightly run and a manual start include them.
 QUALIFICATION_FILES = {'test_external_qualification.py', 'test_generic_plugin_suite.py'}
 QUALIFICATION_TESTS = {
     'test_extension_templates.py::test_documented_code_blocks_run',
