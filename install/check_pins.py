@@ -247,13 +247,16 @@ def judge(rows: list[Row]) -> bool:
     """Mark each row; return True when every required site agrees.
 
     Every pin must be a full 40-character SHA, and pins agree only when they
-    are identical.
+    are identical. When no required site gives a valid pin, the optional sites
+    are compared with each other.
     """
     ok = True
     for pin in ('core', 'unified', 'vision', 'language'):
         group = [row for row in rows if row.pin == pin]
         votes = Counter(row.value for row in group if row.required and _valid(row.value))
-        expected = votes.most_common(1)[0][0] if votes else None
+        # No required vote: optional sites that name one commit agree; with more, none is expected.
+        agreed = {votes.most_common(1)[0][0]} if votes else {row.value for row in group if _valid(row.value)}
+        expected = agreed.pop() if len(agreed) == 1 else None
         for row in group:
             if row.value is None:
                 row.status = 'UNREADABLE'
@@ -261,7 +264,7 @@ def judge(rows: list[Row]) -> bool:
                 row.status = 'MISMATCH'
             elif not _valid(row.value):
                 row.status = 'INVALID'
-            elif expected is None or row.value == expected:
+            elif row.value == expected:
                 row.status = 'ok'
             else:
                 row.status = 'MISMATCH'

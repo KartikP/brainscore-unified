@@ -54,11 +54,11 @@ def _repositories(root: Path, *, vision_core: str = CORE, layout_unified: str = 
     return root
 
 
-def _run(module, root: Path) -> int:
+def _run(module, root: Path, infrastructure: str = 'skip') -> int:
     arguments = []
     for name in ('core', 'vision', 'language', 'unified'):
         arguments += [f'--{name}', str(root / name)]
-    return module.main([*arguments, '--infrastructure', 'skip'])
+    return module.main([*arguments, '--infrastructure', infrastructure])
 
 
 def test_agreeing_pins_pass(pins, tmp_path, capsys):
@@ -72,9 +72,27 @@ def test_core_pin_disagreement_fails_with_a_table(pins, tmp_path, capsys):
     assert 'vision requirements-v2.txt' in out and 'MISMATCH' in out
 
 
-def test_warning_sites_do_not_fail(pins, tmp_path, capsys):
-    assert _run(pins, _repositories(tmp_path, layout_unified='main')) == 0
-    assert 'warning: invalid' in capsys.readouterr().out
+def test_warning_sites_do_not_fail(pins, tmp_path, capsys, monkeypatch):
+    """No required site pins unified, so the two Jenkins scripts are compared with each other."""
+    scripts = {'ci/vision/run_tests.sh': f'unified_revision={LAYOUT}\n',
+               'ci/language/run_tests.sh': f'unified_revision={"9" * 40}\n'}
+    monkeypatch.setattr(pins, 'github_file', lambda repository, ref, path: scripts.get(path))
+    assert _run(pins, _repositories(tmp_path), infrastructure='main') == 0
+    lines = capsys.readouterr().out.splitlines()
+    for path in scripts:
+        assert any(path in line and 'warning: mismatch' in line for line in lines)
+
+
+@pytest.mark.parametrize('values, statuses', [
+    (['b' * 40, '9' * 40], ['warning: mismatch'] * 2),
+    (['b' * 40, 'b' * 40, '9' * 40], ['warning: mismatch'] * 3),
+    (['b' * 40, 'b' * 40], ['ok'] * 2),
+    (['b' * 40, 'main'], ['ok', 'warning: invalid']),
+])
+def test_optional_sites_are_compared_without_a_required_site(pins, values, statuses):
+    rows = [pins.Row('unified', f'site {number}', value, required=False) for number, value in enumerate(values)]
+    assert pins.judge(rows)
+    assert [row.status for row in rows] == statuses
 
 
 def test_peer_manifest_must_name_the_code_of_the_peer_source(pins, tmp_path, capsys):
