@@ -1,6 +1,7 @@
 """The NodeKit harness with a stand-in at the child-process boundary (``tests.nodekit_stand_in``): no clone, no
 nkl, no browser. The worker's own act translation runs on a stand-in of the nkl names it reads."""
 import json
+import subprocess
 
 import numpy as np
 import pytest
@@ -430,3 +431,17 @@ def test_a_text_model_is_na_on_a_pointer_task_before_any_compute(monkeypatch):
     assert np.isnan(float(brainscore.score(subject, NodeKitBenchmark('NodeKit.TripletSimilarity',
                                                                     'triplet-similarity'))))
     assert prompts == []
+
+
+def test_a_clone_that_fails_gives_the_exit_code_and_not_the_output_of_git(tmp_path, monkeypatch):
+    """A git setting can put a token into the address that git prints."""
+    says = "fatal: unable to access 'https://someone:hunter2@host.example/x?X-Amz-Signature=0123abcd'"
+
+    def run(command, **_):
+        raise subprocess.CalledProcessError(128, command, stderr=says)
+    monkeypatch.setattr(nodekit.subprocess, 'run', run)
+    monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
+    with pytest.raises(RuntimeError, match='git failed with exit code 128') as failed:
+        nodekit.source()
+    assert not any(secret in str(failed.value) for secret in ('someone', 'hunter2', 'host.example', '0123abcd', 'fatal'))
+    assert 'ask its owners for read access' in str(failed.value) and failed.value.__cause__.stderr == says

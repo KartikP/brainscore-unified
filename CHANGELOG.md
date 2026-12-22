@@ -9,6 +9,24 @@ Any other change of a public name, of behavior or of the score of an existing pa
 
 ## Unreleased
 
+- A load that fails because a package is absent raises `brainscore.LoadError` with the install command, for each plugin
+  of this package and of an outside package. Before, a package that the factory imports gave `ModuleNotFoundError`. A
+  download with urllib (torchvision weights) that gets no answer, and a Hugging Face file that is neither in the cache
+  nor reachable, raise `LoadError` too. The text of a `LoadError` no longer copies the text of its cause, which can
+  hold a signed address or a password: it gives the class and the status, and the traceback shows the cause above it.
+- `BrainScoreModel(...)` refuses, when it is built, an extractor key that is no input type, a
+  `behavioral_readout_layer` that the extractor does not have, and a `region_layer_map` that no part of the model reads.
+  Before, such a model failed at its first score or gave a wrong N/A. `load_model` gives the refusal of a readout layer
+  as a `LoadError` with the nearest layer names. A bare network as an extractor is refused at its first call, with the
+  wrapper to use; a torch module that takes stimuli and layers is a valid extractor, also without `layer_names()`.
+- `list_tools()` gives a table of `identifier` and `source`, as the other listings do. Before, it gave a tuple of
+  identifiers: write `list_tools()['identifier']`.
+- `brainscore.tools.normalize_by_ceiling` keeps its name and gives another result. Old formula: `r / ceiling`. New formula:
+  `sign(r) * r**2 / ceiling`, that of the benchmark scores. Do not compare a value of the old formula with a new one. The
+  values of `score_budget_curve(..., noise_ceiling=...)` change with it. No benchmark score changes.
+- `python -m brainscore.new model <identifier> --input text|audio|video` makes a model of text, sound or clips.
+- `python -m brainscore` lists the commands. The benchmark template measures its ceiling from repeated trials and scores
+  against their mean.
 - Benchmarks of many brain units (Allen2022, Lahner2024, LeBel2023, Algonauts2025, Algonauts2027, Paugam2025,
   StLaurent2026) keep the result of each unit in one table, `score.attrs['unit_scores']`, with the rule that makes the
   number from it, `score.attrs['unit_rule']`. The new `region_score(score, mask)` (`brainscore.benchmarks`) gives the

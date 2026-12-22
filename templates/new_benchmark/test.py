@@ -73,6 +73,14 @@ def test_registered_and_loads():
     assert bench.version >= 1
 
 
+def test_the_ceiling_and_the_target_come_from_the_repetitions():
+    """The ceiling is a reliability of the trials; the metric sees one row for each stimulus."""
+    import brainscore
+    bench = brainscore.load_benchmark('your-benchmark')
+    assert 0 < float(bench.ceiling) <= 1, f'a reliability is between 0 and 1, got {float(bench.ceiling)}'
+    assert sorted(bench._assembly['stimulus_id'].values) == sorted(bench.stimulus_set['stimulus_id'])
+
+
 def test_scores_a_candidate():
     import brainscore
     bench = brainscore.load_benchmark('your-benchmark')
@@ -80,6 +88,8 @@ def test_scores_a_candidate():
     assert np.isfinite(float(score)), 'benchmark returned a non-finite score'
     assert 'raw' in score.attrs and 'ceiling' in score.attrs, \
         'report the unceiled value and the ceiling used, so the number stays interpretable'
+    r = float(score.attrs['raw'])
+    assert float(score) == pytest.approx(abs(r) * r / float(bench.ceiling))
 
 
 def test_declares_inputs_outputs_and_protocol():

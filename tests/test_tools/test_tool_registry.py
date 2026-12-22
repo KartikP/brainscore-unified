@@ -5,6 +5,7 @@ import sys
 import pytest
 import torch
 
+import brainscore
 from brainscore import list_tools, load_tool, tool_registry
 from brainscore_core import Perturbation, Selection, StateChange
 from tests.heavy_import import heavy_import_message
@@ -28,7 +29,7 @@ MINIMAL = {
 
 
 def test_the_minimal_configurations_cover_every_registered_tool():
-    missing, extra = sorted(set(list_tools()) - set(MINIMAL)), sorted(set(MINIMAL) - set(list_tools()))
+    missing, extra = sorted(set(list_tools()['identifier']) - set(MINIMAL)), sorted(set(MINIMAL) - set(list_tools()['identifier']))
     assert not missing, (f'add a minimal configuration for {missing} to MINIMAL in tests/test_tools/test_tool_registry.py: '
                          'the next test loads every registered tool with it, offline')
     assert not extra, f'MINIMAL names tools that are not registered: {extra}; remove their lines'
@@ -41,6 +42,12 @@ def test_each_registered_tool_loads_through_the_one_loader(identifier):
     tool = load_tool(identifier, **MINIMAL[identifier])
     assert tool is not load_tool(identifier, **MINIMAL[identifier])      # a fresh tool each time
     assert tool.identifier == identifier          # .identifier is the tool identifier; .name a label
+
+
+def test_the_tools_are_listed_in_the_table_form_of_the_other_kinds():
+    tools, models = list_tools(), brainscore.list_models()
+    assert list(tools.columns) == list(models.columns) == ['identifier', 'source']
+    assert set(tools['source']) == {'unified'} and list(tools['identifier']) == sorted(tools['identifier'])
 
 
 def test_an_unknown_tool_raises_and_names_the_listing():
@@ -57,19 +64,19 @@ class _CountOutputs:
 def test_a_tool_of_your_own_is_one_registry_line():
     tool_registry['own-tool-check'] = _CountOutputs
     try:
-        assert 'own-tool-check' in list_tools()
+        assert 'own-tool-check' in set(list_tools()['identifier'])
         assert load_tool('own-tool-check', start=2).count == 2
         with pytest.raises(ValueError, match='already registered'):
             tool_registry['own-tool-check'] = lambda: None        # no silent replacement
     finally:
         del tool_registry['own-tool-check']
-    assert 'own-tool-check' not in list_tools()
+    assert 'own-tool-check' not in set(list_tools()['identifier'])
 
 
 def test_importing_the_package_and_listing_the_tools_import_no_tool_module_and_no_model_library():
     code = (
         "import sys, brainscore, brainscore.tools\n"
-        "assert 'linear-probe' in brainscore.list_tools()\n"
+        "assert 'linear-probe' in set(brainscore.list_tools()['identifier'])\n"
         "loaded = [m for m in ('brainscore.tools.builtin', 'brainscore.tools.linear_probe', 'brainscore.tools.leace',\n"
         "                      'brainscore.tools.contrastive_steering', 'brainscore.experiments',\n"
         "                      'torch', 'transformers', 'sklearn') if m in sys.modules]\n"

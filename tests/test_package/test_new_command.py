@@ -177,3 +177,18 @@ def test_the_links_of_a_new_folder_name_pages_that_exist_and_its_text_says_where
     if kind == 'model':
         assert 'docs/guides/wrap_your_model.md' in (folder / 'README.md').read_text()
         assert "model_registry['my-cnn']" in (folder / '__init__.py').read_text()
+
+
+@pytest.mark.parametrize('input, channel, wrapper', [('image', 'vision:image', 'PytorchWrapper'), ('text', 'text', 'TextWrapper'),
+                                                     ('audio', 'audio', 'AudioWrapper'), ('video', 'vision:video', 'VideoWrapper')])
+def test_a_model_folder_is_made_for_each_input(package, input, channel, wrapper):
+    folder = new.make('model', f'my-{input}', package=package, templates=TEMPLATES, input=input)
+    assert sorted(path.name for path in folder.iterdir()) == ['README.md', '__init__.py', 'model.py', 'test.py']
+    assert f'{wrapper}(' in (folder / 'model.py').read_text() and f"IDENTIFIER = 'my-{input}'" in (folder / 'model.py').read_text()
+    assert f"'{channel}' in model.in_channels" in (folder / 'test.py').read_text()
+
+
+def test_an_input_type_is_for_a_model_only(package):
+    with pytest.raises(SystemExit, match='--input is for a model'):
+        new.make('benchmark', 'abc', package=package, templates=TEMPLATES, input='text')
+    assert not (package / 'benchmarks' / 'abc').exists()

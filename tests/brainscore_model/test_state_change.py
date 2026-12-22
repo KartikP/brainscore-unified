@@ -66,7 +66,7 @@ def _counting_state_change_fn():
 class TestInterventionDispatch:
 
     def test_subject_without_intervention_part_is_refused(self):
-        model = _make_model(intervention=None)
+        model = BrainScoreModel('no-intervention', in_channels={'vision:image'})
         sc = StateChange(
             kind='ablation',
             target=Selection(layer='blocks.10'),

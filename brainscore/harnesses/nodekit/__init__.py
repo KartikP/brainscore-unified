@@ -190,8 +190,9 @@ def source() -> Path:
                             COMMIT], check=True, capture_output=True, text=True)
     except subprocess.CalledProcessError as error:
         raise RuntimeError(
-            f'Brain-Score could not clone NodeKit\'s task repository {REPOSITORY} at {COMMIT} into {clone}: '
-            f'{(error.stderr or "").strip()[-500:]}. The repository is private. Next step: ask its owners for '
+            f'Brain-Score could not clone NodeKit\'s task repository {REPOSITORY} at {COMMIT} into {clone}: git failed '
+            f'with exit code {error.returncode}. Its error output is in the attribute __cause__.stderr of this error; it '
+            f'can hold a password. The repository is private. Next step: ask its owners for '
             f'read access and set up git credentials for github.com, then run again.') from error
     return clone
 

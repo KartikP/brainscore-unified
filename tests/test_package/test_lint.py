@@ -26,7 +26,10 @@ CLEAN = {
         "benchmark_registry['good'] = Good\n"),
     'benchmarks/good/benchmark.py': (
         'from brainscore.benchmarks import benchmark_score\n'
+        'from brainscore_core.metrics import Score\n'
         'class Good:\n'
+        '    def __init__(self):\n'
+        '        super().__init__(ceiling=Score(0.8))\n'                           # a measured value
         "    required_input_channels = ('vision:image',)\n"
         "    requested_output_channels = ('neural:IT',)\n"
         '    def __call__(self, subject):\n'
@@ -52,6 +55,7 @@ FAULTY = {
         'def build(module):\n'
         '    module.register_forward_hook(print)  # expect: R11\n'
         '    return Agent()\n'),
+    'models/bad/notes.py': 'BIBTEX = """TODO: the citation"""  # expect: TODO\n# TODO the layers  # expect: TODO\n',
     'models/bad/extra.py': "from brainscore import model_registry\nmodel_registry['other'] = None  # expect: 11.4\n",
     'benchmarks/bad/__init__.py': (
         'from brainscore import benchmark_registry\n'
@@ -63,6 +67,11 @@ FAULTY = {
         'class Bad:  # expect: 4.12\n'
         "    available_modalities = {'vision'}  # expect: 5.1\n"
         "    requested_output_channels = ('behavior:choice',)\n"
+        '    @property\n'
+        '    def ceiling(self):\n'
+        '        return Score(1)  # expect: 5.13\n'
+        '    def __init__(self):\n'
+        '        super().__init__(ceiling=Score(1.0))  # expect: 5.13\n'
         '    def __call__(self, subject):\n'
         '        subject.reset()  # expect: 5.12\n'
         '        layers = subject.region_layer_map  # expect: 7.4\n'
@@ -105,6 +114,24 @@ def test_each_fault_gives_one_line_with_its_rule_and_a_remedy(tmp_path):
     found = [re.match(r'(.+?):(\d+): (.+?): .+; .+$', line) for line in result.stdout.splitlines()]
     assert all(found), result.stdout
     assert sorted((match[1], int(match[2]), match[3]) for match in found) == expected, result.stdout
+
+
+def test_the_rules_page_states_which_spellings_of_a_constant_ceiling_are_found(tmp_path):
+    """The rows of ``found`` give finding 5.13; the page names the others as work for the review."""
+    from pathlib import Path
+    found = ['super().__init__(ceiling=Score(1))', 'super().__init__(ceiling=Score(1.0))']
+    missed = ['c = Score(1.0); super().__init__(ceiling=c)', 'self.ceiling = Score(1.0)', 'super().__init__(Score(1.0))']
+    lines = ['from brainscore_core.metrics import Score', 'class Good:', '    ceiling = Score(1.0)', '    def __init__(self):',
+             *(f'        {line}' for line in found + missed), 'class Other:', '    def ceiling(self):',
+             '        return Score(1.0)']
+    _write(tmp_path, {**CLEAN, 'benchmarks/good/benchmark.py': '\n'.join(lines) + '\n'})
+    result = _lint(tmp_path, 'benchmarks/good')
+    assert [int(line) for line in re.findall(r'benchmark\.py:(\d+): 5\.13', result.stdout)] == [5, 6, 12], result.stdout
+    page = (Path(__file__).parents[2] / 'docs/reference/rules.md').read_text(encoding='utf-8')
+    row = next(line for line in page.splitlines() if line.startswith('| 5.13 |'))
+    for spelling in ('`Score(1)` or `Score(1.0)`', '`ceiling=`', 'property `ceiling`', 'a variable',
+                     '`self.ceiling = Score(1.0)`', 'a class attribute', 'a positional argument'):
+        assert spelling in row
 
 
 def test_a_folder_that_is_not_a_plugin_folder_is_refused(tmp_path):

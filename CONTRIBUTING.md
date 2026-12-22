@@ -25,7 +25,7 @@ python -m brainscore.lint brainscore/models/<name>       # or brainscore/benchma
 python -m brainscore.lint                                # every plugin folder
 ```
 
-It finds what a read of the source can find, such as an ability found by `hasattr`, a private name imported from the library, a heavy import that the registration loads, a registry line that cannot be read, a missing `test.py`, or a benchmark that builds its own `Score`. It cannot see what needs a run: that a declaration is true, or a score.
+It finds what a read of the source can find, such as a private name of a subject read with `hasattr`, a private name imported from the library, a heavy import that the registration loads, a registry line that cannot be read, a missing `test.py`, a benchmark that builds its own `Score` or gives a constant ceiling of 1, or a `TODO` that is left. It does not find `hasattr` of a public name, which the same rule forbids. It cannot see what needs a run: that a declaration is true, or a score.
 
 The `plugin lint` check of a pull request runs the linter on the plugin folders that the pull request changes, and `ruff check` on their changed Python files, with only the rules in `[tool.ruff.lint]` of `pyproject.toml` (undefined names, unused imports, syntax errors). To run the second one by hand, install the ruff version that `.github/workflows/plugin-lint.yml` names and run:
 
@@ -33,7 +33,7 @@ The `plugin lint` check of a pull request runs the linter on the plugin folders 
 ruff check brainscore/models/<name>
 ```
 
-Then run the tests of each plugin you changed, from the root of the checkout, with `RESULTCACHING_DISABLE=1`. They need the `test` extra (it adds `pytest-check`), which the new-machine install does not give: install the four checkouts with `"./unified[notebooks,test]"` as in [With the four repositories already side by side](docs/guides/install.md#with-the-four-repositories-already-side-by-side).
+Then run the tests of each plugin you changed, from the root of the checkout, with `RESULTCACHING_DISABLE=1`. They need the `test` extra (it adds `pytest-check`), which the new-machine install does not give; without it, the checks that every model gets and `test_plugin_registrations.py` are skipped, with a message that names the extra. Install the four checkouts with `"./unified[notebooks,test]"` as in [With the four repositories already side by side](docs/guides/install.md#with-the-four-repositories-already-side-by-side).
 
 ```bash
 # A model: its own test, then the checks that every model gets (once for each identifier the folder registers)
@@ -52,14 +52,14 @@ pytest brainscore/tools/<name>/test.py
 pytest tests/test_package/test_plugin_registrations.py tests/test_data/test_data_packaging.py
 ```
 
-The checks that every model gets load the model once and test three things: the identifier is the registered one, the input and output channels are not empty, and the declarations fit an experiment that sends the model's own inputs and asks for its own outputs. They send no input to the model, so put a test of each output in the plugin's own `test.py`.
+The checks that every model gets are four tests. The first reads the registration: one literal line for the identifier, and no heavy package imported. The other three load the model once: the identifier is the registered one and the declared inputs and outputs are not empty and fit each other, an input that the model does not declare never reaches it, and a second session on a busy model is refused. They send no input to the model, so put a test of each output in the plugin's own `test.py`.
 
 ## Scores
 
 - Existing scores do not move. A change that moves the score of an existing pair of model and benchmark is a bug,
   unless it is a deliberate change of the science: that is a new version of the benchmark, not a change of the old one.
 - A new benchmark first reproduces one figure of its paper from the packaged data. Say in the pull request which
-  figure, and how close the result is.
+  figure, and how close the result is ([how to do it](docs/guides/write_a_benchmark.md#reproduce-one-figure)).
 
 ## When a plugin folder has a README
 

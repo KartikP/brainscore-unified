@@ -31,6 +31,8 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip('pytest_check', reason="core's plugin runner needs pytest-check: install the `test` extra of unified, "
+                                           '"./unified[notebooks,test]" (docs/guides/install.md)')
 import brainscore
 from brainscore_core.plugin_management.parse_plugin_changes import get_plugin_ids
 from brainscore_core.streaming import Session

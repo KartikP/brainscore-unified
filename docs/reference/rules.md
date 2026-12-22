@@ -15,7 +15,7 @@ the channels and the declarations ([Core concepts](../concepts.md)).
 | 1.1 | `participate(session)` is the only method by which a benchmark evaluates a subject. | the public surface test (`tests/test_package/test_public_surface.py`) freezes the attributes of `Subject` |
 | 1.3 | No named evaluation method (`process`, `look_at`, `generate`, `step`, ...) is added to `Subject`. | the linter (`1.3`); the public surface test |
 | 2.1 | A benchmark, the compatibility check and a helper rely only on the subject's `identifier` and its declarations: `in_channels`, `out_channels`, `required_channels`, `output_inputs` and `traits`. | the linter (`E3`, `2.2`) finds a private read or a class check in a plugin that is not a model; review |
-| 2.2 | No code finds an ability with `hasattr`, a read of a private name, signature inspection or a class check. | the linter (`2.2`, `E3`); `tests/test_model/test_private_model_imports.py` |
+| 2.2 | No code finds an ability with `hasattr`, a read of a private name, signature inspection or a class check. | the linter (`2.2`: `hasattr` or `getattr` of a private name, a class check; `E3`: a private read of the subject); `tests/test_model/test_private_model_imports.py`; review for the rest: the linter does not find `hasattr` of a public name or signature inspection |
 | 2.3 | A builder returns a plain subject; no subclass says what kind of subject it is. | review; the test of the `clip_vit_b_32` model plugin |
 | 2.4 | A declaration comes from what is wired up, so it is true: a declared channel runs, or fails before any compute. | `BrainScoreModel` makes its declarations from its parts: an output only when a part gives it, a region only with an extractor |
 | 2.5 | A subject can list, for an output, the inputs from which it can answer it (`output_inputs`). The pair is N/A when the subject takes in none of them. | the compatibility check of core; `BrainScoreModel` lists them from its registration |
@@ -41,7 +41,7 @@ the channels and the declarations ([Core concepts](../concepts.md)).
 | 5.9 | A benchmark shows the stimulus in the form that the subject takes. An adaptation (frames from a video) is stated on the score in `input_adaptation`. | the compatibility check of core matches each form exactly; the benchmarks adapt with `brainscore.presentation`; review |
 | 5.10 | A benchmark that needs a property of the subject, not a channel, lists it in `required_traits`. A subject without it is N/A. | the compatibility check of core; `BrainScoreModel` makes its traits from its wiring |
 | 5.12 | A benchmark states one trial memory. `none` (the default): the trials are independent, each between `begin` and `end`, with one answer on a channel for each trial. `history`: one `begin`, many trials, one `end`; it needs the trait `memory:trial_history`. A benchmark does not call `reset()` between trials. | the linter (`5.12`: a call of `reset()` on the subject); core: pre-flight requires the trait for `history`, and a stimulus session marks the trials and, with `none`, refuses a second answer on a channel in one trial |
-| 5.13 | A registered benchmark has brain or behavior data, or a measure under a published protocol, and it states its reference. | review; `not_estimated` refuses a score with no ceiling that states no reference |
+| 5.13 | A registered benchmark has brain or behavior data, or a measure under a published protocol, and it states its reference. | the linter (`5.13`: a constant ceiling of 1, in two spellings only: `Score(1)` or `Score(1.0)` written as the argument `ceiling=`, or returned by a function or property `ceiling`); review for each other spelling, such as a variable, `self.ceiling = Score(1.0)`, a class attribute or a positional argument; `not_estimated` refuses a score with no ceiling that states no reference |
 | 5.14 | A compatible pair can still ask for a combination that the subject cannot run. The subject refuses it before any compute (`ExecutionNotFeasibleError`); this is not N/A. | the execution plan of `BrainScoreModel` |
 | 5.15 | A benchmark asks for the act form that its human participants used: `motor:key` or `motor:pointer`. Positions are pixels of the last picture. | the act helpers of `brainscore.model_helpers` (`screen`); the NodeKit harness |
 | 6.1 | A response is an event whose payload fits its channel. A malformed payload is an error, never a recorded answer. | the session of core checks each answer (`check_event`) |
@@ -57,12 +57,13 @@ the channels and the declarations ([Core concepts](../concepts.md)).
 
 ## Communication rules
 
-These rules are for text about scores: pages, figures and score attributes.
+These rules are for text about scores: pages, figures and score attributes. Their numbers start with C, so that no
+number on this page names two rules.
 
 | Rule | What it says | Where it is checked |
 | --- | --- | --- |
-| 2.3 | How scores of different experiments are combined is an open question of method. No text shows one number that mixes sources. | review |
-| 2.4 | A raw score and a score divided by its ceiling never share a column or an axis. | review of each table and figure; `benchmark_score` supports it with the attribute `normalized` of each score |
+| C2.3 | How scores of different experiments are combined is an open question of method. No text shows one number that mixes sources. | review |
+| C2.4 | A raw score and a score divided by its ceiling never share a column or an axis. | review of each table and figure; `benchmark_score` supports it with the attribute `normalized` of each score |
 
 ## Names of checks
 

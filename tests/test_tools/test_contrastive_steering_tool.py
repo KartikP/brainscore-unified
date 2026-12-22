@@ -236,7 +236,7 @@ import sys
 import numpy as np
 from brainscore import list_tools, load_tool
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
-assert 'contrastive-steering' in list_tools()
+assert 'contrastive-steering' in set(list_tools()['identifier'])
 activity = NeuroidAssembly(np.ones((2, 3)), dims=('presentation', 'neuroid'), coords={
     'stimulus_id': ('presentation', ['one', 'two']),
     'stimulus_number': ('presentation', [0, 1]),

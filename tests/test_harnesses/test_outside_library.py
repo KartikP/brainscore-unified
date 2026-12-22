@@ -158,17 +158,18 @@ def test_two_names_that_differ_only_by_case_get_two_folders(lanternfield):
         'Lanternfield', 'lanternfield'}
 
 
-@pytest.mark.parametrize('program', ['missing', 'python2'])
+@pytest.mark.parametrize('program', ['missing', 'python2', 'talks'])
 def test_a_python_that_is_absent_or_not_python_3_is_refused_before_anything_is_made(
         lanternfield, tmp_path, program):
     module, commands = lanternfield
     python = tmp_path / program
-    if program == 'python2':
-        python.write_text('#!/bin/sh\necho 2.7.18\n')
+    if program != 'missing':
+        python.write_text(f"#!/bin/sh\necho {'2.7.18' if program == 'python2' else 'password hunter2'}\n")
         python.chmod(0o755)
     with pytest.raises(LoadError) as refused:
         module.ready_folder(dataclasses.replace(module.LANTERNFIELD, python=str(python)), 'Lanternfield.demo')
     assert 'Lanternfield.demo' in str(refused.value) and 'Python 3' in str(refused.value)
+    assert ('(2.7.18)' if program == 'python2' else '(no version)') in str(refused.value)
     assert commands.calls == [] and not (tmp_path / 'environments').exists()
 
 

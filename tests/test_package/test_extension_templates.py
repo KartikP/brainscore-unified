@@ -159,6 +159,30 @@ def test_capability_readme_example_runs():
     assert [event.payload for event in session.emitted] == [0]
 
 
+# --- new_model_audio --------------------------------------------------------------
+
+@pytest.mark.parametrize('kind, silence, largest', [
+    ('uint8', 128, 128), ('int16', 0, 2 ** 15 - 1), ('int32', 0, 2 ** 31 - 1), ('float32', 0, 1)])
+@pytest.mark.parametrize('channels', [1, 2])
+def test_the_audio_template_reads_each_sample_type_as_the_same_waveform(tmp_path, kind, silence, largest, channels):
+    from scipy.io import wavfile
+    tone = np.sin(2 * np.pi * 220 * np.arange(1600) / 16000) * 0.75
+    samples = tone * largest + silence
+    samples = (samples if kind == 'float32' else np.round(samples)).astype(kind)
+    wavfile.write(tmp_path / 'tone.wav', 16000, samples if channels == 1 else np.stack([samples] * 2, axis=1))
+    wave = _load('new_model_audio/model.py', 'umi_template_audio').load_wav(tmp_path / 'tone.wav', 16000)
+    assert wave.dtype == np.float32 and wave.shape == tone.shape
+    np.testing.assert_allclose(wave, tone, atol=0.5 / 128 if kind == 'uint8' else 1e-4)
+
+
+@pytest.mark.parametrize('kind', ['float64', 'int64'])
+def test_the_audio_template_refuses_another_sample_type(tmp_path, kind):
+    from scipy.io import wavfile
+    wavfile.write(tmp_path / 'tone.wav', 16000, np.zeros(16, dtype=kind))
+    with pytest.raises(ValueError, match=f'samples of type {kind}; this loader reads uint8, int16, int32, float32'):
+        _load('new_model_audio/model.py', 'umi_template_audio').load_wav(tmp_path / 'tone.wav', 16000)
+
+
 # --- every code block of the user documents ----------------------------------------
 
 DOCUMENTS = Path(__file__).parents[2]
@@ -166,6 +190,7 @@ DOCUMENTS = Path(__file__).parents[2]
 NEEDS_DOWNLOADS = {
     ('README.md', 1): 'alexnet weights and the MajajHong2015 data',
     ('docs/guides/score_a_model.md', 0): 'alexnet weights and the MajajHong2015 data',
+    ('docs/guides/score_a_model.md', 1): 'the weights of three models and the MajajHong2015 data',
     ('docs/guides/existing_models.md', 0): 'alexnet weights and the MajajHong2015 data',
     ('docs/guides/data.md', 0): 'the hosted MajajHong2015 data',
     ('docs/guides/data.md', 1): 'the EWoK native table and the LeBel source pickle',
@@ -323,7 +348,8 @@ class StimulusExtractor:
 
 def test_benchmark_keeps_its_identity_and_scores_a_participate_only_subject(benchmark):
     assert (benchmark.identifier, benchmark.version) == ('your-benchmark', 1)
-    assert benchmark.ceiling.attrs['status'] == 'not_estimated'
+    assert 0.8 < float(benchmark.ceiling) < 1        # split-half reliability of the 4 repetitions
+    assert dict(benchmark._assembly.sizes) == {'presentation': 32, 'neuroid': 16}    # their mean
     assert benchmark.parent == 'neural'
     assert len(benchmark.stimulus_set) == 32
     subject = ParticipateOnlySubject()
@@ -335,8 +361,9 @@ def test_benchmark_keeps_its_identity_and_scores_a_participate_only_subject(benc
     assert list(responses['stimulus_id'].values) == list(benchmark.stimulus_set['stimulus_id'])
     score = benchmark(subject)
     assert np.isfinite(float(score))
-    assert score.attrs['ceiling'] is benchmark.ceiling and 'raw' in score.attrs
-    assert score.attrs['normalized'] is False and float(score) == float(score.attrs['raw'])
+    assert float(score.attrs['ceiling']) == float(benchmark.ceiling) and 'raw' in score.attrs
+    raw = float(score.attrs['raw'])
+    assert score.attrs['normalized'] is True and float(score) == abs(raw) * raw / float(benchmark.ceiling)
     assert float(score) == float(benchmark(ParticipateOnlySubject()))   # deterministic
 
 
@@ -354,7 +381,7 @@ def test_benchmark_scores_a_model_as_the_earlier_template_did(benchmark):
     current = subject(extractor)
     check_compatibility(current, benchmark)
     score = benchmark(current)
-    assert float(score) == float(expected)   # the ceiling is not estimated: the score is raw
+    assert float(score) == abs(float(expected)) * float(expected) / float(benchmark.ceiling)
     np.testing.assert_array_equal(score.attrs['raw'].values, expected.values)
     assert extractor.calls == [(list(benchmark.stimulus_set['stimulus_id']), ['layer2'])]
 
@@ -489,3 +516,26 @@ def test_new_model_template_supports_public_recording_workflow(tmp_path):
     result = neural_response(subject, stimuli, ['neural:IT'])
     assert result.sizes['presentation'] == 1 and result.sizes['neuroid'] > 0
     subject.reset()
+
+
+@pytest.mark.parametrize('scored', [(), ('resnet-50-robust',)], ids=['all failed', 'one scored'])
+def test_the_compare_models_example_gives_a_table_when_models_fail(scored, monkeypatch, capsys):
+    """The block needs downloads (NEEDS_DOWNLOADS), so ``brainscore.score`` is a stand-in here."""
+    import brainscore
+    from brainscore_core.memory import MemoryError
+    from brainscore_core.metrics import Score
+    page = (DOCUMENTS / 'docs/guides/score_a_model.md').read_text(encoding='utf-8')
+    block, = re.findall(r'^## Compare models\n.*?^```python\n(.*?)^```', page, flags=re.S | re.M)
+
+    def score(model, benchmark):
+        if model in scored:
+            return Score(0.4)
+        raise MemoryError('too large') if model == 'alexnet' else brainscore.LoadError('no network')
+    monkeypatch.setattr(brainscore, 'score', score)
+    names = {}
+    exec(block, names)
+    table = names['table'].set_index('model')
+    assert list(table.columns) == ['score', 'status', 'normalized', 'raw'] and len(table) == 3
+    assert table['score'].notna().sum() == len(scored)
+    assert table.loc['alexnet', 'status'] == 'MemoryError' and table.loc['random-vit-b-32', 'status'] == 'LoadError'
+    assert 'random-vit-b-32' in capsys.readouterr().out

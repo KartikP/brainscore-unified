@@ -21,7 +21,7 @@ BIBTEX = """TODO: @article{...} citation for the data."""
 # correlation on fewer stimuli means nothing; the metric only warns when a test fold has
 # fewer than three, and still gives a number. With fewer stimuli, set a larger test fold
 # (see the metric in benchmark.py).
-N_STIMULI, N_NEUROIDS = 32, 16
+N_STIMULI, N_NEUROIDS, N_REPETITIONS = 32, 16, 4
 CATEGORIES = ['alpha', 'beta', 'gamma', 'delta']
 
 
@@ -59,6 +59,8 @@ def load_assembly():
     Note what the stand-in establishes, because your real assembly needs all of it:
       - dims (presentation, neuroid)
       - a `stimulus_id` coord on presentation, matching the stimulus set
+      - one row for each trial, with a `repetition` coord (0, 1, ...): the benchmark takes
+        the ceiling from the repetitions and scores against their mean
       - an `object_name` coord — the cross-validated metrics stratify their splits on it
       - at least TWO coords per axis (a single coord is not promoted to a MultiIndex,
         and metrics then fail with "no stimulus_id on the presentation axis")
@@ -89,10 +91,15 @@ def load_assembly():
     stimulus_set.stimulus_paths = paths
     stimulus_set.identifier = 'your-benchmark-stimuli'
 
+    # Each unit has one response to each stimulus, and each trial adds noise to it.
+    signal = rng.randn(N_STIMULI, N_NEUROIDS)
+    trials = np.concatenate([signal + 0.5 * rng.randn(N_STIMULI, N_NEUROIDS)
+                             for _ in range(N_REPETITIONS)])
     assembly = NeuroidAssembly(
-        rng.randn(N_STIMULI, N_NEUROIDS),
-        coords={'stimulus_id': ('presentation', stimulus_ids),
-                'object_name': ('presentation', categories),
+        trials,
+        coords={'stimulus_id': ('presentation', stimulus_ids * N_REPETITIONS),
+                'object_name': ('presentation', categories * N_REPETITIONS),
+                'repetition': ('presentation', np.repeat(np.arange(N_REPETITIONS), N_STIMULI)),
                 'neuroid_id': ('neuroid', list(range(N_NEUROIDS))),
                 'region': ('neuroid', ['IT'] * N_NEUROIDS)},
         dims=['presentation', 'neuroid'])

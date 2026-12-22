@@ -79,7 +79,7 @@ def test_every_part_declares_registered_channels():
 
 
 def test_a_part_that_is_not_wired_declares_nothing():
-    bare = BrainScoreModel('bare', region_layer_map={'IT': 'layer'})
+    bare = BrainScoreModel('bare')
     assert not bare.out_channels & {'neural:IT', 'behavior', 'motor', 'perturbation'}
 
 

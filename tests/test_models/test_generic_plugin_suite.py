@@ -15,6 +15,7 @@ import pytest
 
 from tests.architecture_support import package_root
 
+pytest.importorskip('pytest_check', reason='the generic plugin suite needs pytest-check, which the `test` extra installs')
 pytestmark = pytest.mark.unit
 
 ROOT = package_root('brainscore')     # the checkout, or the installed package

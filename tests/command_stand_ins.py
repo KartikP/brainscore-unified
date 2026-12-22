@@ -8,7 +8,8 @@ whose Python runs this interpreter, and ``-m pip`` does nothing. Anything else r
 interpreter, so the worker and the supervisor run for real. Nothing is cloned or installed.
 
 ``behavior`` changes one step: ``fail`` (a word of the failing command, for example
-``'clone'`` or ``'install'``), ``head`` (the commit ``rev-parse`` prints), ``status`` (what
+``'clone'`` or ``'install'``), ``says`` (what that command
+writes as its error output), ``head`` (the commit ``rev-parse`` prints), ``status`` (what
 ``git status`` prints: tracked edits), ``sleep`` (a word of a
 command that sleeps for a minute after it writes its process id), ``make`` (a folder a pip
 command creates, as another program would).
@@ -43,7 +44,7 @@ def step(word):
             handle.write(str(os.getpid()))
         time.sleep(60)
     if behavior.get('fail') == word:
-        sys.stderr.write(word + ' failed in the stand-in\\n')
+        sys.stderr.write(behavior.get('says', word + ' failed in the stand-in') + '\\n')
         sys.exit(1)
 '''
 

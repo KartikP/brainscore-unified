@@ -87,6 +87,34 @@ class TestTheMessage:
                          asset.why_local, asset.prepare, 'Example-benchmark'):
             assert expected in message, f'message omits {expected!r}'
 
+    @pytest.mark.parametrize('name, source', [
+        ('ewok-core-1.0', 'ewok'), ('algonauts2027-mario', 'algonauts2027'),     # a build of a source folder
+        ('sun2025-prepared', None), ('lahner2024-sound', None)])                 # it fetches; another command
+    def test_the_download_goes_to_the_source_folder_of_the_build_never_to_its_output(self, name, source, tmp_path,
+                                                                                    monkeypatch):
+        monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
+        asset = local.REGISTRY[name]
+        message = asset.instructions()
+        assert 'put it at the path above' not in message and 'the download does not go there' in message
+        assert f'Then run:\n    {asset.prepare}\n' in message
+        put = 'Then put it in the source folder of the build:'
+        assert (put in message) == (source is not None)
+        if source:
+            assert f"{put}\n    {tmp_path / 'sources' / source}\n" in message
+
+    def test_the_folder_named_is_the_one_that_the_command_reads(self, tmp_path, monkeypatch):
+        from brainscore.data import package_data
+        monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
+        with pytest.raises(local.LocalDataMissing) as refused:
+            package_data('EWoK-core-1.0')
+        folder = str(tmp_path / 'sources' / 'ewok')
+        assert folder in str(refused.value) and folder in local.REGISTRY['ewok-core-1.0'].instructions()
+
+    def test_a_download_that_is_read_directly_goes_to_the_place_of_the_asset(self, tmp_path, monkeypatch):
+        monkeypatch.setenv('BRAINSCORE_DATA_HOME', str(tmp_path))
+        message = local.REGISTRY['lana-atlas'].instructions()
+        assert 'Then put it at the path above' in message and 'Then run:' not in message
+
     def test_it_is_a_filenotfounderror(self, asset):
         """Callers that already catch FileNotFoundError keep working."""
         assert issubclass(local.LocalDataMissing, FileNotFoundError)
