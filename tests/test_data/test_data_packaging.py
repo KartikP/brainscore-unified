@@ -776,6 +776,38 @@ def test_a_plugin_loads_without_its_made_up_source():
     assert done.stdout.strip().splitlines()[-1:] == ['[]'], done.stdout + done.stderr
 
 
+def test_the_gate_covers_a_plugin_made_from_the_template_with_edits_in_its_own_folder_only(
+        tmp_path, monkeypatch, offline):
+    from brainscore.new import make
+    for name in ('data_registry', 'stimulus_set_registry', 'data_builder_registry'):
+        monkeypatch.setattr(brainscore, name, {})
+    package = tmp_path / 'made_up_lab'
+    package.mkdir()
+    (package / '__init__.py').touch()
+    plugin = make('data', 'made-up-data', package=package, templates=pathlib.Path(__file__).parents[2] / 'templates')
+    # What an author adds in the folder: a script, and its command in the builder.
+    (plugin / 'data_packaging').mkdir()
+    (plugin / 'data_packaging' / 'package.py').write_text(
+        'import shutil, sys\nshutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True)\n')
+    registration = (plugin / '__init__.py').read_text()
+    command = 'python -m made_up_lab.data.made_up_data.data_packaging.package {source} {output}'
+    (plugin / '__init__.py').write_text(registration.replace(
+        "    needs='none.',\n", f"    needs='none.',\n    build='{command}',\n"))
+    monkeypatch.syspath_prepend(str(tmp_path))
+    importlib.import_module('made_up_lab.data.made_up_data')
+    registered = brainscore.data_builder_registry
+    sources = _made_up_sources([plugin], 'made_up_lab.data')
+    assert _without_a_source(registered, [plugin], sources) == []
+    for name, factory in registered.items():
+        monkeypatch.setitem(data_builder_registry, name, factory)
+    source = sources['made-up-data'](tmp_path, monkeypatch, offline)
+    output = package_data('made-up-data', source=source, output=tmp_path / 'out')
+    assert (output / 'responses.csv').read_bytes() == (source / 'responses.csv').read_bytes()
+    (plugin / 'test_source.py').unlink()
+    lacking, = _without_a_source(registered, [plugin], _made_up_sources([plugin], 'made_up_lab.data'))
+    assert f"{plugin}/test_source.py: SOURCES = {{'made-up-data': make_source}}" in lacking
+
+
 def _package(name, tmp_path, monkeypatch, offline):
     from brainscore.data.__main__ import main
     source = SOURCES[name](tmp_path, monkeypatch, offline)
