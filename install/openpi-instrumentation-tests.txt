@@ -1,8 +1,8 @@
 # CPU fixtures only: real sampler/JIT, no trained checkpoint or simulator.
 # OPENPI_SOURCE must be the revision in backends/openpi.py::OPENPI_REVISION.
 -r openpi-client-tests.txt
-numpy==1.26.4
-xarray==2022.3.0
+numpy==2.5.5
+xarray==2026.12.0
 pandas==2.3.3
 jax==0.5.3
 jaxlib==0.5.3
