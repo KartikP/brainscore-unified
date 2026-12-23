@@ -7,7 +7,7 @@ name = "brainscore"
 version = "0.3.0rc2"
 description = "Unified Brain-Score model interface: register a model once and score it across vision, language, audio, video, multimodal and embodied benchmarks."
 readme = "README.md"
-requires-python = ">=3.11,<3.12"
+requires-python = ">=3.11,<3.14"
 license = { file = "LICENSE" }
 authors = [{ name = "Kartik Pradeepan" }]
 keywords = [
@@ -32,8 +32,8 @@ dependencies = [
     "brainscore_core==2.4.0rc1",
     "brainscore_vision==2.4.0rc1",
     "brainscore_language==2.3.0rc1",
-    "numpy<2",
-    "xarray==2022.3.0",
+    "numpy>=1.26,<3",
+    "xarray>=2022.3.0",
     "pandas<3",
     "scipy",
     "scikit-learn>=1.7,<1.8",
