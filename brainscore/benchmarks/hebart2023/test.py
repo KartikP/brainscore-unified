@@ -64,6 +64,7 @@ def _sessions(seed: int, change=None) -> list:
         shown = [(image, 'train') for image in fit[(session - 1) * 5:session * 5]] + [(image, 'test') for image in TEST]
         for place in rng.permutation(len(shown)):
             image, kind = shown[place]
+            image = str(image)      # numpy's permutation gives np.str_, a trial table gives str
             trials.append({'stimulus_id': image, 'concept': image.rsplit('_', 1)[0], 'trial_type': kind,
                            'split': 'fit' if kind == 'train' else 'test', 'session': session, 'run': 1,
                            'repetition': session if kind == 'test' else 1, 'trial_id': len(trials)})

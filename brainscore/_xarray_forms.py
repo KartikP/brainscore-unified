@@ -16,13 +16,46 @@ def levels_are_coordinates() -> bool:
     return 'create_index' in inspect.signature(xr.DataArray.stack).parameters
 
 
+def _holds(dtype, labels) -> bool:
+    """Whether each of ``labels``, an array, stays equal when it is cast to ``dtype``."""
+    import numpy as np
+    try:
+        with np.errstate(invalid='ignore', over='ignore'):
+            return labels.astype(dtype).tolist() == labels.tolist()
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 def with_multi_index(assembly, dim: str, index):
     """``assembly``, of its own class, with the ``pandas.MultiIndex`` ``index`` as the index of ``dim``, in place of
-    the index of ``dim`` and its levels."""
+    the index of ``dim`` and its levels.
+
+    On a later xarray the levels stand where the replaced index stood, as on xarray 2022.3.0, and a level keeps the
+    dtype of the coordinate that it replaces, if that dtype holds each new label exactly. A text level gets the width
+    of its own values, as a level made from a list of them has. Any other level has the dtype that xarray reads from
+    ``index``.
+    """
     if not levels_are_coordinates():
         return assembly.assign_coords({dim: index})
+    import numpy as np
     import xarray as xr
     present = assembly.indexes[dim] if dim in assembly.indexes else None
-    old = [dim, *(present.names if present is not None else ())]
-    plain = assembly.drop_vars([name for name in old if name in assembly.coords])
-    return plain.assign_coords(xr.Coordinates.from_pandas_multiindex(index, dim))
+    old = {dim, *(present.names if present is not None else ())}
+    variables = assembly.coords.variables
+    new = xr.indexes.PandasMultiIndex(index, dim)
+    dtypes = dict(new.level_coords_dtype)
+    for name in dtypes:
+        if name in old and name in variables:
+            dtype, labels = variables[name].dtype, np.asarray(index.unique(name))
+            if getattr(dtype, 'kind', None) == 'U':
+                dtype = labels.astype(str).dtype
+            if _holds(dtype, labels):
+                dtypes[name] = dtype
+    new = xr.indexes.PandasMultiIndex(index, dim, level_coords_dtype=dtypes)
+    levels, coords = new.create_variables(), {}
+    for name, variable in variables.items():
+        coords.update(levels if name in old else {name: variable})
+    coords.update(levels)       # a dimension that had no index
+    indexes = {name: held for name, held in assembly.xindexes.items() if name not in old}
+    return assembly.drop_vars(list(variables)).assign_coords(
+        xr.Coordinates(coords, indexes={**indexes, **dict.fromkeys(levels, new)}))

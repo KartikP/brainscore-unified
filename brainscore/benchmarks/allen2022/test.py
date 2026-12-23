@@ -2,6 +2,7 @@
 import hashlib
 import json
 import pickle
+import re
 import warnings
 import zlib
 from pathlib import Path
@@ -1368,9 +1369,11 @@ def test_a_direct_score_states_no_fit_and_the_fitted_variant_keeps_its_statement
         **{key: nsd_benchmark.STATED_OF_THE_FOLDS[key] for key in ('error_method', 'scene_groups', 'fit_images')}}
     # No sentence of the direct score speaks of a fit, a penalty, training images or band weights, but the one that
     # says there is none.
-    words = ('412', 'inner fold', 'penalt', 'training', 'band weight', 'fit image', 'fitted on', 'each fit', 'the fit')
+    # The number stands alone in a sentence; inside a longer word it is a part of a hash.
+    words = (r'\b412\b', 'inner fold', 'penalt', 'training', 'band weight', 'fit image', 'fitted on', 'each fit',
+             'the fit')
     said = [(key, word) for key, sentence in _texts(dict(score.attrs)) if key != '/fit'
-            for word in words if word in sentence.lower()]
+            for word in words if re.search(word, sentence.lower())]
     assert said == []
 
 

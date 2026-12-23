@@ -63,6 +63,7 @@ import torch
 from torch import nn
 
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+from tests.xarray_pin_support import later_xarray
 
 REFERENCE = Path(__file__).parents[1] / 'fixtures' / 'wrapper_guard_reference.json'
 UPDATE = os.environ.get('BRAINSCORE_WRAPPER_GUARD_UPDATE') == '1'
@@ -439,18 +440,56 @@ def reduced(assembly) -> np.ndarray:
     return np.broadcast_to((np.asarray(layer.values) == REDUCED_LAYER).reshape(shape), assembly.shape).ravel()
 
 
+def _same_coordinate(recorded, actual) -> bool:
+    """Equal dims, labels and dtype. On a later xarray, object against a fixed-width text dtype is equal too; two
+    different widths are not."""
+    (dims, dtype, labels), (other_dims, other_dtype, other_labels) = recorded, actual
+    one_is_object = 'object' in (dtype, other_dtype) and any(d.startswith('<U') for d in (dtype, other_dtype))
+    return (dims == other_dims and labels == other_labels
+            and (dtype == other_dtype or (later_xarray() and one_is_object)))
+
+
 def same(recorded: dict, actual: dict, tolerance=None, loose=None) -> bool:
     """Equal digests; with a ``tolerance``, the values at ``loose`` (a flat mask, all values if None) within it and
-    the other values exactly."""
-    if tolerance is None:
-        return recorded == actual
-    rest = [{key: value for key, value in item.items() if key != 'values'} for item in (recorded, actual)]
+    the other values exactly.
+
+    The digests were recorded on xarray 2022.3.0, where a text level of a MultiIndex has dtype object. On a later
+    xarray it has a fixed-width text dtype, with equal labels. Only there, the two dtypes count as equal
+    (``_same_coordinate``)."""
+    coords, others = recorded['coords'], actual['coords']
+    if coords.keys() != others.keys() or not all(_same_coordinate(coords[name], others[name]) for name in coords):
+        return False
+    apart = {'coords'} if tolerance is None else {'coords', 'values'}
+    rest = [{key: value for key, value in item.items() if key not in apart} for item in (recorded, actual)]
     if rest[0] != rest[1]:
         return False
+    if tolerance is None:
+        return True
     before, after = np.asarray(recorded['values']), np.asarray(actual['values'])
     loose = np.ones(after.shape, dtype=bool) if loose is None else loose
     return (np.array_equal(before[~loose], after[~loose])
             and np.allclose(before[loose], after[loose], rtol=0, atol=tolerance))
+
+
+def test_only_the_text_dtype_of_a_coordinate_may_differ_and_only_on_a_later_xarray(monkeypatch):
+    recorded = {'dims': ['neuroid'], 'shape': [2], 'dtype': 'float32', 'values': 'v',
+                'coords': {'layer': [['neuroid'], 'object', 'labels'], 'neuroid_num': [['neuroid'], 'int64', 'n'],
+                           'path': [['neuroid'], '<U9', 'paths']}}
+
+    def with_(name, *entry):
+        return {**recorded, 'coords': {**recorded['coords'], name: list(entry)}}
+    for later in (False, True):
+        monkeypatch.setattr(f'{__name__}.later_xarray', lambda: later)
+        assert same(recorded, recorded)
+        assert same(recorded, with_('layer', ['neuroid'], '<U4', 'labels')) is later
+        assert same(recorded, with_('path', ['neuroid'], 'object', 'paths')) is later
+        for other in (with_('layer', ['neuroid'], '<U4', 'other labels'), with_('layer', ['time'], '<U4', 'labels'),
+                      with_('layer', ['neuroid'], 'int64', 'labels'), with_('neuroid_num', ['neuroid'], 'int32', 'n'),
+                      with_('path', ['neuroid'], '<U100', 'paths'), with_('path', ['neuroid'], '<U4', 'paths'),
+                      with_('path', ['neuroid'], '|S9', 'paths'), with_('path', ['neuroid'], 'object', 'other paths'),
+                      with_('more', ['neuroid'], '<U4', 'labels'), {**recorded, 'values': 'w'},
+                      {**recorded, 'dtype': 'float64'}):
+            assert not same(recorded, other), other
 
 
 def _largest_difference(recorded: dict, actual: dict):
