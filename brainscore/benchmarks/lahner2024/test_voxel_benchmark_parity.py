@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 
 import brainscore
-from brainscore.benchmarks.lahner2024 import VISUAL_ROI_CEILING
 from brainscore.benchmarks.lahner2024.benchmark import Lahner2024BOLDMoments
 from tests.lahner_synthetic import Recorder, install
 
@@ -16,9 +15,9 @@ from tests.lahner_synthetic import Recorder, install
 VARIANTS = {'Lahner2024-fMRI-naturalistic': ('Lahner2024-fMRI-naturalistic', {}),
             'Lahner2024-fMRI-naturalistic-frames': ('Lahner2024-fMRI-naturalistic', {}),
             'Lahner2024-fMRI-naturalistic-visualROI': (
-                'Lahner2024-fMRI-naturalistic-visualROI', dict(reliability_threshold=0.3, ceiling=VISUAL_ROI_CEILING)),
+                'Lahner2024-fMRI-naturalistic-visualROI', dict(reliability_threshold=0.3)),
             'Lahner2024-fMRI-naturalistic-frames-visualROI': (
-                'Lahner2024-fMRI-naturalistic-visualROI', dict(reliability_threshold=0.3, ceiling=VISUAL_ROI_CEILING))}
+                'Lahner2024-fMRI-naturalistic-visualROI', dict(reliability_threshold=0.3))}
 CLIPS = [name for name in VARIANTS if '-frames' not in name]
 FRAMES = [name for name in VARIANTS if '-frames' in name]
 # The route attributes of the class that the voxel benchmark states as ``input_adaptation`` and

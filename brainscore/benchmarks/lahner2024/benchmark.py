@@ -23,22 +23,24 @@ of them, fits one regression on the training-set videos (no cross-validation)
 and computes the correlation of each voxel on the test-set videos only; no
 test-set video is in the fit.
 
-The reliability of a voxel is the agreement between two halves of the 10
-participants (``_split_half_reliability``). The voxel mask of the ``-visualROI``
+The reliability of a voxel is the share of the variance of the mean over the 10
+participants that is not noise, from the variance across them
+(``participant_reliability``). The voxel mask of the ``-visualROI``
 variants is the set of voxels with a reliability of at least the threshold on
 the training-set videos, the videos that the fit sees; no test-set response
 reaches the selection. The per-voxel ceilings are the reliabilities on the
 scored videos, the test-set videos (``reliability_on_test_set``): the ceiling is
 the reliability of the data that is predicted, it is not a parameter of the
-fit, and the voxels were selected on other videos. The three ``-visualROI`` variants
+fit, and the voxels were selected on other videos. The trials are people, so the
+ceiling is a lower bound and the score states an interval. The three ``-visualROI`` variants
 normalize by these ceilings in the one unit of ``voxel_score`` (the median r,
 squared with its sign, over the median reliability); whole cortex,
 ``-multimodal`` and ``-multimodal-auditoryROI`` report the raw correlation.
 
 The Lahner2024 family has two visual-ROI voxel sets. This class selects on the
-training-set videos (3958 voxels on the hosted data). The time-resolved class
-(``Lahner2024BOLDMoments_timeresolved``) selects on the test-set videos (7209
-voxels), with the same threshold. A ``-visualROI`` score of one class and of the
+training-set videos. The time-resolved class
+(``Lahner2024BOLDMoments_timeresolved``) selects on the test-set videos, with the
+same threshold. A ``-visualROI`` score of one class and of the
 other covers different voxels.
 
 Taken from brain-score/vision PR #1249 (YingtianDt):
@@ -76,8 +78,8 @@ Scoring pipeline:
 
 - version 2 (current): the score keeps one Pearson r per scored voxel, in
   voxel order (``unit_scores``, NaN where a voxel has none). A voxel counts
-  when its r is finite and, with a measured ceiling, its ceiling is finite
-  and above zero; the other voxels are left out of every median and mean and
+  when its r is finite and, with a measured ceiling, its ceiling is finite;
+  the other voxels are left out of every median and mean and
   counted in ``n_voxels_excluded``. The time-resolved benchmark uses the same
   rule.
 - version 1: the NaN entries were removed first and the shorter vector was
@@ -107,12 +109,12 @@ import numpy as np
 
 from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.execution_plan import ExecutionPlan
-from brainscore_core.metrics import Score, per_unit_pearson
+from brainscore_core.metrics import Score
 from brainscore_core.supported_data_standards.brainio.assemblies import (
     NeuronRecordingAssembly,
 )
 from brainscore import load_dataset, load_stimulus_set
-from brainscore.benchmarks import not_estimated, voxel_score
+from brainscore.benchmarks import across_trial_variance, not_estimated, voxel_score
 from brainscore.metrics.encoding import SklearnRidge, cross_validated_r, held_out_r, ridge
 from brainscore.data.lahner2024 import DEFAULT_SAMPLE_TIMES_MS
 from ._util import (
@@ -147,15 +149,6 @@ _VISUAL = ('vision:image', 'vision:video')
 _VERTICES = 20484
 
 
-def _ceiling_measured(benchmark) -> bool:
-    """Whether a Lahner2024 benchmark normalizes by a measured ceiling.
-
-    A benchmark built without a ceiling holds ``not_estimated()`` (NaN) and
-    reports the raw correlation; only one given a measured ceiling normalizes.
-    """
-    return not np.isnan(float(benchmark.ceiling))
-
-
 def boldmoments_test_set(stimulus_ids) -> List[str]:
     """The BOLDMoments test-set videos among ``stimulus_ids``: id above 1000
     (``stimulus_1001`` to ``stimulus_1102``), sorted, without repeats.
@@ -170,75 +163,39 @@ def boldmoments_test_set(stimulus_ids) -> List[str]:
                    if int(str(stimulus_id).rsplit('_', 1)[1]) > 1000})
 
 
-def _split_half_reliability(assembly, stimuli: Sequence[str], n_splits: int = 20,
-                            random_state: int = 0) -> np.ndarray:
-    """Per-voxel split-half reliability of the GLM-beta assembly across participants.
+def participant_reliability(assembly, stimuli: Sequence[str]):
+    """The reliability of the mean over the participants for each voxel on the videos ``stimuli``
+    (``across_trial_variance`` with the participants as the trials): a lower bound, because a response that
+    differs between people counts as noise.
 
-    The ``repetition`` entries of a video are the participants. For each random
-    split of each video's participants into two halves, average within each half
-    to get (n_videos, n_voxels), then Pearson-correlate the two halves across
-    videos for each voxel. Average across ``n_splits`` random splits and apply
-    the Spearman-Brown correction.
-
-    ``stimuli`` names the videos to compute on; there is no default, so that no
-    caller computes on every video of the assembly by accident.
-
-    Returns a (n_voxels,) array. High-reliability voxels are stimulus-driven
-    (signal); low-reliability voxels are noise-dominated.
+    The ``repetition`` entries of a video are the participants; each participant has one row for each video, or this
+    raises. ``stimuli`` has no default, so that no caller computes on every video of the assembly by accident.
     """
-    a = assembly.squeeze('time_bin', drop=True)
-    stim_ids = np.asarray(a['stimulus_id'].values)
-    keep = np.isin(stim_ids.astype(str), np.asarray(list(stimuli), dtype=str))
-    if not keep.any():
+    import pandas as pd
+    a = assembly.squeeze('time_bin', drop=True).transpose('presentation', 'neuroid')
+    rows = pd.DataFrame({'video': a['stimulus_id'].values.astype(str), 'participant': a['repetition'].values,
+                         'row': np.arange(a.sizes['presentation'])})
+    rows = rows[rows['video'].isin([str(video) for video in stimuli])]
+    if rows.empty:
         raise ValueError('No presentation of the assembly shows one of the given stimuli.')
-    a = a.isel(presentation=keep)
-    stim_ids = stim_ids[keep]
-    data = a.values  # (n_voxels, n_presentations)
-    n_voxels = data.shape[0]
-    unique_stims = sorted(set(stim_ids))
-
-    # Organize: per-stim, list of (rep, data_col_idx)
-    stim_to_cols: dict = {s: [] for s in unique_stims}
-    for i in range(len(stim_ids)):
-        stim_to_cols[stim_ids[i]].append(i)
-
-    rng = np.random.default_rng(random_state)
-    reliability_sum = np.zeros(n_voxels)
-    for _ in range(n_splits):
-        half_a_cols = []
-        half_b_cols = []
-        for s in unique_stims:
-            cols = stim_to_cols[s]
-            shuffled = rng.permutation(cols)
-            mid = len(shuffled) // 2
-            half_a_cols.append(shuffled[:mid])
-            half_b_cols.append(shuffled[mid:mid * 2])
-
-        def _mean_of_cols(cols_per_stim):
-            out = np.zeros((len(unique_stims), n_voxels))
-            for si, cols in enumerate(cols_per_stim):
-                out[si] = data[:, cols].mean(axis=1)
-            return out
-        A = _mean_of_cols(half_a_cols)
-        B = _mean_of_cols(half_b_cols)
-        # Per-voxel Pearson across stimuli; a constant voxel counts as 0.
-        reliability_sum += np.nan_to_num(per_unit_pearson(A, B), nan=0.0)
-    r_half = reliability_sum / n_splits
-    # Spearman-Brown: full-set reliability from half-set reliability
-    return 2 * r_half / (1 + r_half)
+    counts = pd.crosstab(rows['video'], rows['participant'])
+    if not (counts == 1).all(axis=None):
+        raise ValueError('The mean over the participants needs one row for each video and participant; '
+                         f'{int((counts != 1).sum().sum())} pairs have none or more than one.')
+    place = rows.pivot(index='video', columns='participant', values='row').to_numpy()
+    return across_trial_variance(a.values[place], trials_are='participant')     # videos x participants x voxels
 
 
-def reliability_on_test_set(assembly) -> np.ndarray:
-    """``_split_half_reliability`` on the test-set videos of the GLM assembly. The GLM
+def reliability_on_test_set(assembly):
+    """``participant_reliability`` on the test-set videos of the GLM assembly. The GLM
     benchmark takes its per-voxel ceilings from it (the test-set videos are the scored
-    ones). The time-resolved benchmark selects its voxel mask with it (7209 voxels at
-    the threshold 0.3 on the hosted data), so its visual-ROI voxels differ from the
-    GLM ones (selected on the training-set videos, 3958 voxels)."""
+    ones). The time-resolved benchmark selects its voxel mask with it, so its visual-ROI
+    voxels differ from the GLM ones (selected on the training-set videos)."""
     test = boldmoments_test_set(assembly['stimulus_id'].values)
     if not test:
         raise ValueError('The assembly holds no test-set video (id above 1000): '
                          'no voxel mask or ceiling can be measured.')
-    return _split_half_reliability(assembly, stimuli=test)
+    return participant_reliability(assembly, stimuli=test)
 
 
 def presented_stimuli(stimuli, stimulus_ids):
@@ -271,7 +228,7 @@ def _select_voxels(reliability_threshold: Optional[float], voxel_mask_fn: Option
     if voxel_mask_fn is not None:
         return np.asarray(voxel_mask_fn(), dtype=bool)
     if reliability_threshold is not None:
-        return reliability() >= reliability_threshold
+        return np.asarray(reliability()) >= reliability_threshold
     return None
 
 
@@ -361,7 +318,7 @@ def _visual_benchmark(*, identifier: str, form: str, reliability_threshold: Opti
     ``participant-mean``); the fit is ``_FIT``. The clip form also scores a subject that predicts the
     vertices of fsaverage5 itself (``units:fsaverage5``, ``VoxelBenchmark``'s direct path): its prediction of the
     93 test-set videos, with no fit (``_visual_direct``).
-    With ``reliability_threshold`` only the voxels whose split-half reliability on the
+    With ``reliability_threshold`` only the voxels whose reliability (``participant_reliability``) on the
     training-set videos is at least that value are scored, and the score is normalized by
     the reliability of each voxel on the test-set videos (``voxel_score``); without it every
     voxel is scored and the score is the median r.
@@ -402,11 +359,11 @@ def _visual_data(stimuli, reliability_threshold) -> dict:
     train, test_ids = _split(assembly, stimuli)
     ids = [str(stimulus_id) for stimulus_id in stimuli['stimulus_id']]
     mask = _select_voxels(reliability_threshold, None,
-                          lambda: _split_half_reliability(assembly, stimuli=train))
+                          lambda: participant_reliability(assembly, stimuli=train))
     target, ceiling = _participant_mean(assembly, ids), None
     if mask is not None:
         target = target[:, mask]
-        ceiling = np.clip(np.asarray(reliability_on_test_set(assembly), dtype=float)[mask], 0.0, 1.0)
+        ceiling = reliability_on_test_set(assembly)[mask]
     test = np.isin(np.asarray(ids, dtype=str), test_ids)
     return {'facts': {'n_videos_fitted': int((~test).sum()), 'n_videos_scored': int(test.sum())},
             'stimulus_id': ids, 'test': test, 'target': target, 'ceiling': ceiling, 'mask': mask,
@@ -451,7 +408,7 @@ def _visual_value(benchmark, r, part) -> tuple:
     part['voxel'] = {key: score.attrs[key] for key in _VOXEL_ATTRS if key in score.attrs}
     measured = part['ceiling'] is not None
     return (float(score) if measured else None, float(score.attrs['raw']),
-            float(score.attrs['ceiling']) if measured else None, {})
+            score.attrs['ceiling'] if measured else None, {})
 
 
 def _visual_stated(fitted, reliability_threshold) -> dict:
@@ -472,10 +429,10 @@ class Lahner2024BOLDMoments(BenchmarkBase):
             as its ``output_inputs`` allow. ``attrs['scored_inputs']`` names the
             inputs shown.
         sample_times_ms: the frames a stills-only subject sees from each clip.
-        ceiling: a measured noise ceiling; the score is then normalized by the
-            reliability of each voxel on the scored test-set videos (``voxel_score``).
-        reliability_threshold: score only the voxels whose split-half
-            reliability on the training-set videos is at least this value.
+        reliability_threshold: score only the voxels whose reliability
+            (``participant_reliability``) on the training-set videos is at least this
+            value, normalized by the reliability of each voxel on the scored test-set
+            videos (``voxel_score``). Without it the score is the raw correlation.
             Every variant fits on the training-set videos and scores the
             test-set videos (see the module docstring). The time-resolved
             class selects on the test-set videos instead.
@@ -488,7 +445,6 @@ class Lahner2024BOLDMoments(BenchmarkBase):
         self,
         channels: Sequence[str] = _VISUAL,
         sample_times_ms: List[float] = list(DEFAULT_SAMPLE_TIMES_MS),
-        ceiling: Optional[float] = None,
         reliability_threshold: Optional[float] = None,
         voxel_mask_fn: Optional[Callable[[], np.ndarray]] = None,
         *,
@@ -509,13 +465,14 @@ class Lahner2024BOLDMoments(BenchmarkBase):
         self._mask_rel: Optional[np.ndarray] = None
         self._ceiling_rel: Optional[np.ndarray] = None
         self._voxel_mask: Optional[np.ndarray] = None
+        measure = ('the raw correlation. No ceiling: none is measured.' if reliability_threshold is None else
+                   'the median r, squared with its sign, over the ceiling. Ceiling: the reliability of each voxel on '
+                   'the test-set videos, from the variance across the participants; each score states it.')
         super().__init__(
             identifier=identifier,
             version=2,
             parent='naturalistic',
-            ceiling=not_estimated('The fMRI responses of the participants. Measure: the raw correlation. '
-                                  'No ceiling: none is measured.')
-            if ceiling is None else Score(float(ceiling)),
+            ceiling=not_estimated(f'The fMRI responses of the participants. Measure: {measure}'),
             bibtex=BIBTEX,
         )
 
@@ -532,10 +489,10 @@ class Lahner2024BOLDMoments(BenchmarkBase):
         return self._stimulus_set
 
     def _mask_reliability(self) -> np.ndarray:
-        """The reliability that selects the voxels: ``_split_half_reliability`` on the
+        """The reliability that selects the voxels: ``participant_reliability`` on the
         training-set videos of the assembly (the videos the fit sees), computed once."""
         if self._mask_rel is None:
-            self._mask_rel = _split_half_reliability(self.assembly, stimuli=self._split()[0])
+            self._mask_rel = participant_reliability(self.assembly, stimuli=self._split()[0])
         return self._mask_rel
 
     def _ceiling_reliability(self) -> np.ndarray:
@@ -602,19 +559,9 @@ class Lahner2024BOLDMoments(BenchmarkBase):
 
     def _per_voxel_ceiling(self, mask):
         """The reliability on the scored test-set videos per scored voxel, a share of
-        variance; ``None`` without a measured ceiling.
-
-        Whole cortex and every variant without a measured ceiling hold
-        ``not_estimated()`` and take the scalar path. A voxel of the mask whose
-        reliability on the scored videos is at or below zero gets a reliability of zero
-        and stays in both medians of ``voxel_score``.
-        """
-        if not _ceiling_measured(self):
-            return None
-        rel = np.asarray(self._ceiling_reliability(), dtype=float)
-        if mask is not None:
-            rel = rel[np.asarray(mask, dtype=bool)]
-        return np.clip(rel, 0.0, 1.0)
+        variance; ``None`` without a reliability mask (whole cortex and the auditory
+        mask report the raw correlation)."""
+        return None if self._reliability_threshold is None else self._ceiling_reliability()[mask]
 
     def _features(self, subject):
         """``(features (n_videos, n_features), clip_ids, attrs)`` recorded through ``participate``.

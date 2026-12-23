@@ -44,8 +44,7 @@ separate benchmark.
 
 - They regress the continuous scanner time series of each run on the model's
   features placed at the video onsets and convolved with a response shape (the
-  double-gamma HRF). They report the raw correlation unless a ceiling is
-  passed.
+  double-gamma HRF). They report the raw correlation: they have no ceiling.
 - The folds hold out whole runs, not videos. Every participant saw every
   video (each training-set video 3 times, each test-set video 10 times: 4020
   events a participant). Under the participant-out rule (``RunBlocks``)
@@ -62,8 +61,8 @@ separate benchmark.
   videos that it lacks get no features: their events add nothing to the design,
   while the scanner responses to them stay in the scored time series.
 - The voxel mask from ``reliability_threshold=0.3`` is reliability of at least 0.3
-  on the 93 test-set videos of the GLM assembly (7209 voxels on the hosted
-  data). The GLM class selects on its training-set videos (3958 voxels), so the
+  on the 93 test-set videos of the GLM assembly (``reliability_on_test_set``).
+  The GLM class selects on its training-set videos, so the
   two classes' visual-ROI scores cover different voxels.
 
 ## Pipeline (per subject)
@@ -349,9 +348,6 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
         folds: the fold rule, ``RunBlocks(52)`` (default) or ``ParticipantRunBlocks(10)``.
         confounds: columns of the motion sidecar regressed out of each run's
             BOLD before the z-score (``MOTION_COLUMNS``); none by default.
-        ceiling: a scalar reliability (a share of variance); when given, the value
-            is the median r normalized by it in the unit of ``voxel_score``. Without
-            one the value is the raw correlation.
         reliability_threshold: score only the voxels whose GLM-beta reliability
             on the 93 test-set videos (``reliability_on_test_set``) is at least
             this value; both assemblies share the fsaverage5 voxels. This differs
@@ -368,7 +364,6 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
         channels: Sequence[str] = _VISUAL,
         folds=RunBlocks(52),
         confounds: Sequence[str] = (),
-        ceiling: Optional[float] = None,
         reliability_threshold: Optional[float] = None,
         voxel_mask_fn=None,
         *,
@@ -396,7 +391,7 @@ class Lahner2024BOLDMoments_timeresolved(BenchmarkBase):
             version=2,
             parent='naturalistic',
             ceiling=not_estimated('The scanner time series of the participants. Measure: the raw correlation. '
-                                  'No ceiling: none is given.') if ceiling is None else Score(float(ceiling)),
+                                  'No ceiling: none is measured.'),
             bibtex=BIBTEX,
         )
 

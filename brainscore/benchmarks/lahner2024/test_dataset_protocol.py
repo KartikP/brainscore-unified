@@ -12,10 +12,10 @@ from sklearn.linear_model import Ridge
 
 import brainscore
 import brainscore.benchmarks.lahner2024.benchmark as lahner
-from brainscore.benchmarks.lahner2024 import VISUAL_ROI_CEILING
+from brainscore.benchmarks import across_trial_variance
 from brainscore.benchmarks.lahner2024.benchmark import Lahner2024BOLDMoments
 from brainscore.benchmarks.lahner2024.benchmark import (
-    _split_half_reliability, boldmoments_test_set, reliability_on_test_set)
+    boldmoments_test_set, participant_reliability, reliability_on_test_set)
 from tests.lahner_synthetic import (
     CLIPS, GLM_CLIPS, GLM_REPS, N_VOXELS, TEST_CLIPS, Recorder, glm_assembly, glm_values,
     install, unit_values)
@@ -125,15 +125,27 @@ def test_a_benchmark_refuses_a_table_and_an_assembly_that_differ(monkeypatch, tm
     assert subject.seen == []
 
 
-def test_one_rule_gives_the_test_set_reliability():
-    """``reliability_on_test_set`` (the GLM ceilings; the time-resolved mask until its own
-    change) is ``_split_half_reliability`` on the test-set videos, and a call needs a
-    subset: no caller can compute on every video by default."""
-    assembly = glm_assembly()
-    np.testing.assert_array_equal(reliability_on_test_set(assembly),
-                                  _split_half_reliability(assembly, stimuli=TEST_CLIPS))
+def test_the_reliability_is_the_across_trial_variance_of_the_participants():
+    """``reliability_on_test_set`` (the GLM ceilings, the time-resolved mask) is ``participant_reliability`` on the
+    test-set videos, with the participants told apart by their coordinate, in any row order; a call needs a subset: no
+    caller can compute on every video by default."""
+    values = glm_values()
+    assembly = glm_assembly(values)
+    cube = values.reshape(GLM_REPS, len(GLM_CLIPS), N_VOXELS).transpose(1, 0, 2)      # videos x participants x voxels
+    expected = across_trial_variance(cube[[GLM_CLIPS.index(clip) for clip in TEST_CLIPS]], trials_are='participant')
+    np.testing.assert_allclose(reliability_on_test_set(assembly), expected, rtol=1e-6)
+    shuffled = assembly.isel(presentation=np.random.default_rng(0).permutation(assembly.sizes['presentation']))
+    np.testing.assert_allclose(reliability_on_test_set(shuffled), expected, rtol=1e-6)
+    assert reliability_on_test_set(assembly).attrs == {'status': 'lower_bound', 'estimator': 'across_trial_variance',
+                                                       'trials': 'participant'}
     with pytest.raises(TypeError):
-        _split_half_reliability(assembly)
+        participant_reliability(assembly)
+
+
+@pytest.mark.parametrize('rows', [slice(1, None), [0, *range(GLM_REPS * len(GLM_CLIPS))]])
+def test_a_participant_without_one_row_for_each_video_is_refused(rows):
+    with pytest.raises(ValueError, match='1 pairs have none or more than one'):
+        participant_reliability(glm_assembly().isel(presentation=rows), stimuli=GLM_CLIPS)
 
 
 @pytest.mark.parametrize('identifier, channels, regions', MASK_VARIANTS)
@@ -170,11 +182,11 @@ def test_one_fit_on_the_training_rows_and_r_on_the_test_rows(monkeypatch, tmp_pa
 @pytest.mark.parametrize('identifier, channels, regions', MASK_VARIANTS)
 def test_no_test_response_reaches_the_fit_or_the_mask(monkeypatch, tmp_path, identifier,
                                                       channels, regions):
-    """Random test-set betas leave the mask and the predictions equal; the score moves."""
+    """Other test-set betas (more noise) leave the mask and the predictions equal; the score moves."""
     values = glm_values()
     score, _, _, spy = _score(monkeypatch, tmp_path / 'a', identifier, channels, regions, values)
     other, _, _, other_spy = _score(monkeypatch, tmp_path / 'b', identifier, channels, regions,
-                                    _replace(values, TEST_CLIPS, seed=11))
+                                    values + _replace(np.zeros_like(values), TEST_CLIPS, seed=11) / 10)
     np.testing.assert_array_equal(other.attrs['unit_scores']['index'].values, score.attrs['unit_scores']['index'].values)
     np.testing.assert_array_equal(other_spy.fits[0][1], spy.fits[0][1])
     assert not np.array_equal(other.attrs['unit_scores']['r'].values[0], score.attrs['unit_scores']['r'].values[0])
@@ -186,9 +198,9 @@ def _fixed_mask_score(monkeypatch, folder, values):
     install(monkeypatch, folder, glm=values)
     mask = np.zeros(N_VOXELS, dtype=bool)
     mask[N_VOXELS - 200:] = True
-    return Lahner2024BOLDMoments(ceiling=VISUAL_ROI_CEILING, voxel_mask_fn=lambda: mask,
-                                 identifier='Lahner2024-fMRI-naturalistic')(
-        Recorder({'vision:video'}))
+    benchmark = Lahner2024BOLDMoments(reliability_threshold=0.3, identifier=VISUAL_ROI)
+    benchmark._voxel_mask = mask
+    return benchmark(Recorder({'vision:video'}))
 
 
 def test_ceilings_do_not_see_the_training_videos(monkeypatch, tmp_path):
@@ -217,9 +229,9 @@ def test_mask_from_the_training_videos_ceilings_from_the_test_videos(monkeypatch
     score, benchmark, _, _ = _score(monkeypatch, tmp_path / 'a', identifier, channels,
                                     regions, values)
     assembly = glm_assembly(values)
-    mask = _split_half_reliability(assembly, stimuli=CLIPS) >= 0.3
+    mask = np.asarray(participant_reliability(assembly, stimuli=CLIPS)) >= 0.3
     np.testing.assert_array_equal(score.attrs['unit_scores']['index'].values, np.flatnonzero(mask))
-    ceiling = np.clip(reliability_on_test_set(assembly)[mask], 0.0, 1.0)
+    ceiling = np.asarray(reliability_on_test_set(assembly))[mask]
     r = score.attrs['unit_scores']['r'].values[0]
     counts = np.isfinite(r)
     assert score.attrs['ceiling_aggregation'] == 'median_over_voxels' and score.attrs['normalized'] is True
@@ -227,9 +239,12 @@ def test_mask_from_the_training_videos_ceilings_from_the_test_videos(monkeypatch
     assert float(score.attrs['ceiling']) == pytest.approx(np.median(ceiling[counts]), rel=1e-12)
     m = np.median(r[counts])
     assert float(score) == pytest.approx(np.sign(m) * m ** 2 / np.median(ceiling[counts]), rel=1e-12)
-    # The class reports the constant; the voxel benchmark states the ceiling on each score only.
-    assert float(benchmark.ceiling) == (VISUAL_ROI_CEILING if identifier == MULTIMODAL_ROI else
-                                        pytest.approx(np.nan, nan_ok=True))
+    assert score.attrs['ceiling'].attrs == {'status': 'lower_bound', 'estimator': 'across_trial_variance',
+                                            'trials': 'participant'}
+    ends = sorted((np.sign(m) * m ** 2, min(1, float(score))))          # one participant mean: one value
+    assert score.attrs['interval'] == pytest.approx(ends, rel=1e-12)
+    # The benchmark states where the ceiling comes from; the number is on each score only.
+    assert np.isnan(float(benchmark.ceiling)) and 'Ceiling: the reliability' in benchmark.ceiling.attrs['reference']
 
 
 GLM_VARIANTS = [

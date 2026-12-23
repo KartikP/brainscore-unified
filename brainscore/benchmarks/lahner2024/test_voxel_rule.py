@@ -15,11 +15,10 @@ import pytest
 from sklearn.linear_model import Ridge
 
 from brainscore.benchmarks import region_score
-from brainscore.benchmarks.lahner2024 import VISUAL_ROI_CEILING
 from brainscore.benchmarks.lahner2024.benchmark import Lahner2024BOLDMoments
 from brainscore.benchmarks.lahner2024.benchmark_timeresolved import (
     Lahner2024BOLDMoments_timeresolved, RunBlocks)
-from brainscore.benchmarks.lahner2024.benchmark import _split_half_reliability
+from brainscore.benchmarks.lahner2024.benchmark import participant_reliability
 from brainscore.benchmarks.lahner2024.benchmark_timeresolved import TR_SEC
 from brainscore.temporal import double_gamma_hrf, hrf_convolve
 from tests.lahner_synthetic import (
@@ -87,22 +86,23 @@ def test_a_constant_voxel_in_the_region_is_left_out_and_counted(monkeypatch, tmp
 
 def test_with_a_measured_ceiling_a_voxel_without_r_is_left_out_and_one_at_zero_stays(monkeypatch, tmp_path):
     """Version 1 divided the shorter vector of finite r by every ceiling: a shape error
-    here. Version 2 leaves out the constant voxel (no r); the voxel whose reliability is at or
-    below zero stays in both medians, with a ceiling of 0. The test-set videos are
+    here. Version 2 leaves out the constant voxel (no r); the voxel whose reliability is
+    zero stays in both medians, with a ceiling of 0. The test-set videos are
     scored, and the ceilings come from them."""
     values = glm_values()
     constant = 20000
     values[:, constant] = 3.0
-    reliability = _split_half_reliability(glm_assembly(values), stimuli=TEST_CLIPS)
+    reliability = np.asarray(participant_reliability(glm_assembly(values), stimuli=TEST_CLIPS))
     reliable = [int(v) for v in np.flatnonzero(reliability > 0.3)[-30:]]
-    unreliable = int(np.flatnonzero((reliability <= 0) & (np.arange(N_VOXELS) < 1000))[0])
+    unreliable = int(np.flatnonzero((reliability == 0) & (np.arange(N_VOXELS) < 1000))[0])
     mask = mask_of(reliable + [constant, unreliable])
     install(monkeypatch, tmp_path, glm=values)
-    score = Lahner2024BOLDMoments(ceiling=VISUAL_ROI_CEILING, voxel_mask_fn=lambda: mask, identifier='Lahner2024-fMRI-naturalistic')(
-        Recorder({'vision:video'}))
+    benchmark = Lahner2024BOLDMoments(reliability_threshold=0.3, identifier='Lahner2024-fMRI-naturalistic-visualROI')
+    benchmark._voxel_mask = mask
+    score = benchmark(Recorder({'vision:video'}))
 
     expected = glm_expected_r(values, mask)
-    ceiling = np.clip(reliability[mask], 0.0, 1.0)
+    ceiling = reliability[mask]
     counts = ~np.isnan(expected)
     r = score.attrs['unit_scores']['r'].values[0]
     indices = list(np.flatnonzero(mask))
