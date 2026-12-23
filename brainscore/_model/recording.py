@@ -320,7 +320,7 @@ def _trials_to_assembly(trials, stimuli, layer: str, region: str):
         if trial is None or not trial.sizes['neuroid']:
             raise ValueError(
                 f'No activity reached layer {layer!r} while answering stimulus '
-                f'{stimuli["stimulus_id"].iloc[index]!r}; that input may not use it.')
+                f'{stimuli["stimulus_id"].tolist()[index]!r}; that input may not use it.')
     first = trials[0]
     # A clip keeps its time steps and a multi-image trial its parts: one extra dimension.
     extra = [dim for dim in first.dims if dim not in ('presentation', 'neuroid')]
@@ -629,7 +629,7 @@ class RecordingRequest:
                 layer_paths,
                 description=f"Composite region {region!r} output",
             )
-            labels = set(np.asarray(assembly['layer'].values).astype(str))
+            labels = set(np.asarray(assembly['layer'].values).astype(str).tolist())
             needed = [layer for layer in selector.required_layers if layer in layer_paths]
             missing = [layer for layer in needed if layer not in labels]
             if missing or labels - set(layer_paths):

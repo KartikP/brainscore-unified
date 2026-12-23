@@ -392,11 +392,16 @@ def test_a_participant_that_lacks_an_image_is_refused(packaged):
         brainscore.score(_model(), _benchmark(packaged), check_mem=False)
 
 
-def test_the_packaging_z_scores_each_session_and_averages_the_repetitions_that_have_data(tmp_path):
+def test_the_packaging_z_scores_each_session_and_averages_the_repetitions_that_have_data(tmp_path, monkeypatch):
     import nibabel
     from tests.nsd_stand_in import ORDER, make_source
+    shapes, open_memmap = [], np.lib.format.open_memmap
+    monkeypatch.setattr(np.lib.format, 'open_memmap',
+                        lambda *args, **kwargs: shapes.append(kwargs['shape']) or open_memmap(*args, **kwargs))
     betas = make_source(tmp_path / 'store', nibabel)
     package.main(['--source', str(tmp_path / 'store'), '--out', str(tmp_path / 'out')])
+    # a numpy integer in a shape makes a header that numpy 2 cannot read
+    assert len(shapes) == 2 and all(type(size) is int for shape in shapes for size in shape), shapes
 
     z = {key: (value - value.mean(axis=1, keepdims=True)) / value.std(axis=1, keepdims=True)
          for key, value in betas.items()}
@@ -983,7 +988,7 @@ def test_each_region_value_is_the_function_of_the_value_on_the_vertices_of_the_r
             values, medians = [], []
             for fold in range(5):
                 r, c = kept['r'][fold][region == name], kept['ceiling'][fold][region == name]
-                m = np.median(r[np.isfinite(r) & np.isfinite(c)])
+                m = float(np.median(r[np.isfinite(r) & np.isfinite(c)]))      # r is float32; the value is a float64
                 values.append(np.sign(m) * m ** 2 / np.median(c[np.isfinite(r) & np.isfinite(c)]))
                 medians.append(m)
             expected[name], raw[name] = np.mean(values), np.mean(medians)
@@ -1022,7 +1027,7 @@ def test_the_regions_partition_the_selected_vertices(packaged, all_vertices):
     names = dict(np.load(packaged / 'vertices.npz'))
     names['streams_names'] = names['streams_names'][::-1]
     np.savez(packaged / 'vertices.npz', **names)
-    with pytest.raises(ValueError, match='not the one of the table'):
+    with pytest.raises(ValueError, match="is '[A-Za-z]+' in vertices.npz, not '.*not the one of the table"):
         brainscore.score(_model(), _benchmark(packaged), check_mem=False)
     del names['streams_names']          # labels without their names: nothing to check them by
     np.savez(packaged / 'vertices.npz', **names)

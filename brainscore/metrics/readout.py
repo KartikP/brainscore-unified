@@ -33,6 +33,12 @@ from brainscore_core.supported_data_standards.brainio.assemblies import (
 __all__ = ['ProbabilitiesClassifier']
 
 
+def _as_float64(features) -> np.ndarray:
+    """The features as float64, for the scaler, the fit and each prediction. With float32 features the fit depends
+    on the numpy version (up to 4e-5 in a probability), and scikit-learn can stop on a dtype mismatch."""
+    return np.asarray(features, dtype=np.float64)
+
+
 class RatingRegressor:
     """Ridge regression readout for numeric answers (ratings).
 
@@ -47,12 +53,12 @@ class RatingRegressor:
         self._scaler = sklearn.preprocessing.StandardScaler()
 
     def fit(self, features, labels: Iterable) -> 'RatingRegressor':
-        X = self._scaler.fit_transform(np.asarray(features))
+        X = self._scaler.fit_transform(_as_float64(features))
         self._regressor.fit(X, np.asarray(list(labels), dtype=float))
         return self
 
     def predict(self, features) -> np.ndarray:
-        return self._regressor.predict(self._scaler.transform(np.asarray(features)))
+        return self._regressor.predict(self._scaler.transform(_as_float64(features)))
 
 
 class ProbabilitiesClassifier:
@@ -90,7 +96,7 @@ class ProbabilitiesClassifier:
             features: 2-D (presentation, neuroid) array or DataAssembly.
             labels: iterable of label strings, length == n_presentations.
         """
-        X = np.asarray(features)
+        X = _as_float64(features)
         self._scaler.fit(X)
         X = self._scaler.transform(X)
         y, self._label_mapping = self._labels_to_indices(list(labels))
@@ -118,7 +124,7 @@ class ProbabilitiesClassifier:
             raise RuntimeError(
                 "ProbabilitiesClassifier.predict_proba called before fit()."
             )
-        arr = np.asarray(features)
+        arr = _as_float64(features)
         if arr.ndim != 2:
             raise ValueError(
                 f"Expected 2-D (presentation, neuroid) features; "

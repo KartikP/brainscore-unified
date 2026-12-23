@@ -95,8 +95,8 @@ def test_assembly_and_stimulus_set_agree():
 
 def check_agrees(stimuli, assembly):
     """One row per stimulus, or one row per trial with a `repetition` coord, and the same ids."""
-    in_stimuli = list(np.asarray(stimuli['stimulus_id'].values).astype(str))
-    in_assembly = list(np.asarray(assembly['stimulus_id'].values).astype(str))
+    in_stimuli = np.asarray(stimuli['stimulus_id'].values).astype(str).tolist()
+    in_assembly = np.asarray(assembly['stimulus_id'].values).astype(str).tolist()
 
     assert len(set(in_stimuli)) == len(in_stimuli), 'duplicate stimulus_id in the stimulus set'
     try:            # repeated trials: one row per (stimulus_id, repetition)

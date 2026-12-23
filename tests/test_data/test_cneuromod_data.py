@@ -33,6 +33,16 @@ def test_each_tr_takes_the_event_that_holds_its_start_and_none_at_the_run_edges(
     assert rows.tolist() == [0, 0, -1, 1, 1, -1, -1, -1, -1]   # 2.98 ends trial 0; 12.0 starts after the last TR
 
 
+def test_a_region_that_the_participant_lacks_is_refused_with_the_names_of_its_regions(tmp_path):
+    from brainscore.data.cneuromod.data import load_trials
+    folder = tmp_path / 'sub-01' / 'ses-01'
+    folder.mkdir(parents=True)
+    xr.DataArray(np.zeros((1, 3)), dims=['presentation', 'neuroid'],
+                 coords={'region': ('neuroid', ['hV4', 'FFA', 'hV4'])}).to_netcdf(folder / 'trials.nc')
+    with pytest.raises(ValueError, match=r"no voxel of region 'V9' in .*; its regions are \['FFA', 'hV4'\]\."):
+        load_trials('sub-01', 'V9', root=tmp_path)
+
+
 def test_one_participant_writes_only_that_participant(source, tmp_path):
     out = _build('cneuromod-things', source, tmp_path, part='sub-02')
     assert sorted(p.name for p in out.glob('sub-*')) == ['sub-02']

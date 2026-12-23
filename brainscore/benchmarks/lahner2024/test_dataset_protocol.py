@@ -224,7 +224,7 @@ def test_mask_from_the_training_videos_ceilings_from_the_test_videos(monkeypatch
     assert score.attrs['ceiling_aggregation'] == 'median_over_voxels' and score.attrs['normalized'] is True
     assert score.attrs['n_voxels_excluded'] == int((~counts).sum())
     assert float(score.attrs['ceiling']) == pytest.approx(np.median(ceiling[counts]), rel=1e-12)
-    m = np.median(r[counts])
+    m = float(np.median(r[counts]))         # r is float32; the score is computed in float64
     assert float(score) == pytest.approx(np.sign(m) * m ** 2 / np.median(ceiling[counts]), rel=1e-12)
     # The class reports the constant; the voxel benchmark states the ceiling on each score only.
     assert float(benchmark.ceiling) == (VISUAL_ROI_CEILING if identifier == MULTIMODAL_ROI else

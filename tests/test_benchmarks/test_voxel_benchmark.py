@@ -61,6 +61,12 @@ def _value(benchmark, r, part):
     return float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), {}
 
 
+def _to_the_last_bit(value):
+    """One unit in the last place, for two runs that give ``_Extractor`` its rows in other groups: the matrix product
+    of a linear algebra library can depend, in the last bit, on the number of rows. Equal groups give equal bits."""
+    return pytest.approx(value, rel=0, abs=np.spacing(value))
+
+
 def _benchmark(participants=('p1', 'p2', 'p3'), data=_data):
     return VoxelBenchmark('made-up-voxel', region='IT', participants=participants, stimuli=_stimuli, data=data,
                           fit=_fit, value=_value, stated=lambda layers, fitted: {'layers': layers}, bibtex='')
@@ -290,8 +296,10 @@ def test_parts_go_to_consume_one_at_a_time_with_shared_stimuli():
             for name in dict.fromkeys(layers):
                 blocks[name] = values[:, layers == name]
         return add, lambda: (np.concatenate(list(blocks.values()), axis=1), np.repeat(list(blocks), 8))
-    joined = dict(stimuli=_stimuli, data=_data, fit=_fit, value=_value, bibtex='',
-                  stated=lambda layers, fitted: {'layers': layers})
+    fitted_on = []
+    joined = dict(stimuli=_stimuli, data=_data, value=_value, bibtex='',
+                  stated=lambda layers, fitted: {'layers': layers},
+                  fit=lambda features, layers, part: fitted_on.append(features) or _fit(features, layers, part))
     model = lambda: BrainScoreModel('made-up-voxel', extractor={'vision': _Extractor()},
                                     region_layer_map={'IT': CompositeSelector((('early', None), ('late', None)))})
     parts = brainscore.score(model(), VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), consume=consume,
@@ -299,7 +307,10 @@ def test_parts_go_to_consume_one_at_a_time_with_shared_stimuli():
     assert given == [(['early'], 40), (['late'], 40)] and parts.attrs['neuroid_parts'] == 2
     whole = brainscore.score(model(), VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), **joined),
                              check_mem=False)
-    assert float(parts).hex() == float(whole).hex() and parts.attrs['layers'] == whole.attrs['layers'] == ['early', 'late']
+    of_parts, of_whole = fitted_on
+    assert of_parts.dtype == of_whole.dtype and np.array_equal(of_parts, of_whole)      # the fit gets equal features
+    assert float(parts).hex() == float(whole).hex()
+    assert parts.attrs['layers'] == whole.attrs['layers'] == ['early', 'late']
 
 
 # Repairs of the outside review of stage 1 (F5, F6, F15).
@@ -600,7 +611,7 @@ def test_a_response_that_does_not_answer_each_stimulus_once_is_refused():
     with pytest.raises(ValueError, match='exactly once'):
         brainscore.score(_answering(lambda shown: IMAGES[0]), _benchmark(), check_mem=False)
     answered = brainscore.score(_answering(lambda shown: shown), _benchmark(), check_mem=False)
-    assert float(answered) == float(brainscore.score(_model(), _benchmark(), check_mem=False))
+    assert float(answered) == _to_the_last_bit(float(brainscore.score(_model(), _benchmark(), check_mem=False)))
 
 
 
@@ -714,7 +725,7 @@ def test_parts_go_to_consume_in_the_order_of_their_first_answer():
     score = brainscore.score(LateFirst(), benchmark(layers_per_pass=1, consume=consume), check_mem=False)
     whole = brainscore.score(_two_layer_model(), benchmark(consume=_joined_consumer), check_mem=False)
     assert given == ['early', 'late'] and score.attrs['layers'] == ['early', 'late']
-    assert float(score).hex() == float(whole).hex()
+    assert float(score) == _to_the_last_bit(float(whole))           # ``early`` came as 39 rows and 1 row
 
 
 def _joined_consumer(stimuli=None, parts=None):
