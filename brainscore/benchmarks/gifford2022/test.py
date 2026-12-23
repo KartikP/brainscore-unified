@@ -169,11 +169,14 @@ def test_participants_with_no_time_point_in_common_keep_their_values_and_state_n
     assert 'peak_time_ms' not in stated and 'window_means' not in stated
 
 
-def test_one_fit_for_every_participant_gives_each_the_value_of_its_own_fit(packaged, monkeypatch):
-    """The search chooses the same band weights and penalty for each point (equal bit for bit); the refit of the
-    weights multiplies by another count of points and rounds otherwise in float32. On these made-up kernels of
-    rank 8 a small penalty makes that rounding large: about 1e-5 of the value (the report states the measured
-    difference on real data)."""
+@pytest.mark.parametrize('lowest, tolerance', [(0, None), (0.1, eeg_benchmark.ONE_FIT_TOLERANCE)])
+def test_one_fit_for_every_participant_gives_each_the_value_of_its_own_fit(packaged, monkeypatch, lowest, tolerance):
+    """The search chooses the same band weights and penalty for each point (equal bit for bit), with every penalty of
+    the benchmark. The refit of the weights multiplies by another count of points and rounds otherwise in float32, as
+    the matrix library of numpy does it. These made-up kernels have rank 8, so with a penalty near 0 the refit is
+    almost singular and makes that rounding large (1e-5 to 1e-4 of the value; 6e-11 of a prediction in float64). So the
+    values are compared with the penalties from 0.1 up, within the tolerance that the benchmark states (measured there:
+    2e-8 or less with OpenBLAS and with Accelerate)."""
     from himalaya.kernel_ridge import MultipleKernelRidgeCV
     models, fit = [], MultipleKernelRidgeCV.fit
 
@@ -181,15 +184,17 @@ def test_one_fit_for_every_participant_gives_each_the_value_of_its_own_fit(packa
         models.append(self)
         return fit(self, *arguments, **options)
     monkeypatch.setattr(MultipleKernelRidgeCV, 'fit', keep)
+    monkeypatch.setattr(eeg_benchmark, 'ALPHAS', tuple(alpha for alpha in eeg_benchmark.ALPHAS if alpha >= lowest))
     both = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
     for place, name in enumerate(('sub-01', 'sub-02')):
         alone = brainscore.score(_model(), _benchmark(packaged, (name,)), check_mem=False)
-        assert both.attrs['per_participant'][name]['value'] == pytest.approx(float(alone), rel=1e-4)
         width = models[-1].best_alphas_.shape[0]
-        for fact in ('best_alphas_', 'cv_scores_'):
+        for fact in ('best_alphas_', 'cv_scores_', 'deltas_'):
             joint = np.asarray(getattr(models[0], fact))
             joint = joint[place * width:(place + 1) * width] if joint.ndim == 1 else joint[:, place * width:(place + 1) * width]
-            assert np.array_equal(joint, np.asarray(getattr(models[-1], fact)))
+            assert np.array_equal(joint, np.asarray(getattr(models[-1], fact))), fact
+        if tolerance is not None:
+            assert both.attrs['per_participant'][name]['value'] == pytest.approx(float(alone), rel=0, abs=tolerance)
 
 
 def test_the_fit_folds_keep_a_concept_on_one_side_and_never_see_a_test_image(packaged, monkeypatch):
