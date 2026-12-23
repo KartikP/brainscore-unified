@@ -551,5 +551,8 @@ def score(model_identifier, benchmark_identifier,
     result.attrs['compatibility'] = compatibility.as_attrs()
     result.attrs['memory_check'] = memory_check
     record_replaced_answers(result, received)
+    if isinstance(received, LegacyBenchmarkFacade):
+        from .benchmarks._legacy_ceilings import state_legacy_ceiling
+        state_legacy_ceiling(result, benchmark_id)
     return result
 

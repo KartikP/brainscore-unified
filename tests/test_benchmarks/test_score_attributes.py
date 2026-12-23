@@ -96,7 +96,8 @@ def test_no_unified_benchmark_writes_the_common_attributes_by_hand():
     files = [*root.joinpath('benchmarks').rglob('*.py'), *root.joinpath('harnesses').rglob('*.py')]
     offenders = []
     for path in files:
-        if path.name == '_score.py' or plugin_test(path):
+        # _legacy_ceilings.py adds a statement to the ceiling of a 2.0 score, which benchmark_score did not make.
+        if path.name in ('_score.py', '_legacy_ceilings.py') or plugin_test(path):
             continue
         for node in ast.walk(ast.parse(path.read_text())):
             # score.attrs['raw'] = ... / score.attrs['ceiling'] = ...

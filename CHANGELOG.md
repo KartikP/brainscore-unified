@@ -12,6 +12,8 @@ Any other change of a public name, of behavior or of the score of an existing pa
 - The value of `NodeKit.DriftingGabor` is `sign(r) * r ** 2 / F`, with F from the variance across the participants, and
   the score states an interval. Before: r over the mean correlation of a participant with the others. Do not compare a
   value of the old formula with a new one.
+- `brainscore.score` states what the ceiling of a Brain-Score 2.0 benchmark is (`status`, `estimator` and `trials` in
+  `score.attrs['ceiling'].attrs`), for the benchmarks whose estimator is known. No value changes.
 
 ## 0.3.0rc2 (2026-12-22)
 
