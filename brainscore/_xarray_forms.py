@@ -16,13 +16,24 @@ def levels_are_coordinates() -> bool:
     return 'create_index' in inspect.signature(xr.DataArray.stack).parameters
 
 
+def _holds(dtype, labels) -> bool:
+    """Whether each of ``labels``, an array, stays equal when it is cast to ``dtype``."""
+    import numpy as np
+    try:
+        with np.errstate(invalid='ignore', over='ignore'):
+            return labels.astype(dtype).tolist() == labels.tolist()
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 def with_multi_index(assembly, dim: str, index):
     """``assembly``, of its own class, with the ``pandas.MultiIndex`` ``index`` as the index of ``dim``, in place of
     the index of ``dim`` and its levels.
 
     On a later xarray the levels stand where the replaced index stood, as on xarray 2022.3.0, and a level keeps the
-    dtype of the coordinate that it replaces. A text level gets the width of its own values, as a level made from a
-    list of them has. A level that replaces nothing has the dtype that xarray reads from ``index``.
+    dtype of the coordinate that it replaces, if that dtype holds each new label exactly. A text level gets the width
+    of its own values, as a level made from a list of them has. Any other level has the dtype that xarray reads from
+    ``index``.
     """
     if not levels_are_coordinates():
         return assembly.assign_coords({dim: index})
@@ -35,9 +46,11 @@ def with_multi_index(assembly, dim: str, index):
     dtypes = dict(new.level_coords_dtype)
     for name in dtypes:
         if name in old and name in variables:
-            dtype = variables[name].dtype
-            dtypes[name] = (np.asarray(index.unique(name).tolist(), dtype=str).dtype
-                            if getattr(dtype, 'kind', None) == 'U' else dtype)
+            dtype, labels = variables[name].dtype, np.asarray(index.unique(name))
+            if getattr(dtype, 'kind', None) == 'U':
+                dtype = labels.astype(str).dtype
+            if _holds(dtype, labels):
+                dtypes[name] = dtype
     new = xr.indexes.PandasMultiIndex(index, dim, level_coords_dtype=dtypes)
     levels, coords = new.create_variables(), {}
     for name, variable in variables.items():

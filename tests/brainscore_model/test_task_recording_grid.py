@@ -668,8 +668,11 @@ def test_a_trial_with_other_coordinates_stops_the_task_after_its_pass():
 
 from types import SimpleNamespace as _Namespace  # noqa: E402
 
+import pandas as _pd  # noqa: E402
 import xarray as _xr  # noqa: E402
 
+from brainscore_core.supported_data_standards.brainio.assemblies import (  # noqa: E402
+    NeuroidAssembly as _NeuroidAssembly)
 from tests.xarray_pin_support import (  # noqa: E402
     LaterForm, check_pin, later_form_recording, neuroids, one_layer, outcome, patched, pin_names)
 
@@ -718,3 +721,26 @@ def test_xarray_later_form_trials_of_other_stimuli_have_the_same_axes(form):
     _same_axes(form(later_form_recording(stimuli=('a',))), form(later_form_recording(stimuli=('b',))))
     with pytest.raises(ValueError, match="Trials gave different 'neuroid(_id)?' coordinates on"):
         _same_axes(form(later_form_recording(stimuli=('a',))), form(later_form_recording(stimuli=('b',), unit='1')))
+
+
+@pytest.mark.parametrize('old, new', [
+    (np.array([b'm', b'n']), ['longer', 'label']),
+    (np.array([1, 2]), ['one', 'two']),
+    (np.array([1, 2]), ['1', '2']),
+    (np.array([1, 2]), [1.5, 2.]),
+    (np.array([1, 2], dtype=np.int8), [1, 300]),
+    (np.array([1., 2.], dtype=np.float32), [0.1, 2.]),
+    (np.array(['m', 'n']), [1, 2]),
+    (np.array(['m', 'n']), ['longer', 'label']),
+    (np.array(['m', 'n'], dtype=object), ['longer', 'label']),
+], ids=['bytes_to_text', 'numbers_to_text', 'numbers_to_digits', 'numbers_to_fractions', 'small_to_large_numbers',
+        'narrow_to_wide_fractions', 'text_to_numbers', 'text_to_text', 'objects_to_text'])
+def test_xarray_later_form_a_level_shows_the_labels_of_its_index(old, new):
+    """A new level takes the dtype of the old one only where that dtype holds each label."""
+    from brainscore._xarray_forms import with_multi_index
+    units = _NeuroidAssembly(np.zeros((1, 2)), dims=['presentation', 'neuroid'], coords={
+        'stimulus_id': ('presentation', ['a']), 'label': ('neuroid', old), 'neuroid_num': ('neuroid', [0, 1])})
+    index = _pd.MultiIndex.from_arrays([new, [0, 1]], names=['label', 'neuroid_num'])
+    result = with_multi_index(units, 'neuroid', index)
+    assert result['label'].values.tolist() == new == result.indexes['neuroid'].get_level_values('label').tolist()
+    assert [type(value) for value in result['label'].values.tolist()] == [type(value) for value in new]

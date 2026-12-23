@@ -97,3 +97,12 @@ def test_a_relabel_keeps_a_level_of_objects_and_the_width_of_numbers():
     for name in ('layer', 'neuroid_num'):
         assert result[name].dtype == units[name].dtype, name
         np.testing.assert_array_equal(result[name].values, units[name].values)
+
+
+def test_a_relabel_does_not_cut_a_label_to_the_width_of_the_bytes_that_it_replaces():
+    units = NeuroidAssembly(np.zeros((1, 2)), coords={
+        'stimulus_id': ('presentation', ['a']), 'model': ('neuroid', np.array([b'm', b'm'])),
+        'layer': ('neuroid', ['l1', 'l2']), 'neuroid_num': ('neuroid', [0, 0])}, dims=['presentation', 'neuroid'])
+    result = labelled(units, 'longer-model')
+    assert result['model'].values.tolist() == ['longer-model'] * 2
+    assert result.indexes['neuroid'].get_level_values('model').tolist() == ['longer-model'] * 2
