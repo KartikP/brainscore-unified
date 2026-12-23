@@ -517,16 +517,56 @@ phase_notebooks() {
         --out "$QUAL/notebooks" --timeout 180 --jobs "${UMI_NOTEBOOK_JOBS:-4}"
 }
 
+# Print the path of the requirements install/$1 of an OpenPI job for this run. A line of a
+# package that v2-constraints.txt also names repeats that file, so it takes the version of
+# the constraints file of this run. The other pins belong to the OpenPI jobs, which were
+# tested with those versions only: a constraints file with another version stops the run.
+# The copies are written only when a line changes.
+openpi_requirements() {
+    local constraints list source=$WORK/unified/install folder=$QUAL/openpi-requirements changed=0 refused=0
+    constraints=$(constraints_file) || exit 1
+    mkdir -p "$folder"
+    for list in openpi-client-tests.txt openpi-instrumentation-tests.txt; do
+        [ "$list" = "$1" ] || [ "$list" = openpi-client-tests.txt ] || continue    # "$1" can include the client list
+        awk -v list="$list" '
+            function key(name) { name = tolower(name); gsub(/[-_.]+/, "-", name); return name }
+            { name = "" }
+            match($0, /^[A-Za-z0-9._-]+==[^ \t;#]+/) {
+                split(substr($0, 1, RLENGTH), pin, "=="); name = key(pin[1]); rest = substr($0, RLENGTH + 1)
+            }
+            part == "default" { if (name != "") shared[name] = 1; next }
+            part == "selected" { if (name != "") version[name] = pin[2]; next }
+            name != "" && (name in version) && version[name] != pin[2] {
+                if (name in shared) { print pin[1] "==" version[name] rest; next }
+                print "  " list ": " pin[1] "==" pin[2] ", constraints file: " version[name] > "/dev/stderr"
+                refused = 1
+            }
+            { print }
+            END { exit refused }
+        ' part=default "$source/v2-constraints.txt" part=selected "$WORK/$constraints" part=list "$source/$list" \
+            > "$folder/$list" || refused=1
+        cmp -s "$source/$list" "$folder/$list" || changed=1
+    done
+    [ "$refused" = 0 ] || die "$UMI_CONSTRAINTS disagrees with the pins that only the OpenPI jobs have (above); set them in unified/install/$1 and its -r file to versions that work with OpenPI, or use a constraints file without these packages"
+    if [ "$changed" = 1 ]; then
+        echo "$folder/$1"
+    else
+        rm -r "$folder"
+        echo "unified/install/$1"
+    fi
+}
+
 phase_openpi_client_install() {
     cd "$WORK"
-    local constraints
+    local constraints requirements
     constraints=$(constraints_file)
-    "$PYTHON" -m pip install -c "$constraints" ./core \
-        -r unified/install/openpi-client-tests.txt
+    requirements=$(openpi_requirements openpi-client-tests.txt)
+    "$PYTHON" -m pip install -c "$constraints" ./core -r "$requirements"
     "$PYTHON" -m pip check
 }
 
 phase_openpi_checkout() {
+    openpi_requirements openpi-instrumentation-tests.txt > /dev/null    # stop before the large installs
     fetch_clone openpi "$OPENPI_REPOSITORY" "$OPENPI_REVISION"
 }
 
@@ -538,10 +578,10 @@ phase_openpi_torch() {
 
 phase_openpi_instrumentation_install() {
     cd "$WORK"
-    local constraints
+    local constraints requirements
     constraints=$(constraints_file)
-    "$PYTHON" -m pip install -c "$constraints" ./core \
-        -r unified/install/openpi-instrumentation-tests.txt
+    requirements=$(openpi_requirements openpi-instrumentation-tests.txt)
+    "$PYTHON" -m pip install -c "$constraints" ./core -r "$requirements"
     "$PYTHON" -m pip check
 }
 

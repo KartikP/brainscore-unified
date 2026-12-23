@@ -88,7 +88,9 @@ unified/install/run_candidate.sh --work /path/to/new-folder --venv /path/to/new-
   --constraints install/my-constraints.txt --python python3.11 all
 ```
 
-The inputs `torch_index` and `setuptools_version` (`--torch-index`, `--setuptools`) change the index of the torch wheels and the setuptools that builds the packages. The bounds in the `pyproject.toml` of the four repositories still apply, and the two OpenPI lists in `install/` must agree with the constraints file.
+The inputs `torch_index` and `setuptools_version` (`--torch-index`, `--setuptools`) change the index of the torch wheels and the setuptools that builds the packages. The bounds in the `pyproject.toml` of the four repositories still apply, so a branch can need wider bounds.
+
+In the two OpenPI jobs, the packages of `install/v2-constraints.txt` take their version from the constraints file. The other pins of the two OpenPI lists (such as `pytest`, `pydantic` and `jax`) stay as they are, because the jobs were tested with those versions only. If the constraints file names another version of one of them, as the full lock does, the OpenPI jobs stop and name each such package: change these pins on the branch, or use a constraints file without these packages.
 
 Check that the pins agree. `check_pins.py` fails when the pin sites name different core commits, or when the vision or language commit of `peer-revisions.json` has other code than the source it reads (`requirements-v2.txt` and `.github/` of the peer may differ):
 

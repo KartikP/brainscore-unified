@@ -258,6 +258,7 @@ def test_resolve_refuses_an_unknown_branch(tmp_path, value):
 
 CPU_INDEX = 'https://download.pytorch.org/whl/cpu'
 CONSTRAINTS = 'unified/install/v2-constraints.txt'
+OPENPI_LISTS = ('openpi-client-tests.txt', 'openpi-instrumentation-tests.txt')
 INSTALL_PHASES = ('build', 'example', 'torch', 'install', 'openpi-client-install', 'openpi-torch',
                   'openpi-instrumentation-install')
 
@@ -270,7 +271,8 @@ def _commands(tmp_path: Path, *arguments, phases=INSTALL_PHASES, files=None, **e
         folder.mkdir(parents=True)
     (work / 'wheels' / 'brainscore-1.whl').touch()
     (work / 'example-wheels' / 'example-1.whl').touch()
-    shutil.copy(ROOT / 'install' / 'v2-constraints.txt', work / 'unified' / 'install')
+    for name in ('v2-constraints.txt', *OPENPI_LISTS):
+        shutil.copy(ROOT / 'install' / name, work / 'unified' / 'install')
     for name, text in (files or {}).items():
         (work / 'unified' / name).write_text(text)
     for name, body in (('uname', 'echo Linux'), ('python', f'echo "python $*" >> "{log}"'),
@@ -288,7 +290,8 @@ def _commands(tmp_path: Path, *arguments, phases=INSTALL_PHASES, files=None, **e
     return log.read_text().splitlines(), result
 
 
-def _expected(*, constraints=CONSTRAINTS, torch='2.6.0', torchvision='0.21.0', index=CPU_INDEX, setuptools='68.2.2'):
+def _expected(*, constraints=CONSTRAINTS, torch='2.6.0', torchvision='0.21.0', index=CPU_INDEX, setuptools='68.2.2',
+              instrumentation='unified/install/openpi-instrumentation-tests.txt'):
     pip, wheel = 'python -m pip', 'python -m build --wheel --no-isolation --outdir'
     return [
         f'{pip} install build setuptools=={setuptools} wheel',
@@ -299,7 +302,7 @@ def _expected(*, constraints=CONSTRAINTS, torch='2.6.0', torchvision='0.21.0', i
         f'{pip} install --no-deps example-wheels/example-1.whl', f'{pip} check', f'{pip} freeze',
         f'{pip} install -c {constraints} ./core -r unified/install/openpi-client-tests.txt', f'{pip} check',
         f'{pip} install torch=={torch} --index-url {index}',
-        f'{pip} install -c {constraints} ./core -r unified/install/openpi-instrumentation-tests.txt', f'{pip} check']
+        f'{pip} install -c {constraints} ./core -r {instrumentation}', f'{pip} check']
 
 
 @pytest.mark.parametrize('env', [{}, dict.fromkeys(
@@ -320,21 +323,99 @@ def test_a_choice_reaches_each_install_command(tmp_path, by_option):
         'install/other.txt': 'numpy==2.5.5\ntorch==2.16.0  # a comment\ntorchvision==0.29.2\n'})
     assert result.returncode == 0, result.stderr
     assert commands == _expected(constraints='unified/install/other.txt', torch='2.16.0', torchvision='0.29.2',
-                                 index='https://example.org/whl', setuptools='82.0.1')
+                                 index='https://example.org/whl', setuptools='82.0.1',
+                                 instrumentation=f'{tmp_path}/work/qualification/openpi-requirements/{OPENPI_LISTS[1]}')
 
 
 def test_a_full_lock_is_read_without_its_cuda_builds(tmp_path):
     lock = next((ROOT / 'install').glob('lock-linux-*.txt')).read_text()
-    commands, result = _commands(tmp_path, '--constraints', 'install/lock.txt', files={'install/lock.txt': lock})
+    commands, result = _commands(tmp_path, '--constraints', 'install/lock.txt', files={'install/lock.txt': lock},
+                                 phases=('build', 'example', 'torch', 'install'))
     assert result.returncode == 0, result.stderr
     pins = dict(line.split('+')[0].split('==') for line in lock.splitlines() if line.startswith(('torch==', 'torchvision==')))
-    assert commands == _expected(constraints='constraints-without-cuda.txt', **pins)
+    assert commands == _expected(constraints='constraints-without-cuda.txt', **pins)[:len(commands)]
+    assert commands[-1] == 'python -m pip freeze'
     written = (tmp_path / 'work' / 'constraints-without-cuda.txt').read_text().splitlines()
     kept = [line for line in lock.splitlines() if not line.startswith('--extra-index-url')]
     assert len(kept) == len(lock.splitlines()) - 1
     changed = {old: new for old, new in zip(kept, written, strict=True) if old != new}
     assert changed and all(old.rsplit('+cu', 1)[0] == new for old, new in changed.items()), changed
     assert (tmp_path / 'work' / 'unified' / 'install' / 'lock.txt').read_text() == lock
+
+
+def _pins(path: Path) -> dict:
+    """``{name: version}`` of a requirements file and of the files that it includes."""
+    pins = {}
+    for line in path.read_text().splitlines():
+        if line.startswith('-r '):
+            pins.update(_pins(path.parent / line[3:].strip()))
+        elif '==' in line and not line.startswith('#'):
+            name, version = line.split()[0].split('==')
+            pins[name.lower().replace('_', '-')] = version.split('+cu')[0]
+    return pins
+
+
+def _openpi_requirements(tmp_path: Path, constraints: str, *, files=None):
+    """The requirements that pip gets in the two OpenPI jobs with ``constraints`` as the selected file."""
+    effective = {}
+    for name, phase in zip(OPENPI_LISTS, ('openpi-client-install', 'openpi-instrumentation-install'), strict=True):
+        folder = tmp_path / phase
+        folder.mkdir()
+        commands, result = _commands(folder, '--constraints', 'install/selected.txt', phases=[phase],
+                                     files={'install/selected.txt': constraints, **(files or {})})
+        assert result.returncode == 0, result.stderr
+        effective[name] = folder / 'work' / commands[0].split(' -r ')[1]
+        assert effective[name].name == name
+    return effective
+
+
+@pytest.mark.parametrize('change', [
+    {'xarray': '2026.9.0'}, {'torch': '2.16.0', 'torchvision': '0.29.2'}, {'importlib-metadata': '8.7.0'}],
+    ids=['xarray alone', 'another torch', 'a pin of the client list'])
+def test_the_openpi_requirements_follow_the_selected_file(tmp_path, change):
+    text = (ROOT / 'install' / 'v2-constraints.txt').read_text()
+    pins = _pins(ROOT / 'install' / 'v2-constraints.txt')
+    for name, version in change.items():
+        text = text.replace(f'{name}=={pins[name]}\n', f'{name}=={version}\n')
+    selected = {**pins, **change}
+    for name, path in _openpi_requirements(tmp_path, text).items():
+        present, effective = _pins(ROOT / 'install' / name), _pins(path)
+        assert effective == {**present, **{key: value for key, value in change.items() if key in present}}
+        assert {key: selected[key] for key in effective if key in selected}.items() <= effective.items()
+        # Each other line is the present one: the client commit, the comments and the included file.
+        lines = zip((ROOT / 'install' / name).read_text().splitlines(), path.read_text().splitlines(), strict=True)
+        assert {old.split('==')[0] for old, new in lines if old != new} <= set(change)
+
+
+def test_a_full_lock_stops_the_openpi_jobs_early_at_the_pins_that_only_they_have(tmp_path):
+    """The two lists were tested with their own versions only, so the script does not choose another one."""
+    lock_file = next((ROOT / 'install').glob('lock-linux-*.txt'))
+    lock, shared = _pins(lock_file), _pins(ROOT / 'install' / 'v2-constraints.txt')
+    for name, phase in zip(OPENPI_LISTS, ('openpi-client-install', 'openpi-checkout'), strict=True):
+        folder = tmp_path / phase
+        folder.mkdir()
+        differing = {key: version for key, version in _pins(ROOT / 'install' / name).items()
+                     if key in lock and key not in shared and lock[key] != version}
+        commands, result = _commands(folder, '--constraints', 'install/lock.txt', phases=[phase],
+                                     files={'install/lock.txt': lock_file.read_text()})
+        assert differing and result.returncode == 1 and commands == []
+        *lines, message = result.stderr.splitlines()
+        assert {line.split(': ', 1)[1] for line in lines} == {
+            f'{key}=={version}, constraints file: {lock[key]}' for key, version in differing.items()}
+        assert 'install/lock.txt disagrees with the pins that only the OpenPI jobs have' in message
+
+
+def test_a_full_lock_is_accepted_when_the_branch_sets_the_openpi_pins_to_it(tmp_path):
+    lock_file = next((ROOT / 'install').glob('lock-linux-*.txt'))
+    lock, lists = _pins(lock_file), {}
+    for name in OPENPI_LISTS:
+        text = (ROOT / 'install' / name).read_text()
+        for key, version in _pins(ROOT / 'install' / name).items():
+            text = text.replace(f'{key}=={version}\n', f'{key}=={lock.get(key, version)}\n')
+        lists[f'install/{name}'] = text
+    for path in _openpi_requirements(tmp_path, lock_file.read_text(), files=lists).values():
+        effective = _pins(path)
+        assert {key: lock[key] for key in effective if key in lock}.items() <= effective.items()
 
 
 @pytest.mark.parametrize('phase', ['torch', 'install', 'openpi-client-install', 'openpi-torch',
