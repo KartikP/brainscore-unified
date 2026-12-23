@@ -87,8 +87,17 @@ def test_an_untagged_nan_ceiling_is_refused(ceiling):
         benchmark_score(_benchmark(Score(float('nan'))), raw=0.4, metric='r')
 
 
+def _without_statement(ceiling):
+    """A copy of ``ceiling`` that lost its ``attrs``, as arithmetic gives it on xarray 2022.3.0. A later xarray keeps
+    them, so the case does not come from arithmetic."""
+    bare = ceiling.copy()
+    bare.attrs = {}
+    return bare
+
+
 @pytest.mark.parametrize('ceiling', [
-    0.8, 1, Score(0.8), Score(1.0), stated(0.8) * 1, np.float64(0.8), Score(0.8, attrs={'status': 'measured'})])
+    0.8, 1, Score(0.8), Score(1.0), _without_statement(stated(0.8)), np.float64(0.8),
+    Score(0.8, attrs={'status': 'measured'})])
 def test_a_ceiling_that_does_not_say_what_it_is_is_refused(ceiling):
     for benchmark, passed in ((_benchmark(not_estimated('a stand-in reference')), ceiling), (_benchmark(ceiling), None)):
         with pytest.raises(ValueError, match=r'does not say what it is .*across_trial_variance.*keep_attrs=True'):
