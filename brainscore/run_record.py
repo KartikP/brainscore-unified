@@ -137,7 +137,8 @@ class PayloadCodec:
                       'columns': self.encode(list(value.columns)),
                       'index': self.encode(list(value.index)),
                       'data': self.encode(value.to_numpy()), 'attrs': self.encode(value.attrs),
-                      'dtypes': [str(t) for t in value.dtypes]}
+                      # A text column is 'object' on pandas 2 and 'str' on pandas 3: one record form for both.
+                      'dtypes': ['object' if str(t) == 'str' else str(t) for t in value.dtypes]}
             if isinstance(value, StimulusSet):
                 result['identifier'] = getattr(value, 'identifier', None)
                 result['stimulus_paths'] = self.encode({key: Path(path) for key, path in
@@ -203,8 +204,10 @@ class PayloadCodec:
             import pandas as pd
             from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
             classes = {'DataFrame': pd.DataFrame, 'StimulusSet': StimulusSet}
-            result = classes[value['$frame']](self.decode(value['data']),
-                        columns=self.decode(value['columns']), index=self.decode(value['index']))
+            data = self.decode(value['data'])
+            # Objects stay objects until each column gets its dtype: pandas 3 else reads text and turns None into NaN.
+            result = classes[value['$frame']](data, columns=self.decode(value['columns']),
+                        index=self.decode(value['index']), dtype=object if data.dtype.hasobject else None)
             for column, dtype in zip(result.columns, value.get('dtypes', [])):
                 result[column] = result[column].astype(dtype)
             result.attrs.update(self.decode(value['attrs']))

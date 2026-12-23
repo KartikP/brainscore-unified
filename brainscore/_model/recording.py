@@ -367,7 +367,7 @@ def _stimulus_coordinates(stimuli):
     # Only a column that holds a zero-dimensional array is rebuilt; every other column keeps its values.
     single = pd.DataFrame({column: [one(value) for value in values]
                            if any(isinstance(value, np.ndarray) and value.ndim == 0 for value in values)
-                           else values
+                           else pd.Series(values, dtype=stimuli[column].dtype)      # None stays None on pandas 3
                            for column, values in ((column, stimuli[column].values) for column in stimuli.columns)})
     kept = _presentation(single)
     return kept, [column for column in stimuli.columns if column not in kept]

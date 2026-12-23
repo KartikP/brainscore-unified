@@ -1023,3 +1023,27 @@ def test_an_old_models_label_answer_is_recorded_unless_its_labels_are_bytes(tmp_
     decoded = codec.decode(codec.encode(stored))
     assert list(decoded['raw_answer'].values) == labels
     assert decoded.attrs == stored.attrs
+
+
+def test_a_table_has_one_record_form_in_each_text_dtype(tmp_path):
+    """A text column is recorded as object, and a missing text comes back as None. pandas 2.3 has the text dtype of
+    pandas 3 behind an option."""
+    import pandas as pd
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    from brainscore.run_record import PayloadCodec
+
+    def table(label):
+        made = StimulusSet({'stimulus_id': ['a', 'b'], 'label': label, 'n': [1, 2], 'level': [0.5, np.nan]})
+        made.identifier, made.stimulus_paths = 'two', {}
+        return made
+    codec, columns = PayloadCodec(tmp_path), {'stimulus_id': object, 'label': object, 'n': 'int64', 'level': 'float64'}
+    with pd.option_context('future.infer_string', False):
+        expected, with_a_gap = codec.encode(table(['x', 'y'])), codec.encode(table(['x', None]))
+    with pd.option_context('future.infer_string', True):
+        made = table(['x', 'y'])
+        assert isinstance(made['label'].dtype, pd.StringDtype)
+        assert codec.encode(made) == expected
+        decoded = codec.decode(with_a_gap)
+    assert expected['dtypes'] == ['object', 'object', 'int64', 'float64']
+    assert decoded['label'].tolist() == ['x', None] and dict(decoded.dtypes) == columns
+    assert decoded['n'].tolist() == [1, 2] and decoded['level'].iloc[0] == 0.5 and np.isnan(decoded['level'].iloc[1])

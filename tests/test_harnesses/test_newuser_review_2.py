@@ -1,5 +1,6 @@
 """The second new-user review: full recording with every answer form, reopening a run,
 trial tables with stimulus columns and answer details, and GridGame compatibility."""
+import pandas as pd
 import pytest
 
 from brainscore import BrainScoreModel
@@ -39,11 +40,15 @@ def test_full_recording_works_with_every_answer_form(tmp_path, response, replies
     assert column in trials and f'{column}_valid' in trials
 
 
-def test_invalid_answers_keep_the_reply_and_the_reason(tmp_path):
-    trials = _run(Choice(['animal', 'vehicle']), ['animal', 'vehicle', 'uncertain'], tmp_path / 'r').trials()
+@pytest.mark.parametrize('text_of_pandas_3', [False, True])
+def test_invalid_answers_keep_the_reply_and_the_reason(tmp_path, text_of_pandas_3):
+    """The missing choice is None in each text dtype: pandas 2.3 has the one of pandas 3 behind an option."""
+    with pd.option_context('future.infer_string', text_of_pandas_3):
+        trials = _run(Choice(['animal', 'vehicle']), ['animal', 'vehicle', 'uncertain'], tmp_path / 'r').trials()
     unknown = trials.set_index('stimulus_id').loc['unknown']
     assert unknown['choice'] is None and not unknown['choice_valid']
     assert unknown['choice_raw'] == 'uncertain' and unknown['choice_error']
+    assert trials['choice'].dtype == object and trials['word_length'].dtype == 'int64'
 
 
 def test_open_refuses_a_folder_that_is_not_a_run(tmp_path):
