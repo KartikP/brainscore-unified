@@ -22,8 +22,12 @@ packaged locally with ``package_data('hebart2023-things-fmri', part='sub-01')``.
    the same in the tests). Pearson r per voxel on the 100 test images.
 4. Counted: a voxel counts when its released ``nc_testset`` (the noise ceiling of the test set, 12 repeats, in
    percent) is strictly above ``COUNTED_ABOVE`` (10, the limit and the comparison of the study of Gokce, Tang and
-   Schrimpf) and its r is finite. Its ceiling (a reliability, a share of variance) is ``nc_testset / 100``.
+   Schrimpf) and its r is finite. Its ceiling (a share of variance) is ``nc_testset / 100``.
 5. Value: sign(m) m^2 / C, m the median r and C the median ceiling over the counted voxels (``voxel_score``).
+
+The ceiling has the status ``reference`` (``reference_ceiling``, the text ``CEILING``). Known leak: the released number
+selects the voxel and is its ceiling, and it comes from the scored images. An own estimate from the trials of the
+sessions was measured and not adopted: 100 test images are too few for a stable selection of the voxels.
 
 The benchmark value is the mean over the participants. Every brain-mask voxel of each participant is a row of
 ``unit_scores`` (``r``, ``ceiling``, ``counted``, ``space`` ``native-T1w``, ``index`` = the authors' ``voxel_id``,
@@ -35,9 +39,10 @@ from functools import lru_cache, partial
 
 import numpy as np
 import pandas as pd
+import xarray as xr
 
 from brainscore import load_stimulus_set
-from brainscore.benchmarks import VoxelBenchmark, voxel_score
+from brainscore.benchmarks import VoxelBenchmark, reference_ceiling, voxel_score
 from brainscore.data.hebart2023 import data as things_fmri
 from brainscore.metrics.encoding import (banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r,
                                          layer_products)
@@ -66,6 +71,10 @@ ALPHAS = tuple(float(10.0 ** (e / 2)) for e in range(-8, 13))
 # normalized by their median ceiling; the mean over the participants.
 VOXEL_RULE = {'unit_value': 'median', 'ceiling': 'median of the counted units',
               'normalization': 'sign(m) * m * m / C'}
+# What the ceiling is (score.attrs['ceiling'].attrs['reference']).
+CEILING = (f'the released noise ceiling of the THINGS-fMRI test set (nc_testset / 100, Hebart et al. 2023), from the '
+           f'{REPEATS} repetitions of the 100 test images; the median over the counted voxels. Known leak: the same '
+           f'number selects the voxel (above {COUNTED_ABOVE:g} percent) and is its ceiling, on the scored images')
 STATED = {
     'responses': 'single-trial responses of the authors (OpenNeuro ds004192 1.0.7, derivatives/ICA-betas), every '
                  'voxel of the brain mask in the participant\'s own T1w space',
@@ -75,13 +84,14 @@ STATED = {
                'is a row of unit_scores, counted or not',
     'split': 'the authors\' split: 8,640 images shown once for the fit, 100 test images for the score; band weights '
              'and penalties on 5 inner folds of the fit rows grouped by concept',
-    'ceiling_method': 'per voxel reliability nc_testset / 100, the released noise ceiling of the test set (12 '
-                      'repeats; Hebart et al. 2023, Methods); per participant sign(m) * m ** 2 / C, m the median r '
-                      'and C the median reliability over the counted voxels',
+    'ceiling_method': 'per voxel nc_testset / 100, the released noise ceiling of the test set (12 repeats; Hebart et '
+                      'al. 2023, Methods), a reference; per participant sign(m) * m ** 2 / C, m the median r and C '
+                      'the median ceiling over the counted voxels',
     'visual_degrees': 10,
     'limits': 'the test images are new images of concepts that are also in the fit (12 other images of each test '
               'concept), not new concepts; the r of one voxel on 100 images has a standard error of about 0.1; the '
-              'limit of the counted voxels reads the test responses (the released noise ceiling), never a model',
+              'released noise ceiling selects the voxels and is their ceiling, and it reads the test responses '
+              '(never a model)',
 }
 
 
@@ -97,7 +107,7 @@ def Hebart2023Things(participants=PARTICIPANTS, *, identifier: str, root=None) -
     banded_ridge_stated(ALPHAS)         # the fit needs himalaya: refused before any model pass
     sizes = lru_cache(maxsize=1)(partial(_sizes, participants, root))      # small files only, read once
     return VoxelBenchmark(
-        identifier, region='cortex', participants=participants, bibtex=BIBTEX, measures_ceiling=True,
+        identifier, region='cortex', participants=participants, bibtex=BIBTEX,
         stimuli=partial(load_stimulus_set, DATA, root=root), data=partial(_data, root=root),
         consume=lambda stimuli, parts: layer_products(len(stimuli), block=COLUMN_BLOCK, dtype=np.float32),
         layers_per_pass='memory', fit=_fit, value=_value, stated=_stated, units=_units, unit_rule=VOXEL_RULE,
@@ -228,12 +238,14 @@ def counted(r, part) -> np.ndarray:
 def _value(benchmark, r, part) -> tuple:
     """sign(m) m^2 / C over the counted voxels (step 5), as ``region_score`` makes it from the table."""
     rows = counted(r, part)
-    score = voxel_score(benchmark, r[rows], part['ceiling'][rows])
-    ceiling = float(score.attrs['ceiling'])
+    ceilings = part['ceiling'][rows]
+    stated = reference_ceiling(np.median(ceilings), CEILING).attrs if rows.any() else {}    # none: voxel_score says so
+    score = voxel_score(benchmark, r[rows], xr.DataArray(ceilings, dims=['unit'], attrs=stated))
+    ceiling = score.attrs['ceiling']
     part['unit'] = score.attrs['unit']
     part['median_of_voxel_values'] = score.attrs['median_of_voxel_values']
     return float(score), float(score.attrs['raw']), ceiling, {
-        'median_ceiling': ceiling, 'n_voxels_scored': score.attrs['n_voxels_scored'],
+        'median_ceiling': float(ceiling), 'n_voxels_scored': score.attrs['n_voxels_scored'],
         'median_of_voxel_values': part['median_of_voxel_values']}
 
 

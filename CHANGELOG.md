@@ -9,6 +9,28 @@ Any other change of a public name, of behavior or of the score of an existing pa
 
 ## Unreleased
 
+- A ceiling comes from one estimator, `brainscore.benchmarks.across_trial_variance(trials, trials_are=...)`, which
+  replaces `noise_ceiling`. It says what it is in its `attrs`: `status`, `estimator` and `trials`. A number that is no
+  reliability is `reference_ceiling(value, reference)`. A score with a ceiling that is a lower bound states an `interval`.
+  See [What a ceiling states](docs/reference/scores.md#what-a-ceiling-states).
+- The values of the benchmarks below change with their ceilings. Do not compare a value of before with a new one. The
+  raw correlations do not change, except where another set of voxels or images counts.
+  - StLaurent2026 and Gifford2022: the ceiling is no longer made from z-scored repetitions. A target with a ceiling of 0
+    counts; a time point of Gifford2022 whose median ceiling is 0 is left out.
+  - Lahner2024 with `-visualROI` or a `reliability_threshold`: the ceiling and the voxels that count come from the
+    variance across the 10 participants, not from one split of them. It is a lower bound.
+  - Allen2022: the ceiling comes from the variance across the three repetitions, not from the mean of the pairs.
+    A test image without data in one of its repetitions is left out of the r of that vertex too, not only of the ceiling.
+- Hebart2023: no value changes. Only the statement of the ceiling is new: the released noise ceiling is a `reference`,
+  because it selects the voxels too and reads the scored responses.
+- The value of `NodeKit.DriftingGabor` is `sign(r) * r ** 2 / F`, with F from the variance across the participants, and
+  the score states an interval. Before: r over the mean correlation of a participant with the others. Do not compare a
+  value of the old formula with a new one.
+- `brainscore.score` states what the ceiling of a Brain-Score 2.0 benchmark is (`status`, `estimator` and `trials` in
+  `score.attrs['ceiling'].attrs`), for the benchmarks whose estimator is known. No value changes.
+- `benchmark_score` refuses a ceiling that does not say what it is: a number, `Score(0.8)`, or a ceiling that lost its
+  attributes. Make it with `across_trial_variance`, `reference_ceiling` or `not_estimated`. The linter finds a typed
+  ceiling in a benchmark or a harness (`5.13`).
 - The fitted readouts (`ProbabilitiesClassifier`, and the choices and ratings that `BrainScoreModel` reads from
   `behavioral_readout_layer`) compute in float64. Before, float32 features gave a float32 fit, which differs between
   numpy 1 and 2. A probability of a model with float32 features can move by about 1e-4. A choice moves only at a near tie.

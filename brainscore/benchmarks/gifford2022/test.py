@@ -9,6 +9,7 @@ import xarray as xr
 
 import brainscore
 from brainscore import BrainScoreModel
+from brainscore.benchmarks import across_trial_variance
 from brainscore.benchmarks.gifford2022 import benchmark as eeg_benchmark
 from brainscore.benchmarks.gifford2022.benchmark import Gifford2022Things
 from brainscore.data.things_eeg2.data_packaging.package import assembly
@@ -97,7 +98,7 @@ def _benchmark(root, participants=('sub-01', 'sub-02'), **options):
 def test_a_model_whose_layers_carry_the_signal_scores_near_its_ceiling_and_states_the_time_points(packaged):
     score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
     assert score.attrs['participants'] == ['sub-01', 'sub-02'] and score.attrs['normalized']
-    assert 0.7 < float(score) < 1.3
+    assert 0.6 < float(score) < 1.3         # a point of the quiet sensor that counts by chance stays in both medians
     assert score.attrs['n_time_bins'] == 44 and score.attrs['window_ms'] == [60, 500]
     facts = score.attrs['per_participant']['sub-01']
     assert facts['n_points'] == SENSORS * 44 and facts['n_time_bins_scored'] <= 44
@@ -118,6 +119,54 @@ def test_a_point_counts_only_with_a_training_ceiling_above_zero(packaged):
         assert facts['n_points_counted'] < facts['n_points']
     assert score.attrs['n_points_counted'] == sum(score.attrs['per_participant'][name]['n_points_counted']
                                                   for name in ('sub-01', 'sub-02'))
+
+
+def test_the_ceilings_are_the_across_trial_variance_of_the_repetitions_that_make_the_target(packaged):
+    part = eeg_benchmark._data('sub-01', None, root=packaged)
+    window = (TIMES >= 60) & (TIMES < 500)
+    for split, rows in (('training', ~part['test']), ('test', part['test'])):
+        trials = brainscore.load_dataset('things-eeg2', 'sub-01', split, root=packaged).load()
+        cube = trials.values[:, :, window].reshape(-1, REPETITIONS[split], SENSORS * window.sum())
+        np.testing.assert_allclose(part['target'][rows], cube.mean(axis=1))
+        reliability = np.asarray(across_trial_variance(cube, trials_are='repetition'))
+        if split == 'training':
+            assert np.array_equal(part['counts'], reliability > 0)
+        else:
+            np.testing.assert_allclose(part['ceiling'], reliability)
+    score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    assert score.attrs['ceiling'].attrs == {'status': 'unbiased', 'estimator': 'across_trial_variance',
+                                            'trials': 'repetition'}
+
+
+def _part(ceilings):
+    """A made-up part: 3 points that count at each time point (ms) of ``ceilings``, with these reliabilities."""
+    ceiling = across_trial_variance(np.random.default_rng(0).standard_normal((9, 4, 3 * len(ceilings))),
+                                    trials_are='repetition')
+    return {'time_ms': np.repeat(list(ceilings), 3), 'counts': np.ones(3 * len(ceilings), dtype=bool), 'n_time_bins': 2,
+            'ceiling': ceiling.copy(data=np.concatenate(list(ceilings.values()))),
+            'facts': {'n_points_counted': 3 * len(ceilings), 'n_points': 3 * len(ceilings)}}
+
+
+@pytest.mark.filterwarnings('error')
+def test_a_participant_with_no_time_point_above_a_ceiling_of_0_is_refused_with_the_reason(packaged):
+    with pytest.raises(ValueError, match='no time point of the window has a median reliability above 0'):
+        eeg_benchmark._value(_benchmark(packaged), np.full(3, 0.5), _part({100: [1.0, 0.0, 0.0]}))
+    with pytest.raises(ValueError, match='no sensor-time point that counts has an r'):
+        eeg_benchmark._value(_benchmark(packaged), np.full(3, np.nan), _part({100: [1.0, 0.5, 0.5]}))
+
+
+@pytest.mark.filterwarnings('error')
+def test_participants_with_no_time_point_in_common_keep_their_values_and_state_no_shared_course(packaged):
+    benchmark, fitted = _benchmark(packaged), {}
+    for name, time in (('sub-01', 100), ('sub-02', 200)):
+        part, r = _part({time: [0.5, 0.5, 0.5], 300 - time: [1.0, 0.0, 0.0]}), np.full(6, 0.5)
+        value, raw, ceiling, facts = eeg_benchmark._value(benchmark, r, part)
+        assert (value, raw, float(ceiling)) == (0.5, 0.5, 0.5) and facts['time_course_ms'] == [time]
+        assert facts['peak_time_ms'] == time and np.isnan(facts['window_means']['300-500'])
+        fitted[name] = part, r
+    stated = eeg_benchmark._stated(['early'], fitted, run={'chosen': {}})
+    assert stated['time_course_ms'] == [] and 'no time point' in stated['time_course_note']
+    assert 'peak_time_ms' not in stated and 'window_means' not in stated
 
 
 def test_one_fit_for_every_participant_gives_each_the_value_of_its_own_fit(packaged, monkeypatch):

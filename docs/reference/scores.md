@@ -13,7 +13,7 @@
    - A malformed declaration raises `ValueError`.
    - A benchmark that leaves an intervention active on the subject makes `score` fail.
 
-A benchmark with no measured ceiling has `normalized` `False`: `attrs['ceiling']` is NaN with the status `'not_estimated'`.
+A benchmark with no ceiling has `normalized` `False`: `attrs['ceiling']` is NaN with the status `'not_estimated'` ([What a ceiling states](#what-a-ceiling-states)).
 
 ### A model or benchmark that cannot load here
 
@@ -38,8 +38,27 @@ for model in ['chance-baseline']:
 | Brain-Score 2.0 vision, neural (MajajHong2015 and others) | `raw ** 2 / ceiling`: `raw` is a correlation and `ceiling` the split-half reliability. The RDM benchmarks use `raw / ceiling`. |
 | Brain-Score 2.0 language | `raw / ceiling`, limited to 0 to 1. |
 | This package (`benchmark_score`) | `raw / ceiling`, which can exceed 1, or `raw` with no ceiling. Right for an accuracy against people. |
-| This package, a correlation with a reliability ceiling | `sign(raw) * raw ** 2 / ceiling`, given to `benchmark_score` as `value=`: `raw` is a correlation and `ceiling` a reliability (split-half, Spearman-Brown). r squared and a reliability are both shares of variance. It is the Brain-Score 2.0 formula with the sign kept. |
+| This package, a correlation with a reliability ceiling | `sign(raw) * raw ** 2 / ceiling`, given to `benchmark_score` as `value=`: `raw` is a correlation and `ceiling` a reliability, from `across_trial_variance`. r squared and a reliability are both shares of variance. It is the Brain-Score 2.0 formula with the sign kept. |
 | This package, voxel benchmarks | `sign(m) * m ** 2 / C` for each participant, then a mean (below). |
+
+The number of a correlation is a share of variance, so 0.25 here is 0.5 in a paper that divides r by the square root of the reliability.
+
+### What a ceiling states
+
+`attrs['ceiling'].attrs` says what the ceiling is:
+
+| Field | Values |
+| --- | --- |
+| `status` | `'unbiased'`: a reliability, from repetitions under equal conditions. `'lower_bound'`: a reliability, from participants; they differ in their signal too, so the true ceiling is at or above it. `'reference'`: a number that is no reliability, such as the accuracy of people; a model can be above it. `'not_estimated'`: there is no ceiling. |
+| `estimator` | How a reliability was estimated: `'across_trial_variance'` on the benchmarks of this package. |
+| `trials` | What a trial is, on a reliability: `'repetition'` or `'participant'`. |
+| `reference` | What the number (`'reference'`) or the raw value (`'not_estimated'`) is read against. |
+
+`across_trial_variance` compares the variance across the trials of a row with the variance of their mean across the rows: `F = max(0, 1 - noise / (n * total))`, with n trials (Maier et al. 2026, without the square root).
+
+With a ceiling that is a `lower_bound`, the score states an `interval`: the lowest and the highest value that the true ceiling allows, from the value with this ceiling to the value with a ceiling of 1. The end on the side of this ceiling stops at 1. The number of the score is not cut, so it can be above the interval. No other ceiling gives an interval.
+
+`score` adds `status`, `estimator` and `trials` to the ceiling of a Brain-Score 2.0 benchmark where the estimator is known, and changes no value: `split_half` (repetitions, with the Spearman-Brown step), `trial_to_mean` (the RDM of each participant against the mean of all participants, a `reference`) and `leave_one_out_prediction` (each participant predicted from the others, a `lower_bound`). Such a score has no `interval`.
 
 ## Memory check
 
@@ -64,11 +83,11 @@ The shipped regression metrics are `pls`, `ridge`, `linear_predictivity` and `ne
 
 ## How a voxel benchmark makes one number
 
-Nine benchmarks predict many targets: voxels, vertices, parcels or sensors. Each correlates the prediction of each target with the measured responses on held-out rows. All but Algonauts2027 take the median r over the targets that count: a finite r and, where a reliability is given, a reliability above 0 (Allen2022 also keeps a target with a reliability of 0). With a ceiling, a value is `sign(m) * m ** 2 / C`, with m that median r and C the median reliability of the same targets. Then each benchmark averages in its own way:
+Nine benchmarks predict many targets: voxels, vertices, parcels or sensors. Each correlates the prediction of each target with the measured responses on held-out rows. All but Algonauts2027 take the median r over the targets that count: a finite r and, where a reliability is given, a finite reliability. A target with a reliability of 0 stays in both medians: the reliability comes from the scored rows, so it selects no target. With a ceiling, a value is `sign(m) * m ** 2 / C`, with m that median r and C the median reliability of the same targets. Then each benchmark averages in its own way:
 
 - Lahner2024: the data is the mean of the 10 participants. One held-out split gives one value.
 - StLaurent2026: one held-out split for each participant gives one value. The number is the mean over the participants.
-- Hebart2023: as StLaurent2026, over every brain-mask voxel; a voxel counts when its released test-set noise ceiling is above 10 percent and its r is finite, and its ceiling is that noise ceiling / 100.
+- Hebart2023: as StLaurent2026, over every brain-mask voxel; a voxel counts when its released test-set noise ceiling is above 10 percent and its r is finite, and its ceiling is that noise ceiling / 100, with the status `reference`.
 - Allen2022, the forms with shared images: 5 folds for each participant. A value, a median r and a ceiling are made for each fold. Their means over the folds are the participant's value, median r and ceiling. The number is the mean over the participants. The forms with each participant's own images have one fit and no folds.
 - Gifford2022: one held-out split. For each participant, a value is made at each time point; the participant's value is the mean over the time points. The number is the mean over the participants.
 - Paugam2025: no ceiling. The participant's value is the median r over the parcels, on one held-out split of runs. The number is the mean over the participants.
@@ -87,7 +106,7 @@ Each benchmark that scores many brain units (all of the list above but Gifford20
 | --- | --- | --- |
 | `r` | `fold`, `unit` | the held-out r of the unit, NaN where it is not defined, in the dtype the benchmark computes with |
 | `ceiling` | `fold`, `unit` | the reliability of the unit, a share of variance; NaN where none is measured |
-| `counted` | `fold`, `unit` | true when the unit is in the number of that fold (for example a finite r and a reliability above 0) |
+| `counted` | `fold`, `unit` | true when the unit is in the number of that fold (for example a finite r and a finite reliability) |
 | `fold` | `fold` | the folds of the number: the 5 folds of the score for the Allen2022 forms with shared images, `all` for a benchmark whose number has no folds |
 | `participant` | `unit` | the participant (`participant-mean` for Lahner2024, whose data is the mean of 10) |
 | `space` | `unit` | the space the authors released the data in: `fsaverage`, `fsaverage5`, `schaefer1000`, `cneuromod2026` or `native-T1w` |

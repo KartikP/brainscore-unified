@@ -24,7 +24,8 @@ It needs no GPU and no credentials. On a machine with 16 GB of memory it downloa
 | Attribute | Meaning |
 | --- | --- |
 | `raw` | How close the model came to the data, before the ceiling. |
-| `ceiling` | How well the data can be predicted at all, for example from the agreement of two halves of the data. |
+| `ceiling` | How well the data can be predicted at all, estimated from repeated trials. Its `attrs` say what it is ([What a ceiling states](../reference/scores.md#what-a-ceiling-states)). |
+| `interval` | Only with a ceiling that is a lower bound: the lowest and the highest number that the true ceiling allows. |
 | `normalized` | Only on the benchmarks of this package, not on Brain-Score 2.0 benchmarks such as the first example. `True`: the number is made from `raw` and `ceiling`. `False`: there is no ceiling, the number is `raw`, and `attrs['reference']` says what it is read against. |
 | `status` | `'N/A'` only on a pair that does not fit. The number is then NaN, never zero. |
 

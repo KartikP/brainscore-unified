@@ -29,13 +29,14 @@ research use).
 
 1. Target: one column per sensor and time point of the window (60 to 490 ms, 44 time points); per image the mean
    over its repetitions.
-2. A sensor-time point counts when its noise ceiling on the 4 training repetitions is above 0. Every point is
+2. A sensor-time point counts when its reliability over the 4 training repetitions is above 0. Every point is
    fitted; only the points that count enter the value. The score states the counts.
 3. Fit: the banded ridge of the whole-brain forms (himalaya, random search): one band per `cortex` layer of the
    model, no reduction of a layer, band weights and penalty chosen per point on 5 inner folds of the training
    images by concept. One fit for the points of all participants, each participant's points one batch of the search.
-4. Per time point: sign(m) m^2 / C, m the median held-out r and C the median reliability (the noise ceiling of the 80
-   test repetitions / 100) of the points that count. Per participant: the mean over the time points. The value:
+4. Per time point: sign(m) m^2 / C, m the median held-out r and C the median reliability (of the mean of
+   the 80 test repetitions, from the variance across them: `across_trial_variance`) of the points that count. Per participant: the mean over the time points (a time
+   point whose median reliability is 0 has no ceiling and is left out: `n_time_bins_scored`). The value:
    the mean over the participants.
 
 The score states the time course (`time_course_ms`, `time_course_value`, `time_course_median_r`), the peak time,
@@ -43,8 +44,9 @@ the means of 60-150, 150-300 and 300-500 ms, the count of time points (`n_time_b
 
 ## Reference
 
-The ceiling of the 80 repeated test presentations (step 4; the mean reliability 0.614). Floors, scored on this
-benchmark on a GPU (himalaya `torch_cuda` backend):
+The ceiling of the 80 repeated test presentations (step 4). Floors, scored on this
+benchmark on a GPU (himalaya `torch_cuda` backend). Limit: these values, and the mean reliability of 0.614 of that
+run, are from the noise ceiling of z-scored repetitions; with the ceiling of step 4 they are not measured yet:
 
 | Model | Value | Note |
 |---|---|---|
@@ -64,7 +66,7 @@ value is the stored value.
 `Gifford2022-EEG-things-3000` is the same benchmark with the fit on 3,000 training images: the first 300 training
 concepts in the order of `stimuli.csv`, 10 images each
 (`Gifford2022Things(identifier='Gifford2022-EEG-things-3000', training_concepts=300)`). The 200 test
-images, the 10 participants, the window and steps 1 to 4 do not change; the noise ceiling of step 2 is measured on
+images, the 10 participants, the window and steps 1 to 4 do not change; the reliability of step 2 is measured on
 these 3,000 training images, so the points that count can differ. Its values are not comparable with the values of
 the full form, and its floors are not the floors above. The data that it reads are those of the full form: it opens the
 participant arrays and reads `stimuli.csv`, and it checks the SHA-256 of every image that `stimuli.csv` lists. It

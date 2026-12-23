@@ -34,9 +34,10 @@ participant). Pearson r of each vertex on the 93 test-set videos (each shown 10 
 The value is the median r over the vertices that count.
 
 - Whole cortex (`-naturalistic`, `-frames`, `-multimodal`): every vertex; the raw median r, no ceiling.
-- `-visualROI`: the vertices with a split-half reliability of at least 0.3 on the training-set videos (3,958 vertices on
-  the hosted data), chosen anywhere on the cortex, not by an atlas. The value is sign(m) m^2 / C: m the median r and C
-  the median reliability of the same vertices on the test-set videos (`voxel_score`).
+- `-visualROI`: the vertices with a reliability of at least 0.3 on the training-set videos, chosen anywhere on the cortex, not by an atlas. The value is sign(m) m^2 / C: m the median r and C
+  the median reliability of the same vertices on the test-set videos (`voxel_score`). The
+  reliability is that of the mean over the ten participants, from the variance across them (`across_trial_variance`):
+  a lower bound of the ceiling, so the score states an `interval`.
 - `-multimodal-auditoryROI`: early auditory cortex, the lateral superior temporal gyrus and the planum, from the
   Destrieux atlas on fsaverage5 (nilearn downloads it at the first use); the raw median r.
 

@@ -34,10 +34,11 @@ brainscore | brainscore | stimulus_set_registry
 brainscore | brainscore | tool_registry
 brainscore | brainscore.activation_window | ActivationWindow
 brainscore | brainscore.benchmarks | VoxelBenchmark
+brainscore | brainscore.benchmarks | across_trial_variance
 brainscore | brainscore.benchmarks | benchmark_score
 brainscore | brainscore.benchmarks | chosen_labels
-brainscore | brainscore.benchmarks | noise_ceiling
 brainscore | brainscore.benchmarks | not_estimated
+brainscore | brainscore.benchmarks | reference_ceiling
 brainscore | brainscore.benchmarks | region_score
 brainscore | brainscore.benchmarks | voxel_score
 brainscore | brainscore.brainscore_model | BrainScoreModel

@@ -15,7 +15,7 @@ from brainscore.benchmarks import benchmark_score, not_estimated
 from brainscore_core.metrics import Score
 from tests._benchmark_score_before_no_ceiling import benchmark_score as old_benchmark_score
 from tests._benchmark_score_before_no_ceiling import not_estimated as old_not_estimated
-from tests.benchmark_stand_in import StandInBenchmark
+from tests.benchmark_stand_in import StandInBenchmark, stated
 from tests.lahner_synthetic import Recorder, install
 
 pytestmark = pytest.mark.unit
@@ -39,7 +39,7 @@ CASES = {
     'measured': (
         lambda: old_benchmark_score(_bench(Score(MEASURED)), RAW / MEASURED, raw=RAW,
                                     metric='m', normalized=True),
-        lambda: benchmark_score(_bench(Score(MEASURED)), raw=RAW, metric='m'),
+        lambda: benchmark_score(_bench(stated(MEASURED)), raw=RAW, metric='m'),
         MEASURED, True, True),
     # Lahner2024 scalar path (10 variants): Score(1.0) meant "none" and divided by it.
     'one_divided': (
@@ -63,14 +63,14 @@ CASES = {
     'per_target': (
         lambda: old_benchmark_score(_bench(Score(MEASURED)), PER_TARGET, raw=RAW, metric='m',
                                     normalized=True, ceiling=Score(0.69)),
-        lambda: benchmark_score(_bench(Score(MEASURED)), value=PER_TARGET, raw=RAW,
-                                metric='m', ceiling=Score(0.69)),
+        lambda: benchmark_score(_bench(stated(MEASURED)), value=PER_TARGET, raw=RAW,
+                                metric='m', ceiling=stated(0.69)),
         0.69, True, True),
     # roar_yeatman2021, literal: old lines 258-262 (raw / float(human ceiling)).
     'roar_yeatman2021': (
         lambda: old_benchmark_score(_bench(Score(0.811)), 0.81 / float(Score(0.811)), raw=0.81,
                                     metric='accuracy', normalized=True),
-        lambda: benchmark_score(_bench(Score(0.811)), raw=0.81, metric='accuracy'),
+        lambda: benchmark_score(_bench(stated(0.811)), raw=0.81, metric='accuracy'),
         0.811, True, True),
     # The benchmark template: Score(1.0) with normalized=True (a wrong flag); the
     # value is the same, the flag now says the score is raw.
@@ -133,13 +133,12 @@ def test_lahner_old_and_new_benchmark_paths_agree(monkeypatch, tmp_path, identif
     """The same synthetic data through the old and the new builder: value, raw,
     flag and (where measured) ceiling are byte-identical."""
     import brainscore.benchmarks._score as shared_score     # voxel_score builds the Lahner score there
-    from brainscore.benchmarks.lahner2024 import VISUAL_ROI_CEILING
     from brainscore.benchmarks.lahner2024.benchmark import Lahner2024BOLDMoments
     install(monkeypatch, tmp_path)
     # The class (the multimodal variants' builder): voxel_score makes its final score. The registered
     # visual variants are VoxelBenchmarks, whose final score is built by the class of every voxel benchmark.
     build = lambda: Lahner2024BOLDMoments(identifier=identifier, **(
-        dict(reliability_threshold=0.3, ceiling=VISUAL_ROI_CEILING) if measured else {}))
+        dict(reliability_threshold=0.3) if measured else {}))
     new = build()(Recorder({'vision:video'}))
     with monkeypatch.context() as patch:
         patch.setattr(shared_score, 'benchmark_score', _old_lahner_builder)

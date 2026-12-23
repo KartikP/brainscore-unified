@@ -4,7 +4,7 @@
 The registered voxel benchmarks need their data to run, so the unit is checked on ``voxel_score``
 (the function that normalizes for Lahner2024 and StLaurent2026) and on the source of every benchmark
 plugin (no ceiling or reliability goes through a square root). Allen2022 cortex gives the same unit from
-its own code, with another rule for a reliability of 0; its own tests check its value. No data, no weights.
+its own code; its own tests check its value. No data, no weights.
 """
 import ast
 from pathlib import Path
@@ -16,13 +16,13 @@ import brainscore.benchmarks
 from brainscore.benchmarks import not_estimated, voxel_score
 from brainscore.validation.source_checks import ceiling_square_roots
 from brainscore_core.metrics import Score
-from tests.benchmark_stand_in import StandInBenchmark
+from tests.benchmark_stand_in import StandInBenchmark, stated
 
 BENCHMARKS = Path(brainscore.benchmarks.__file__).resolve().parent   # also an installed package
 
 
 def _benchmark(ceiling=None):
-    return StandInBenchmark(ceiling=not_estimated('a stand-in reference') if ceiling is None else Score(ceiling), version=1,
+    return StandInBenchmark(ceiling=not_estimated('a stand-in reference') if ceiling is None else stated(ceiling), version=1,
                             voxel_mask=None)
 
 
@@ -30,7 +30,7 @@ def _benchmark(ceiling=None):
 def test_value_is_the_signed_squared_median_r_over_the_median_reliability(r):
     r = np.array(r)
     reliability = np.array([0.5, 0.8, 0.6, 0.9, 0.7])
-    score = voxel_score(_benchmark(0.7), r, reliability)
+    score = voxel_score(_benchmark(0.7), r, stated(reliability))
     m, c = np.median(r), np.median(reliability)
     assert float(score) == pytest.approx(np.sign(m) * m ** 2 / c, rel=1e-12)
     assert float(score) != pytest.approx(np.median(r / np.sqrt(reliability)))   # not r over a square root
@@ -41,7 +41,7 @@ def test_value_is_the_signed_squared_median_r_over_the_median_reliability(r):
 
 
 def test_a_negative_median_r_gives_a_negative_value():
-    score = voxel_score(_benchmark(), np.array([-0.5, -0.3, 0.1]), np.array([0.5, 0.5, 0.5]))
+    score = voxel_score(_benchmark(), np.array([-0.5, -0.3, 0.1]), stated(np.array([0.5, 0.5, 0.5])))
     assert float(score) == pytest.approx(-0.3 ** 2 / 0.5)
 
 
@@ -49,14 +49,14 @@ def test_a_scalar_reliability_takes_the_same_unit_and_none_gives_the_raw_r():
     r = np.array([0.2, 0.4, 0.6])
     measured = voxel_score(_benchmark(0.8), r)
     assert float(measured) == pytest.approx(0.4 ** 2 / 0.8) and measured.attrs['normalized'] is True
-    assert measured.attrs['unit'] == voxel_score(_benchmark(), r, np.ones(3)).attrs['unit']
+    assert measured.attrs['unit'] == voxel_score(_benchmark(), r, stated(np.ones(3))).attrs['unit']
     raw = voxel_score(_benchmark(), r)
     assert float(raw) == pytest.approx(0.4) and raw.attrs['normalized'] is False
     assert raw.attrs['unit'].startswith('Pearson r')
 
 
 @pytest.mark.parametrize('ceiling,reliability,cause', [
-    (0.7, np.array([0.0, 0.5, -0.1]), 'also a finite reliability above 0'),   # per voxel
+    (0.7, np.array([np.nan, 0.5, np.inf]), '0 of those also a finite reliability'),   # per voxel
     (0.7, None, '0 have a finite r'),                                        # scalar, measured
     (None, None, '0 have a finite r'),                                       # raw
 ])
@@ -65,6 +65,22 @@ def test_no_voxel_that_counts_is_a_clear_error(ceiling, reliability, cause):
     with pytest.raises(ValueError, match='no voxel counts') as error:
         voxel_score(_benchmark(ceiling), r, reliability)
     assert cause in str(error.value)
+
+
+def test_a_reliability_of_zero_selects_no_voxel():
+    """The reliability is measured on the scored rows: a voxel at 0 stays in the median r and in the median ceiling. Only
+    the median of the values of the voxels leaves it out: it has no value of its own."""
+    r, reliability = np.array([0.1, 0.3, 0.5, 0.7, np.nan]), np.array([0.0, 0.0, 0.4, 0.8, 0.9])
+    score = voxel_score(_benchmark(), r, stated(reliability))
+    assert float(score.attrs['raw']) == pytest.approx(0.4) and float(score.attrs['ceiling']) == pytest.approx(0.2)
+    assert float(score) == pytest.approx(0.4 ** 2 / 0.2)
+    assert (score.attrs['n_voxels_scored'], score.attrs['n_voxels_excluded']) == (4, 1)
+    assert score.attrs['median_of_voxel_values'] == pytest.approx(np.median([0.25 / 0.4, 0.49 / 0.8]))
+
+
+def test_a_median_reliability_of_zero_is_a_clear_error():
+    with pytest.raises(ValueError, match='median reliability of the 3 voxels that count is 0: there is no ceiling'):
+        voxel_score(_benchmark(), np.array([0.1, 0.3, 0.5]), np.array([0.0, 0.0, 0.4]))
 
 
 def _ceiling_square_roots(path: Path, root: Path = BENCHMARKS) -> list:

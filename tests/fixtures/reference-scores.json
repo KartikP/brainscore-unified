@@ -232,6 +232,28 @@
    },
    "environment": "reference-2026-12-16",
    "note": "score regression build 13, mode rebuild, medium tier, on one g5.4xlarge, a new store for each row: pass 2, the same code, in a new environment from the lock of 2026-12-16 (transformers 5.27.1); each of the 37 rows equal bit for bit to pass 1"
+  },
+  "build25-lanes": {
+   "date": "2026-12-23",
+   "commits": {
+    "core": "8af39caa",
+    "unified": "ef3eea2c",
+    "vision": "de4e8e78",
+    "language": "e4dc4aa0"
+   },
+   "environment": "reference-2026-12-16",
+   "note": "score regression build 25, medium tier, on one g5.4xlarge, two lanes, a new store for each row, after the ceiling of the Lahner2024 visual-region rows changed: these five rows have a new value, the 32 other rows are equal to the table"
+  },
+  "build25-alone": {
+   "date": "2026-12-23",
+   "commits": {
+    "core": "8af39caa",
+    "unified": "ef3eea2c",
+    "vision": "de4e8e78",
+    "language": "e4dc4aa0"
+   },
+   "environment": "reference-2026-12-16",
+   "note": "the five Lahner2024 visual-region rows again in build 25, each alone after the lanes ended, a new store for each row: equal bit for bit to build25-lanes"
   }
  },
  "scores": [
@@ -275,34 +297,30 @@
   {
    "subject": "clip-vit-b-32",
    "benchmark": "Lahner2024-fMRI-naturalistic-frames-visualROI",
-   "value": 0.4634699038941978,
+   "value": 0.4648980445467817,
    "kind": "reference",
    "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
-    "one-voxel-unit-run1",
-    "one-voxel-unit-run2",
-    "build13-image",
-    "build13-rebuild"
+    "build25-lanes",
+    "build25-alone"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-   "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6927562217433654 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5797348909041165 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
+   "note": "ceiling changed 2026-12-22 (the reliability C, and the voxels that count, come from the variance across the 10 participants, not from one split of them; the value is still sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.4634699038941978 (runs one-voxel-unit-run1, one-voxel-unit-run2, build13-image, build13-rebuild). Earlier: unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6927562217433654 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5797348909041165 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
   },
   {
    "subject": "vjepa1-vitl",
    "benchmark": "Lahner2024-fMRI-naturalistic-visualROI",
-   "value": 0.5995419391487934,
+   "value": 0.6016612226131681,
    "kind": "reference",
    "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
-    "one-voxel-unit-run1",
-    "one-voxel-unit-run2",
-    "build13-image",
-    "build13-rebuild"
+    "build25-lanes",
+    "build25-alone"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-   "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.7822955390935541 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.659368892150185 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
+   "note": "ceiling changed 2026-12-22 (the reliability C, and the voxels that count, come from the variance across the 10 participants, not from one split of them; the value is still sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.5995419391487934 (runs one-voxel-unit-run1, one-voxel-unit-run2, build13-image, build13-rebuild). Earlier: unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.7822955390935541 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.659368892150185 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
   },
   {
    "subject": "gpt2-small",
@@ -343,18 +361,16 @@
   {
    "subject": "clip-wav2vec2",
    "benchmark": "Lahner2024-fMRI-naturalistic-multimodal-visualROI",
-   "value": 0.4650992765349497,
+   "value": 0.465708705541991,
    "kind": "reference",
    "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
-    "one-voxel-unit-run1",
-    "one-voxel-unit-run2",
-    "build13-image",
-    "build13-rebuild"
+    "build25-lanes",
+    "build25-alone"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-   "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6924032267953915 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5807530534717782 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
+   "note": "ceiling changed 2026-12-22 (the reliability C, and the voxels that count, come from the variance across the 10 participants, not from one split of them; the value is still sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.4650992765349497 (runs one-voxel-unit-run1, one-voxel-unit-run2, build13-image, build13-rebuild). Earlier: unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6924032267953915 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5807530534717782 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
   },
   {
    "subject": "clip-vit-b-32",
@@ -500,34 +516,30 @@
   {
    "subject": "vjepa2-vitl",
    "benchmark": "Lahner2024-fMRI-naturalistic-visualROI",
-   "value": 0.3992070929817832,
+   "value": 0.4013028053282781,
    "kind": "reference",
    "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
-    "one-voxel-unit-run1",
-    "one-voxel-unit-run2",
-    "build13-image",
-    "build13-rebuild"
+    "build25-lanes",
+    "build25-alone"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-   "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6398976408384953 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5380440021590411 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
+   "note": "ceiling changed 2026-12-22 (the reliability C, and the voxels that count, come from the variance across the 10 participants, not from one split of them; the value is still sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.3992070929817832 (runs one-voxel-unit-run1, one-voxel-unit-run2, build13-image, build13-rebuild). Earlier: unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6398976408384953 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5380440021590411 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
   },
   {
    "subject": "videomae-base",
    "benchmark": "Lahner2024-fMRI-naturalistic-visualROI",
-   "value": 0.25468577100474954,
+   "value": 0.25567981067401513,
    "kind": "reference",
    "environment": "reference-2026-12-16",
    "tolerance": 0.0,
    "runs": [
-    "one-voxel-unit-run1",
-    "one-voxel-unit-run2",
-    "build13-image",
-    "build13-rebuild"
+    "build25-lanes",
+    "build25-alone"
    ],
    "math_threads": "openblas=1,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
-   "note": "unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.5166633123154947 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.42975507201620844 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
+   "note": "ceiling changed 2026-12-22 (the reliability C, and the voxels that count, come from the variance across the 10 participants, not from one split of them; the value is still sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.25468577100474954 (runs one-voxel-unit-run1, one-voxel-unit-run2, build13-image, build13-rebuild). Earlier: unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.5166633123154947 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.42975507201620844 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
   },
   {
    "subject": "blip2-opt-2.7b",

@@ -139,6 +139,63 @@ def test_every_voxel_is_a_row_the_counted_rule_is_strictly_above_10_and_the_tabl
     assert float(score) > 0 and float(score.attrs['raw']) > 0.5      # a model with the signal (made-up ceilings)
 
 
+def test_the_numbers_of_the_score_follow_the_stated_rule_and_the_totals_are_the_frozen_ones(packaged, monkeypatch):
+    """One fit per participant, r against the mean of the 12 trials, the released ceilings, and the stated rule on both.
+
+    The ceilings and the counted voxels touch no fit: exact. The random search has no fixed value for one voxel in this
+    case: the two layers are maps of the same 6 latent features, so many draws of the band weights are nearly equal and
+    the lowest penalties are chosen. Rounding noise of 1e-7 in the products moves the r of a voxel by up to 1, a median
+    of the voxel values by up to 16 percent and the score by up to 1.2 percent (12 draws); between macOS and Linux the
+    first total differs by 0.2 percent. So each fitted number is made again here from the predictions of the same run,
+    and the frozen totals have a tolerance of 10 percent."""
+    fits = []
+    real = things_benchmark.banded_ridge
+
+    def recorded(products, targets, train, test, **settings):
+        answer = real(products, targets, train, test, **settings)
+        fits.append((test, answer[0]))
+        return answer
+    monkeypatch.setattr(things_benchmark, 'banded_ridge', recorded)
+    score = _score(packaged)
+    table = score.attrs['unit_scores']
+    assert table.sizes['fold'] == 1 and len(fits) == 2                       # one fit per participant, no halves
+    fitted, expected = np.setdiff1d(np.arange(len(NC)), [4, 5]), []
+    for seed, (participant, (test, predicted)) in enumerate(zip(('sub-01', 'sub-02'), fits), start=1):
+        rows = table['participant'].values == participant
+        r, ceiling, counted = (table[name].values[0, rows] for name in ('r', 'ceiling', 'counted'))
+        assert np.array_equal(ceiling, NC / 100, equal_nan=True)
+        assert np.flatnonzero(counted).tolist() == [1, *range(6, 24)]
+        trials = _sessions(seed)
+        shown = pd.concat([shown for shown, _ in trials])['stimulus_id'].to_numpy()
+        values = np.concatenate([values for _, values in trials])
+        images = np.array(IMAGES)[test]
+        assert sorted(images) == sorted(TEST)
+        measured = np.array([values[shown == image].mean(axis=0) for image in images])      # the mean of 12 trials
+        by_hand = [np.corrcoef(measured[:, voxel], predicted[:, place])[0, 1] for place, voxel in enumerate(fitted)]
+        np.testing.assert_allclose(r[fitted], by_hand, rtol=0, atol=1e-5)
+        m, c = np.median(r[counted]), np.median(ceiling[counted])
+        of_voxels = np.median(np.sign(r[counted]) * r[counted] ** 2 / ceiling[counted])
+        expected.append([np.sign(m) * m * m / c, m, c, of_voxels])
+        facts = score.attrs['per_participant'][participant]
+        assert [facts[key] for key in ('value', 'median_r', 'median_ceiling', 'median_of_voxel_values')] == (
+            pytest.approx(expected[-1], rel=1e-12))
+        assert facts['median_ceiling'] == 0.44
+    totals = [float(score), float(score.attrs['raw']), float(score.attrs['ceiling']),
+              score.attrs['median_of_voxel_values']]
+    assert totals == pytest.approx(np.mean(expected, axis=0), rel=1e-12)
+    assert totals[:2] == pytest.approx([2.2105631688254004, 0.9862281053897087], rel=0.1) and totals[2] == 0.44
+
+
+def test_the_ceiling_states_that_it_is_a_reference_with_its_source_and_the_known_leak(packaged):
+    score = _score(packaged)
+    statement = score.attrs['ceiling'].attrs
+    assert statement == {'status': 'reference', 'reference': things_benchmark.CEILING} and 'interval' not in score.attrs
+    for words in ('released noise ceiling of the THINGS-fMRI test set (nc_testset / 100',
+                  '12 repetitions of the 100 test images',
+                  'Known leak: the same number selects the voxel (above 10 percent) and is its ceiling, on the scored'):
+        assert words in statement['reference']
+
+
 def test_a_mask_on_region_or_on_a_ceiling_limit_is_the_same_rule_on_fewer_voxels(packaged):
     score = _score(packaged)
     table = score.attrs['unit_scores']

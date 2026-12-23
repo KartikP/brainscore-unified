@@ -58,7 +58,10 @@ every such benchmark; the parts do the steps that belong to one data set:
    layer. The time steps of a time series (the response delay, the split by runs)
    are the plugin's parts, built from ``brainscore.temporal``.
 5. ``value(benchmark, r, part)`` returns ``(value, median r, ceiling, facts)`` of the participant; ``value``
-   and ``ceiling`` are both ``None`` when the benchmark measures no ceiling, else both numbers. The participant's
+   and ``ceiling`` are both ``None`` when the benchmark measures no ceiling, else both numbers. The ceiling keeps the
+   statement of the function that made it (``score.attrs['ceiling']`` of ``voxel_score``; the same for every
+   participant): the score states it. With a lower bound (participants as trials), a value that is a mean over folds
+   gives the same means of its two ends as ``interval`` in the facts. The participant's
    facts give the median r as ``raw_name`` (``median_r`` by default; for example ``mean_r`` for a benchmark whose
    raw value of a participant is a mean).
 6. The benchmark value is the mean of the values of the participants that count (the mean of their median r
@@ -103,7 +106,8 @@ from brainscore_core.extraction_cache import activation_cache_disabled, store_en
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 import pandas as pd
 import xarray as xr
-from brainscore.benchmarks._score import benchmark_score, checked_rule, join_unit_rows, not_estimated, unit_rows
+from brainscore.benchmarks._score import (benchmark_score, checked_rule, join_unit_rows, not_estimated, score_interval,
+                                          unit_rows)
 
 
 class VoxelBenchmark(BenchmarkBase):
@@ -128,8 +132,6 @@ class VoxelBenchmark(BenchmarkBase):
         execution_plan: fields of the execution plan that the plugin states (module docstring, step 3).
         version, metric: the benchmark version and the name of the score's metric.
         raw_name: the name of a participant's raw value in its facts (step 5).
-        measures_ceiling: the ``value`` part gives a ceiling (step 5); it chooses the reference text of
-            ``benchmark.ceiling``. Only the text depends on it: a score with a measured ceiling carries that ceiling.
         units, unit_rule: the rows of a participant in the table of the units, and the rule that makes the value
             from the table (step 7).
         direct, space: the step that compares a direct prediction with a participant's target, and the space of
@@ -141,7 +143,7 @@ class VoxelBenchmark(BenchmarkBase):
                  participant_stimuli: Optional[Callable] = None, consume: Optional[Callable] = None,
                  inputs: Union[Iterable[str], Mapping] = ('vision:image',), rows_per_session: Optional[int] = None,
                  layers_per_pass: Union[int, str, None] = None, execution_plan: Optional[dict] = None,
-                 version: int = 1, metric: str = 'median_per_voxel_pearson_r', measures_ceiling: bool = False,
+                 version: int = 1, metric: str = 'median_per_voxel_pearson_r',
                  form: Optional[Callable] = None, time_bins: Optional[list] = None, raw_name: str = 'median_r',
                  units: Optional[Callable] = None, unit_rule: Optional[Mapping] = None,
                  direct: Optional[Callable] = None, space: Optional[str] = None):
@@ -197,8 +199,9 @@ class VoxelBenchmark(BenchmarkBase):
             'The responses of the participants to the stimuli. Measure: sign(m) m^2 / C (voxel_score), m the median r '
             'over the targets that count and C their median reliability; the benchmark value is the mean over the '
             'participants of these values (a benchmark that takes them per fold or per time point first averages '
-            'those). Ceiling: the reliability of each target, a share of variance, from the repeated presentations '
-            'of the test stimuli; each score states it.') if measures_ceiling else not_estimated(
+            'those). Ceiling: the reliability of each target, a share of variance, from the repeated trials of the '
+            'test stimuli; each score states it. A score that states none is the raw correlation.')
+            if self._unit_rule is None or self._unit_rule['ceiling'] != 'none' else not_estimated(
             'The fMRI responses of the participants. Measure: the raw correlation. No ceiling: none is measured.'),
             bibtex=bibtex)
 
@@ -550,6 +553,7 @@ class VoxelBenchmark(BenchmarkBase):
 
     def _score(self, subject) -> Score:
         by_participant, fitted, values, raws, ceilings, layers, rows = {}, {}, [], [], [], None, []
+        intervals = []
         own = self._stimuli is None         # a participant's own stimuli: its part is freed after its value
         form = {} if self._run_state.shown is None else {'scored_inputs': list(self._run_state.shown[1]),
                                                'input_adaptation': self._run_state.shown[2]}
@@ -575,13 +579,21 @@ class VoxelBenchmark(BenchmarkBase):
             fitted[participant] = (None if own else part, r)
             del part
             values.append(value)
+            if value is not None:
+                intervals.append(score_interval(median_r, ceiling, value, facts.get('interval')))
             raws.append(median_r)
             ceilings.append(ceiling)
         if not fitted:
             raise ValueError(f'no participant counts in {self._region}: nothing to score ({by_participant}).')
-        if None in ceilings and any(ceiling is not None for ceiling in ceilings):
+        measured = len(intervals) == len(ceilings)     # else no ceiling: the raw score, benchmark.ceiling not_estimated()
+        if intervals and not measured:
             raise ValueError(f'some participants of {self.identifier} have a ceiling and some none: {ceilings}')
-        measured = None not in ceilings        # else no ceiling: the raw score, benchmark.ceiling not_estimated()
+        statements = [dict(getattr(ceiling, 'attrs', {})) for ceiling in ceilings]
+        if any(statement != statements[0] for statement in statements):
+            raise ValueError(f'the ceilings of the participants of {self.identifier} state different things: '
+                             f'{statements}')
+        if measured and None not in intervals:          # a lower bound: the same mean as the value
+            form['interval'] = tuple(float(np.mean(ends)) for ends in zip(*intervals))
         averaged = self._run_state.averaged - {None}
         if averaged:
             form['time_bins_averaged'] = max(averaged)
@@ -593,7 +605,8 @@ class VoxelBenchmark(BenchmarkBase):
             form['neural_response'] = self._direct_record()
         return benchmark_score(
             self, value=float(np.mean(values)) if measured else None, raw=float(np.mean(raws)),
-            ceiling=Score(float(np.mean(ceilings))) if measured else None, metric=self._metric,
+            ceiling=Score(float(np.mean([float(ceiling) for ceiling in ceilings])), attrs=statements[0]) if measured else None,
+            metric=self._metric,
             participants=sorted(fitted),
             per_participant=by_participant, region=self._region, **form,
             **self._stated(layers, fitted))

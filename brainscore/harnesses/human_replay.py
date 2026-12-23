@@ -148,8 +148,10 @@ class HumanAgreementBenchmark(BenchmarkBase):
         counts = [c for episode in episodes for _, c in episode]
         # The ceiling depends only on the human data; any valid action works here.
         self._summary = human_agreement([0] * len(counts), counts)
-        super().__init__(identifier=identifier, version=1, parent='closed_loop',
-                         ceiling=Score(self._summary['ceiling']), bibtex=bibtex)
+        from brainscore.benchmarks import reference_ceiling         # late: that package loads the harnesses' users
+        super().__init__(identifier=identifier, version=1, parent='closed_loop', bibtex=bibtex,
+                         ceiling=reference_ceiling(self._summary['ceiling'], 'the agreement of two participants on the '
+                                                   'same state, the mean over the states'))
 
     def __call__(self, subject) -> Score:
         actions, counts = [], []

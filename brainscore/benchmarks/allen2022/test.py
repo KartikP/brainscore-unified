@@ -14,7 +14,8 @@ import pytest
 import brainscore
 from brainscore import BrainScoreModel
 from brainscore_core import Subject
-from brainscore.benchmarks import region_score
+from brainscore_core.metrics import Score
+from brainscore.benchmarks import across_trial_variance, region_score
 from brainscore.benchmarks.allen2022 import benchmark as nsd_benchmark
 from brainscore.benchmarks.allen2022.benchmark import Allen2022Cortex
 from brainscore.data.allen2022 import data as nsd_data
@@ -204,20 +205,67 @@ def test_the_map_leaves_out_the_vertices_in_no_cortex_area_and_keeps_the_score_b
             assert facts[key] == before[key], key
 
 
-def test_a_vertex_without_data_in_one_repetition_uses_the_others_and_one_without_data_is_left_out(packaged):
+def test_a_vertex_is_scored_on_the_test_images_with_every_repetition_and_one_without_them_is_left_out(packaged):
     by_repetition = np.load(packaged / 'subj01' / 'shared_per_rep.npy')
-    by_repetition[:, 0, 3] = np.nan         # one session missing
+    by_repetition[:, 0, 3] = np.nan         # no image has every repetition: no r, no ceiling
+    by_repetition[1, 1, 9] = np.nan         # one image lacks one: the r and the ceiling are from the others
     by_repetition[:, :, 5] = np.nan         # no data
     by_repetition[0, :, 7] = np.nan         # no data for one image
     np.save(packaged / 'subj01' / 'shared_per_rep.npy', by_repetition)
     score = brainscore.score(_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
-    r = score.attrs['per_vertex']['subj01']['r']
-    assert (r[:, 3] > 0.5).all() and np.isnan(r[:, 5]).all()
-    facts = score.attrs['per_participant']['subj01']
-    assert facts['n_vertices_scored'] == [59] * 5 and facts['n_vertices_without_data_in_a_repetition'] == 3
-    # each vertex counts its own test images with data (each image is a test image in one fold)
-    counts = score.attrs['per_vertex']['subj01']['n_images_with_data'].sum(axis=0)
-    assert counts[3] == 60 and counts[5] == 0 and counts[7] == 59
+    kept, facts = score.attrs['per_vertex']['subj01'], score.attrs['per_participant']['subj01']
+    assert facts['n_vertices_scored'] == [58] * 5 and facts['n_vertices_without_data_in_a_repetition'] == 4
+    for values in (kept['r'], kept['ceiling']):
+        assert np.isnan(values[:, [3, 5]]).all() and np.isfinite(values[:, [7, 9]]).all()
+    # each vertex counts its own complete test images (each image is a test image in one fold)
+    counts = kept['n_images_with_data'].sum(axis=0)
+    assert counts[3] == 0 and counts[5] == 0 and counts[7] == counts[9] == 59 and counts[10] == 60
+
+
+def _partial_image(root, others):
+    """Vertex 9 of image 1 lacks its first repetition in each participant; its two others hold ``others``."""
+    for participant in ('subj01', 'subj02'):
+        by_repetition = np.load(root / participant / 'shared_per_rep.npy')
+        by_repetition[1, :, 9] = [np.nan, others, others]
+        np.save(root / participant / 'shared_per_rep.npy', by_repetition)
+
+
+@pytest.mark.parametrize('path', ['fitted', 'direct'])
+def test_a_partial_test_image_is_in_neither_the_r_nor_the_target_nor_the_ceiling_of_its_vertex(
+        packaged, monkeypatch, path):
+    def scored(others):
+        _partial_image(packaged, others)
+        subject = _model() if path == 'fitted' else _direct_subject(monkeypatch)[0]()
+        return brainscore.score(subject, _variant(packaged), check_mem=False).attrs['per_vertex']['subj01']
+    stimuli = nsd_benchmark.load_stimulus_set(None, None)
+    row = list(stimuli['stimulus_id']).index(IMAGES[1])
+    of_image = [index for index, cut in enumerate(nsd_benchmark._cuts(stimuli)) if cut[row]]
+    kept, other = scored(3.0), scored(-3.0)
+    vertex = list(kept['vertex']).index(9)
+    rows = kept['fold'] == of_image[0] + 1
+    assert len(of_image) == 2 and kept['n_images_with_data'][of_image[0], vertex] == rows.sum() - 1
+    # The r and the count of the fold are those of the images that the ceiling reads.
+    for values in (kept, other):
+        assert np.isnan(values['target'][row, vertex]) and np.isfinite(values['prediction'][row, vertex])
+        complete = rows & np.isfinite(values['target'][:, vertex])
+        assert complete.sum() == rows.sum() - 1
+        assert values['r'][of_image[0], vertex] == pytest.approx(np.corrcoef(
+            values['prediction'][complete, vertex], values['target'][complete, vertex])[0, 1], abs=1e-5)
+    # The two repetitions left move nothing on the folds where the image is a test image.
+    assert np.array_equal(kept['ceiling'][of_image], other['ceiling'][of_image])
+    np.testing.assert_allclose(kept['r'][of_image, vertex], other['r'][of_image, vertex], atol=1e-6)
+
+
+def test_a_partial_shared_image_is_not_scored_in_the_form_with_own_images(packaged_own):
+    def scored(others):
+        _partial_image(packaged_own, others)
+        facts = brainscore.score(_model(), _own(packaged_own), check_mem=False).attrs['per_participant']
+        return facts['subj01']['per_vertex']
+    kept, other = scored(3.0), scored(-3.0)
+    vertex, row = list(kept['vertex']).index(9), list(kept['stimulus_id']).index(IMAGES[1])
+    assert np.isnan(kept['target'][row, vertex]) and kept['n_images_with_data'][vertex] == N_SHARED - 1
+    for key in ('r', 'ceiling'):
+        assert np.isfinite(kept[key][vertex]) and np.array_equal(kept[key], other[key]), key
 
 
 def test_the_form_with_1000_images_states_its_split_and_a_participant_without_them_is_told_why(packaged):
@@ -264,12 +312,15 @@ def test_a_draw_that_counts_each_image_once_gives_the_values_without_weights():
     rng = np.random.default_rng(0)
     cube = rng.normal(size=(30, 3, 7)) + rng.normal(size=(30, 1, 7))
     ones = np.ones((1, 30))
-    assert np.allclose(nsd_benchmark._weighted_consistency(ones, cube)[0], nsd_benchmark._internal_consistency(cube))
+    assert nsd_benchmark._drawn_ceilings(cube, ones)[0] == pytest.approx(np.median(nsd_benchmark._ceilings(cube)))
     a, b = rng.normal(size=(30, 7)), rng.normal(size=(30, 7))
     assert np.allclose(nsd_benchmark._weighted_r(ones, a, b)[0], [np.corrcoef(a[:, k], b[:, k])[0, 1] for k in range(7)])
     counts = nsd_benchmark._draw_counts(30)
     assert counts.shape == (100, 30) and (counts.sum(axis=1) == 30).all()
     assert np.array_equal(counts, nsd_benchmark._draw_counts(30))
+    rows = np.concatenate([[image] * int(count) for image, count in enumerate(counts[3])]).astype(int)
+    assert nsd_benchmark._drawn_ceilings(cube, counts)[3] == np.median(
+        across_trial_variance(cube[rows], trials_are='repetition'))       # an image drawn twice is two rows
 
 
 def test_fold_1_is_the_split_of_the_hosted_sets_bit_for_bit(packaged, monkeypatch):
@@ -472,15 +523,18 @@ def test_the_ceiling_is_the_reliability_of_the_mean_of_three_and_uses_the_images
     signal = rng.standard_normal((2000, 1, 3))
     by_repetition = signal + np.array([0.0, 1.0, 1.0]) * rng.standard_normal((2000, 3, 3))   # vertex 0: no noise
     by_repetition[:500, 1, 2] = np.nan
-    consistency = nsd_benchmark._internal_consistency(by_repetition)
-    # signal variance 1, noise variance 1: one repetition against another r = 0.5, the mean of three 0.75
-    assert consistency[0] == pytest.approx(1.0) and consistency[1] == pytest.approx(0.75, abs=0.03)
-    assert consistency[2] == pytest.approx(0.75, abs=0.04)
-    opposed = np.stack([signal[:, 0], -signal[:, 0], rng.standard_normal((2000, 3))], axis=1)   # mean pair r near -1/3
-    assert (nsd_benchmark._internal_consistency(opposed) == 0).all()         # no agreement: 0, not a large number
+    ceilings = nsd_benchmark._ceilings(by_repetition)
+    # signal variance 1, noise variance 1: the mean of three has the reliability 0.75
+    assert ceilings[0] == pytest.approx(1.0) and ceilings[1] == pytest.approx(0.75, abs=0.03)
+    assert ceilings[2] == across_trial_variance(by_repetition[500:, :, 2], trials_are='repetition')   # its complete images
+    assert ceilings.attrs == {'status': 'unbiased', 'estimator': 'across_trial_variance', 'trials': 'repetition'}
+    whole = np.nan_to_num(by_repetition)
+    assert np.array_equal(ceilings[:2], nsd_benchmark._ceilings(whole)[:2])      # a gap of one vertex moves no other
+    opposed = np.stack([signal[:, 0], -signal[:, 0], rng.standard_normal((2000, 3))], axis=1)
+    assert (nsd_benchmark._ceilings(opposed) == 0).all()                         # no agreement: 0
     two = by_repetition.copy()
-    two[:, 2, 1] = np.nan                                                    # vertex 1 has two repetitions
-    assert nsd_benchmark._internal_consistency(two)[1] == pytest.approx(2 / 3, abs=0.03)     # the mean of two
+    two[:, 2, 1] = np.nan                                                    # vertex 1 has no third repetition
+    assert np.isnan(nsd_benchmark._ceilings(two)[1]) and np.isfinite(nsd_benchmark._ceilings(two)[[0, 2]]).all()
 
 
 def test_a_negative_median_r_gives_a_negative_value_and_a_missing_test_response_is_not_scored():
@@ -489,7 +543,8 @@ def test_a_negative_median_r_gives_a_negative_value_and_a_missing_test_response_
         ceiling, version = not_estimated('a stand-in reference'), 1
     r = np.array([-0.3, -0.2, -0.4, np.nan])
     value, median_r, ceiling, facts = nsd_benchmark._value_of_one_fit(
-        Stand(), r, np.array([0.5, 0.0, 0.5, 0.5]), np.ones(4, dtype=bool))
+        Stand(), r, Score([0.5, 0.0, 0.5, 0.5], dims=['unit'], attrs={'status': 'unbiased'}), np.ones(4, dtype=bool))
+    assert float(ceiling) == 0.5 and ceiling.attrs == {'status': 'unbiased'}
     assert median_r == pytest.approx(-0.3) and value == pytest.approx(-0.09 / 0.5)
     # each vertex by its own ceiling: the vertex with a ceiling of 0 has no value
     assert facts['median_of_vertex_values'] == pytest.approx(np.median([-0.09 / 0.5, -0.16 / 0.5]))
@@ -819,7 +874,7 @@ def test_the_plan_states_the_data_of_the_participants(packaged, monkeypatch):
     _without_himalaya(monkeypatch)
     plan = _benchmark(packaged).execution_plan     # 2 participants, the 515 images, 60 reliable vertices; the products of
                                                    # the 60 made-up images of the stimulus set
-    assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 + nsd_benchmark._kept_products(N_IMAGES) + 2 * 60 * (
+    assert plan.data_bytes == 2 * 515 * 60 * (3 * 4 + 1) + nsd_benchmark._kept_products(N_IMAGES) + 2 * 60 * (
         40 * 4 + 5 * 2) and plan.part_copy_bytes == 16       # the band weights and the image counts of each vertex
     # 40 layers of products in float64: kept, each participant's rows and the scaled kernels of one fit
     assert nsd_benchmark._kept_products(515) == 3 * 40 * 515 ** 2 * 8
@@ -830,11 +885,11 @@ def test_the_plan_states_the_data_of_the_participants(packaged, monkeypatch):
 @pytest.mark.parametrize('n_images', [515, 1000])
 def test_the_plan_bounds_the_arrays_of_the_image_bootstrap(n_images):
     import tracemalloc
-    vertices, rows = 400, np.arange(n_images) < n_images // nsd_benchmark.N_FOLDS       # the images of one fold
+    vertices, rows = 4000, np.arange(n_images) < n_images // nsd_benchmark.N_FOLDS       # the images of one fold
     cube = np.random.default_rng(0).standard_normal((n_images, 3, vertices)).astype(np.float32)
     counts = nsd_benchmark._draw_counts(n_images)
     peaks = []
-    for step in (lambda: nsd_benchmark._weighted_consistency(counts[:, rows], cube[rows].astype(np.float64)),
+    for step in (lambda: nsd_benchmark._drawn_ceilings(cube[rows], counts[:, rows]),
                  lambda: nsd_benchmark._weighted_r(counts[:, rows], cube[rows, 0], cube[rows, 1])):
         tracemalloc.start()
         try:
@@ -851,7 +906,7 @@ def test_the_plan_of_the_map_holds_the_vertices_of_the_map_and_reads_every_verte
     benchmark = _benchmark(packaged, all_vertices=True)
     plan = benchmark.execution_plan
     assert plan.n_targets == len(in_map)
-    assert plan.data_bytes == (3 * 515 * 4 + 40 * 4 + 5 * 2) * 2 * len(in_map) + nsd_benchmark._kept_products(N_IMAGES)
+    assert plan.data_bytes == (515 * (3 * 4 + 1) + 40 * 4 + 5 * 2) * 2 * len(in_map) + nsd_benchmark._kept_products(N_IMAGES)
     assert plan.data_peak_bytes >= plan.data_bytes + 3 * 1000 * N_VERTICES * 4          # the repetitions read
 
 
@@ -930,12 +985,11 @@ def test_the_score_states_its_fit_with_no_unit_scale_and_the_limits_of_the_searc
         _benchmark(packaged, unit_scale='range')
 
 
-def test_the_standard_form_keeps_the_value_of_the_release(packaged):
-    # The value of this synthetic case with the banded ridge of himalaya (numpy backend, on the Mac, 2026-12-08). The
-    # one-band fit of release fd33078c gave 0.9978443691359264. The tolerance only allows the rounding of another
-    # machine.
+def test_the_standard_form_keeps_the_value_of_this_case(packaged):
+    # The value of this synthetic case with the banded ridge of himalaya (numpy backend, on the Mac), the ceiling from
+    # the variance across the repetitions. The tolerance only allows the rounding of another machine.
     score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
-    assert float(score) == pytest.approx(0.9975500485049233, rel=1e-9)
+    assert float(score) == pytest.approx(0.9999228812170486, rel=1e-9)
 
 
 def test_the_fit_keeps_the_signal_under_a_loud_unit_with_no_unit_scale(packaged):
@@ -1167,7 +1221,7 @@ _FIXED_FACTS = ('n_images_fitted', 'n_images_scored', 'n_vertices_scored', 'n_ve
 _FIXED_PER_VERTEX = ('vertex', 'hemisphere', 'vertex_index', 'selected', 'n_images_with_data', 'band_layer',
                      'stimulus_id')
 
-FULL_FORM_WITHOUT_THE_FIT = '2f5e5512dfea0db2d18bfea61515ed282df4657bf0c85f7bd07d1ca541304532'      # before the variant
+FULL_FORM_WITHOUT_THE_FIT = '12de607d4c7916255bc024ab88e8745f0812f5834346f9e1b1f0d30a546d2ed1'
 
 
 def _plain(value):
@@ -1191,11 +1245,11 @@ def _machine_free(score):
 
 
 @pytest.mark.parametrize('form, n_images, value, raw, ceiling', [
-    ('shared515', 515, 0.9975500485049233, 0.9864117681980134, 0.975404153297146),
-    ('shared1000', 1000, 0.997188104458224, 0.9869586944580078, 0.9768418977529236),
-    ('full', None, 0.9916797870628422, 0.9823282957077026, 0.9730696908347176)])
+    ('shared515', 515, 0.9999228812170486, 0.9864117681980134, 0.9730906754240114),
+    ('shared1000', 1000, 0.9995274031930746, 0.9869586944580078, 0.9745538949168797),
+    ('full', None, 0.9934491780791642, 0.9823282957077026, 0.971334549824262)])
 def test_the_parent_forms_keep_their_values_beside_the_variant(request, form, n_images, value, raw, ceiling):
-    # The values of the parent forms before the variant was added; the variant leaves every attribute of them as it
+    # The values of the parent forms on this synthetic case; the variant leaves every attribute of them as it
     # was. The tolerance only allows the rounding of another machine; the full form compares instead what does not
     # depend on its fit: its ceiling, its target and what it holds apart from the fit (_machine_free).
     if form == 'full':
@@ -1213,7 +1267,7 @@ def test_the_parent_forms_keep_their_values_beside_the_variant(request, form, n_
         assert [np.abs(facts[p]['per_vertex']['target']).sum(dtype=np.float64) for p in ('subj01', 'subj02')] == (
             pytest.approx([963.4459433110896, 916.6599369801115], rel=1e-6))
         assert [facts[p]['per_vertex']['ceiling'].sum(dtype=np.float64) for p in ('subj01', 'subj02')] == (
-            pytest.approx([57.95879585270752, 57.27174552624034], rel=1e-6))
+            pytest.approx([57.847867660325, 57.14062773656981], rel=1e-6))
     else:
         assert [float(score), float(score.attrs['raw']), float(score.attrs['ceiling'])] == pytest.approx(
             [value, raw, ceiling], rel=1e-9)

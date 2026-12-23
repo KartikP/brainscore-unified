@@ -348,7 +348,7 @@ class StimulusExtractor:
 
 def test_benchmark_keeps_its_identity_and_scores_a_participate_only_subject(benchmark):
     assert (benchmark.identifier, benchmark.version) == ('your-benchmark', 1)
-    assert 0.8 < float(benchmark.ceiling) < 1        # split-half reliability of the 4 repetitions
+    assert 0.8 < float(benchmark.ceiling) < 1        # reliability of the mean of the 4 repetitions
     assert dict(benchmark._assembly.sizes) == {'presentation': 32, 'neuroid': 16}    # their mean
     assert benchmark.parent == 'neural'
     assert len(benchmark.stimulus_set) == 32

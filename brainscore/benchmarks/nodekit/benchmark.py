@@ -25,9 +25,11 @@ kept under ``record`` (``attrs['trace']``) and replays in the task repository's 
 
 - ``NodeKit.DriftingGabor`` (after Tadin et al. 2003; owner, 2026-11-25): the Pearson correlation of the
   subject's proportion correct in each of the 10 conditions (patch size x duration; one contrast, 0.95) with
-  the participants' mean proportions, divided by the ceiling: each participant's profile against the mean of
-  the others (leave one participant out), the mean over participants. Chance is 0 (a responder at chance has
-  no profile). The whole task (``trials='all'``) has 5 test trials a condition, so one run's proportions move in
+  the participants' mean proportions, over the conditions in which each participant has a trial. The value is
+  ``sign(r) * r ** 2 / F``: F, the ceiling, is the reliability of the participants' mean profile over the same
+  conditions, from the variance across the participants (``across_trial_variance``). It is a lower bound, because a
+  profile that differs between people counts as noise, so the score states an ``interval``. Limit: 10 conditions and 5 participants give an uncertain F.
+  Chance is 0 (a responder at chance has no profile). The whole task (``trials='all'``) has 5 test trials a condition, so one run's proportions move in
   steps of 0.2 (noise); the author's slice has 10 test trials over the 10 conditions (about 1 each); repeated
   runs of a subject are scored together (``score_result`` with a list of runs). A profile that is the
   same in every condition, or a condition with no trial, has no correlation: the score states it and is not a
@@ -59,7 +61,7 @@ from scipy.stats import spearmanr
 
 from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.metrics import Score
-from brainscore.benchmarks import benchmark_score
+from brainscore.benchmarks import across_trial_variance, benchmark_score, reference_ceiling
 from brainscore.benchmarks.nodekit import data
 
 ANSWER_POLICY = ('A trial the subject did not reach is missing; a run that does not complete has no trial '
@@ -84,8 +86,10 @@ def gabor_by_condition(table: pd.DataFrame) -> pd.Series:
     return test_rows(table).astype({'correct': float}).groupby(GABOR_CONDITION)['correct'].mean()
 
 
-def _gabor_people(participants: pd.DataFrame) -> pd.Series:
-    return participants.groupby('participant').apply(gabor_by_condition).mean()      # by condition
+def _gabor_people(participants: pd.DataFrame) -> pd.DataFrame:
+    """Conditions x participants, the proportion correct: the conditions in which each participant has a trial. The
+    profile that the subject is compared with and its ceiling both come from this table."""
+    return pd.DataFrame({name: gabor_by_condition(own) for name, own in participants.groupby('participant')}).dropna()
 
 
 def _profile_correlation(own: pd.Series, reference: pd.Series) -> float:
@@ -95,18 +99,18 @@ def _profile_correlation(own: pd.Series, reference: pd.Series) -> float:
     return float(np.corrcoef(own.values, reference.values)[0, 1])
 
 
-def gabor_ceiling(participants: pd.DataFrame) -> float:
-    each = participants.groupby('participant').apply(gabor_by_condition)
-    return float(np.nanmean([_profile_correlation(each.loc[p], each.drop(p).mean()) for p in each.index]))
+def gabor_ceiling(participants: pd.DataFrame) -> Score:
+    """The reliability of the participants' mean profile (``_gabor_people``)."""
+    return across_trial_variance(_gabor_people(participants).to_numpy(dtype=float), trials_are='participant')
 
 
 def gabor(subject: pd.DataFrame, participants: pd.DataFrame) -> dict:
-    people = _gabor_people(participants)
+    people = _gabor_people(participants).mean(axis=1)
     own = gabor_by_condition(subject).reindex(people.index)
     raw = _profile_correlation(own, people)
     measured = {'raw': raw, 'chance': 0.0,
                 'score_form': 'Pearson correlation of the per-condition proportion correct (size x duration) with '
-                              'the participants\' mean / leave-one-participant-out',
+                              'the participants\' mean; the value is sign(r) * r ** 2 / ceiling',
                 'proportion_correct': float(test_rows(subject)['correct'].astype(float).mean()),
                 'proportion_correct_participants': float(people.mean()),
                 'by_condition': [{'size_degrees': size, 'duration_milliseconds': duration,
@@ -130,10 +134,12 @@ def _agreement(own: pd.DataFrame, others: pd.DataFrame) -> float:
     return float(np.mean(agree))
 
 
-def triplets_ceiling(participants: pd.DataFrame) -> float:
-    return float(np.mean([_agreement(participants[participants.participant == p],
+def triplets_ceiling(participants: pd.DataFrame) -> Score:
+    return reference_ceiling(np.mean([_agreement(participants[participants.participant == p],
                                      participants[participants.participant != p])
-                          for p in participants.participant.unique()]))
+                          for p in participants.participant.unique()]),
+                             'the agreement of each participant with the other participants per triplet (leave one '
+                             'participant out), the mean over the participants')
 
 
 def triplets(subject: pd.DataFrame, participants: pd.DataFrame) -> dict:
@@ -162,10 +168,12 @@ def _each(participants: pd.DataFrame) -> dict:
     return {p: pair_distances(participants[participants.participant == p]) for p in participants.participant.unique()}
 
 
-def faces_ceiling(participants: pd.DataFrame) -> float:
+def faces_ceiling(participants: pd.DataFrame) -> Score:
     each = _each(participants)
-    return float(np.mean([spearmanr(each[p], pd.concat([each[q] for q in each if q != p], axis=1).mean(axis=1)
-                                    .reindex(each[p].index))[0] for p in each]))
+    return reference_ceiling(np.mean([spearmanr(each[p], pd.concat([each[q] for q in each if q != p], axis=1).mean(axis=1)
+                                    .reindex(each[p].index))[0] for p in each]),
+                             'the Spearman correlation of the distances of each participant with the mean of the '
+                             'others (leave one participant out), the mean over the participants')
 
 
 @lru_cache(maxsize=4)
@@ -343,7 +351,7 @@ class NodeKitBenchmark(BenchmarkBase):
 
     @cached_property
     def ceiling(self) -> Score:
-        return Score(METRICS[self.task][1](self.compared))
+        return METRICS[self.task][1](self.compared)
 
     def __call__(self, subject) -> Score:
         from brainscore.data.local import data_home
@@ -397,8 +405,13 @@ class NodeKitBenchmark(BenchmarkBase):
             if 'response_milliseconds' in own:
                 measured['subject_response_ms'] = [float(t) for t in own['response_milliseconds']]
         attrs = {key: value for key, value in measured.items() if key not in ('raw', 'score_form')}
-        return benchmark_score(self, raw=measured['raw'], metric=measured['score_form'],
-                               ceiling=self.ceiling, answers=pd.DataFrame({'response_state': states}),
+        raw, ceiling = measured['raw'], self.ceiling
+        if self.task == 'drifting-gabor':               # a correlation over a reliability, a share of variance
+            if not float(ceiling) > 0:
+                raise ValueError('the reliability of the participants\' mean profile is 0: no ceiling to divide by.')
+            attrs['value'] = float(np.sign(raw) * raw ** 2 / float(ceiling))
+        return benchmark_score(self, raw=raw, metric=measured['score_form'],
+                               ceiling=ceiling, answers=pd.DataFrame({'response_state': states}),
                                answer_policy=ANSWER_POLICY, invalid_limit=0.1, max_ms=self.max_ms,
                                leaderboard_reason=NOT_ON_LEADERBOARD,
                                max_steps=self.max_steps, pacing=self.pacing, view=self.view,

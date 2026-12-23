@@ -11,7 +11,7 @@ A whole-brain benchmark asks a model to predict each measured point of the corte
 | `Allen2022-fMRI-nsd-cortex-full` | the same | 4 | the same | each participant's own images (about 9,000), the 1,000 shared images | the same |
 | `Allen2022-fMRI-nsd-cortex-shared515-fsaverage5` | the same; a model that takes clips only sees each image as a still clip of 3 s | 8 | the vertices of `-shared515` that are fsaverage5 vertices (the first 10,242 of each hemisphere) | as `-shared515`; a model that predicts the vertices itself is not fitted | the same |
 | [`StLaurent2026-fMRI-things-cortex`](../../brainscore/benchmarks/stlaurent2026/README.md) | THINGS images | 4 | cortical voxels of each participant (native space) with a noise ceiling of at least 10 percent | 576 categories, 144 other categories | local build from CNeuroMod; THINGS images under their licence |
-| [`Hebart2023-fMRI-things-cortex`](../../brainscore/benchmarks/hebart2023/README.md) | THINGS images | 3 | every brain-mask voxel of each participant (native space); a voxel counts when its released test-set noise ceiling is above 10 percent and its r is finite | the 8,640 images shown once, the 100 test images (the mean of 12 repeats) | the public hosted copy (the default of a new installation), or a local build from OpenNeuro (CC0), which is read first when it is there; THINGS images under their licence |
+| [`Hebart2023-fMRI-things-cortex`](../../brainscore/benchmarks/hebart2023/README.md) | THINGS images | 3 | every brain-mask voxel of each participant (native space); a voxel counts when its released test-set noise ceiling is above 10 percent and its r is finite; that noise ceiling is also its ceiling (status `reference`) | the 8,640 images shown once, the 100 test images (the mean of 12 repeats) | the public hosted copy (the default of a new installation), or a local build from OpenNeuro (CC0), which is read first when it is there; THINGS images under their licence |
 | [`LeBel2023-UTS03-encoding`](../../brainscore/benchmarks/lebel2023/README.md) | 25 spoken stories | 1 | all 20,484 fsaverage5 vertices | folds of whole stories | hosted for the Brain-Score organization; else a source file that is on no public page |
 | [`Lahner2024-fMRI-naturalistic`](../../brainscore/benchmarks/lahner2024/README.md) | 3-second videos (BOLD Moments) | the mean of 10 | all 20,484 fsaverage5 vertices | 933 training-set videos, 93 test-set videos | hosted for the Brain-Score organization only |
 | [`Algonauts2025-friends-sub01`](../../brainscore/benchmarks/algonauts2025/README.md), `-sub02`, `-sub03`, `-sub05` | Friends episodes and films | 1 each | 1,000 Schaefer parcels | 5 folds of the stimuli | local build from the challenge data (CC0, about 140 GB) |
@@ -165,7 +165,7 @@ Build a `VoxelBenchmark` (`brainscore.benchmarks`) and give it the parts that be
 | `stimuli()` | returns the stimulus set that every participant saw; or give `participant_stimuli(participant)` for each participant's own stimuli |
 | `data(participant, stimuli)` | returns a mapping: `stimulus_id` (the stimulus of each target row), the target, what the fit needs and `facts`; or `facts` and `excluded` for a participant that does not count |
 | `fit(features, layers, part)` | returns the held-out r of each target and a mapping of facts |
-| `value(benchmark, r, part)` | returns the participant's value, median r, ceiling and facts; value and ceiling both `None` when no ceiling is measured |
+| `value(benchmark, r, part)` | returns the participant's value, median r, ceiling and facts. Give the ceiling as the score holds it (`score.attrs['ceiling']`, not `float(...)`), so that it keeps what it says. Value and ceiling are both `None` when no ceiling is measured |
 | `stated(layers, fitted)` | returns more attributes for the score; `fitted` maps each participant to `(part, r)`, or to `(None, r)` with `participant_stimuli` (the part is freed after its value) |
 | `direct(prediction, part)` with `space` (optional) | the direct step: returns the r of each target unit of a prediction that a model made itself, and a mapping of facts ([A model that predicts brain units](#a-model-that-predicts-brain-units)) |
 | `units(r, part)` with `unit_rule` | returns the rows of the participant in the table of the units as a mapping of plain values: `r`, `counted` (a boolean for each unit), `space`, `index`, and `ceiling`, `fold`, `hemisphere`, `region` where they apply. `unit_rule` is a mapping of the fields of [the rule](../reference/scores.md#the-table-of-the-units): `unit_value`, and `ceiling`, `normalization`, `ceiling_value` where they apply |
@@ -174,7 +174,7 @@ Build a `VoxelBenchmark` (`brainscore.benchmarks`) and give it the parts that be
 ```python
 import numpy as np
 import pandas as pd
-from brainscore.benchmarks import VoxelBenchmark, voxel_score
+from brainscore.benchmarks import across_trial_variance, VoxelBenchmark, voxel_score
 from brainscore.metrics.encoding import NormalEquations, cross_validated_r, grid_search, group_kfold, ridge
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
@@ -185,10 +185,12 @@ def load_my_stimuli():
     return stimuli
 
 def data(participant, stimuli):
-    responses = np.load(f'{participant}.npy')                       # (stimuli, vertices), in stimulus order
+    trials = np.load(f'{participant}.npy')                          # (stimuli, repetitions, vertices), in stimulus order
+    responses = trials.mean(axis=1)                                 # the target: the mean over the repetitions
     test = np.arange(len(stimuli)) % 5 == 0                         # every fifth stimulus is held out
     return {'stimulus_id': list(stimuli['stimulus_id']), 'target': responses, 'test': test,
-            'ceiling': np.load(f'{participant}-reliability.npy'), 'facts': {'n_vertices': responses.shape[1]}}
+            'ceiling': across_trial_variance(trials[test], trials_are='repetition'),       # of the scored rows only
+            'facts': {'n_vertices': responses.shape[1]}}
 
 def fit(features, layers, part):
     penalty = grid_search([(1.0,), (100.0,), (10000.0,)], group_kfold)    # chosen on 5 inner folds
@@ -199,18 +201,18 @@ def fit(features, layers, part):
 
 def value(benchmark, r, part):
     score = voxel_score(benchmark, r, part['ceiling'])             # sign(m) m^2 / C
-    return float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), {}
+    return float(score), float(score.attrs['raw']), score.attrs['ceiling'], {}       # the ceiling keeps what it says
 
 def units(r, part):
     # The rows of the participant in the table of the units: each vertex of fsaverage5 (both hemispheres, the left
-    # first). A vertex counts as in voxel_score: a finite r and a finite reliability above 0.
+    # first). A vertex counts as in voxel_score: a finite r and a finite reliability (a reliability of 0 too).
     ceiling = np.asarray(part['ceiling'], dtype=float)              # voxel_score takes its median in float64
-    return {'r': r, 'ceiling': ceiling, 'counted': np.isfinite(r) & np.isfinite(ceiling) & (ceiling > 0),
+    return {'r': r, 'ceiling': ceiling, 'counted': np.isfinite(r) & np.isfinite(ceiling),
             'space': 'fsaverage5', 'index': np.arange(len(r))}
 
 benchmark = VoxelBenchmark(
     'MyLab2026-fMRI-cortex', region='cortex', participants=('sub-01', 'sub-02'), stimuli=load_my_stimuli,
-    data=data, fit=fit, value=value, measures_ceiling=True, bibtex='', stated=lambda layers, fitted: {},
+    data=data, fit=fit, value=value, bibtex='', stated=lambda layers, fitted: {},
     units=units, unit_rule={'unit_value': 'median', 'ceiling': 'median of the counted units',
                             'normalization': 'sign(m) * m * m / C'})      # the rule of voxel_score
 ```

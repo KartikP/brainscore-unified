@@ -5,6 +5,13 @@ It carries every attribute a real benchmark always has (``BenchmarkBase``:
 that starts to read one more of them does not break the tests that use it.
 """
 from brainscore_core.benchmarks import BenchmarkBase
+from brainscore_core.metrics import Score
+
+
+def stated(value) -> Score:
+    """A ceiling of ``value`` (one number, or one for each unit) that says what it is, as the ceiling of a benchmark
+    from repeated trials does."""
+    return Score(value, attrs={'status': 'unbiased', 'estimator': 'across_trial_variance', 'trials': 'repetition'})
 
 
 class StandInBenchmark(BenchmarkBase):

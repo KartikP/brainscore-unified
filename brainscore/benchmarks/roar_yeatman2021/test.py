@@ -164,6 +164,8 @@ class TestRoarYeatman2021:
         assert score.attrs['region'] == 'IT'
         # Human accuracy is ceiling
         assert 0.6 < ceiling < 0.95
+        assert score.attrs['ceiling'].attrs == {'status': 'reference', 'reference': 'the mean accuracy of the '
+                                                'participants on the same test stimuli'}
         # Ceiled score is raw / ceiling
         assert np.isclose(ceiled, raw / ceiling)
         # CLIP should do better than chance

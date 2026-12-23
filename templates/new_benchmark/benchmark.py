@@ -13,12 +13,14 @@ out of the box: see README.md.
 Copy the folder, run `pytest`, watch it pass, then swap in your real data and metric a
 piece at a time.
 """
+import numpy as np
+
 from brainscore_core.assembly_builder import replace_presentation_coord
 from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.metrics import Score
 from brainscore_core.streaming_helpers import neural_response
 from brainscore import load_metric
-from brainscore.benchmarks import benchmark_score
+from brainscore.benchmarks import across_trial_variance, benchmark_score
 
 from .standin_data import BIBTEX, load_assembly   # TODO: your data package
 
@@ -36,15 +38,19 @@ class YourBenchmark(BenchmarkBase):
         # The measurements, one row for each trial: a stimulus shown 4 times has 4 rows,
         # told apart by the `repetition` coord.
         trials = load_assembly()
-        # The ceiling: how well the data predicts itself. `internal_consistency` splits the
-        # repetitions in two halves, correlates their means over the stimuli and applies the
-        # Spearman-Brown correction. It is a reliability, which __call__ uses.
+        # The ceiling: how much of the target is not noise, from the variance across the
+        # repetitions. `across_trial_variance` takes stimuli x trials x units, the trials
+        # whose mean is the target below, and gives one reliability for each unit; the
+        # median over the units goes with a metric that takes the median too.
+        # `trials_are`: 'repetition', or 'participant' when each trial is another person.
         # With one trial for each stimulus there is no such estimate. Then give
         #   ceiling=not_estimated('what the raw value is read against')
         # (from brainscore.benchmarks), and in __call__ no `value`: the score is the raw
         # value (normalized=False), which is not comparable to a ceiled score.
+        rows, shown = trials.transpose('presentation', 'neuroid').values, trials['stimulus_id'].values
+        by_stimulus = np.stack([rows[shown == stimulus] for stimulus in np.unique(shown)])
         super().__init__(identifier='your-benchmark',
-                         ceiling=load_metric('internal_consistency')(trials),
+                         ceiling=across_trial_variance(by_stimulus, trials_are='repetition').median(keep_attrs=True),
                          version=1,
                          parent='neural',            # 'neural' | 'behavior' | 'engineering'
                          bibtex=BIBTEX)
