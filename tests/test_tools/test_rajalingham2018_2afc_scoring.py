@@ -47,6 +47,24 @@ def test_choices_to_assembly_coords():
     assert (asm['truth'].values == asm['sample_obj'].values).all()
 
 
+def test_a_text_column_goes_into_the_assembly_as_a_numpy_array(monkeypatch):
+    """On pandas 3 ``.values`` of a text column is a pandas array, which a later xarray cannot index. pandas 2.3 has
+    that text dtype behind an option."""
+    _, conds, _ = _synthetic()
+    expected, given = B.choices_to_assembly(conds.assign(choice=conds['sample_obj'])), {}
+
+    def keep(values, coords, dims):
+        given.update({name: column for name, (_, column) in coords.items()}, values=values)
+        return type(expected)(values, coords=coords, dims=dims)
+    monkeypatch.setattr(B, 'BehavioralAssembly', keep)
+    with pd.option_context('future.infer_string', True):
+        _, conds, _ = _synthetic()
+        assert isinstance(conds['sample_obj'].dtype, pd.StringDtype)
+        found = B.choices_to_assembly(conds.assign(choice=conds['sample_obj']))
+    assert all(type(column) is np.ndarray and column.dtype == object for column in given.values()), given
+    assert found.identical(expected)
+
+
 def test_random_scores_near_zero_and_copy_scores_higher():
     human_df, conds, _ = _synthetic(seed=1)
     rng = np.random.RandomState(7)
