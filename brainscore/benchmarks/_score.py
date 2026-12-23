@@ -49,8 +49,7 @@ invalid or a missing one).
 ``compatibility``, ``trial_memory`` and the channel provenance. A benchmark keeps
 its own extra attributes beside these.
 
-The voxel benchmarks share two functions here: :func:`noise_ceiling` (the voxelwise
-noise ceiling from repeated trials) and :func:`voxel_score` (the median r over the
+The voxel benchmarks share :func:`voxel_score` (the median r over the
 voxels, normalized with :func:`_signed_explained_variance` when a reliability is measured:
 the one unit of a normalized voxel score, ``_NORMALIZED_UNIT``).
 
@@ -265,30 +264,6 @@ def chosen_labels(answers) -> list:
     return [labels[index] if ok else None for index, ok in zip(picked, valid)]
 
 
-def noise_ceiling(responses: np.ndarray, image: np.ndarray, viewing: np.ndarray, n: int = 3) -> tuple:
-    """``(noise ceiling per voxel in percent, images used)`` from trials x voxels; ``viewing`` is the
-    place of each trial among the answered trials of its image (``things.answered_viewing`` of the
-    CNeuroMod plugin, 0: no response). An image counts when it has exactly ``n`` answered trials,
-    also when shown more often.
-
-    The method of St-Laurent et al. (2026), Scientific Data 13:141 (p.5-6), as the paper's
-    ``GLMsingle_noiseceilings.py`` computes it: the responses of each viewing z-scored per voxel
-    over the images; the noise variance is the variance over the ``n`` viewings (n - 1), averaged
-    over images; signal = 1 - noise (not below 0); NC = 100 ncsnr^2 / (ncsnr^2 + 1/n). A shift and
-    scale per voxel cancel. ``NC / 100`` is the reliability of the mean of the ``n`` viewings, a share
-    of variance: the reliability that :func:`voxel_score` takes.
-    """
-    image = np.asarray(image).astype(str)
-    labels, counts = np.unique(image[viewing > 0], return_counts=True)
-    used = np.isin(image, labels[counts == n])
-    cube = np.stack([responses[used & (viewing == place)][np.argsort(image[used & (viewing == place)], kind='stable')]
-                     for place in range(1, n + 1)], axis=1)                         # images x places x voxels
-    cube = (cube - cube.mean(axis=0)) / cube.std(axis=0)                            # per repetition, over images
-    noise = np.sqrt(np.mean(np.var(cube, axis=1, ddof=1), axis=0))
-    snr = np.sqrt(np.clip(1 - noise ** 2, 0, None)) / noise
-    return np.nan_to_num(100 * snr ** 2 / (snr ** 2 + 1 / n)), int(np.sum(counts == n))
-
-
 # The one unit of a normalized voxel score: brainscore_vision's ``explained_variance`` with the sign of r
 # kept. Lahner2024 and StLaurent2026 normalize through voxel_score. Allen2022 cortex gives the same unit
 # from its own code, because its rule for a reliability of 0 differs (it keeps such a vertex).
@@ -353,7 +328,7 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     benchmark).
 
     A reliability is a share of variance (a split-half reliability with the
-    Spearman-Brown step, or a noise ceiling in percent divided by 100), never its
+    Spearman-Brown step, or :func:`across_trial_variance`), never its
     square root. With ``reliability_per_voxel`` the score is
     ``_signed_explained_variance(m, C)``: m the median r and C the median reliability
     over the same voxels (the order of brainscore_vision: median, then normalize).

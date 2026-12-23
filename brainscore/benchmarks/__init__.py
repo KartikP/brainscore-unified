@@ -11,15 +11,15 @@ unified score carries (`raw`, `ceiling`, `normalized`, `metric`,
 measures none and states what its raw value is read against; `across_trial_variance(trials, trials_are=...)`
 estimates a ceiling from repeated trials; `reference_ceiling(value, reference)` is a number that is not a
 reliability, such as the accuracy of people; `chosen_labels(answers)` gives
-the label of each trial of a choice answer. The voxel benchmarks share `noise_ceiling` and `voxel_score`; a voxel
+the label of each trial of a choice answer. The voxel benchmarks share `voxel_score`; a voxel
 benchmark is a `VoxelBenchmark` built with the parts of its data set. A benchmark of many brain units states the
 result of each unit in one table, `unit_scores`; `region_score(score, mask)` gives its number from the table, on
 every unit or on the units of a mask.
 """
 from ._ceilings import across_trial_variance, reference_ceiling  # noqa: F401
-from ._score import (benchmark_score, chosen_labels, noise_ceiling, not_estimated, region_score,  # noqa: F401
+from ._score import (benchmark_score, chosen_labels, not_estimated, region_score,  # noqa: F401
                      voxel_score)
 from ._voxel_benchmark import VoxelBenchmark  # noqa: F401
 
-__all__ = ['across_trial_variance', 'benchmark_score', 'chosen_labels', 'noise_ceiling', 'not_estimated',
-           'reference_ceiling', 'region_score', 'voxel_score', 'VoxelBenchmark']
+__all__ = ['across_trial_variance', 'benchmark_score', 'chosen_labels', 'not_estimated', 'reference_ceiling',
+           'region_score', 'voxel_score', 'VoxelBenchmark']

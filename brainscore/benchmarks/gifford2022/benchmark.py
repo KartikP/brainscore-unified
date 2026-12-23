@@ -11,7 +11,7 @@ The benchmark asks ``neural:cortex`` on ``vision:image``: a scalp measurement na
 
 1. Target: one column for each sensor at each time point of the window, 60 ms to 500 ms (500 excluded: 44 time
    points of 10 ms); per image, the mean over its repetitions (4 for a training image, 80 for a test image).
-2. Points: a sensor-time point counts when its noise ceiling (``noise_ceiling``) on the 4 training repetitions is
+2. Points: a sensor-time point counts when its reliability (``across_trial_variance``) over the 4 training repetitions is
    above 0, measured on the training images only. The score states how many points count, per participant and per
    time point. A time point of a participant with no point that counts is left out of that participant's mean.
 3. Fit: the banded ridge of the whole-brain forms (``banded_ridge``, himalaya, random search): one band for each
@@ -22,8 +22,8 @@ The benchmark asks ``neural:cortex`` on ``vision:image``: a scalp measurement na
    (a static response), used for every time point; a response with its own time bins is averaged over them, and
    the score states the count (``time_bins_averaged``, the voxel class).
 4. Value of a time point: sign(m) m^2 / C (``voxel_score``), m the median held-out r over the points that count at
-   that time (r against the mean of the 80 test repetitions) and C their median reliability (the noise ceiling of
-   the 80 test repetitions / 100). A participant's value: the mean over the time points of the window. The
+   that time (r against the mean of the 80 test repetitions) and C their median reliability (of the mean
+   of the 80 test repetitions, from the variance across them). A participant's value: the mean over the time points of the window. The
    benchmark value: the mean over the participants.
 
 Reference: the ceiling of the repeated test presentations (step 4); the null models ``pixels`` and
@@ -40,7 +40,7 @@ from typing import Optional
 import numpy as np
 
 from brainscore import load_dataset, load_stimulus_set
-from brainscore.benchmarks import VoxelBenchmark, noise_ceiling, voxel_score
+from brainscore.benchmarks import VoxelBenchmark, across_trial_variance, voxel_score
 from brainscore.metrics.encoding import (
     banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r, layer_products)
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
@@ -89,12 +89,12 @@ STATED = {
     'target': 'one column per sensor and time point of the window; per image the mean over its repetitions (4 '
               'training, 80 test)',
     'window_ms': list(WINDOW_MS),
-    'point_selection': 'a sensor-time point counts when its noise ceiling (noise_ceiling) on the 4 training '
+    'point_selection': 'a sensor-time point counts when its reliability (across_trial_variance) over the 4 training '
                        'repetitions of the training images is above 0',
     'split': 'the authors\' split: 16,540 training images (the fit) and 200 test images '
              '(the score); band weights and penalties on 5 inner folds of the training images by concept',
-    'ceiling_method': 'per point the reliability NC / 100, NC the noise ceiling of the 80 test repetitions; per time '
-                      'point sign(m) * m ** 2 / C, m the median r and C the median reliability of the points that '
+    'ceiling_method': 'per point the reliability of the mean of the 80 test repetitions, from the variance across them '
+                      '(across_trial_variance); per time point sign(m) * m ** 2 / C, m the median r and C the median reliability of the points that '
                       'count there',
     'unit': 'mean over participants of the participant values; each participant: the mean over the time points of '
             'the window of sign(m) * m ** 2 / C',
@@ -169,7 +169,7 @@ def _stated_text(concepts: Optional[int]) -> dict:
     return {**STATED, 'training_concepts': concepts,
             'floors': 'not measured yet for this small form: the floors in README.md are those of the full form; the '
                       'ceiling is that of the 80 repeated test presentations',
-            'point_selection': 'a sensor-time point counts when its noise ceiling (noise_ceiling) on the 4 training '
+            'point_selection': 'a sensor-time point counts when its reliability (across_trial_variance) over the 4 training '
                                f'repetitions of {images} is above 0',
             'split': f'the authors\' split, the fit on {images} (10 images each) and the score on the 200 test '
                      'images; band weights and penalties on 5 inner folds of these training images by concept'}
@@ -238,8 +238,11 @@ def _data(participant: str, stimuli, *, root, concepts: Optional[int] = None) ->
         values = trials.values[:, :, in_window].reshape(len(trials), -1)       # one column per sensor and time
         repetition = trials['repetition'].values
         image = trials['stimulus_id'].values.astype(str)
-        split[name] = (image[::n], values.reshape(-1, n, values.shape[1]).mean(axis=1),
-                       noise_ceiling(values, image, repetition + 1, n)[0])
+        values = values.reshape(-1, n, values.shape[1])         # images x repetitions x points
+        if not (np.array_equal(image, np.repeat(image[::n], n)) and np.array_equal(
+                repetition, np.tile(np.arange(n), len(values)))):
+            raise ValueError(f'{participant} {name}: the trials are not in the order image, repetition.')
+        split[name] = image[::n], values.mean(axis=1), across_trial_variance(values, trials_are='repetition')
         sensors = np.repeat(trials['sensor'].values.astype(str), in_window.sum())
         times = np.tile(trials['time_ms'].values[in_window], trials.sizes['sensor'])
         del trials, values
@@ -248,15 +251,15 @@ def _data(participant: str, stimuli, *, root, concepts: Optional[int] = None) ->
     expected = np.asarray(stimuli['stimulus_id']).astype(str) if stimuli is not None else ids
     if not np.array_equal(ids, expected):
         raise ValueError(f'{participant}: the images of the data are not those of the stimulus set, in its order.')
-    counts = train_ceiling > 0                      # the points that enter the value; every point is fitted
+    counts = np.asarray(train_ceiling) > 0                      # the points that enter the value; every point is fitted
     facts = {'n_points': int(counts.size), 'n_points_counted': int(counts.sum()),
              'n_images_fitted': len(train_ids), 'n_images_scored': len(test_ids)}
     if not counts.any():
-        return {'facts': facts, 'excluded': 'no sensor-time point with a training noise ceiling above 0'}
+        return {'facts': facts, 'excluded': 'no sensor-time point with a training reliability above 0'}
     concept = np.concatenate([[i.rsplit('_', 1)[0] for i in train_ids], [i.rsplit('_', 1)[0] for i in test_ids]])
     return {'facts': facts, 'participant': participant, 'n_time_bins': len(np.unique(times)), 'stimulus_id': ids,
             'test': np.arange(len(ids)) >= len(train_ids), 'concept': concept,
-            'target': np.concatenate([train_mean, test_mean]), 'ceiling': test_ceiling / 100, 'counts': counts,
+            'target': np.concatenate([train_mean, test_mean]), 'ceiling': test_ceiling, 'counts': counts,
             'sensor': sensors, 'time_ms': times}
 
 
@@ -317,13 +320,13 @@ def _value(benchmark, r, part) -> tuple:
     course = {}
     for time in np.unique(part['time_ms']):
         at = (part['time_ms'] == time) & part['counts']
-        if (np.isfinite(r[at]) & (part['ceiling'][at] > 0)).any():
+        if (np.isfinite(r[at]) & (np.asarray(part['ceiling'])[at] > 0)).any():
             score = voxel_score(benchmark, r[at], part['ceiling'][at])
             course[int(time)] = (float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), int(at.sum()))
     times = sorted(course)
     value, raw, ceiling = (float(np.mean([course[t][i] for t in times])) for i in range(3))
     part['course'] = course
-    return value, raw, ceiling, {'n_time_bins_scored': len(times), **_course_facts(course)}
+    return value, raw, part['ceiling'][0].copy(data=ceiling), {'n_time_bins_scored': len(times), **_course_facts(course)}
 
 
 def _course_facts(course: dict) -> dict:

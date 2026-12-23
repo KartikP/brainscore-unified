@@ -26,11 +26,11 @@ trial responses of the participants' voxels in that region.
 
 Per participant: the images with three answered trials; 576 categories for the fit and 144 for the
 score (`test_categories.txt`, one fixed list); the target is the mean of the three viewings; the
-voxels of the participant's own mask with a noise ceiling of at least 10 percent on the training
-images (at least 50, else the participant does not count, and the score says so); ridge with the
+voxels of the participant's own mask whose three viewings have a reliability of at least 10 percent on
+the training images (at least 50, else the participant does not count, and the score says so); ridge with the
 penalty chosen on held-out training categories; Pearson r per voxel on the test images. The value
-is sign(m) m^2 / C: m the median r and C the median reliability (noise ceiling / 100 on the test
-images) over the same voxels, the unit of every normalized voxel score in unified (r squared over a
+is sign(m) m^2 / C: m the median r and C the median reliability (of the mean of the three viewings
+of the test images, from the variance across them: `across_trial_variance`) over the same voxels, the unit of every normalized voxel score in unified (r squared over a
 reliability, as brainscore_vision, with the sign of r kept). The benchmark value is the mean over the
 participants; each participant's value, raw median r, median reliability, median of the per-voxel
 values and counts are on the score (`per_participant`). The r, the reliability and whether it counts of

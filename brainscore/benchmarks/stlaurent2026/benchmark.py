@@ -32,15 +32,15 @@ For each participant:
    720 categories, 20 percent, drawn once): no test category is in the fit.
 2. Target: per image and voxel, the mean of the three answered viewings; each viewing z-scored
    per voxel with the mean and standard deviation over the training images.
-3. Voxels: inside the mask, those with a noise ceiling (``noise_ceiling``) of at least 10 percent
-   on the training images. A participant with fewer than 50 such voxels in the region does not
+3. Voxels: inside the mask, those whose three viewings have a reliability (``across_trial_variance``, on the
+   viewings as step 2 scales them) of at least 10 percent on the training images. A participant with fewer than 50 such voxels in the region does not
    count there; the score states it.
 4. Fit: the model's features for the region (one ``participate`` session over every image),
    ridge with an intercept in the dual form (``NormalEquations``), the penalty chosen on held-out
    training categories (5 folds), one fit on the training images; Pearson r per voxel on the test
    images.
-5. Score: sign(m) m^2 / C, m the median r and C the median reliability (noise ceiling / 100) over the
-   selected voxels, the reliability of each voxel on the test images (``voxel_score``, the one unit of a
+5. Score: sign(m) m^2 / C, m the median r and C the median reliability over the
+   selected voxels, the reliability of each voxel from its three viewings of the test images (``voxel_score``, the one unit of a
    normalized voxel score).
 
 The benchmark value is the mean over the participants that count; each participant's value,
@@ -55,7 +55,7 @@ import numpy as np
 import pandas as pd
 
 from brainscore import load_dataset, load_stimulus_set
-from brainscore.benchmarks import VoxelBenchmark, noise_ceiling, voxel_score
+from brainscore.benchmarks import VoxelBenchmark, across_trial_variance, voxel_score
 from brainscore.metrics.encoding import (
     NormalEquations, banded_ridge, banded_ridge_bytes, banded_ridge_stated, cross_validated_r, grid_search,
     group_kfold, held_out_r, layer_products, ridge)
@@ -76,7 +76,7 @@ REGION_PARTICIPANTS = ('sub-01', 'sub-02', 'sub-03')
 TEST_CATEGORIES = frozenset((Path(__file__).parent / 'test_categories.txt').read_text().split())
 PACKAGED_REGION = {'V4': 'hV4'}     # the request names the macaque area; the mask is its human homolog
 VIEWINGS = 3
-NC_THRESHOLD = 10.0                 # percent, on the training images (ceiling r 0.32)
+NC_THRESHOLD = 10.0                 # percent of variance, on the training images
 MIN_VOXELS = 50
 ALPHA_GRID = tuple(float(10.0 ** e) for e in range(-2, 9))
 # The penalties of the cortex fit, for kernels of total variance 1 and z-scored targets: the region grid on the
@@ -87,12 +87,12 @@ STATED = {
     'responses': 'GLMsingle FITHRF_GLMDENOISE_RR trial responses, z-scored per voxel (things.glmsingle)',
     'target': 'mean of the three answered viewings of each image; each viewing z-scored per voxel with the mean '
               'and standard deviation over the training images',
-    'voxel_selection': f'noise ceiling on the training images at least {NC_THRESHOLD:g} percent; a participant '
-                       f'with fewer than {MIN_VOXELS} such voxels does not count',
+    'voxel_selection': f'reliability of the three viewings (across_trial_variance) on the training images at least '
+                       f'{NC_THRESHOLD:g} percent; a participant with fewer than {MIN_VOXELS} such voxels does not count',
     'split': f'by category: {len(TEST_CATEGORIES)} test categories (test_categories.txt), the other categories '
              'for the fit; penalty on held-out training categories (5 folds)',
-    'ceiling_method': 'per voxel reliability NC / 100, NC of the three viewings on the test images '
-                      '(St-Laurent et al. 2026, p.5-6); per participant sign(m) * m ** 2 / C, m the median r and '
+    'ceiling_method': 'per voxel the reliability of the mean of the three viewings on the test images, from the '
+                      'variance across the viewings (across_trial_variance); per participant sign(m) * m ** 2 / C, m the median r and '
                       'C the median reliability over the same voxels',
     'visual_degrees': 10,
 }
@@ -175,22 +175,26 @@ def _data(participant: str, stimuli, *, region: str, root, participants) -> dict
     labels, counts = np.unique(image[viewing > 0], return_counts=True)
     images = labels[counts == VIEWINGS]                                   # sorted
     test = np.isin(category(images), list(TEST_CATEGORIES))
-    responses = trials.values
-    # An image outside a set is given viewing 0 (as a trial without response): noise_ceiling leaves it out.
-    on_train = viewing * np.isin(image, images[~test])
-    on_test = viewing * np.isin(image, images[test])
-    selected = noise_ceiling(responses, image, on_train, VIEWINGS)[0] >= NC_THRESHOLD
-    facts = {'atlas': str(trials['atlas'].values[0]), 'n_voxels_in_mask': int(responses.shape[1]),
+    order = np.lexsort((viewing, image))
+    order = order[(viewing[order] > 0) & np.isin(image[order], images)]                # each image's viewings in turn
+    cube = trials.values[order].reshape(len(images), VIEWINGS, -1)                     # images x viewings x voxels
+    with np.errstate(divide='ignore', invalid='ignore'):
+        mean, spread = cube[~test].mean(axis=0), cube[~test].std(axis=0)
+        cube -= mean
+        cube /= spread
+    usable = np.isfinite(cube).all(axis=(0, 1))       # not: a voxel without a value, or constant on the training images
+    reliability = np.zeros(cube.shape[2])
+    reliability[usable] = across_trial_variance(cube[np.ix_(~test, np.ones(VIEWINGS, bool), usable)],
+                                                  trials_are='repetition')
+    selected = 100 * reliability >= NC_THRESHOLD
+    facts = {'atlas': str(trials['atlas'].values[0]), 'n_voxels_in_mask': int(cube.shape[2]),
              'n_voxels_selected': int(selected.sum()), 'n_images': int(len(images)),
              'n_images_fitted': int((~test).sum()), 'n_images_scored': int(test.sum())}
     if selected.sum() < MIN_VOXELS:
-        return {'facts': facts, 'excluded': f'fewer than {MIN_VOXELS} voxels with a noise ceiling of at least '
-                                            f'{NC_THRESHOLD:g} percent'}
-    ceiling = noise_ceiling(responses[:, selected], image, on_test, VIEWINGS)[0] / 100   # reliability
-    cube = np.stack([responses[(viewing == place) & np.isin(image, images)][:, selected][
-        np.argsort(image[(viewing == place) & np.isin(image, images)], kind='stable')]
-        for place in range(1, VIEWINGS + 1)], axis=1)                    # images x viewings x voxels
-    cube = (cube - cube[~test].mean(axis=0)) / cube[~test].std(axis=0)
+        return {'facts': facts, 'excluded': f'fewer than {MIN_VOXELS} voxels with a reliability of at least '
+                                            f'{NC_THRESHOLD:g} percent on the training images'}
+    cube = cube[:, :, selected]
+    ceiling = across_trial_variance(cube[test], trials_are='repetition')
     rows = None if stimuli is None else pd.Index(np.asarray(stimuli['stimulus_id']).astype(str)).get_indexer(images)
     if rows is not None and (rows < 0).any():
         raise ValueError(f'{participant}: the stimulus set has no row for an image of the participant.')
@@ -246,11 +250,11 @@ def _normalized(benchmark, r, part) -> tuple:
     """sign(m) m^2 / C of the participant (step 5, ``voxel_score``). The unit and the median of the voxel
     values are kept on ``part`` for ``_stated``."""
     score = voxel_score(benchmark, r, part['ceiling'])
-    ceiling = float(score.attrs['ceiling'])
+    ceiling = score.attrs['ceiling']
     part['unit'] = score.attrs['unit']
     part['median_of_voxel_values'] = score.attrs['median_of_voxel_values']
     return float(score), float(score.attrs['raw']), ceiling, {
-        'median_ceiling': ceiling, 'n_voxels_scored': score.attrs['n_voxels_scored'],
+        'median_ceiling': float(ceiling), 'n_voxels_scored': score.attrs['n_voxels_scored'],
         'median_of_voxel_values': part['median_of_voxel_values']}
 
 

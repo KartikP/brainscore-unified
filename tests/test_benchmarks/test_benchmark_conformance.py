@@ -92,8 +92,7 @@ SENSORS, REPEATS, IMAGES, BIN_STARTS = 4, 4, 60, tuple(range(0, 140, 10))       
 
 
 def _sensor_time(tmp_path, monkeypatch, late_end=110, windows=((30, 60), (60, 90), (90, 110))):
-    from brainscore.benchmarks import VoxelBenchmark
-    from brainscore.benchmarks._score import noise_ceiling, voxel_score
+    from brainscore.benchmarks import VoxelBenchmark, across_trial_variance, voxel_score
     from brainscore.metrics.encoding import NormalEquations, cross_validated_r, ridge
     images = _images(['img'] * IMAGES)
     ids = [str(i) for i in images['stimulus_id']]
@@ -106,11 +105,10 @@ def _sensor_time(tmp_path, monkeypatch, late_end=110, windows=((30, 60), (60, 90
         gain = np.exp(-((starts - 60) / 20.0) ** 2) * (starts >= 30)        # signal from 30 ms, largest at 60 ms
         clean = np.einsum('if,fs,t->ist', features, rng.standard_normal((features.shape[1], SENSORS)), gain)
         trials = clean[:, None] + 2 * rng.standard_normal((IMAGES, REPEATS, SENSORS, len(starts)))
-        trials = trials[..., kept].reshape(IMAGES * REPEATS, -1)            # one column per sensor and time bin
-        image, viewing = np.repeat(ids, REPEATS), np.tile(np.arange(1, REPEATS + 1), IMAGES)
+        trials = trials[..., kept].reshape(IMAGES, REPEATS, -1)             # one column per sensor and time bin
         return {'facts': {'n_sensors': SENSORS}, 'stimulus_id': np.array(ids), 'test': np.arange(IMAGES) >= 40,
-                'target': trials.reshape(IMAGES, REPEATS, -1).mean(axis=1),
-                'ceiling': noise_ceiling(trials, image, viewing, REPEATS)[0] / 100,
+                'target': trials.mean(axis=1),
+                'ceiling': across_trial_variance(trials[40:], trials_are='repetition'),
                 'bin_start': np.tile(starts[kept], SENSORS)}
 
     def fit(features, layers, part):
@@ -123,7 +121,7 @@ def _sensor_time(tmp_path, monkeypatch, late_end=110, windows=((30, 60), (60, 90
         out = {}
         for start in np.unique(part['bin_start']):
             at = part['bin_start'] == start
-            if (np.isfinite(r[at]) & (part['ceiling'][at] > 0)).any():
+            if (np.isfinite(r[at]) & (np.asarray(part['ceiling'])[at] > 0)).any():
                 score = voxel_score(benchmark, r[at], part['ceiling'][at])
                 out[int(start)] = (float(score), float(score.attrs['raw']), float(score.attrs['ceiling']))
         return out
@@ -139,7 +137,7 @@ def _sensor_time(tmp_path, monkeypatch, late_end=110, windows=((30, 60), (60, 90
     def value(benchmark, r, part):
         points = curve(r, part)
         mean = lambda i: float(np.mean([point[i] for point in points.values()]))
-        return mean(0), mean(1), mean(2), facts(points)
+        return mean(0), mean(1), part['ceiling'][0].copy(data=mean(2)), facts(points)
 
     def stated(layers, fitted):
         points = [curve(r, part) for part, r in fitted.values()]

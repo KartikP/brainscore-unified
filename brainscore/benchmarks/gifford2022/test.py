@@ -9,6 +9,7 @@ import xarray as xr
 
 import brainscore
 from brainscore import BrainScoreModel
+from brainscore.benchmarks import across_trial_variance
 from brainscore.benchmarks.gifford2022 import benchmark as eeg_benchmark
 from brainscore.benchmarks.gifford2022.benchmark import Gifford2022Things
 from brainscore.data.things_eeg2.data_packaging.package import assembly
@@ -118,6 +119,23 @@ def test_a_point_counts_only_with_a_training_ceiling_above_zero(packaged):
         assert facts['n_points_counted'] < facts['n_points']
     assert score.attrs['n_points_counted'] == sum(score.attrs['per_participant'][name]['n_points_counted']
                                                   for name in ('sub-01', 'sub-02'))
+
+
+def test_the_ceilings_are_the_across_trial_variance_of_the_repetitions_that_make_the_target(packaged):
+    part = eeg_benchmark._data('sub-01', None, root=packaged)
+    window = (TIMES >= 60) & (TIMES < 500)
+    for split, rows in (('training', ~part['test']), ('test', part['test'])):
+        trials = brainscore.load_dataset('things-eeg2', 'sub-01', split, root=packaged).load()
+        cube = trials.values[:, :, window].reshape(-1, REPETITIONS[split], SENSORS * window.sum())
+        np.testing.assert_allclose(part['target'][rows], cube.mean(axis=1))
+        reliability = np.asarray(across_trial_variance(cube, trials_are='repetition'))
+        if split == 'training':
+            assert np.array_equal(part['counts'], reliability > 0)
+        else:
+            np.testing.assert_allclose(part['ceiling'], reliability)
+    score = brainscore.score(_model(), _benchmark(packaged), check_mem=False)
+    assert score.attrs['ceiling'].attrs == {'status': 'unbiased', 'estimator': 'across_trial_variance',
+                                            'trials': 'repetition'}
 
 
 def test_one_fit_for_every_participant_gives_each_the_value_of_its_own_fit(packaged, monkeypatch):
