@@ -325,6 +325,11 @@ def _value(benchmark, r, part) -> tuple:
         if finite.any() and np.median(np.asarray(part['ceiling'])[finite]) > 0:        # else no ceiling at this time
             score = voxel_score(benchmark, r[at], part['ceiling'][at])
             course[int(time)] = (float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), int(at.sum()))
+    if not course:
+        counted = np.isfinite(r) & part['counts']
+        raise ValueError(f"{part.get('participant')}: " + (
+            'no time point of the window has a median reliability above 0 (the test repetitions): no ceiling to divide by.'
+            if counted.any() else 'no sensor-time point that counts has an r: nothing to score.'))
     times = sorted(course)
     value, raw, ceiling = (float(np.mean([course[t][i] for t in times])) for i in range(3))
     part['course'] = course
@@ -332,28 +337,31 @@ def _value(benchmark, r, part) -> tuple:
 
 
 def _course_facts(course: dict) -> dict:
+    """The time course, its peak and the window means (NaN for a window without a scored time point)."""
     times = sorted(course)
     values = [course[t][0] for t in times]
+    windows = {f'{a}-{b}': [v for t, v in zip(times, values) if a <= t < b] for a, b in WINDOWS_MS}
     return {'time_course_ms': times, 'time_course_value': values,
             'time_course_median_r': [course[t][1] for t in times],
             'time_course_points_counted': [course[t][3] for t in times],
             'peak_time_ms': times[int(np.argmax([course[t][1] for t in times]))],
-            'window_means': {f'{a}-{b}': float(np.mean([v for t, v in zip(times, values) if a <= t < b]))
-                             for a, b in WINDOWS_MS}}
+            'window_means': {name: float(np.mean(of)) if of else float('nan') for name, of in windows.items()}}
 
 
 def _stated(layers, fitted, *, run, text=STATED) -> dict:
     """The attributes beside the common ones: the method (``STATED``), the fit, the count of time points
     (Contract Rule 6.1) and the time course over the participants (the mean at each time point that every
-    participant scored)."""
+    participant scored; with no such time point, ``time_course_note`` in place of the course and its peak)."""
     parts = [part for part, _ in fitted.values()]
     common = sorted(set.intersection(*(set(part['course']) for part in parts)))
     mean = {t: tuple(float(np.mean([part['course'][t][i] for part in parts])) for i in range(3)) +
             (int(sum(part['course'][t][3] for part in parts)),) for t in common}
+    shared = _course_facts(mean) if mean else {'time_course_ms': [], 'time_course_note': (
+        'no time point was scored in every participant: no shared time course, peak or window means')}
     stated = banded_ridge_stated(ALPHAS)
     stated['fit_search'] = {**stated['fit_search'], 'one_fit_tolerance': ONE_FIT_TOLERANCE,
                             'memory': {**MEMORY, 'n_targets_batch': 'the points of one participant'}}
     return dict(text, n_time_bins=parts[0]['n_time_bins'], bands=list(layers), **stated,
                 n_points_counted=int(sum(part['facts']['n_points_counted'] for part in parts)),
                 n_points=int(sum(part['facts']['n_points'] for part in parts)),
-                fit_chosen=run['chosen'], **_course_facts(mean))
+                fit_chosen=run['chosen'], **shared)

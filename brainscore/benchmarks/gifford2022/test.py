@@ -138,6 +138,37 @@ def test_the_ceilings_are_the_across_trial_variance_of_the_repetitions_that_make
                                             'trials': 'repetition'}
 
 
+def _part(ceilings):
+    """A made-up part: 3 points that count at each time point (ms) of ``ceilings``, with these reliabilities."""
+    ceiling = across_trial_variance(np.random.default_rng(0).standard_normal((9, 4, 3 * len(ceilings))),
+                                    trials_are='repetition')
+    return {'time_ms': np.repeat(list(ceilings), 3), 'counts': np.ones(3 * len(ceilings), dtype=bool), 'n_time_bins': 2,
+            'ceiling': ceiling.copy(data=np.concatenate(list(ceilings.values()))),
+            'facts': {'n_points_counted': 3 * len(ceilings), 'n_points': 3 * len(ceilings)}}
+
+
+@pytest.mark.filterwarnings('error')
+def test_a_participant_with_no_time_point_above_a_ceiling_of_0_is_refused_with_the_reason(packaged):
+    with pytest.raises(ValueError, match='no time point of the window has a median reliability above 0'):
+        eeg_benchmark._value(_benchmark(packaged), np.full(3, 0.5), _part({100: [1.0, 0.0, 0.0]}))
+    with pytest.raises(ValueError, match='no sensor-time point that counts has an r'):
+        eeg_benchmark._value(_benchmark(packaged), np.full(3, np.nan), _part({100: [1.0, 0.5, 0.5]}))
+
+
+@pytest.mark.filterwarnings('error')
+def test_participants_with_no_time_point_in_common_keep_their_values_and_state_no_shared_course(packaged):
+    benchmark, fitted, values = _benchmark(packaged), {}, []
+    for name, time in (('sub-01', 100), ('sub-02', 200)):
+        part, r = _part({time: [0.5, 0.5, 0.5], 300 - time: [1.0, 0.0, 0.0]}), np.full(6, 0.5)
+        value, raw, ceiling, facts = eeg_benchmark._value(benchmark, r, part)
+        assert (value, raw, float(ceiling)) == (0.5, 0.5, 0.5) and facts['time_course_ms'] == [time]
+        assert facts['peak_time_ms'] == time and np.isnan(facts['window_means']['300-500'])
+        fitted[name] = part, r
+    stated = eeg_benchmark._stated(['early'], fitted, run={'chosen': {}})
+    assert stated['time_course_ms'] == [] and 'no time point' in stated['time_course_note']
+    assert 'peak_time_ms' not in stated and 'window_means' not in stated
+
+
 def test_one_fit_for_every_participant_gives_each_the_value_of_its_own_fit(packaged, monkeypatch):
     """The search chooses the same band weights and penalty for each point (equal bit for bit); the refit of the
     weights multiplies by another count of points and rounds otherwise in float32. On these made-up kernels of
