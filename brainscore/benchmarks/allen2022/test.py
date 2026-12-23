@@ -988,7 +988,7 @@ def test_each_region_value_is_the_function_of_the_value_on_the_vertices_of_the_r
             values, medians = [], []
             for fold in range(5):
                 r, c = kept['r'][fold][region == name], kept['ceiling'][fold][region == name]
-                m = np.median(r[np.isfinite(r) & np.isfinite(c)])
+                m = float(np.median(r[np.isfinite(r) & np.isfinite(c)]))      # r is float32; the value is a float64
                 values.append(np.sign(m) * m ** 2 / np.median(c[np.isfinite(r) & np.isfinite(c)]))
                 medians.append(m)
             expected[name], raw[name] = np.mean(values), np.mean(medians)
