@@ -9,6 +9,10 @@ Any other change of a public name, of behavior or of the score of an existing pa
 
 ## Unreleased
 
+- The value of `NodeKit.DriftingGabor` is `sign(r) * r ** 2 / F`, with F from the variance across the participants, and
+  the score states an interval. Before: r over the mean correlation of a participant with the others. Do not compare a
+  value of the old formula with a new one.
+
 ## 0.3.0rc2 (2026-12-22)
 
 - A load that fails because a package is absent raises `brainscore.LoadError` with the install command, for each plugin

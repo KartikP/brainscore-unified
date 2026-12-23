@@ -52,8 +52,9 @@ def test_rows_puts_a_nested_record_beside_its_trial_and_keeps_lists_whole():
 import numpy as np
 import pandas as pd
 
-from brainscore.benchmarks.nodekit.benchmark import NodeKitBenchmark, faces, faces_ceiling, gabor, triplets
-from brainscore_core.metrics import Score
+from brainscore.benchmarks import across_trial_variance, reference_ceiling
+from brainscore.benchmarks.nodekit.benchmark import (NodeKitBenchmark, faces, faces_ceiling, gabor, gabor_ceiling,
+                                                     triplets, triplets_ceiling)
 
 
 def _table(records, participant):
@@ -84,11 +85,52 @@ def test_gabor_correlates_the_condition_profile_with_the_participants():
     assert np.isnan(better['raw']) and 'same in every condition' in better['score_note']
 
 
+def _varied_people(answers):
+    """One participant for each row of ``answers``: whether it is right in each of 4 conditions (None: no trial)."""
+    conditions = [(size, duration) for size in (5, 8) for duration in (45, 220)]
+    return pd.concat([_table([gabor_record('test', *condition, 'left', 'left' if right else 'right')
+                              for condition, right in zip(conditions, row) if right is not None], f'p{number}')
+                      for number, row in enumerate(answers)], ignore_index=True)
+
+
+def test_the_gabor_ceiling_is_the_variance_across_the_participants_and_the_value_is_r_squared_over_it(monkeypatch):
+    answers = [(1, 1, 0, 0), (1, 0, 0, 0), (1, 1, 0, 1)]
+    people = _varied_people(answers)
+    ceiling = gabor_ceiling(people)
+    assert float(ceiling) == float(across_trial_variance(np.array(answers, float).T, trials_are='participant'))
+    assert 0 < float(ceiling) < 1 and ceiling.attrs['status'] == 'lower_bound'
+    # A condition that a participant did not see is in the profile and not in the ceiling.
+    lacking = _varied_people([(1, 1, 0, 0), (1, 0, 0, None), (1, 1, 0, 1)])
+    assert float(gabor_ceiling(lacking)) == float(across_trial_variance(np.array(answers, float).T[:3],
+                                                                        trials_are='participant'))
+    benchmark = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor')
+    monkeypatch.setattr(NodeKitBenchmark, 'participants', people)
+    own = [gabor_record('test', size, duration, 'left', 'left' if right else 'right')
+           for (size, duration), right in zip([(5, 45), (5, 220), (8, 45), (8, 220)], (0, 0, 1, 1))]
+    score = benchmark.score_result(own)                   # the opposite profile: a negative r stays negative
+    r = float(score.attrs['raw'])
+    assert r < 0 and float(score) == pytest.approx(-r ** 2 / float(ceiling))
+    assert score.attrs['interval'] == pytest.approx((float(score), -r ** 2))
+    monkeypatch.setattr(NodeKitBenchmark, 'participants', _varied_people([(1, 1, 0, 0), (0, 0, 1, 1)]))
+    with pytest.raises(ValueError, match='no ceiling to divide by'):
+        NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor').score_result(own)
+
+
+def test_the_other_ceilings_state_the_reference_that_they_are():
+    people = pd.concat([_table([_triplet(answer)], f'p{number}') for number, answer in enumerate(
+        ('left', 'left', 'right'))], ignore_index=True)
+    ceiling = triplets_ceiling(people)
+    assert float(ceiling) == pytest.approx(1 / 3) and ceiling.attrs['status'] == 'reference'
+    assert 'leave one participant out' in ceiling.attrs['reference']
+    faces_people = pd.concat([_faces(0.1, 'p1'), _faces(0.2, 'p2'), _faces(0.3, 'p3')], ignore_index=True)
+    assert 'Spearman' in faces_ceiling(faces_people).attrs['reference']
+
+
 def test_repeated_runs_are_scored_together(clone):
     benchmark = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor')
     run = [gabor_record('test', 8, 45, 'right', 'left'), gabor_record('test', 5, 220, 'right', 'right')]
     score = benchmark.score_result([run, run, None])
-    assert float(score) == 1.0 and score.attrs['runs'] == 3
+    assert float(score) == pytest.approx(1.0) and score.attrs['runs'] == 3
     assert score.attrs['n_valid'] == 4 and score.attrs['n_missing'] == 2
 
 
@@ -194,7 +236,7 @@ def test_the_subject_response_times_are_recorded_not_scored(clone):
     benchmark = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor')
     fast = [gabor_record('test', 8, 45, 'right', 'left'), gabor_record('test', 5, 220, 'right', 'right')]
     slow = [fast[0], dict(fast[1], response_milliseconds=9000.0)]
-    assert float(benchmark.score_result(fast)) == float(benchmark.score_result(slow)) == 1.0
+    assert float(benchmark.score_result(fast)) == float(benchmark.score_result(slow)) == pytest.approx(1.0)
     assert benchmark.score_result(slow).attrs['subject_response_ms'] == [500.0, 9000.0]
 
 
@@ -253,7 +295,7 @@ def test_the_steps_a_provider_stopped_are_stated_apart_and_no_other_fact_moves(m
     people = pd.concat([_faces(0.1, 'p1'), _faces(0.2, 'p2'), _faces(0.3, 'p3')], ignore_index=True)
     benchmark = NodeKitBenchmark('NodeKit.FaceArrangement', 'face-arrangement')
     monkeypatch.setattr(NodeKitBenchmark, 'participants', people)
-    monkeypatch.setattr(NodeKitBenchmark, 'ceiling', Score(1.0))
+    monkeypatch.setattr(NodeKitBenchmark, 'ceiling', reference_ceiling(1.0, 'a stand-in'))
     spread = [{'face_arrangement_trial': {'phase': 'test', 'face_ids': ['1', '2', '3']},
                'distances': [[0, 0.1, 0.5], [0.1, 0, 0.3], [0.5, 0.3, 0]]}]
     run = dict(steps=10, invalid_steps=2, refused_steps=0)
@@ -277,7 +319,7 @@ def test_a_constant_arrangement_is_an_invalid_result(monkeypatch):
     people = pd.concat([_faces(0.1, 'p1'), _faces(0.2, 'p2'), _faces(0.3, 'p3')], ignore_index=True)
     benchmark = NodeKitBenchmark('NodeKit.FaceArrangement', 'face-arrangement')
     monkeypatch.setattr(NodeKitBenchmark, 'participants', people)
-    monkeypatch.setattr(NodeKitBenchmark, 'ceiling', Score(1.0))
+    monkeypatch.setattr(NodeKitBenchmark, 'ceiling', reference_ceiling(1.0, 'a stand-in'))
     flat = [{'face_arrangement_trial': {'phase': 'test', 'face_ids': ['1', '2', '3']},
              'distances': [[0, 0.5, 0.5], [0.5, 0, 0.5], [0.5, 0.5, 0]]}]
     score = benchmark.score_result(flat, steps=10, invalid_steps=2)
@@ -335,7 +377,7 @@ def _arranged(radius_share):
 def test_a_pile_of_faces_is_an_invalid_answer(monkeypatch):
     people = pd.concat([_faces(0.1, 'p1'), _faces(0.2, 'p2'), _faces(0.3, 'p3')], ignore_index=True)
     monkeypatch.setattr(NodeKitBenchmark, 'participants', people)
-    monkeypatch.setattr(NodeKitBenchmark, 'ceiling', Score(1.0))
+    monkeypatch.setattr(NodeKitBenchmark, 'ceiling', reference_ceiling(1.0, 'a stand-in'))
     benchmark = NodeKitBenchmark('NodeKit.FaceArrangement', 'face-arrangement')
     pile = benchmark.score_result([_arranged(0.2)] + [_arranged(1.0)] * 2)
     assert pile.attrs['n_invalid'] == 1 and pile.attrs['result_validity'] == 'invalid'
@@ -349,7 +391,7 @@ def test_a_pile_of_faces_and_a_trial_with_no_positions_leave_the_correlation(mon
     people = pd.concat([_table([_face_trial(ids, [d + 0.05 * k for d in distances]) for ids, distances in trials],
                                f'p{k}') for k in range(3)], ignore_index=True)
     monkeypatch.setattr(NodeKitBenchmark, 'participants', people)
-    monkeypatch.setattr(NodeKitBenchmark, 'ceiling', Score(1.0))
+    monkeypatch.setattr(NodeKitBenchmark, 'ceiling', reference_ceiling(1.0, 'a stand-in'))
     benchmark = NodeKitBenchmark('NodeKit.FaceArrangement', 'face-arrangement')
     arranged = [_face_trial('123', (0.2, 1.4, 0.6)), _face_trial('456', (0.4, 1.0, 1.8))]
     piled = benchmark.score_result(arranged + [_face_trial('789', (1.9, 0.01, 0.02), spread=0.2)])

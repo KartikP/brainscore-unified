@@ -154,7 +154,8 @@ def test_the_calibration_runs_at_first_use_and_stays_out_of_the_run_record(monke
     score = brainscore.score(policy_model(random_action_policy(3), 'probe'), built)
     assert sessions
     assert [entry['subject'] for entry in score.attrs['provenance']] == ['probe']
-    assert float(score.attrs['ceiling']) == 1.0
+    assert float(score.attrs['ceiling']) == 1.0 and score.attrs['ceiling'].attrs['status'] == 'reference'
+    assert 'oracle' in score.attrs['ceiling'].attrs['reference'] and 'interval' not in score.attrs
 
 
 # --- an invalid move (rule 4.12, decided 2026-11-19) -------------------------------
