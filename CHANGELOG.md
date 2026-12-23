@@ -9,6 +9,10 @@ Any other change of a public name, of behavior or of the score of an existing pa
 
 ## Unreleased
 
+- The fitted readouts (`ProbabilitiesClassifier`, and the choices and ratings that `BrainScoreModel` reads from
+  `behavioral_readout_layer`) compute in float64. Before, float32 features gave a float32 fit, which differs between
+  numpy 1 and 2. A probability of a model with float32 features can move by about 1e-4. A choice moves only at a near tie.
+
 ## 0.3.0rc2 (2026-12-22)
 
 - A load that fails because a package is absent raises `brainscore.LoadError` with the install command, for each plugin
