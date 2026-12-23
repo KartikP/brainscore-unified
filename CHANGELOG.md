@@ -21,9 +21,8 @@ Any other change of a public name, of behavior or of the score of an existing pa
     variance across the 10 participants, not from one split of them. It is a lower bound.
   - Allen2022: the ceiling comes from the variance across the three repetitions, not from the mean of the pairs.
     A test image without data in one of its repetitions is left out of the r of that vertex too, not only of the ceiling.
-  - Hebart2023: a voxel counts in one half of the 12 sessions when its reliability in the other half is above 10 percent.
-    The value is the mean over the two halves. Before, the released noise ceiling, which reads the scored responses,
-    selected the voxels.
+- Hebart2023: no value changes. Only the statement of the ceiling is new: the released noise ceiling is a `reference`,
+  because it selects the voxels too and reads the scored responses.
 - The value of `NodeKit.DriftingGabor` is `sign(r) * r ** 2 / F`, with F from the variance across the participants, and
   the score states an interval. Before: r over the mean correlation of a participant with the others. Do not compare a
   value of the old formula with a new one.
