@@ -68,7 +68,7 @@ Nine benchmarks predict many targets: voxels, vertices, parcels or sensors. Each
 
 - Lahner2024: the data is the mean of the 10 participants. One held-out split gives one value.
 - StLaurent2026: one held-out split for each participant gives one value. The number is the mean over the participants.
-- Hebart2023: as StLaurent2026, over every brain-mask voxel; a voxel counts when its released test-set noise ceiling is above 10 percent and its r is finite, and its ceiling is that noise ceiling / 100.
+- Hebart2023: as StLaurent2026, over every brain-mask voxel, in two fixed halves of the 12 sessions. A voxel counts in one half when its reliability in the other half is above 10 percent and its r is finite. The participant's value is the mean of the values of its two halves.
 - Allen2022, the forms with shared images: 5 folds for each participant. A value, a median r and a ceiling are made for each fold. Their means over the folds are the participant's value, median r and ceiling. The number is the mean over the participants. The forms with each participant's own images have one fit and no folds.
 - Gifford2022: one held-out split. For each participant, a value is made at each time point; the participant's value is the mean over the time points. The number is the mean over the participants.
 - Paugam2025: no ceiling. The participant's value is the median r over the parcels, on one held-out split of runs. The number is the mean over the participants.

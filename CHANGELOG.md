@@ -44,7 +44,8 @@ Any other change of a public name, of behavior or of the score of an existing pa
   is verified against an independent run.
 - New benchmark `Hebart2023-fMRI-things-cortex` and data set `hebart2023-things-fmri` (THINGS-fMRI, Hebart et al.
   2023): every brain-mask voxel of 3 participants, each in its own T1w space, fitted from the model's `cortex` layers; a
-  voxel counts when its released test-set noise ceiling is above 10 percent and its r is finite. A file of a local build
+  voxel counts in one half of the 12 sessions when its reliability in the other half is above 10 percent and its r is
+  finite. A file of a local build
   from OpenNeuro is read first when it is there; else the loader fetches the public hosted copy, the default of a new
   installation. Limit: the test images are new images of concepts that are also in
   the fit, not new concepts. See the [benchmark page](brainscore/benchmarks/hebart2023/README.md).
