@@ -99,10 +99,6 @@ def test_the_gabor_ceiling_is_the_variance_across_the_participants_and_the_value
     ceiling = gabor_ceiling(people)
     assert float(ceiling) == float(across_trial_variance(np.array(answers, float).T, trials_are='participant'))
     assert 0 < float(ceiling) < 1 and ceiling.attrs['status'] == 'lower_bound'
-    # A condition that a participant did not see is in the profile and not in the ceiling.
-    lacking = _varied_people([(1, 1, 0, 0), (1, 0, 0, None), (1, 1, 0, 1)])
-    assert float(gabor_ceiling(lacking)) == float(across_trial_variance(np.array(answers, float).T[:3],
-                                                                        trials_are='participant'))
     benchmark = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor')
     monkeypatch.setattr(NodeKitBenchmark, 'participants', people)
     own = [gabor_record('test', size, duration, 'left', 'left' if right else 'right')
@@ -114,6 +110,29 @@ def test_the_gabor_ceiling_is_the_variance_across_the_participants_and_the_value
     monkeypatch.setattr(NodeKitBenchmark, 'participants', _varied_people([(1, 1, 0, 0), (0, 0, 1, 1)]))
     with pytest.raises(ValueError, match='no ceiling to divide by'):
         NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor').score_result(own)
+
+
+def test_a_condition_that_a_participant_did_not_see_is_in_neither_the_profile_nor_the_ceiling(monkeypatch):
+    answers = np.array([(1, 1, 0), (1, 0, 0), (1, 1, 0)], float)            # the 3 conditions that each one saw
+    lacking = _varied_people([(1, 1, 0, 0), (1, 0, 0, None), (1, 1, 0, 1)])
+    ceiling = float(across_trial_variance(answers.T, trials_are='participant'))
+    assert float(gabor_ceiling(lacking)) == ceiling
+    own = (0, 1, 1, 0)
+    records = [gabor_record('test', size, duration, 'left', 'left' if right else 'right')
+               for (size, duration), right in zip([(5, 45), (5, 220), (8, 45), (8, 220)], own)]
+    r = np.corrcoef(own[:3], answers.mean(axis=0))[0, 1]
+    measured = gabor(data.rows(records), lacking)
+    assert measured['raw'] == pytest.approx(r)
+    assert [(row['size_degrees'], row['duration_milliseconds'], row['subject'], row['participants'])
+            for row in measured['by_condition']] == [(5, 45, 0, 1), (5, 220, 1, pytest.approx(2 / 3)), (8, 45, 1, 0)]
+    # The subject's trials of the condition left out change no profile; one it lacks among the others is stated.
+    assert gabor(data.rows(records[:3]), lacking)['raw'] == measured['raw']
+    assert 'a condition has no trial' in gabor(data.rows(records[1:]), lacking)['score_note']
+    monkeypatch.setattr(NodeKitBenchmark, 'participants', lacking)
+    score = NodeKitBenchmark('NodeKit.DriftingGabor', 'drifting-gabor').score_result(records)
+    square = np.sign(r) * r ** 2
+    assert float(score) == pytest.approx(square / ceiling) and float(score.attrs['ceiling']) == ceiling
+    assert score.attrs['interval'] == pytest.approx(tuple(sorted((square, min(1, square / ceiling)))))
 
 
 def test_the_other_ceilings_state_the_reference_that_they_are():

@@ -25,10 +25,10 @@ kept under ``record`` (``attrs['trace']``) and replays in the task repository's 
 
 - ``NodeKit.DriftingGabor`` (after Tadin et al. 2003; owner, 2026-11-25): the Pearson correlation of the
   subject's proportion correct in each of the 10 conditions (patch size x duration; one contrast, 0.95) with
-  the participants' mean proportions. The value is ``sign(r) * r ** 2 / F``: F, the ceiling, is the reliability of
-  the participants' mean profile, from the variance across the participants (``across_trial_variance``), over the
-  conditions in which each participant has a trial. It is a lower bound, because a profile that differs between people
-  counts as noise, so the score states an ``interval``. Limit: 10 conditions and 5 participants give an uncertain F.
+  the participants' mean proportions, over the conditions in which each participant has a trial. The value is
+  ``sign(r) * r ** 2 / F``: F, the ceiling, is the reliability of the participants' mean profile over the same
+  conditions, from the variance across the participants (``across_trial_variance``). It is a lower bound, because a
+  profile that differs between people counts as noise, so the score states an ``interval``. Limit: 10 conditions and 5 participants give an uncertain F.
   Chance is 0 (a responder at chance has no profile). The whole task (``trials='all'``) has 5 test trials a condition, so one run's proportions move in
   steps of 0.2 (noise); the author's slice has 10 test trials over the 10 conditions (about 1 each); repeated
   runs of a subject are scored together (``score_result`` with a list of runs). A profile that is the
@@ -86,8 +86,10 @@ def gabor_by_condition(table: pd.DataFrame) -> pd.Series:
     return test_rows(table).astype({'correct': float}).groupby(GABOR_CONDITION)['correct'].mean()
 
 
-def _gabor_people(participants: pd.DataFrame) -> pd.Series:
-    return participants.groupby('participant').apply(gabor_by_condition).mean()      # by condition
+def _gabor_people(participants: pd.DataFrame) -> pd.DataFrame:
+    """Conditions x participants, the proportion correct: the conditions in which each participant has a trial. The
+    profile that the subject is compared with and its ceiling both come from this table."""
+    return pd.DataFrame({name: gabor_by_condition(own) for name, own in participants.groupby('participant')}).dropna()
 
 
 def _profile_correlation(own: pd.Series, reference: pd.Series) -> float:
@@ -98,13 +100,12 @@ def _profile_correlation(own: pd.Series, reference: pd.Series) -> float:
 
 
 def gabor_ceiling(participants: pd.DataFrame) -> Score:
-    """The reliability of the participants' mean profile over the conditions in which each of them has a trial."""
-    each = pd.DataFrame({name: gabor_by_condition(own) for name, own in participants.groupby('participant')})
-    return across_trial_variance(each.dropna().to_numpy(dtype=float), trials_are='participant')
+    """The reliability of the participants' mean profile (``_gabor_people``)."""
+    return across_trial_variance(_gabor_people(participants).to_numpy(dtype=float), trials_are='participant')
 
 
 def gabor(subject: pd.DataFrame, participants: pd.DataFrame) -> dict:
-    people = _gabor_people(participants)
+    people = _gabor_people(participants).mean(axis=1)
     own = gabor_by_condition(subject).reindex(people.index)
     raw = _profile_correlation(own, people)
     measured = {'raw': raw, 'chance': 0.0,
