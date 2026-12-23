@@ -518,7 +518,8 @@ def class_name(wrapper: str) -> str:
 
 def file_digest(wrapper: str) -> str:
     """The syntax digest of the file that defines the class of ``wrapper``: the sha256 of its syntax tree in file
-    order, without comments, docstrings, format and line numbers, as core's cache key reads a file."""
+    order, without comments, docstrings, format and line numbers, as core's cache key reads a file. It is the same on
+    each Python: ``ast.dump`` leaves out empty lists from 3.13, and 3.12 added the list ``type_params``."""
     tree = ast.parse(Path(inspect.getsourcefile(wrapper_class(wrapper))).read_bytes())
     for node in ast.walk(tree):
         body = getattr(node, 'body', None)
@@ -526,7 +527,9 @@ def file_digest(wrapper: str) -> str:
                 and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant)
                 and isinstance(body[0].value.value, str)):
             node.body = body[1:]
-    return hashlib.sha256(ast.dump(tree).encode('utf-8')).hexdigest()
+    every_list = {'show_empty': True} if sys.version_info >= (3, 13) else {}
+    text = ast.dump(tree, **every_list).replace(', type_params=[]', '')
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
 def _reference() -> dict:
