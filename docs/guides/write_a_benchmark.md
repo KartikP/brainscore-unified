@@ -73,7 +73,7 @@ class MyITBenchmark(BenchmarkBase):
     requested_output_channels = {'neural:IT'}     # what it needs back
 
     def __init__(self, stimuli, measured, metric, ceiling):
-        # ceiling: a Score, the split-half reliability of the data
+        # ceiling: the reliability of the data, from its trials (below)
         super().__init__(identifier='MyLab2026.IT-pls', version=1,
                          ceiling=ceiling, parent='neural', bibtex='')
         # what it shows: the inputs are read from its columns
@@ -103,12 +103,15 @@ from brainscore_core.streaming import StreamEvent
 from brainscore_core.supported_data_standards.brainio.assemblies import (
     NeuroidAssembly)
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+from brainscore.benchmarks import across_trial_variance
 
-# Six images, made-up IT data (6 images x 2 sites)
+# Six images, each shown twice: made-up IT data (6 images x 2 trials x 2 sites)
 ids = [f'image{i}' for i in range(6)]
 stimuli = StimulusSet(pd.DataFrame({'stimulus_id': ids,
                                     'image_path': [f'{i}.png' for i in ids]}))
-measured = NeuroidAssembly(np.arange(6.0)[:, None] * [1, 2],
+response, noise = np.arange(6.0)[:, None] * [1, 2], np.array([1, -1] * 3)[:, None]
+trials = np.stack([response + noise, response - noise], axis=1)
+measured = NeuroidAssembly(trials.mean(axis=1),      # the target: the mean over the trials
                            dims=['presentation', 'neuroid'],
                            coords={'stimulus_id': ('presentation', ids),
                                    'condition': ('presentation', ['a'] * 6),
@@ -143,17 +146,19 @@ class Counter(Subject):
 
 import brainscore
 
+# One reliability for each site, and their median
+ceiling = across_trial_variance(trials, trials_are='repetition').median(keep_attrs=True)
 benchmark = MyITBenchmark(stimuli=stimuli, measured=measured,
-                          metric=correlation, ceiling=Score(0.8))
+                          metric=correlation, ceiling=ceiling)
 score = brainscore.score(Counter(), benchmark)
 print(round(float(score), 3), round(float(score.attrs['raw']), 3),
       score.attrs['normalized'])
-# 1.25 1.0 True
+# 1.273 1.0 True
 ```
 
-The counter matches the made-up data exactly (raw r = 1.0), and `1.0 ** 2 / 0.8` gives 1.25: a ceiled score can exceed 1.
+The counter matches the made-up data exactly (raw r = 1.0), and `1.0 ** 2 / 0.786` gives 1.273: a ceiled score can exceed 1.
 
-**The score.** `benchmark_score` writes the attributes that every score carries: `raw` (the metric value), `ceiling`, `normalized` (whether the score is made from `raw` and a measured ceiling), `metric` and `benchmark_version`. Keyword arguments after these are your own attributes. Its value is `raw / ceiling`, which is right for an accuracy against people. For a raw correlation r and a ceiling that is a reliability (split-half, Spearman-Brown), give `value=sign(r) * r ** 2 / reliability`, as above: r squared and a reliability are both shares of variance. This is the Brain-Score 2.0 formula, with the sign of r kept. With no ceiling, give the benchmark `ceiling=not_estimated(reference)` (from `brainscore.benchmarks`): the score is then the raw value, `normalized` is `False`, and `reference` says what the raw value is read against (human data, a criterion or reference models). Never use `Score(1.0)` to mean "no ceiling". A benchmark builds no `Score` itself, except its ceiling; the linter refuses a helper that returns `Score(raw)`. A voxel, vertex or parcel benchmark with a reliability for each target builds its score with `voxel_score` (from `brainscore.benchmarks`).
+**The score.** `benchmark_score` writes the attributes that every score carries: `raw` (the metric value), `ceiling`, `normalized` (whether the score is made from `raw` and a measured ceiling), `metric` and `benchmark_version`. Keyword arguments after these are your own attributes. Its value is `raw / ceiling`, which is right for an accuracy against people. For a raw correlation r and a ceiling that is a reliability (split-half, Spearman-Brown), give `value=sign(r) * r ** 2 / reliability`, as above: r squared and a reliability are both shares of variance. This is the Brain-Score 2.0 formula, with the sign of r kept. With no ceiling, give the benchmark `ceiling=not_estimated(reference)` (from `brainscore.benchmarks`): the score is then the raw value, `normalized` is `False`, and `reference` says what the raw value is read against (human data, a criterion or reference models). A benchmark builds no `Score` itself: the linter refuses `Score(raw)`, and a ceiling that is a typed number or a `Score(...)`. A voxel, vertex or parcel benchmark with a reliability for each target builds its score with `voxel_score` (from `brainscore.benchmarks`).
 
 **What the benchmark declares.** It keeps the table it shows as `stimulus_set` (and a behavioral task as `task`): Brain-Score reads the inputs from their columns, before any compute. It names the outputs it needs in `requested_output_channels`. A benchmark without one kept table declares `required_input_channels`. Optional: `essential_input_channels`, the inputs a subject must take (without one, the pair is N/A), and `required_traits`, such as `memory:trial_history`. Channels match by exact name.
 
@@ -165,12 +170,12 @@ A behavior benchmark keeps its task as `self.task`, gives the task's `fitting_st
 import numpy as np
 import pandas as pd
 from brainscore import BrainScoreModel
-from brainscore_core import Score, TaskContext
+from brainscore_core import TaskContext
 from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.responses import Choice
 from brainscore_core.streaming_helpers import stimulus_session
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-from brainscore.benchmarks import benchmark_score
+from brainscore.benchmarks import benchmark_score, reference_ceiling
 
 LABELS = ['real', 'pseudo']
 
@@ -193,10 +198,10 @@ class MyWordBenchmark(BenchmarkBase):
                                   ['real', 'pseudo', 'real', 'pseudo']))
         self._human = np.array(participants['p1'])
         first, second = (np.array(labels) for labels in participants.values())
-        # the one Score(...) a benchmark builds
         super().__init__(identifier='MyLab2026.word-choice', version=1,
                          parent='behavior', bibtex='',
-                         ceiling=Score(float(np.mean(first == second))))
+                         ceiling=reference_ceiling(np.mean(first == second),
+                                                   'the agreement of the two participants'))
 
     def __call__(self, subject):
         session = stimulus_session(self.stimulus_set,

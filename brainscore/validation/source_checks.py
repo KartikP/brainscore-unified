@@ -404,8 +404,8 @@ REMEDIES = {
     'R11 hooks on a network': 'attach hooks through an extractor or a build_pytorch_intervention; do not register them yourself',
     'R12 intervention apply and undo': 'write weights through an intervention capability (it applies and undoes the change)',
     'R14 encoding regression': 'fit through the metrics of brainscore.metrics.encoding or load_metric; do not import a regressor',
-    'R15 score construction': ('build a ceiling inside the ceiling= argument (or a ceiling property) '
-                               'and return the score with benchmark_score; a benchmark builds no Score itself'),
+    'R15 score construction': ('return the score with benchmark_score, and make a ceiling with a function of '
+                               'brainscore.benchmarks; a benchmark builds no Score itself'),
     'R17 metadata stamp': 'score() stamps the metadata; do not stamp a score yourself',
     'R18 cache validity': ('do not switch or read the cache switch yourself; give the extractor a '
                            'cache_config() and ask brainscore_core.extraction_cache.store_enabled'),

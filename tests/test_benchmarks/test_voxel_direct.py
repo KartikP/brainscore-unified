@@ -15,6 +15,7 @@ from brainscore_core.streaming import StreamEvent
 from brainscore_core.streaming_helpers import drain_session_inputs
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+from tests.benchmark_stand_in import stated
 
 pytestmark = pytest.mark.unit
 
@@ -36,7 +37,7 @@ def _data(participant, stimuli):
     rows = [IMAGES.index(image) for image in IMAGES[:36]]
     noise = np.random.default_rng(int(participant[1:])).standard_normal((36, len(PLACES[participant])))
     return {'stimulus_id': IMAGES[:36], 'target': TRUTH[rows][:, PLACES[participant]] + noise,
-            'test': np.arange(36) >= 20, 'ceiling': np.full(len(PLACES[participant]), 0.9),
+            'test': np.arange(36) >= 20, 'ceiling': stated(np.full(len(PLACES[participant]), 0.9)),
             'index': PLACES[participant], 'facts': {'n_units': len(PLACES[participant])}}
 
 
@@ -51,7 +52,7 @@ def _direct(prediction, part):
 
 def _value(benchmark, r, part):
     score = voxel_score(benchmark, r, part['ceiling'])
-    return float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), {}
+    return float(score), float(score.attrs['raw']), score.attrs['ceiling'], {}
 
 
 def _units(r, part):
@@ -249,7 +250,7 @@ def test_the_index_map_puts_each_fsaverage5_vertex_on_its_fsaverage_vertex():
 
     def data(participant, stimuli):
         part = _data('p1', stimuli)
-        return dict(part, index=places, target=part['target'][:, :6], ceiling=np.full(6, 0.9))
+        return dict(part, index=places, target=part['target'][:, :6], ceiling=stated(np.full(6, 0.9)))
     subject = _Direct(space='fsaverage5', units=20484)
     score = _benchmark(space='fsaverage', data=data, participants=('p1',))(subject)
     rows = [IMAGES.index(i) for i in IMAGES[:36]]

@@ -12,6 +12,7 @@ from brainscore.benchmarks import VoxelBenchmark, across_trial_variance, voxel_s
 from brainscore.metrics.encoding import NormalEquations, cross_validated_r, grid_search, group_kfold, ridge
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+from tests.benchmark_stand_in import stated
 
 pytestmark = pytest.mark.unit
 
@@ -47,7 +48,7 @@ def _data(participant, stimuli):
     images = IMAGES[:36]
     target = np.array([LATENT[i] for i in images]) @ rng.standard_normal((4, 30))
     return {'stimulus_id': images, 'target': target + 0.3 * rng.standard_normal(target.shape),
-            'test': np.arange(36) >= 27, 'ceiling': np.full(30, 0.9), 'facts': {'n_voxels': 30}}
+            'test': np.arange(36) >= 27, 'ceiling': stated(np.full(30, 0.9)), 'facts': {'n_voxels': 30}}
 
 
 def _fit(features, layers, part):
@@ -58,7 +59,7 @@ def _fit(features, layers, part):
 
 def _value(benchmark, r, part):
     score = voxel_score(benchmark, r, part['ceiling'])
-    return float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), {}
+    return float(score), float(score.attrs['raw']), score.attrs['ceiling'], {}
 
 
 def _benchmark(participants=('p1', 'p2', 'p3'), data=_data):
@@ -1266,7 +1267,7 @@ def _guide_units(r, part):
 def _float32_ceiling(participant, stimuli):
     part = _data(participant, stimuli)
     if 'ceiling' in part:            # a reliability of float32, one of them at 0: the guide reads it in float64
-        part['ceiling'] = np.linspace(0.0, 0.9, 30).astype(np.float32)
+        part['ceiling'] = stated(np.linspace(0.0, 0.9, 30).astype(np.float32))
     return part
 
 

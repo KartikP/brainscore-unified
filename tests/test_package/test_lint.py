@@ -25,11 +25,10 @@ CLEAN = {
         'from .benchmark import Good\n'
         "benchmark_registry['good'] = Good\n"),
     'benchmarks/good/benchmark.py': (
-        'from brainscore.benchmarks import benchmark_score\n'
-        'from brainscore_core.metrics import Score\n'
+        'from brainscore.benchmarks import across_trial_variance, benchmark_score\n'
         'class Good:\n'
-        '    def __init__(self):\n'
-        '        super().__init__(ceiling=Score(0.8))\n'                           # a measured value
+        '    def __init__(self, trials):\n'
+        "        super().__init__(ceiling=across_trial_variance(trials, trials_are='repetition'))\n"
         "    required_input_channels = ('vision:image',)\n"
         "    requested_output_channels = ('neural:IT',)\n"
         '    def __call__(self, subject):\n'
@@ -82,6 +81,10 @@ FAULTY = {
         '        c = np.sqrt(self.ceiling)  # expect: voxel unit\n'
         '        return Score(0.5)  # expect: R15\n'),
     'benchmarks/bad/test.py': 'def test_it():\n    pass\n',
+    'harnesses/bad/__init__.py': (
+        'class Runner:\n'
+        '    def score(self, benchmark, raw):\n'
+        '        return benchmark(raw, ceiling=0.8)  # expect: 5.13\n'),
 }
 
 
@@ -106,7 +109,7 @@ def test_a_clean_plugin_gives_no_finding(tmp_path):
 
 def test_each_fault_gives_one_line_with_its_rule_and_a_remedy(tmp_path):
     _write(tmp_path, {**CLEAN, **FAULTY})
-    result = _lint(tmp_path, 'models/good', 'benchmarks/good', 'models/bad', 'benchmarks/bad')
+    result = _lint(tmp_path, 'models/good', 'benchmarks/good', 'models/bad', 'benchmarks/bad', 'harnesses/bad')
     assert result.returncode == 1, result.stdout + result.stderr
     expected = sorted((f'brainscore/{path}', number, rule) for path, text in FAULTY.items()
                       for number, line in enumerate(text.splitlines(), 1)
@@ -116,21 +119,24 @@ def test_each_fault_gives_one_line_with_its_rule_and_a_remedy(tmp_path):
     assert sorted((match[1], int(match[2]), match[3]) for match in found) == expected, result.stdout
 
 
-def test_the_rules_page_states_which_spellings_of_a_constant_ceiling_are_found(tmp_path):
-    """The rows of ``found`` give finding 5.13; the page names the others as work for the review."""
+def test_a_typed_ceiling_is_found_in_each_place_that_the_rules_page_names(tmp_path):
     from pathlib import Path
-    found = ['super().__init__(ceiling=Score(1))', 'super().__init__(ceiling=Score(1.0))']
-    missed = ['c = Score(1.0); super().__init__(ceiling=c)', 'self.ceiling = Score(1.0)', 'super().__init__(Score(1.0))']
-    lines = ['from brainscore_core.metrics import Score', 'class Good:', '    ceiling = Score(1.0)', '    def __init__(self):',
-             *(f'        {line}' for line in found + missed), 'class Other:', '    def ceiling(self):',
+    found = ['super().__init__(ceiling=Score(1))', 'super().__init__(ceiling=Score(float(self.rate)))',
+             'super().__init__(ceiling=0.8)', 'super().__init__(ceiling=None if c is None else Score(c))',
+             'self.ceiling = Score(1.0)', 'self._ceiling = 0.7', 'ceiling = Score(np.median(c))']
+    allowed = ['super().__init__(ceiling=None)', 'self._ceiling = None', "self.ceiling = reference_ceiling(c, 'people')",
+               'ceiling = across_trial_variance(trials, trials_are=kind).median(keep_attrs=True)', "rule(ceiling='none')",
+               'super().__init__(ceiling=self.measured(0.8))']
+    lines = ['class Good:', '    ceiling = Score(1.0)', '    def __init__(self):',
+             *(f'        {line}' for line in found + allowed), 'class Other:', '    def ceiling(self):',
              '        return Score(1.0)']
     _write(tmp_path, {**CLEAN, 'benchmarks/good/benchmark.py': '\n'.join(lines) + '\n'})
     result = _lint(tmp_path, 'benchmarks/good')
-    assert [int(line) for line in re.findall(r'benchmark\.py:(\d+): 5\.13', result.stdout)] == [5, 6, 12], result.stdout
+    expected = [2, *range(4, 4 + len(found)), len(lines)]
+    assert [int(line) for line in re.findall(r'benchmark\.py:(\d+): 5\.13', result.stdout)] == expected, result.stdout
     page = (Path(__file__).parents[2] / 'docs/reference/rules.md').read_text(encoding='utf-8')
     row = next(line for line in page.splitlines() if line.startswith('| 5.13 |'))
-    for spelling in ('`Score(1)` or `Score(1.0)`', '`ceiling=`', 'property `ceiling`', 'a variable',
-                     '`self.ceiling = Score(1.0)`', 'a class attribute', 'a positional argument'):
+    for spelling in ('a number or any `Score(...)`', '`ceiling=`', 'property `ceiling`', '`self._ceiling`', 'a variable'):
         assert spelling in row
 
 

@@ -15,7 +15,7 @@ from brainscore.benchmarks import benchmark_score, not_estimated
 from brainscore_core.metrics import Score
 from tests._benchmark_score_before_no_ceiling import benchmark_score as old_benchmark_score
 from tests._benchmark_score_before_no_ceiling import not_estimated as old_not_estimated
-from tests.benchmark_stand_in import StandInBenchmark
+from tests.benchmark_stand_in import StandInBenchmark, stated
 from tests.lahner_synthetic import Recorder, install
 
 pytestmark = pytest.mark.unit
@@ -39,7 +39,7 @@ CASES = {
     'measured': (
         lambda: old_benchmark_score(_bench(Score(MEASURED)), RAW / MEASURED, raw=RAW,
                                     metric='m', normalized=True),
-        lambda: benchmark_score(_bench(Score(MEASURED)), raw=RAW, metric='m'),
+        lambda: benchmark_score(_bench(stated(MEASURED)), raw=RAW, metric='m'),
         MEASURED, True, True),
     # Lahner2024 scalar path (10 variants): Score(1.0) meant "none" and divided by it.
     'one_divided': (
@@ -63,14 +63,14 @@ CASES = {
     'per_target': (
         lambda: old_benchmark_score(_bench(Score(MEASURED)), PER_TARGET, raw=RAW, metric='m',
                                     normalized=True, ceiling=Score(0.69)),
-        lambda: benchmark_score(_bench(Score(MEASURED)), value=PER_TARGET, raw=RAW,
-                                metric='m', ceiling=Score(0.69)),
+        lambda: benchmark_score(_bench(stated(MEASURED)), value=PER_TARGET, raw=RAW,
+                                metric='m', ceiling=stated(0.69)),
         0.69, True, True),
     # roar_yeatman2021, literal: old lines 258-262 (raw / float(human ceiling)).
     'roar_yeatman2021': (
         lambda: old_benchmark_score(_bench(Score(0.811)), 0.81 / float(Score(0.811)), raw=0.81,
                                     metric='accuracy', normalized=True),
-        lambda: benchmark_score(_bench(Score(0.811)), raw=0.81, metric='accuracy'),
+        lambda: benchmark_score(_bench(stated(0.811)), raw=0.81, metric='accuracy'),
         0.811, True, True),
     # The benchmark template: Score(1.0) with normalized=True (a wrong flag); the
     # value is the same, the flag now says the score is raw.

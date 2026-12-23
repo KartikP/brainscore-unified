@@ -25,7 +25,7 @@ python -m brainscore.lint brainscore/models/<name>       # or brainscore/benchma
 python -m brainscore.lint                                # every plugin folder
 ```
 
-It finds what a read of the source can find, such as a private name of a subject read with `hasattr`, a private name imported from the library, a heavy import that the registration loads, a registry line that cannot be read, a missing `test.py`, a benchmark that builds its own `Score` or gives a constant ceiling of 1, or a `TODO` that is left. It does not find `hasattr` of a public name, which the same rule forbids. It cannot see what needs a run: that a declaration is true, or a score.
+It finds what a read of the source can find, such as a private name of a subject read with `hasattr`, a private name imported from the library, a heavy import that the registration loads, a registry line that cannot be read, a missing `test.py`, a benchmark that builds its own `Score` or types its ceiling, or a `TODO` that is left. It does not find `hasattr` of a public name, which the same rule forbids. It cannot see what needs a run: that a declaration is true, or a score.
 
 The `plugin lint` check of a pull request runs the linter on the plugin folders that the pull request changes, and `ruff check` on their changed Python files, with only the rules in `[tool.ruff.lint]` of `pyproject.toml` (undefined names, unused imports, syntax errors). To run the second one by hand, install the ruff version that `.github/workflows/plugin-lint.yml` names and run:
 

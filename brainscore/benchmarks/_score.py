@@ -79,7 +79,7 @@ import numpy as np
 import xarray as xr
 
 from brainscore_core.metrics import Score
-from ._ceilings import value_interval
+from ._ceilings import CEILING_STATUSES, value_interval
 
 
 # The attributes benchmark_score writes; a caller cannot set them.
@@ -221,12 +221,17 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
         attrs['unit_scores'], attrs['unit_rule'] = checked_table(_as_table(attrs['unit_scores']), attrs['unit_rule'])
     if ceiling is None:
         ceiling = benchmark.ceiling
-    if not isinstance(ceiling, Score):
-        ceiling = Score(float(ceiling))
-    normalized = not math.isnan(float(ceiling))
-    if not normalized and (ceiling.attrs.get('status') != 'not_estimated' or 'reference' not in ceiling.attrs):
-        raise ValueError('the ceiling is NaN but not not_estimated(); pass not_estimated(reference) '
-                         'for a benchmark that measures no ceiling')
+    status = getattr(ceiling, 'attrs', {}).get('status')
+    if status not in CEILING_STATUSES:
+        raise ValueError(
+            f'the ceiling of {benchmark.identifier} does not say what it is (status {status!r}, not one of '
+            f'{list(CEILING_STATUSES)}). Make it with across_trial_variance(trials, trials_are=...), '
+            'reference_ceiling(value, reference) or not_estimated(reference). float(), np.median and arithmetic drop '
+            'what it says: use ceiling.median(keep_attrs=True), or ceiling.copy(data=value) for another value.')
+    normalized = status != 'not_estimated'
+    if normalized == math.isnan(float(ceiling)):
+        raise ValueError(f'the ceiling of {benchmark.identifier} is {float(ceiling)} and says {status!r}: a benchmark '
+                         'that measures no ceiling gives not_estimated(reference), and only that one is NaN')
     if value is None:
         value = float(raw) / float(ceiling) if normalized else float(raw)
     elif not normalized:

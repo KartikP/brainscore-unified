@@ -220,9 +220,9 @@ def test_a_voxel_is_preprocessed_alike_in_any_selection(monkeypatch, tmp_path, c
 def test_only_finite_r_and_valid_ceilings_count(r, ceiling, kept):
     from brainscore.benchmarks import not_estimated
     from brainscore.benchmarks import region_score, voxel_score
-    from tests.benchmark_stand_in import StandInBenchmark
+    from tests.benchmark_stand_in import StandInBenchmark, stated
     benchmark = StandInBenchmark(ceiling=not_estimated('a stand-in reference'), version=2, voxel_mask=None)
-    score = voxel_score(benchmark, np.array(r), None if ceiling is None else np.array(ceiling),
+    score = voxel_score(benchmark, np.array(r), None if ceiling is None else stated(np.array(ceiling)),
                         units={'participant': 'p', 'space': 'fsaverage5', 'index': np.arange(len(r))})
     assert score.attrs['n_voxels_scored'] == len(kept)
     assert list(score.attrs['unit_scores']['r'].values[0][score.attrs['unit_scores']['counted'].values[0]]) == kept

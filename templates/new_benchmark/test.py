@@ -78,6 +78,7 @@ def test_the_ceiling_and_the_target_come_from_the_repetitions():
     import brainscore
     bench = brainscore.load_benchmark('your-benchmark')
     assert 0 < float(bench.ceiling) <= 1, f'a reliability is between 0 and 1, got {float(bench.ceiling)}'
+    assert bench.ceiling.attrs['status'] in ('unbiased', 'lower_bound')      # what the number is
     assert sorted(bench._assembly['stimulus_id'].values) == sorted(bench.stimulus_set['stimulus_id'])
 
 

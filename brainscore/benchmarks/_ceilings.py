@@ -23,6 +23,7 @@ from brainscore_core.metrics import Score
 # Table 2): with repetitions under equal conditions the estimate is unbiased; participants differ in their signal too,
 # so the true ceiling is at or above it.
 _STATUS = {'repetition': 'unbiased', 'participant': 'lower_bound'}
+CEILING_STATUSES = (*_STATUS.values(), 'reference', 'not_estimated')      # benchmark_score refuses another one
 _BLOCK = 512        # units computed at a time: the float64 copies of the trials hold one block
 
 

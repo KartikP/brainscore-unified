@@ -20,7 +20,7 @@ import pytest
 import brainscore
 from brainscore.benchmarks import VoxelBenchmark, benchmark_score, not_estimated, region_score, voxel_score
 from brainscore_core.metrics import Score
-from tests.benchmark_stand_in import StandInBenchmark
+from tests.benchmark_stand_in import StandInBenchmark, stated
 
 pytestmark = pytest.mark.unit
 
@@ -37,7 +37,7 @@ def _r(rng, count, dtype=np.float64):
 
 
 def _stand_in(ceiling=None):
-    return StandInBenchmark(ceiling=not_estimated('a stand-in reference') if ceiling is None else Score(ceiling))
+    return StandInBenchmark(ceiling=not_estimated('a stand-in reference') if ceiling is None else stated(ceiling))
 
 
 MEDIAN = {'unit_value': 'median'}
@@ -90,8 +90,8 @@ def test_voxel_score_and_its_table_give_the_same_bits(measured, dtype):
         r = _r(rng, count, dtype)
         reliability = rng.uniform(-0.2, 1.0, count).astype(dtype) if measured == 'per voxel' else None  # some <= 0
         benchmark = _stand_in(0.37 if measured == 'benchmark' else None)
-        score = voxel_score(benchmark, r, reliability, units={'participant': 'p', 'space': 'fsaverage5',
-                                                              'index': np.arange(count)})
+        score = voxel_score(benchmark, r, None if reliability is None else stated(reliability),
+                            units={'participant': 'p', 'space': 'fsaverage5', 'index': np.arange(count)})
         table = score.attrs['unit_scores']
         assert table['r'].dtype == dtype and np.array_equal(table['counted'].values[0], _voxel_counted(r, reliability))
         assert score.attrs['unit_rule'] == {
@@ -420,10 +420,10 @@ def test_the_plain_rows_of_lahner2024_give_the_table_of_voxel_score_to_the_bit()
         reliability = rng.uniform(-0.2, 1.0, count).astype(dtype)
         reliability[rng.random(count) < 0.05] = (np.nan, np.inf)[seed % 2]
         index = np.arange(count)
-        expected = voxel_score(_stand_in(), r, reliability, units={**units, 'index': index})
-        stated = _scored({**units, **voxel_rows(r, reliability), 'index': index}, PER_VOXEL_RULE, float(expected))
-        assert stated.attrs['unit_scores'].identical(expected.attrs['unit_scores']), seed
-        assert stated.attrs['unit_rule'] == expected.attrs['unit_rule'] and region_score(stated) == float(expected)
+        expected = voxel_score(_stand_in(), r, stated(reliability), units={**units, 'index': index})
+        own = _scored({**units, **voxel_rows(r, reliability), 'index': index}, PER_VOXEL_RULE, float(expected))
+        assert own.attrs['unit_scores'].identical(expected.attrs['unit_scores']), seed
+        assert own.attrs['unit_rule'] == expected.attrs['unit_rule'] and region_score(own) == float(expected)
         plain = voxel_score(_stand_in(), r, units={**units, 'index': index})
         assert _scored({**units, **voxel_rows(r), 'index': index}).attrs['unit_scores'].identical(
             plain.attrs['unit_scores'])

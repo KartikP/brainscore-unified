@@ -174,7 +174,7 @@ Build a `VoxelBenchmark` (`brainscore.benchmarks`) and give it the parts that be
 ```python
 import numpy as np
 import pandas as pd
-from brainscore.benchmarks import VoxelBenchmark, voxel_score
+from brainscore.benchmarks import across_trial_variance, VoxelBenchmark, voxel_score
 from brainscore.metrics.encoding import NormalEquations, cross_validated_r, grid_search, group_kfold, ridge
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
@@ -185,10 +185,12 @@ def load_my_stimuli():
     return stimuli
 
 def data(participant, stimuli):
-    responses = np.load(f'{participant}.npy')                       # (stimuli, vertices), in stimulus order
+    trials = np.load(f'{participant}.npy')                          # (stimuli, repetitions, vertices), in stimulus order
+    responses = trials.mean(axis=1)                                 # the target: the mean over the repetitions
     test = np.arange(len(stimuli)) % 5 == 0                         # every fifth stimulus is held out
     return {'stimulus_id': list(stimuli['stimulus_id']), 'target': responses, 'test': test,
-            'ceiling': np.load(f'{participant}-reliability.npy'), 'facts': {'n_vertices': responses.shape[1]}}
+            'ceiling': across_trial_variance(trials[test], trials_are='repetition'),       # of the scored rows only
+            'facts': {'n_vertices': responses.shape[1]}}
 
 def fit(features, layers, part):
     penalty = grid_search([(1.0,), (100.0,), (10000.0,)], group_kfold)    # chosen on 5 inner folds
@@ -199,7 +201,7 @@ def fit(features, layers, part):
 
 def value(benchmark, r, part):
     score = voxel_score(benchmark, r, part['ceiling'])             # sign(m) m^2 / C
-    return float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), {}
+    return float(score), float(score.attrs['raw']), score.attrs['ceiling'], {}       # the ceiling keeps what it says
 
 def units(r, part):
     # The rows of the participant in the table of the units: each vertex of fsaverage5 (both hemispheres, the left

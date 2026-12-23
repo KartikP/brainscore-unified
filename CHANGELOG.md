@@ -14,6 +14,9 @@ Any other change of a public name, of behavior or of the score of an existing pa
   value of the old formula with a new one.
 - `brainscore.score` states what the ceiling of a Brain-Score 2.0 benchmark is (`status`, `estimator` and `trials` in
   `score.attrs['ceiling'].attrs`), for the benchmarks whose estimator is known. No value changes.
+- `benchmark_score` refuses a ceiling that does not say what it is: a number, `Score(0.8)`, or a ceiling that lost its
+  attributes. Make it with `across_trial_variance`, `reference_ceiling` or `not_estimated`. The linter finds a typed
+  ceiling in a benchmark or a harness (`5.13`).
 
 ## 0.3.0rc2 (2026-12-22)
 
