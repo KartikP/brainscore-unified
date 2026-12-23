@@ -29,23 +29,6 @@ LATENT = dict(zip(IMAGES, np.random.default_rng(0).standard_normal((len(IMAGES),
 # voxel 5 has a trial that is not a number (both not fitted, though above the limit).
 NC = np.array([10.0, 10.000001, 0.0, np.nan, 50.0, 50.0] + list(np.linspace(12, 80, 18)))
 REGION = ['other', 'V1', 'V1', 'other', 'other', 'lFFA'] + ['V1'] * 6 + ['lFFA'] * 6 + ['other'] * 6
-# The numbers of this made-up case, frozen: the r of each voxel, and value, median r, median ceiling and median of the
-# voxel values of each participant.
-NAN = float('nan')
-FROZEN_R = {
-    'sub-01': [
-        0.99882936, 0.92943967, 0.86554689, 0.99543923, NAN, NAN, 0.98964146, 0.99762386, 0.99870794,
-        0.99869411, 0.98484303, 0.99607324, -0.19213877, 0.87694790, 0.99004223, 0.98993393, 0.50342545,
-        0.98945730, 0.61488189, 0.99063114, 0.96817016, 0.87422203, 0.91467541, 0.94547404],
-    'sub-02': [
-        0.40008437, 0.82416949, 0.99172039, 0.91924165, NAN, NAN, 0.99804091, 0.95165637, 0.95245560,
-        0.98761318, 0.98104205, 0.98880575, 0.86365232, 0.99006652, 0.99481270, 0.61526193, 0.99738016,
-        0.99910053, 0.99716939, 0.84692334, 0.98668366, 0.99652924, 0.99678423, 0.98451700]}
-FROZEN = {
-    'sub-01': {'value': 2.204354094833943, 'median_r': 0.9848430340551406,
-               'median_ceiling': 0.44, 'median_of_voxel_values': 1.9225940694683752},
-    'sub-02': {'value': 2.2167722428168584, 'median_r': 0.9876131767242768,
-               'median_ceiling': 0.44, 'median_of_voxel_values': 2.07193149054973}}
 
 
 class _Extractor:
@@ -156,22 +139,51 @@ def test_every_voxel_is_a_row_the_counted_rule_is_strictly_above_10_and_the_tabl
     assert float(score) > 0 and float(score.attrs['raw']) > 0.5      # a model with the signal (made-up ceilings)
 
 
-def test_the_numbers_of_the_score_are_the_frozen_ones(packaged):
-    """What no fit touches (the ceilings, the counts) is exact. The random search differs a little between machines, as
-    in Allen2022 (``test_the_parent_forms_keep_their_values_beside_the_variant``): the rest has its tolerance."""
+def test_the_numbers_of_the_score_follow_the_stated_rule_and_the_totals_are_the_frozen_ones(packaged, monkeypatch):
+    """One fit per participant, r against the mean of the 12 trials, the released ceilings, and the stated rule on both.
+
+    The ceilings and the counted voxels touch no fit: exact. The random search has no fixed value for one voxel in this
+    case: the two layers are maps of the same 6 latent features, so many draws of the band weights are nearly equal and
+    the lowest penalties are chosen. Rounding noise of 1e-7 in the products moves the r of a voxel by up to 1, a median
+    of the voxel values by up to 16 percent and the score by up to 1.2 percent (12 draws); between macOS and Linux the
+    first total differs by 0.2 percent. So each fitted number is made again here from the predictions of the same run,
+    and the frozen totals have a tolerance of 10 percent."""
+    fits = []
+    real = things_benchmark.banded_ridge
+
+    def recorded(products, targets, train, test, **settings):
+        answer = real(products, targets, train, test, **settings)
+        fits.append((test, answer[0]))
+        return answer
+    monkeypatch.setattr(things_benchmark, 'banded_ridge', recorded)
     score = _score(packaged)
     table = score.attrs['unit_scores']
-    assert table.sizes['fold'] == 1 and float(score.attrs['ceiling']) == 0.44
-    assert [float(score), float(score.attrs['raw']), score.attrs['median_of_voxel_values']] == pytest.approx(
-        [2.2105631688254004, 0.9862281053897087, 1.9972627800090526], rel=1e-2)
-    for participant in ('sub-01', 'sub-02'):
+    assert table.sizes['fold'] == 1 and len(fits) == 2                       # one fit per participant, no halves
+    fitted, expected = np.setdiff1d(np.arange(len(NC)), [4, 5]), []
+    for seed, (participant, (test, predicted)) in enumerate(zip(('sub-01', 'sub-02'), fits), start=1):
         rows = table['participant'].values == participant
-        np.testing.assert_allclose(table['r'].values[0, rows], FROZEN_R[participant], rtol=0, atol=1e-2)
-        assert np.array_equal(table['ceiling'].values[0, rows], NC / 100, equal_nan=True)
-        assert np.flatnonzero(table['counted'].values[0, rows]).tolist() == [1, *range(6, 24)]
+        r, ceiling, counted = (table[name].values[0, rows] for name in ('r', 'ceiling', 'counted'))
+        assert np.array_equal(ceiling, NC / 100, equal_nan=True)
+        assert np.flatnonzero(counted).tolist() == [1, *range(6, 24)]
+        trials = _sessions(seed)
+        shown = pd.concat([shown for shown, _ in trials])['stimulus_id'].to_numpy()
+        values = np.concatenate([values for _, values in trials])
+        images = np.array(IMAGES)[test]
+        assert sorted(images) == sorted(TEST)
+        measured = np.array([values[shown == image].mean(axis=0) for image in images])      # the mean of 12 trials
+        by_hand = [np.corrcoef(measured[:, voxel], predicted[:, place])[0, 1] for place, voxel in enumerate(fitted)]
+        np.testing.assert_allclose(r[fitted], by_hand, rtol=0, atol=1e-5)
+        m, c = np.median(r[counted]), np.median(ceiling[counted])
+        of_voxels = np.median(np.sign(r[counted]) * r[counted] ** 2 / ceiling[counted])
+        expected.append([np.sign(m) * m * m / c, m, c, of_voxels])
         facts = score.attrs['per_participant'][participant]
-        assert {key: facts[key] for key in FROZEN[participant]} == pytest.approx(FROZEN[participant], rel=1e-2)
-        assert facts['median_ceiling'] == FROZEN[participant]['median_ceiling']
+        assert [facts[key] for key in ('value', 'median_r', 'median_ceiling', 'median_of_voxel_values')] == (
+            pytest.approx(expected[-1], rel=1e-12))
+        assert facts['median_ceiling'] == 0.44
+    totals = [float(score), float(score.attrs['raw']), float(score.attrs['ceiling']),
+              score.attrs['median_of_voxel_values']]
+    assert totals == pytest.approx(np.mean(expected, axis=0), rel=1e-12)
+    assert totals[:2] == pytest.approx([2.2105631688254004, 0.9862281053897087], rel=0.1) and totals[2] == 0.44
 
 
 def test_the_ceiling_states_that_it_is_a_reference_with_its_source_and_the_known_leak(packaged):
