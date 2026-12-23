@@ -80,6 +80,16 @@ unified/install/run_candidate.sh --work /path/to/new-folder --venv /path/to/new-
 
 The script builds a copy of each local checkout, so local paths are only read; `--work` must be new or empty, and `--venv` must be inside it. A failed step skips the rest of its job, and any failure fails the run. On GitHub, start the offline workflow by hand with the `core_revision`, `vision_revision` and `language_revision` inputs (each a full SHA or a branch, with `owner/repo@` before it for a fork). Do this with the branch of a peer change before that change merges.
 
+To run the same checks in another environment, put its constraints file (or full lock) in `install/` on a branch, and name it. That file also gives the `torch` and `torchvision` versions. Without a choice, the run uses Python 3.11 and `install/v2-constraints.txt`:
+
+```bash
+gh workflow run offline-tests.yml --ref my-branch -f constraints=install/my-constraints.txt -f python_version=3.11.9
+unified/install/run_candidate.sh --work /path/to/new-folder --venv /path/to/new-folder/venvs \
+  --constraints install/my-constraints.txt --python python3.11 all
+```
+
+The inputs `torch_index` and `setuptools_version` (`--torch-index`, `--setuptools`) change the index of the torch wheels and the setuptools that builds the packages. The bounds in the `pyproject.toml` of the four repositories still apply, and the two OpenPI lists in `install/` must agree with the constraints file.
+
 Check that the pins agree. `check_pins.py` fails when the pin sites name different core commits, or when the vision or language commit of `peer-revisions.json` has other code than the source it reads (`requirements-v2.txt` and `.github/` of the peer may differ):
 
 ```bash

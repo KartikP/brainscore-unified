@@ -360,6 +360,28 @@ def test_the_chosen_python_makes_the_environment_of_a_job(tmp_path, arguments, p
     assert commands[0] == f'{python} -m venv {folder}/openpi-client'
 
 
+def test_the_workflow_inputs_reach_each_job():
+    text = WORKFLOW.read_text()
+    workflow = yaml.safe_load(text)
+    inputs = workflow[True]['workflow_dispatch']['inputs']      # YAML reads the key "on" as true
+    assert set(inputs) == {'core_revision', 'vision_revision', 'language_revision', 'python_version', 'constraints',
+                           'torch_index', 'setuptools_version'}
+    assert not any(value['required'] or 'default' in value for value in inputs.values())
+    # A push, a pull request and the schedule have no inputs, so they take the values after "||", or the script's.
+    assert workflow['env'] == {
+        'PEER_BRANCH': 'unified-model-interface-v2',
+        'PYTHON_VERSION': "${{ github.event.inputs.python_version || '3.11' }}",
+        'UMI_CONSTRAINTS': "${{ github.event.inputs.constraints || 'install/v2-constraints.txt' }}",
+        'UMI_TORCH_INDEX': '${{ github.event.inputs.torch_index }}',
+        'UMI_SETUPTOOLS': '${{ github.event.inputs.setuptools_version }}'}
+    for name, job in workflow['jobs'].items():
+        assert not set(job['env']) & set(workflow['env']), name      # a job value would hide the input
+        setups = [step['with'] for step in job['steps'] if step.get('uses', '').startswith('actions/setup-python@')]
+        assert setups == [{'python-version': '${{ env.PYTHON_VERSION }}', 'cache': 'pip',
+                           'cache-dependency-path': 'unified/${{ env.UMI_CONSTRAINTS }}'}], name
+    assert text.count('v2-constraints.txt') == 2      # the text of the input and the default
+
+
 def test_workflow_inputs_reach_scripts_only_through_the_environment():
     workflow = yaml.safe_load(WORKFLOW.read_text())
     assert workflow['permissions'] == {'contents': 'read'}
