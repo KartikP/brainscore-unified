@@ -11,6 +11,8 @@ name: offline tests
 # repository, so another branch needs a manual start.
 # To test a peer change before its merge, start this workflow by hand:
 # gh workflow run offline-tests.yml --ref <unified branch> -f core_revision=<branch or SHA>
+# To test another environment, put its constraints file on a branch and start this
+# workflow with -f constraints=install/<file> (and -f python_version=<version>).
 on:
   push:
     branches: [unified-model-interface-v2, version-update]
@@ -32,6 +34,22 @@ on:
         description: Optional language candidate as [owner/repo@]branch or [owner/repo@]full-SHA (default is the pin)
         required: false
         type: string
+      python_version:
+        description: Optional Python version (default is 3.11)
+        required: false
+        type: string
+      constraints:
+        description: Optional constraints file or full lock, a path in this repository (default is install/v2-constraints.txt); it names the torch version
+        required: false
+        type: string
+      torch_index:
+        description: Optional index URL of the torch wheels on Linux (default is the CPU index of PyTorch)
+        required: false
+        type: string
+      setuptools_version:
+        description: Optional setuptools version that builds the wheels (default is 68.2.2)
+        required: false
+        type: string
 concurrency:
   group: umi-installed-${{ github.repository }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: true
@@ -41,6 +59,12 @@ env:
   # The branch on which core, vision and language continue, whatever the unified
   # branch is. It is DEFAULT_BRANCH of install/check_pins.py.
   PEER_BRANCH: unified-model-interface-v2
+  # The environment of the run. Only a manual start can change it; install/run_candidate.sh
+  # reads the UMI_ values and has the same defaults (an empty value is its default).
+  PYTHON_VERSION: ${{ github.event.inputs.python_version || '3.11' }}
+  UMI_CONSTRAINTS: ${{ github.event.inputs.constraints || 'install/v2-constraints.txt' }}
+  UMI_TORCH_INDEX: ${{ github.event.inputs.torch_index }}
+  UMI_SETUPTOOLS: ${{ github.event.inputs.setuptools_version }}
 jobs:
   offline:
     strategy:
@@ -89,9 +113,9 @@ jobs:
       - uses: actions/setup-python@v5
         if: steps.scope.outputs.skip != 'true'
         with:
-          python-version: '3.11'
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: unified/install/v2-constraints.txt
+          cache-dependency-path: unified/${{ env.UMI_CONSTRAINTS }}
       - name: Resolve the exact peer commits
         if: steps.scope.outputs.skip != 'true'
         id: peers
@@ -212,9 +236,9 @@ jobs:
       - uses: actions/setup-python@v5
         if: steps.scope.outputs.skip != 'true'
         with:
-          python-version: '3.11'
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: unified/install/v2-constraints.txt
+          cache-dependency-path: unified/${{ env.UMI_CONSTRAINTS }}
       - name: Resolve the exact peer commits
         if: steps.scope.outputs.skip != 'true'
         id: peers
@@ -314,9 +338,9 @@ jobs:
       - uses: actions/setup-python@v5
         if: steps.scope.outputs.skip != 'true'
         with:
-          python-version: '3.11'
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: unified/install/v2-constraints.txt
+          cache-dependency-path: unified/${{ env.UMI_CONSTRAINTS }}
       - name: Resolve the exact peer commits
         if: steps.scope.outputs.skip != 'true'
         id: peers
@@ -353,7 +377,7 @@ jobs:
           path: |
             qualification
             unified/install/openpi-client-tests.txt
-            unified/install/v2-constraints.txt
+            unified/${{ env.UMI_CONSTRAINTS }}
             unified/install/peer-revisions.json
   openpi-instrumentation:
     name: OpenPI local instrumentation
@@ -400,9 +424,9 @@ jobs:
       - uses: actions/setup-python@v5
         if: steps.scope.outputs.skip != 'true'
         with:
-          python-version: '3.11'
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: unified/install/v2-constraints.txt
+          cache-dependency-path: unified/${{ env.UMI_CONSTRAINTS }}
       - name: Resolve the exact peer commits
         if: steps.scope.outputs.skip != 'true'
         id: peers
@@ -446,5 +470,5 @@ jobs:
             qualification
             unified/install/openpi-instrumentation-tests.txt
             unified/install/openpi-client-tests.txt
-            unified/install/v2-constraints.txt
+            unified/${{ env.UMI_CONSTRAINTS }}
             unified/install/peer-revisions.json
