@@ -42,7 +42,7 @@ mean of the three repetitions of the same test images, per vertex, from the vari
 (a share of variance), so the squared r is divided by it, as in brainscore_vision. A vertex whose reliability
 is 0 stays in both medians. Limit: the released NSD noise ceiling that selects the vertices comes from every image of
 the participant, so the scored images (5 to 10 percent of them) are in it. A test image without
-data is left out of the r of that vertex. The benchmark value is the mean over the participants.
+data in one of its repetitions is left out of the r and the ceiling of that vertex. The benchmark value is the mean over the participants.
 
 The score states each participant's value, raw median r, ceiling and counts, the value of each fold
 (`fold_values`), the value of fold 1 alone under its own name (`value_on_the_brainscore_vision_split`,

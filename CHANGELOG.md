@@ -14,12 +14,13 @@ Any other change of a public name, of behavior or of the score of an existing pa
   reliability is `reference_ceiling(value, reference)`. A score with a ceiling that is a lower bound states an `interval`.
   See [What a ceiling states](docs/reference/scores.md#what-a-ceiling-states).
 - The values of the benchmarks below change with their ceilings. Do not compare a value of before with a new one. The
-  raw correlations do not change, except where another set of voxels counts.
+  raw correlations do not change, except where another set of voxels or images counts.
   - StLaurent2026 and Gifford2022: the ceiling is no longer made from z-scored repetitions. A target with a ceiling of 0
     counts; a time point of Gifford2022 whose median ceiling is 0 is left out.
   - Lahner2024 with `-visualROI` or a `reliability_threshold`: the ceiling and the voxels that count come from the
     variance across the 10 participants, not from one split of them. It is a lower bound.
   - Allen2022: the ceiling comes from the variance across the three repetitions, not from the mean of the pairs.
+    A test image without data in one of its repetitions is left out of the r of that vertex too, not only of the ceiling.
   - Hebart2023: a voxel counts in one half of the 12 sessions when its reliability in the other half is above 10 percent.
     The value is the mean over the two halves. Before, the released noise ceiling, which reads the scored responses,
     selected the voxels.

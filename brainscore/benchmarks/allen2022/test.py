@@ -204,23 +204,67 @@ def test_the_map_leaves_out_the_vertices_in_no_cortex_area_and_keeps_the_score_b
             assert facts[key] == before[key], key
 
 
-def test_a_vertex_without_one_repetition_has_an_r_and_no_ceiling_and_one_without_data_is_left_out(packaged):
+def test_a_vertex_is_scored_on_the_test_images_with_every_repetition_and_one_without_them_is_left_out(packaged):
     by_repetition = np.load(packaged / 'subj01' / 'shared_per_rep.npy')
-    by_repetition[:, 0, 3] = np.nan         # no image has every repetition: an r, no ceiling
-    by_repetition[1, 1, 9] = np.nan         # one image lacks one: the ceiling is from the others
+    by_repetition[:, 0, 3] = np.nan         # no image has every repetition: no r, no ceiling
+    by_repetition[1, 1, 9] = np.nan         # one image lacks one: the r and the ceiling are from the others
     by_repetition[:, :, 5] = np.nan         # no data
     by_repetition[0, :, 7] = np.nan         # no data for one image
     np.save(packaged / 'subj01' / 'shared_per_rep.npy', by_repetition)
     score = brainscore.score(_model(), _benchmark(packaged, ('subj01',)), check_mem=False)
-    r = score.attrs['per_vertex']['subj01']['r']
-    assert (r[:, 3] > 0.5).all() and np.isnan(r[:, 5]).all()
-    facts = score.attrs['per_participant']['subj01']
+    kept, facts = score.attrs['per_vertex']['subj01'], score.attrs['per_participant']['subj01']
     assert facts['n_vertices_scored'] == [58] * 5 and facts['n_vertices_without_data_in_a_repetition'] == 4
-    ceiling = score.attrs['per_vertex']['subj01']['ceiling']
-    assert np.isnan(ceiling[:, [3, 5]]).all() and np.isfinite(ceiling[:, [7, 9]]).all()
-    # each vertex counts its own test images with data (each image is a test image in one fold)
-    counts = score.attrs['per_vertex']['subj01']['n_images_with_data'].sum(axis=0)
-    assert counts[3] == 60 and counts[5] == 0 and counts[7] == 59
+    for values in (kept['r'], kept['ceiling']):
+        assert np.isnan(values[:, [3, 5]]).all() and np.isfinite(values[:, [7, 9]]).all()
+    # each vertex counts its own complete test images (each image is a test image in one fold)
+    counts = kept['n_images_with_data'].sum(axis=0)
+    assert counts[3] == 0 and counts[5] == 0 and counts[7] == counts[9] == 59 and counts[10] == 60
+
+
+def _partial_image(root, others):
+    """Vertex 9 of image 1 lacks its first repetition in each participant; its two others hold ``others``."""
+    for participant in ('subj01', 'subj02'):
+        by_repetition = np.load(root / participant / 'shared_per_rep.npy')
+        by_repetition[1, :, 9] = [np.nan, others, others]
+        np.save(root / participant / 'shared_per_rep.npy', by_repetition)
+
+
+@pytest.mark.parametrize('path', ['fitted', 'direct'])
+def test_a_partial_test_image_is_in_neither_the_r_nor_the_target_nor_the_ceiling_of_its_vertex(
+        packaged, monkeypatch, path):
+    def scored(others):
+        _partial_image(packaged, others)
+        subject = _model() if path == 'fitted' else _direct_subject(monkeypatch)[0]()
+        return brainscore.score(subject, _variant(packaged), check_mem=False).attrs['per_vertex']['subj01']
+    stimuli = nsd_benchmark.load_stimulus_set(None, None)
+    row = list(stimuli['stimulus_id']).index(IMAGES[1])
+    of_image = [index for index, cut in enumerate(nsd_benchmark._cuts(stimuli)) if cut[row]]
+    kept, other = scored(3.0), scored(-3.0)
+    vertex = list(kept['vertex']).index(9)
+    rows = kept['fold'] == of_image[0] + 1
+    assert len(of_image) == 2 and kept['n_images_with_data'][of_image[0], vertex] == rows.sum() - 1
+    # The r and the count of the fold are those of the images that the ceiling reads.
+    for values in (kept, other):
+        assert np.isnan(values['target'][row, vertex]) and np.isfinite(values['prediction'][row, vertex])
+        complete = rows & np.isfinite(values['target'][:, vertex])
+        assert complete.sum() == rows.sum() - 1
+        assert values['r'][of_image[0], vertex] == pytest.approx(np.corrcoef(
+            values['prediction'][complete, vertex], values['target'][complete, vertex])[0, 1], abs=1e-5)
+    # The two repetitions left move nothing on the folds where the image is a test image.
+    assert np.array_equal(kept['ceiling'][of_image], other['ceiling'][of_image])
+    np.testing.assert_allclose(kept['r'][of_image, vertex], other['r'][of_image, vertex], atol=1e-6)
+
+
+def test_a_partial_shared_image_is_not_scored_in_the_form_with_own_images(packaged_own):
+    def scored(others):
+        _partial_image(packaged_own, others)
+        facts = brainscore.score(_model(), _own(packaged_own), check_mem=False).attrs['per_participant']
+        return facts['subj01']['per_vertex']
+    kept, other = scored(3.0), scored(-3.0)
+    vertex, row = list(kept['vertex']).index(9), list(kept['stimulus_id']).index(IMAGES[1])
+    assert np.isnan(kept['target'][row, vertex]) and kept['n_images_with_data'][vertex] == N_SHARED - 1
+    for key in ('r', 'ceiling'):
+        assert np.isfinite(kept[key][vertex]) and np.array_equal(kept[key], other[key]), key
 
 
 def test_the_form_with_1000_images_states_its_split_and_a_participant_without_them_is_told_why(packaged):
@@ -824,7 +868,7 @@ def test_the_plan_states_the_data_of_the_participants(packaged, monkeypatch):
     _without_himalaya(monkeypatch)
     plan = _benchmark(packaged).execution_plan     # 2 participants, the 515 images, 60 reliable vertices; the products of
                                                    # the 60 made-up images of the stimulus set
-    assert plan.data_bytes == 3 * 2 * 515 * 60 * 4 + nsd_benchmark._kept_products(N_IMAGES) + 2 * 60 * (
+    assert plan.data_bytes == 2 * 515 * 60 * (3 * 4 + 1) + nsd_benchmark._kept_products(N_IMAGES) + 2 * 60 * (
         40 * 4 + 5 * 2) and plan.part_copy_bytes == 16       # the band weights and the image counts of each vertex
     # 40 layers of products in float64: kept, each participant's rows and the scaled kernels of one fit
     assert nsd_benchmark._kept_products(515) == 3 * 40 * 515 ** 2 * 8
@@ -856,7 +900,7 @@ def test_the_plan_of_the_map_holds_the_vertices_of_the_map_and_reads_every_verte
     benchmark = _benchmark(packaged, all_vertices=True)
     plan = benchmark.execution_plan
     assert plan.n_targets == len(in_map)
-    assert plan.data_bytes == (3 * 515 * 4 + 40 * 4 + 5 * 2) * 2 * len(in_map) + nsd_benchmark._kept_products(N_IMAGES)
+    assert plan.data_bytes == (515 * (3 * 4 + 1) + 40 * 4 + 5 * 2) * 2 * len(in_map) + nsd_benchmark._kept_products(N_IMAGES)
     assert plan.data_peak_bytes >= plan.data_bytes + 3 * 1000 * N_VERTICES * 4          # the repetitions read
 
 
@@ -1171,7 +1215,7 @@ _FIXED_FACTS = ('n_images_fitted', 'n_images_scored', 'n_vertices_scored', 'n_ve
 _FIXED_PER_VERTEX = ('vertex', 'hemisphere', 'vertex_index', 'selected', 'n_images_with_data', 'band_layer',
                      'stimulus_id')
 
-FULL_FORM_WITHOUT_THE_FIT = '70e5031b87983b4d3dfd4859aed2cf06bbd39c99ff95c8d34ce6c51ddc6e3aa3'
+FULL_FORM_WITHOUT_THE_FIT = '12de607d4c7916255bc024ab88e8745f0812f5834346f9e1b1f0d30a546d2ed1'
 
 
 def _plain(value):

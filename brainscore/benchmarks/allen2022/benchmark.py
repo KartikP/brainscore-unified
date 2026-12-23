@@ -26,8 +26,8 @@ Allen2022 surface benchmarks. For each participant:
    the data plugin). Each fold is scored by a fit on the other four, with steps 2 to 6.
 2. Target: per image and vertex, the mean of the repetitions that have data; each repetition z-scored per
    vertex within its session; then z-scored per vertex with the mean and standard deviation over the training
-   images of the fit. A training image without data counts as 0, the mean; a test image without data is left
-   out of the r of that vertex.
+   images of the fit. A training image without data counts as 0, the mean; a test image without data in one of its
+   repetitions is left out of that vertex: of the r, its count, the stored target and the ceiling.
 3. Vertices: those whose released NSD noise ceiling, for the mean of 3 repetitions, is above 30 percent.
    Limit: the release computes that ceiling from every image of the participant, so the scored images (5 to 10
    percent of them) are in the number that selects the vertices; the packaged data hold only the means of the
@@ -41,7 +41,7 @@ Allen2022 surface benchmarks. For each participant:
 5. Ceiling: the reliability of the mean of the three repetitions of the test images of the fit, per vertex, from the
    variance across the repetitions (``across_trial_variance``); then the median over the vertices. So the ceiling
    comes from the same images, the same vertices and the same median as the model's r. A vertex without data in a
-   repetition of some test images takes the images on which it has every repetition.
+   repetition of some test images takes, for the r and for the ceiling, the images on which it has every repetition.
 6. Score: (median over the vertices of r) squared, with the sign of the median, divided by the ceiling. The
    ceiling is a reliability, a share of variance, so the squared r is divided by it: the form
    of brainscore_vision (``explained_variance``, brainscore_vision pull request 2169).
@@ -96,7 +96,7 @@ model's layers).
 
 The score also states how many selected vertices have a held-out r above 0 (``n_vertices_significant``,
 ``share_significant``; per region ``region_share_significant``), a fact that selects no vertex for the value. Per
-vertex and fold of the score, z = atanh(r) sqrt(n - 3) (Fisher; n the test images with data of that vertex,
+vertex and fold of the score, z = atanh(r) sqrt(n - 3) (Fisher; n the test images with every repetition of that vertex,
 ``n_images_with_data`` of ``per_vertex``); the folds combine by Stouffer, sum z / sqrt(5), one-sided; then
 Benjamini-Hochberg at a false discovery rate of 0.05 over the selected vertices of each participant. Stouffer over the
 folds tests the r of the score itself, and the folds have disjoint test images, so their tests are independent given
@@ -230,8 +230,9 @@ STATED_DIRECT = {
               'vertex with the mean and the standard deviation (ddof 0) over the images outside that fold, the other '
               'four folds (a standard deviation of 0 divides by 1); per_vertex target holds these values, each image '
               'with the standardization of its own fold (each scene group is standardized the same way with the '
-              'images outside that group). An image without data stays missing and is left out of the r of that '
-              'vertex. The r does not depend on the standardization: a scale or shift per vertex does not change it',
+              'images outside that group). An image without data in one of its repetitions is missing there and is '
+              'left out of the r and the ceiling of that vertex. The r does not depend on the standardization: a scale '
+              'or shift per vertex does not change it',
     'error_method': 'square root of the sum of the squares of error_participants (SD of the values of the participants '
                     '/ square root of their count) and error_images (SD over 100 fixed bootstrap draws of the images, '
                     'seeds 5000 to 5099: the images drawn with replacement, the median r and the ceiling of each fold '
@@ -259,7 +260,7 @@ STATED = {
                  'z-scored per vertex within each session',
     'target': 'mean of the repetitions of each image that have data, then z-scored per vertex with the mean and '
               'standard deviation over the training images; a training image without data is 0, a test image '
-              'without data is left out of the r of that vertex',
+              'without data in one of its repetitions is left out of the r and the ceiling of that vertex',
     'voxel_selection': f'released NSD noise ceiling for the mean of {REPETITIONS} repetitions above '
                        f'{NC_THRESHOLD:g} percent, in the whole cortex. Limit: the release computes it from every image '
                        'of the participant, the scored images (5 to 10 percent of them) too',
@@ -269,8 +270,8 @@ STATED = {
              'and penalties on 5 inner folds of training images',
     'ceiling_method': 'per vertex the reliability of the mean of the three repetitions of the test images, from the '
                       'variance across the repetitions (across_trial_variance; a vertex without data in some '
-                      'repetitions: on the images on which it has all three); the median over the vertices; a vertex '
-                      'with a reliability of 0 stays in the median r and in this median',
+                      'repetitions: on the images on which it has all three, as its r); the median over the vertices; '
+                      'a vertex with a reliability of 0 stays in the median r and in this median',
     'normalization': 'per participant sign(m) * m ** 2 / ceiling, m the median over vertices of r: the ceiling is '
                      'a reliability, a share of variance (explained_variance of brainscore_vision, with the sign kept)',
     'median_of_vertex_values': 'per participant, beside the value: the median over the selected vertices of sign(r) * r ** 2 / '
@@ -278,7 +279,7 @@ STATED = {
     'differs_from_brainscore_vision': 'the ceiling is the reliability of the mean of three repetitions, from the '
                                       'variance across them (there: one repetition against two, with the '
                                       'Spearman-Brown step for two halves); the sign of a negative median r is kept; a '
-                                      'test image without data is left out, not scored as 0',
+                                      'test image without data in one of its repetitions is left out, not scored as 0',
     'fit': 'a banded ridge (himalaya MultipleKernelRidgeCV, random search): one band per layer, each layer centred '
            'and scaled to the same total variance on the training images, no reduction (the kernel of each layer); '
            'the band weights and the penalty chosen per vertex on 5 inner folds of the training images',
@@ -324,8 +325,8 @@ STATED_SIGNIFICANCE = (
     'n_vertices_significant and share_significant: per participant, the selected vertices whose held-out r is above 0 '
     'and their share; share_significant on the score: the mean over the participants; per region '
     'n_vertices_significant_by_region and region_share_significant. Per vertex and fold of the score z = atanh(r) '
-    'sqrt(n - 3), n its test images with data (per_vertex n_images_with_data); Stouffer over the folds, sum z / '
-    'sqrt(folds), one-sided; Benjamini-Hochberg at a false discovery rate of 0.05 over the selected vertices of the '
+    'sqrt(n - 3), n its test images with every repetition (per_vertex n_images_with_data); Stouffer over the folds, '
+    'sum z / sqrt(folds), one-sided; Benjamini-Hochberg at a false discovery rate of 0.05 over the selected vertices of the '
     'participant (one family per participant; the regions count from it). A vertex without an r or with 3 test images '
     'or fewer in a fold has p = 1. A fact only: it selects no vertex for the value.')
 # The same for a direct score without region values (vertices.npz without the atlas labels): no sentence of regions.
@@ -511,7 +512,8 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
     ``data_peak_bytes`` and ``n_targets``), as functions read with the plan; ``T`` is the most vertices of one participant (``_n_targets``), 4 bytes each,
     and ``R`` those the loaders read (T; with the map every surface vertex, the map leaving some out after the reading).
 
-    Shared images: the mean response of every participant is kept (P x images x T), and a run keeps the prediction
+    Shared images: the mean response of every participant is kept (P x images x T), with the mark of the images with
+    every repetition (1 byte each), and a run keeps the prediction
     and the target of every image of every participant (2 x P x images x T); the reading of the last participant
     adds the repetitions of the 1,000 shared images (3,000 x R) and its cube (images x 3 x T), and then, with the
     repetitions freed, the cube, the mean (images x T) and the image bootstrap of the error (``_draw_bytes``).
@@ -533,7 +535,8 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
                 'data_peak_bytes': lambda: ((2 * n_images + 6 * SHARED_IMAGES) * vertices() + n_images * read()) * 4}
     # the products of the images of the stimulus set (its rows, as the products have)
     images = functools.lru_cache(maxsize=1)(lambda: len(load_stimulus_set(DATA, n_images)))
-    kept = lambda: (3 * n_images * 4 + _vertex_facts_bytes(N_FOLDS)) * len(participants) * vertices() + _kept_products(
+    per_vertex = n_images * (3 * 4 + 1) + _vertex_facts_bytes(N_FOLDS)
+    kept = lambda: per_vertex * len(participants) * vertices() + _kept_products(
         images()) + banded_ridge_bytes(
         images() - images() // N_FOLDS, images() // N_FOLDS, 40, len(ALPHA_GRID), vertices())
     return {'n_targets': vertices, 'data_bytes': kept,
@@ -543,7 +546,7 @@ def _data_plan(participants, root, all_vertices: bool, n_images: int, own: bool 
 
 def _vertex_facts_bytes(fits: int) -> int:
     """Bytes per vertex of the per-vertex facts every participant keeps until the score: the band weights of 40 layers
-    (float32) and the count of test images with data of each fit of the score (int16)."""
+    (float32) and the count of test images with every repetition in each fit of the score (int16)."""
     return 40 * 4 + fits * 2
 
 
@@ -667,13 +670,15 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
     with np.errstate(invalid='ignore'), warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)     # a vertex without data: its mean is NaN
         mean = np.nanmean(cube, axis=1)
-    if own:
+    whole = np.isfinite(cube).all(axis=1)                   # images x vertices: every repetition has data
+    if own:         # the shared images are only test images
+        mean[~whole] = np.nan
         mean = _with_own_images(mean, participant, stimuli, test, root, all_vertices, columns)
         drawn = {}
     else:       # the image part of the error: the ceiling of each fold in each draw, on its complete vertices
         counts = _draw_counts(len(stimuli))
-        complete = np.stack([selected & np.isfinite(cube[cut]).all(axis=(0, 1)) for cut in cuts[:N_FOLDS]])
-        drawn = {'complete': complete, 'drawn_ceilings': np.stack([
+        complete = np.stack([selected & whole[cut].all(axis=0) for cut in cuts[:N_FOLDS]])
+        drawn = {'whole': whole, 'complete': complete, 'drawn_ceilings': np.stack([
             _drawn_ceilings(cube[cut][:, :, full], counts[:, cut]) for cut, full in zip(cuts, complete)])}
     return {'stimulus_id': stimuli['stimulus_id'], 'mean': mean, 'test': test, 'cuts': cuts, **drawn,
             'ceiling': xr.concat([_ceilings(cube if own else cube[cut]) for cut in cuts], dim='cut'),
@@ -690,17 +695,20 @@ def _cuts(stimuli) -> list:
     return [stimuli[column].values == number for column in ('fold', 'scene_group') for number in range(1, N_FOLDS + 1)]
 
 
-def _z_scored(mean, test) -> tuple:
+def _z_scored(mean, test, whole=None) -> tuple:
     """The target of one fit (step 2) and the vertices with a value on a training image (false: a vertex with no
-    response)."""
+    response). ``whole`` (images x vertices): where every repetition has data; None: ``mean`` has a test image
+    without one of them missing already (own images)."""
     with np.errstate(invalid='ignore'), warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)     # a vertex without data: its mean is NaN
         spread = np.nanstd(mean[~test], axis=0)
         target = (mean - np.nanmean(mean[~test], axis=0)) / np.where(spread > 0, spread, 1)
     with_data = np.isfinite(target[~test]).any(axis=0)
-    # A training image without data counts as the mean response (0) in the fit. A test image without data
-    # stays missing: it is left out of the r of that vertex, so no made-up value is scored.
+    # A training image without data counts as the mean response (0) in the fit. A test image without one of its
+    # repetitions is missing: the r, its count and the ceiling (``_ceilings``) of a vertex read the same images.
     target[~test] = np.nan_to_num(target[~test])
+    if whole is not None:
+        target[test] = np.where(whole[test], target[test], np.nan)
     return target, with_data
 
 
@@ -716,7 +724,7 @@ def _fit(response, layers, part) -> tuple:
         len(scored), dtype=int), []
     chosen, counted, weights = [], [], 0.0
     for index, test in enumerate(cuts):
-        target, with_data = _z_scored(mean, test)
+        target, with_data = _z_scored(mean, test, part.get('whole'))
         if index == len(cuts) - 1:
             del mean                        # with own images the part is not kept: the means are freed before the fit
         held, of_fit = _one_fit(response, target, test, part['selected'], with_data)
@@ -728,7 +736,7 @@ def _fit(response, layers, part) -> tuple:
             chosen.append(of_fit)
     # Per selected vertex, the weight of each layer (the mean over the folds of the score), in the order of the model's
     # layers (the fit has them in the order of their names); and per fit of the score and vertex, the test images with
-    # data, the count of its r (the significance).
+    # every repetition, the count of its r (the significance).
     names = np.asarray(layers).astype(str).tolist()
     place = [names.index(layer) for layer in part['response_layers']]
     band_weights = np.mean([of_fit['band_weights'] for of_fit in chosen], axis=0)
@@ -784,7 +792,7 @@ def _direct(prediction, part) -> tuple:
     kept, target_kept, fold, r, counted = np.full(shape, np.nan, np.float32), np.full(shape, np.nan, np.float32), \
         np.zeros(len(scored), dtype=int), [], []
     for index, test in enumerate(cuts):
-        target = _z_scored(mean, test)[0][test]
+        target = _z_scored(mean, test, part['whole'])[0][test]
         r.append(_pearson_over_rows_with_data(target, prediction[test]))
         if index < N_FOLDS:
             kept[test[scored]], target_kept[test[scored]], fold[test] = prediction[test], target, index + 1
@@ -878,8 +886,8 @@ def _significance(part) -> dict:
 
 def _significant(r, n_images, selected) -> np.ndarray:
     """Per vertex: whether its held-out r is above 0 (module docstring), from the r (fits x vertices) and the test
-    images with data of each fit; a selected vertex without an r, or with 3 test images or fewer, in a fit has p = 1;
-    Benjamini-Hochberg over the selected vertices (false for the others)."""
+    images with every repetition of each fit; a selected vertex without an r, or with 3 test images or fewer, in a fit
+    has p = 1; Benjamini-Hochberg over the selected vertices (false for the others)."""
     from scipy.stats import norm
     with np.errstate(invalid='ignore', divide='ignore'):
         z = np.arctanh(np.asarray(r, dtype=np.float64)) * np.sqrt(np.where(n_images > 3, n_images - 3, np.nan))
