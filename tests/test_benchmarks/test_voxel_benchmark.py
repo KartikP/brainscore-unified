@@ -62,7 +62,8 @@ def _value(benchmark, r, part):
 
 
 def _to_the_last_bit(value):
-    """One unit in the last place: the linear algebra library can sum equal features in another order each time."""
+    """One unit in the last place, for two runs that give ``_Extractor`` its rows in other groups: the matrix product
+    of a linear algebra library can depend, in the last bit, on the number of rows. Equal groups give equal bits."""
     return pytest.approx(value, rel=0, abs=np.spacing(value))
 
 
@@ -308,7 +309,7 @@ def test_parts_go_to_consume_one_at_a_time_with_shared_stimuli():
                              check_mem=False)
     of_parts, of_whole = fitted_on
     assert of_parts.dtype == of_whole.dtype and np.array_equal(of_parts, of_whole)      # the fit gets equal features
-    assert float(parts) == _to_the_last_bit(float(whole))
+    assert float(parts).hex() == float(whole).hex()
     assert parts.attrs['layers'] == whole.attrs['layers'] == ['early', 'late']
 
 
@@ -724,7 +725,7 @@ def test_parts_go_to_consume_in_the_order_of_their_first_answer():
     score = brainscore.score(LateFirst(), benchmark(layers_per_pass=1, consume=consume), check_mem=False)
     whole = brainscore.score(_two_layer_model(), benchmark(consume=_joined_consumer), check_mem=False)
     assert given == ['early', 'late'] and score.attrs['layers'] == ['early', 'late']
-    assert float(score).hex() == float(whole).hex()
+    assert float(score) == _to_the_last_bit(float(whole))           # ``early`` came as 39 rows and 1 row
 
 
 def _joined_consumer(stimuli=None, parts=None):
