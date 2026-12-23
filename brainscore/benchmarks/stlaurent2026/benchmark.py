@@ -142,7 +142,7 @@ def StLaurent2026Things(region: str, participants=REGION_PARTICIPANTS, *, identi
                              max(v for _, v in sizes()[0])),
                          'data_peak_bytes': lambda: kept() + 5 * max(t * v * 4 for t, v in sizes()[0])})
     return VoxelBenchmark(
-        identifier, region=region, participants=participants, bibtex=BIBTEX, measures_ceiling=True,
+        identifier, region=region, participants=participants, bibtex=BIBTEX,
         stimuli=partial(load_stimulus_set, DATA, root=root),
         data=partial(_data, region=region, root=root, participants=participants),
         fit=_cortex_fit if cortex else _ridge, value=_normalized,

@@ -97,7 +97,7 @@ def Hebart2023Things(participants=PARTICIPANTS, *, identifier: str, root=None) -
     banded_ridge_stated(ALPHAS)         # the fit needs himalaya: refused before any model pass
     sizes = lru_cache(maxsize=1)(partial(_sizes, participants, root))      # small files only, read once
     return VoxelBenchmark(
-        identifier, region='cortex', participants=participants, bibtex=BIBTEX, measures_ceiling=True,
+        identifier, region='cortex', participants=participants, bibtex=BIBTEX,
         stimuli=partial(load_stimulus_set, DATA, root=root), data=partial(_data, root=root),
         consume=lambda stimuli, parts: layer_products(len(stimuli), block=COLUMN_BLOCK, dtype=np.float32),
         layers_per_pass='memory', fit=_fit, value=_value, stated=_stated, units=_units, unit_rule=VOXEL_RULE,

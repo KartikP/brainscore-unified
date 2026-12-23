@@ -9,7 +9,12 @@ number is, in its ``attrs``:
 - ``estimator``: ``'across_trial_variance'``, on a reliability;
 - ``trials``: ``'repetition'`` or ``'participant'``, on a reliability;
 - ``reference``: what the number or the raw value is read against, on the other two.
+
+A score whose ceiling is a ``lower_bound`` states an ``interval`` (:func:`value_interval`).
 """
+import math
+from numbers import Real
+
 import numpy as np
 
 from brainscore_core.metrics import Score
@@ -69,3 +74,28 @@ def across_trial_variance(trials, *, trials_are: str) -> Score:
     ceiling = Score(reliability[0]) if trials.ndim == 2 else Score(reliability, dims=['unit'])
     ceiling.attrs.update(status=_STATUS[trials_are], estimator='across_trial_variance', trials=trials_are)
     return ceiling
+
+
+def reference_ceiling(value: float, reference: str) -> Score:
+    """A number that the raw value is divided by and that is not a reliability: the accuracy of people, the agreement
+    of two people, the rate of an oracle. A model can be above it, so its status is ``'reference'`` and the score has
+    no interval. ``reference`` says what the number is, in the benchmark's own words."""
+    if not isinstance(reference, str) or not reference.strip():
+        raise TypeError('reference_ceiling states what the number is: pass reference, a sentence that names the people, '
+                        'the oracle or the criterion')
+    if isinstance(value, bool) or not isinstance(value, (Real, Score)) or not math.isfinite(float(value)):
+        raise ValueError(f'the value of a reference is one finite number; got {value!r}. With no number to divide by, '
+                         'give not_estimated(reference)')
+    ceiling = Score(float(value))
+    ceiling.attrs.update(status='reference', reference=reference)
+    return ceiling
+
+
+def value_interval(raw: float, ceiling: float) -> tuple:
+    """``(low, high)`` of a value normalized by a ``lower_bound``, ascending. The true ceiling is between the estimate C
+    and 1, so the value is between ``u = sign(m) * m ** 2`` (a ceiling of 1) and ``min(1, u / C)``: the interval
+    ``[r, min(1, r / NC)]`` of Maier et al. 2026 under the signed square."""
+    u = float(np.sign(raw)) * float(raw) ** 2
+    if math.isnan(u):
+        return u, u
+    return tuple(sorted((u, min(1.0, u / float(ceiling)))))

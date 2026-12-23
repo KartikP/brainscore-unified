@@ -210,7 +210,7 @@ def units(r, part):
 
 benchmark = VoxelBenchmark(
     'MyLab2026-fMRI-cortex', region='cortex', participants=('sub-01', 'sub-02'), stimuli=load_my_stimuli,
-    data=data, fit=fit, value=value, measures_ceiling=True, bibtex='', stated=lambda layers, fitted: {},
+    data=data, fit=fit, value=value, bibtex='', stated=lambda layers, fitted: {},
     units=units, unit_rule={'unit_value': 'median', 'ceiling': 'median of the counted units',
                             'normalization': 'sign(m) * m * m / C'})      # the rule of voxel_score
 ```

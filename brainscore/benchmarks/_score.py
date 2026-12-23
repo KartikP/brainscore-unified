@@ -5,9 +5,12 @@ what pre-flight and the run know. A reader finds the same facts under the same
 keys on every unified score:
 
 - ``raw``: a ``Score``, the metric value before any ceiling normalization;
-- ``ceiling``: a ``Score``, the reference the benchmark holds. When no ceiling
+- ``ceiling``: a ``Score``, the reference the benchmark holds. Its ``attrs`` state what the number is
+  (``status``, ``estimator``, ``trials``, ``reference``; ``brainscore.benchmarks._ceilings``). When no ceiling
   is measured it is :func:`not_estimated` (NaN, ``attrs['status'] ==
   'not_estimated'``); a ceiling of 1.0 never means "none";
+- ``interval``: ``(low, high)``, written only when the ceiling is a lower bound (its trials are participants): the
+  value for a ceiling of 1 and for the estimate, not above 1. The value of the score is not limited to it;
 - ``reference``: written when the ceiling is :func:`not_estimated`: what the raw
   value is read against (human data, a criterion or reference models), in the
   benchmark's own words (Contract Rule 5.13);
@@ -77,12 +80,13 @@ import numpy as np
 import xarray as xr
 
 from brainscore_core.metrics import Score
+from ._ceilings import value_interval
 
 
 # The attributes benchmark_score writes; a caller cannot set them.
 _DERIVED = ('raw', 'ceiling', 'normalized', 'metric', 'benchmark_version', 'leaderboard_eligible',
             'n_trials', 'n_valid', 'n_invalid', 'n_missing', 'counts_by_condition',
-            'answer_policy', 'result_validity', 'result_validity_reason', 'reference')
+            'answer_policy', 'result_validity', 'result_validity_reason', 'reference', 'interval')
 _STATES = ('valid', 'invalid', 'missing')
 
 
@@ -158,9 +162,28 @@ def _answer_attrs(answers, answer_policy, invalid_limit) -> dict:
     return attrs
 
 
+def score_interval(raw: float, ceiling, value: float, given: Optional[tuple]) -> Optional[tuple]:
+    """The interval of a score (:func:`benchmark_score`): ``None`` unless the ceiling is a lower bound."""
+    if getattr(ceiling, 'attrs', {}).get('status') != 'lower_bound':
+        if given is not None:
+            raise ValueError('an interval is for a ceiling that is a lower bound (its trials are participants)')
+        return None
+    if given is not None:
+        low, high = (float(end) for end in given)
+        if low > high:
+            raise ValueError(f'an interval is (low, high); got {given}')
+        return low, high
+    unit = float(_signed_explained_variance(raw, float(ceiling)))
+    if not (math.isnan(raw) or math.isclose(value, unit, rel_tol=1e-6)):
+        raise ValueError(f'the value {value} is not sign(raw) * raw ** 2 / ceiling ({unit}), the value of a correlation '
+                         'read against a reliability. Pass that value; for a mean of such values pass interval too, the '
+                         'same means of its two ends')
+    return value_interval(raw, float(ceiling))
+
+
 def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Score] = None,
                     value: Optional[float] = None, answers=None, answer_policy: Optional[str] = None,
-                    invalid_limit: Optional[float] = None, **attrs) -> Score:
+                    invalid_limit: Optional[float] = None, interval: Optional[tuple] = None, **attrs) -> Score:
     """The score of ``benchmark`` with the common attributes, then ``attrs``.
 
     The value is ``raw / ceiling`` when the ceiling is measured and ``raw`` when
@@ -171,6 +194,11 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
     :func:`voxel_score`, or a mean over participants); it needs a measured
     ceiling. ``attrs`` cannot hold the attributes this function writes (``normalized``, ``benchmark_version``, ...), and a NaN ceiling
     must be :func:`not_estimated`.
+
+    With a ceiling that is a lower bound (``across_trial_variance(..., trials_are='participant')``) the score
+    states its ``interval``, made from ``raw`` and the ceiling when the value is ``sign(raw) * raw ** 2 / ceiling``. A
+    value that is a mean of such values (over participants or folds) passes ``interval``, the same means of the two
+    ends.
 
     ``answers`` (a stored behavior answer, a list of them, or a mapping of condition to
     answer; a behavior score of a benchmark this benchmark runs stands for its answer)
@@ -204,6 +232,7 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
         value = float(raw) / float(ceiling) if normalized else float(raw)
     elif not normalized:
         raise ValueError('value is for a normalized score; it needs a measured ceiling')
+    interval = score_interval(float(raw), ceiling, float(value), interval)
     score = Score(value)
     score.attrs['raw'] = raw if isinstance(raw, Score) else Score(float(raw))
     score.attrs['ceiling'] = ceiling
@@ -212,6 +241,8 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
     score.attrs['benchmark_version'] = benchmark.version
     if not normalized:
         score.attrs['reference'] = ceiling.attrs['reference']
+    if interval is not None:
+        score.attrs['interval'] = interval
     eligible = getattr(benchmark, 'leaderboard_eligible', None)
     if eligible is not None:
         score.attrs['leaderboard_eligible'] = eligible
@@ -326,6 +357,8 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     square root. With ``reliability_per_voxel`` the score is
     ``_signed_explained_variance(m, C)``: m the median r and C the median reliability
     over the same voxels (the order of brainscore_vision: median, then normalize).
+    Give the reliability as :func:`across_trial_variance` returns it (an index keeps its
+    ``attrs``): the ceiling of the score then states what it is.
     The median over the voxels of ``_signed_explained_variance(r_i, c_i)`` is stated
     beside it (``median_of_voxel_values``). Without it the median r is normalized the
     same way by ``benchmark.ceiling`` when that is measured, and is the score when it
@@ -343,6 +376,7 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     table = {} if units is None else {           # checked with the score, as every table (benchmark_score)
         'unit_scores': unit_rows(**voxel_units(r, reliability_per_voxel), **units),
         'unit_rule': voxel_rule(benchmark, reliability_per_voxel is not None)}
+    statement = dict(getattr(reliability_per_voxel, 'attrs', {}))        # what the ceiling is (_ceilings)
     if reliability_per_voxel is not None:
         reliability_per_voxel = np.asarray(reliability_per_voxel, dtype=float)
     kept = r[counts]
@@ -354,10 +388,10 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
             + '; there is nothing to take the median of.')
     median_r = float(np.median(kept))
     if reliability_per_voxel is not None:
-        ceiling = float(np.median(reliability_per_voxel[counts]))
+        ceiling = Score(float(np.median(reliability_per_voxel[counts])), attrs=statement)
         score = benchmark_score(
-            benchmark, value=float(_signed_explained_variance(median_r, ceiling)),
-            raw=median_r, metric='median_per_voxel_pearson_r', ceiling=Score(ceiling),
+            benchmark, value=float(_signed_explained_variance(median_r, float(ceiling))),
+            raw=median_r, metric='median_per_voxel_pearson_r', ceiling=ceiling,
             ceiling_aggregation='median_over_voxels', unit=_NORMALIZED_UNIT,
             median_of_voxel_values=float(np.median(
                 _signed_explained_variance(kept, reliability_per_voxel[counts]))), **table)
