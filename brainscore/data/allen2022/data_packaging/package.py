@@ -102,7 +102,8 @@ def participant(subject: int, n_sessions: int, out: Path, get) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     order, ids, n_shared = design(get(DESIGN))
     betas = BETAS.format(subject=subject)
-    VERTICES, TRIALS = (nibabel.load(str(get(f'{betas}lh.betas_session01.mgh'))).shape[i] for i in (0, -1))
+    # Plain int: an .mgh shape holds numpy integers, and their numpy 2 text in a .npy header cannot be read back.
+    VERTICES, TRIALS = (int(nibabel.load(str(get(f'{betas}lh.betas_session01.mgh'))).shape[i]) for i in (0, -1))
     n_images, n_vertices = ids.shape[1], 2 * VERTICES
     # Sums first, divided at the end: a restart builds these files again from zero.
     total = np.lib.format.open_memmap(folder / 'betas_mean.part.npy', mode='w+', dtype=np.float32,

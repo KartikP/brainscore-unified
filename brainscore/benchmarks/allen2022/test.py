@@ -392,11 +392,16 @@ def test_a_participant_that_lacks_an_image_is_refused(packaged):
         brainscore.score(_model(), _benchmark(packaged), check_mem=False)
 
 
-def test_the_packaging_z_scores_each_session_and_averages_the_repetitions_that_have_data(tmp_path):
+def test_the_packaging_z_scores_each_session_and_averages_the_repetitions_that_have_data(tmp_path, monkeypatch):
     import nibabel
     from tests.nsd_stand_in import ORDER, make_source
+    shapes, open_memmap = [], np.lib.format.open_memmap
+    monkeypatch.setattr(np.lib.format, 'open_memmap',
+                        lambda *args, **kwargs: shapes.append(kwargs['shape']) or open_memmap(*args, **kwargs))
     betas = make_source(tmp_path / 'store', nibabel)
     package.main(['--source', str(tmp_path / 'store'), '--out', str(tmp_path / 'out')])
+    # a numpy integer in a shape makes a header that numpy 2 cannot read
+    assert len(shapes) == 2 and all(type(size) is int for shape in shapes for size in shape), shapes
 
     z = {key: (value - value.mean(axis=1, keepdims=True)) / value.std(axis=1, keepdims=True)
          for key, value in betas.items()}
