@@ -280,12 +280,11 @@ def _signed_explained_variance(r, reliability):
 
 
 def voxel_counted(r, reliability: Optional[np.ndarray] = None) -> np.ndarray:
-    """The voxels that count in :func:`voxel_score`: a finite r and, given ``reliability``, a finite reliability
-    above zero."""
+    """The voxels that count in :func:`voxel_score`: a finite r and, given ``reliability``, a finite
+    reliability. The reliability comes from the scored rows, so its size selects no voxel: one at 0 counts."""
     counted = np.isfinite(np.asarray(r))
     if reliability is not None:
-        reliability = np.asarray(reliability, dtype=float)
-        counted &= np.isfinite(reliability) & (reliability > 0)
+        counted &= np.isfinite(np.asarray(reliability, dtype=float))
     return counted
 
 
@@ -314,18 +313,19 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     ``per_voxel_r`` holds one value per scored voxel, in voxel order. One rule
     for the voxels of Lahner2024 and StLaurent2026: a voxel
     counts when its r is finite and, given ``reliability_per_voxel``, its reliability is
-    finite and above zero. A voxel with a constant response has no correlation;
-    a voxel with a reliability at or below zero has no ceiling. Such a voxel is
-    left out of every median and the mean and counted in ``n_voxels_excluded``,
+    finite. A voxel with a constant response has no correlation: it is
+    left out of every median and counted in ``n_voxels_excluded``,
     as the Algonauts2025 benchmark leaves out a constant parcel (:func:`voxel_counted`).
+    A voxel with a reliability of 0 stays in both medians (as in Allen2022): the
+    reliability is measured on the scored rows, and a rule that reads them selects voxels
+    by the noise of the score. Select voxels on other rows, before this function.
     ``units`` (the coordinates of :func:`unit_rows` but ``r``, ``ceiling`` and ``counted``:
     ``participant``, ``space``, ``index`` and the others that apply) puts the table of every
     scored voxel on the score (``unit_scores``, NaN where r is undefined) with its rule
     (``unit_rule``, :func:`voxel_rule`); a :class:`VoxelBenchmark` makes its table from its
     ``units`` part instead. Allen2022 cortex takes only the median r and the counts from
     here (it gives no ``reliability_per_voxel``) and normalizes by its own median
-    reliability, in which a vertex with a reliability of 0 stays (module docstring of its
-    benchmark).
+    reliability (module docstring of its benchmark).
 
     A reliability is a share of variance (a split-half reliability with the
     Spearman-Brown step, or :func:`across_trial_variance`), never its
@@ -335,13 +335,15 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     Give the reliability as :func:`across_trial_variance` returns it (an index keeps its
     ``attrs``): the ceiling of the score then states what it is.
     The median over the voxels of ``_signed_explained_variance(r_i, c_i)`` is stated
-    beside it (``median_of_voxel_values``). Without it the median r is normalized the
+    beside it (``median_of_voxel_values``; a voxel with a reliability at or below 0 has no
+    value of its own and is not in that median). Without it the median r is normalized the
     same way by ``benchmark.ceiling`` when that is measured, and is the score when it
     is not. ``benchmark.ceiling`` must then be a reliability, a share of variance: a
     bound in correlation units (its square root) gives a wrong value, and this
     function cannot tell the two apart.
 
-    No voxel that counts is an error: the message names the cause.
+    No voxel that counts is an error, and so is a median reliability that is not above 0:
+    the message names the cause.
     """
     r = np.asarray(per_voxel_r)
     if units is not None and r.ndim != 1:          # one median over the voxels: one fold, as its rule states
@@ -359,17 +361,22 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
         raise ValueError(
             f'no voxel counts: of {r.size} scored voxels, {int(np.isfinite(r).sum())} have a finite r'
             + ('' if reliability_per_voxel is None else
-               f' and {int(counts.sum())} of those also a finite reliability above 0')
+               f' and {int(counts.sum())} of those also a finite reliability')
             + '; there is nothing to take the median of.')
     median_r = float(np.median(kept))
     if reliability_per_voxel is not None:
-        ceiling = Score(float(np.median(reliability_per_voxel[counts])), attrs=statement)
+        reliability = reliability_per_voxel[counts]
+        ceiling = Score(float(np.median(reliability)), attrs=statement)
+        if not float(ceiling) > 0:
+            raise ValueError(f'the median reliability of the {kept.size} voxels that count is {float(ceiling):g}: there '
+                             'is no ceiling to divide by. Select reliable voxels on rows that are not scored.')
+        own = reliability > 0
         score = benchmark_score(
             benchmark, value=float(_signed_explained_variance(median_r, float(ceiling))),
             raw=median_r, metric='median_per_voxel_pearson_r', ceiling=ceiling,
             ceiling_aggregation='median_over_voxels', unit=_NORMALIZED_UNIT,
             median_of_voxel_values=float(np.median(
-                _signed_explained_variance(kept, reliability_per_voxel[counts]))), **table)
+                _signed_explained_variance(kept[own], reliability[own]))), **table)
     else:
         measured = not math.isnan(float(benchmark.ceiling))
         score = benchmark_score(

@@ -35,7 +35,8 @@ research use).
    model, no reduction of a layer, band weights and penalty chosen per point on 5 inner folds of the training
    images by concept. One fit for the points of all participants, each participant's points one batch of the search.
 4. Per time point: sign(m) m^2 / C, m the median held-out r and C the median reliability (of the mean of
-   the 80 test repetitions, from the variance across them: `across_trial_variance`) of the points that count. Per participant: the mean over the time points. The value:
+   the 80 test repetitions, from the variance across them: `across_trial_variance`) of the points that count. Per participant: the mean over the time points (a time
+   point whose median reliability is 0 has no ceiling and is left out: `n_time_bins_scored`). The value:
    the mean over the participants.
 
 The score states the time course (`time_course_ms`, `time_course_value`, `time_course_median_r`), the peak time,

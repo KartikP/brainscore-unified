@@ -64,11 +64,10 @@ def _complete(unit_value, ceiling='none', normalization='none', ceiling_value=No
 
 
 def _voxel_counted(r, reliability=None):
-    """The voxels that count in voxel_score: a finite r and, given a reliability, a finite one above 0."""
+    """The voxels that count in voxel_score: a finite r and, given a reliability, a finite one."""
     counted = np.isfinite(r)
     if reliability is not None:
-        reliability = np.asarray(reliability, dtype=float)
-        counted &= np.isfinite(reliability) & (reliability > 0)
+        counted &= np.isfinite(np.asarray(reliability, dtype=float))
     return counted
 
 

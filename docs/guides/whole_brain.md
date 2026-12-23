@@ -203,9 +203,9 @@ def value(benchmark, r, part):
 
 def units(r, part):
     # The rows of the participant in the table of the units: each vertex of fsaverage5 (both hemispheres, the left
-    # first). A vertex counts as in voxel_score: a finite r and a finite reliability above 0.
+    # first). A vertex counts as in voxel_score: a finite r and a finite reliability (a reliability of 0 too).
     ceiling = np.asarray(part['ceiling'], dtype=float)              # voxel_score takes its median in float64
-    return {'r': r, 'ceiling': ceiling, 'counted': np.isfinite(r) & np.isfinite(ceiling) & (ceiling > 0),
+    return {'r': r, 'ceiling': ceiling, 'counted': np.isfinite(r) & np.isfinite(ceiling),
             'space': 'fsaverage5', 'index': np.arange(len(r))}
 
 benchmark = VoxelBenchmark(

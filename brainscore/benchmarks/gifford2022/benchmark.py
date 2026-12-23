@@ -23,8 +23,9 @@ The benchmark asks ``neural:cortex`` on ``vision:image``: a scalp measurement na
    the score states the count (``time_bins_averaged``, the voxel class).
 4. Value of a time point: sign(m) m^2 / C (``voxel_score``), m the median held-out r over the points that count at
    that time (r against the mean of the 80 test repetitions) and C their median reliability (of the mean
-   of the 80 test repetitions, from the variance across them). A participant's value: the mean over the time points of the window. The
-   benchmark value: the mean over the participants.
+   of the 80 test repetitions, from the variance across them). A time point whose median
+   reliability is 0 has no ceiling and no value. A participant's value: the mean over the other time points of the
+   window (``n_time_bins_scored``). The benchmark value: the mean over the participants.
 
 Reference: the ceiling of the repeated test presentations (step 4); the null models ``pixels`` and
 ``random-vit-b-32`` are the floors (their values are in ``README.md``).
@@ -320,7 +321,8 @@ def _value(benchmark, r, part) -> tuple:
     course = {}
     for time in np.unique(part['time_ms']):
         at = (part['time_ms'] == time) & part['counts']
-        if (np.isfinite(r[at]) & (np.asarray(part['ceiling'])[at] > 0)).any():
+        finite = at & np.isfinite(r)
+        if finite.any() and np.median(np.asarray(part['ceiling'])[finite]) > 0:        # else no ceiling at this time
             score = voxel_score(benchmark, r[at], part['ceiling'][at])
             course[int(time)] = (float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), int(at.sum()))
     times = sorted(course)

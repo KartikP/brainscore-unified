@@ -284,12 +284,12 @@ PER_VOXEL_RULE = {'unit_value': 'median', 'ceiling': 'median of the counted unit
 def voxel_rows(r, reliability=None) -> dict:
     """``r``, ``ceiling`` and ``counted`` of the rows of ``unit_scores`` as ``voxel_score`` reads them: the reliability
     in float64 (its median is taken in float64); a voxel counts with a finite r and, given a reliability, a finite
-    reliability above 0."""
+    reliability."""
     counted = np.isfinite(r)
     if reliability is None:
         return {'r': r, 'counted': counted}
     reliability = np.asarray(reliability, dtype=float)
-    return {'r': r, 'ceiling': reliability, 'counted': counted & np.isfinite(reliability) & (reliability > 0)}
+    return {'r': r, 'ceiling': reliability, 'counted': counted & np.isfinite(reliability)}
 
 
 def _place(mask) -> dict:
@@ -606,9 +606,8 @@ class Lahner2024BOLDMoments(BenchmarkBase):
 
         Whole cortex and every variant without a measured ceiling hold
         ``not_estimated()`` and take the scalar path. A voxel of the mask whose
-        reliability on the scored videos is at or below zero gets a reliability of zero:
-        ``voxel_score`` leaves it out of the median and counts it in
-        ``n_voxels_excluded``.
+        reliability on the scored videos is at or below zero gets a reliability of zero
+        and stays in both medians of ``voxel_score``.
         """
         if not _ceiling_measured(self):
             return None

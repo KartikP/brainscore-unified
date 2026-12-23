@@ -64,7 +64,7 @@ The shipped regression metrics are `pls`, `ridge`, `linear_predictivity` and `ne
 
 ## How a voxel benchmark makes one number
 
-Nine benchmarks predict many targets: voxels, vertices, parcels or sensors. Each correlates the prediction of each target with the measured responses on held-out rows. All but Algonauts2027 take the median r over the targets that count: a finite r and, where a reliability is given, a reliability above 0 (Allen2022 also keeps a target with a reliability of 0). With a ceiling, a value is `sign(m) * m ** 2 / C`, with m that median r and C the median reliability of the same targets. Then each benchmark averages in its own way:
+Nine benchmarks predict many targets: voxels, vertices, parcels or sensors. Each correlates the prediction of each target with the measured responses on held-out rows. All but Algonauts2027 take the median r over the targets that count: a finite r and, where a reliability is given, a finite reliability. A target with a reliability of 0 stays in both medians: the reliability comes from the scored rows, so it selects no target. With a ceiling, a value is `sign(m) * m ** 2 / C`, with m that median r and C the median reliability of the same targets. Then each benchmark averages in its own way:
 
 - Lahner2024: the data is the mean of the 10 participants. One held-out split gives one value.
 - StLaurent2026: one held-out split for each participant gives one value. The number is the mean over the participants.
@@ -87,7 +87,7 @@ Each benchmark that scores many brain units (all of the list above but Gifford20
 | --- | --- | --- |
 | `r` | `fold`, `unit` | the held-out r of the unit, NaN where it is not defined, in the dtype the benchmark computes with |
 | `ceiling` | `fold`, `unit` | the reliability of the unit, a share of variance; NaN where none is measured |
-| `counted` | `fold`, `unit` | true when the unit is in the number of that fold (for example a finite r and a reliability above 0) |
+| `counted` | `fold`, `unit` | true when the unit is in the number of that fold (for example a finite r and a finite reliability) |
 | `fold` | `fold` | the folds of the number: the 5 folds of the score for the Allen2022 forms with shared images, `all` for a benchmark whose number has no folds |
 | `participant` | `unit` | the participant (`participant-mean` for Lahner2024, whose data is the mean of 10) |
 | `space` | `unit` | the space the authors released the data in: `fsaverage`, `fsaverage5`, `schaefer1000`, `cneuromod2026` or `native-T1w` |

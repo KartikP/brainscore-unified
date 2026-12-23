@@ -160,9 +160,9 @@ def _units(r, part) -> dict:
     """The rows of a participant in ``unit_scores``: each selected voxel (step 3) in the participant's own T1w grid
     (``index``: its column of the GLMsingle grid, ``voxel`` of the data), its r, its reliability on the test images
     and whether it counts, as ``voxel_score`` reads them: the reliability in float64 (its median is taken in float64);
-    a voxel counts with a finite r and a finite reliability above 0."""
+    a voxel counts with a finite r and a finite reliability."""
     ceiling = np.asarray(part['ceiling'], dtype=float)
-    return dict(r=r, ceiling=ceiling, counted=np.isfinite(r) & np.isfinite(ceiling) & (ceiling > 0), space='native-T1w',
+    return dict(r=r, ceiling=ceiling, counted=np.isfinite(r) & np.isfinite(ceiling), space='native-T1w',
                 index=part['voxel'], region=part['voxel_region'])
 
 

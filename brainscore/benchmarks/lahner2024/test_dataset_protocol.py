@@ -201,7 +201,8 @@ def test_ceilings_do_not_see_the_training_videos(monkeypatch, tmp_path):
 def test_ceilings_follow_the_test_videos(monkeypatch, tmp_path):
     values = glm_values()
     score = _fixed_mask_score(monkeypatch, tmp_path / 'a', values)
-    other = _fixed_mask_score(monkeypatch, tmp_path / 'b', _replace(values, TEST_CLIPS, seed=14))
+    noisier = values + _replace(np.zeros_like(values), TEST_CLIPS, seed=14) / 10
+    other = _fixed_mask_score(monkeypatch, tmp_path / 'b', noisier)
     assert float(other.attrs['ceiling']) != float(score.attrs['ceiling'])
 
 
@@ -210,8 +211,8 @@ def test_mask_from_the_training_videos_ceilings_from_the_test_videos(monkeypatch
                                                                      identifier, channels,
                                                                      regions):
     """Each visual-ROI variant: the mask is reliability >= 0.3 on the training-set
-    videos, the ceiling of each voxel is its reliability on the test-set videos, and a
-    voxel whose ceiling is not positive is left out and counted in ``n_voxels_excluded``."""
+    videos, the ceiling of each voxel is its reliability on the test-set videos; a voxel
+    whose ceiling is 0 stays in both medians."""
     values = glm_values()
     score, benchmark, _, _ = _score(monkeypatch, tmp_path / 'a', identifier, channels,
                                     regions, values)
@@ -220,7 +221,7 @@ def test_mask_from_the_training_videos_ceilings_from_the_test_videos(monkeypatch
     np.testing.assert_array_equal(score.attrs['unit_scores']['index'].values, np.flatnonzero(mask))
     ceiling = np.clip(reliability_on_test_set(assembly)[mask], 0.0, 1.0)
     r = score.attrs['unit_scores']['r'].values[0]
-    counts = np.isfinite(r) & (ceiling > 0)
+    counts = np.isfinite(r)
     assert score.attrs['ceiling_aggregation'] == 'median_over_voxels' and score.attrs['normalized'] is True
     assert score.attrs['n_voxels_excluded'] == int((~counts).sum())
     assert float(score.attrs['ceiling']) == pytest.approx(np.median(ceiling[counts]), rel=1e-12)

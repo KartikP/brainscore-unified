@@ -1259,7 +1259,7 @@ def test_units_without_names_are_not_refused():
 def _guide_units(r, part):
     """The ``units`` part of the author guide (docs/guides/whole_brain.md), in plain values."""
     ceiling = np.asarray(part['ceiling'], dtype=float)
-    return {'r': r, 'ceiling': ceiling, 'counted': np.isfinite(r) & np.isfinite(ceiling) & (ceiling > 0),
+    return {'r': r, 'ceiling': ceiling, 'counted': np.isfinite(r) & np.isfinite(ceiling),
             'space': 'fsaverage5', 'index': np.arange(len(r))}
 
 

@@ -121,7 +121,7 @@ def _sensor_time(tmp_path, monkeypatch, late_end=110, windows=((30, 60), (60, 90
         out = {}
         for start in np.unique(part['bin_start']):
             at = part['bin_start'] == start
-            if (np.isfinite(r[at]) & (np.asarray(part['ceiling'])[at] > 0)).any():
+            if np.isfinite(r[at]).any() and np.median(np.asarray(part['ceiling'])[at]) > 0:
                 score = voxel_score(benchmark, r[at], part['ceiling'][at])
                 out[int(start)] = (float(score), float(score.attrs['raw']), float(score.attrs['ceiling']))
         return out

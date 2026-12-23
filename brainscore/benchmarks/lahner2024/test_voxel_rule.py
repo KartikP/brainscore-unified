@@ -1,7 +1,7 @@
 """Lahner2024 version 2: the voxels that count, and the region selected before the fit.
 
 One rule in every variant: a voxel counts when its held-out r is finite and, with a
-measured ceiling, its ceiling is finite and above zero. The other voxels stay in
+measured ceiling, its ceiling is finite. The other voxels stay in
 ``unit_scores`` (NaN where r is undefined), are left out of every median and mean,
 and are counted in ``n_voxels_excluded``. The time-resolved benchmark keeps the
 region's voxels before the fit, so voxels outside the region never enter it.
@@ -85,10 +85,10 @@ def test_a_constant_voxel_in_the_region_is_left_out_and_counted(monkeypatch, tmp
     assert region_score(score) == float(score)
 
 
-def test_with_a_measured_ceiling_a_voxel_without_r_or_ceiling_is_left_out(monkeypatch, tmp_path):
+def test_with_a_measured_ceiling_a_voxel_without_r_is_left_out_and_one_at_zero_stays(monkeypatch, tmp_path):
     """Version 1 divided the shorter vector of finite r by every ceiling: a shape error
-    here. Version 2 leaves out the constant voxel (no r, no ceiling) and the voxel
-    whose reliability is at or below zero (an r, no ceiling). The test-set videos are
+    here. Version 2 leaves out the constant voxel (no r); the voxel whose reliability is at or
+    below zero stays in both medians, with a ceiling of 0. The test-set videos are
     scored, and the ceilings come from them."""
     values = glm_values()
     constant = 20000
@@ -103,15 +103,15 @@ def test_with_a_measured_ceiling_a_voxel_without_r_or_ceiling_is_left_out(monkey
 
     expected = glm_expected_r(values, mask)
     ceiling = np.clip(reliability[mask], 0.0, 1.0)
-    counts = ~np.isnan(expected) & (ceiling > 0)
+    counts = ~np.isnan(expected)
     r = score.attrs['unit_scores']['r'].values[0]
     indices = list(np.flatnonzero(mask))
     assert np.isnan(r[indices.index(constant)])
-    assert np.isfinite(r[indices.index(unreliable)])   # kept in the vector, not in the median
-    assert (score.attrs['n_voxels_scored'], score.attrs['n_voxels_excluded']) == (30, 2)
+    assert np.isfinite(r[indices.index(unreliable)])   # kept in the vector and in the median
+    assert (score.attrs['n_voxels_scored'], score.attrs['n_voxels_excluded']) == (31, 1)
     assert score.attrs['ceiling_aggregation'] == 'median_over_voxels' and score.attrs['normalized'] is True
     assert region_score(score) == float(score)          # the number from the table, to the bit
-    assert score.attrs['unit_scores']['counted'].values.sum() == 30
+    assert score.attrs['unit_scores']['counted'].values.sum() == 31
     m, c = np.median(expected[counts]), np.median(ceiling[counts])
     assert float(score) == pytest.approx(np.sign(m) * m ** 2 / c, rel=1e-4)
     assert float(score.attrs['raw']) == pytest.approx(np.median(expected[counts]), rel=1e-4)
@@ -214,7 +214,7 @@ def test_a_voxel_is_preprocessed_alike_in_any_selection(monkeypatch, tmp_path, c
 @pytest.mark.parametrize('r,ceiling,kept', [
     ([0.2, np.inf, 0.8], None, [0.2, 0.8]),
     ([0.2, -np.inf, np.nan, 0.8], None, [0.2, 0.8]),
-    ([0.2, 0.4, 0.6, 0.8], [1.0, np.inf, 0.0, -0.5], [0.2]),
+    ([0.2, 0.4, 0.6, 0.8], [1.0, np.inf, 0.0, 0.5], [0.2, 0.6, 0.8]),
     ([0.2, 0.4, 0.6], [0.5, np.nan, 0.5], [0.2, 0.6]),
 ])
 def test_only_finite_r_and_valid_ceilings_count(r, ceiling, kept):
