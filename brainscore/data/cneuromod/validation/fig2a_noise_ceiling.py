@@ -1,7 +1,7 @@
 """THINGS Fig. 2a check: the voxelwise noise ceiling from the packaged trial responses only.
 
 St-Laurent et al. (2026), Scientific Data 13:141, Fig. 2a (p.8), with the method of p.5-6
-(``_noise_ceiling``): images with 3 answered trials (1st, 2nd, 3rd answered trial of an image, in time order). The packaged
+(``noise_ceiling``): images with 3 answered trials (1st, 2nd, 3rd answered trial of an image, in time order). The packaged
 responses are a per-voxel shift and scale of the paper's betas, which the method cancels.
 
     python -m brainscore.data.cneuromod.validation.fig2a_noise_ceiling --packaged <folder> --out <folder>
@@ -30,7 +30,7 @@ def region_rows(table: pd.DataFrame, region: str) -> pd.DataFrame:
     return table[table['region'] == region]
 
 
-def _noise_ceiling(responses: np.ndarray, image: np.ndarray, viewing: np.ndarray, n: int = 3) -> tuple:
+def noise_ceiling(responses: np.ndarray, image: np.ndarray, viewing: np.ndarray, n: int = 3) -> tuple:
     """``(noise ceiling per voxel in percent, images used)`` from trials x voxels; ``viewing`` is the
     place of each trial among the answered trials of its image (``things.answered_viewing``, 0: no response).
     An image counts when it has exactly ``n`` answered trials, also when shown more often.
@@ -67,7 +67,7 @@ def participant_ceiling(folder: Path) -> tuple:
     responses = np.concatenate([s.values[:, first] for s in sessions])
     image = np.concatenate([s['stimulus_id'].values for s in sessions])
     response = np.concatenate([s['response'].values for s in sessions])
-    ceiling, used = _noise_ceiling(responses, image, things.answered_viewing(image, response))
+    ceiling, used = noise_ceiling(responses, image, things.answered_viewing(image, response))
     by_voxel = pd.Series(ceiling, index=neuroid['voxel'].values[first])
     table = pd.DataFrame({name: neuroid[name].values for name in ('atlas', 'region', 'voxel', 'i', 'j', 'k')})
     table['ours'] = by_voxel.loc[table['voxel']].to_numpy()
