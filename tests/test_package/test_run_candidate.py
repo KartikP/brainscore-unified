@@ -9,6 +9,7 @@ import subprocess
 import pytest
 import yaml  # installed with transformers
 
+from brainscore.experiments.backends.openpi import OPENPI_REVISION
 from brainscore.validation import revisions
 
 
@@ -263,9 +264,10 @@ INSTALL_PHASES = ('build', 'example', 'torch', 'install', 'openpi-client-install
                   'openpi-instrumentation-install')
 
 
-def _commands(tmp_path: Path, *arguments, phases=INSTALL_PHASES, files=None, **env):
+def _commands(tmp_path: Path, *arguments, phases=INSTALL_PHASES, files=None, complaints=None, **env):
     """The commands that ``phases`` give to Python on Linux, from a stand-in ``python`` that only records them.
-    ``files`` are more files of the unified checkout. Returns the commands and the last result."""
+    ``files`` are more files of the unified checkout; ``complaints`` is the report of a ``pip check`` that fails.
+    Returns the commands and the last result."""
     work, bin_folder, log = tmp_path / 'work', tmp_path / 'bin', tmp_path / 'log'
     for folder in (work / 'wheels', work / 'example-wheels', work / 'unified' / 'install', bin_folder):
         folder.mkdir(parents=True)
@@ -275,7 +277,10 @@ def _commands(tmp_path: Path, *arguments, phases=INSTALL_PHASES, files=None, **e
         shutil.copy(ROOT / 'install' / name, work / 'unified' / 'install')
     for name, text in (files or {}).items():
         (work / 'unified' / name).write_text(text)
-    for name, body in (('uname', 'echo Linux'), ('python', f'echo "python $*" >> "{log}"'),
+    (tmp_path / 'complaints').write_text(complaints or '')
+    check = '' if complaints is None else (
+        f'\nif [ "$*" = "-m pip check" ]; then cat "{tmp_path}/complaints"; exit 1; fi')
+    for name, body in (('uname', 'echo Linux'), ('python', f'echo "python $*" >> "{log}"{check}'),
                        ('python3.11', f'echo "python3.11 $*" >> "{log}"'),
                        ('python3.99', f'echo "python3.99 $*" >> "{log}"')):
         (bin_folder / name).write_text(f'#!/bin/sh\n{body}\n')
@@ -293,6 +298,8 @@ def _commands(tmp_path: Path, *arguments, phases=INSTALL_PHASES, files=None, **e
 def _expected(*, constraints=CONSTRAINTS, torch='2.6.0', torchvision='0.21.0', index=CPU_INDEX, setuptools='68.2.2',
               instrumentation='unified/install/openpi-instrumentation-tests.txt'):
     pip, wheel = 'python -m pip', 'python -m build --wheel --no-isolation --outdir'
+    client = (f'{pip} install --no-deps openpi-client @ git+https://github.com/Physical-Intelligence/openpi.git@'
+              f'{OPENPI_REVISION}#subdirectory=packages/openpi-client')
     return [
         f'{pip} install build setuptools=={setuptools} wheel',
         *(f'{wheel} wheels {name}' for name in ('core', 'vision', 'language', 'unified')),
@@ -300,9 +307,9 @@ def _expected(*, constraints=CONSTRAINTS, torch='2.6.0', torchvision='0.21.0', i
         f'{pip} install torch=={torch} torchvision=={torchvision} --index-url {index}',
         f'{pip} install -c {constraints} wheels/brainscore-1.whl wheels/brainscore-1.whl[test]',
         f'{pip} install --no-deps example-wheels/example-1.whl', f'{pip} check', f'{pip} freeze',
-        f'{pip} install -c {constraints} ./core -r unified/install/openpi-client-tests.txt', f'{pip} check',
+        f'{pip} install -c {constraints} ./core -r unified/install/openpi-client-tests.txt', client, f'{pip} check',
         f'{pip} install torch=={torch} --index-url {index}',
-        f'{pip} install -c {constraints} ./core -r {instrumentation}', f'{pip} check']
+        f'{pip} install -c {constraints} ./core -r {instrumentation}', client, f'{pip} check']
 
 
 @pytest.mark.parametrize('env', [{}, dict.fromkeys(
@@ -325,6 +332,24 @@ def test_a_choice_reaches_each_install_command(tmp_path, by_option):
     assert commands == _expected(constraints='unified/install/other.txt', torch='2.16.0', torchvision='0.29.2',
                                  index='https://example.org/whl', setuptools='82.0.1',
                                  instrumentation=f'{tmp_path}/work/qualification/openpi-requirements/{OPENPI_LISTS[1]}')
+
+
+NUMPY_LINE = 'openpi-client 0.1.0 has requirement numpy<2.0.0,>=1.22.4, but you have numpy 2.5.5.\n'
+
+
+@pytest.mark.parametrize('phase', ['openpi-client-install', 'openpi-instrumentation-install'])
+@pytest.mark.parametrize('complaints, accepted', [
+    (NUMPY_LINE, True),
+    (NUMPY_LINE + 'openpi-client 0.1.0 requires dm-tree, which is not installed.\n', False),
+    ('jax 0.5.3 has requirement numpy<2.0.0, but you have numpy 2.5.5.\n', False),
+    ('openpi-client 0.1.0 has requirement numpydantic>=2, but you have numpydantic 1.6.6.\n', False),
+    ('', False)],
+    ids=['numpy of the client', 'a missing dependency', 'numpy of another package', 'another line', 'no report'])
+def test_the_openpi_jobs_accept_only_the_numpy_line_of_the_client(tmp_path, phase, complaints, accepted):
+    commands, result = _commands(tmp_path, phases=[phase], complaints=complaints)
+    assert commands[-1] == 'python -m pip check' and (result.returncode == 0) is accepted, result.stderr
+    others = complaints.replace(NUMPY_LINE, '').strip()
+    assert accepted or f'run_candidate: pip check: {others}' in result.stderr
 
 
 def test_a_full_lock_is_read_without_its_cuda_builds(tmp_path):

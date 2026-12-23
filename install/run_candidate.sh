@@ -75,7 +75,7 @@ UMI_CONSTRAINTS=${UMI_CONSTRAINTS:-install/v2-constraints.txt}
 UMI_TORCH_INDEX=${UMI_TORCH_INDEX:-https://download.pytorch.org/whl/cpu}
 UMI_SETUPTOOLS=${UMI_SETUPTOOLS:-68.2.2}
 OPENPI_REPOSITORY=Physical-Intelligence/openpi
-OPENPI_REVISION=215abfb217dbac7d5f1273282331b9b1866c0479
+OPENPI_REVISION=215abfb217dbac7d5f1273282331b9b1866c0479     # backends/openpi.py::OPENPI_REVISION
 SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")
 SCRIPT_UNIFIED=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 # Entries under --work that this script may replace. Anything else is left alone.
@@ -556,13 +556,26 @@ openpi_requirements() {
     fi
 }
 
+# Install core, the requirements $1 of an OpenPI job, then openpi-client without its declared
+# dependencies: it declares numpy<2, and the lists name what it needs. That numpy line is the
+# only complaint of "pip check" that this accepts.
+openpi_install() {
+    local constraints report others
+    constraints=$(constraints_file)
+    "$PYTHON" -m pip install -c "$constraints" ./core -r "$1"
+    "$PYTHON" -m pip install --no-deps \
+        "openpi-client @ git+https://github.com/$OPENPI_REPOSITORY.git@$OPENPI_REVISION#subdirectory=packages/openpi-client"
+    if ! report=$("$PYTHON" -m pip check); then
+        others=$(grep -vE '^openpi-client [^ ]+ has requirement numpy[<>=!~0-9., ]*, but you have numpy [^ ]+$' <<< "$report") || return 0
+        die "pip check: ${others:-failed without a report}"
+    fi
+}
+
 phase_openpi_client_install() {
     cd "$WORK"
-    local constraints requirements
-    constraints=$(constraints_file)
+    local requirements
     requirements=$(openpi_requirements openpi-client-tests.txt)
-    "$PYTHON" -m pip install -c "$constraints" ./core -r "$requirements"
-    "$PYTHON" -m pip check
+    openpi_install "$requirements"
 }
 
 phase_openpi_checkout() {
@@ -578,11 +591,9 @@ phase_openpi_torch() {
 
 phase_openpi_instrumentation_install() {
     cd "$WORK"
-    local constraints requirements
-    constraints=$(constraints_file)
+    local requirements
     requirements=$(openpi_requirements openpi-instrumentation-tests.txt)
-    "$PYTHON" -m pip install -c "$constraints" ./core -r "$requirements"
-    "$PYTHON" -m pip check
+    openpi_install "$requirements"
 }
 
 record_environment() {
