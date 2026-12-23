@@ -157,7 +157,7 @@ def test_a_participant_with_no_time_point_above_a_ceiling_of_0_is_refused_with_t
 
 @pytest.mark.filterwarnings('error')
 def test_participants_with_no_time_point_in_common_keep_their_values_and_state_no_shared_course(packaged):
-    benchmark, fitted, values = _benchmark(packaged), {}, []
+    benchmark, fitted = _benchmark(packaged), {}
     for name, time in (('sub-01', 100), ('sub-02', 200)):
         part, r = _part({time: [0.5, 0.5, 0.5], 300 - time: [1.0, 0.0, 0.0]}), np.full(6, 0.5)
         value, raw, ceiling, facts = eeg_benchmark._value(benchmark, r, part)
