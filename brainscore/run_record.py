@@ -137,8 +137,7 @@ class PayloadCodec:
                       'columns': self.encode(list(value.columns)),
                       'index': self.encode(list(value.index)),
                       'data': self.encode(value.to_numpy()), 'attrs': self.encode(value.attrs),
-                      # A text column is 'object' on pandas 2 and 'str' on pandas 3: one record form for both.
-                      'dtypes': ['object' if str(t) == 'str' else str(t) for t in value.dtypes]}
+                      'dtypes': [str(t) for t in value.dtypes]}
             if isinstance(value, StimulusSet):
                 result['identifier'] = getattr(value, 'identifier', None)
                 result['stimulus_paths'] = self.encode({key: Path(path) for key, path in
