@@ -20,7 +20,7 @@ jobs:
       matrix:
         xarray: ['2022.3.0', '2026.09.0']
     env:
-      CORE_REVISION: cc2f8775df3203302dc54e4d3cdc548b6c2ca491
+      CORE_REVISION: 8af39caac827125de398f61043d7f05b89cae37d
       RESULTCACHING_DISABLE: '1'
       RESULTCACHING_HOME: ${{ github.workspace }}/.result_caching_empty
       HF_HUB_OFFLINE: '1'
