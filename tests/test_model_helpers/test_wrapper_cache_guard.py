@@ -520,16 +520,25 @@ def file_digest(wrapper: str) -> str:
     """The syntax digest of the file that defines the class of ``wrapper``: the sha256 of its syntax tree in file
     order, without comments, docstrings, format and line numbers, as core's cache key reads a file. It is the same on
     each Python: ``ast.dump`` leaves out empty lists from 3.13, and 3.12 added the list ``type_params``."""
-    tree = ast.parse(Path(inspect.getsourcefile(wrapper_class(wrapper))).read_bytes())
+    return _syntax_digest(Path(inspect.getsourcefile(wrapper_class(wrapper))).read_bytes())
+
+
+def _syntax_digest(source: bytes) -> str:
+    tree = ast.parse(source)
     for node in ast.walk(tree):
         body = getattr(node, 'body', None)
         if (isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and body
                 and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant)
                 and isinstance(body[0].value.value, str)):
             node.body = body[1:]
+        if getattr(node, 'type_params', None) == []:
+            del node.type_params
     every_list = {'show_empty': True} if sys.version_info >= (3, 13) else {}
-    text = ast.dump(tree, **every_list).replace(', type_params=[]', '')
-    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+    return hashlib.sha256(ast.dump(tree, **every_list).encode('utf-8')).hexdigest()
+
+
+def test_the_syntax_digest_reads_each_text_of_the_code():
+    assert _syntax_digest(b"x = 'a, type_params=[]'") != _syntax_digest(b"x = 'a'")
 
 
 def _reference() -> dict:

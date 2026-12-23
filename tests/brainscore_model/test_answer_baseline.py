@@ -59,7 +59,8 @@ def _unequal(recorded, now, place=(), limited=()):
     elif type(recorded) is not type(now) or recorded != now:
         numbers = _numbers(recorded), _numbers(now)
         size = None
-        if None not in numbers and len(numbers[0]) == len(numbers[1]):
+        if (None not in numbers and len(numbers[0]) == len(numbers[1])
+                and recorded.startswith('f64:') == now.startswith('f64:')):
             size = max((abs(a - b) for a, b in zip(*numbers)), key=lambda x: math.inf if math.isnan(x) else x)
         field = next((key for key in reversed(place) if isinstance(key, str)), None)
         if size is None or field not in limited or not size <= LIMIT:
@@ -125,6 +126,14 @@ def test_a_form_or_a_nan_that_differs_is_reported(key, value):
     recorded = json.loads(Path(FIXTURE).read_text(encoding='utf-8'))
     now = copy.deepcopy(recorded)
     now[READOUT]['sessions']['choice']['outputs'][PROBABILITIES][key] = value
+    assert len(_report(recorded, now)) == 1
+
+
+def test_a_number_and_a_list_of_one_number_are_not_equal():
+    recorded = json.loads(Path(FIXTURE).read_text(encoding='utf-8'))
+    now = copy.deepcopy(recorded)
+    values = now[READOUT]['sessions']['choice']['outputs'][PROBABILITIES]['values']
+    values[0] = str(_numbers(values[0]))
     assert len(_report(recorded, now)) == 1
 
 

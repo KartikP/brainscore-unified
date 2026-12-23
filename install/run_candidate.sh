@@ -557,18 +557,19 @@ openpi_requirements() {
 }
 
 # Install core, the requirements $1 of an OpenPI job, then openpi-client without its declared
-# dependencies: it declares numpy<2, and the lists name what it needs. That numpy line is the
-# only complaint of "pip check" that this accepts.
+# dependencies: it declares numpy<2, and the lists name what it needs. The only failure of "pip check"
+# that this accepts is a report of one line: that requirement, with an installed numpy 2. Change the
+# line with OPENPI_REVISION.
 openpi_install() {
-    local constraints report others
+    local constraints report status=0
+    local accepted='^openpi-client [0-9][0-9A-Za-z.+!-]* has requirement numpy<2\.0\.0,>=1\.22\.4, but you have numpy 2\.[0-9][0-9A-Za-z.]*\.$'
     constraints=$(constraints_file)
     "$PYTHON" -m pip install -c "$constraints" ./core -r "$1"
     "$PYTHON" -m pip install --no-deps \
         "openpi-client @ git+https://github.com/$OPENPI_REPOSITORY.git@$OPENPI_REVISION#subdirectory=packages/openpi-client"
-    if ! report=$("$PYTHON" -m pip check); then
-        others=$(grep -vE '^openpi-client [^ ]+ has requirement numpy[<>=!~0-9., ]*, but you have numpy [^ ]+$' <<< "$report") || return 0
-        die "pip check: ${others:-failed without a report}"
-    fi
+    report=$("$PYTHON" -m pip check) || status=$?
+    [ "$status" = 0 ] || [[ $status = 1 && $report =~ $accepted ]] \
+        || die "pip check (exit $status): ${report:-failed without a report}"
 }
 
 phase_openpi_client_install() {

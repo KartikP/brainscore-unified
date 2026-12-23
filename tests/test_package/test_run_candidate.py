@@ -264,9 +264,10 @@ INSTALL_PHASES = ('build', 'example', 'torch', 'install', 'openpi-client-install
                   'openpi-instrumentation-install')
 
 
-def _commands(tmp_path: Path, *arguments, phases=INSTALL_PHASES, files=None, complaints=None, **env):
+def _commands(tmp_path: Path, *arguments, phases=INSTALL_PHASES, files=None, complaints=None, status=1, **env):
     """The commands that ``phases`` give to Python on Linux, from a stand-in ``python`` that only records them.
-    ``files`` are more files of the unified checkout; ``complaints`` is the report of a ``pip check`` that fails.
+    ``files`` are more files of the unified checkout; ``complaints`` is the report of a ``pip check`` that fails
+    with ``status``.
     Returns the commands and the last result."""
     work, bin_folder, log = tmp_path / 'work', tmp_path / 'bin', tmp_path / 'log'
     for folder in (work / 'wheels', work / 'example-wheels', work / 'unified' / 'install', bin_folder):
@@ -279,7 +280,7 @@ def _commands(tmp_path: Path, *arguments, phases=INSTALL_PHASES, files=None, com
         (work / 'unified' / name).write_text(text)
     (tmp_path / 'complaints').write_text(complaints or '')
     check = '' if complaints is None else (
-        f'\nif [ "$*" = "-m pip check" ]; then cat "{tmp_path}/complaints"; exit 1; fi')
+        f'\nif [ "$*" = "-m pip check" ]; then cat "{tmp_path}/complaints"; exit {status}; fi')
     for name, body in (('uname', 'echo Linux'), ('python', f'echo "python $*" >> "{log}"{check}'),
                        ('python3.11', f'echo "python3.11 $*" >> "{log}"'),
                        ('python3.99', f'echo "python3.99 $*" >> "{log}"')):
@@ -338,18 +339,26 @@ NUMPY_LINE = 'openpi-client 0.1.0 has requirement numpy<2.0.0,>=1.22.4, but you 
 
 
 @pytest.mark.parametrize('phase', ['openpi-client-install', 'openpi-instrumentation-install'])
-@pytest.mark.parametrize('complaints, accepted', [
-    (NUMPY_LINE, True),
-    (NUMPY_LINE + 'openpi-client 0.1.0 requires dm-tree, which is not installed.\n', False),
-    ('jax 0.5.3 has requirement numpy<2.0.0, but you have numpy 2.5.5.\n', False),
-    ('openpi-client 0.1.0 has requirement numpydantic>=2, but you have numpydantic 1.6.6.\n', False),
-    ('', False)],
-    ids=['numpy of the client', 'a missing dependency', 'numpy of another package', 'another line', 'no report'])
-def test_the_openpi_jobs_accept_only_the_numpy_line_of_the_client(tmp_path, phase, complaints, accepted):
-    commands, result = _commands(tmp_path, phases=[phase], complaints=complaints)
+@pytest.mark.parametrize('complaints, status, accepted', [
+    (NUMPY_LINE, 1, True),
+    (NUMPY_LINE * 2, 1, False),
+    ('openpi-client 0.1.0 has requirement numpy>=1.22.4, but you have numpy 1.21.0.\n', 1, False),
+    ('openpi-client 0.1.0 has requirement numpy>=1.22.4, but you have numpy 2.5.5.\n', 1, False),
+    (NUMPY_LINE.replace('2.5.5', '1.21.0'), 1, False),
+    (NUMPY_LINE + 'openpi-client 0.1.0 requires dm-tree, which is not installed.\n', 1, False),
+    ('jax 0.5.3 has requirement numpy<2.0.0, but you have numpy 2.5.5.\n' + NUMPY_LINE, 1, False),
+    ('jax 0.5.3 has requirement numpy<2.0.0,>=1.22.4, but you have numpy 2.5.5.\n', 1, False),
+    ('openpi-client 0.1.0 has requirement numpydantic>=2, but you have numpydantic 1.6.6.\n', 1, False),
+    ('', 1, False),
+    (NUMPY_LINE, 2, False)],
+    ids=['numpy 2 with the client', 'two copies', 'another bound', 'another bound with numpy 2', 'numpy 1',
+         'a missing dependency', 'a fault before it', 'numpy of another package', 'another line', 'no report',
+         'a tool error'])
+def test_the_openpi_jobs_accept_only_the_numpy_line_of_the_client(tmp_path, phase, complaints, status, accepted):
+    commands, result = _commands(tmp_path, phases=[phase], complaints=complaints, status=status)
     assert commands[-1] == 'python -m pip check' and (result.returncode == 0) is accepted, result.stderr
-    others = complaints.replace(NUMPY_LINE, '').strip()
-    assert accepted or f'run_candidate: pip check: {others}' in result.stderr
+    report = complaints.strip() or 'failed without a report'
+    assert accepted or f'run_candidate: pip check (exit {status}): {report}' in result.stderr
 
 
 def test_a_full_lock_is_read_without_its_cuda_builds(tmp_path):
