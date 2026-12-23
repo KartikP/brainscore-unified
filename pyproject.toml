@@ -34,7 +34,7 @@ dependencies = [
     "brainscore_language==2.3.0rc1",
     "numpy>=1.26,<3",
     "xarray>=2022.3.0",
-    "pandas<3",
+    "pandas<4",
     "scipy",
     "scikit-learn>=1.7,<1.8",
     "transformers>=4.57,<6",
