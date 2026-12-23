@@ -384,7 +384,7 @@ RESPONSIBILITIES = {
     'R14 encoding regression': (_imports_sklearn_regression, _everywhere,
                                 {'unified:metrics/encoding.py', 'unified:metrics/readout.py'}),
     'R15 score construction': (_builds_score, _unified_score_code,
-                               {'unified:benchmarks/_score.py'}),
+                               {'unified:benchmarks/_score.py', 'unified:benchmarks/_ceilings.py'}),
     'R17 metadata stamp': (
         lambda tree: _defines(tree, {'stamp_score_metadata'}) or _calls(tree, {'stamp_score_metadata'}),
         _everywhere, {'core:score_metadata.py'} | ENTRY_POINTS),

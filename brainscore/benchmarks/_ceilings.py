@@ -1,0 +1,71 @@
+"""The functions that make a measured ceiling, and the statement each ceiling carries.
+
+A ceiling of a unified benchmark comes from one of three functions: :func:`across_trial_variance` (a reliability,
+estimated from the repeated trials of the scored rows), :func:`reference_ceiling` (a number that is not a
+reliability, such as the accuracy of people) and ``not_estimated`` (no ceiling). Each writes on the ceiling what the
+number is, in its ``attrs``:
+
+- ``status``: ``'unbiased'`` or ``'lower_bound'`` (a reliability), ``'reference'``, ``'not_estimated'``;
+- ``estimator``: ``'across_trial_variance'``, on a reliability;
+- ``trials``: ``'repetition'`` or ``'participant'``, on a reliability;
+- ``reference``: what the number or the raw value is read against, on the other two.
+"""
+import numpy as np
+
+from brainscore_core.metrics import Score
+
+# What a trial is -> what the estimate is, for a model that predicts the mean over the trials (Maier et al. 2026,
+# Table 2): with repetitions under equal conditions the estimate is unbiased; participants differ in their signal too,
+# so the true ceiling is at or above it.
+_STATUS = {'repetition': 'unbiased', 'participant': 'lower_bound'}
+_BLOCK = 4096       # units computed at a time: the float64 copies of the trials hold one block
+
+
+def across_trial_variance(trials, *, trials_are: str) -> Score:
+    """The reliability of the mean over the trials, for each unit: the share of the variance of the target that is not
+    noise, estimated from the variance across the trials (Maier et al. 2026, eq. 61 and 62, without the root).
+
+    Args:
+        trials: rows x trials x units, or rows x trials for one unit: the trials that make the target. Give the scored
+            rows only, with the units and the steps of the target (the same scale, the same selection), so that the mean
+            over the second axis is the target that the model is compared with.
+        trials_are: what a trial is: ``'repetition'`` (the same participant again) or ``'participant'``.
+
+    Returns:
+        A ``Score`` with one value from 0 to 1 for each unit (one number for one unit) and the statement of the ceiling
+        in its ``attrs`` (module docstring). It is a share of variance: a correlation r against the target is read as
+        ``sign(r) * r ** 2 / F``. For many units take the median, ``F.median(keep_attrs=True)``, never the mean: the
+        values stop at 0, so the mean of weak units is too high.
+
+    With x the trials less their mean over the rows, n trials and T rows: ``noise`` is the variance over the trials
+    (n - 1), averaged over the rows; ``total`` the variance over the rows (T) of the mean over the trials; ``F = max(0,
+    1 - noise / (n * total))``, 0 where the mean over the trials is constant. With few rows the estimate is too high by
+    a term of the size 1 / T.
+    """
+    if trials_are not in _STATUS:
+        raise ValueError(f'trials_are says what a trial is, one of {list(_STATUS)}; got {trials_are!r}')
+    trials = np.asarray(trials)
+    if trials.ndim not in (2, 3) or trials.dtype.kind not in 'fiub':
+        raise ValueError(f'trials holds numbers, rows x trials x units (or rows x trials for one unit); got the shape '
+                         f'{trials.shape} and the dtype {trials.dtype}')
+    rows, n = trials.shape[:2]
+    if n < 2 or rows < 2:
+        raise ValueError(f'the variance across trials needs at least 2 trials of each row and 2 rows; got {rows} rows '
+                         f'and {n} trials. Data with one trial of each row has no such ceiling: not_estimated(reference)')
+    cube = trials.reshape(rows, n, -1)
+    reliability = np.empty(cube.shape[2])
+    for first in range(0, cube.shape[2], _BLOCK):
+        x = cube[:, :, first:first + _BLOCK].astype(np.float64)
+        if not np.isfinite(x).all():
+            raise ValueError('trials holds a value that is not a number: a row without one of its trials has another '
+                             'reliability. Give the rows with every trial, or leave the unit out')
+        x -= x.mean(axis=0)
+        target = x.mean(axis=1)
+        noise = (((x - target[:, None]) ** 2).sum(axis=1) / (n - 1)).mean(axis=0)
+        total = target.var(axis=0)
+        total[np.ptp(target, axis=0) == 0] = 0          # constant: the rounding of its mean is no variance
+        with np.errstate(divide='ignore', invalid='ignore'):
+            reliability[first:first + _BLOCK] = np.where(total > 0, np.maximum(0, 1 - noise / (n * total)), 0)
+    ceiling = Score(reliability[0]) if trials.ndim == 2 else Score(reliability, dims=['unit'])
+    ceiling.attrs.update(status=_STATUS[trials_are], estimator='across_trial_variance', trials=trials_are)
+    return ceiling
