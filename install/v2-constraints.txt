@@ -23,3 +23,5 @@ torchvision==0.21.0
 # Native environment versions, as in the reference lock.
 gymnasium==1.3.0
 minigrid==3.1.0
+# The store of result_caching needs this commit on a later xarray; no release holds it yet.
+result_caching @ git+https://github.com/brain-score/result_caching.git@33c4ac4056b075f5080d59f161ebe8d83a9ad171
