@@ -69,7 +69,7 @@ def build_imagenet_answer(extractor) -> Callable:
                 fault = ('is a synset in a label set with labels that are not synsets'
                          if str(label) in synset_index else 'has no ImageNet classes')
                 raise ExecutionNotFeasibleError(
-                    f'build_imagenet_answer: the label {label!r} {fault}; the classifier answers a label set of '
+                    f'build_imagenet_answer: the label {str(label)!r} {fault}; the classifier answers a label set of '
                     f'ImageNet synsets only or of LabelToImagenetIndices labels only.',
                     channels={'behavior:choice'}) from None
         return None, classes

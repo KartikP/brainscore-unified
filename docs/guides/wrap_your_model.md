@@ -474,7 +474,7 @@ sentences = StimulusSet(pd.DataFrame({
     'stimulus_id': ['s0', 's1'], 'sentence': ['a cat', 'a dog']}))
 sentences.identifier = 'my-sentences'
 response = neural_response(model, sentences, ['neural:language_system'])
-print(response.shape, list(response['stimulus_id'].values))
+print(response.shape, response['stimulus_id'].values.tolist())
 # (2, 8) ['s0', 's1']
 extractor.process.stdin.close()         # the process ends
 code = extractor.process.wait()

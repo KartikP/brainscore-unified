@@ -1022,7 +1022,7 @@ def test_the_regions_partition_the_selected_vertices(packaged, all_vertices):
     names = dict(np.load(packaged / 'vertices.npz'))
     names['streams_names'] = names['streams_names'][::-1]
     np.savez(packaged / 'vertices.npz', **names)
-    with pytest.raises(ValueError, match='not the one of the table'):
+    with pytest.raises(ValueError, match="is '[A-Za-z]+' in vertices.npz, not '.*not the one of the table"):
         brainscore.score(_model(), _benchmark(packaged), check_mem=False)
     del names['streams_names']          # labels without their names: nothing to check them by
     np.savez(packaged / 'vertices.npz', **names)

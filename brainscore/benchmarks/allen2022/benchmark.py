@@ -618,7 +618,7 @@ def _regions(root, vertex: np.ndarray) -> Optional[np.ndarray]:
     for row in reversed(table):         # the first row a vertex matches is written last
         atlas, label = row['atlas'], int(row['label'])
         if str(names[atlas][label]) != row['area']:
-            raise ValueError(f"{REGIONS_TABLE.name}: label {label} of {atlas} is {names[atlas][label]!r} in "
+            raise ValueError(f"{REGIONS_TABLE.name}: label {label} of {atlas} is {str(names[atlas][label])!r} in "
                              f"vertices.npz, not {row['area']!r}: the packaged atlas is not the one of the table.")
         region[labels[atlas] == label] = row['region']
     return region

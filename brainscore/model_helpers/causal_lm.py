@@ -97,7 +97,7 @@ class CausalLMParts:
         for candidate in candidates:
             ids = self.tokenizer(candidate, add_special_tokens=False)['input_ids']
             if not ids:
-                raise ValueError(f'option {candidate!r} has no tokens to score')
+                raise ValueError(f'option {str(candidate)!r} has no tokens to score')
             encoded.append(ids)
         with torch.no_grad():
             # The prompt alone first: the pass a recording keeps.
