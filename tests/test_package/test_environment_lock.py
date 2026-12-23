@@ -154,9 +154,7 @@ def test_every_constraint_names_the_lock_version_without_its_local_tag():
     differing = {name: (version, lock.get(name)) for name, version in constraints.items()
                  if (lock.get(name) or '').split('+')[0] != version}
     assert not differing, differing
-    script = (install / 'run_candidate.sh').read_text(encoding='utf-8')
-    assert f"TORCH_VERSION={constraints['torch']}\n" in script
-    assert f"TORCHVISION_VERSION={constraints['torchvision']}\n" in script
+    assert {'torch', 'torchvision'} <= set(constraints)     # run_candidate.sh reads both versions from this file
 
 
 def test_each_extra_accepts_the_lock_version_of_each_package_it_names():
@@ -181,13 +179,10 @@ def test_each_extra_accepts_the_lock_version_of_each_package_it_names():
 
 
 def test_the_openpi_instrumentation_list_names_the_constraint_version_of_each_package_both_name():
-    """run_candidate.sh installs that list with -c v2-constraints.txt: a different version stops pip."""
+    """run_candidate.sh installs that list with -c v2-constraints.txt (test_run_candidate.py checks the
+    command): a different version stops pip."""
     install = LOCK.parent
     constraints, openpi = _pins(install / 'v2-constraints.txt'), _pins(install / 'openpi-instrumentation-tests.txt')
-    script = (install / 'run_candidate.sh').read_text(encoding='utf-8')
-    install_line = ('-c unified/install/v2-constraints.txt ./core \\\n'
-                    '        -r unified/install/openpi-instrumentation-tests.txt')
-    assert install_line in script
     differing = {name: (version, constraints[name]) for name, version in openpi.items()
                  if name in constraints and constraints[name] != version}
     assert openpi and not differing, differing
