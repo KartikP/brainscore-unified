@@ -9,6 +9,20 @@ Any other change of a public name, of behavior or of the score of an existing pa
 
 ## Unreleased
 
+- A ceiling comes from one estimator, `brainscore.benchmarks.across_trial_variance(trials, trials_are=...)`, which
+  replaces `noise_ceiling`. It says what it is in its `attrs`: `status`, `estimator` and `trials`. A number that is no
+  reliability is `reference_ceiling(value, reference)`. A score with a ceiling that is a lower bound states an `interval`.
+  See [What a ceiling states](docs/reference/scores.md#what-a-ceiling-states).
+- The values of the benchmarks below change with their ceilings. Do not compare a value of before with a new one. The
+  raw correlations do not change, except where another set of voxels counts.
+  - StLaurent2026 and Gifford2022: the ceiling is no longer made from z-scored repetitions. A target with a ceiling of 0
+    counts; a time point of Gifford2022 whose median ceiling is 0 is left out.
+  - Lahner2024 with `-visualROI` or a `reliability_threshold`: the ceiling and the voxels that count come from the
+    variance across the 10 participants, not from one split of them. It is a lower bound.
+  - Allen2022: the ceiling comes from the variance across the three repetitions, not from the mean of the pairs.
+  - Hebart2023: a voxel counts in one half of the 12 sessions when its reliability in the other half is above 10 percent.
+    The value is the mean over the two halves. Before, the released noise ceiling, which reads the scored responses,
+    selected the voxels.
 - The value of `NodeKit.DriftingGabor` is `sign(r) * r ** 2 / F`, with F from the variance across the participants, and
   the score states an interval. Before: r over the mean correlation of a participant with the others. Do not compare a
   value of the old formula with a new one.
@@ -53,8 +67,7 @@ Any other change of a public name, of behavior or of the score of an existing pa
   is verified against an independent run.
 - New benchmark `Hebart2023-fMRI-things-cortex` and data set `hebart2023-things-fmri` (THINGS-fMRI, Hebart et al.
   2023): every brain-mask voxel of 3 participants, each in its own T1w space, fitted from the model's `cortex` layers; a
-  voxel counts in one half of the 12 sessions when its reliability in the other half is above 10 percent and its r is
-  finite. A file of a local build
+  voxel counts when its released test-set noise ceiling is above 10 percent and its r is finite. A file of a local build
   from OpenNeuro is read first when it is there; else the loader fetches the public hosted copy, the default of a new
   installation. Limit: the test images are new images of concepts that are also in
   the fit, not new concepts. See the [benchmark page](brainscore/benchmarks/hebart2023/README.md).

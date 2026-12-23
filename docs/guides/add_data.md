@@ -34,6 +34,7 @@ import numpy as np
 import pandas as pd
 import brainscore
 from brainscore import data_registry, stimulus_set_registry
+from brainscore.benchmarks import across_trial_variance
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
@@ -76,10 +77,10 @@ Behavioral data (what participants answered) is a `BehavioralAssembly` with one 
 the value.
 
 **Repeated trials.** Store one row per trial: `stimulus_id` and a `repetition` number
-(0, 1, ...) on `presentation`, each pair once. Keep the trials in the assembly. A
-split-half ceiling such as `internal_consistency` reads them and splits them by
-`repetition`. The target of the metric is the mean of the trials of each stimulus, grouped
-by every `presentation` coord except `repetition`:
+(0, 1, ...) on `presentation`, each pair once. Keep the trials in the assembly:
+the ceiling comes from the variance across them ([the ceiling](write_a_benchmark.md#the-ceiling)).
+The target of the metric is the mean of the trials of each stimulus, grouped by every
+`presentation` coord except `repetition`:
 
 ```python
 rng = np.random.RandomState(0)
@@ -92,10 +93,11 @@ responses = NeuroidAssembly(trials, dims=['presentation', 'neuroid'],
                                     'repetition': ('presentation', np.repeat(range(4), 6)),
                                     'neuroid_id': ('neuroid', ['n0', 'n1', 'n2', 'n3']),
                                     'region': ('neuroid', ['IT'] * 4)})
-ceiling = brainscore.load_metric('internal_consistency')(responses)
+by_image = np.stack([trials[np.array(ids * 4) == image] for image in ids])      # images x trials x sites
+ceiling = across_trial_variance(by_image, trials_are='repetition').median(keep_attrs=True)
 target = responses.multi_groupby(['stimulus_id', 'object_name']).mean(dim='presentation')
 print(target.shape, round(float(ceiling), 2))     # one row per image
-# (6, 4) 0.97
+# (6, 4) 0.96
 ```
 
 `templates/new_data/` is a complete data plugin with loaders for stimuli, recordings and

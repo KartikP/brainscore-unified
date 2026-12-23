@@ -13,7 +13,7 @@
    - A malformed declaration raises `ValueError`.
    - A benchmark that leaves an intervention active on the subject makes `score` fail.
 
-A benchmark with no measured ceiling has `normalized` `False`: `attrs['ceiling']` is NaN with the status `'not_estimated'`.
+A benchmark with no ceiling has `normalized` `False`: `attrs['ceiling']` is NaN with the status `'not_estimated'` ([What a ceiling states](#what-a-ceiling-states)).
 
 ### A model or benchmark that cannot load here
 
@@ -38,8 +38,27 @@ for model in ['chance-baseline']:
 | Brain-Score 2.0 vision, neural (MajajHong2015 and others) | `raw ** 2 / ceiling`: `raw` is a correlation and `ceiling` the split-half reliability. The RDM benchmarks use `raw / ceiling`. |
 | Brain-Score 2.0 language | `raw / ceiling`, limited to 0 to 1. |
 | This package (`benchmark_score`) | `raw / ceiling`, which can exceed 1, or `raw` with no ceiling. Right for an accuracy against people. |
-| This package, a correlation with a reliability ceiling | `sign(raw) * raw ** 2 / ceiling`, given to `benchmark_score` as `value=`: `raw` is a correlation and `ceiling` a reliability (split-half, Spearman-Brown). r squared and a reliability are both shares of variance. It is the Brain-Score 2.0 formula with the sign kept. |
+| This package, a correlation with a reliability ceiling | `sign(raw) * raw ** 2 / ceiling`, given to `benchmark_score` as `value=`: `raw` is a correlation and `ceiling` a reliability, from `across_trial_variance`. r squared and a reliability are both shares of variance. It is the Brain-Score 2.0 formula with the sign kept. |
 | This package, voxel benchmarks | `sign(m) * m ** 2 / C` for each participant, then a mean (below). |
+
+The number of a correlation is a share of variance, so 0.25 here is 0.5 in a paper that divides r by the square root of the reliability.
+
+### What a ceiling states
+
+`attrs['ceiling'].attrs` says what the ceiling is:
+
+| Field | Values |
+| --- | --- |
+| `status` | `'unbiased'`: a reliability, from repetitions under equal conditions. `'lower_bound'`: a reliability, from participants; they differ in their signal too, so the true ceiling is at or above it. `'reference'`: a number that is no reliability, such as the accuracy of people; a model can be above it. `'not_estimated'`: there is no ceiling. |
+| `estimator` | How a reliability was estimated: `'across_trial_variance'` on the benchmarks of this package. |
+| `trials` | What a trial is, on a reliability: `'repetition'` or `'participant'`. |
+| `reference` | What the number (`'reference'`) or the raw value (`'not_estimated'`) is read against. |
+
+`across_trial_variance` compares the variance across the trials of a row with the variance of their mean across the rows: `F = max(0, 1 - noise / (n * total))`, with n trials (Maier et al. 2026, without the square root).
+
+With a ceiling that is a `lower_bound`, the score states an `interval`: the lowest and the highest value that the true ceiling allows, from the value with this ceiling to the value with a ceiling of 1. The end on the side of this ceiling stops at 1. The number of the score is not cut, so it can be above the interval. No other ceiling gives an interval.
+
+`score` adds `status`, `estimator` and `trials` to the ceiling of a Brain-Score 2.0 benchmark where the estimator is known, and changes no value: `split_half` (repetitions, with the Spearman-Brown step), `trial_to_mean` (the RDM of each participant against the mean of all participants, a `reference`) and `leave_one_out_prediction` (each participant predicted from the others, a `lower_bound`). Such a score has no `interval`.
 
 ## Memory check
 
