@@ -75,8 +75,9 @@ class _Direct(Subject):
     each named participant (a head for ``p2`` is the truth plus 1, so a head given to the wrong participant shows)."""
 
     def __init__(self, space='made-up', units=UNITS, order=None, heads=None, time_bins=None, index=None,
-                 misplaced=None):
+                 misplaced=None, labelled=None):
         self.space, self.units, self.heads, self.time_bins = space, units, heads, time_bins
+        self.labelled = labelled or space   # the space that the units name
         self.misplaced = misplaced          # a label of the units put on the presentation axis instead
         self.order = np.arange(units) if order is None else np.asarray(order)
         self.index = self.order if index is None else np.asarray(index)
@@ -107,7 +108,7 @@ class _Direct(Subject):
         dims, coords = ['presentation', 'neuroid'], {
             'stimulus_id': ('presentation', ids), 'stimulus_index': ('presentation', np.arange(len(ids))),
             'neuroid_id': ('neuroid', [f'unit-{i}' for i in range(len(index))]),
-            'space': ('neuroid', [self.space] * len(index)), 'index': ('neuroid', index)}
+            'space': ('neuroid', [self.labelled] * len(index)), 'index': ('neuroid', index)}
         if participant:
             coords['participant'] = participant
         if self.misplaced:
@@ -289,10 +290,11 @@ def test_a_direct_call_is_refused_with_the_text_of_the_core_check(benchmark, sub
 
 @pytest.mark.parametrize('subject, match', [
     (_Direct(order=np.arange(UNITS - 1)), 'gives no unit for 1 of the 30 target units'),
-    (_Direct(heads=['p1']), "no head for the participant 'p2'"),
+    (_Direct(heads=['p1', 'p3']), r"no head for the participant 'p2' \(its heads: \['p1', 'p3'\]\)"),
+    (_Direct(labelled='other'), r"the units of the response are in \['other'\]; the subject declares units:made-up"),
     (_Direct(order=np.arange(UNITS), index=np.r_[np.arange(UNITS - 1), 3]), 'gives the unit 3 of made-up twice'),
     (_Direct(time_bins=2), 'has 2 time bins')])
-def test_a_missing_unit_a_missing_head_a_double_unit_or_a_time_axis_is_refused_after_one_session(subject, match):
+def test_a_missing_unit_or_head_a_double_unit_another_space_or_a_time_axis_is_refused_after_one_session(subject, match):
     with pytest.raises(ValueError, match=match):
         _benchmark()(subject)
     assert subject.calls == 1

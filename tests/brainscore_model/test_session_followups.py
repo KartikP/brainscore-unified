@@ -170,7 +170,7 @@ def test_task_composite_refuses_missing_selected_layer(mode):
 
 def test_neural_session_refuses_the_same_missing_layer():
     m = task_model(ToyNet(), Incomplete, MIX)
-    with pytest.raises(ValueError, match='every selected layer|no neuroids'):
+    with pytest.raises(ValueError, match=r"every selected layer .* returned layers \['late'\]\."):
         _run(m, None, ['neural:mix'])
 
 

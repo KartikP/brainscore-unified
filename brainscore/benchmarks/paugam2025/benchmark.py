@@ -228,7 +228,7 @@ def _bands(part):
         for layer in dict.fromkeys(layers):
             written = given.setdefault(layer, np.zeros(len(rows), bool))
             if written[positions].any():    # two parts with one layer name, or two parts without a layer coordinate
-                raise ValueError(f'the response gave layer {layer!r} twice for one session (a response without a '
+                raise ValueError(f'the response gave layer {str(layer)!r} twice for one session (a response without a '
                                  'layer coordinate is one layer, named response).')
             written[positions] = True
             reduced = project(values[:, layers == layer])
@@ -238,7 +238,7 @@ def _bands(part):
     def finish():
         missing = [layer for layer, written in given.items() if not written.all()]
         if missing:
-            raise ValueError(f'the response gave layer {missing[0]!r} for some sessions only: each session must '
+            raise ValueError(f'the response gave layer {str(missing[0])!r} for some sessions only: each session must '
                              'give every layer.')
         return bands, np.array(sorted(bands))
     return add, finish

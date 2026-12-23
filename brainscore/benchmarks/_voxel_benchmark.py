@@ -484,7 +484,7 @@ class VoxelBenchmark(BenchmarkBase):
             columns = np.flatnonzero(units['participant'] == participant)
             if not columns.size:
                 raise ValueError(f'{channel}: the response has no head for the participant {participant!r} (its '
-                                 f'heads: {sorted(set(units["participant"]))}); a model with own heads gives one '
+                                 f'heads: {sorted(set(units["participant"].tolist()))}); a model with own heads gives one '
                                  'for each participant of the benchmark')
         index = units['index'][columns]
         if self._run_state.path != self._space:
@@ -662,7 +662,7 @@ def _response_units(response, space: str, channel: str) -> dict:
         raise ValueError(f'{channel}: a direct response names the place of each unit on neuroid: space (a name) and '
                          'index (integers)')
     if set(spaces.astype(str)) != {space}:
-        raise ValueError(f'{channel}: the units of the response are in {sorted(set(spaces.astype(str)))}; the '
+        raise ValueError(f'{channel}: the units of the response are in {sorted(set(spaces.astype(str).tolist()))}; the '
                          f'subject declares {_UNITS}{space}')
     participant = coordinate('participant')
     return {'participant': None if participant is None else participant.astype(str), 'space': spaces.astype(str),

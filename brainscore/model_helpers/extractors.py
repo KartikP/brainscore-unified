@@ -253,7 +253,7 @@ def _same(a, b) -> bool:
 
 def value(tensor):
     """A tensor as a numpy copy (None stays None): what a pre-hook keeps of an input."""
-    return None if tensor is None else np.array(tensor.detach().cpu())
+    return None if tensor is None else np.array(tensor.detach().cpu().numpy())
 
 
 # The inputs an extractor reads from a pass (``LiveRecording(inputs=...)``): the

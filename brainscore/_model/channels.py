@@ -274,7 +274,7 @@ def check_layer_provenance(model, output, region: str, part=None) -> None:
         raise ValueError(
             f"Neural output for region {region!r} has a 'layer' coordinate with dims "
             f"{layer.dims}; expected ('neuroid',).")
-    labels = set(np.asarray(layer.values).astype(str))
+    labels = set(np.asarray(layer.values).astype(str).tolist())
     unknown = labels - allowed
     if unknown:
         raise ValueError(

@@ -31,6 +31,9 @@ Any other change of a public name, of behavior or of the score of an existing pa
 - `benchmark_score` refuses a ceiling that does not say what it is: a number, `Score(0.8)`, or a ceiling that lost its
   attributes. Make it with `across_trial_variance`, `reference_ceiling` or `not_estimated`. The linter finds a typed
   ceiling in a benchmark or a harness (`5.13`).
+- The fitted readouts (`ProbabilitiesClassifier`, and the choices and ratings that `BrainScoreModel` reads from
+  `behavioral_readout_layer`) compute in float64. Before, float32 features gave a float32 fit, which differs between
+  numpy 1 and 2. A probability of a model with float32 features can move by about 1e-4. A choice moves only at a near tie.
 
 ## 0.3.0rc2 (2026-12-22)
 

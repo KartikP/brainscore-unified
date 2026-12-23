@@ -40,6 +40,9 @@ The separate Linux job needs only core and the client package. From the workspac
 ```bash
 python -m pip install -c unified/install/v2-constraints.txt \
     ./core -r unified/install/openpi-client-tests.txt
+revision=$(sed -n "s/^OPENPI_REVISION = '\(.*\)'/\1/p" unified/brainscore/experiments/backends/openpi.py)
+python -m pip install --no-deps \
+    "openpi-client @ git+https://github.com/Physical-Intelligence/openpi.git@$revision#subdirectory=packages/openpi-client"
 python -m pip check
 cd unified
 PYTHONPATH="$PWD:$PWD/../core" python -m pytest tests/test_experiments/test_openpi_remote.py \
@@ -47,6 +50,8 @@ PYTHONPATH="$PWD:$PWD/../core" python -m pytest tests/test_experiments/test_open
     --umi-repository openpi-client --umi-check-report qualification/openpi.json \
     --timeout=30
 ```
+
+The client installs without its declared dependencies, because it declares `numpy<2`; the list names what it needs. With numpy 2, `pip check` names that one line and nothing else.
 
 These tests use real local WebSockets with fixture policies. Every selected case must run: no skips are allowed. No JAX, Torch, GPU, trained checkpoint or simulator is needed. The CPU flag has no effect when Torch is absent.
 
