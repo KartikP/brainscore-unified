@@ -455,8 +455,9 @@ def _unit_array(name: str, value, shape: tuple, kinds: str, expected: str) -> np
     """``value`` as an array of exactly ``shape`` and of a dtype kind in ``kinds``, else an error that names the field,
     the expected shape and type, and what was given. Nothing is broadcast, cast or rounded."""
     array = np.asarray(value)
-    if array.dtype.kind == 'O' and kinds == 'U' and array.size and all(isinstance(item, str) for item in array.flat):
-        array = array.astype(str)
+    # Text also comes as objects, and as the variable-width text of numpy 2 ('T': a label of a pandas 3 table).
+    if array.dtype.kind in 'OT' and kinds == 'U' and array.size and all(isinstance(item, str) for item in array.flat):
+        array = array.astype(object).astype(str)        # numpy 2 casts 'T' to a fixed width only through objects
     if array.shape != shape:
         raise ValueError(f'{name} holds {expected}, the shape {shape}; got the shape {array.shape}')
     if array.dtype.kind not in kinds:

@@ -143,6 +143,20 @@ class TestRows:
         row = list(scans['scan_id'].values).index(first['scan_id'])
         assert ordered.y[0].tolist() == (1000.0 * row + np.arange(N_PARCELS)).tolist()
 
+    def test_the_text_dtype_of_pandas_3_gives_the_same_rows(self):
+        """pandas 2.3 has that dtype behind an option."""
+        expected = build(make_intervals(all_visits()), 'test')
+        with pd.option_context('future.infer_string', True):
+            intervals = make_intervals(all_visits())
+            found = build(intervals, 'test')
+            scans = make_scans(intervals)
+            scans['session'] = ('presentation', np.full(scans.sizes['presentation'], 'ses-999'))
+            with pytest.raises(ValueError, match='differ from the intervals in session'):
+                build(intervals, 'test', scans)
+        assert isinstance(intervals['session'].dtype, pd.StringDtype)
+        assert np.array_equal(found.x, expected.x) and np.array_equal(found.y, expected.y)
+        assert found.targets.to_dict('list') == expected.targets.to_dict('list')
+
     def test_a_measured_end_is_kept_without_padding(self):
         # the last video ends at the last scan of its run: no extra scan exists after it
         intervals = make_intervals(all_visits())

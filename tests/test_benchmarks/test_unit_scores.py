@@ -613,3 +613,13 @@ def test_the_time_resolved_lahner2024_score_on_made_up_data_has_the_table(monkey
     score = benchmark(Recorder({'vision:video'}))
     assert {'unit_scores', 'unit_rule'} <= set(score.attrs)
     assert region_score(score) == float(score)
+
+
+def test_the_text_of_numpy_2_is_text_for_a_unit():
+    """A later xarray gives a text label of a pandas 3 table as ``StringDType``, which only numpy 2 has; objects that
+    are all text stand for it on numpy 1. A number stays refused."""
+    text = np.dtypes.StringDType() if hasattr(np.dtypes, 'StringDType') else object
+    rows = _scored(_rows('p', **{**_ROW, 'region': np.array(['V1', 'V2'], dtype=text)})).attrs['unit_scores']
+    assert rows['region'].dtype.kind == 'U' and rows['region'].values.tolist() == ['V1', 'V2']
+    with pytest.raises(ValueError, match='^region holds one string'):
+        _scored(_rows('p', **{**_ROW, 'region': [1, 2]}))
