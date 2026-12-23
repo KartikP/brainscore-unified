@@ -72,3 +72,28 @@ def test_each_concat_states_the_arguments_of_xarray_2022_3():
                 if not {'coords', 'compat', 'join'} <= {keyword.arg for keyword in node.keywords}:
                     missing.append(f'{path.relative_to(root)}:{node.lineno}')
     assert calls >= 9 and not missing, missing
+
+
+def test_a_relabel_keeps_the_place_and_the_dtype_of_each_coordinate():
+    """The relabelled units equal units made with these labels: a later xarray lists the levels among the coordinates
+    and gives a text level a fixed width, so an index set anew must not move its levels or make them objects."""
+    ids = ('longer-model.l1.0', 'longer-model.l1.1', 'longer-model.l2.0', 'longer-model.l2.1')
+    made = neuroids(neuroid_ids=ids)
+    made = NeuroidAssembly(made.values, dims=made.dims, coords={
+        name: (dims, ['longer-model'] * 4 if name == 'model' else values) for name, dims, values in walk_coords(made)})
+    result = labelled(neuroids(), 'longer-model')
+    assert list(result.coords) == list(made.coords)
+    for name, _, values in walk_coords(made):
+        assert result[name].dtype == made[name].dtype, name
+        np.testing.assert_array_equal(result[name].values, values)
+
+
+def test_a_relabel_keeps_a_level_of_objects_and_the_width_of_numbers():
+    units = NeuroidAssembly(np.zeros((1, 2)), coords={
+        'stimulus_id': ('presentation', ['a']), 'model': ('neuroid', ['m', 'm']),
+        'layer': ('neuroid', np.array(['l1', 'l2'], dtype=object)),
+        'neuroid_num': ('neuroid', np.array([0, 0], dtype=np.int32))}, dims=['presentation', 'neuroid'])
+    result = labelled(units, 'other-model')
+    for name in ('layer', 'neuroid_num'):
+        assert result[name].dtype == units[name].dtype, name
+        np.testing.assert_array_equal(result[name].values, units[name].values)
