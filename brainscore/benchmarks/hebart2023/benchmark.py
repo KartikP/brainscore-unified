@@ -179,7 +179,8 @@ def _data(participant: str, stimuli, *, root) -> dict:
                          'filled in.')
     repeats[:, :, ~finite] = 0                              # no reliability; their r and ceiling are NaN below
     halves = [repeats[:, first::2] for first in HALVES.values()]
-    ceiling = xr.concat([across_trial_variance(half, trials_are='repetition') for half in halves], dim='fold')
+    ceiling = xr.concat([across_trial_variance(half, trials_are='repetition') for half in halves], dim='fold',
+                        coords='different', compat='equals', join='outer')
     ceiling[:, ~finite] = np.nan
     half_targets = np.stack([half.mean(axis=1) for half in halves])
     del repeats, halves

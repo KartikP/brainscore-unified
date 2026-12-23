@@ -681,7 +681,8 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
         drawn = {'whole': whole, 'complete': complete, 'drawn_ceilings': np.stack([
             _drawn_ceilings(cube[cut][:, :, full], counts[:, cut]) for cut, full in zip(cuts, complete)])}
     return {'stimulus_id': stimuli['stimulus_id'], 'mean': mean, 'test': test, 'cuts': cuts, **drawn,
-            'ceiling': xr.concat([_ceilings(cube if own else cube[cut]) for cut in cuts], dim='cut'),
+            'ceiling': xr.concat([_ceilings(cube if own else cube[cut]) for cut in cuts], dim='cut',
+                                 coords='different', compat='equals', join='outer'),
             **place, 'index': place['vertex'], 'selected': selected, 'region': region,     # index: the direct path
             'facts': {'n_vertices_selected': int(selected.sum()), 'n_images_fitted': int((~test).sum()),
                       'n_images_scored': int(test.sum()),
