@@ -29,23 +29,23 @@ Allen2022 surface benchmarks. For each participant:
    images of the fit. A training image without data counts as 0, the mean; a test image without data is left
    out of the r of that vertex.
 3. Vertices: those whose released NSD noise ceiling, for the mean of 3 repetitions, is above 30 percent.
+   Limit: the release computes that ceiling from every image of the participant, so the scored images (5 to 10
+   percent of them) are in the number that selects the vertices; the packaged data hold only the means of the
+   other images, so it cannot be computed without them.
 4. Fit: the model's features for ``cortex`` (one ``participate`` session over the 515 images), one banded ridge on
    the training images of each fold; Pearson r per vertex on its test images. The model runs once: each layer
    is reduced to its image-by-image products, the band of that layer in every fit, and then dropped. ``Allen2022Cortex(..., layers_per_pass=1)`` asks the response one layer at a
    time, so the run holds one layer, not the whole response, with the same values (a subject that answers
    in one event, as a legacy model, gives the same values too). The registered benchmarks ask the whole
    response (the default, ``None``) until the parts are proven on real models.
-5. Ceiling: the internal consistency of the responses to the test images of the fit, the idea of the ceiling
-   of the brainscore_vision Allen2022 benchmarks, computed for the mean of three repetitions: per vertex, the
-   mean of the Pearson r between each pair of repetitions over the 103 test images, then the Spearman-Brown step
-   for three repetitions; then the median over the vertices. So the ceiling comes from the same images, the
-   same vertices, the same correlation and the same median as the model's r.
+5. Ceiling: the reliability of the mean of the three repetitions of the test images of the fit, per vertex, from the
+   variance across the repetitions (``across_trial_variance``); then the median over the vertices. So the ceiling
+   comes from the same images, the same vertices and the same median as the model's r. A vertex without data in a
+   repetition of some test images takes the images on which it has every repetition.
 6. Score: (median over the vertices of r) squared, with the sign of the median, divided by the ceiling. The
-   internal consistency is a reliability, a share of variance, so the squared r is divided by it: the form
+   ceiling is a reliability, a share of variance, so the squared r is divided by it: the form
    of brainscore_vision (``explained_variance``, brainscore_vision pull request 2169).
-   A vertex whose internal consistency is 0 (a mean pair r at or below zero) stays in both medians. This
-   is not the rule of ``voxel_score``, the other voxel benchmarks' function, which leaves a voxel with a
-   reliability at or below 0 out of both; the unit is the same.
+   A vertex whose reliability is 0 stays in both medians, as in ``voxel_score``.
    The value of a participant is the mean of the values of its 5 folds (the median r and the ceiling it
    states, the means of theirs).
 
@@ -68,17 +68,17 @@ images. The check of 2026-12-04 found that a cut of this kind changed no order o
 carry its difference between models only weakly.
 
 Three points differ from brainscore_vision on purpose (owner, 2026-12-03), because each is more exact:
-brainscore_vision applies the Spearman-Brown step for two equal halves to one repetition against the mean of
-two, which gives a ceiling 2 to 5 percent below the reliability of the mean of three; it squares a negative
+brainscore_vision takes its ceiling from one repetition against the mean of two, with the Spearman-Brown step for
+two equal halves, which gives a ceiling 2 to 5 percent below the reliability of the mean of three; it squares a negative
 median r into a positive score; and it scores a missing response as the value 0.
 
 The benchmark value is the mean over the participants; each participant's value, raw median r, ceiling and
-counts are on the score. ``per_vertex`` holds, for each participant, the r and the internal consistency of each
+counts are on the score. ``per_vertex`` holds, for each participant, the r and the reliability of each
 selected vertex for each fit (rows named by ``cut``: the 5 folds, then the 5 scene groups) with its hemisphere
 and its vertex number on the fsaverage surface (for a brain map), and for every image the model's prediction in
 the fold where it is a test image, the measured response and its ``fold`` (images x vertices), so that a score of
 any set of vertices can be computed later with no model run. The table of the units (``unit_scores``, with
-``unit_rule``) holds, for each participant, the r and the internal consistency of each vertex in each of the 5 folds
+``unit_rule``) holds, for each participant, the r and the reliability of each vertex in each of the 5 folds
 of the score (the one fit of the form with own images) and whether the vertex counts there; ``region_score(score)``
 gives the value from it, and ``region_score(score, {'region': 'V1'})`` the value of the vertices of one region.
 
@@ -125,8 +125,8 @@ stable) are those of ``banded_ridge``, stated on the score (``fit_limits``).
 The full form (``Allen2022CortexOwnImages``, ``Allen2022-fMRI-nsd-cortex-full``; reserved by the owner for gated
 scoring, which the code does not mark yet: no gate is built): participants 1, 2, 5 and 7 saw each of their 10,000
 images three times, the 1,000 shared and about 9,000 that no other participant saw. The fit is on a participant's
-own images, the score on the 1,000 shared images; the target, the vertex rule, the ceiling (the internal
-consistency of the shared images' repetitions) and the value are those of steps 2 to 6, with one fit (no folds).
+own images, the score on the 1,000 shared images; the target, the vertex rule, the ceiling (the
+reliability of the shared images' repetitions) and the value are those of steps 2 to 6, with one fit (no folds).
 The images come from the
 NSD image file (``package_data('allen2022-nsd-images')``), the responses of the own images from
 ``allen2022-nsd-means``. With about 10,000 images, the response of the cortex selector of a large model does not
@@ -159,10 +159,11 @@ from functools import partial
 
 import numpy as np
 import pandas as pd
+import xarray as xr
 
 from brainscore_core.metrics import per_unit_pearson
 from brainscore import load_dataset, load_stimulus_set
-from brainscore.benchmarks import VoxelBenchmark, voxel_score
+from brainscore.benchmarks import VoxelBenchmark, across_trial_variance, voxel_score
 from brainscore.data import allen2022 as nsd_data_plugin
 from brainscore.metrics.encoding import (
     banded_ridge, banded_ridge_bytes, banded_ridge_stated, layer_products)
@@ -260,21 +261,23 @@ STATED = {
               'standard deviation over the training images; a training image without data is 0, a test image '
               'without data is left out of the r of that vertex',
     'voxel_selection': f'released NSD noise ceiling for the mean of {REPETITIONS} repetitions above '
-                       f'{NC_THRESHOLD:g} percent, in the whole cortex',
+                       f'{NC_THRESHOLD:g} percent, in the whole cortex. Limit: the release computes it from every image '
+                       'of the participant, the scored images (5 to 10 percent of them) too',
     'split': 'the 515 shared images that all 8 participants saw three times, in 5 folds of 103; each fold scored by '
              'a fit on the other four (412 images); fold 1 is the score images of the brainscore_vision Allen2022 '
              'benchmarks, folds 2 to 5 a fixed cut of their fit images (folds.csv of the data plugin); band weights '
              'and penalties on 5 inner folds of training images',
-    'ceiling_method': 'internal consistency of the test repetitions for the mean of three: per vertex, the mean '
-                      'of the Pearson r between each pair of repetitions over the test images, Spearman-Brown for '
-                      'three repetitions; the median over the vertices; a vertex with a consistency of 0 (a mean '
-                      'pair r at or below zero) stays in the median r and in this median',
+    'ceiling_method': 'per vertex the reliability of the mean of the three repetitions of the test images, from the '
+                      'variance across the repetitions (across_trial_variance; a vertex without data in some '
+                      'repetitions: on the images on which it has all three); the median over the vertices; a vertex '
+                      'with a reliability of 0 stays in the median r and in this median',
     'normalization': 'per participant sign(m) * m ** 2 / ceiling, m the median over vertices of r: the ceiling is '
                      'a reliability, a share of variance (explained_variance of brainscore_vision, with the sign kept)',
     'median_of_vertex_values': 'per participant, beside the value: the median over the selected vertices of sign(r) * r ** 2 / '
-                               'the internal consistency of that vertex (vertices with one above 0)',
-    'differs_from_brainscore_vision': 'the Spearman-Brown step is for three repetitions (there: for two halves, on '
-                                      'one repetition against two); the sign of a negative median r is kept; a '
+                               'the reliability of that vertex (vertices with one above 0)',
+    'differs_from_brainscore_vision': 'the ceiling is the reliability of the mean of three repetitions, from the '
+                                      'variance across them (there: one repetition against two, with the '
+                                      'Spearman-Brown step for two halves); the sign of a negative median r is kept; a '
                                       'test image without data is left out, not scored as 0',
     'fit': 'a banded ridge (himalaya MultipleKernelRidgeCV, random search): one band per layer, each layer centred '
            'and scaled to the same total variance on the training images, no reduction (the kernel of each layer); '
@@ -332,7 +335,7 @@ STATED_SIGNIFICANCE_WITHOUT_REGIONS = STATED_SIGNIFICANCE.replace(
 STATED_REGIONS = (
     'region_values: the value of the selected vertices in each region, per participant (per_participant) and the mean '
     'over the participants, by the function of the value (_value_of_one_fit: per fit, (median r) squared with its '
-    'sign over the median internal consistency of those vertices; the mean over the folds of the score) and the fit '
+    'sign over the median reliability of those vertices; the mean over the folds of the score) and the fit '
     'of the score; region_median_r: the raw value of each region, the median r of its vertices (the mean over the '
     'folds, then over the participants), as raw and median_r are of the whole set; n_vertices_by_region: the '
     'selected vertices in each region (on the score, the sum over the participants); region_band_weights: per region '
@@ -345,7 +348,7 @@ STATED_REGIONS = (
     'lateral and parietal streams labels and the Kastner2015 areas TO1 to SPL1; other every other selected vertex. '
     'A vertex is in the region of the first row of the table that one of its labels matches, so the regions are '
     'disjoint and hold every selected vertex. The value of the score is not a weighted sum of the region values. A '
-    'region with no vertex that has an r and an internal consistency, or with a median internal consistency not '
+    'region with no vertex that has an r and a reliability, or with a median reliability not '
     'above 0, has no value (NaN, the reason in region_notes), and then its mean is NaN. A region with fewer than '
     f'{FEW_REGION_VERTICES} '
     'selected vertices for a participant states its value with a note in region_notes (the number is proposed and '
@@ -564,9 +567,9 @@ def _rows_of(have, wanted, participant: str) -> np.ndarray:
 
 def _draw_bytes(n_images: int) -> int:
     """Bytes per vertex of the image bootstrap of one fold at its peak (n the images of one fold), an upper bound of
-    both of its steps: the ceilings of the reading hold the fold's repetitions in float64, the centred pair and a
-    product (48 n) and the draws x vertices arrays (64 per draw); 16 n more is the margin for the copies of the
-    fold's rows. The r of the scoring holds less."""
+    both of its steps: the r of the scoring holds the centred pair and a product in float64, with the copies of the
+    fold's rows (at most 64 n), and the draws x vertices arrays (64 per draw). The ceilings of the reading hold less:
+    the fold's repetitions and one drawn copy of them in float32, and a block of the estimator."""
     return 64 * (n_images // N_FOLDS) + 64 * DRAWS
 
 
@@ -670,10 +673,10 @@ def _data(participant: str, stimuli, *, root, all_vertices: bool = False, own: b
     else:       # the image part of the error: the ceiling of each fold in each draw, on its complete vertices
         counts = _draw_counts(len(stimuli))
         complete = np.stack([selected & np.isfinite(cube[cut]).all(axis=(0, 1)) for cut in cuts[:N_FOLDS]])
-        drawn = {'complete': complete, 'drawn_ceilings': np.stack([np.nanmedian(_weighted_consistency(
-            counts[:, cut], cube[cut][:, :, full].astype(np.float64)), axis=1) for cut, full in zip(cuts, complete)])}
+        drawn = {'complete': complete, 'drawn_ceilings': np.stack([
+            _drawn_ceilings(cube[cut][:, :, full], counts[:, cut]) for cut, full in zip(cuts, complete)])}
     return {'stimulus_id': stimuli['stimulus_id'], 'mean': mean, 'test': test, 'cuts': cuts, **drawn,
-            'ceiling': np.stack([_internal_consistency(cube if own else cube[cut]) for cut in cuts]),
+            'ceiling': xr.concat([_ceilings(cube if own else cube[cut]) for cut in cuts], dim='cut'),
             **place, 'index': place['vertex'], 'selected': selected, 'region': region,     # index: the direct path
             'facts': {'n_vertices_selected': int(selected.sum()), 'n_images_fitted': int((~test).sum()),
                       'n_images_scored': int(test.sum()),
@@ -808,12 +811,12 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
         drawn.append(np.sign(median_r) * median_r ** 2 / ceilings)
     part['image_draws'] = np.mean(drawn, axis=0)        # the participant's value in each draw
     folds = of_cuts[:N_FOLDS]
-    value, median_r, ceiling = (float(np.mean([fold[index] for fold in folds])) for index in range(3))
+    value, median_r, ceiling = (float(np.mean([float(fold[index]) for fold in folds])) for index in range(3))
     part['significant'] = _significant(r[:N_FOLDS], part['n_images_with_data'], part['selected'])
     part['regions'] = _region_values(benchmark, r[:N_FOLDS], part['ceiling'][:N_FOLDS], part)
-    return value, median_r, ceiling, {**part['regions'], **_significance(part),
+    return value, median_r, part['ceiling'][0, 0].copy(data=ceiling), {**part['regions'], **_significance(part),
         'ceiling': ceiling, 'fold_values': part['values'][:N_FOLDS], 'fold_median_r': [fold[1] for fold in folds],
-        'fold_ceilings': [fold[2] for fold in folds],
+        'fold_ceilings': [float(fold[2]) for fold in folds],
         'median_of_vertex_values': float(np.mean([fold[3]['median_of_vertex_values'] for fold in folds])),
         **{key: [fold[3][key] for fold in folds] for key in ('n_vertices_scored', 'n_vertices_with_own_ceiling')},
         'scene_group_values': part['values'][N_FOLDS:]}
@@ -891,40 +894,41 @@ def _significant(r, n_images, selected) -> np.ndarray:
 
 def _value_of_one_fit(benchmark, r, ceilings, selected) -> tuple:
     """(median over the vertices of r) squared, with its sign, over the ceiling (steps 5 and 6). The two
-    medians are over the same vertices: those with an r and an internal consistency."""
+    medians are over the same vertices: those with an r and a reliability."""
+    statement, ceilings = ceilings[0], np.asarray(ceilings)
     kept = np.isfinite(r) & np.isfinite(ceilings) & selected
     if not kept.any():
-        raise ValueError('no vertex has both an r and an internal consistency: nothing to score.')
+        raise ValueError('no vertex has both an r and a reliability: nothing to score.')
     score = voxel_score(benchmark, np.where(kept, r, np.nan))           # the median r and the counts
     median_r, ceiling = float(score.attrs['raw']), float(np.median(ceilings[kept]))
     if not ceiling > 0:
-        raise ValueError(f'the internal consistency of the test repetitions is {ceiling}: no ceiling to divide by.')
-    # The other order, stated beside the value: each vertex normalized by its own internal consistency, then
+        raise ValueError(f'the median reliability of the test repetitions is {ceiling}: no ceiling to divide by.')
+    # The other order, stated beside the value: each vertex normalized by its own reliability, then
     # the median. The ceiling of one vertex comes from the test images only and has more noise than the median
-    # ceiling; a vertex with an internal consistency of 0 has no such value, which takes the least reliable
+    # ceiling; a vertex with a reliability of 0 has no such value, which takes the least reliable
     # vertices out of the median; and a median of ratios is not the ratio of the medians, with or without noise.
     own = kept & (ceilings > 0)
     with np.errstate(invalid='ignore', divide='ignore'):
         of_vertex = np.sign(r[own]) * r[own] ** 2 / ceilings[own]
-    return float(np.sign(median_r)) * median_r ** 2 / ceiling, median_r, ceiling, {
+    return float(np.sign(median_r)) * median_r ** 2 / ceiling, median_r, statement.copy(data=ceiling), {
         'ceiling': ceiling, 'n_vertices_scored': score.attrs['n_voxels_scored'],
         'median_of_vertex_values': float(np.median(of_vertex)) if own.any() else float('nan'),
         'n_vertices_with_own_ceiling': int(own.sum())}
 
 
 # The rule of the value (steps 5 and 6) on unit_scores: in each fold of the score, the median r and the median
-# internal consistency over the vertices that count, sign(m) m^2 / C in Python floats; the mean over the folds; the
+# reliability over the vertices that count, sign(m) m^2 / C in Python floats; the mean over the folds; the
 # mean over the participants.
 UNIT_RULE = {'unit_value': 'median', 'ceiling': 'median of the counted units',
              'normalization': 'sign(m) * pow(m, 2) / C'}
 
 
 def _units(r, part, *, folds: tuple) -> dict:
-    """The rows of a participant in ``unit_scores``: the r and the internal consistency of each vertex in each fold of
+    """The rows of a participant in ``unit_scores``: the r and the reliability of each vertex in each fold of
     the score (the 5 folds of the shared forms, not the scene groups; the one fit of the form with own images), and
-    the vertices that count in it (``_value_of_one_fit``: an r, an internal consistency and selected)."""
+    the vertices that count in it (``_value_of_one_fit``: an r, a reliability and selected)."""
     folds = folds[:len(r)]                              # a form with fewer fits (a test of one cut) has fewer folds
-    r, ceiling = r[:len(folds)], part['ceiling'][:len(folds)]
+    r, ceiling = r[:len(folds)], np.asarray(part['ceiling'][:len(folds)])
     return dict(r=r, ceiling=ceiling, counted=np.isfinite(r) & np.isfinite(ceiling) & part['selected'], fold=folds,
                 space='fsaverage', index=part['vertex'], hemisphere=part['hemisphere'],
                 **({} if part['region'] is None else {'region': part['region']}))
@@ -937,7 +941,7 @@ def _per_vertex(part, r) -> dict:
     several, scored = len(r) > 1, part['fold'] > 0
     return {'vertex': part['vertex'], 'hemisphere': part['hemisphere'],
             'vertex_index': part['vertex_index'],      # the vertex of its fsaverage hemisphere
-            'r': r if several else r[0], 'ceiling': part['ceiling'] if several else part['ceiling'][0],
+            'r': r if several else r[0], 'ceiling': np.asarray(part['ceiling'] if several else part['ceiling'][0]),
             'selected': part['selected'],
             'n_images_with_data': part['n_images_with_data'] if several else part['n_images_with_data'][0],
             # layers x selected vertices (the vertices of `selected`), and the layer of each row; none for a direct score
@@ -1090,36 +1094,30 @@ def _weighted_r(weights: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray
         return covariance / np.sqrt(variance_a * variance_b)
 
 
-def _weighted_consistency(weights: np.ndarray, by_repetition: np.ndarray) -> np.ndarray:
-    """``_internal_consistency`` of complete vertices (images x repetitions x vertices) with each image counted
-    ``weights`` times (draws x images): draws x vertices."""
-    count = by_repetition.shape[1]
-    r = np.mean([_weighted_r(weights, by_repetition[:, first], by_repetition[:, second])
-                 for first in range(count) for second in range(first + 1, count)], axis=0)
-    with np.errstate(invalid='ignore'):
-        return np.where(np.isnan(r), np.nan, np.where(r > 0, count * r / (1 + (count - 1) * r), 0.0))
+def _drawn_ceilings(by_repetition: np.ndarray, counts: np.ndarray) -> np.ndarray:
+    """The median reliability of complete vertices (images x repetitions x vertices) in each bootstrap draw: the
+    rows of the draw are the images, each as often as ``counts`` (draws x images) says."""
+    images = np.arange(len(by_repetition))
+    return np.array([np.median(across_trial_variance(by_repetition[np.repeat(images, count.astype(int))],
+                                                     trials_are='repetition')) for count in counts])
 
 
-def _internal_consistency(by_repetition: np.ndarray) -> np.ndarray:
+def _ceilings(by_repetition: np.ndarray):
     """Per vertex, the reliability of the mean of the repetitions over the images (images x repetitions x
-    vertices): the mean of the Pearson r between each pair of single repetitions, then the Spearman-Brown
-    step ``n r / (1 + (n - 1) r)``. ``n`` is the count of repetitions that the mean of a vertex has (its mean
-    over the images: 3, or less for a vertex without data in some repetitions). A mean r at or below zero is
-    a reliability of 0: the repetitions agree on nothing. A vertex without data in a repetition of some
-    images uses its other images for that pair; NaN for a vertex with no pair."""
-    count = by_repetition.shape[1]
-    pairs = [_pearson_over_rows_with_data(by_repetition[:, first], by_repetition[:, second])
-             for first in range(count) for second in range(first + 1, count)]
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore', RuntimeWarning)             # a vertex with no pair
-        r = np.nanmean(pairs, axis=0)
-    present = np.isfinite(by_repetition).sum(axis=1).astype(float)      # images x vertices
-    present[present == 0] = np.nan                                      # an image with no data is not in the mean
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore', RuntimeWarning)
-        n = np.nanmean(present, axis=0)
-    with np.errstate(invalid='ignore'):
-        return np.where(np.isnan(r), np.nan, np.where(r > 0, n * r / (1 + (n - 1) * r), 0.0))
+    vertices): ``across_trial_variance``. A vertex without data in a repetition of some images takes the images on
+    which it has every repetition; NaN for a vertex with fewer than three of them."""
+    whole = np.isfinite(by_repetition).all(axis=1)                      # images x vertices
+    if whole.all():
+        return across_trial_variance(by_repetition, trials_are='repetition')
+    ceilings = across_trial_variance(np.nan_to_num(by_repetition), trials_are='repetition')
+    lacking = np.flatnonzero(~whole.all(axis=0))
+    patterns, of_vertex = np.unique(np.packbits(whole[:, lacking], axis=0), axis=1, return_inverse=True)
+    for index in range(patterns.shape[1]):                              # the vertices that lack the same images
+        vertices = lacking[of_vertex.ravel() == index]
+        images = whole[:, vertices[0]]
+        ceilings[vertices] = across_trial_variance(
+            by_repetition[images][:, :, vertices], trials_are='repetition').values if images.sum() > 2 else np.nan
+    return ceilings
 
 
 def _pearson_over_rows_with_data(a: np.ndarray, b: np.ndarray) -> np.ndarray:

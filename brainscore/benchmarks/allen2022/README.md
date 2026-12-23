@@ -36,12 +36,12 @@ images, no layer reduced (each band is the image-by-image product of its layer),
 chosen per vertex on 5 inner folds of the training images (100 draws of band weights, seed 0); Pearson r per
 vertex on the test images of the fold. The model runs once for all folds. The
 value of a fold is the squared median r over the vertices, with the sign of the median, divided by the
-ceiling; the value of a participant is the mean of its 5 fold values. The ceiling is the internal consistency of the same test images for the mean of
-three repetitions: per vertex, the mean of the Pearson r between each pair of repetitions, then the
-Spearman-Brown step for the count of repetitions; then the median over the vertices. It is a reliability
-(a share of variance), so the squared r is divided by it, as in brainscore_vision. A vertex whose internal
-consistency is 0 stays in both medians; the other unified voxel benchmarks (`voxel_score`) leave a voxel with a
-reliability at or below 0 out of both. A test image without
+ceiling; the value of a participant is the mean of its 5 fold values. The ceiling is the reliability of the
+mean of the three repetitions of the same test images, per vertex, from the variance across the repetitions
+(`across_trial_variance`); then the median over the vertices. It is a reliability
+(a share of variance), so the squared r is divided by it, as in brainscore_vision. A vertex whose reliability
+is 0 stays in both medians. Limit: the released NSD noise ceiling that selects the vertices comes from every image of
+the participant, so the scored images (5 to 10 percent of them) are in it. A test image without
 data is left out of the r of that vertex. The benchmark value is the mean over the participants.
 
 The score states each participant's value, raw median r, ceiling and counts, the value of each fold
@@ -124,4 +124,4 @@ wants a scale applies it in its own extractor. Each layer as a whole is scaled t
 training images of each fit.
 
 Beside the value, each participant states `median_of_vertex_values`: each selected vertex normalized by its
-own internal consistency, then the median. It has more noise than the value.
+own reliability, then the median. It has more noise than the value.
