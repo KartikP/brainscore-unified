@@ -7,11 +7,10 @@ packaged locally with ``package_data('hebart2023-things-fmri', part='sub-01')``.
 
 ``Hebart2023-fMRI-things-cortex`` asks ``neural:cortex`` on ``vision:image``. For each participant:
 
-1. Rows: the 8,640 images shown once are the fit rows (one trial each), the 100 test images the scored rows
-   (12 trials, one in each session). No test image is a fit row. The 12 sessions are cut in two fixed halves, the odd
-   and the even sessions: the target of a half is the mean of its 6 trials of each test image.
+1. Rows: the 8,640 images shown once are the fit rows (one trial each), the 100 test images the scored rows (the mean
+   of their 12 trials, one in each session). No test image is a fit row.
 2. Target: every voxel of the brain mask. Each voxel is z-scored with the mean and standard deviation of its fit rows;
-   the test rows of each half are scaled with the same numbers. A voxel with a value that is not a number in its trials, or
+   the test rows are scaled with the same numbers. A voxel with a value that is not a number in its trials, or
    constant over the fit rows, is not fitted: its r is NaN and it does not count.
 3. Fit: the banded ridge of the whole-brain benchmarks (``brainscore.metrics.encoding.banded_ridge``, the himalaya
    package, random search): one band for each layer that the model names for ``cortex``, each band the
@@ -20,19 +19,20 @@ packaged locally with ``package_data('hebart2023-things-fmri', part='sub-01')``.
    ``VOXEL_BLOCK`` (131,072, in ``voxel_id`` order), one search for each block; a block bounds the memory of the
    targets on the GPU and on the host. The value is defined with this block size: in float32 another block size
    rounds differently, so the r of a voxel can differ in its last digits (the choice of penalty and band weights was
-   the same in the tests). One prediction of the 100 test images; Pearson r per voxel with the target of each half.
-4. Ceiling: per half and voxel, the reliability of the mean of its 6 trials, from the variance across them
-   (``across_trial_variance``).
-5. Counted: a voxel counts in one half when its reliability in the OTHER half is strictly above ``COUNTED_ABOVE``
-   (10 percent) and its r is finite. So no trial both selects a voxel and scores it.
-6. Value: in each half sign(m) m^2 / C, m the median r and C the median ceiling of that half over its counted voxels
-   (``voxel_score``); the value of a participant is the mean of its two halves (two folds, one fit).
+   the same in the tests). Pearson r per voxel on the 100 test images.
+4. Counted: a voxel counts when its released ``nc_testset`` (the noise ceiling of the test set, 12 repeats, in
+   percent) is strictly above ``COUNTED_ABOVE`` (10, the limit and the comparison of the study of Gokce, Tang and
+   Schrimpf) and its r is finite. Its ceiling (a share of variance) is ``nc_testset / 100``.
+5. Value: sign(m) m^2 / C, m the median r and C the median ceiling over the counted voxels (``voxel_score``).
+
+The ceiling has the status ``reference`` (``reference_ceiling``, the text ``CEILING``). Known leak: the released number
+selects the voxel and is its ceiling, and it comes from the scored images. An own estimate from the trials of the
+sessions was measured and not adopted: 100 test images are too few for a stable selection of the voxels.
 
 The benchmark value is the mean over the participants. Every brain-mask voxel of each participant is a row of
-``unit_scores`` (``r``, ``ceiling`` and ``counted`` in each half, the ``fold``; ``space`` ``native-T1w``, ``index`` = the authors' ``voxel_id``,
+``unit_scores`` (``r``, ``ceiling``, ``counted``, ``space`` ``native-T1w``, ``index`` = the authors' ``voxel_id``,
 ``region``: the first label of the design's order, else ``other``); ``region_score(score, mask)`` gives the value of
-any other mask (a region) from the same table, with no new run.
-The released ``nc_testset`` of the authors is not read: it comes from all 12 trials of the scored images.
+any other mask (a region, a stricter limit on ``ceiling``) from the same table, with no new run.
 """
 import json
 from functools import lru_cache, partial
@@ -42,7 +42,7 @@ import pandas as pd
 import xarray as xr
 
 from brainscore import load_stimulus_set
-from brainscore.benchmarks import VoxelBenchmark, across_trial_variance, voxel_score
+from brainscore.benchmarks import VoxelBenchmark, reference_ceiling, voxel_score
 from brainscore.data.hebart2023 import data as things_fmri
 from brainscore.metrics.encoding import (banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r,
                                          layer_products)
@@ -60,8 +60,7 @@ BIBTEX = """@article{hebart2023things,
 
 DATA = things_fmri.NAME
 PARTICIPANTS = things_fmri.PARTICIPANTS
-COUNTED_ABOVE = 10.0        # percent of variance, strictly above: the reliability in the half that is not scored
-HALVES = {'odd sessions': 0, 'even sessions': 1}      # the folds: the place of each half's first session, every second
+COUNTED_ABOVE = 10.0        # percent of released nc_testset, strictly above: the one rule of the voxels that count
 REPEATS = 12                # trials of a test image, one in each session
 VOXEL_BLOCK = 16 * 8192     # voxels of one banded ridge; part of the definition of the value (float32 rounding)
 COLUMN_BLOCK = 16_384       # units of a layer multiplied at a time (8,740 x 16,384 x 8 bytes = 1.1 GB)
@@ -72,24 +71,27 @@ ALPHAS = tuple(float(10.0 ** (e / 2)) for e in range(-8, 13))
 # normalized by their median ceiling; the mean over the participants.
 VOXEL_RULE = {'unit_value': 'median', 'ceiling': 'median of the counted units',
               'normalization': 'sign(m) * m * m / C'}
+# What the ceiling is (score.attrs['ceiling'].attrs['reference']).
+CEILING = (f'the released noise ceiling of the THINGS-fMRI test set (nc_testset / 100, Hebart et al. 2023), from the '
+           f'{REPEATS} repetitions of the 100 test images; the median over the counted voxels. Known leak: the same '
+           f'number selects the voxel (above {COUNTED_ABOVE:g} percent) and is its ceiling, on the scored images')
 STATED = {
     'responses': 'single-trial responses of the authors (OpenNeuro ds004192 1.0.7, derivatives/ICA-betas), every '
                  'voxel of the brain mask in the participant\'s own T1w space',
-    'target': 'fit rows: the trial of each image shown once; test rows: per half of the 12 sessions (odd, even) the '
-              'mean of the 6 trials of each test image; each voxel z-scored with the mean and standard deviation of its fit rows',
-    'counted': f'in each half: a reliability in the other half strictly above {COUNTED_ABOVE:g} percent and a finite '
-               'r; every brain-mask voxel is a row of unit_scores, counted or not',
-    'value_method': 'per participant the mean of the values of the two halves of the sessions (fold_values), from one '
-                    'fit; the median r and the ceiling it states are the means of theirs',
+    'target': 'fit rows: the trial of each image shown once; test rows: the mean of the 12 trials of each test image; '
+              'each voxel z-scored with the mean and standard deviation of its fit rows',
+    'counted': f'released nc_testset strictly above {COUNTED_ABOVE:g} percent and a finite r; every brain-mask voxel '
+               'is a row of unit_scores, counted or not',
     'split': 'the authors\' split: 8,640 images shown once for the fit, 100 test images for the score; band weights '
              'and penalties on 5 inner folds of the fit rows grouped by concept',
-    'ceiling_method': 'per half and voxel the reliability of the mean of its 6 trials of the test images, from the '
-                      'variance across them (across_trial_variance); per half sign(m) * m ** 2 / C, m the median r '
-                      'and C the median reliability over the counted voxels',
+    'ceiling_method': 'per voxel nc_testset / 100, the released noise ceiling of the test set (12 repeats; Hebart et '
+                      'al. 2023, Methods), a reference; per participant sign(m) * m ** 2 / C, m the median r and C '
+                      'the median ceiling over the counted voxels',
     'visual_degrees': 10,
     'limits': 'the test images are new images of concepts that are also in the fit (12 other images of each test '
               'concept), not new concepts; the r of one voxel on 100 images has a standard error of about 0.1; the '
-              'target of a half is the mean of 6 trials, not of the 12 of the data',
+              'released noise ceiling selects the voxels and is their ceiling, and it reads the test responses '
+              '(never a model)',
 }
 
 
@@ -124,38 +126,36 @@ def _sizes(participants, root) -> tuple:
 
 
 def _kept_bytes(voxels: list, images: int, test: int) -> int:
-    """The arrays of a run for the memory plan: the target of every participant (images x voxels, and
-    the test images again for the second half, float32); the
+    """The arrays of a run for the memory plan: the target of every participant (images x voxels, float32); the
     products of 40 layers (images x images, float32) three times (kept, a participant's rows, the scaled kernels of a
     fit); the targets of one block and what himalaya allocates on the host (``banded_ridge_bytes``); the predictions
     of every voxel of one participant (float64). Limit: a model with more than 40 layers holds more."""
     block = min(VOXEL_BLOCK, max(voxels))
-    return ((images + test) * sum(voxels) * 4 + 3 * 40 * images ** 2 * 4 + (images - test) * block * 4
+    return (images * sum(voxels) * 4 + 3 * 40 * images ** 2 * 4 + (images - test) * block * 4
             + banded_ridge_bytes(images - test, test, 40, len(ALPHAS), block, itemsize=4) + 8 * test * max(voxels))
 
 
 def _reading_bytes(voxels: list, images: int, test: int) -> int:
     """The reading of one participant beside its target: two copies of one session of trials (its trials: the fit
-    images and the 12 repeats of the test images over 12 sessions, counted in float64), the 12 trials of the test
-    images (float32) with the copy of one half, and one block of voxels in float64 for the z-score."""
+    images and the 12 repeats of the test images over 12 sessions, counted in float64) and one block of voxels in
+    float64 for the z-score."""
     trials = (images - test + REPEATS * test) // len(things_fmri.SESSIONS) + 1
-    return 2 * trials * max(voxels) * 8 + (REPEATS + REPEATS // 2) * test * max(voxels) * 4 + images * min(COLUMN_BLOCK, max(voxels)) * 8
+    return 2 * trials * max(voxels) * 8 + images * min(COLUMN_BLOCK, max(voxels)) * 8
 
 
 def _data(participant: str, stimuli, *, root) -> dict:
-    """The target, the fit and test rows, the voxels and their ceilings of one participant (steps 1, 2, 4 and 5);
-    one session is held at a time beside the target and the test trials. ``target`` has no test row (NaN): the test
-    rows are ``half_targets`` (halves x test images x voxels)."""
+    """The target, the fit and test rows, the voxels and their ceilings of one participant (steps 1, 2 and 4); one
+    session is held at a time beside the target."""
     voxels = things_fmri.load_voxels(participant, root)
     ids = np.asarray(stimuli['stimulus_id']).astype(str)
     test = np.asarray(stimuli['split']).astype(str) == 'test'
     place = pd.Index(ids)
     target = np.zeros((len(ids), len(voxels)), dtype=np.float32)
-    repeats = np.zeros((int(test.sum()), REPEATS, len(voxels)), dtype=np.float32)      # test images x sessions x voxels
-    seen = np.zeros((len(ids), REPEATS), dtype=int)                                     # trials of each image
+    test_sum = np.zeros((int(test.sum()), len(voxels)))
+    seen, repeats = np.zeros(len(ids), dtype=int), np.zeros(len(ids), dtype=int)
     finite = np.ones(len(voxels), dtype=bool)
     test_row = np.cumsum(test) - 1
-    for number, session in enumerate(things_fmri.SESSIONS):
+    for session in things_fmri.SESSIONS:
         trials = things_fmri.load_session(participant, session, root, voxels)
         rows = place.get_indexer(trials['stimulus_id'].values.astype(str))
         if (rows < 0).any():
@@ -166,24 +166,19 @@ def _data(participant: str, stimuli, *, root) -> dict:
         values = np.asarray(trials.values)
         finite &= np.isfinite(values).all(axis=0)
         for row, value in zip(rows, values):
-            seen[row, number] += 1
             if test[row]:
-                repeats[test_row[row], number] = value
+                test_sum[test_row[row]] += value
+                repeats[row] += 1
             else:
                 target[row] = value
+                seen[row] += 1
         del trials, values
-    bad = np.flatnonzero(np.where(test, (seen != 1).any(axis=1), seen.sum(axis=1) != 1))
-    if len(bad):
+    if (seen[~test] != 1).any() or (repeats[test] != REPEATS).any():
+        bad = np.flatnonzero(np.where(test, repeats != REPEATS, seen != 1))
         raise ValueError(f'{participant}: {len(bad)} images do not have their trials (one trial of a fit image, '
-                         f'{REPEATS} of a test image, one in each session; for example {ids[bad[0]]}): nothing is '
-                         'filled in.')
-    repeats[:, :, ~finite] = 0                              # no reliability; their r and ceiling are NaN below
-    halves = [repeats[:, first::2] for first in HALVES.values()]
-    ceiling = xr.concat([across_trial_variance(half, trials_are='repetition') for half in halves], dim='fold',
-                        coords='different', compat='equals', join='outer')
-    ceiling[:, ~finite] = np.nan
-    half_targets = np.stack([half.mean(axis=1) for half in halves])
-    del repeats, halves
+                         f'{REPEATS} of a test image; for example {ids[bad[0]]}): nothing is filled in.')
+    target[test] = test_sum / REPEATS                       # the mean of the 12 repeats of each test image
+    del test_sum
     fitted = finite.copy()
     for first in range(0, len(voxels), COLUMN_BLOCK):       # z-score with the fit rows, one block of voxels at a time
         block = target[:, first:first + COLUMN_BLOCK].astype(np.float64)
@@ -193,26 +188,21 @@ def _data(participant: str, stimuli, *, root) -> dict:
             block = np.where(usable, (block - mean) / np.where(usable, spread, 1), 0)
         fitted[first:first + COLUMN_BLOCK] = usable
         target[:, first:first + COLUMN_BLOCK] = block
-        with np.errstate(invalid='ignore'):
-            scaled = (half_targets[:, :, first:first + COLUMN_BLOCK] - mean) / np.where(usable, spread, 1)
-        half_targets[:, :, first:first + COLUMN_BLOCK] = np.where(usable, scaled, 0)
-        del block, scaled
-    target[test] = np.nan                                   # no fit and no r reads a test row here
-    selected = 100 * np.asarray(ceiling)[::-1] > COUNTED_ABOVE          # for each half, by the other half
-    facts = {'n_voxels': int(len(voxels)), 'n_voxels_above_limit': selected.sum(axis=1).tolist(),
+        del block
+    nc = voxels['nc_testset'].to_numpy(dtype=float)
+    above = nc > COUNTED_ABOVE
+    facts = {'n_voxels': int(len(voxels)), 'n_voxels_above_limit': int(above.sum()),
              'n_voxels_not_fitted': int((~fitted).sum()), 'n_images_fitted': int((~test).sum()),
              'n_images_scored': int(test.sum())}
-    if not (selected & fitted).any(axis=1).all():
-        return {'facts': facts, 'excluded': f'in a half of the sessions no fitted voxel has a reliability above '
-                                            f'{COUNTED_ABOVE:g} percent in the other half'}
-    return {'facts': facts, 'stimulus_id': ids, 'test': test, 'target': target, 'half_targets': half_targets,
-            'fitted': fitted, 'concept': np.asarray(stimuli['concept']).astype(str), 'selected': selected,
-            'ceiling': ceiling, 'voxel_id': voxels['voxel_id'].to_numpy(dtype=np.int64),
-            'region': voxels['region'].to_numpy().astype(str)}
+    if not (above & fitted).any():
+        return {'facts': facts, 'excluded': f'no fitted voxel with nc_testset above {COUNTED_ABOVE:g} percent'}
+    return {'facts': facts, 'stimulus_id': ids, 'test': test, 'target': target, 'fitted': fitted,
+            'concept': np.asarray(stimuli['concept']).astype(str), 'nc_testset': nc, 'ceiling': nc / 100,
+            'voxel_id': voxels['voxel_id'].to_numpy(dtype=np.int64), 'region': voxels['region'].to_numpy().astype(str)}
 
 
 def _fit(products, layers, part) -> tuple:
-    """Held-out r per half and voxel (NaN for a voxel not fitted): ``banded_ridge`` on the products of each layer, the fitted
+    """Held-out r per voxel (NaN for a voxel not fitted): ``banded_ridge`` on the products of each layer, the fitted
     voxels in blocks of ``VOXEL_BLOCK``, the inner folds by concept (step 3); what the search chose, over the voxels."""
     train, test = ~part['test'], part['test']
     fitted = np.flatnonzero(part['fitted'])
@@ -229,9 +219,8 @@ def _fit(products, layers, part) -> tuple:
     if not np.isfinite(held[:, fitted]).all():
         raise ValueError('the fit gave a prediction that is not a number: the response of the subject or the fit is '
                          'not usable.')
-    r = np.full((len(HALVES), len(part['fitted'])), np.nan)
-    for half, target in enumerate(part['half_targets']):                # one prediction against the target of each half
-        r[half, fitted] = held_out_r(target[:, fitted], held[:, fitted])
+    r = np.full(len(part['fitted']), np.nan)
+    r[fitted] = held_out_r(part['target'][test][:, fitted], held[:, fitted])
     share = np.asarray(counts) / sum(counts)
     names = np.asarray(layers).astype(str).tolist()
     weights = dict(zip(names, np.average([of_block['band_weights'] for of_block in chosen], axis=0, weights=share)))
@@ -242,37 +231,35 @@ def _fit(products, layers, part) -> tuple:
 
 
 def counted(r, part) -> np.ndarray:
-    """The voxels that count in each half (step 5): a reliability in the other half strictly above ``COUNTED_ABOVE``
-    and a finite r."""
-    return part['selected'] & np.isfinite(r)
+    """The voxels that count (step 4): released ``nc_testset`` strictly above ``COUNTED_ABOVE`` and a finite r."""
+    return (part['nc_testset'] > COUNTED_ABOVE) & np.isfinite(r)
 
 
 def _value(benchmark, r, part) -> tuple:
-    """The mean over the two halves of sign(m) m^2 / C over the counted voxels (step 6), as ``region_score`` makes it
-    from the table."""
-    of_halves = [voxel_score(benchmark, of_half[rows], ceiling[rows])
-                 for of_half, ceiling, rows in zip(r, part['ceiling'], counted(r, part))]
-    mean = lambda name: float(np.mean([float(score.attrs[name]) for score in of_halves]))
-    values, ceiling = [float(score) for score in of_halves], mean('ceiling')
-    part['unit'] = of_halves[0].attrs['unit']
-    part['median_of_voxel_values'] = mean('median_of_voxel_values')
-    return float(np.mean(values)), mean('raw'), of_halves[0].attrs['ceiling'].copy(data=ceiling), {
-        'median_ceiling': ceiling, 'fold_values': values,
-        'n_voxels_scored': [score.attrs['n_voxels_scored'] for score in of_halves],
+    """sign(m) m^2 / C over the counted voxels (step 5), as ``region_score`` makes it from the table."""
+    rows = counted(r, part)
+    ceilings = part['ceiling'][rows]
+    stated = reference_ceiling(np.median(ceilings), CEILING).attrs if rows.any() else {}    # none: voxel_score says so
+    score = voxel_score(benchmark, r[rows], xr.DataArray(ceilings, dims=['unit'], attrs=stated))
+    ceiling = score.attrs['ceiling']
+    part['unit'] = score.attrs['unit']
+    part['median_of_voxel_values'] = score.attrs['median_of_voxel_values']
+    return float(score), float(score.attrs['raw']), ceiling, {
+        'median_ceiling': float(ceiling), 'n_voxels_scored': score.attrs['n_voxels_scored'],
         'median_of_voxel_values': part['median_of_voxel_values']}
 
 
 def _units(r, part) -> dict:
-    """Every brain-mask voxel of the participant: its r, its ceiling (float64, as ``voxel_score`` takes its median)
-    and whether it counts in each half, its ``voxel_id`` and region label."""
-    return dict(r=r, ceiling=np.asarray(part['ceiling']), counted=counted(r, part), fold=tuple(HALVES), space='native-T1w', index=part['voxel_id'],
+    """Every brain-mask voxel of the participant: its r, its ceiling (float64, as ``voxel_score`` takes its median),
+    whether it counts, its ``voxel_id`` and region label."""
+    return dict(r=r, ceiling=part['ceiling'], counted=counted(r, part), space='native-T1w', index=part['voxel_id'],
                 region=part['region'])
 
 
 def _stated(layers, fitted) -> dict:
     parts = [part for part, _ in fitted.values()]
-    return dict(ceiling_aggregation='mean over participants and halves of the median over the counted voxels',
-                unit='mean over participants of the participant values; each participant: the mean over two halves of the sessions of ' + parts[0]['unit'],
+    return dict(ceiling_aggregation='mean over participants of the median over the counted voxels',
+                unit='mean over participants of the participant values; each participant: ' + parts[0]['unit'],
                 median_of_voxel_values=float(np.mean([part['median_of_voxel_values'] for part in parts])),
                 bands=layers, **banded_ridge_stated(ALPHAS), **STATED,
                 fit='a banded ridge (himalaya, random search): one band per layer, each layer centred and scaled to '

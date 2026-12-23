@@ -9,7 +9,7 @@ import pytest
 
 import brainscore
 from brainscore import BrainScoreModel
-from brainscore.benchmarks import across_trial_variance, region_score
+from brainscore.benchmarks import region_score
 from brainscore.benchmarks.hebart2023 import benchmark as things_benchmark
 from brainscore.benchmarks.hebart2023.benchmark import Hebart2023Things
 from brainscore.data.hebart2023 import data as things_data
@@ -24,12 +24,28 @@ FIT = [f'{concept}_{k:02d}a' for concept in CONCEPTS for k in range(1, 7)]      
 TEST = [f'{concept}_13s' for concept in CONCEPTS]                                   # 10 images, once per session
 IMAGES = sorted(FIT + TEST)
 LATENT = dict(zip(IMAGES, np.random.default_rng(0).standard_normal((len(IMAGES), N_LATENT))))
-# The voxels of a participant: their released nc_testset (read by no step) and region. Voxels 0 and 1 have a signal in
-# the odd or in the even sessions only: each counts in the other half only. Voxels 2 and 3 have
-# almost only noise in the test images: a reliability of 0; voxel 4 is constant over the fit rows and voxel 5 has a trial that is not a number
-# (both not fitted).
-NC = np.array([0.0, 0.0, 99.0, np.nan, 50.0, 50.0] + list(np.linspace(12, 80, 18)))
+# The voxels of a participant: their released nc_testset and region. Voxel 0 is at the limit (10.0, does not count),
+# voxel 1 just above it; voxel 2 has a ceiling of 0, voxel 3 none (NaN); voxel 4 is constant over the fit rows and
+# voxel 5 has a trial that is not a number (both not fitted, though above the limit).
+NC = np.array([10.0, 10.000001, 0.0, np.nan, 50.0, 50.0] + list(np.linspace(12, 80, 18)))
 REGION = ['other', 'V1', 'V1', 'other', 'other', 'lFFA'] + ['V1'] * 6 + ['lFFA'] * 6 + ['other'] * 6
+# The numbers of this made-up case, frozen: the r of each voxel, and value, median r, median ceiling and median of the
+# voxel values of each participant.
+NAN = float('nan')
+FROZEN_R = {
+    'sub-01': [
+        0.99882936, 0.92943967, 0.86554689, 0.99543923, NAN, NAN, 0.98964146, 0.99762386, 0.99870794,
+        0.99869411, 0.98484303, 0.99607324, -0.19213877, 0.87694790, 0.99004223, 0.98993393, 0.50342545,
+        0.98945730, 0.61488189, 0.99063114, 0.96817016, 0.87422203, 0.91467541, 0.94547404],
+    'sub-02': [
+        0.40008437, 0.82416949, 0.99172039, 0.91924165, NAN, NAN, 0.99804091, 0.95165637, 0.95245560,
+        0.98761318, 0.98104205, 0.98880575, 0.86365232, 0.99006652, 0.99481270, 0.61526193, 0.99738016,
+        0.99910053, 0.99716939, 0.84692334, 0.98668366, 0.99652924, 0.99678423, 0.98451700]}
+FROZEN = {
+    'sub-01': {'value': 2.204354094833943, 'median_r': 0.9848430340551406,
+               'median_ceiling': 0.44, 'median_of_voxel_values': 1.9225940694683752},
+    'sub-02': {'value': 2.2167722428168584, 'median_r': 0.9876131767242768,
+               'median_ceiling': 0.44, 'median_of_voxel_values': 2.07193149054973}}
 
 
 class _Extractor:
@@ -70,13 +86,7 @@ def _sessions(seed: int, change=None) -> list:
                            'repetition': session if kind == 'test' else 1, 'trial_id': len(trials)})
     table = pd.DataFrame(trials)
     values = np.array([LATENT[image] @ weights for image in table['stimulus_id']])
-    odd, test = (table['session'] % 2 == 1).to_numpy(), (table['split'] == 'test').to_numpy()
-    values[test & ~odd, 0] = values[test & odd, 1] = 0
     values = values + 0.5 * rng.standard_normal(values.shape)
-    # Almost no signal in the test images: the large part of the trials of an image in a half adds to 0.
-    sign = np.where((table['session'] - 1) // 2 % 2 == 0, 1.0, -1.0)
-    size = table['stimulus_id'].map({image: 1.0 + place for place, image in enumerate(IMAGES)}).to_numpy()
-    values[np.ix_(test, [2, 3])] = 0.1 * values[np.ix_(test, [2, 3])] + (sign * size)[test, None]
     values[:, 4] = np.where(table['split'] == 'fit', 3.0, values[:, 4])     # constant over the fit rows
     values[7, 5] = np.nan                                                    # one trial that is not a number
     if change is not None:
@@ -126,98 +136,85 @@ def _score(root, participants=('sub-01', 'sub-02')):
     return brainscore.score(_model(), _benchmark(root, participants), check_mem=False)
 
 
-def _halves(seed):
-    """The test trials of the made-up participant ``seed`` in each half: test images x 6 sessions x voxels."""
-    cube = np.stack([values[[list(rows['stimulus_id']).index(image) for image in TEST]]
-                     for rows, values in _sessions(seed)], axis=1).astype(np.float32)
-    return cube[:, 0::2], cube[:, 1::2]
-
-
-def test_every_voxel_is_a_row_and_counts_in_a_half_by_the_reliability_in_the_other_half(packaged):
+def test_every_voxel_is_a_row_the_counted_rule_is_strictly_above_10_and_the_table_gives_the_score(packaged):
     score = _score(packaged)
     table = score.attrs['unit_scores']
     assert score.attrs['participants'] == ['sub-01', 'sub-02'] and score.attrs['normalized']
-    assert list(table['fold'].values) == ['odd sessions', 'even sessions']
-    for seed, participant in enumerate(('sub-01', 'sub-02'), start=1):
+    for participant in ('sub-01', 'sub-02'):
         rows = table['participant'].values == participant
         assert np.array_equal(table['index'].values[rows], np.arange(len(NC)))       # every voxel, by voxel_id
         assert list(table['region'].values[rows]) == REGION and set(table['space'].values) == {'native-T1w'}
-        counted, r, ceiling = (table[name].values[:, rows] for name in ('counted', 'r', 'ceiling'))
-        measured = np.arange(len(NC)) != 5                     # voxel 5 has a trial that is not a number
-        reliability = np.stack([across_trial_variance(half[:, :, measured], trials_are='repetition')
-                                for half in _halves(seed)])
-        np.testing.assert_allclose(ceiling[:, measured], reliability, rtol=1e-5, atol=1e-7)
-        assert np.isnan(ceiling[:, 5]).all() and np.isnan(r[:, [4, 5]]).all()
-        assert np.array_equal(counted[:, measured], (reliability[::-1] > 0.1) & np.isfinite(r[:, measured]))
-        assert counted[:, 0].tolist() == [False, True] and counted[:, 1].tolist() == [True, False]
-        assert not counted[:, 2:6].any() and counted[:, 6:].all() and np.isfinite(r[:, 6:]).all()
+        counted, r = table['counted'].values[0, rows], table['r'].values[0, rows]
+        assert list(counted[:6]) == [False, True, False, False, False, False]
+        assert counted[6:].all() and np.isfinite(r[6:]).all() and np.isnan(r[[4, 5]]).all()
+        assert np.array_equal(table['ceiling'].values[0, rows], NC / 100, equal_nan=True)
         facts = score.attrs['per_participant'][participant]
-        assert facts['n_voxels'] == len(NC) and facts['n_voxels_above_limit'] == [20, 20]
-        assert facts['n_voxels_not_fitted'] == 2 and facts['n_voxels_scored'] == [19, 19]
+        assert facts['n_voxels'] == len(NC) and facts['n_voxels_above_limit'] == 21
+        assert facts['n_voxels_not_fitted'] == 2 and facts['n_voxels_scored'] == counted.sum() == 19
         assert facts['n_images_fitted'] == 60 and facts['n_images_scored'] == 10
-        assert facts['value'] == pytest.approx(np.mean(facts['fold_values']), rel=1e-12)
     assert region_score(score) == float(score)                  # the number from the table, to the bit
-    assert float(score) > 0 and float(score.attrs['raw']) > 0.5      # a model with the signal
-    assert score.attrs['ceiling'].attrs == {'status': 'unbiased', 'estimator': 'across_trial_variance',
-                                            'trials': 'repetition'}
+    assert float(score) > 0 and float(score.attrs['raw']) > 0.5      # a model with the signal (made-up ceilings)
 
 
-@pytest.mark.parametrize('changed', [0, 1])
-def test_no_trial_both_selects_a_voxel_and_scores_it(packaged, changed):
-    """Other test trials in one half of the sessions move the selection of the other half, and the r and the ceiling of
-    their own half, and nothing else."""
-    stimuli = brainscore.load_stimulus_set('hebart2023-things-fmri', root=packaged)
-    before = things_benchmark._data('sub-01', stimuli, root=packaged)
-
-    def other_trials(table, values):
-        rows = ((table['split'] == 'test') & (table['session'] % 2 == 1 - changed)).to_numpy()
-        values[np.ix_(rows, np.arange(len(NC)) != 5)] = np.random.default_rng(9).standard_normal((rows.sum(), len(NC) - 1))
-    _write(packaged, 'sub-01', 1, other_trials)
-    after = things_benchmark._data('sub-01', stimuli, root=packaged)
-    same, scored = 1 - changed, changed
-    for name in ('half_targets', 'ceiling'):
-        assert np.array_equal(np.asarray(before[name])[same], np.asarray(after[name])[same], equal_nan=True)
-        assert not np.array_equal(np.asarray(before[name])[scored], np.asarray(after[name])[scored], equal_nan=True)
-    assert np.array_equal(before['selected'][scored], after['selected'][scored])      # selected by the half not changed
-    assert not np.array_equal(before['selected'][same], after['selected'][same])
-    assert np.array_equal(before['target'], after['target'], equal_nan=True)
-    assert np.isnan(before['target'][before['test']]).all()        # no test row in the target of the fit
-
-
-def test_a_mask_on_region_or_on_rows_is_the_same_rule_on_fewer_voxels(packaged):
+def test_the_numbers_of_the_score_are_the_frozen_ones(packaged):
+    """What no fit touches (the ceilings, the counts) is exact. The random search differs a little between machines, as
+    in Allen2022 (``test_the_parent_forms_keep_their_values_beside_the_variant``): the rest has its tolerance."""
     score = _score(packaged)
     table = score.attrs['unit_scores']
-    r, ceiling, counted = (table[name].values for name in ('r', 'ceiling', 'counted'))
+    assert table.sizes['fold'] == 1 and float(score.attrs['ceiling']) == 0.44
+    assert [float(score), float(score.attrs['raw']), score.attrs['median_of_voxel_values']] == pytest.approx(
+        [2.2105631688254004, 0.9862281053897087, 1.9972627800090526], rel=1e-2)
+    for participant in ('sub-01', 'sub-02'):
+        rows = table['participant'].values == participant
+        np.testing.assert_allclose(table['r'].values[0, rows], FROZEN_R[participant], rtol=0, atol=1e-2)
+        assert np.array_equal(table['ceiling'].values[0, rows], NC / 100, equal_nan=True)
+        assert np.flatnonzero(table['counted'].values[0, rows]).tolist() == [1, *range(6, 24)]
+        facts = score.attrs['per_participant'][participant]
+        assert {key: facts[key] for key in FROZEN[participant]} == pytest.approx(FROZEN[participant], rel=1e-2)
+        assert facts['median_ceiling'] == FROZEN[participant]['median_ceiling']
+
+
+def test_the_ceiling_states_that_it_is_a_reference_with_its_source_and_the_known_leak(packaged):
+    score = _score(packaged)
+    statement = score.attrs['ceiling'].attrs
+    assert statement == {'status': 'reference', 'reference': things_benchmark.CEILING} and 'interval' not in score.attrs
+    for words in ('released noise ceiling of the THINGS-fMRI test set (nc_testset / 100',
+                  '12 repetitions of the 100 test images',
+                  'Known leak: the same number selects the voxel (above 10 percent) and is its ceiling, on the scored'):
+        assert words in statement['reference']
+
+
+def test_a_mask_on_region_or_on_a_ceiling_limit_is_the_same_rule_on_fewer_voxels(packaged):
+    score = _score(packaged)
+    table = score.attrs['unit_scores']
+    r, ceiling, counted = (table[name].values[0] for name in ('r', 'ceiling', 'counted'))
     participants = table['participant'].values
 
     def by_hand(selected):
         values = []
         for participant in ('sub-01', 'sub-02'):
-            of_halves = []
-            for half in (0, 1):
-                rows = selected & counted[half] & (participants == participant)
-                m, c = np.median(r[half][rows]), np.median(ceiling[half][rows])
-                of_halves.append(float(np.sign(m) * m * m / c))
-            values.append(float(np.mean(of_halves)))
+            rows = selected & counted & (participants == participant)
+            m, c = np.median(r[rows]), np.median(ceiling[rows])
+            values.append(float(np.sign(m) * m * m / c))
         return float(np.mean(values))
     assert region_score(score, {'region': 'V1'}) == by_hand(table['region'].values == 'V1')
-    stricter = np.arange(len(participants)) % 2 == 0            # any mask of the rows
+    stricter = np.nan_to_num(ceiling) >= 0.4                    # a stricter limit: a filter of the table
     assert region_score(score, stricter) == by_hand(stricter)
     assert region_score(score, stricter) != float(score)
 
 
-def test_a_mask_of_only_rows_that_do_not_count_is_a_clear_error(packaged):
+def test_rows_with_a_ceiling_of_0_or_none_do_not_count_and_a_mask_of_only_them_is_a_clear_error(packaged):
     score = _score(packaged)
     table = score.attrs['unit_scores']
-    only = np.isin(table['index'].values, [2, 3])             # no signal
-    assert not table['counted'].values[:, only].any() and np.isfinite(table['r'].values[:, only]).all()
+    only = np.isin(table['index'].values, [2, 3])             # ceiling 0 and ceiling NaN
+    assert not table['counted'].values[0, only].any() and np.isfinite(table['r'].values[0, only]).all()
     with pytest.raises(ValueError, match='none counts'):
         region_score(score, only)
-    mixed = np.isin(table['index'].values, [2, 3, 10, 11])     # the counted rows decide
+    mixed = np.isin(table['index'].values, [2, 3, 10, 11])     # the counted rows decide, their ceilings above 0.1
     assert np.isfinite(region_score(score, mixed))
 
 
-def test_the_test_rows_of_a_half_are_the_mean_of_its_6_trials_scaled_with_the_fit_rows(packaged):
+def test_the_test_rows_are_the_mean_of_the_12_repeats_scaled_with_the_fit_rows(packaged):
     stimuli = brainscore.load_stimulus_set('hebart2023-things-fmri', root=packaged)
     part = things_benchmark._data('sub-01', stimuli, root=packaged)
     sessions = _sessions(1)
@@ -231,11 +228,9 @@ def test_the_test_rows_of_a_half_are_the_mean_of_its_6_trials_scaled_with_the_fi
     fit = np.array([raw[image][0] for image in part['stimulus_id'][~part['test']]], dtype=np.float32)
     mean, spread = fit.astype(float).mean(), fit.astype(float).std()
     for image, row in zip(part['stimulus_id'], part['target'][:, voxel]):
+        expected = (raw[image].astype(np.float32).astype(float).mean() if image in TEST else raw[image][0])
         assert len(raw[image]) == (REPEATS if image in TEST else 1)
-        assert np.isnan(row) if image in TEST else row == pytest.approx((raw[image][0] - mean) / spread, rel=1e-5, abs=1e-6)
-    for half in (0, 1):                             # the trials of ``raw`` are in the order of the sessions
-        for image, row in zip(part['stimulus_id'][part['test']], part['half_targets'][half][:, voxel]):
-            assert row == pytest.approx((raw[image][half::2].mean() - mean) / spread, rel=1e-5, abs=1e-6)
+        assert row == pytest.approx((np.float32(expected) - mean) / spread, rel=1e-5, abs=1e-6)
     assert list(part['fitted'][:6]) == [True, True, True, True, False, False]
 
 
@@ -252,7 +247,7 @@ def test_an_absent_repeat_or_a_test_image_among_the_fit_trials_stops_the_reading
         rows = table.index[(table['stimulus_id'] == TEST[0]) & (table['session'] == 12)]
         table.loc[rows, ['stimulus_id', 'split', 'trial_type']] = [FIT[0], 'fit', 'train']
     _write(packaged, 'sub-02', 2, absent)
-    with pytest.raises(ValueError, match=f'one in each session; for example ({FIT[0]}|{TEST[0]})'):
+    with pytest.raises(ValueError, match=f'12 of a test image; for example {FIT[0]}|for example {TEST[0]}'):
         things_benchmark._data('sub-02', stimuli, root=packaged)
 
 
@@ -272,8 +267,7 @@ def test_another_block_size_changes_r_only_by_float32_rounding(monkeypatch):
     rng = np.random.default_rng(4)
     x = rng.standard_normal((3, 60, 9)).astype(np.float32)
     products = np.einsum('bij,bkj->ibk', x, x)
-    target = rng.standard_normal((60, 22)).astype(np.float32)
-    part = {'target': target, 'half_targets': np.stack([target[45:]] * 2), 'test': np.arange(60) >= 45,
+    part = {'target': rng.standard_normal((60, 22)).astype(np.float32), 'test': np.arange(60) >= 45,
             'fitted': np.ones(22, bool), 'concept': np.arange(60), 'response_layers': ['a', 'b', 'c']}
     results = {}
     for block in (10 ** 6, 14):
