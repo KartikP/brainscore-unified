@@ -63,7 +63,7 @@ def test_a_scalar_reliability_takes_the_same_unit_and_none_gives_the_raw_r():
 def test_no_voxel_that_counts_is_a_clear_error(ceiling, reliability, cause):
     r = np.array([0.2, np.nan, 0.4]) if reliability is not None else np.array([np.nan, np.inf, np.nan])
     with pytest.raises(ValueError, match='no voxel counts') as error:
-        voxel_score(_benchmark(ceiling), r, reliability)
+        voxel_score(_benchmark(ceiling), r, None if reliability is None else stated(reliability))
     assert cause in str(error.value)
 
 
@@ -80,7 +80,7 @@ def test_a_reliability_of_zero_selects_no_voxel():
 
 def test_a_median_reliability_of_zero_is_a_clear_error():
     with pytest.raises(ValueError, match='median reliability of the 3 voxels that count is 0: there is no ceiling'):
-        voxel_score(_benchmark(), np.array([0.1, 0.3, 0.5]), np.array([0.0, 0.0, 0.4]))
+        voxel_score(_benchmark(), np.array([0.1, 0.3, 0.5]), stated(np.array([0.0, 0.0, 0.4])))
 
 
 def _ceiling_square_roots(path: Path, root: Path = BENCHMARKS) -> list:

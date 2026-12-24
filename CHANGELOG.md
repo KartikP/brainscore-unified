@@ -33,8 +33,9 @@ Any other change of a public name, of behavior or of the score of an existing pa
   ceiling in a benchmark or a harness (`5.13`).
 - What a ceiling says holds for its own number: `benchmark_score` refuses a ceiling whose number changed afterwards,
   such as `ceiling * 0.5` on a later xarray, `ceiling.copy(data=value)` or `ceiling.median(keep_attrs=True)`. Give a
-  number that you derive from a ceiling as `restated(ceiling, value)`, a new function of `brainscore.benchmarks`. No
-  score value changes, and a score does not show the mark that the check reads.
+  number that you derive from a ceiling as `restated(ceiling, value)`, a new function of `brainscore.benchmarks`.
+  `voxel_score` and `VoxelBenchmark` check the ceilings of the voxels and of the participants in the same way: a
+  selection is `restated(F, F[mask])`. No score value changes, and a score does not show the mark that the check reads.
 - The fitted readouts (`ProbabilitiesClassifier`, and the choices and ratings that `BrainScoreModel` reads from
   `behavioral_readout_layer`) compute in float64. Before, float32 features gave a float32 fit, which differs between
   numpy 1 and 2. A probability of a model with float32 features can move by about 1e-4. A choice moves only at a near tie.

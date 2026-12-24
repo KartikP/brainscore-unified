@@ -184,7 +184,7 @@ def test_voxel_score_keeps_the_statement_of_a_selection_of_units(trials_are):
     rng = np.random.default_rng(8)
     reliability = across_trial_variance(_trials(rng, 50, 4, 20), trials_are=trials_are)
     kept = np.arange(20) % 2 == 0
-    score = voxel_score(_benchmark(), rng.uniform(0.3, 0.6, 10), reliability[kept])
+    score = voxel_score(_benchmark(), rng.uniform(0.3, 0.6, 10), restated(reliability, reliability[kept]))
     ceiling = score.attrs['ceiling']
     assert {**ceiling.attrs, 'bound_to': digest(reliability)} == reliability.attrs and 'bound_to' not in ceiling.attrs
     assert float(ceiling) == np.median(np.asarray(reliability)[kept])
@@ -252,6 +252,30 @@ def test_one_number_from_many_units_is_restated_first(reduce):
         benchmark_score(_benchmark(number), raw=0.5, metric='r')
     score = benchmark_score(_benchmark(restated(ceiling, number)), raw=0.5, metric='r')
     assert float(score) == 0.5 / float(number)
+
+
+_VECTOR_CHANGES = {'copy': lambda f: f.copy(data=np.asarray(f) * 0.5), 'arithmetic': lambda f: f * 0.5,
+                   'attrs': lambda f: Score(np.asarray(f) * 0.5, dims=['unit'], attrs=f.attrs),
+                   'selection': lambda f: f[np.array([True, True, False])],
+                   'plain': lambda f: np.asarray(f)}
+
+
+@pytest.mark.parametrize('change', list(_VECTOR_CHANGES))
+@pytest.mark.parametrize('maker', ['reference', 'units'])
+def test_voxel_score_refuses_the_ceilings_of_voxels_that_changed_after_their_statement(maker, change):
+    """The median gets a new mark, so the numbers it is made from are checked first. Arithmetic drops the statement on
+    xarray 2022.3.0 and keeps it on a later one: refused on both."""
+    ceiling = restated(_made(maker), [0.8, 0.8, 0.8])
+    changed = _VECTOR_CHANGES[change](ceiling)
+    r = np.full(len(changed), 0.4)
+    assert float(voxel_score(_benchmark(), np.full(3, 0.4), ceiling)) == pytest.approx(0.2)
+    units = {'participant': 'p', 'space': 's', 'index': np.arange(len(r))}
+    for table in (None, units):
+        with pytest.raises(ValueError, match=r'restated\(ceiling, value\)'):
+            voxel_score(_benchmark(), r, changed, units=table)
+    again = voxel_score(_benchmark(), r, restated(ceiling, changed))
+    assert float(again) == pytest.approx(0.4 ** 2 / float(np.median(changed)))
+    assert 'bound_to' not in again.attrs['ceiling'].attrs
 
 
 def test_the_score_does_not_show_the_mark_and_the_ceiling_of_the_caller_keeps_it():

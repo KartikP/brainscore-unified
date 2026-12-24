@@ -114,7 +114,7 @@ from brainscore_core.supported_data_standards.brainio.assemblies import (
     NeuronRecordingAssembly,
 )
 from brainscore import load_dataset, load_stimulus_set
-from brainscore.benchmarks import across_trial_variance, not_estimated, voxel_score
+from brainscore.benchmarks import across_trial_variance, not_estimated, restated, voxel_score
 from brainscore.metrics.encoding import SklearnRidge, cross_validated_r, held_out_r, ridge
 from brainscore.data.lahner2024 import DEFAULT_SAMPLE_TIMES_MS
 from ._util import (
@@ -363,7 +363,8 @@ def _visual_data(stimuli, reliability_threshold) -> dict:
     target, ceiling = _participant_mean(assembly, ids), None
     if mask is not None:
         target = target[:, mask]
-        ceiling = reliability_on_test_set(assembly)[mask]
+        ceiling = reliability_on_test_set(assembly)
+        ceiling = restated(ceiling, ceiling[mask])
     test = np.isin(np.asarray(ids, dtype=str), test_ids)
     return {'facts': {'n_videos_fitted': int((~test).sum()), 'n_videos_scored': int(test.sum())},
             'stimulus_id': ids, 'test': test, 'target': target, 'ceiling': ceiling, 'mask': mask,
@@ -561,7 +562,9 @@ class Lahner2024BOLDMoments(BenchmarkBase):
         """The reliability on the scored test-set videos per scored voxel, a share of
         variance; ``None`` without a reliability mask (whole cortex and the auditory
         mask report the raw correlation)."""
-        return None if self._reliability_threshold is None else self._ceiling_reliability()[mask]
+        if self._reliability_threshold is None:
+            return None
+        return restated(self._ceiling_reliability(), self._ceiling_reliability()[mask])
 
     def _features(self, subject):
         """``(features (n_videos, n_features), clip_ids, attrs)`` recorded through ``participate``.
