@@ -257,7 +257,7 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
     interval = score_interval(float(raw), ceiling, float(value), interval)
     score = Score(value)
     score.attrs['raw'] = raw if isinstance(raw, Score) else Score(float(raw))
-    shown = ceiling.copy(deep=False)        # the caller keeps its own object, with the mark
+    shown = ceiling.copy(deep=True)         # the caller keeps its own object: its number and its mark
     shown.attrs = {key: said for key, said in ceiling.attrs.items() if key != 'bound_to'}
     score.attrs['ceiling'] = shown
     score.attrs['normalized'] = normalized
