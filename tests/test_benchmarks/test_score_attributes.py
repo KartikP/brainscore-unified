@@ -30,7 +30,7 @@ def test_a_normalized_score_carries_raw_ceiling_and_metric():
     assert all(key in score.attrs for key in COMMON)
     assert float(score) == 0.6 / 0.8
     assert isinstance(score.attrs['raw'], Score) and float(score.attrs['raw']) == 0.6
-    assert score.attrs['ceiling'] is benchmark.ceiling
+    assert float(score.attrs['ceiling']) == 0.8 and score.attrs['ceiling'].attrs['status'] == 'unbiased'
     assert score.attrs['normalized'] is True and score.attrs['metric'] == 'accuracy'
     assert score.attrs['benchmark_version'] == 3
     assert score.attrs['n_items'] == 5
@@ -100,7 +100,7 @@ def _without_statement(ceiling):
     Score(0.8, attrs={'status': 'measured'})])
 def test_a_ceiling_that_does_not_say_what_it_is_is_refused(ceiling):
     for benchmark, passed in ((_benchmark(not_estimated('a stand-in reference')), ceiling), (_benchmark(ceiling), None)):
-        with pytest.raises(ValueError, match=r'does not say what it is .*across_trial_variance.*keep_attrs=True'):
+        with pytest.raises(ValueError, match=r'does not say what it is .*across_trial_variance.*restated\('):
             benchmark_score(benchmark, raw=0.4, metric='r', ceiling=passed)
 
 

@@ -79,7 +79,7 @@ import numpy as np
 import xarray as xr
 
 from brainscore_core.metrics import Score
-from ._ceilings import CEILING_STATUSES, value_interval
+from ._ceilings import CEILING_STATUSES, digest, value_interval
 
 
 # The attributes benchmark_score writes; a caller cannot set them.
@@ -102,6 +102,7 @@ def not_estimated(reference: str) -> Score:
     ceiling = Score(float('nan'))
     ceiling.attrs['status'] = 'not_estimated'
     ceiling.attrs['reference'] = reference
+    ceiling.attrs['bound_to'] = digest(ceiling)
     return ceiling
 
 
@@ -192,7 +193,8 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
     the value is not ``raw / ceiling`` (for example the normalized value of
     :func:`voxel_score`, or a mean over participants); it needs a measured
     ceiling. ``attrs`` cannot hold the attributes this function writes (``normalized``, ``benchmark_version``, ...), and a NaN ceiling
-    must be :func:`not_estimated`.
+    must be :func:`not_estimated`. A ceiling whose number changed after its statement was made is refused: a number
+    that the benchmark derives from a ceiling is ``restated(ceiling, value)``.
 
     With a ceiling that is a lower bound (``across_trial_variance(..., trials_are='participant')``) the score
     states its ``interval``, made from ``raw`` and the ceiling when the value is ``sign(raw) * raw ** 2 / ceiling``. A
@@ -226,12 +228,18 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
         raise ValueError(
             f'the ceiling of {benchmark.identifier} does not say what it is (status {status!r}, not one of '
             f'{list(CEILING_STATUSES)}). Make it with across_trial_variance(trials, trials_are=...), '
-            'reference_ceiling(value, reference) or not_estimated(reference). float(), np.median and arithmetic drop '
-            'what it says: use ceiling.median(keep_attrs=True), or ceiling.copy(data=value) for another value.')
+            'reference_ceiling(value, reference) or not_estimated(reference). float() and np.median drop what it '
+            'says: give a number that you derive from a ceiling as restated(ceiling, value).')
     normalized = status != 'not_estimated'
     if normalized == math.isnan(float(ceiling)):
         raise ValueError(f'the ceiling of {benchmark.identifier} is {float(ceiling)} and says {status!r}: a benchmark '
                          'that measures no ceiling gives not_estimated(reference), and only that one is NaN')
+    if ceiling.attrs.get('bound_to') != digest(ceiling):
+        raise ValueError(
+            f'the statement ({status!r}) of the ceiling of {benchmark.identifier} is not made for its number, '
+            f'{float(ceiling)}: the number changed after the statement was made (arithmetic, a reduction, a selection '
+            'and copy(data=...) can keep the old statement), or the ceiling comes from a score. Give a number that you '
+            'derive from a ceiling as restated(ceiling, value), of brainscore.benchmarks.')
     if value is None:
         value = float(raw) / float(ceiling) if normalized else float(raw)
     elif not normalized:
@@ -239,7 +247,9 @@ def benchmark_score(benchmark, *, raw: float, metric: str, ceiling: Optional[Sco
     interval = score_interval(float(raw), ceiling, float(value), interval)
     score = Score(value)
     score.attrs['raw'] = raw if isinstance(raw, Score) else Score(float(raw))
-    score.attrs['ceiling'] = ceiling
+    shown = ceiling.copy(deep=False)        # the caller keeps its own object, with the mark
+    shown.attrs = {key: said for key, said in ceiling.attrs.items() if key != 'bound_to'}
+    score.attrs['ceiling'] = shown
     score.attrs['normalized'] = normalized
     score.attrs['metric'] = metric
     score.attrs['benchmark_version'] = benchmark.version
@@ -358,7 +368,8 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     table = {} if units is None else {           # checked with the score, as every table (benchmark_score)
         'unit_scores': unit_rows(**voxel_units(r, reliability_per_voxel), **units),
         'unit_rule': voxel_rule(benchmark, reliability_per_voxel is not None)}
-    statement = dict(getattr(reliability_per_voxel, 'attrs', {}))        # what the ceiling is (_ceilings)
+    statement = dict(getattr(reliability_per_voxel, 'attrs', {}))        # what the ceiling is (_ceilings); without
+    # one, benchmark_score refuses the ceiling and names the benchmark
     if reliability_per_voxel is not None:
         reliability_per_voxel = np.asarray(reliability_per_voxel, dtype=float)
     kept = r[counts]
@@ -371,7 +382,8 @@ def voxel_score(benchmark, per_voxel_r, reliability_per_voxel: Optional[np.ndarr
     median_r = float(np.median(kept))
     if reliability_per_voxel is not None:
         reliability = reliability_per_voxel[counts]
-        ceiling = Score(float(np.median(reliability)), attrs=statement)
+        ceiling = float(np.median(reliability))
+        ceiling = Score(ceiling, attrs={**statement, 'bound_to': digest(ceiling)})
         if not float(ceiling) > 0:
             raise ValueError(f'the median reliability of the {kept.size} voxels that count is {float(ceiling):g}: there '
                              'is no ceiling to divide by. Select reliable voxels on rows that are not scored.')

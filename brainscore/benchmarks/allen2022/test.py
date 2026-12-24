@@ -527,7 +527,8 @@ def test_the_ceiling_is_the_reliability_of_the_mean_of_three_and_uses_the_images
     # signal variance 1, noise variance 1: the mean of three has the reliability 0.75
     assert ceilings[0] == pytest.approx(1.0) and ceilings[1] == pytest.approx(0.75, abs=0.03)
     assert ceilings[2] == across_trial_variance(by_repetition[500:, :, 2], trials_are='repetition')   # its complete images
-    assert ceilings.attrs == {'status': 'unbiased', 'estimator': 'across_trial_variance', 'trials': 'repetition'}
+    assert {key: ceilings.attrs[key] for key in ('status', 'estimator', 'trials')} == {
+        'status': 'unbiased', 'estimator': 'across_trial_variance', 'trials': 'repetition'}
     whole = np.nan_to_num(by_repetition)
     assert np.array_equal(ceilings[:2], nsd_benchmark._ceilings(whole)[:2])      # a gap of one vertex moves no other
     opposed = np.stack([signal[:, 0], -signal[:, 0], rng.standard_normal((2000, 3))], axis=1)

@@ -106,6 +106,7 @@ from brainscore_core.extraction_cache import activation_cache_disabled, store_en
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 import pandas as pd
 import xarray as xr
+from brainscore.benchmarks._ceilings import digest
 from brainscore.benchmarks._score import (_text_labels, benchmark_score, checked_rule, join_unit_rows, not_estimated,
                                           score_interval, unit_rows)
 
@@ -588,7 +589,8 @@ class VoxelBenchmark(BenchmarkBase):
         measured = len(intervals) == len(ceilings)     # else no ceiling: the raw score, benchmark.ceiling not_estimated()
         if intervals and not measured:
             raise ValueError(f'some participants of {self.identifier} have a ceiling and some none: {ceilings}')
-        statements = [dict(getattr(ceiling, 'attrs', {})) for ceiling in ceilings]
+        statements = [{key: said for key, said in getattr(ceiling, 'attrs', {}).items() if key != 'bound_to'}
+                      for ceiling in ceilings]          # bound_to: the number of one participant
         if any(statement != statements[0] for statement in statements):
             raise ValueError(f'the ceilings of the participants of {self.identifier} state different things: '
                              f'{statements}')
@@ -603,9 +605,10 @@ class VoxelBenchmark(BenchmarkBase):
             form.update(unit_scores=join_unit_rows(rows), unit_rule=dict(self._unit_rule))
         if self._run_state.path is not None:
             form['neural_response'] = self._direct_record()
+        ceiling = float(np.mean([float(ceiling) for ceiling in ceilings])) if measured else None
         return benchmark_score(
             self, value=float(np.mean(values)) if measured else None, raw=float(np.mean(raws)),
-            ceiling=Score(float(np.mean([float(ceiling) for ceiling in ceilings])), attrs=statements[0]) if measured else None,
+            ceiling=Score(ceiling, attrs={**statements[0], 'bound_to': digest(ceiling)}) if measured else None,
             metric=self._metric,
             participants=sorted(fitted),
             per_participant=by_participant, region=self._region, **form,

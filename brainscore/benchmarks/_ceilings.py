@@ -8,10 +8,16 @@ number is, in its ``attrs``:
 - ``status``: ``'unbiased'`` or ``'lower_bound'`` (a reliability), ``'reference'``, ``'not_estimated'``;
 - ``estimator``: ``'across_trial_variance'``, on a reliability;
 - ``trials``: ``'repetition'`` or ``'participant'``, on a reliability;
-- ``reference``: what the number or the raw value is read against, on the other two.
+- ``reference``: what the number or the raw value is read against, on the other two;
+- ``bound_to``: a digest of the numbers that the statement is made for (:func:`digest`). Arithmetic on a later xarray
+  and ``copy(data=...)`` keep the statement on another number; ``benchmark_score`` then refuses the ceiling. The
+  ceiling on a score does not show this mark.
+
+:func:`restated` puts the statement on a number that a benchmark derives from the estimates, such as their median.
 
 A score whose ceiling is a ``lower_bound`` states an ``interval`` (:func:`value_interval`).
 """
+import hashlib
 import math
 from numbers import Real
 
@@ -27,6 +33,12 @@ CEILING_STATUSES = (*_STATUS.values(), 'reference', 'not_estimated')      # benc
 _BLOCK = 512        # units computed at a time: the float64 copies of the trials hold one block
 
 
+def digest(values) -> str:
+    """The first 16 hex characters of the SHA-256 of ``values`` (one number, or one for each unit) as float64, in C
+    order: the ``bound_to`` of a ceiling."""
+    return hashlib.sha256(np.asarray(values, dtype=np.float64).tobytes()).hexdigest()[:16]
+
+
 def across_trial_variance(trials, *, trials_are: str) -> Score:
     """The reliability of the mean over the trials, for each unit: the share of the variance of the target that is not
     noise, estimated from the variance across the trials (Maier et al. 2026, eq. 61 and 62, without the root).
@@ -40,8 +52,8 @@ def across_trial_variance(trials, *, trials_are: str) -> Score:
     Returns:
         A ``Score`` with one value from 0 to 1 for each unit (one number for one unit) and the statement of the ceiling
         in its ``attrs`` (module docstring). It is a share of variance: a correlation r against the target is read as
-        ``sign(r) * r ** 2 / F``. For many units take the median, ``F.median(keep_attrs=True)``, never the mean: the
-        values stop at 0, so the mean of weak units is too high.
+        ``sign(r) * r ** 2 / F``. For many units take the median, ``restated(F, F.median())``, never the mean: the values
+        stop at 0, so the mean of weak units is too high.
 
     With x the trials less their mean over the rows, n trials and T rows: ``noise`` is the variance over the trials
     (n - 1), averaged over the rows; ``total`` the variance over the rows (T) of the mean over the trials; ``F = max(0,
@@ -73,7 +85,8 @@ def across_trial_variance(trials, *, trials_are: str) -> Score:
         with np.errstate(divide='ignore', invalid='ignore'):
             reliability[first:first + _BLOCK] = np.where(total > 0, np.maximum(0, 1 - noise / (n * total)), 0)
     ceiling = Score(reliability[0]) if trials.ndim == 2 else Score(reliability, dims=['unit'])
-    ceiling.attrs.update(status=_STATUS[trials_are], estimator='across_trial_variance', trials=trials_are)
+    ceiling.attrs.update(status=_STATUS[trials_are], estimator='across_trial_variance', trials=trials_are,
+                         bound_to=digest(ceiling))
     return ceiling
 
 
@@ -88,8 +101,36 @@ def reference_ceiling(value: float, reference: str) -> Score:
         raise ValueError(f'the value of a reference is one finite number; got {value!r}. With no number to divide by, '
                          'give not_estimated(reference)')
     ceiling = Score(float(value))
-    ceiling.attrs.update(status='reference', reference=reference)
+    ceiling.attrs.update(status='reference', reference=reference, bound_to=digest(ceiling))
     return ceiling
+
+
+def restated(ceiling: Score, value) -> Score:
+    """``value`` with the statement of ``ceiling``: the ceiling for a number that the benchmark derives from the
+    estimates, such as ``restated(F, F.median())``, the mean of the medians of the folds or a selection ``F[mask]``.
+
+    ``value`` is one number, or one for each unit. ``benchmark_score`` refuses a ceiling whose number changed after its
+    statement was made, so each step from the estimates to another number is a call of this function. ``ceiling`` does
+    not change.
+
+    Limits: this function does not check that ``value`` is a correct reduction of the estimates, or that it comes from
+    them at all. It makes the step visible in the code of the benchmark, where a reviewer can see it. A selection has
+    other numbers than the whole, so a benchmark that scores a selection restates it.
+    """
+    statement = dict(getattr(ceiling, 'attrs', {}))
+    if statement.get('status') not in CEILING_STATUSES:
+        raise ValueError(f'the first argument of restated is a ceiling that says what it is (status '
+                         f'{statement.get("status")!r}, not one of {list(CEILING_STATUSES)}): the result of '
+                         'across_trial_variance(trials, trials_are=...) or reference_ceiling(value, reference). '
+                         'float(), np.median and np.asarray drop what it says: give the ceiling itself')
+    numbers = np.asarray(value)
+    if numbers.ndim > 1 or not numbers.size or numbers.dtype.kind not in 'fiu' or not np.isfinite(numbers).all():
+        raise ValueError(f'the value of a restated ceiling is one finite number, or one for each unit; got {value!r}. '
+                         'With no number to divide by, give not_estimated(reference)')
+    numbers = numbers.astype(np.float64)
+    stated = Score(numbers, dims=['unit']) if numbers.ndim else Score(float(numbers))
+    stated.attrs.update(statement, bound_to=digest(numbers))
+    return stated
 
 
 def value_interval(raw: float, ceiling: float) -> tuple:

@@ -16,10 +16,10 @@ benchmark is a `VoxelBenchmark` built with the parts of its data set. A benchmar
 result of each unit in one table, `unit_scores`; `region_score(score, mask)` gives its number from the table, on
 every unit or on the units of a mask.
 """
-from ._ceilings import across_trial_variance, reference_ceiling  # noqa: F401
+from ._ceilings import across_trial_variance, reference_ceiling, restated  # noqa: F401
 from ._score import (benchmark_score, chosen_labels, not_estimated, region_score,  # noqa: F401
                      voxel_score)
 from ._voxel_benchmark import VoxelBenchmark  # noqa: F401
 
 __all__ = ['across_trial_variance', 'benchmark_score', 'chosen_labels', 'not_estimated', 'reference_ceiling',
-           'region_score', 'voxel_score', 'VoxelBenchmark']
+           'region_score', 'restated', 'voxel_score', 'VoxelBenchmark']

@@ -4,6 +4,7 @@ It carries every attribute a real benchmark always has (``BenchmarkBase``:
 ``identifier``, ``version``, ``ceiling``, ``parent``, ``bibtex``), so a score builder
 that starts to read one more of them does not break the tests that use it.
 """
+from brainscore.benchmarks._ceilings import digest
 from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.metrics import Score
 
@@ -11,7 +12,8 @@ from brainscore_core.metrics import Score
 def stated(value) -> Score:
     """A ceiling of ``value`` (one number, or one for each unit) that says what it is, as the ceiling of a benchmark
     from repeated trials does."""
-    return Score(value, attrs={'status': 'unbiased', 'estimator': 'across_trial_variance', 'trials': 'repetition'})
+    return Score(value, attrs={'status': 'unbiased', 'estimator': 'across_trial_variance', 'trials': 'repetition',
+                               'bound_to': digest(value)})
 
 
 class StandInBenchmark(BenchmarkBase):

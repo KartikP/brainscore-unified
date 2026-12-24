@@ -103,7 +103,7 @@ from brainscore_core.streaming import StreamEvent
 from brainscore_core.supported_data_standards.brainio.assemblies import (
     NeuroidAssembly)
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-from brainscore.benchmarks import across_trial_variance
+from brainscore.benchmarks import across_trial_variance, restated
 
 # Six images, each shown twice: made-up IT data (6 images x 2 trials x 2 sites)
 ids = [f'image{i}' for i in range(6)]
@@ -147,7 +147,8 @@ class Counter(Subject):
 import brainscore
 
 # One reliability for each site, and their median
-ceiling = across_trial_variance(trials, trials_are='repetition').median(keep_attrs=True)
+reliability = across_trial_variance(trials, trials_are='repetition')
+ceiling = restated(reliability, reliability.median())
 benchmark = MyITBenchmark(stimuli=stimuli, measured=measured,
                           metric=correlation, ceiling=ceiling)
 score = brainscore.score(Counter(), benchmark)

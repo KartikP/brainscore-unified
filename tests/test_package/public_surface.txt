@@ -40,6 +40,7 @@ brainscore | brainscore.benchmarks | chosen_labels
 brainscore | brainscore.benchmarks | not_estimated
 brainscore | brainscore.benchmarks | reference_ceiling
 brainscore | brainscore.benchmarks | region_score
+brainscore | brainscore.benchmarks | restated
 brainscore | brainscore.benchmarks | voxel_score
 brainscore | brainscore.brainscore_model | BrainScoreModel
 brainscore | brainscore.capabilities | Capability

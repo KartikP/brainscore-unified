@@ -20,7 +20,7 @@ from brainscore_core.benchmarks import BenchmarkBase
 from brainscore_core.metrics import Score
 from brainscore_core.streaming_helpers import neural_response
 from brainscore import load_metric
-from brainscore.benchmarks import across_trial_variance, benchmark_score
+from brainscore.benchmarks import across_trial_variance, benchmark_score, restated
 
 from .standin_data import BIBTEX, load_assembly   # TODO: your data package
 
@@ -49,8 +49,9 @@ class YourBenchmark(BenchmarkBase):
         # value (normalized=False), which is not comparable to a ceiled score.
         rows, shown = trials.transpose('presentation', 'neuroid').values, trials['stimulus_id'].values
         by_stimulus = np.stack([rows[shown == stimulus] for stimulus in np.unique(shown)])
+        reliability = across_trial_variance(by_stimulus, trials_are='repetition')
         super().__init__(identifier='your-benchmark',
-                         ceiling=across_trial_variance(by_stimulus, trials_are='repetition').median(keep_attrs=True),
+                         ceiling=restated(reliability, reliability.median()),
                          version=1,
                          parent='neural',            # 'neural' | 'behavior' | 'engineering'
                          bibtex=BIBTEX)
