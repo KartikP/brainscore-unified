@@ -296,8 +296,11 @@ def _commands(tmp_path: Path, *arguments, phases=INSTALL_PHASES, files=None, com
     return log.read_text().splitlines(), result
 
 
-def _expected(*, constraints=CONSTRAINTS, torch='2.6.0', torchvision='0.21.0', index=CPU_INDEX, setuptools='68.2.2',
+def _expected(*, constraints=CONSTRAINTS, torch=None, torchvision=None, index=CPU_INDEX, setuptools='68.2.2',
               instrumentation='unified/install/openpi-instrumentation-tests.txt'):
+    """The commands of ``INSTALL_PHASES``; without a torch version, those of ``v2-constraints.txt``."""
+    present = _pins(ROOT / 'install' / 'v2-constraints.txt')
+    torch, torchvision = torch or present['torch'], torchvision or present['torchvision']
     pip, wheel = 'python -m pip', 'python -m build --wheel --no-isolation --outdir'
     client = (f'{pip} install --no-deps openpi-client @ git+https://github.com/Physical-Intelligence/openpi.git@'
               f'{OPENPI_REVISION}#subdirectory=packages/openpi-client')
@@ -327,10 +330,13 @@ def test_a_choice_reaches_each_install_command(tmp_path, by_option):
     choice = {'constraints': 'install/other.txt', 'torch-index': 'https://example.org/whl', 'setuptools': '82.0.1'}
     options = [part for name, value in choice.items() for part in (f'--{name}', value)] if by_option else []
     env = {} if by_option else {f'UMI_{name.replace("-", "_").upper()}': value for name, value in choice.items()}
+    # Versions that no list of the checkout has, so the script must write a changed OpenPI list.
+    present = _pins(ROOT / 'install' / 'v2-constraints.txt')
+    torch, torchvision = (f'{present[name]}.1' for name in ('torch', 'torchvision'))
     commands, result = _commands(tmp_path, *options, **env, files={
-        'install/other.txt': 'numpy==2.5.5\ntorch==2.16.0  # a comment\ntorchvision==0.29.2\n'})
+        'install/other.txt': f'numpy==2.5.5\ntorch=={torch}  # a comment\ntorchvision=={torchvision}\n'})
     assert result.returncode == 0, result.stderr
-    assert commands == _expected(constraints='unified/install/other.txt', torch='2.16.0', torchvision='0.29.2',
+    assert commands == _expected(constraints='unified/install/other.txt', torch=torch, torchvision=torchvision,
                                  index='https://example.org/whl', setuptools='82.0.1',
                                  instrumentation=f'{tmp_path}/work/qualification/openpi-requirements/{OPENPI_LISTS[1]}')
 

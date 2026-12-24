@@ -58,11 +58,14 @@ def execute(source: Path, destination: Path, timeout: int) -> None:
         if cell.cell_type == 'code':
             cell.outputs = []
             cell.execution_count = None
-    # Match the CPU pytest profile without changing the tutorial source.
+    # Match the CPU pytest profile without changing the tutorial source. The MPS check is cached, as the
+    # function of torch: torch 2.16 reads its __wrapped__.
     notebook.cells.insert(0, nbformat.v4.new_code_cell(
+        'import functools\n'
         'import torch\n'
         'torch.cuda.is_available = lambda: False\n'
-        'torch.backends.mps.is_available = lambda: False\n'
+        'torch.backends.mps.is_available = functools.cache(lambda: False)\n'
+        'del functools\n'  # a tutorial must import it itself
         'torch.set_num_threads(1)\n',
         metadata={'tags': ['umi-validation-setup']},
     ))
