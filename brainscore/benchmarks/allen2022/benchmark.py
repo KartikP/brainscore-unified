@@ -163,7 +163,7 @@ import xarray as xr
 
 from brainscore_core.metrics import per_unit_pearson
 from brainscore import load_dataset, load_stimulus_set
-from brainscore.benchmarks import VoxelBenchmark, across_trial_variance, voxel_score
+from brainscore.benchmarks import VoxelBenchmark, across_trial_variance, restated, voxel_score
 from brainscore.data import allen2022 as nsd_data_plugin
 from brainscore.metrics.encoding import (
     banded_ridge, banded_ridge_bytes, banded_ridge_stated, layer_products)
@@ -823,7 +823,7 @@ def _signed_r_squared_over_ceiling(benchmark, r, part) -> tuple:
     value, median_r, ceiling = (float(np.mean([float(fold[index]) for fold in folds])) for index in range(3))
     part['significant'] = _significant(r[:N_FOLDS], part['n_images_with_data'], part['selected'])
     part['regions'] = _region_values(benchmark, r[:N_FOLDS], part['ceiling'][:N_FOLDS], part)
-    return value, median_r, part['ceiling'][0, 0].copy(data=ceiling), {**part['regions'], **_significance(part),
+    return value, median_r, restated(part['ceiling'][0, 0], ceiling), {**part['regions'], **_significance(part),
         'ceiling': ceiling, 'fold_values': part['values'][:N_FOLDS], 'fold_median_r': [fold[1] for fold in folds],
         'fold_ceilings': [float(fold[2]) for fold in folds],
         'median_of_vertex_values': float(np.mean([fold[3]['median_of_vertex_values'] for fold in folds])),
@@ -919,7 +919,7 @@ def _value_of_one_fit(benchmark, r, ceilings, selected) -> tuple:
     own = kept & (ceilings > 0)
     with np.errstate(invalid='ignore', divide='ignore'):
         of_vertex = np.sign(r[own]) * r[own] ** 2 / ceilings[own]
-    return float(np.sign(median_r)) * median_r ** 2 / ceiling, median_r, statement.copy(data=ceiling), {
+    return float(np.sign(median_r)) * median_r ** 2 / ceiling, median_r, restated(statement, ceiling), {
         'ceiling': ceiling, 'n_vertices_scored': score.attrs['n_voxels_scored'],
         'median_of_vertex_values': float(np.median(of_vertex)) if own.any() else float('nan'),
         'n_vertices_with_own_ceiling': int(own.sum())}

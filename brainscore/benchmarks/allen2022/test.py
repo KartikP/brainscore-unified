@@ -545,7 +545,7 @@ def test_a_negative_median_r_gives_a_negative_value_and_a_missing_test_response_
     r = np.array([-0.3, -0.2, -0.4, np.nan])
     value, median_r, ceiling, facts = nsd_benchmark._value_of_one_fit(
         Stand(), r, Score([0.5, 0.0, 0.5, 0.5], dims=['unit'], attrs={'status': 'unbiased'}), np.ones(4, dtype=bool))
-    assert float(ceiling) == 0.5 and ceiling.attrs == {'status': 'unbiased'}
+    assert float(ceiling) == 0.5 and ceiling.attrs['status'] == 'unbiased'
     assert median_r == pytest.approx(-0.3) and value == pytest.approx(-0.09 / 0.5)
     # each vertex by its own ceiling: the vertex with a ceiling of 0 has no value
     assert facts['median_of_vertex_values'] == pytest.approx(np.median([-0.09 / 0.5, -0.16 / 0.5]))
