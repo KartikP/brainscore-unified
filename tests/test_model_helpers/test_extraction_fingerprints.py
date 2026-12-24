@@ -1,4 +1,5 @@
 """Cache contract tests: only test-created temporary entries are ever enabled."""
+import functools
 import inspect
 import logging
 
@@ -208,7 +209,7 @@ def test_real_text_cache_preserves_values_and_pereira_context(language_pair, iso
 def test_legacy_extractor_hooks_preprocessing_and_dtype(monkeypatch, isolated_cache):
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
     monkeypatch.setattr(torch.cuda, 'is_available', lambda: False)
-    monkeypatch.setattr(torch.backends.mps, 'is_available', lambda: False)
+    monkeypatch.setattr(torch.backends.mps, 'is_available', functools.cache(lambda: False))
     wrapper = PytorchWrapper(torch.nn.Linear(2, 2), lambda x: x, identifier='cache-fixture')
     helper = wrapper._extractor
     isolated_cache(helper._from_paths_stored)
@@ -250,7 +251,7 @@ def test_layer_pca_configuration_and_lazy_state(monkeypatch):
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
     from brainscore_vision.model_helpers.activations.pca import LayerPCA
     monkeypatch.setattr(torch.cuda, 'is_available', lambda: False)
-    monkeypatch.setattr(torch.backends.mps, 'is_available', lambda: False)
+    monkeypatch.setattr(torch.backends.mps, 'is_available', functools.cache(lambda: False))
     wrapper = PytorchWrapper(torch.nn.Linear(2, 2), lambda x: x, identifier='cache-fixture')
     helper = wrapper._extractor
     before = fingerprint(helper.cache_config())
