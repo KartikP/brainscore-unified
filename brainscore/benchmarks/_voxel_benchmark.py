@@ -60,8 +60,9 @@ every such benchmark; the parts do the steps that belong to one data set:
 5. ``value(benchmark, r, part)`` returns ``(value, median r, ceiling, facts)`` of the participant; ``value``
    and ``ceiling`` are both ``None`` when the benchmark measures no ceiling, else both numbers. The ceiling keeps the
    statement of the function that made it (``score.attrs['ceiling']`` of ``voxel_score``; the same for every
-   participant): the score states it. With a lower bound (participants as trials), a value that is a mean over folds
-   gives the same means of its two ends as ``interval`` in the facts. The participant's
+   participant): the score states it. A ceiling whose number changed after its statement was made is refused: give a
+   number that you derive as ``restated(ceiling, number)``. With a lower bound (participants as trials), a value that
+   is a mean over folds gives the same means of its two ends as ``interval`` in the facts. The participant's
    facts give the median r as ``raw_name`` (``median_r`` by default; for example ``mean_r`` for a benchmark whose
    raw value of a participant is a mean).
 6. The benchmark value is the mean of the values of the participants that count (the mean of their median r
@@ -107,8 +108,8 @@ from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidA
 import pandas as pd
 import xarray as xr
 from brainscore.benchmarks._ceilings import digest
-from brainscore.benchmarks._score import (_text_labels, benchmark_score, checked_rule, join_unit_rows, not_estimated,
-                                          score_interval, unit_rows)
+from brainscore.benchmarks._score import (_text_labels, benchmark_score, checked_rule, checked_status, join_unit_rows,
+                                          not_estimated, participant_score, score_interval, unit_rows)
 
 
 class VoxelBenchmark(BenchmarkBase):
@@ -566,10 +567,13 @@ class VoxelBenchmark(BenchmarkBase):
             r, fit_facts = (self._fit(features, part_layers, part) if self._run_state.path is None
                             else self._direct_step(participant, features, part_layers, part))
             del features
-            value, median_r, ceiling, facts = self._value(self, r, part)
+            with participant_score():       # the ceiling of voxel_score keeps its mark for the check below
+                value, median_r, ceiling, facts = self._value(self, r, part)
             if (value is None) != (ceiling is None):
                 raise ValueError(f'{self.identifier}, {participant}: a value and a ceiling are both given or both '
                                  f'absent; got value {value} and ceiling {ceiling}.')
+            if ceiling is not None:
+                checked_status(self, ceiling)
             entry = {**part['facts'], **fit_facts}
             if value is not None:
                 entry['value'] = value

@@ -343,7 +343,7 @@ def test_a_median_ceiling_that_overflows_to_inf_is_refused(dtype):
         benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=table, unit_rule=_allen_rule())
     if dtype == np.float64:          # voxel_score takes the median in float64: a float32 maximum does not overflow
         with pytest.raises(ValueError, match='is inf: no ceiling to divide by'):
-            voxel_score(_stand_in(), np.array([0.25, 0.75]), np.array([top, top]),
+            voxel_score(_stand_in(), np.array([0.25, 0.75]), stated(np.array([top, top])),
                         units={'participant': 'p', 'space': 's', 'index': [0, 1]})
     table = _rows('subj01', np.array([0.25, 0.75, 0.5], dtype=dtype), counted=True, space='fsaverage',
                   ceiling=np.array([top, top, 0.4], dtype=dtype), index=np.arange(3))
@@ -395,7 +395,7 @@ def test_every_path_to_a_table_checks_it_with_the_score():
     from tests.test_benchmarks.test_voxel_benchmark import _data, _fit, _model, _stimuli, _value
     top = np.finfo(np.float64).max
     with pytest.raises(ValueError, match='is inf: no ceiling to divide by'):
-        voxel_score(_stand_in(), np.array([0.2, 0.4]), np.array([top, top]),
+        voxel_score(_stand_in(), np.array([0.2, 0.4]), stated(np.array([top, top])),
                     units={'participant': 'p', 'space': 'fsaverage5', 'index': [0, 1]})
     benchmark = VoxelBenchmark(
         'made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data, fit=_fit, value=_value,

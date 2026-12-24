@@ -323,7 +323,7 @@ def _value(benchmark, r, part) -> tuple:
         at = (part['time_ms'] == time) & part['counts']
         finite = at & np.isfinite(r)
         if finite.any() and np.median(np.asarray(part['ceiling'])[finite]) > 0:        # else no ceiling at this time
-            score = voxel_score(benchmark, r[at], part['ceiling'][at])
+            score = voxel_score(benchmark, r[at], restated(part['ceiling'], part['ceiling'][at]))
             course[int(time)] = (float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), int(at.sum()))
     if not course:
         counted = np.isfinite(r) & part['counts']

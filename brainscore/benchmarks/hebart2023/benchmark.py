@@ -39,10 +39,9 @@ from functools import lru_cache, partial
 
 import numpy as np
 import pandas as pd
-import xarray as xr
 
 from brainscore import load_stimulus_set
-from brainscore.benchmarks import VoxelBenchmark, reference_ceiling, voxel_score
+from brainscore.benchmarks import VoxelBenchmark, reference_ceiling, restated, voxel_score
 from brainscore.data.hebart2023 import data as things_fmri
 from brainscore.metrics.encoding import (banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r,
                                          layer_products)
@@ -239,8 +238,8 @@ def _value(benchmark, r, part) -> tuple:
     """sign(m) m^2 / C over the counted voxels (step 5), as ``region_score`` makes it from the table."""
     rows = counted(r, part)
     ceilings = part['ceiling'][rows]
-    stated = reference_ceiling(np.median(ceilings), CEILING).attrs if rows.any() else {}    # none: voxel_score says so
-    score = voxel_score(benchmark, r[rows], xr.DataArray(ceilings, dims=['unit'], attrs=stated))
+    stated = restated(reference_ceiling(np.median(ceilings), CEILING), ceilings) if rows.any() else None
+    score = voxel_score(benchmark, r[rows], stated)         # no voxel: voxel_score says so
     ceiling = score.attrs['ceiling']
     part['unit'] = score.attrs['unit']
     part['median_of_voxel_values'] = score.attrs['median_of_voxel_values']
