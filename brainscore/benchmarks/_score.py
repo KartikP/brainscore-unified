@@ -79,6 +79,7 @@ import numpy as np
 import xarray as xr
 
 from brainscore_core.metrics import Score
+from brainscore._xarray_forms import text_labels
 from ._ceilings import CEILING_STATUSES, value_interval
 
 
@@ -457,7 +458,7 @@ def _unit_array(name: str, value, shape: tuple, kinds: str, expected: str) -> np
     array = np.asarray(value)
     # Text also comes as objects, and as the variable-width text of numpy 2 ('T': a label of a pandas 3 table).
     if array.dtype.kind in 'OT' and kinds == 'U' and array.size and all(isinstance(item, str) for item in array.flat):
-        array = array.astype(object).astype(str)        # numpy 2 casts 'T' to a fixed width only through objects
+        array = text_labels(array)
     if array.shape != shape:
         raise ValueError(f'{name} holds {expected}, the shape {shape}; got the shape {array.shape}')
     if array.dtype.kind not in kinds:

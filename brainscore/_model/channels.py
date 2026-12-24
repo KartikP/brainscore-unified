@@ -33,6 +33,7 @@ from typing import Dict, List, Sequence, Tuple
 from brainscore_core.io_catalog import canonical_modality
 from brainscore_core.compatibility import ExecutionNotFeasibleError
 import numpy as np
+from brainscore._xarray_forms import text_labels
 from . import parts
 from .dispatch import extractor_for, one_call_per_extractor, record
 from .recording import region_modality, region_selector
@@ -274,7 +275,7 @@ def check_layer_provenance(model, output, region: str, part=None) -> None:
         raise ValueError(
             f"Neural output for region {region!r} has a 'layer' coordinate with dims "
             f"{layer.dims}; expected ('neuroid',).")
-    labels = set(np.asarray(layer.values).astype(str).tolist())
+    labels = set(text_labels(layer.values).tolist())
     unknown = labels - allowed
     if unknown:
         raise ValueError(
