@@ -38,7 +38,8 @@ _REMEDY = {
     '5.12': 'send begin and end on the control channel; a benchmark does not call reset() on its subject',
     '7.4': 'name regions; the subject maps them to its layers',
     '5.13': ('make it with across_trial_variance(trials, trials_are=...), reference_ceiling(value, reference) or '
-             'not_estimated(reference) of brainscore.benchmarks'),
+             'not_estimated(reference) of brainscore.benchmarks; a number that you derive from a ceiling is '
+             'restated(ceiling, value)'),
     'TODO': 'fill it in, or remove it: a registered plugin has no open place of a template',
     'voxel unit': 'pass the reliability to voxel_score; do not take its square root',
     '11.4 key': "write <kind>_registry['<identifier>'] = <factory> with a literal identifier, one line for each",

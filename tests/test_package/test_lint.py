@@ -125,7 +125,7 @@ def test_a_typed_ceiling_is_found_in_each_place_that_the_rules_page_names(tmp_pa
              'super().__init__(ceiling=0.8)', 'super().__init__(ceiling=None if c is None else Score(c))',
              'self.ceiling = Score(1.0)', 'self._ceiling = 0.7', 'ceiling = Score(np.median(c))']
     allowed = ['super().__init__(ceiling=None)', 'self._ceiling = None', "self.ceiling = reference_ceiling(c, 'people')",
-               'ceiling = across_trial_variance(trials, trials_are=kind).median(keep_attrs=True)', "rule(ceiling='none')",
+               'ceiling = restated(reliability, reliability.median())', "rule(ceiling='none')",
                'super().__init__(ceiling=self.measured(0.8))']
     lines = ['class Good:', '    ceiling = Score(1.0)', '    def __init__(self):',
              *(f'        {line}' for line in found + allowed), 'class Other:', '    def ceiling(self):',

@@ -34,7 +34,7 @@ import numpy as np
 import pandas as pd
 import brainscore
 from brainscore import data_registry, stimulus_set_registry
-from brainscore.benchmarks import across_trial_variance
+from brainscore.benchmarks import across_trial_variance, restated
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
@@ -94,7 +94,8 @@ responses = NeuroidAssembly(trials, dims=['presentation', 'neuroid'],
                                     'neuroid_id': ('neuroid', ['n0', 'n1', 'n2', 'n3']),
                                     'region': ('neuroid', ['IT'] * 4)})
 by_image = np.stack([trials[np.array(ids * 4) == image] for image in ids])      # images x trials x sites
-ceiling = across_trial_variance(by_image, trials_are='repetition').median(keep_attrs=True)
+reliability = across_trial_variance(by_image, trials_are='repetition')          # one for each site
+ceiling = restated(reliability, reliability.median())
 target = responses.multi_groupby(['stimulus_id', 'object_name']).mean(dim='presentation')
 print(target.shape, round(float(ceiling), 2))     # one row per image
 # (6, 4) 0.96
