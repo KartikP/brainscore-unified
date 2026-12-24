@@ -203,8 +203,10 @@ class PayloadCodec:
             import pandas as pd
             from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
             classes = {'DataFrame': pd.DataFrame, 'StimulusSet': StimulusSet}
-            result = classes[value['$frame']](self.decode(value['data']),
-                        columns=self.decode(value['columns']), index=self.decode(value['index']))
+            data = self.decode(value['data'])
+            # Objects stay objects until each column gets its dtype: pandas 3 else reads text and turns None into NaN.
+            result = classes[value['$frame']](data, columns=self.decode(value['columns']),
+                        index=self.decode(value['index']), dtype=object if data.dtype.hasobject else None)
             for column, dtype in zip(result.columns, value.get('dtypes', [])):
                 result[column] = result[column].astype(dtype)
             result.attrs.update(self.decode(value['attrs']))

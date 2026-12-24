@@ -314,7 +314,7 @@ class TowersExtractor:
             values = np.asarray(response.transpose('presentation', *steps, 'neuroid').values)
             if steps:
                 values = values.mean(axis=1)
-            labels = np.asarray(response['layer'].values).astype(str)
+            labels = np.array([str(label) for label in response['layer'].values], dtype=str)
             for layer in asked:
                 per_layer[f'{tower}/{layer}'] = values[:, labels == layer]
         neuroid = {}

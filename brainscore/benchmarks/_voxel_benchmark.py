@@ -106,8 +106,8 @@ from brainscore_core.extraction_cache import activation_cache_disabled, store_en
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 import pandas as pd
 import xarray as xr
-from brainscore.benchmarks._score import (benchmark_score, checked_rule, join_unit_rows, not_estimated, score_interval,
-                                          unit_rows)
+from brainscore.benchmarks._score import (_text_labels, benchmark_score, checked_rule, join_unit_rows, not_estimated,
+                                          score_interval, unit_rows)
 
 
 class VoxelBenchmark(BenchmarkBase):
@@ -467,7 +467,7 @@ class VoxelBenchmark(BenchmarkBase):
             elif any(not np.array_equal(units[name], places[name]) for name in units):
                 raise ValueError(f'{channel}: the units of the session of {stimuli.identifier} differ in identity, '
                                  'order or count from those of the first session')
-            ids = np.asarray(response_stimulus_ids(response, stimuli['stimulus_id'])).astype(str)
+            ids = _text_labels(response_stimulus_ids(response, stimuli['stimulus_id']))
             blocks.append(np.asarray(response.values)[_rows(
                 ids, stimuli['stimulus_id'], 'the response (a response answers every stimulus shown)')])
         self._run_state.heads = 'group' if units['participant'] is None else 'own'
@@ -661,11 +661,12 @@ def _response_units(response, space: str, channel: str) -> dict:
     if spaces is None or index is None or index.dtype.kind not in 'iu':
         raise ValueError(f'{channel}: a direct response names the place of each unit on neuroid: space (a name) and '
                          'index (integers)')
-    if set(spaces.astype(str)) != {space}:
-        raise ValueError(f'{channel}: the units of the response are in {sorted(set(spaces.astype(str).tolist()))}; the '
+    spaces = _text_labels(spaces)
+    if set(spaces) != {space}:
+        raise ValueError(f'{channel}: the units of the response are in {sorted(set(spaces.tolist()))}; the '
                          f'subject declares {_UNITS}{space}')
     participant = coordinate('participant')
-    return {'participant': None if participant is None else participant.astype(str), 'space': spaces.astype(str),
+    return {'participant': None if participant is None else _text_labels(participant), 'space': spaces,
             'index': index.astype(np.int64)}
 
 
@@ -706,7 +707,7 @@ def _add_response(response, stimuli, positions, add) -> Optional[int]:
     A response with a value that is not a number never reaches here: the session refuses it (the channel catalog of
     core), so the mean skips none."""
     from brainscore.presentation import response_stimulus_ids     # each stimulus shown, answered once
-    ids = np.asarray(response_stimulus_ids(response, stimuli['stimulus_id'])).astype(str)
+    ids = _text_labels(response_stimulus_ids(response, stimuli['stimulus_id']))
     # Limit: for a response with a time axis, the mean over time of a response that comes in parts can differ in the
     # last digits of a 32-bit number from the mean of a whole response, because the order of the sum depends on the
     # memory layout; the value of a video or sound model can so differ in its last digits between machines with
@@ -719,7 +720,7 @@ def _add_response(response, stimuli, positions, add) -> Optional[int]:
         response = response.mean('time_bin')
     response = response.transpose('presentation', 'neuroid')
     try:                        # a coordinate, or a level of the neuroid index
-        layers = np.asarray(response['layer'].values).astype(str)
+        layers = _text_labels(response['layer'].values)
     except KeyError:
         layers = np.full(response.sizes['neuroid'], 'response')
     rows = _rows(ids, stimuli['stimulus_id'], 'the response (a response answers every stimulus shown)')

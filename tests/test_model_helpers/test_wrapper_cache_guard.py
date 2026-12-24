@@ -441,10 +441,12 @@ def reduced(assembly) -> np.ndarray:
 
 
 def _same_coordinate(recorded, actual) -> bool:
-    """Equal dims, labels and dtype. On a later xarray, object against a fixed-width text dtype is equal too; two
-    different widths are not."""
+    """Equal dims, labels and dtype. On a later xarray, object against another text dtype is equal too: a fixed width,
+    or the variable width of numpy 2 (``StringDType``), which that xarray gives a text column of pandas 3 (vision puts
+    the columns of a stimulus set on the assembly as they are). Two different widths are not equal."""
     (dims, dtype, labels), (other_dims, other_dtype, other_labels) = recorded, actual
-    one_is_object = 'object' in (dtype, other_dtype) and any(d.startswith('<U') for d in (dtype, other_dtype))
+    one_is_object = 'object' in (dtype, other_dtype) and any(
+        d.startswith(('<U', 'StringDType(')) for d in (dtype, other_dtype))
     return (dims == other_dims and labels == other_labels
             and (dtype == other_dtype or (later_xarray() and one_is_object)))
 
@@ -454,7 +456,8 @@ def same(recorded: dict, actual: dict, tolerance=None, loose=None) -> bool:
     the other values exactly.
 
     The digests were recorded on xarray 2022.3.0, where a text level of a MultiIndex has dtype object. On a later
-    xarray it has a fixed-width text dtype, with equal labels. Only there, the two dtypes count as equal
+    xarray it has a fixed-width text dtype, or ``StringDType`` on pandas 3, with equal labels. Only there, the dtypes
+    count as equal
     (``_same_coordinate``)."""
     coords, others = recorded['coords'], actual['coords']
     if coords.keys() != others.keys() or not all(_same_coordinate(coords[name], others[name]) for name in coords):
@@ -483,7 +486,10 @@ def test_only_the_text_dtype_of_a_coordinate_may_differ_and_only_on_a_later_xarr
         assert same(recorded, recorded)
         assert same(recorded, with_('layer', ['neuroid'], '<U4', 'labels')) is later
         assert same(recorded, with_('path', ['neuroid'], 'object', 'paths')) is later
-        for other in (with_('layer', ['neuroid'], '<U4', 'other labels'), with_('layer', ['time'], '<U4', 'labels'),
+        assert same(recorded, with_('layer', ['neuroid'], 'StringDType(na_object=nan)', 'labels')) is later
+        for other in (with_('layer', ['neuroid'], 'StringDType(na_object=nan)', 'other labels'),
+                      with_('neuroid_num', ['neuroid'], 'StringDType(na_object=nan)', 'n'),
+                      with_('layer', ['neuroid'], '<U4', 'other labels'), with_('layer', ['time'], '<U4', 'labels'),
                       with_('layer', ['neuroid'], 'int64', 'labels'), with_('neuroid_num', ['neuroid'], 'int32', 'n'),
                       with_('path', ['neuroid'], '<U100', 'paths'), with_('path', ['neuroid'], '<U4', 'paths'),
                       with_('path', ['neuroid'], '|S9', 'paths'), with_('path', ['neuroid'], 'object', 'other paths'),

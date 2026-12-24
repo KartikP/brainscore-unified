@@ -21,6 +21,7 @@ import pandas as pd
 import xarray as xr
 
 from ..selection import LayerSelector, UnitSelector
+from brainscore._xarray_forms import text_labels
 from brainscore.model_helpers.sites import split_site
 from . import parts
 from .answers import _presentation
@@ -367,7 +368,7 @@ def _stimulus_coordinates(stimuli):
     # Only a column that holds a zero-dimensional array is rebuilt; every other column keeps its values.
     single = pd.DataFrame({column: [one(value) for value in values]
                            if any(isinstance(value, np.ndarray) and value.ndim == 0 for value in values)
-                           else values
+                           else pd.Series(values, dtype=stimuli[column].dtype)      # None stays None on pandas 3
                            for column, values in ((column, stimuli[column].values) for column in stimuli.columns)})
     kept = _presentation(single)
     return kept, [column for column in stimuli.columns if column not in kept]
@@ -629,7 +630,7 @@ class RecordingRequest:
                 layer_paths,
                 description=f"Composite region {region!r} output",
             )
-            labels = set(np.asarray(assembly['layer'].values).astype(str).tolist())
+            labels = set(text_labels(assembly['layer'].values).tolist())
             needed = [layer for layer in selector.required_layers if layer in layer_paths]
             missing = [layer for layer in needed if layer not in labels]
             if missing or labels - set(layer_paths):

@@ -15,7 +15,7 @@ from brainscore_core.streaming import StreamEvent
 from brainscore_core.streaming_helpers import drain_session_inputs
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-from tests.benchmark_stand_in import stated
+from tests.benchmark_stand_in import stated, with_labels_of_a_table
 
 pytestmark = pytest.mark.unit
 
@@ -75,9 +75,10 @@ class _Direct(Subject):
     each named participant (a head for ``p2`` is the truth plus 1, so a head given to the wrong participant shows)."""
 
     def __init__(self, space='made-up', units=UNITS, order=None, heads=None, time_bins=None, index=None,
-                 misplaced=None, labelled=None):
+                 misplaced=None, labelled=None, finish=lambda response: response):
         self.space, self.units, self.heads, self.time_bins = space, units, heads, time_bins
         self.labelled = labelled or space   # the space that the units name
+        self.finish = finish                # what is done to the response before it is given
         self.misplaced = misplaced          # a label of the units put on the presentation axis instead
         self.order = np.arange(units) if order is None else np.asarray(order)
         self.index = self.order if index is None else np.asarray(index)
@@ -121,7 +122,7 @@ class _Direct(Subject):
                           time_bin_end=('time_bin', [10] * self.time_bins))
         response = NeuroidAssembly(values.astype(np.float32), dims=dims, coords=coords)
         response.attrs['provenance'] = {'time': 'one value for each image', 'training_data': 'none'}
-        session.respond(StreamEvent('neural:IT', response, None, {}))
+        session.respond(StreamEvent('neural:IT', self.finish(response), None, {}))
 
 
 def _pearson(target, prediction):
@@ -243,6 +244,19 @@ def test_own_heads_are_matched_by_the_participant_name_of_the_data():
     np.testing.assert_array_equal(seen['p1'], TRUTH[rows][:, PLACES['p1']].astype(np.float32))
     np.testing.assert_array_equal(seen['p2'], (TRUTH[rows][:, PLACES['p2']] + 1).astype(np.float32))
     assert score.attrs['neural_response']['participant_heads'] == 'own'
+
+
+def test_unit_labels_from_a_text_column_of_pandas_3_give_the_same_score():
+    """pandas 2.3 has the text dtype of pandas 3 behind an option; with pandas 3 and numpy 2 the labels of the
+    response have the text type of numpy 2."""
+    expected = _benchmark()(_Direct(heads=['p2', 'p1']))
+    with pd.option_context('future.infer_string', True):
+        score = _benchmark()(_Direct(heads=['p2', 'p1'], finish=with_labels_of_a_table))
+        with pytest.raises(ValueError, match="are in \\['other'\\]"):
+            _benchmark()(_Direct(labelled='other', finish=with_labels_of_a_table))
+    assert float(score) == float(expected)
+    assert score.attrs['neural_response'] == expected.attrs['neural_response']
+    assert score.attrs['unit_scores'].identical(expected.attrs['unit_scores'])
 
 
 def test_the_index_map_puts_each_fsaverage5_vertex_on_its_fsaverage_vertex():

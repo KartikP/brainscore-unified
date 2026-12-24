@@ -1023,3 +1023,47 @@ def test_an_old_models_label_answer_is_recorded_unless_its_labels_are_bytes(tmp_
     decoded = codec.decode(codec.encode(stored))
     assert list(decoded['raw_answer'].values) == labels
     assert decoded.attrs == stored.attrs
+
+
+def _round_trip(folder, label, dtype=None):
+    """``(table, stored dtypes, decoded table)`` of a table with the text column ``label``."""
+    import pandas as pd
+    from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+    from brainscore.run_record import PayloadCodec
+    table = StimulusSet({'stimulus_id': pd.Series(['a', 'b'], dtype=object), 'label': pd.Series(label, dtype=dtype),
+                         'n': [1, 2], 'level': [0.5, np.nan]})
+    table.identifier, table.stimulus_paths = 'two', {}
+    codec = PayloadCodec(folder)
+    encoded = codec.encode(table)
+    return table, encoded['dtypes'], codec.decode(json.loads(json.dumps(encoded)))
+
+
+@pytest.mark.parametrize('text_of_pandas_3', [False, True])
+def test_a_table_of_objects_comes_back_with_its_missing_text_as_none(tmp_path, text_of_pandas_3):
+    """In each text dtype: pandas 2.3 has the one of pandas 3 behind an option."""
+    import pandas as pd
+    with pd.option_context('future.infer_string', text_of_pandas_3):
+        table, stored, decoded = _round_trip(tmp_path, ['x', None], object)
+    pd.testing.assert_frame_equal(decoded, table)
+    assert stored == ['object', 'object', 'int64', 'float64']
+    assert decoded['label'].tolist() == ['x', None]         # assert_frame_equal takes NaN for None
+
+
+@pytest.mark.parametrize('label', [['x', 'y'], ['x', None]])
+def test_the_text_column_of_pandas_3_comes_back_with_its_own_dtype(tmp_path, label):
+    import pandas as pd
+    with pd.option_context('future.infer_string', True):
+        table, stored, decoded = _round_trip(tmp_path, label)
+        pd.testing.assert_frame_equal(decoded, table)
+    assert isinstance(table['label'].dtype, pd.StringDtype) and decoded['label'].dtype == table['label'].dtype
+    assert stored == ['object', 'str', 'int64', 'float64']
+
+
+def test_an_explicit_string_dtype_is_stated_as_it_is(tmp_path):
+    """The record states the dtype of the table. Without the option of pandas 3, ``str`` names the object dtype when
+    the table is read, so the text comes back as objects."""
+    import pandas as pd
+    with pd.option_context('future.infer_string', False):
+        table, stored, decoded = _round_trip(tmp_path, ['x', 'y'], pd.StringDtype(na_value=np.nan))
+    assert stored == ['object', 'str', 'int64', 'float64']
+    pd.testing.assert_frame_equal(decoded, table.astype({'label': object}))

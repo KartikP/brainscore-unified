@@ -35,3 +35,17 @@ def without_init(cls, identifier, ceiling, version, **attributes):
     for name, value in attributes.items():
         setattr(benchmark, name, value)
     return benchmark
+
+
+def with_labels_of_a_table(assembly):
+    """``assembly`` with each text label as the array of a pandas text column, set as vision sets the columns of the
+    stimulus table: coordinates first, then one index of them. On pandas 3 with numpy 2 such a label has the text type
+    of numpy 2."""
+    import pandas as pd
+    for dim in ('presentation', 'neuroid'):
+        names = list(assembly.indexes[dim].names)
+        labels = {name: assembly[name].values.tolist() for name in names}
+        assembly = assembly.reset_index(dim)
+        assembly = assembly.assign_coords({name: (dim, pd.Series(values).values) for name, values in labels.items()})
+        assembly = assembly.set_index({dim: names})
+    return assembly

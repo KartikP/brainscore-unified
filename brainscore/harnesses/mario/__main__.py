@@ -33,7 +33,7 @@ def main(argv=None) -> None:
         progress, session = play_level(load_model(identifier), rom, args.level,
                                        outputs=('motor', 'neural:cortex'), max_steps=args.max_steps)
         recorded = session.collect('neural:cortex')
-        layers = np.asarray(recorded['layer'].values).astype(str)
+        layers = np.array([str(layer) for layer in recorded['layer'].values])
         np.save(out / f'{identifier}_cortex.npy', np.asarray(recorded.values, dtype=np.float32))
         results[identifier] = {**progress, 'wall_seconds': round(time.time() - start, 1),
                                'recorded_steps': int(recorded.sizes['presentation']),

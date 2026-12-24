@@ -41,16 +41,18 @@ def choices_to_assembly(df):
 
     Matches the coord structure the i1i2 metric consumes: a 1-D presentation
     array whose *values* are the chosen object, with stimulus_id / sample_obj /
-    dist_obj / truth coords (truth == sample_obj).
+    dist_obj / truth coords (truth == sample_obj). Each column goes in as a numpy
+    array: ``.values`` of a text column is a pandas array on pandas 3, which xarray
+    cannot index.
     """
     df = df.reset_index(drop=True)
     coords = {
-        'stimulus_id': ('presentation', df['image_id'].values),
-        'sample_obj': ('presentation', df['sample_obj'].values),
-        'dist_obj': ('presentation', df['dist_obj'].values),
-        'truth': ('presentation', df['sample_obj'].values),
+        'stimulus_id': ('presentation', df['image_id'].to_numpy()),
+        'sample_obj': ('presentation', df['sample_obj'].to_numpy()),
+        'dist_obj': ('presentation', df['dist_obj'].to_numpy()),
+        'truth': ('presentation', df['sample_obj'].to_numpy()),
     }
-    return BehavioralAssembly(df['choice'].values, coords=coords, dims=['presentation'])
+    return BehavioralAssembly(df['choice'].to_numpy(), coords=coords, dims=['presentation'])
 
 
 def human_trials_subset():

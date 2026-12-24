@@ -217,3 +217,30 @@ def test_a_table_that_differs_in_one_sampled_value_is_refused_by_its_record(monk
     monkeypatch.setattr(packaging, '_registered_copy', lambda *args: None)     # no registered copy on this machine
     outcome, problem = packaging._check(builder, recorded[file], file, {'sha1': '0' * 40, 'digest': None}, table)
     assert outcome == 'failed' and 'differs from the reference record' in problem and 'tr_time_sec sampled' in problem
+
+
+def test_the_stimulus_columns_go_into_the_assembly_as_numpy_arrays(monkeypatch):
+    """On pandas 3 ``.values`` of a text column is a pandas array, which a later xarray cannot index. pandas 2.3 has
+    that text dtype behind an option."""
+    from types import SimpleNamespace
+    import pandas as pd
+    from brainscore.data.lebel2023 import data
+    story = SimpleNamespace(brain_data=np.arange(6.).reshape(3, 2), words=['one', 'two'], data_times=[1.0, 21.0],
+                            tr_times=np.arange(3 + TRIM_HEAD + TRIM_TAIL) * TR_SEC)
+    monkeypatch.setattr(data, '_pickle_path', lambda path=None: path)
+    monkeypatch.setattr(data, '_read_pickle', lambda path: SimpleNamespace(stories=['s'], story_data={'s': story}))
+    _, expected = data.build()
+    made, given = data.NeuroidAssembly, {}
+
+    def keep(values, dims, coords):
+        given.update({name: column for name, (dim, column) in coords.items() if dim == 'presentation'})
+        return made(values, dims=dims, coords=coords)
+    monkeypatch.setattr(data, 'NeuroidAssembly', keep)
+    with pd.option_context('future.infer_string', True):
+        stimuli, found = data.build()
+    assert isinstance(stimuli['story_id'].dtype, pd.StringDtype)
+    assert sorted(given) == ['stimulus_id', 'story_id', 'tr_index', 'tr_time_sec']
+    assert all(type(column) is np.ndarray for column in given.values()), given
+    assert np.array_equal(found.values, expected.values)
+    for name in given:
+        assert found[name].values.tolist() == expected[name].values.tolist()

@@ -130,8 +130,8 @@ def _scan_rows(scans, table: pd.DataFrame) -> np.ndarray:
     if (rows < 0).any():
         raise ValueError(f'the scans have no scan {table["scan_id"][rows < 0].iloc[0]}')
     for column in ('participant', 'session', 'run', 'scan'):
-        found = np.asarray(scans[column].values)[rows]
-        if not np.array_equal(found.astype(table[column].dtype), table[column].to_numpy()):
+        found, expected = np.asarray(scans[column].values)[rows], table[column].to_numpy()
+        if not np.array_equal(found.astype(expected.dtype), expected):      # a pandas dtype is no numpy dtype
             raise ValueError(f'the scans differ from the intervals in {column}')
     values = np.asarray(scans.values)
     values = values[rows] if scans.dims[0] == 'presentation' else values[:, rows].T

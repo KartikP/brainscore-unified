@@ -1,4 +1,4 @@
-"""The form of a MultiIndex in the installed xarray.
+"""The form of a MultiIndex, and of the text of its levels, in the installed xarray.
 
 On xarray 2022.3.0, the pinned version, a MultiIndex is one coordinate and its levels are virtual. From xarray 2022.06
 on, each level is a coordinate of its own and a key of ``indexes``, and a ``pandas.MultiIndex`` given as a coordinate
@@ -14,6 +14,15 @@ def levels_are_coordinates() -> bool:
     import inspect
     import xarray as xr
     return 'create_index' in inspect.signature(xr.DataArray.stack).parameters
+
+
+def text_labels(values):
+    """``np.asarray(values).astype(str)`` for the labels of a coordinate, on numpy 2 too: a MultiIndex level made of a
+    text column of pandas 3 has the variable-width text of numpy 2 (kind 'T'), which casts to a fixed width only
+    through objects."""
+    import numpy as np
+    labels = np.asarray(values)
+    return (labels.astype(object) if labels.dtype.kind == 'T' else labels).astype(str)
 
 
 def _holds(dtype, labels) -> bool:

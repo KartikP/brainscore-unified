@@ -7,12 +7,12 @@ import pandas as pd
 import pytest
 
 import brainscore
-from brainscore import BrainScoreModel
+from brainscore import BrainScoreModel, CompositeSelector
 from brainscore.benchmarks import VoxelBenchmark, across_trial_variance, voxel_score
 from brainscore.metrics.encoding import NormalEquations, cross_validated_r, grid_search, group_kfold, ridge
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-from tests.benchmark_stand_in import stated
+from tests.benchmark_stand_in import stated, with_labels_of_a_table
 
 pytestmark = pytest.mark.unit
 
@@ -83,6 +83,34 @@ def test_the_value_is_the_mean_over_the_participants_that_count_and_each_is_stat
     assert score.attrs['participants'] == ['p1', 'p2'] and facts['p3']['excluded'] == 'no voxel'
     assert float(score) == pytest.approx(np.mean([facts['p1']['value'], facts['p2']['value']]))
     assert float(score) > 0.8 and score.attrs['region'] == 'IT' and score.attrs['layers'] == ['early']
+
+
+class _TableExtractor(_Extractor):
+    """Gives its labels as an extractor of vision does: columns of a table."""
+
+    def __call__(self, stimuli, layers):
+        return with_labels_of_a_table(super().__call__(stimuli, layers))
+
+
+@pytest.mark.parametrize('region_layers', ['early', CompositeSelector((('early', None),))], ids=['layer', 'composite'])
+@pytest.mark.parametrize('layers_per_pass', [None, 1])
+def test_a_stimulus_table_with_the_text_column_of_pandas_3_gives_the_same_score(region_layers, layers_per_pass):
+    """pandas 2.3 has the text dtype of pandas 3 behind an option. With pandas 3 and numpy 2 the labels of the response
+    have the text type of numpy 2, which has no cast to a fixed width."""
+    def scored(extractor):
+        model = BrainScoreModel('made-up-voxel', region_layer_map={'IT': region_layers}, extractor={'vision': extractor})
+        options = {} if layers_per_pass is None else {'consume': _joined_consumer, 'layers_per_pass': layers_per_pass}
+        benchmark = VoxelBenchmark('made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data,
+                                   fit=_fit, value=_value, stated=lambda layers, fitted: {'layers': layers}, bibtex='',
+                                   **options)
+        return brainscore.score(model, benchmark, check_mem=False)
+    with pd.option_context('future.infer_string', False):
+        expected = scored(_Extractor())
+    with pd.option_context('future.infer_string', True):
+        assert isinstance(_stimuli()['stimulus_id'].dtype, pd.StringDtype)
+        score = scored(_TableExtractor())
+    assert float(score) == float(expected) and score.attrs['layers'] == expected.attrs['layers'] == ['early']
+    assert score.attrs['per_participant'] == expected.attrs['per_participant']
 
 
 def test_the_reference_text_says_no_ceiling_only_for_a_rule_that_reads_none():
