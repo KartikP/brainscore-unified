@@ -41,7 +41,7 @@ from typing import Optional
 import numpy as np
 
 from brainscore import load_dataset, load_stimulus_set
-from brainscore.benchmarks import VoxelBenchmark, across_trial_variance, voxel_score
+from brainscore.benchmarks import VoxelBenchmark, across_trial_variance, restated, voxel_score
 from brainscore.metrics.encoding import (
     banded_ridge, banded_ridge_bytes, banded_ridge_stated, held_out_r, layer_products)
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
@@ -323,7 +323,7 @@ def _value(benchmark, r, part) -> tuple:
         at = (part['time_ms'] == time) & part['counts']
         finite = at & np.isfinite(r)
         if finite.any() and np.median(np.asarray(part['ceiling'])[finite]) > 0:        # else no ceiling at this time
-            score = voxel_score(benchmark, r[at], part['ceiling'][at])
+            score = voxel_score(benchmark, r[at], restated(part['ceiling'], part['ceiling'][at]))
             course[int(time)] = (float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), int(at.sum()))
     if not course:
         counted = np.isfinite(r) & part['counts']
@@ -333,7 +333,7 @@ def _value(benchmark, r, part) -> tuple:
     times = sorted(course)
     value, raw, ceiling = (float(np.mean([course[t][i] for t in times])) for i in range(3))
     part['course'] = course
-    return value, raw, part['ceiling'][0].copy(data=ceiling), {'n_time_bins_scored': len(times), **_course_facts(course)}
+    return value, raw, restated(part['ceiling'][0], ceiling), {'n_time_bins_scored': len(times), **_course_facts(course)}
 
 
 def _course_facts(course: dict) -> dict:

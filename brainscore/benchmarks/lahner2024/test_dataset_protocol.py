@@ -136,8 +136,9 @@ def test_the_reliability_is_the_across_trial_variance_of_the_participants():
     np.testing.assert_allclose(reliability_on_test_set(assembly), expected, rtol=1e-6)
     shuffled = assembly.isel(presentation=np.random.default_rng(0).permutation(assembly.sizes['presentation']))
     np.testing.assert_allclose(reliability_on_test_set(shuffled), expected, rtol=1e-6)
-    assert reliability_on_test_set(assembly).attrs == {'status': 'lower_bound', 'estimator': 'across_trial_variance',
-                                                       'trials': 'participant'}
+    statement = reliability_on_test_set(assembly).attrs
+    assert {key: statement[key] for key in ('status', 'estimator', 'trials')} == {
+        'status': 'lower_bound', 'estimator': 'across_trial_variance', 'trials': 'participant'}
     with pytest.raises(TypeError):
         participant_reliability(assembly)
 

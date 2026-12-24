@@ -1,11 +1,15 @@
 """The functions that make a ceiling (``brainscore.benchmarks._ceilings``) on synthetic data of the model of Maier et
 al. 2026: a trial is a weight times a signal that the trials share, plus noise."""
+import hashlib
+
 import numpy as np
 import pytest
 
-from brainscore.benchmarks import across_trial_variance, benchmark_score, not_estimated, reference_ceiling, voxel_score
+from brainscore.benchmarks import (across_trial_variance, benchmark_score, not_estimated, reference_ceiling, restated,
+                                   voxel_score)
+from brainscore.benchmarks._ceilings import digest
 from brainscore_core.metrics import Score
-from tests.benchmark_stand_in import StandInBenchmark
+from tests.benchmark_stand_in import StandInBenchmark, stated
 
 pytestmark = pytest.mark.unit
 
@@ -118,9 +122,9 @@ def test_data_without_repeated_trials_is_refused(trials, cause):
 def test_the_ceiling_states_what_it_is(trials_are, status):
     ceiling = across_trial_variance(_trials(np.random.default_rng(7), 20, 3, 6), trials_are=trials_are)
     statement = {'status': status, 'estimator': 'across_trial_variance', 'trials': trials_are}
-    assert isinstance(ceiling, Score) and ceiling.attrs == statement
-    median = ceiling.median(keep_attrs=True)                # the documented way to one number
-    assert float(median) == np.median(ceiling) and median.attrs == statement
+    assert isinstance(ceiling, Score) and ceiling.attrs == {**statement, 'bound_to': digest(ceiling)}
+    median = restated(ceiling, ceiling.median())            # the documented way to one number
+    assert float(median) == np.median(ceiling) and median.attrs == {**statement, 'bound_to': digest(median)}
 
 
 @pytest.mark.parametrize('trials_are', ['session', None, 'repetitions'])
@@ -136,7 +140,7 @@ def _benchmark(ceiling=None):
 def _lower_bound(value):
     """A ceiling of ``value`` that states participants as its trials."""
     ceiling = across_trial_variance(np.random.default_rng(0).standard_normal((9, 3)), trials_are='participant')
-    return Score(value, attrs=ceiling.attrs)
+    return restated(ceiling, value)
 
 
 @pytest.mark.parametrize('raw,ceiling,interval', [
@@ -153,8 +157,7 @@ def test_a_lower_bound_gives_an_interval_and_the_value_is_not_clipped(raw, ceili
 
 
 def test_no_other_ceiling_gives_an_interval():
-    repeated = Score(0.8, attrs={**_lower_bound(0.8).attrs, 'status': 'unbiased', 'trials': 'repetition'})
-    for ceiling in (repeated, reference_ceiling(0.8, 'the accuracy of 12 people'), None):
+    for ceiling in (stated(0.8), reference_ceiling(0.8, 'the accuracy of 12 people'), None):
         score = benchmark_score(_benchmark(ceiling), raw=0.5, metric='r')
         assert 'interval' not in score.attrs
         with pytest.raises(ValueError, match='lower bound'):
@@ -181,9 +184,10 @@ def test_voxel_score_keeps_the_statement_of_a_selection_of_units(trials_are):
     rng = np.random.default_rng(8)
     reliability = across_trial_variance(_trials(rng, 50, 4, 20), trials_are=trials_are)
     kept = np.arange(20) % 2 == 0
-    score = voxel_score(_benchmark(), rng.uniform(0.3, 0.6, 10), reliability[kept])
+    score = voxel_score(_benchmark(), rng.uniform(0.3, 0.6, 10), restated(reliability, reliability[kept]))
     ceiling = score.attrs['ceiling']
-    assert ceiling.attrs == reliability.attrs and float(ceiling) == np.median(np.asarray(reliability)[kept])
+    assert {**ceiling.attrs, 'bound_to': digest(reliability)} == reliability.attrs and 'bound_to' not in ceiling.attrs
+    assert float(ceiling) == np.median(np.asarray(reliability)[kept])
     m = float(score.attrs['raw'])
     if trials_are == 'participant':
         assert score.attrs['interval'] == pytest.approx((m ** 2, float(score)))
@@ -193,8 +197,8 @@ def test_voxel_score_keeps_the_statement_of_a_selection_of_units(trials_are):
 
 def test_a_reference_is_a_number_with_its_words():
     ceiling = reference_ceiling(0.75, 'the mean accuracy of 120 readers')
-    assert float(ceiling) == 0.75 and ceiling.attrs == {'status': 'reference',
-                                                        'reference': 'the mean accuracy of 120 readers'}
+    assert float(ceiling) == 0.75 and ceiling.attrs == {
+        'status': 'reference', 'reference': 'the mean accuracy of 120 readers', 'bound_to': digest(0.75)}
     assert float(benchmark_score(_benchmark(ceiling), raw=0.6, metric='accuracy')) == 0.6 / 0.75
 
 
@@ -204,3 +208,130 @@ def test_a_reference_is_a_number_with_its_words():
 def test_a_reference_without_its_words_or_its_number_is_refused(value, reference, error):
     with pytest.raises(error, match='reference'):
         reference_ceiling(value, reference)
+
+
+def _made(maker):
+    """A ceiling of each maker, for the tests of its mark."""
+    rng = np.random.default_rng(3)
+    return {'one': lambda: across_trial_variance(rng.normal(size=(9, 1)) + rng.normal(size=(9, 4)) / 4,
+                                                 trials_are='repetition'),
+            'units': lambda: across_trial_variance(_trials(rng, 20, 3, 6), trials_are='repetition'),
+            'reference': lambda: reference_ceiling(0.8, 'the accuracy of 12 people'),
+            'none': lambda: not_estimated('a stand-in reference')}[maker]()
+
+
+@pytest.mark.parametrize('maker', ['one', 'units', 'reference', 'none'])
+def test_each_maker_binds_its_statement_to_its_numbers(maker):
+    ceiling = _made(maker)
+    numbers = np.asarray(ceiling, dtype=np.float64)
+    assert ceiling.attrs['bound_to'] == hashlib.sha256(numbers.tobytes()).hexdigest()[:16]
+
+
+@pytest.mark.parametrize('change', [
+    lambda ceiling: ceiling * 0.5, lambda ceiling: ceiling.copy(data=np.asarray(ceiling) * 0.5),
+    lambda ceiling: Score(float(ceiling) * 0.5, attrs=ceiling.attrs)], ids=['arithmetic', 'copy', 'attrs'])
+@pytest.mark.parametrize('maker', ['one', 'reference'])
+def test_a_number_that_changed_after_its_statement_is_refused(maker, change):
+    """Arithmetic drops the statement on xarray 2022.3.0 and keeps it on a later one: refused on both."""
+    ceiling = _made(maker)
+    assert float(benchmark_score(_benchmark(ceiling), raw=0.5, metric='r')) == 0.5 / float(ceiling)
+    changed = change(ceiling)
+    for benchmark, passed in ((_benchmark(changed), None), (_benchmark(), changed)):
+        with pytest.raises(ValueError, match=r'restated\(ceiling, value\)'):
+            benchmark_score(benchmark, raw=0.5, metric='r', ceiling=passed)
+    again = benchmark_score(_benchmark(restated(ceiling, changed)), raw=0.5, metric='r')
+    assert float(again) == 0.5 / (float(ceiling) * 0.5)
+
+
+@pytest.mark.parametrize('reduce', [lambda f: f.median(keep_attrs=True), lambda f: f[0], lambda f: f.mean()],
+                         ids=['median', 'selection', 'mean'])
+def test_one_number_from_many_units_is_restated_first(reduce):
+    ceiling = _made('units')
+    number = reduce(ceiling)
+    with pytest.raises(ValueError, match=r'restated\(ceiling, value\)'):
+        benchmark_score(_benchmark(number), raw=0.5, metric='r')
+    score = benchmark_score(_benchmark(restated(ceiling, number)), raw=0.5, metric='r')
+    assert float(score) == 0.5 / float(number)
+
+
+_VECTOR_CHANGES = {'copy': lambda f: f.copy(data=np.asarray(f) * 0.5), 'arithmetic': lambda f: f * 0.5,
+                   'attrs': lambda f: Score(np.asarray(f) * 0.5, dims=['unit'], attrs=f.attrs),
+                   'selection': lambda f: f[np.array([True, True, False])],
+                   'plain': lambda f: np.asarray(f)}
+
+
+@pytest.mark.parametrize('change', list(_VECTOR_CHANGES))
+@pytest.mark.parametrize('maker', ['reference', 'units'])
+def test_voxel_score_refuses_the_ceilings_of_voxels_that_changed_after_their_statement(maker, change):
+    """The median gets a new mark, so the numbers it is made from are checked first. Arithmetic drops the statement on
+    xarray 2022.3.0 and keeps it on a later one: refused on both."""
+    ceiling = restated(_made(maker), [0.8, 0.8, 0.8])
+    changed = _VECTOR_CHANGES[change](ceiling)
+    r = np.full(len(changed), 0.4)
+    assert float(voxel_score(_benchmark(), np.full(3, 0.4), ceiling)) == pytest.approx(0.2)
+    units = {'participant': 'p', 'space': 's', 'index': np.arange(len(r))}
+    for table in (None, units):
+        with pytest.raises(ValueError, match=r'restated\(ceiling, value\)'):
+            voxel_score(_benchmark(), r, changed, units=table)
+    again = voxel_score(_benchmark(), r, restated(ceiling, changed))
+    assert float(again) == pytest.approx(0.4 ** 2 / float(np.median(changed)))
+    assert 'bound_to' not in again.attrs['ceiling'].attrs
+
+
+def test_the_score_does_not_show_the_mark_and_the_ceiling_of_the_caller_keeps_it():
+    for ceiling in (_made('one'), _made('reference'), _made('none')):
+        before = dict(ceiling.attrs)
+        shown = benchmark_score(_benchmark(ceiling), raw=0.5, metric='r').attrs['ceiling']
+        assert {**shown.attrs, 'bound_to': before['bound_to']} == before and 'bound_to' not in shown.attrs
+        assert ceiling.attrs == before and digest(shown) == digest(ceiling)
+
+
+@pytest.mark.parametrize('maker', ['one', 'reference', 'none'])
+def test_the_ceiling_of_the_score_and_the_ceiling_of_the_caller_share_no_number(maker):
+    ceiling = _made(maker)
+    number = float(ceiling)
+    score = benchmark_score(_benchmark(ceiling), raw=0.4, metric='r')
+    shown = score.attrs['ceiling']
+    ceiling.values[...] = 0.2
+    assert np.array_equal(float(shown), number, equal_nan=True)
+    shown.values[...] = 0.3
+    shown.attrs['status'] = 'changed'
+    assert float(ceiling) == 0.2 and ceiling.attrs['status'] != 'changed'
+
+
+def test_a_ceiling_taken_from_a_score_is_restated_first():
+    shown = benchmark_score(_benchmark(_made('one')), raw=0.5, metric='r').attrs['ceiling']
+    with pytest.raises(ValueError, match='comes from a score'):
+        benchmark_score(_benchmark(shown), raw=0.5, metric='r')
+    assert float(benchmark_score(_benchmark(restated(shown, shown)), raw=0.5, metric='r')) == 0.5 / float(shown)
+
+
+@pytest.mark.parametrize('value', [0.25, np.float32(0.25), np.array(0.25), Score(0.25), 1])
+def test_one_number_is_restated_and_the_first_ceiling_does_not_change(value):
+    ceiling = _made('units')
+    before, numbers = dict(ceiling.attrs), np.array(ceiling)
+    one = restated(ceiling, value)
+    assert isinstance(one, Score) and one.ndim == 0 and float(one) == float(value)
+    assert one.attrs == {**before, 'bound_to': digest(float(value))}
+    assert ceiling.attrs == before and np.array_equal(ceiling, numbers)
+
+
+def test_one_number_for_each_unit_is_restated():
+    ceiling = _made('units')
+    kept = np.arange(6) % 2 == 0
+    for value in (ceiling[kept], np.asarray(ceiling)[kept], np.asarray(ceiling)[kept].tolist()):
+        some = restated(ceiling, value)
+        assert some.dims == ('unit',) and np.array_equal(some, np.asarray(ceiling)[kept])
+        assert some.attrs == {**ceiling.attrs, 'bound_to': digest(np.asarray(ceiling)[kept])}
+
+
+@pytest.mark.parametrize('ceiling', [0.8, None, Score(0.8), np.ones(3), Score(0.8, attrs={'status': 'measured'})])
+def test_a_ceiling_without_a_statement_cannot_be_restated(ceiling):
+    with pytest.raises(ValueError, match='says what it is'):
+        restated(ceiling, 0.5)
+
+
+@pytest.mark.parametrize('value', [float('nan'), np.inf, [0.5, np.nan], [], None, 'high', True, np.ones((2, 2))])
+def test_a_value_that_is_not_finite_numbers_is_refused(value):
+    with pytest.raises(ValueError, match='one finite number, or one for each unit'):
+        restated(_made('units'), value)

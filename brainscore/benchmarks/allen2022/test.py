@@ -527,7 +527,8 @@ def test_the_ceiling_is_the_reliability_of_the_mean_of_three_and_uses_the_images
     # signal variance 1, noise variance 1: the mean of three has the reliability 0.75
     assert ceilings[0] == pytest.approx(1.0) and ceilings[1] == pytest.approx(0.75, abs=0.03)
     assert ceilings[2] == across_trial_variance(by_repetition[500:, :, 2], trials_are='repetition')   # its complete images
-    assert ceilings.attrs == {'status': 'unbiased', 'estimator': 'across_trial_variance', 'trials': 'repetition'}
+    assert {key: ceilings.attrs[key] for key in ('status', 'estimator', 'trials')} == {
+        'status': 'unbiased', 'estimator': 'across_trial_variance', 'trials': 'repetition'}
     whole = np.nan_to_num(by_repetition)
     assert np.array_equal(ceilings[:2], nsd_benchmark._ceilings(whole)[:2])      # a gap of one vertex moves no other
     opposed = np.stack([signal[:, 0], -signal[:, 0], rng.standard_normal((2000, 3))], axis=1)
@@ -544,7 +545,7 @@ def test_a_negative_median_r_gives_a_negative_value_and_a_missing_test_response_
     r = np.array([-0.3, -0.2, -0.4, np.nan])
     value, median_r, ceiling, facts = nsd_benchmark._value_of_one_fit(
         Stand(), r, Score([0.5, 0.0, 0.5, 0.5], dims=['unit'], attrs={'status': 'unbiased'}), np.ones(4, dtype=bool))
-    assert float(ceiling) == 0.5 and ceiling.attrs == {'status': 'unbiased'}
+    assert float(ceiling) == 0.5 and ceiling.attrs['status'] == 'unbiased'
     assert median_r == pytest.approx(-0.3) and value == pytest.approx(-0.09 / 0.5)
     # each vertex by its own ceiling: the vertex with a ceiling of 0 has no value
     assert facts['median_of_vertex_values'] == pytest.approx(np.median([-0.09 / 0.5, -0.16 / 0.5]))

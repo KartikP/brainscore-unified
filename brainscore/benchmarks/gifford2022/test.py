@@ -9,7 +9,7 @@ import xarray as xr
 
 import brainscore
 from brainscore import BrainScoreModel
-from brainscore.benchmarks import across_trial_variance
+from brainscore.benchmarks import across_trial_variance, restated
 from brainscore.benchmarks.gifford2022 import benchmark as eeg_benchmark
 from brainscore.benchmarks.gifford2022.benchmark import Gifford2022Things
 from brainscore.data.things_eeg2.data_packaging.package import assembly
@@ -143,7 +143,7 @@ def _part(ceilings):
     ceiling = across_trial_variance(np.random.default_rng(0).standard_normal((9, 4, 3 * len(ceilings))),
                                     trials_are='repetition')
     return {'time_ms': np.repeat(list(ceilings), 3), 'counts': np.ones(3 * len(ceilings), dtype=bool), 'n_time_bins': 2,
-            'ceiling': ceiling.copy(data=np.concatenate(list(ceilings.values()))),
+            'ceiling': restated(ceiling, np.concatenate(list(ceilings.values()))),
             'facts': {'n_points_counted': 3 * len(ceilings), 'n_points': 3 * len(ceilings)}}
 
 

@@ -103,7 +103,7 @@ from brainscore_core.streaming import StreamEvent
 from brainscore_core.supported_data_standards.brainio.assemblies import (
     NeuroidAssembly)
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-from brainscore.benchmarks import across_trial_variance
+from brainscore.benchmarks import across_trial_variance, restated
 
 # Six images, each shown twice: made-up IT data (6 images x 2 trials x 2 sites)
 ids = [f'image{i}' for i in range(6)]
@@ -147,7 +147,8 @@ class Counter(Subject):
 import brainscore
 
 # One reliability for each site, and their median
-ceiling = across_trial_variance(trials, trials_are='repetition').median(keep_attrs=True)
+reliability = across_trial_variance(trials, trials_are='repetition')
+ceiling = restated(reliability, reliability.median())
 benchmark = MyITBenchmark(stimuli=stimuli, measured=measured,
                           metric=correlation, ceiling=ceiling)
 score = brainscore.score(Counter(), benchmark)
@@ -172,7 +173,7 @@ A ceiling comes from the data, through one function of `brainscore.benchmarks`:
 - The accuracy of people, an agreement or the rate of an oracle is a reference: `reference_ceiling(value, reference)`.
 - With no repeated data there is no ceiling: `not_estimated(reference)`.
 
-For many units take the median, `ceiling.median(keep_attrs=True)`, not the mean: the values stop at 0, so the mean of weak units is too high. `keep_attrs=True` keeps what the ceiling says; `benchmark_score` refuses a ceiling without it. A value that is a mean of such values over participants or folds gives `benchmark_score` the same means of the two ends as `interval=`; a `VoxelBenchmark` does this for the participants. [What a ceiling states](../reference/scores.md#what-a-ceiling-states) lists the fields.
+For many units take the median, `restated(F, F.median())`, not the mean: the values stop at 0, so the mean of weak units is too high. A ceiling says what it is for its own number only. `restated(ceiling, value)` puts what the ceiling says on a number that you derive from it: a median, a mean over folds or a selection of units. `benchmark_score`, `voxel_score` and `VoxelBenchmark` refuse a ceiling that does not say what it is, and one whose number changed in another way, such as `ceiling * 0.5`, `ceiling.copy(data=value)` or a selection `F[mask]` that is not `restated(F, F[mask])`. Nothing checks that your number is a correct reduction, so keep the step easy to read. A value that is a mean of such values over participants or folds gives `benchmark_score` the same means of the two ends as `interval=`; a `VoxelBenchmark` does this for the participants. [What a ceiling states](../reference/scores.md#what-a-ceiling-states) lists the fields.
 
 **What the benchmark declares.** It keeps the table it shows as `stimulus_set` (and a behavioral task as `task`): Brain-Score reads the inputs from their columns, before any compute. It names the outputs it needs in `requested_output_channels`. A benchmark without one kept table declares `required_input_channels`. Optional: `essential_input_channels`, the inputs a subject must take (without one, the pair is N/A), and `required_traits`, such as `memory:trial_history`. Channels match by exact name.
 

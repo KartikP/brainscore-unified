@@ -60,8 +60,9 @@ every such benchmark; the parts do the steps that belong to one data set:
 5. ``value(benchmark, r, part)`` returns ``(value, median r, ceiling, facts)`` of the participant; ``value``
    and ``ceiling`` are both ``None`` when the benchmark measures no ceiling, else both numbers. The ceiling keeps the
    statement of the function that made it (``score.attrs['ceiling']`` of ``voxel_score``; the same for every
-   participant): the score states it. With a lower bound (participants as trials), a value that is a mean over folds
-   gives the same means of its two ends as ``interval`` in the facts. The participant's
+   participant): the score states it. A ceiling whose number changed after its statement was made is refused: give a
+   number that you derive as ``restated(ceiling, number)``. With a lower bound (participants as trials), a value that
+   is a mean over folds gives the same means of its two ends as ``interval`` in the facts. The participant's
    facts give the median r as ``raw_name`` (``median_r`` by default; for example ``mean_r`` for a benchmark whose
    raw value of a participant is a mean).
 6. The benchmark value is the mean of the values of the participants that count (the mean of their median r
@@ -106,8 +107,9 @@ from brainscore_core.extraction_cache import activation_cache_disabled, store_en
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 import pandas as pd
 import xarray as xr
-from brainscore.benchmarks._score import (_text_labels, benchmark_score, checked_rule, join_unit_rows, not_estimated,
-                                          score_interval, unit_rows)
+from brainscore.benchmarks._ceilings import digest
+from brainscore.benchmarks._score import (_text_labels, benchmark_score, checked_rule, checked_status, join_unit_rows,
+                                          not_estimated, participant_score, score_interval, unit_rows)
 
 
 class VoxelBenchmark(BenchmarkBase):
@@ -565,10 +567,14 @@ class VoxelBenchmark(BenchmarkBase):
             r, fit_facts = (self._fit(features, part_layers, part) if self._run_state.path is None
                             else self._direct_step(participant, features, part_layers, part))
             del features
-            value, median_r, ceiling, facts = self._value(self, r, part)
+            with participant_score():       # the ceiling of voxel_score keeps its mark for the check below
+                value, median_r, ceiling, facts = self._value(self, r, part)
             if (value is None) != (ceiling is None):
                 raise ValueError(f'{self.identifier}, {participant}: a value and a ceiling are both given or both '
                                  f'absent; got value {value} and ceiling {ceiling}.')
+            if ceiling is not None:
+                checked_status(self, ceiling)
+                ceiling = ceiling.copy(deep=True)       # the benchmark can change its own object later
             entry = {**part['facts'], **fit_facts}
             if value is not None:
                 entry['value'] = value
@@ -588,7 +594,8 @@ class VoxelBenchmark(BenchmarkBase):
         measured = len(intervals) == len(ceilings)     # else no ceiling: the raw score, benchmark.ceiling not_estimated()
         if intervals and not measured:
             raise ValueError(f'some participants of {self.identifier} have a ceiling and some none: {ceilings}')
-        statements = [dict(getattr(ceiling, 'attrs', {})) for ceiling in ceilings]
+        statements = [{key: said for key, said in getattr(ceiling, 'attrs', {}).items() if key != 'bound_to'}
+                      for ceiling in ceilings]          # bound_to: the number of one participant
         if any(statement != statements[0] for statement in statements):
             raise ValueError(f'the ceilings of the participants of {self.identifier} state different things: '
                              f'{statements}')
@@ -603,9 +610,10 @@ class VoxelBenchmark(BenchmarkBase):
             form.update(unit_scores=join_unit_rows(rows), unit_rule=dict(self._unit_rule))
         if self._run_state.path is not None:
             form['neural_response'] = self._direct_record()
+        ceiling = float(np.mean([float(ceiling) for ceiling in ceilings])) if measured else None
         return benchmark_score(
             self, value=float(np.mean(values)) if measured else None, raw=float(np.mean(raws)),
-            ceiling=Score(float(np.mean([float(ceiling) for ceiling in ceilings])), attrs=statements[0]) if measured else None,
+            ceiling=Score(ceiling, attrs={**statements[0], 'bound_to': digest(ceiling)}) if measured else None,
             metric=self._metric,
             participants=sorted(fitted),
             per_participant=by_participant, region=self._region, **form,
