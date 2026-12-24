@@ -223,6 +223,36 @@ def test_the_ceiling_of_a_participant_from_voxel_score_keeps_a_mark_that_is_chec
             lambda ceiling: ceiling.copy(data=np.asarray(ceiling) * 0.5))), check_mem=False)
 
 
+@pytest.mark.parametrize('when', ['value', 'units'])
+def test_a_later_step_of_the_benchmark_cannot_change_a_checked_participant_ceiling(when):
+    """The class keeps its own copy of the ceiling it checked: what the parts do to their object later reaches neither
+    the number nor what it says."""
+    seen = []
+
+    def spoil():
+        for ceiling in seen:
+            ceiling.values[...] = 0.2
+            ceiling.attrs.update(reference='changed')
+
+    def value(benchmark, r, part):
+        score = voxel_score(benchmark, [0.3, 0.3], restated(reference_ceiling(0.8, 'people'), [0.8, 0.8]))
+        if when == 'value':
+            spoil()
+        seen.append(score.attrs['ceiling'])
+        return float(score), float(score.attrs['raw']), seen[-1], {}
+
+    def units(r, part):
+        if when == 'units':         # after the value of the same participant
+            spoil()
+        return {'r': r, 'counted': np.isfinite(r), 'space': 's', 'index': np.arange(len(r))}
+    score = brainscore.score(_model(), VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data, fit=_fit, value=value,
+        stated=lambda layers, fitted: {}, bibtex='', units=units, unit_rule={'unit_value': 'median'}), check_mem=False)
+    assert float(seen[0]) == 0.2                    # the object of the benchmark did change
+    assert float(score) == pytest.approx(0.1125) and float(score.attrs['ceiling']) == 0.8
+    assert score.attrs['ceiling'].attrs == {'status': 'reference', 'reference': 'people'}
+
+
 def test_no_participant_that_counts_is_an_error_not_a_score():
     with pytest.raises(ValueError, match='nothing to score'):
         brainscore.score(_model(), _benchmark(participants=('p3',)), check_mem=False)
