@@ -286,6 +286,19 @@ def test_the_score_does_not_show_the_mark_and_the_ceiling_of_the_caller_keeps_it
         assert ceiling.attrs == before and digest(shown) == digest(ceiling)
 
 
+@pytest.mark.parametrize('maker', ['one', 'reference', 'none'])
+def test_the_ceiling_of_the_score_and_the_ceiling_of_the_caller_share_no_number(maker):
+    ceiling = _made(maker)
+    number = float(ceiling)
+    score = benchmark_score(_benchmark(ceiling), raw=0.4, metric='r')
+    shown = score.attrs['ceiling']
+    ceiling.values[...] = 0.2
+    assert np.array_equal(float(shown), number, equal_nan=True)
+    shown.values[...] = 0.3
+    shown.attrs['status'] = 'changed'
+    assert float(ceiling) == 0.2 and ceiling.attrs['status'] != 'changed'
+
+
 def test_a_ceiling_taken_from_a_score_is_restated_first():
     shown = benchmark_score(_benchmark(_made('one')), raw=0.5, metric='r').attrs['ceiling']
     with pytest.raises(ValueError, match='comes from a score'):
