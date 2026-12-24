@@ -12,8 +12,6 @@ import numpy as np
 from sklearn.decomposition import PCA
 from sklearn.utils.extmath import svd_flip
 
-from brainscore._xarray_forms import text_labels
-
 
 AUDIO_HF_ID = 'facebook/wav2vec2-base'
 AUDIO_LAYER = 'encoder.layers.6'
@@ -316,7 +314,7 @@ class TowersExtractor:
             values = np.asarray(response.transpose('presentation', *steps, 'neuroid').values)
             if steps:
                 values = values.mean(axis=1)
-            labels = text_labels(response['layer'].values)
+            labels = np.array([str(label) for label in response['layer'].values], dtype=str)
             for layer in asked:
                 per_layer[f'{tower}/{layer}'] = values[:, labels == layer]
         neuroid = {}

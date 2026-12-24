@@ -79,7 +79,6 @@ import numpy as np
 import xarray as xr
 
 from brainscore_core.metrics import Score
-from brainscore._xarray_forms import text_labels
 from ._ceilings import CEILING_STATUSES, value_interval
 
 
@@ -452,13 +451,21 @@ def checked_rule(rule: Mapping) -> dict:
     return whole
 
 
+def _text_labels(values) -> np.ndarray:
+    """``np.asarray(values).astype(str)`` for the labels of a response, on numpy 2 too: a MultiIndex level made of a
+    text column of pandas 3 has the variable-width text of numpy 2 (kind 'T'), which casts to a fixed width only
+    through objects."""
+    labels = np.asarray(values)
+    return (labels.astype(object) if labels.dtype.kind == 'T' else labels).astype(str)
+
+
 def _unit_array(name: str, value, shape: tuple, kinds: str, expected: str) -> np.ndarray:
     """``value`` as an array of exactly ``shape`` and of a dtype kind in ``kinds``, else an error that names the field,
     the expected shape and type, and what was given. Nothing is broadcast, cast or rounded."""
     array = np.asarray(value)
     # Text also comes as objects, and as the variable-width text of numpy 2 ('T': a label of a pandas 3 table).
     if array.dtype.kind in 'OT' and kinds == 'U' and array.size and all(isinstance(item, str) for item in array.flat):
-        array = text_labels(array)
+        array = _text_labels(array)
     if array.shape != shape:
         raise ValueError(f'{name} holds {expected}, the shape {shape}; got the shape {array.shape}')
     if array.dtype.kind not in kinds:
