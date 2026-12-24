@@ -282,14 +282,20 @@ def test_a_trial_answered_alone_keeps_the_time_of_its_input_events(table_times):
 
 
 @pytest.mark.parametrize('text_of_pandas_3', [False, True])
-def test_a_missing_text_of_an_object_column_stays_none_on_the_recording(text_of_pandas_3):
-    """In each text dtype: pandas 2.3 has the one of pandas 3 behind an option."""
+def test_a_missing_text_of_an_object_column_stays_missing_on_the_recording(text_of_pandas_3):
+    """In each text dtype: pandas 2.3 has the one of pandas 3 behind an option. The table is rebuilt for the column
+    of zero-dimensional arrays; the missing cell must not become the word 'nan'."""
     import pandas as pd
-    from brainscore._model.recording import _stimulus_coordinates
-    stimuli = StimulusSet({'stimulus_id': ['a', 'b'], 'n': [1, 2], 'extra': [np.array(3), np.array(7)],
-                           'note': pd.Series(['x', None], dtype=object)})
+    stimuli = StimulusSet({'stimulus_id': ['a', 'b', 'c'], 'sentence': ['x', 'yy', 'zzz'],
+                           'extra': [np.array(3), np.array(7), np.array(5)],
+                           'note': pd.Series(['first', None, 'last'], dtype=object)})
+    stimuli.identifier = 'everywhere-missing'
+    session = stimulus_session(stimuli, ['behavior:probabilities', 'neural:A'],
+                               task=TaskContext(instruction='Which?', response=Choice(['cat', 'dog'])))
     with pd.option_context('future.infer_string', text_of_pandas_3):
-        kept, left_out = _stimulus_coordinates(stimuli)
-    assert {name: values for name, (_, values) in kept.items()} == {
-        'stimulus_id': ['a', 'b'], 'n': [1, 2], 'extra': [3, 7], 'note': ['x', None]}
-    assert left_out == []
+        _model(Net(), replies=False).participate(session)
+    recorded = session.collect('neural:A')
+    first, missing, last = recorded['note'].values.tolist()
+    assert (first, last) == ('first', 'last') and pd.isna(missing)
+    assert recorded['extra'].values.tolist() == [3, 7, 5]
+    assert 'stimulus_columns_left_out' not in recorded.attrs['recording']
