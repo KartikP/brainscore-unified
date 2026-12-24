@@ -22,4 +22,4 @@ tqdm-loggable==0.4.1
 # pinned OpenPI imports transformers names that 4.57 and 5 both have; its PyTorch path needs 4.53.2
 # with OpenPI's replaced files, which neither release has, and these tests do not run it.
 transformers==5.27.1
-torch==2.6.0
+torch==2.16.0
