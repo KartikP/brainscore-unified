@@ -1,6 +1,7 @@
 """Reject damaged or incompatible recordings before downstream analysis."""
 import contextlib
 import hashlib
+import io
 import json
 import tracemalloc
 from pathlib import Path
@@ -879,11 +880,16 @@ def run_with_timeout(function, seconds=10):
     return outcome[0]
 
 
+def wider_than_read_buffer(folder):
+    """A line width that no default read buffer holds, so the lines after the first come from the shrunken file.
+    The buffer has the block size of the file or ``io.DEFAULT_BUFFER_SIZE`` (8 KiB; 128 KiB from Python 3.14)."""
+    return 2 * max(io.DEFAULT_BUFFER_SIZE, folder.stat().st_blksize)
+
+
 def test_log_truncated_during_prefix_read_stops(tmp_path):
-    # Lines larger than the read buffer, so later lines come from the shrunken file.
     recorder = RunRecorder(tmp_path / 'wide', metadata={})
     for index in range(4):
-        recorder.record('output', [index, 'x' * 20000])
+        recorder.record('output', [index, 'x' * wider_than_read_buffer(tmp_path)])
     path = recorder.directory / 'events.jsonl'
 
     def consume():
@@ -900,7 +906,7 @@ def test_log_truncated_during_prefix_read_stops(tmp_path):
 
 def test_log_truncated_during_inspect_is_corrupt(tmp_path, monkeypatch):
     from brainscore import run_record
-    directory = long_recording(tmp_path / 'record', 4, width=20000)
+    directory = long_recording(tmp_path / 'record', 4, width=wider_than_read_buffer(tmp_path))
     path = directory / 'events.jsonl'
     decode = run_record.PayloadCodec.decode
 
