@@ -1,6 +1,8 @@
 """Stand-ins of the text tests: four short sentences, an extractor of fixed values, and a tiny GPT-2 model
 as a native ``BrainScoreModel`` and as a legacy language subject behind its adapter. No weights, datasets or
 network."""
+import functools
+
 import numpy as np
 import pytest
 import torch
@@ -56,7 +58,7 @@ def language_pair(monkeypatch):
         net = GPT2LMHeadModel(GPT2Config(vocab_size=7, n_positions=64, n_embd=8,
                                        n_layer=1, n_head=2)).eval()
     monkeypatch.setattr('brainscore.model_helpers.device.select_device', lambda device=None: 'cpu')
-    monkeypatch.setattr(torch.backends.mps, 'is_available', lambda: False)
+    monkeypatch.setattr(torch.backends.mps, 'is_available', functools.cache(lambda: False))
     monkeypatch.setattr(torch.cuda, 'is_available', lambda: False)
     wrapper = TextWrapper(net, tokenizer, identifier='tiny-new', max_length=64)
     legacy = HuggingfaceSubject('tiny-legacy', {'language_system': 'transformer.h.0'},

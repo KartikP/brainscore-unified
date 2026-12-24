@@ -3,6 +3,8 @@
 The session rebuilds the table from the events; the pictures must be in a column
 the old vision extractor (``stimulus_paths_of``) reads, as they are in a table run.
 """
+import functools
+
 import numpy as np
 import pytest
 import torch
@@ -17,7 +19,7 @@ pytestmark = pytest.mark.unit
 def test_a_raw_picture_stream_reaches_the_old_vision_extractor(tmp_path, monkeypatch):
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
     monkeypatch.setattr(torch.cuda, 'is_available', lambda: False)
-    monkeypatch.setattr(torch.backends.mps, 'is_available', lambda: False)
+    monkeypatch.setattr(torch.backends.mps, 'is_available', functools.cache(lambda: False))
     monkeypatch.setenv('RESULTCACHING_DISABLE', '1')
     paths = []
     for i in range(2):
