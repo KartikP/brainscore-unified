@@ -1,4 +1,5 @@
 """Require the reviewed test selection and retain every test phase."""
+import functools
 import json
 import os
 from pathlib import Path
@@ -44,7 +45,8 @@ class IntegrationChecks:
             import torch
             # Module-scoped model fixtures run before function-scoped CPU fixtures.
             self.patches.setattr(torch.cuda, 'is_available', lambda: False)
-            self.patches.setattr(torch.backends.mps, 'is_available', lambda: False)
+            # Cached, as the function of torch: torch 2.16 reads its __wrapped__.
+            self.patches.setattr(torch.backends.mps, 'is_available', functools.cache(lambda: False))
 
     def pytest_collectreport(self, report) -> None:
         if report.failed or report.skipped:

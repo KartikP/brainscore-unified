@@ -1,5 +1,6 @@
 """Execution controls for the standalone, single-process parity runner."""
 from contextlib import contextmanager, ExitStack
+import functools
 import hashlib
 from importlib import metadata
 from pathlib import Path
@@ -77,7 +78,8 @@ def execution(device, threads):
             stack.enter_context(threadpool_limits(limits=threads))
             stack.enter_context(patch.object(BotoFetcher, 'download_boto', missing_data))
             if device in ('cpu', 'cuda'):
-                stack.enter_context(patch('torch.backends.mps.is_available', return_value=False))
+                # Cached, as the function of torch: torch 2.16 reads its __wrapped__, which a mock does not have.
+                stack.enter_context(patch('torch.backends.mps.is_available', functools.cache(lambda: False)))
             if device == 'cpu':
                 stack.enter_context(patch('torch.cuda.is_available', return_value=False))
             yield {
