@@ -574,6 +574,7 @@ class VoxelBenchmark(BenchmarkBase):
                                  f'absent; got value {value} and ceiling {ceiling}.')
             if ceiling is not None:
                 checked_status(self, ceiling)
+                ceiling = ceiling.copy(deep=True)       # the benchmark can change its own object later
             entry = {**part['facts'], **fit_facts}
             if value is not None:
                 entry['value'] = value
