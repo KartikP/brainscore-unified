@@ -21,7 +21,8 @@ from tests.test_tools.test_ablation_tool_loader import FixtureSubject
 pytestmark = pytest.mark.unit
 
 # Made one time with LeaceEraser.fit of concept-erasure 0.2.4 on torch 2.6.0 (float64, affine=True), on the
-# examples of discovery(classes, dependent_units). held_out_output is its output for held_out().
+# rows of examples(case). held_out_output is its output for held_out(case). The library is right for the
+# one-unit case of the file (each output is the mean), but its shrinkage fails for some other one-unit data.
 REFERENCE = json.loads(Path(__file__).with_name('leace_reference.json').read_text())
 # Here svd_tol removes a singular value that carries label information, so some of it stays by design.
 PARTIAL = 'removed-singular-value'
@@ -54,13 +55,29 @@ def fitted(**configuration):
         features, labels, provenance={'checkpoint': 'fixture-v1', 'split': 'discovery'})
 
 
-def held_out():
+def examples(case):
+    """The fitting activity and labels of one reference case."""
+    reference = REFERENCE[case]
+    if 'fitting_activity' in reference:
+        values = np.asarray(reference['fitting_activity'])
+        return activity(values), np.asarray(['class-0', 'class-1'] * (len(values) // 2))
+    return discovery(reference['classes'], reference['dependent_units'])
+
+
+def held_out(case='2-classes'):
+    if 'held_out' in REFERENCE[case]:
+        return activity(REFERENCE[case]['held_out'])
     return activity(np.random.RandomState(8).normal(size=(17, 4)))
+
+
+def label_covariance(values, labels):
+    one_hot = (np.asarray(labels)[:, None] == np.unique(labels)).astype(float)
+    return (values - values.mean(0)).T @ (one_hot - one_hot.mean(0)) / (len(values) - 1)
 
 
 def fitted_case(case, **changes):
     """The fitting activity and labels of one reference case, and the tool fitted on them."""
-    features, labels = discovery(REFERENCE[case]['classes'], REFERENCE[case]['dependent_units'])
+    features, labels = examples(case)
     settings = {**REFERENCE[case]['settings'], **changes}
     return features, labels, load_tool('leace', target='population', **settings).fit(features, labels)
 
@@ -79,27 +96,23 @@ def parameters(tool, path):
 
 @pytest.mark.parametrize('case', REFERENCE)
 def test_held_out_transform_matches_reference_without_refitting(case):
-    features, labels = discovery(REFERENCE[case]['classes'], REFERENCE[case]['dependent_units'])
+    features, labels = examples(case)
     learner = load_tool('leace', target='population', **REFERENCE[case]['settings'])
     eraser = learner.fit(features, labels)
-    unseen = held_out()
+    unseen = held_out(case)
     transformed = eraser.transform(unseen)
     assert not learner.fitted and eraser.fitted
     assert isinstance(transformed, NeuroidAssembly)
     np.testing.assert_allclose(transformed.values, REFERENCE[case]['held_out_output'], rtol=1e-9, atol=1e-9)
     np.testing.assert_array_equal(transformed['stimulus_id'].values, unseen['stimulus_id'].values)
-    np.testing.assert_array_equal(unseen.values, held_out().values)
+    np.testing.assert_array_equal(unseen.values, held_out(case).values)
 
 
 @pytest.mark.parametrize('case', REFERENCE)
 def test_erased_fitting_activity_has_no_covariance_with_the_labels(case):
     features, labels, eraser = fitted_case(case)
-    one_hot = (labels[:, None] == np.unique(labels)).astype(float)
-
-    def covariance(values):
-        return (values - values.mean(0)).T @ (one_hot - one_hot.mean(0)) / (len(values) - 1)
-
-    before, after = covariance(features.values), covariance(eraser.transform(features).values)
+    before = label_covariance(features.values, labels)
+    after = label_covariance(eraser.transform(features).values, labels)
     assert np.abs(before).max() > 0.1
     if case == PARTIAL:
         assert 1e-3 < np.linalg.norm(after) < np.linalg.norm(before)
@@ -118,11 +131,37 @@ def test_the_fit_never_increases_the_covariance_trace(case, tmp_path):
     for key in ('proj_left', 'proj_right', 'bias'):
         np.testing.assert_array_equal(one[key], other[key])
     n = len(features)
-    covariance = np.cov(features.values.T)
+    covariance = np.atleast_2d(np.cov(features.values.T))
     if REFERENCE[case]['settings']['shrinkage']:
         covariance = _shrunk(covariance * (n - 1) / n, n)       # the covariance that the fit used
-    projection = np.eye(4) - np.asarray(one['proj_left']) @ np.asarray(one['proj_right'])
+    projection = np.eye(len(covariance)) - np.asarray(one['proj_left']) @ np.asarray(one['proj_right'])
     assert np.trace(projection @ covariance @ projection.T) <= np.trace(covariance) * (1 + 1e-12)
+
+
+@pytest.mark.parametrize('classes', [2, 3])
+def test_one_unit_is_erased_for_each_seed(classes):
+    """The covariance of one unit equals the target of the shrinkage, so there is nothing to shrink."""
+    labels = np.asarray([f'class-{i % classes}' for i in range(100)])
+    for seed in range(50):
+        values = np.random.RandomState(seed).normal(size=(100, 1)) + 3 * (labels == 'class-0')[:, None]
+        eraser = load_tool('leace', target='population').fit(activity(values), labels)
+        assert np.abs(label_covariance(values, labels)).max() > 0.1
+        np.testing.assert_allclose(label_covariance(eraser.transform(activity(values)).values, labels), 0,
+                                   atol=1e-12, err_msg=f'seed {seed}')
+
+
+@pytest.mark.parametrize('units', [2, 3])
+def test_units_with_an_isotropic_covariance_are_erased(units):
+    """All combinations of -1 and 1 have the covariance I; a rotation keeps it isotropic, except for rounding."""
+    corners = np.stack(np.meshgrid(*[[-1., 1.]] * units), -1).reshape(-1, units)
+    corners = np.tile(corners, (4, 1))
+    labels = np.where(corners[:, 0] > 0, 'high', 'low')
+    for seed in range(50):
+        rotation = np.linalg.qr(np.random.RandomState(seed).normal(size=(units, units)))[0]
+        values = corners @ (np.eye(units) if seed == 0 else rotation)
+        eraser = load_tool('leace', target='population').fit(activity(values), labels)
+        np.testing.assert_allclose(label_covariance(eraser.transform(activity(values)).values, labels), 0,
+                                   atol=1e-12, err_msg=f'seed {seed}')
 
 
 def test_float32_activity_is_fitted_in_float64(tmp_path):
