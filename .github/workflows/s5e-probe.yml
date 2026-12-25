@@ -16,10 +16,10 @@ env:
   BS_INSTALL_DEPENDENCIES: 'no'
   UMI_TEST_CPU_ONLY: '1'
 jobs:
-  # Torch only, on the Apple GPU: each release on the same machine.
-  releases:
+  # The Apple kernel without torch, then torch 2.16.0 and 2.15.0, on the same virtual Mac.
+  kernel:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,20 +28,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Install each release in its own environment
+      - name: The Apple kernel, no torch
         run: |
-          for version in $VERSIONS; do
+          swiftc -O unified/probes/fact2_kernel.swift -o "$RUNNER_TEMP/kernel"
+          "$RUNNER_TEMP/kernel"
+      - name: Torch
+        run: |
+          for version in 2.15.0 2.16.0; do
             (python -m venv "$RUNNER_TEMP/$version" && "$RUNNER_TEMP/$version/bin/python" -m pip install -q --no-cache-dir "torch==$version" numpy) &
           done
           wait
-        env:
-          VERSIONS: 2.6.0 2.7.1 2.8.0 2.9.1 2.10.0 2.11.0 2.12.1 2.13.0 2.14.1 2.15.0 2.16.0
-      - name: Each release
-        run: for version in $VERSIONS; do "$RUNNER_TEMP/$version/bin/python" unified/probes/run2_releases.py; done
-        env:
-          VERSIONS: 2.6.0 2.7.1 2.8.0 2.9.1 2.10.0 2.11.0 2.12.1 2.13.0 2.14.1 2.15.0 2.16.0
-      - name: Details of 2.16.0
-        run: |
-          "$RUNNER_TEMP/2.16.0/bin/python" unified/probes/run2_releases.py --detail
+          "$RUNNER_TEMP/2.16.0/bin/python" unified/probes/run2_releases.py --detail || true
           echo 'with PYTORCH_MPS_PREFER_METAL=1'
-          PYTORCH_MPS_PREFER_METAL=1 "$RUNNER_TEMP/2.16.0/bin/python" unified/probes/run2_releases.py
+          PYTORCH_MPS_PREFER_METAL=1 "$RUNNER_TEMP/2.16.0/bin/python" unified/probes/run2_releases.py || true
+          "$RUNNER_TEMP/2.15.0/bin/python" unified/probes/run2_releases.py || true

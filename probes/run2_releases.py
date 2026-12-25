@@ -14,8 +14,8 @@ def minimal(rows=2, dtype=torch.float32):
 
 def linear_keeps_bias(device):
     """The guard of the repair proposal: one tiny pass, true when the device adds the bias."""
-    x, w, b = (torch.zeros(2, 1, device=device), torch.zeros(1, 1, device=device), torch.ones(1, device=device))
-    return bool((F.linear(x, w, b) == 1).all())
+    w, b = torch.zeros(1, 1, device=device), torch.ones(1, device=device)
+    return all(bool((F.linear(torch.zeros(rows, 1, device=device), w, b) == 1).all()) for rows in (1, 2))
 
 
 def norm_line():
