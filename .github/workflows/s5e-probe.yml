@@ -16,14 +16,10 @@ env:
   BS_INSTALL_DEPENDENCIES: 'no'
   UMI_TEST_CPU_ONLY: '1'
 jobs:
-  # Torch only, on the Apple GPU: 2.6.0 and 2.16.0 on the same machine.
-  mps:
-    strategy:
-      fail-fast: false
-      matrix:
-        torch: ['2.6.0', '2.16.0']
+  # Torch only, on the Apple GPU: each release on the same machine.
+  releases:
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,76 +28,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: python -m pip install "torch==${{ matrix.torch }}" numpy
-      - run: system_profiler SPDisplaysDataType SPHardwareDataType | grep -vE 'Serial|UUID|UDID'
-      - run: python unified/probes/fact2_mps.py
-  # The installed packages, with the install steps of offline-tests.yml.
-  installed:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-26]
-        python: ['3.13', '3.14']
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    env:
-      PYTHON_VERSION: ${{ matrix.python }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          path: unified
-      - uses: actions/setup-python@v5
-        id: reference
-        with:
-          python-version: '3.13'
-      - name: States of torch 2.6.0 on this machine
+      - name: Install each release in its own environment
         run: |
-          python -m venv "$RUNNER_TEMP/torch26"
-          index=()
-          if [ "$RUNNER_OS" = Linux ]; then index=(--index-url https://download.pytorch.org/whl/cpu); fi
-          "$RUNNER_TEMP/torch26/bin/python" -m pip install torch==2.6.0 ${index[@]+"${index[@]}"}
-          "$RUNNER_TEMP/torch26/bin/python" unified/probes/fact1_weight_norm.py dump "$RUNNER_TEMP/ref.pt"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-      - name: Resolve the exact peer commits
-        id: peers
+          for version in $VERSIONS; do
+            (python -m venv "$RUNNER_TEMP/$version" && "$RUNNER_TEMP/$version/bin/python" -m pip install -q --no-cache-dir "torch==$version" numpy) &
+          done
+          wait
         env:
-          UNIFIED_REPOSITORY: ${{ github.repository }}
-          UNIFIED_REVISION: ${{ github.sha }}
-        run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" resolve
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ steps.peers.outputs.core_repository }}
-          ref: ${{ steps.peers.outputs.core_revision }}
-          persist-credentials: false
-          path: core
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ steps.peers.outputs.vision_repository }}
-          ref: ${{ steps.peers.outputs.vision_revision }}
-          persist-credentials: false
-          path: vision
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ steps.peers.outputs.language_repository }}
-          ref: ${{ steps.peers.outputs.language_revision }}
-          persist-credentials: false
-          path: language
-      - run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" verify
-      - run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" build
-      - run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" example
-      - run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" torch
-      - run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" install
-      - name: Fact 1
-        run: python unified/probes/fact1_weight_norm.py compare "$RUNNER_TEMP/ref.pt"
-      - name: The failing tests
-        if: always()
+          VERSIONS: 2.6.0 2.7.1 2.8.0 2.9.1 2.10.0 2.11.0 2.12.1 2.13.0 2.14.1 2.15.0 2.16.0
+      - name: Each release
+        run: for version in $VERSIONS; do "$RUNNER_TEMP/$version/bin/python" unified/probes/run2_releases.py; done
+        env:
+          VERSIONS: 2.6.0 2.7.1 2.8.0 2.9.1 2.10.0 2.11.0 2.12.1 2.13.0 2.14.1 2.15.0 2.16.0
+      - name: Details of 2.16.0
         run: |
-          cp -R unified/tests "$RUNNER_TEMP/tests"
-          cd "$RUNNER_TEMP"
-          python -m pytest -q -p no:cacheprovider --tb=line \
-            tests/test_model_helpers/test_family_defaults.py \
-            tests/test_experiments/test_transform_devices.py \
-            tests/test_model_helpers/test_intervention_devices.py || true
+          "$RUNNER_TEMP/2.16.0/bin/python" unified/probes/run2_releases.py --detail
+          echo 'with PYTORCH_MPS_PREFER_METAL=1'
+          PYTORCH_MPS_PREFER_METAL=1 "$RUNNER_TEMP/2.16.0/bin/python" unified/probes/run2_releases.py
