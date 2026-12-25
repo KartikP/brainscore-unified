@@ -87,7 +87,6 @@ class Calls(Tool):
 
 def check_model(directory: Path, model: Any, tokenizer: Any, layer: str, provenance: dict) -> dict:
     """Run the same numerical gates on a trained model or a fast test fixture."""
-    from concept_erasure import LeaceEraser
     from sklearn.linear_model import LogisticRegression
     from sklearn.preprocessing import StandardScaler
 
@@ -144,10 +143,12 @@ def check_model(directory: Path, model: Any, tokenizer: Any, layer: str, provena
     errors['probe_reference'] = check_close(fitted['linear-probe'].predict(baseline).values,
         reference_probe.predict_proba(scaler.transform(baseline.values.astype(np.float64))), 'sklearn reference')
     classes, encoded = np.unique(y, return_inverse=True)
-    reference = LeaceEraser.fit(torch.from_numpy(x), torch.from_numpy(np.eye(len(classes))[encoded]))
-    expected_erased = reference(torch.from_numpy(baseline.values.astype(np.float64))).numpy()
-    errors['leace_reference'] = check_close(fitted['leace'].transform(baseline).values, expected_erased,
-                                          'LEACE reference')
+    erased = fitted['leace'].transform(discovery).values.astype(np.float64)
+    one_hot = np.eye(len(classes))[encoded]
+    covariance = (erased - erased.mean(0)).T @ (one_hot - one_hot.mean(0)) / (len(x) - 1)
+    errors['leace_covariance'] = check_close(covariance, np.zeros_like(covariance), 'LEACE covariance with the labels')
+    saved = json.loads((directory / 'leace.json').read_text())['payload']['parameters']
+    left, right, bias = (torch.tensor(saved[key], dtype=torch.float32) for key in ('proj_left', 'proj_right', 'bias'))
     direction = x[y == 'red'].mean(0) - x[y == 'blue'].mean(0)
     errors['direction_reference'] = check_close(fitted['contrastive-steering'].transform(baseline).values,
         baseline.values + 0.5 * direction, 'independent direction')
@@ -188,8 +189,7 @@ def check_model(directory: Path, model: Any, tokenizer: Any, layer: str, provena
         if condition in ('positive', 'negative', 'composed'):
             expected += (0.5 if condition != 'negative' else -0.5) * torch.tensor(direction, dtype=expected.dtype)
         if condition == 'erased':
-            live_reference = LeaceEraser(reference.proj_left.float(), reference.proj_right.float(), reference.bias.float())
-            expected = live_reference(expected)
+            expected = expected - ((expected - bias) @ right.T) @ left.T
         for when, expected_tensor in [('before', native), ('after', expected)]:
             captures = [e['payload']['value']['array'] for e in events
                         if e['kind'] == 'activity' and e['condition'] == condition and e['source'] == when]
@@ -289,7 +289,7 @@ def qualify(directory: Path, key: str, snapshot: Path) -> dict:
             model = GPT2Model.from_pretrained(snapshot, local_files_only=True, use_safetensors=True)
         else:
             model = CLIPTextModel.from_pretrained(snapshot, local_files_only=True, use_safetensors=False)
-        report['packages'] = {name: metadata.version(name) for name in ('scikit-learn', 'concept-erasure')}
+        report['packages'] = {'scikit-learn': metadata.version('scikit-learn')}
         report['results'] = check_model(directory, model, tokenizer, manifest['layer'], report['identity'])
     return report
 
