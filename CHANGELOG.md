@@ -41,6 +41,10 @@ Any other change of a public name, of behavior or of the score of an existing pa
   numpy 1 and 2. A probability of a model with float32 features can move by about 1e-4. A choice moves only at a near tie.
 - `select_device` gives the CPU, with one warning, on an Apple GPU that loses the bias of a linear layer (seen with
   torch 2.8 and later on a virtual Mac). A device that you state stays as stated.
+- The `leace` tool fits with numpy. It no longer needs the package `concept-erasure`, which does not import on
+  torch 2.16, and the install extra `interpretability` is removed. In 10 reference cases, an erased value differs from
+  that of the package by less than 1e-13. The record of a fit states `numpy_version`, and no longer
+  `concept_erasure_version` and `torch_version`. The form of a saved map does not change. No benchmark score changes.
 
 ## 0.3.0rc2 (2026-12-22)
 
