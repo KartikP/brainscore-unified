@@ -39,6 +39,8 @@ Any other change of a public name, of behavior or of the score of an existing pa
 - The fitted readouts (`ProbabilitiesClassifier`, and the choices and ratings that `BrainScoreModel` reads from
   `behavioral_readout_layer`) compute in float64. Before, float32 features gave a float32 fit, which differs between
   numpy 1 and 2. A probability of a model with float32 features can move by about 1e-4. A choice moves only at a near tie.
+- `select_device` gives the CPU, with one warning, on an Apple GPU that loses the bias of a linear layer (seen with
+  torch 2.8 and later on a virtual Mac). A device that you state stays as stated.
 - The `leace` tool fits with numpy. It no longer needs the package `concept-erasure`, which does not import on
   torch 2.16, and the install extra `interpretability` is removed. In 10 reference cases, an erased value differs from
   that of the package by less than 1e-13. The record of a fit states `numpy_version`, and no longer
