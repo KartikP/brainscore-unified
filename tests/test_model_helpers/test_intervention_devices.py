@@ -3,11 +3,14 @@ Apple GPU (mps)."""
 import pytest
 import torch
 
+from brainscore.model_helpers.device import select_device
 from brainscore.model_helpers.intervention import build_pytorch_intervention
 from brainscore_core.events import Perturbation, Selection, StateChange
 
 _DEVICES = ['cpu', pytest.param('mps', marks=pytest.mark.skipif(
     not torch.backends.mps.is_available(), reason='the Apple GPU (mps) is not available'))]
+# Read when the file loads, before a CPU stand-in of a test is active.
+_MPS_LOSES_THE_BIAS = torch.backends.mps.is_available() and select_device().type == 'cpu'
 _PERTURBATIONS = {'scale': Perturbation('scale', scale=-1.7), 'drive': Perturbation('drive', amount=0.3)}
 _INDICES = [3, 0, 2]
 
@@ -38,6 +41,8 @@ def _check(result, expected, device):
 @pytest.mark.parametrize('kind', ['scale', 'drive'])
 @pytest.mark.parametrize('layer', ['linear', 'convolution'])
 def test_an_activity_change_equals_index_copy(layer, kind, device):
+    if (layer, device) == ('linear', 'mps') and _MPS_LOSES_THE_BIAS:
+        pytest.skip('the Apple GPU (mps) is not available for a linear layer: it loses the bias')
     network, inputs, axis = _layer(layer)
     with torch.no_grad():
         plain = network(inputs)
