@@ -66,6 +66,8 @@ OPTIONAL_SKIPS = {
         'tests/test_experiments/test_openpi_remote.py::test_close_meets_its_deadline_while_the_receive_queue_is_full': "could not import 'openpi_client.msgpack_numpy': No module named 'openpi_client'",
         'tests/test_experiments/test_openpi_remote.py::test_completed_request_deadline_does_not_affect_the_next_request': "could not import 'openpi_client.msgpack_numpy': No module named 'openpi_client'",
         'tests/test_experiments/test_openpi_remote.py::test_server_reply_to_a_client_that_stops_reading_is_bounded_and_frees_the_policy': "could not import 'openpi_client.msgpack_numpy': No module named 'openpi_client'",
+        # The three activity tests of a linear layer also skip with a longer reason that starts with this text:
+        # '... is not available for a linear layer: it loses the bias' (the check of model_helpers/device.py).
         'tests/test_experiments/test_transform_devices.py::test_transform_equals_index_copy_on_the_cpu[linear-mps]': 'the Apple GPU (mps) is not available',
         'tests/test_experiments/test_transform_devices.py::test_transform_equals_index_copy_on_the_cpu[convolution-mps]': 'the Apple GPU (mps) is not available',
         'tests/test_model_helpers/test_intervention_devices.py::test_an_activity_change_equals_index_copy[linear-scale-mps]': 'the Apple GPU (mps) is not available',
