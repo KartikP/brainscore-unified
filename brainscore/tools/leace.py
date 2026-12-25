@@ -1,6 +1,5 @@
-"""LEACE fitting delegates to concept-erasure; saved maps need no fitter to apply."""
+"""LEACE: fit a map that removes linearly accessible label information, save it, and apply it."""
 from dataclasses import replace
-from importlib.metadata import version
 import math
 from typing import Any, Mapping, Sequence
 
@@ -10,6 +9,7 @@ from brainscore_core.events import Selection
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from ._activity_data import _fitting_data, _fitting_provenance
 from ._fitted_transform import FittedActivityTransform
+from ._leace_fit import leace_fit
 
 
 __all__ = ['LEACE']
@@ -33,26 +33,18 @@ class LEACE(FittedActivityTransform):
     def fit(self, activity: NeuroidAssembly, labels: Sequence[str], *,
             provenance: Mapping[str, Any] | None = None) -> 'LEACE':
         """Fit a fresh tool using float64 features and one-hot categorical labels."""
-        try:
-            from concept_erasure import LeaceEraser
-        except ImportError as error:
-            raise ImportError('Install brainscore[interpretability] to fit LEACE') from error
-        import torch
         values, units, labels = _fitting_data(activity, labels, self.target)
         classes, encoded = np.unique(labels, return_inverse=True)
         settings = {'shrinkage': self.shrinkage, 'constrain_cov_trace': self.constrain_cov_trace,
                     'svd_tol': self.svd_tol}
-        eraser = LeaceEraser.fit(torch.from_numpy(values), torch.from_numpy(np.eye(len(classes))[encoded]),
-                                affine=True, **settings)
+        proj_left, proj_right, bias = leace_fit(values, np.eye(len(classes))[encoded],
+                                                shrinkage=self.shrinkage, svd_tol=self.svd_tol)
         fitted = LEACE(replace(self.target, indices=units), name=self.name,
                        conditions=self.conditions, repetitions=self.repetitions, **settings)
         fitted._install({
-            'proj_left': eraser.proj_left.detach().cpu().numpy().tolist(),
-            'proj_right': eraser.proj_right.detach().cpu().numpy().tolist(),
-            'bias': eraser.bias.detach().cpu().numpy().tolist(),
+            'proj_left': proj_left.tolist(), 'proj_right': proj_right.tolist(), 'bias': bias.tolist(),
             'classes': classes.tolist(), 'settings': settings,
-        }, {**_fitting_provenance(values, units, labels, dict(provenance or {})),
-            'concept_erasure_version': version('concept-erasure'), 'torch_version': torch.__version__})
+        }, _fitting_provenance(values, units, labels, dict(provenance or {})))      # it states numpy_version
         return fitted
 
     @classmethod
