@@ -11,8 +11,8 @@ def _shrunk(covariance: np.ndarray, n: int) -> np.ndarray:
     eps = np.finfo(np.float64).eps      # no division by zero for a covariance of zeros
     trace = np.trace(covariance)
     target = np.eye(len(covariance)) * trace / len(covariance)
-    # Nothing to shrink: one unit, or an isotropic covariance. The denominator of alpha is then only rounding.
-    if np.linalg.norm(covariance - target) <= n * eps * np.linalg.norm(target):
+    # Nothing to shrink, and no valid alpha. With one unit the two are equal by construction.
+    if np.array_equal(covariance, target):
         return covariance
     target_norm, product = np.sum(target ** 2), np.trace(covariance @ target)
     alpha = 1 - (trace ** 2 * target_norm / n + eps) / (np.sum(covariance ** 2) * target_norm - product ** 2 + eps)

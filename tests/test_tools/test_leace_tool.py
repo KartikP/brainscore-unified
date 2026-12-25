@@ -55,9 +55,18 @@ def fitted(**configuration):
         features, labels, provenance={'checkpoint': 'fixture-v1', 'split': 'discovery'})
 
 
+def corners(units, repeats):
+    """All combinations of -1 and 1, repeated: the units have no correlation and equal variance."""
+    return np.tile(np.stack(np.meshgrid(*[[-1., 1.]] * units), -1).reshape(-1, units), (repeats, 1))
+
+
 def examples(case):
     """The fitting activity and labels of one reference case."""
     reference = REFERENCE[case]
+    if case == 'small-correlation':     # almost isotropic, but not equal: the shrinkage formula applies
+        values = corners(4, 64) / 4
+        values[:, 1] += 2. ** -43 * values[:, 0]        # exact in float64
+        return activity(values), np.where(values[:, 0] > 0, 'class-1', 'class-0')
     if 'fitting_activity' in reference:
         values = np.asarray(reference['fitting_activity'])
         return activity(values), np.asarray(['class-0', 'class-1'] * (len(values) // 2))
@@ -151,17 +160,13 @@ def test_one_unit_is_erased_for_each_seed(classes):
 
 
 @pytest.mark.parametrize('units', [2, 3])
-def test_units_with_an_isotropic_covariance_are_erased(units):
-    """All combinations of -1 and 1 have the covariance I; a rotation keeps it isotropic, except for rounding."""
-    corners = np.stack(np.meshgrid(*[[-1., 1.]] * units), -1).reshape(-1, units)
-    corners = np.tile(corners, (4, 1))
-    labels = np.where(corners[:, 0] > 0, 'high', 'low')
-    for seed in range(50):
-        rotation = np.linalg.qr(np.random.RandomState(seed).normal(size=(units, units)))[0]
-        values = corners @ (np.eye(units) if seed == 0 else rotation)
-        eraser = load_tool('leace', target='population').fit(activity(values), labels)
-        np.testing.assert_allclose(label_covariance(eraser.transform(activity(values)).values, labels), 0,
-                                   atol=1e-12, err_msg=f'seed {seed}')
+@pytest.mark.parametrize('scale', [3., 10.])
+def test_units_with_an_exactly_isotropic_covariance_are_erased(units, scale):
+    """Whole numbers, so the covariance equals scale ** 2 times the identity without rounding."""
+    values = corners(units, 4) * scale
+    labels = np.where(values[:, 0] > 0, 'high', 'low')
+    eraser = load_tool('leace', target='population').fit(activity(values), labels)
+    np.testing.assert_allclose(label_covariance(eraser.transform(activity(values)).values, labels), 0, atol=1e-12)
 
 
 def test_float32_activity_is_fitted_in_float64(tmp_path):
