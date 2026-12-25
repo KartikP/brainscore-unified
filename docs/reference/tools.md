@@ -327,14 +327,15 @@ decoded information.
 ## Fit and apply LEACE concept erasure
 
 LEACE learns an affine map for removing linearly accessible information about
-specified categorical labels. Fitting delegates to the
-[reference concept-erasure implementation](https://github.com/EleutherAI/concept-erasure).
+specified categorical labels ([Belrose et al. 2023](https://arxiv.org/abs/2306.03819)).
+The fit is in numpy. It follows the
+[reference concept-erasure implementation](https://github.com/EleutherAI/concept-erasure)
+([MIT License](https://github.com/EleutherAI/concept-erasure/blob/main/LICENSE)), and the tests
+compare it with saved output of that library.
 The tool does not establish that every representation of a concept has been
 removed or that a behavioral change is specific to that concept.
 
-Install the fitting dependency from the folder that holds the four checkouts:
-`python -m pip install -c unified/install/v2-constraints.txt -e "./unified[interpretability]"`. Loading a learner or applying a saved map
-offline does not import the fitter, PyTorch, or transformers.
+Fitting a map, or applying a saved map offline, does not import PyTorch or transformers.
 
 [Lesson 12](../../notebooks/lessons/12_read_and_change_information.ipynb) erases "animal or vehicle" from one SqueezeNet layer,
 compares it with an eraser fitted on shuffled labels, and runs a benchmark with
@@ -362,7 +363,9 @@ hard-coding model layers.
 
 Fitting uses float64. Defaults match the reference library: `shrinkage=True`,
 `constrain_cov_trace=True`, `svd_tol=0.01`, and an affine bias. The first three
-can be configured when creating the learner. SVD thresholding, covariance
+can be configured when creating the learner. The LEACE fit never increases the
+covariance trace, so `constrain_cov_trace` changes nothing; it stays for agreement
+with the reference library. SVD thresholding, covariance
 estimation and finite precision affect residual information. Fit settings are
 stored in the artifact and cannot be overridden when loading it.
 
