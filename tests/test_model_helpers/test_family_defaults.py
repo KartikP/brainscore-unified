@@ -131,8 +131,9 @@ WAV2VEC2_NORMAL_DRAWS = re.compile(r'feature_extractor\.conv_layers\.\d+\.conv\.
 def test_the_random_null_has_the_weights_of_the_4_57_initialisation_on_every_release(tiny_wav2vec2, conv_bias):
     """The untrained weights are those of ``Wav2Vec2Model(config)`` on transformers 4.57.6 with seed 0, whatever the
     installed release and the numpy state (the old builder also seeded numpy). The normal draws may differ by 1e-6:
-    torch's normal sampler rounds differently per CPU type (at most 3.9e-7 between arm64 and x86_64); the uniform
-    draws, the constants and the weight norm are equal bit for bit."""
+    torch's normal sampler rounds differently per CPU type (at most 3.9e-7 between arm64 and x86_64). The weight norm
+    (``original0``) may differ by 1e-6 too: torch 2.16.0 computes the norm more exactly (6.0e-8 here), and that value
+    is accepted. The uniform draws and the constants are equal bit for bit."""
     import json
     from brainscore.models._shared import build_audio_wrapper
     reference = json.loads(WAV2VEC2_REFERENCE.read_text())
@@ -149,9 +150,11 @@ def test_the_random_null_has_the_weights_of_the_4_57_initialisation_on_every_rel
     assert state.keys() == expected.keys()
     normal = [key for key in state if WAV2VEC2_NORMAL_DRAWS.fullmatch(key)]
     assert len(normal) == 14
+    norm = 'encoder.pos_conv_embed.conv.parametrizations.weight.original0'
+    assert norm in state
     for key, tensor in state.items():
         frozen = torch.tensor(expected[key]['values'], dtype=tensor.dtype).reshape(expected[key]['shape'])
-        if key in normal:
+        if key in normal or key == norm:
             assert torch.allclose(tensor, frozen, rtol=0, atol=1e-6), key
         else:
             assert torch.equal(tensor, frozen), key
