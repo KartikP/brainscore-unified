@@ -1,6 +1,22 @@
-# Candidate lock of cell K4 (version update). Pins of the cell: numpy==2.5.5, pandas==3.1.2, scikit-learn==1.7.2, scipy==1.18.1, torch==2.16.0+cu132, torchvision==0.29.2+cu132, xarray==2026.12.0.
-# Each other package: its newest binary wheel inside the bounds, not below the base lock; the held packages are in summary.txt.
-# Base lock: install/lock-linux-py311-cu124.txt at the unified commit in inputs/SOURCES.txt.
+# Full lock of the scoring platform: Linux x86_64, Python 3.14, CUDA 13.2 (torch 2.16.0+cu132).
+# Every package at its exact version: 254 versions and two packages pinned to a git commit
+# (quickbrain and result_caching). It is the list of 2026-12-16 with numpy 2.5.5, pandas 3.1.2,
+# scipy 1.18.1, xarray 2026.12.0, torch 2.16.0+cu132 and torchvision 0.29.2+cu132 pinned
+# (scikit-learn stays at 1.7.2), and for each other package its newest binary wheel inside the
+# bounds. pip, setuptools and wheel kept their versions; gensim, pathlib, statistics and
+# torchaudio left the list. It was installed on a g5.4xlarge on 2026-12-25: each of the 37 score
+# pairs of the medium tier was within 0.001 of its reference score.
+# pip, setuptools and wheel are in the list: the environment fingerprint counts them, so a
+# different version of one gives a different fingerprint. The Python is named below, for the
+# same reason; setup.sh --lock and the doctor read it from this line.
+# The four Brain-Score repositories are not in the list; they are installed from their
+# checkouts with --no-deps after it.
+#
+# Install (Linux x86_64 only):  bash setup.sh --lock   (setup.sh as in install/README.md)
+# By hand:  python -m pip install -r unified/install/lock-linux-py314-cu132.txt
+#           python -m pip install --no-deps -e ./core -e ./vision -e ./language -e ./unified
+# Do not combine with install/v2-constraints.txt: that is the CPU test profile. It names the
+# versions of this list (torch and torchvision without +cu132, so pip takes the CPU wheels).
 #
 # python==3.14.11
 #
