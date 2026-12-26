@@ -365,7 +365,9 @@ Fitting uses float64. Defaults match the reference library: `shrinkage=True`,
 `constrain_cov_trace=True`, `svd_tol=0.01`, and an affine bias. The first three
 can be configured when creating the learner. The LEACE fit never increases the
 covariance trace, so `constrain_cov_trace` changes nothing; it stays for agreement
-with the reference library. SVD thresholding, covariance
+with the reference library. The shrinkage factor is limited to the range 0 to 1; the
+reference library does not limit it, so the two differ near an isotropic covariance
+(units with equal variance and no correlation). SVD thresholding, covariance
 estimation and finite precision affect residual information. Fit settings are
 stored in the artifact and cannot be overridden when loading it.
 

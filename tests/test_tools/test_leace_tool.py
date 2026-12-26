@@ -26,6 +26,8 @@ pytestmark = pytest.mark.unit
 REFERENCE = json.loads(Path(__file__).with_name('leace_reference.json').read_text())
 # Here svd_tol removes a singular value that carries label information, so some of it stays by design.
 PARTIAL = 'removed-singular-value'
+# The one stated difference from the library 0.2.4: its shrinkage factor is negative here, and the fit limits it to 0.
+LIMITED = 'small-correlation'
 
 
 def activity(values, units=None):
@@ -63,7 +65,7 @@ def corners(units, repeats):
 def examples(case):
     """The fitting activity and labels of one reference case."""
     reference = REFERENCE[case]
-    if case == 'small-correlation':     # almost isotropic, but not equal: the shrinkage formula applies
+    if case == LIMITED:     # almost isotropic, but not equal: the shrinkage formula applies
         values = corners(4, 64) / 4
         values[:, 1] += 2. ** -43 * values[:, 0]        # exact in float64
         return activity(values), np.where(values[:, 0] > 0, 'class-1', 'class-0')
@@ -112,7 +114,10 @@ def test_held_out_transform_matches_reference_without_refitting(case):
     transformed = eraser.transform(unseen)
     assert not learner.fitted and eraser.fitted
     assert isinstance(transformed, NeuroidAssembly)
-    np.testing.assert_allclose(transformed.values, REFERENCE[case]['held_out_output'], rtol=1e-9, atol=1e-9)
+    if case == LIMITED:
+        assert 1e-9 < np.abs(transformed.values - REFERENCE[case]['held_out_output']).max() < 1e-3
+    else:
+        np.testing.assert_allclose(transformed.values, REFERENCE[case]['held_out_output'], rtol=1e-9, atol=1e-9)
     np.testing.assert_array_equal(transformed['stimulus_id'].values, unseen['stimulus_id'].values)
     np.testing.assert_array_equal(unseen.values, held_out(case).values)
 
@@ -167,6 +172,59 @@ def test_units_with_an_exactly_isotropic_covariance_are_erased(units, scale):
     labels = np.where(values[:, 0] > 0, 'high', 'low')
     eraser = load_tool('leace', target='population').fit(activity(values), labels)
     np.testing.assert_allclose(label_covariance(eraser.transform(activity(values)).values, labels), 0, atol=1e-12)
+
+
+def isotropic_target(covariance):
+    return np.eye(len(covariance)) * np.trace(covariance) / len(covariance)
+
+
+def test_a_negative_shrinkage_factor_gives_the_isotropic_target():
+    from brainscore.tools._leace_fit import _shrunk
+    values = examples(LIMITED)[0].values
+    covariance = np.cov(values.T, bias=True)
+    target = isotropic_target(covariance)
+    assert not np.array_equal(covariance, target)
+    np.testing.assert_allclose(_shrunk(covariance, len(values)), target, rtol=1e-14, atol=0)
+
+
+def random_units(seed):
+    """Two units of equal variance with a weak label signal."""
+    labels = np.asarray(['class-0', 'class-1'] * 50)
+    values = np.random.RandomState(seed).normal(size=(100, 2))
+    values[:, 0] += .1 * (labels == 'class-0')
+    return values, labels
+
+
+def whitened_units(rows, units, scale):
+    """Orthogonal columns of equal variance: the covariance is isotropic except for rounding."""
+    def data(seed):
+        values = np.random.RandomState(seed).normal(size=(rows, units))
+        values = np.linalg.qr(values - values.mean(0))[0] * np.sqrt(rows) * scale
+        return values, np.asarray([f'class-{i % 2}' for i in range(rows)])
+    return data
+
+
+# Without the limits, label information stays in 14 of 1000 random fits and in 144, 150 and 150 of 150 whitened fits.
+# With the lower limit alone it stays in 33, 81 and 67 of the whitened fits.
+@pytest.mark.parametrize('data,seeds,at_target', [
+    pytest.param(random_units, 1000, 600, id='random'),     # the factor is negative before the limit in 626 fits
+    pytest.param(whitened_units(8, 5, 1.), 150, 1, id='whitened-5-units'),
+    pytest.param(whitened_units(23, 20, 3.), 150, 1, id='whitened-20-units'),
+    pytest.param(whitened_units(101, 50, 3.), 150, 1, id='whitened-50-units')])
+def test_units_with_an_almost_isotropic_covariance_are_erased(data, seeds, at_target):
+    from brainscore.tools._leace_fit import _shrunk
+    limited = 0
+    for seed in range(seeds):
+        values, labels = data(seed)
+        covariance = np.cov(values.T, bias=True)
+        shrunk = _shrunk(covariance, len(values))
+        assert np.linalg.eigvalsh(shrunk)[0] >= -1e-12 * np.trace(covariance), f'seed {seed}'
+        limited += np.allclose(shrunk, isotropic_target(covariance), rtol=1e-14, atol=0)
+        # The default svd_tol of 0.01 removes a weak label direction by design; this test is about the shrinkage.
+        eraser = load_tool('leace', target='population', svd_tol=1e-12).fit(activity(values), labels)
+        after = label_covariance(eraser.transform(activity(values)).values, labels)
+        assert np.abs(after).max() < 1e-10 * np.abs(values).max(), f'seed {seed}'
+    assert limited >= at_target
 
 
 def test_float32_activity_is_fitted_in_float64(tmp_path):
