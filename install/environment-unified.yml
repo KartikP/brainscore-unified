@@ -23,23 +23,22 @@ channels:
   - conda-forge
   - nodefaults        # conda-forge only: no terms of service of Anaconda's default channels
 dependencies:
-  - python=3.11
+  - python=3.14
   - pip>=24
   - pip:
       # Exact shared-environment versions tested by the UMI distribution.
-      - numpy==1.26.4
-      - xarray==2022.3.0
+      - numpy==2.5.5
+      - xarray==2026.12.0
       - scikit-learn==1.7.2
       - transformers==5.27.1
       - importlib-metadata==4.13.0
       # Language data loading (e.g. wikitext) imports `datasets`; without it the
       # language data path ModuleNotFoundErrors.
-      # The legacy wikitext plugin requires datasets 2.*.
-      - datasets==2.21.0
+      - datasets==5.2.0
       # Test runner, so the documented `pytest tests/` commands work on a fresh env.
       - pytest
       # Hold every transitive dependency (pyarrow, torch, ...) to the tested versions;
-      # without this, datasets pulls a pyarrow built for NumPy 2.
+      # without this, pip takes newer versions that were not tested.
       - -c ./unified/install/v2-constraints.txt
       # Install every sibling repository from this checkout.
       - -e ./core

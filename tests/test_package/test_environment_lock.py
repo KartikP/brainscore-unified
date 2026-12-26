@@ -159,6 +159,16 @@ def test_every_constraint_names_the_lock_version_without_its_local_tag():
     assert commits and set(commits) <= set(LOCK.read_text().splitlines())     # a package pinned to a git commit
 
 
+def test_the_conda_environment_names_the_constraint_versions_and_the_python_of_the_lock():
+    import yaml
+    install = LOCK.parent
+    *conda, pip = yaml.safe_load((install / 'environment-unified.yml').read_text())['dependencies']
+    assert f"python={doctor.read_lock_python(LOCK).rpartition('.')[0]}" in conda
+    constraints = _pins(install / 'v2-constraints.txt')
+    named = dict(re.sub('_', '-', line.lower()).split('==') for line in pip['pip'] if '==' in line)
+    assert named and named.items() <= constraints.items()
+
+
 def test_each_extra_accepts_the_lock_version_of_each_package_it_names():
     """An extra installed into the locked environment keeps the lock's version: each requirement of each
     extra in pyproject.toml whose package is in the lock accepts that version (without its local tag)."""
