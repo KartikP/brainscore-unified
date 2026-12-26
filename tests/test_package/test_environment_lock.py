@@ -8,7 +8,7 @@ from brainscore import doctor
 
 pytestmark = pytest.mark.unit
 
-LOCK = Path(__file__).resolve().parents[2] / 'install' / 'lock-linux-py311-cu124.txt'
+LOCK = Path(__file__).resolve().parents[2] / 'install' / 'lock-linux-py314-cu132.txt'
 
 
 def test_the_lock_parses_with_every_line_pinned_and_no_duplicate():
@@ -17,7 +17,7 @@ def test_the_lock_parses_with_every_line_pinned_and_no_duplicate():
         if not line.strip() or line.startswith('#'):
             continue
         if line.startswith('-'):
-            assert line == '--extra-index-url https://download.pytorch.org/whl/cu124'
+            assert line == '--extra-index-url https://download.pytorch.org/whl/cu132'
             continue
         packages += 1
         if ' @ ' in line:     # a package pinned to a git commit
@@ -27,20 +27,20 @@ def test_the_lock_parses_with_every_line_pinned_and_no_duplicate():
             name, version = line.split('==', 1)
             assert re.fullmatch(r'[0-9][0-9A-Za-z.+!-]*', version), line
         names.append(doctor._normalized(name))
-    assert len(names) == len(set(names)) == packages == 245
+    assert len(names) == len(set(names)) == packages == 256
     lock = doctor.read_lock(LOCK)
-    assert lock['torch'] == '2.6.0+cu124' and lock['quickbrain'] is None
+    assert lock['torch'] == '2.16.0+cu132' and lock['quickbrain'] is None
     assert (lock['pip'], lock['setuptools'], lock['wheel']) == ('26.0.1', '82.0.1', '0.46.3')
 
 
 def test_the_lock_names_the_python_and_setup_reads_the_same_line():
     import subprocess
-    assert doctor.read_lock_python(LOCK) == '3.11.15'
+    assert doctor.read_lock_python(LOCK) == '3.14.11'
     script = LOCK.with_name('setup.sh').read_text()
     pattern = re.search(r"sed -n '([^']+)' \"\$LOCK_FILE\"", script).group(1)
     out = subprocess.run(['sed', '-n', pattern, str(LOCK)], capture_output=True, text=True, check=True)
-    assert out.stdout.strip() == '3.11.15'
-    assert '"python==$LOCK_PYTHON"' in script and 'python=3.11 ' not in script
+    assert out.stdout.strip() == '3.14.11'
+    assert '"python==$LOCK_PYTHON"' in script and 'python=3.' not in script
 
 
 def test_the_doctor_leaves_out_the_four_brainscore_packages_the_fingerprint_leaves_out():
@@ -62,7 +62,7 @@ def test_a_made_up_difference_is_reported():
 @pytest.fixture
 def locked_platform_with_one_difference(monkeypatch):
     lock = doctor.read_lock(LOCK)
-    installed = dict(lock, numpy='1.26.3')
+    installed = dict(lock, numpy='2.5.4')
     installed['quickbrain'] = '0.1'
     monkeypatch.setattr(doctor, '_lock_file', lambda: LOCK)
     monkeypatch.setattr(doctor, '_installed_distributions', lambda: installed)
@@ -75,15 +75,15 @@ def locked_platform_with_one_difference(monkeypatch):
 
 def test_the_doctor_with_lock_reports_lock_differences_on_the_locked_platform(locked_platform_with_one_difference):
     text, problems = doctor.report(lock=True)
-    assert 'lock-linux-py311-cu124.txt: 1 package(s) differ' in text
-    assert re.search(r'XX numpy\s+1\.26\.3\s+lock 1\.26\.4', text)
+    assert 'lock-linux-py314-cu132.txt: 1 package(s) differ' in text
+    assert re.search(r'XX numpy\s+2\.5\.4\s+lock 2\.5\.5', text)
     assert problems == 1 and 'setup.sh --lock' in text  # each lock difference is a problem
     assert doctor.main(['--lock']) == 1
 
 
 def test_the_doctor_without_lock_gives_the_count_as_information(locked_platform_with_one_difference, capsys):
     text, problems = doctor.report()
-    assert 'lock-linux-py311-cu124.txt: 1 package(s) differ' in text
+    assert 'lock-linux-py314-cu132.txt: 1 package(s) differ' in text
     assert 'information, not a problem' in text and 'doctor --lock' in text
     assert 'numpy' not in text and problems == 0
     assert doctor.main([]) == 0
@@ -110,17 +110,17 @@ def test_the_doctor_reports_a_python_other_than_the_lock(monkeypatch):
     lock = doctor.read_lock(LOCK)
     monkeypatch.setattr(doctor, '_lock_file', lambda: LOCK)
     monkeypatch.setattr(doctor, '_installed_distributions', lambda: dict(lock))
-    monkeypatch.setattr(doctor.platform, 'python_version', lambda: '3.11.18')
+    monkeypatch.setattr(doctor.platform, 'python_version', lambda: '3.14.18')
     for name in ('_dependency_rows', '_import_rows', '_asset_rows'):
         monkeypatch.setattr(doctor, name, lambda: [])
     monkeypatch.setenv('RESULTCACHING_DISABLE', '1')
     text, problems = doctor.report(lock=True)
-    assert 'lock-linux-py311-cu124.txt: 1 package(s) differ' in text
-    assert re.search(r'XX python\s+3\.11\.18\s+lock 3\.11\.15', text) and problems == 1
+    assert 'lock-linux-py314-cu132.txt: 1 package(s) differ' in text
+    assert re.search(r'XX python\s+3\.14\.18\s+lock 3\.14\.11', text) and problems == 1
 
 
-@pytest.mark.parametrize('platform_key', [('darwin', 'arm64', '3.11'), ('linux', 'aarch64', '3.11'),
-                                          ('linux', 'x86_64', '3.12')])
+@pytest.mark.parametrize('platform_key', [('darwin', 'arm64', '3.14'), ('linux', 'aarch64', '3.14'),
+                                          ('linux', 'x86_64', '3.11')])
 def test_a_platform_without_a_lock_keeps_only_the_bounds(monkeypatch, platform_key):
     import sys
     system, machine, python = platform_key
@@ -150,7 +150,7 @@ def _pins(path):
 def test_every_constraint_names_the_lock_version_without_its_local_tag():
     from pathlib import Path
     install = Path(__file__).resolve().parents[2] / 'install'
-    constraints, lock = _pins(install / 'v2-constraints.txt'), _pins(install / 'lock-linux-py311-cu124.txt')
+    constraints, lock = _pins(install / 'v2-constraints.txt'), _pins(install / 'lock-linux-py314-cu132.txt')
     differing = {name: (version, lock.get(name)) for name, version in constraints.items()
                  if (lock.get(name) or '').split('+')[0] != version}
     assert not differing, differing
