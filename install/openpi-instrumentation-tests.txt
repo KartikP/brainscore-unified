@@ -1,9 +1,9 @@
 # CPU fixtures only: real sampler/JIT, no trained checkpoint or simulator.
 # OPENPI_SOURCE must be the revision in backends/openpi.py::OPENPI_REVISION.
 -r openpi-client-tests.txt
-numpy==1.26.4
-xarray==2022.3.0
-pandas==2.3.3
+numpy==2.5.5
+xarray==2026.12.0
+pandas==3.1.2
 jax==0.5.3
 jaxlib==0.5.3
 flax==0.10.2
@@ -22,4 +22,4 @@ tqdm-loggable==0.4.1
 # pinned OpenPI imports transformers names that 4.57 and 5 both have; its PyTorch path needs 4.53.2
 # with OpenPI's replaced files, which neither release has, and these tests do not run it.
 transformers==5.27.1
-torch==2.6.0
+torch==2.16.0

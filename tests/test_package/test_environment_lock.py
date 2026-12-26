@@ -155,6 +155,8 @@ def test_every_constraint_names_the_lock_version_without_its_local_tag():
                  if (lock.get(name) or '').split('+')[0] != version}
     assert not differing, differing
     assert {'torch', 'torchvision'} <= set(constraints)     # run_candidate.sh reads both versions from this file
+    commits = [line for line in (install / 'v2-constraints.txt').read_text().splitlines() if ' @ ' in line]
+    assert commits and set(commits) <= set(LOCK.read_text().splitlines())     # a package pinned to a git commit
 
 
 def test_each_extra_accepts_the_lock_version_of_each_package_it_names():
