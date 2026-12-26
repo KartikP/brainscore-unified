@@ -46,7 +46,7 @@ def _import_rows():
 # The platforms with a full lock (every package at one version): (sys.platform, machine,
 # Python major.minor) -> the lock file in unified/install. Elsewhere only the bounds apply.
 # brainscore.validation.integration accepts the Linux Pythons that this table names.
-LOCKS = {('linux', 'x86_64', '3.11'): 'lock-linux-py311-cu124.txt'}
+LOCKS = {('linux', 'x86_64', '3.14'): 'lock-linux-py314-cu132.txt'}
 # Installed from their checkouts, not from the lock. pip, setuptools and wheel are locked
 # like every other distribution: the environment fingerprint counts them.
 _NOT_LOCKED = {'brainscore', 'brainscore-core', 'brainscore-vision', 'brainscore-language'}

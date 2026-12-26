@@ -3,7 +3,7 @@
 Each side is labelled with its scope. Reports from serve_bridge.py are
 'transport' only. A report from serve_tool_bridge.py also needs that run's
 UMI experiment directory; its records, receipt and acknowledgment are verified
-read-only with RunRecord, so that check runs in the UMI (Python 3.11)
+read-only with RunRecord, so that check runs in the UMI (Python 3.14)
 environment. Nothing is written to either run directory.
 """
 import argparse
