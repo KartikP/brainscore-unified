@@ -198,3 +198,16 @@ def test_the_openpi_instrumentation_list_names_the_constraint_version_of_each_pa
     differing = {name: (version, constraints[name]) for name, version in openpi.items()
                  if name in constraints and constraints[name] != version}
     assert openpi and not differing, differing
+
+
+def test_the_checks_run_on_the_python_of_the_lock():
+    import yaml
+    python, root = doctor.read_lock_python(LOCK).rpartition('.')[0], LOCK.parents[1]
+    assert {key[2] for key in doctor.LOCKS} == {python}
+    assert f'UMI_BASE_PYTHON:-python{python}}}' in (root / 'install' / 'run_candidate.sh').read_text()
+    workflows = root / '.github' / 'workflows'
+    assert f"python_version || '{python}'" in (workflows / 'offline-tests.yml').read_text()
+    for name in ('pin-agreement.yml', 'plugin-lint.yml'):
+        steps = [step for job in yaml.safe_load((workflows / name).read_text())['jobs'].values() for step in job['steps']]
+        assert [step['with']['python-version'] for step in steps
+                if step.get('uses', '').startswith('actions/setup-python@')] == [python], name
