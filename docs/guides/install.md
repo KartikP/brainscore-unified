@@ -4,7 +4,7 @@ UMI is four Python packages that are installed together: `core` (the interface),
 
 ## Requirements
 
-- Linux, or macOS on Apple silicon (the pinned torch has no wheel for an Intel Mac, and `setup.sh` stops there), about 10 GB of free disk, and outbound HTTPS to GitHub.
+- Linux, or macOS 15 or later on Apple silicon (the pinned torch has no wheel for an Intel Mac, and `setup.sh` stops there; the pinned netCDF4 has no wheel for an earlier macOS), about 10 GB of free disk, and outbound HTTPS to GitHub.
 - `git`. On macOS, git comes with the Xcode Command Line Tools: `xcode-select --install`.
 - `conda` (Miniforge or Miniconda). The set-up uses conda-forge only: it never contacts Anaconda's default channels and accepts no terms of service for you. Without conda, install Miniforge:
 
@@ -17,7 +17,7 @@ UMI is four Python packages that are installed together: `core` (the interface),
   To have conda in each new terminal, run `"$HOME/miniforge3/bin/conda" init "$(basename "$SHELL")"` once.
 - `python3` on the PATH: `setup.sh` reads `install/peer-revisions.json` with it before the environment exists. The conda base environment gives one.
 
-Python 3.11 is set by `install/environment-unified.yml` and by `requires-python` in `pyproject.toml`. The tested versions of the libraries that can move a score or break an import are in `install/v2-constraints.txt`: NumPy 1.26 (always below 2), xarray 2022.3.0, scikit-learn 1.7, Transformers 5.27 and importlib-metadata below 5.
+`install/environment-unified.yml` sets Python 3.14, the tested version. The tested versions of the libraries that can move a score or break an import are in `install/v2-constraints.txt`: NumPy 2.5, pandas 3.1, xarray 2026.12, SciPy 1.18, PyTorch 2.16, scikit-learn 1.7 (always below 1.8), Transformers 5.27 and importlib-metadata below 5. `pyproject.toml` accepts wider ranges (Python 3.11 to 3.14), but the tested versions need Python 3.12 or later.
 
 ## On a new machine
 
@@ -79,7 +79,7 @@ These exports do not move `~/.brain-score`: the Brain-Score 2.0 weight cache sta
 
 ```bash
 # From the folder that holds core/, vision/, language/, unified/
-conda create -y -n brainscore-unified --override-channels -c conda-forge python=3.11
+conda create -y -n brainscore-unified --override-channels -c conda-forge python=3.14
 conda activate brainscore-unified
 python -m pip install -c unified/install/v2-constraints.txt \
     -e ./core -e ./vision -e ./language -e "./unified[notebooks,test]"
@@ -91,6 +91,8 @@ To use `environment-unified.yml` here, copy it beside the repositories first: co
 ## The full lock (the scoring platform)
 
 On Linux x86_64 with CUDA 13.2, `bash setup.sh --lock` installs the Python and every package (also `pip`, `setuptools` and `wheel`) at the version of `unified/install/lock-linux-py314-cu132.txt`, then the four repositories with `--no-deps`. On another platform the option stops with a message. Do not combine the lock with `v2-constraints.txt`: that file is the CPU test profile.
+
+The lock installs its own CUDA libraries, and it ran on NVIDIA driver 580.126.09. A system CUDA folder in `LD_LIBRARY_PATH` can hide them: a convolution then stops with `CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED`. Remove that folder from the variable before you start Python.
 
 `setup.sh --lock` accepts only git checkouts on the branch or at the pinned commits. For other code (an archive, a branch in work), run its three steps from the workspace folder:
 
