@@ -4,10 +4,11 @@ Each row is a registered subject and benchmark with a value and the environment 
 was made in. Two kinds of rows:
 
   * ``reference``: a full-digit score from the cloud runs named in ``runs``, where
-    every named run gave the same value. Tolerance 0: in the same environment the
-    score must be equal bit for bit (rules 10.1, 10.2). Across environments there is
-    no bit-for-bit claim. An environment whose fingerprint is not stated yet cannot be
-    recognised, so its rows are checked offline only until scores carry a fingerprint.
+    every named run gave the same value (two runs or more; ``ONLY_RUN`` is the one
+    exception). Tolerance 0: in the same environment the score must be equal bit
+    for bit (rules 10.1, 10.2). Across environments there is no bit-for-bit claim. An
+    environment whose fingerprint is not stated yet cannot be recognised, so its rows
+    are checked offline only until scores carry a fingerprint.
     A row also states the ``math_threads`` record of its measurement; a row without one
     is compared like a row of another environment, within a stated tolerance class.
   * ``production``: a legacy pair against its Brain-Score leaderboard value
@@ -56,6 +57,23 @@ def _id(row):
     return f"{row['subject']}:{row['benchmark']}"
 
 
+# One exception to the rule of two runs: this run is the first in its environment. The exception ends when the run
+# that proves the new machine image is added to each row: then remove this name and its use.
+ONLY_RUN = 'build36-rebuild'
+
+
+def _enough_runs(runs):
+    """A reference value needs two different runs that gave it, or is that of the one run ``ONLY_RUN``."""
+    return len(set(runs)) >= 2 or list(runs) == [ONLY_RUN]
+
+
+@pytest.mark.unit
+def test_a_reference_row_needs_two_runs_except_the_one_named_run():
+    assert _enough_runs(['build13-image', 'build13-rebuild']) and _enough_runs([ONLY_RUN])
+    for runs in ([], ['build13-image'], ['build13-rebuild'], [ONLY_RUN, ONLY_RUN]):
+        assert not _enough_runs(runs), runs
+
+
 @pytest.mark.unit
 def test_every_row_is_well_formed():
     table = _table()
@@ -67,7 +85,7 @@ def test_every_row_is_well_formed():
         assert isinstance(row['value'], (int, float)) and math.isfinite(row['value']), row
         if row['kind'] == 'reference':
             assert row['tolerance'] == 0.0, _id(row)          # a non-zero tolerance needs evidence
-            assert len(row['runs']) >= 2 and set(row['runs']) <= set(runs), _id(row)
+            assert _enough_runs(row['runs']) and set(row['runs']) <= set(runs), _id(row)
     for environment in environments.values():
         assert 'description' in environment and 'fingerprint' in environment
 
@@ -112,22 +130,27 @@ def test_a_stated_tolerance_names_its_evidence():
 @pytest.mark.unit
 def test_the_reference_environment_states_its_fingerprint_and_every_reference_row_its_threads():
     table = _table()
-    reference = table['environments']['reference-2026-12-16']
+    reference = table['environments']['reference-2026-12-27']
     fingerprint = reference['fingerprint']
     assert isinstance(fingerprint, str) and len(fingerprint) == 64 and int(fingerprint, 16) >= 0
-    assert reference['description'] == 'reference machine, package list of 2026-12-16'
+    assert reference['description'] == 'reference machine, package list of install/lock-linux-py314-cu132.txt'
     for row in _rows('reference'):
         assert _bit_for_bit_row(row, table['environments']), _id(row)
+        assert row['environment'] == 'reference-2026-12-27', _id(row)
+    for row in _rows('production'):
+        exact = table['environments'][row['exact']['environment']]
+        assert exact['fingerprint'] == fingerprint, _id(row)
 
 
 @pytest.mark.unit
 def test_a_run_that_names_its_environment_names_one_of_the_table():
-    """The two passes of build 13 name the environment they ran in; the earlier one stays readable."""
+    """The run of the present values and the two passes of build 13 name the environment they ran in."""
     table = _table()
     environments, runs = table['environments'], table['runs']
     for run in runs.values():
         if 'environment' in run:
             assert run['environment'] in environments, run
+    assert runs['build36-rebuild']['environment'] == 'reference-2026-12-27'
     assert runs['build13-image']['environment'] == 'reference-2026-11-15'
     assert runs['build13-rebuild']['environment'] == 'reference-2026-12-16'
     assert environments['reference-2026-11-15']['fingerprint'].startswith('65f0ad12')
