@@ -46,6 +46,14 @@ Any other change of a public name, of behavior or of the score of an existing pa
   that of the package by less than 1e-13. The record of a fit states `numpy_version`, and no longer
   `concept_erasure_version` and `torch_version`. The form of a saved map does not change. No benchmark score changes.
   The shrinkage factor is limited to the range 0 to 1. The package has no limit, so near an isotropic covariance it differs.
+- The installed versions move: Python 3.14.11 (from 3.11.15), numpy 2.5.5 (1.26.4), pandas 3.1.2 (2.3.3), xarray
+  2026.12.0 (2022.3.0), scipy 1.18.1 (1.17.1), torch 2.16.0 on CUDA 13.2 (2.6.0 on CUDA 12.4), torchvision 0.29.2
+  (0.21.0), datasets 5.2.0 (2.21.0), netCDF4 1.7.6 (1.7.4), gymnasium 1.4.0 (1.3.0), minigrid 3.3.0 (3.1.0) and
+  result_caching at a git commit (0.1.0). scikit-learn 1.7.2 and transformers 5.27.1 stay. The full lock is
+  `install/lock-linux-py314-cu132.txt`. A score can move in its last digits: each row of the score regression stays within
+  0.001 of its reference. On macOS, the install needs macOS 15 or later. `setup.sh --update` does not change the Python of
+  an environment: copy the new `setup.sh` and `environment-unified.yml` into the workspace folder and make a new
+  environment with `UMI_ENV_NAME=<new name> bash setup.sh`.
 
 ## 0.3.0rc2 (2026-12-22)
 

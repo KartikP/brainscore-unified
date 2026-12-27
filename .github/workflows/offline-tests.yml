@@ -35,7 +35,7 @@ on:
         required: false
         type: string
       python_version:
-        description: Optional Python version (default is 3.11)
+        description: Optional Python version (default is 3.14); the OpenPI local instrumentation job always takes 3.13
         required: false
         type: string
       constraints:
@@ -61,7 +61,7 @@ env:
   PEER_BRANCH: unified-model-interface-v2
   # The environment of the run. Only a manual start can change it; install/run_candidate.sh
   # reads the UMI_ values and has the same defaults (an empty value is its default).
-  PYTHON_VERSION: ${{ github.event.inputs.python_version || '3.11' }}
+  PYTHON_VERSION: ${{ github.event.inputs.python_version || '3.14' }}
   UMI_CONSTRAINTS: ${{ github.event.inputs.constraints || 'install/v2-constraints.txt' }}
   UMI_TORCH_INDEX: ${{ github.event.inputs.torch_index }}
   UMI_SETUPTOOLS: ${{ github.event.inputs.setuptools_version }}
@@ -424,7 +424,7 @@ jobs:
       - uses: actions/setup-python@v5
         if: steps.scope.outputs.skip != 'true'
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: '3.13'    # jaxlib 0.5.3 has no wheel for a later Python
           cache: pip
           cache-dependency-path: unified/${{ env.UMI_CONSTRAINTS }}
       - name: Resolve the exact peer commits

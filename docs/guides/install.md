@@ -4,7 +4,7 @@ UMI is four Python packages that are installed together: `core` (the interface),
 
 ## Requirements
 
-- Linux, or macOS on Apple silicon (the pinned torch has no wheel for an Intel Mac, and `setup.sh` stops there), about 10 GB of free disk, and outbound HTTPS to GitHub.
+- Linux, or macOS 15 or later on Apple silicon (the pinned torch has no wheel for an Intel Mac, and `setup.sh` stops there; the pinned netCDF4 has no wheel for an earlier macOS), about 10 GB of free disk, and outbound HTTPS to GitHub.
 - `git`. On macOS, git comes with the Xcode Command Line Tools: `xcode-select --install`.
 - `conda` (Miniforge or Miniconda). The set-up uses conda-forge only: it never contacts Anaconda's default channels and accepts no terms of service for you. Without conda, install Miniforge:
 
@@ -17,7 +17,7 @@ UMI is four Python packages that are installed together: `core` (the interface),
   To have conda in each new terminal, run `"$HOME/miniforge3/bin/conda" init "$(basename "$SHELL")"` once.
 - `python3` on the PATH: `setup.sh` reads `install/peer-revisions.json` with it before the environment exists. The conda base environment gives one.
 
-Python 3.11 is set by `install/environment-unified.yml` and by `requires-python` in `pyproject.toml`. The tested versions of the libraries that can move a score or break an import are in `install/v2-constraints.txt`: NumPy 1.26 (always below 2), xarray 2022.3.0, scikit-learn 1.7, Transformers 5.27 and importlib-metadata below 5.
+`install/environment-unified.yml` sets Python 3.14, the tested version. The tested versions of the libraries that can move a score or break an import are in `install/v2-constraints.txt`: NumPy 2.5, pandas 3.1, xarray 2026.12, SciPy 1.18, PyTorch 2.16, scikit-learn 1.7 (always below 1.8), Transformers 5.27 and importlib-metadata below 5. `pyproject.toml` accepts wider ranges (Python 3.11 to 3.14), but the tested versions need Python 3.12 or later.
 
 ## On a new machine
 
@@ -79,7 +79,7 @@ These exports do not move `~/.brain-score`: the Brain-Score 2.0 weight cache sta
 
 ```bash
 # From the folder that holds core/, vision/, language/, unified/
-conda create -y -n brainscore-unified --override-channels -c conda-forge python=3.11
+conda create -y -n brainscore-unified --override-channels -c conda-forge python=3.14
 conda activate brainscore-unified
 python -m pip install -c unified/install/v2-constraints.txt \
     -e ./core -e ./vision -e ./language -e "./unified[notebooks,test]"
@@ -90,12 +90,14 @@ To use `environment-unified.yml` here, copy it beside the repositories first: co
 
 ## The full lock (the scoring platform)
 
-On Linux x86_64 with CUDA 12.4, `bash setup.sh --lock` installs the Python and every package (also `pip`, `setuptools` and `wheel`) at the version of `unified/install/lock-linux-py311-cu124.txt`, then the four repositories with `--no-deps`. On another platform the option stops with a message. Do not combine the lock with `v2-constraints.txt`: that file is the CPU test profile.
+On Linux x86_64 with CUDA 13.2, `bash setup.sh --lock` installs the Python and every package (also `pip`, `setuptools` and `wheel`) at the version of `unified/install/lock-linux-py314-cu132.txt`, then the four repositories with `--no-deps`. On another platform the option stops with a message. Do not combine the lock with `v2-constraints.txt`: that file is the CPU test profile.
+
+The lock installs its own CUDA libraries, and it ran on NVIDIA driver 580.126.09. A system CUDA folder in `LD_LIBRARY_PATH` can hide them: a convolution then stops with `CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED`. Remove that folder from the variable before you start Python.
 
 `setup.sh --lock` accepts only git checkouts on the branch or at the pinned commits. For other code (an archive, a branch in work), run its three steps from the workspace folder:
 
 ```bash
-LOCK=unified/install/lock-linux-py311-cu124.txt
+LOCK=unified/install/lock-linux-py314-cu132.txt
 conda create -y -n brainscore-unified --override-channels -c conda-forge "python==$(sed -n 's/^# python==\([0-9.]*\)$/\1/p' $LOCK)" pip
 conda run -n brainscore-unified python -m pip install -r $LOCK
 conda run -n brainscore-unified python -m pip install --no-deps -e ./core -e ./vision -e ./language -e ./unified
@@ -109,7 +111,7 @@ Code without `.git` (an archive) names its commit in a file `COMMIT` in the fold
 python -m brainscore.doctor
 ```
 
-This checks package versions, the imports and that the result cache is writable, and prints the environment fingerprint and the math threads that every score records. On Linux x86_64 with Python 3.11, in an install from the checkouts, it also gives the number of packages that differ from the full lock. This number is information, not a problem: the normal install holds only the tested versions of `v2-constraints.txt`. To compare with the scoring platform, install with `bash setup.sh --lock` and run `python -m brainscore.doctor --lock`. That lists each difference as a problem; on a platform with no lock it stops with a message. `setup.sh --lock` runs this check. A cache variable that you set (`RESULTCACHING_HOME`, `BRAINIO_HOME`, `BRAINSCORE_DATA_HOME`, `HF_HOME`, `TORCH_HOME`) to a folder on a drive that is not there (`/Volumes/<name>`, `/mnt/<name>`, `/media/<user>/<name>`) is a problem here, and `score()` refuses it; no folder is made on the system disk. Connect the drive, or set the variable to a folder on a drive that is there before you start Python. For the result cache, `RESULTCACHING_DISABLE=1` turns caching off. An empty mount folder on Linux looks like a normal folder, so this check does not see it.
+This checks package versions, the imports and that the result cache is writable, and prints the environment fingerprint and the math threads that every score records. On Linux x86_64 with Python 3.14, in an install from the checkouts, it also gives the number of packages that differ from the full lock. This number is information, not a problem: the normal install holds only the tested versions of `v2-constraints.txt`. To compare with the scoring platform, install with `bash setup.sh --lock` and run `python -m brainscore.doctor --lock`. That lists each difference as a problem; on a platform with no lock it stops with a message. `setup.sh --lock` runs this check. A cache variable that you set (`RESULTCACHING_HOME`, `BRAINIO_HOME`, `BRAINSCORE_DATA_HOME`, `HF_HOME`, `TORCH_HOME`) to a folder on a drive that is not there (`/Volumes/<name>`, `/mnt/<name>`, `/media/<user>/<name>`) is a problem here, and `score()` refuses it; no folder is made on the system disk. Connect the drive, or set the variable to a folder on a drive that is there before you start Python. For the result cache, `RESULTCACHING_DISABLE=1` turns caching off. An empty mount folder on Linux looks like a normal folder, so this check does not see it.
 
 Lesson 1 gives response times for four words from a small synthetic subject and downloads nothing; it is the first local result:
 

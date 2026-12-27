@@ -282,8 +282,7 @@ def _commands(tmp_path: Path, *arguments, phases=INSTALL_PHASES, files=None, com
     check = '' if complaints is None else (
         f'\nif [ "$*" = "-m pip check" ]; then cat "{tmp_path}/complaints"; exit {status}; fi')
     for name, body in (('uname', 'echo Linux'), ('python', f'echo "python $*" >> "{log}"{check}'),
-                       ('python3.11', f'echo "python3.11 $*" >> "{log}"'),
-                       ('python3.99', f'echo "python3.99 $*" >> "{log}"')):
+                       *((name, f'echo "{name} $*" >> "{log}"') for name in ('python3.13', 'python3.14', 'python3.99'))):
         (bin_folder / name).write_text(f'#!/bin/sh\n{body}\n')
         (bin_folder / name).chmod(0o755)
     log.touch()
@@ -474,11 +473,13 @@ def test_constraints_without_a_torch_version_stop_the_torch_install(tmp_path):
     assert 'install/other.txt has no line torch==<version>' in result.stderr
 
 
-@pytest.mark.parametrize('arguments, python', [((), 'python3.11'), (('--python', 'python3.99'), 'python3.99')])
-def test_the_chosen_python_makes_the_environment_of_a_job(tmp_path, arguments, python):
+@pytest.mark.parametrize('job, arguments, python', [
+    ('openpi-client', (), 'python3.14'), ('openpi-client', ('--python', 'python3.99'), 'python3.99'),
+    ('openpi-instrumentation', (), 'python3.13'), ('openpi-instrumentation', ('--python', 'python3.99'), 'python3.13')])
+def test_the_chosen_python_makes_the_environment_of_a_job(tmp_path, job, arguments, python):
     folder = tmp_path / 'work' / 'venvs'
-    commands, _ = _commands(tmp_path, '--venv', str(folder), *arguments, phases=['openpi-client'])
-    assert commands[0] == f'{python} -m venv {folder}/openpi-client'
+    commands, _ = _commands(tmp_path, '--venv', str(folder), *arguments, phases=[job])
+    assert commands[0] == f'{python} -m venv {folder}/{job}'
 
 
 def test_the_workflow_inputs_reach_each_job():
@@ -491,14 +492,16 @@ def test_the_workflow_inputs_reach_each_job():
     # A push, a pull request and the schedule have no inputs, so they take the values after "||", or the script's.
     assert workflow['env'] == {
         'PEER_BRANCH': 'unified-model-interface-v2',
-        'PYTHON_VERSION': "${{ github.event.inputs.python_version || '3.11' }}",
+        'PYTHON_VERSION': "${{ github.event.inputs.python_version || '3.14' }}",
         'UMI_CONSTRAINTS': "${{ github.event.inputs.constraints || 'install/v2-constraints.txt' }}",
         'UMI_TORCH_INDEX': '${{ github.event.inputs.torch_index }}',
         'UMI_SETUPTOOLS': '${{ github.event.inputs.setuptools_version }}'}
     for name, job in workflow['jobs'].items():
         assert not set(job['env']) & set(workflow['env']), name      # a job value would hide the input
         setups = [step['with'] for step in job['steps'] if step.get('uses', '').startswith('actions/setup-python@')]
-        assert setups == [{'python-version': '${{ env.PYTHON_VERSION }}', 'cache': 'pip',
+        # jaxlib 0.5.3 has no wheel for a Python after 3.13, so the job that installs it takes no input.
+        python = '3.13' if name == 'openpi-instrumentation' else '${{ env.PYTHON_VERSION }}'
+        assert setups == [{'python-version': python, 'cache': 'pip',
                            'cache-dependency-path': 'unified/${{ env.UMI_CONSTRAINTS }}'}], name
     assert text.count('v2-constraints.txt') == 2      # the text of the input and the default
 

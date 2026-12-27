@@ -22,7 +22,8 @@
 #                    tutorials, openpi-client, openpi-instrumentation). GitHub Actions
 #                    sets the same values in the workflow; "all" uses this.
 #   --python COMMAND The Python that makes the environments of --venv (default:
-#                    $UMI_BASE_PYTHON or python3.11).
+#                    $UMI_BASE_PYTHON or python3.14). The openpi-instrumentation
+#                    job always takes python3.13, as in the workflow.
 #   --constraints FILE
 #                    The constraints file or full lock of each install, as a path
 #                    in the unified checkout (default: $UMI_CONSTRAINTS or
@@ -70,7 +71,8 @@
 set -eo pipefail
 
 # What a run can change without an edit of the workflow. An empty value is the default.
-UMI_BASE_PYTHON=${UMI_BASE_PYTHON:-python3.11}
+UMI_BASE_PYTHON=${UMI_BASE_PYTHON:-python3.14}
+OPENPI_INSTRUMENTATION_PYTHON=python3.13     # jaxlib 0.5.3 has no wheel for a later Python
 UMI_CONSTRAINTS=${UMI_CONSTRAINTS:-install/v2-constraints.txt}
 UMI_TORCH_INDEX=${UMI_TORCH_INDEX:-https://download.pytorch.org/whl/cpu}
 UMI_SETUPTOOLS=${UMI_SETUPTOOLS:-68.2.2}
@@ -310,7 +312,7 @@ pin_of() {
 }
 
 # Print the constraints file of this run as a path from --work. A full lock names CUDA
-# builds (torch==2.6.0+cu124) and their index; the copy that pip reads then has neither,
+# builds (torch==2.16.0+cu132) and their index; the copy that pip reads then has neither,
 # so that the wheel from --torch-index satisfies it, and macOS can read it too.
 constraints_file() {
     local file=unified/$UMI_CONSTRAINTS
@@ -658,7 +660,9 @@ run_job() {
                 echo "run_candidate: $VENV/$job already exists" >&2
                 exit 1
             fi
-            "$UMI_BASE_PYTHON" -m venv "$VENV/$job" || exit 1
+            base=$UMI_BASE_PYTHON
+            [ "$job" != openpi-instrumentation ] || base=$OPENPI_INSTRUMENTATION_PYTHON
+            "$base" -m venv "$VENV/$job" || exit 1
             export PATH="$VENV/$job/bin:$PATH" UMI_PYTHON="$VENV/$job/bin/python"
         fi
         for phase in $phases; do

@@ -32,7 +32,7 @@ jobs:
           path: unified
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.14'
       - name: Check every pin site
         env:
           GH_TOKEN: ${{ secrets.UMI_PIN_READ_TOKEN || github.token }}
