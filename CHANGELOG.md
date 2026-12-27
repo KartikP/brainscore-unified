@@ -54,6 +54,45 @@ Any other change of a public name, of behavior or of the score of an existing pa
   0.001 of its reference. On macOS, the install needs macOS 15 or later. `setup.sh --update` does not change the Python of
   an environment: copy the new `setup.sh` and `environment-unified.yml` into the workspace folder and make a new
   environment with `UMI_ENV_NAME=<new name> bash setup.sh`.
+- The 37 rows of the score regression state their values in the new environment, `reference-2026-12-27` (the lock above,
+  on an NVIDIA A10G). 8 rows keep the bits of the earlier environment. The 29 rows below move, by 2.6e-04 at most
+  (`blip2-opt-2.7b` on `MajajHong2015public.IT-pls`); the accepted limit is 0.001. Compare a score bit for bit only with
+  the value of its own environment. A Brain-Score 2.0 pair is listed with its full-digit score: its leaderboard value
+  and its tolerance do not change, and the new score stays within the tolerance of its row.
+  Limit: `legacy/alexnet` on `FreemanZiemba2013.V1-pls` and on `FreemanZiemba2013.V2-pls` is not verified in the new
+  environment, because the data is private.
+
+  | Subject | Benchmark | Old value | New value | Difference |
+  | --- | --- | --- | --- | --- |
+  | `blip2-opt-2.7b` | `MajajHong2015public.IT-pls` | 0.3336732201178536 | 0.33340891248765 | -2.6e-04 |
+  | `vjepa2-vitl` | `Lahner2024-fMRI-naturalistic-visualROI` | 0.4013028053282781 | 0.40142346201477047 | +1.2e-04 |
+  | `legacy/hmax` | `MajajHong2015.V4-pls` | 0.032749661482278015 | 0.032637598031099314 | -1.1e-04 |
+  | `vjepa1-wav2vec2` | `Lahner2024-fMRI-naturalistic-multimodal-auditoryROI` | 0.0759189412101096 | 0.07602401432378232 | +1.1e-04 |
+  | `legacy/alexnet` | `Hebart2023-match` | 0.37471702326070433 | 0.374813321837817 | +9.6e-05 |
+  | `legacy/alexnet` | `Rajalingham2018-i2n` | 0.3702114698148112 | 0.370161560082221 | -5.0e-05 |
+  | `legacy/alexnet` | `MajajHong2015.V4-pls` | 0.4919152765977861 | 0.4919552126626299 | +4.0e-05 |
+  | `legacy/hmax` | `Rajalingham2018-i2n` | -0.046353518724795734 | -0.04638539926948787 | -3.2e-05 |
+  | `legacy/alexnet` | `MajajHong2015.IT-pls` | 0.41746951668719495 | 0.41747980940895446 | +1.0e-05 |
+  | `videomae-base` | `Lahner2024-fMRI-naturalistic-visualROI` | 0.25567981067401513 | 0.255669690547152 | -1.0e-05 |
+  | `legacy/hmax` | `MajajHong2015.IT-pls` | 0.047457617616182037 | 0.04744966969713073 | -7.9e-06 |
+  | `clip-wav2vec2` | `Lahner2024-fMRI-naturalistic-multimodal-visualROI` | 0.465708705541991 | 0.46570170033959774 | -7.0e-06 |
+  | `legacy/alexnet` | `Allen2022_fmri_surface.IT-rdm` | 0.38078527348203073 | 0.38079049438646556 | +5.2e-06 |
+  | `vjepa1-vitl` | `Lahner2024-fMRI-naturalistic-visualROI` | 0.6016612226131681 | 0.6016599190627981 | -1.3e-06 |
+  | `clip-vit-b-32` | `Pereira2018.243sentences-ridge` | 0.7966167125252321 | 0.7966175257773364 | +8.1e-07 |
+  | `gpt2-small` | `Pereira2018.243sentences-ridge` | 0.8353275832482019 | 0.8353269150331939 | -6.7e-07 |
+  | `gpt2-small` | `Fedorenko2016-ridge` | 0.4132172725795751 | 0.41321758294640076 | +3.1e-07 |
+  | `clip-vit-b-32` | `Lahner2024-fMRI-naturalistic-frames-visualROI` | 0.4648980445467817 | 0.46489794270976575 | -1.0e-07 |
+  | `gpt2-small` | `LeBel2023-UTS03-encoding-smoke` | 0.10012616962194443 | 0.10012611746788025 | -5.2e-08 |
+  | `gpt2-small` | `LeBel2023-UTS03-encoding` | 0.10132698714733124 | 0.10132700204849243 | +1.5e-08 |
+  | `clip-vit-b-32` | `MajajHong2015public.IT-pls` | 0.37394222899100477 | 0.37394224313519303 | +1.4e-08 |
+  | `clip-wav2vec2` | `MajajHong2015public.IT-pls` | 0.37394222899100477 | 0.37394224313519303 | +1.4e-08 |
+  | `gpt2-small` | `Futrell2018-pearsonr` | 0.46510346996391205 | 0.4651034630568238 | -6.9e-09 |
+  | `clip-vit-b-32` | `Lahner2024-fMRI-naturalistic-frames` | 0.12983359975517855 | 0.12983359793292937 | -1.8e-09 |
+  | `random-vit-b-32` | `MajajHong2015public.IT-pls` | 0.10386558821657678 | 0.10386558925391565 | +1.0e-09 |
+  | `legacy/pixels` | `MajajHong2015.V4-pls` | 0.06117406569325281 | 0.0611740656932533 | +4.9e-16 |
+  | `compact_vgg19_V4` | `MajajHong2015.IT-pls` | 0.25413549232253324 | 0.25413549232253335 | +1.1e-16 |
+  | `legacy/pixels` | `MajajHong2015.IT-pls` | 0.01264034686327347 | 0.012640346863273378 | -9.2e-17 |
+  | `oasm-sigma1.0` | `Fedorenko2016-ridge` | 5.47887608375941e-26 | 8.413988258275935e-26 | +2.9e-26 |
 
 ## 0.3.0rc2 (2026-12-22)
 
