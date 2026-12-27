@@ -59,6 +59,7 @@ Any other change of a public name, of behavior or of the score of an existing pa
   (`blip2-opt-2.7b` on `MajajHong2015public.IT-pls`); the accepted limit is 0.001. Compare a score bit for bit only with
   the value of its own environment. A Brain-Score 2.0 pair is listed with its full-digit score: its leaderboard value
   and its tolerance do not change, and the new score stays within the tolerance of its row.
+  A second run, on the machine image of this environment, gave the same bits for the 37 rows.
   Limit: `legacy/alexnet` on `FreemanZiemba2013.V1-pls` and on `FreemanZiemba2013.V2-pls` is not verified in the new
   environment, because the data is private.
 

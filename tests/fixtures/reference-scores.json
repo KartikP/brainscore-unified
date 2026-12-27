@@ -43,7 +43,7 @@
     "scikit-learn": "1.7.2",
     "xarray": "2026.12.0"
    },
-   "note": "The g5.4xlarge environment built from install/lock-linux-py314-cu132.txt (Python 3.14.11, torch 2.16.0 on CUDA 13.2). The run build36-rebuild carries this fingerprint and gave the value of each of the 37 rows. A row is compared bit for bit only with an equal fingerprint, accelerator and math_threads record (brainscore_core.environment_check.bit_for_bit_differences).",
+   "note": "The g5.4xlarge environment built from install/lock-linux-py314-cu132.txt (Python 3.14.11, torch 2.16.0 on CUDA 13.2). The runs build36-rebuild and py314-image-proof carry this fingerprint and gave the same bits for each of the 37 rows. A row is compared bit for bit only with an equal fingerprint, accelerator and math_threads record (brainscore_core.environment_check.bit_for_bit_differences).",
    "accelerator": "NVIDIA A10G"
   },
   "reference-2026-12-27-cpu": {
@@ -126,6 +126,17 @@
    },
    "environment": "reference-2026-12-27",
    "note": "score regression build 36, mode rebuild, medium tier, on one g5.4xlarge, two lanes, a new store for each row: pass 2, in a new environment from the package list of Python 3.14; pass 1, the same code in reference-2026-12-16, gave the bits of the earlier table for each of the 37 rows"
+  },
+  "py314-image-proof": {
+   "date": "2026-12-27",
+   "commits": {
+    "core": "6ca28082",
+    "unified": "4bcce5fb",
+    "vision": "6f74139a",
+    "language": "c75e9b87"
+   },
+   "environment": "reference-2026-12-27",
+   "note": "score regression, mode image, medium tier, on one g5.4xlarge, two lanes, a new store for each row, on the machine image made from install/lock-linux-py314-cu132.txt: each of the 37 rows equal bit for bit to build36-rebuild"
   }
  },
  "scores": [
@@ -137,7 +148,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -149,7 +161,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -161,7 +174,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "ceiling changed 2026-12-22 (the reliability C, and the voxels that count, come from the variance across the 10 participants, not from one split of them; the value is still sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.4634699038941978 (runs one-voxel-unit-run1, one-voxel-unit-run2, build13-image, build13-rebuild). Earlier: unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6927562217433654 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5797348909041165 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
@@ -174,7 +188,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "ceiling changed 2026-12-22 (the reliability C, and the voxels that count, come from the variance across the 10 participants, not from one split of them; the value is still sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.5995419391487934 (runs one-voxel-unit-run1, one-voxel-unit-run2, build13-image, build13-rebuild). Earlier: unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.7822955390935541 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.659368892150185 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
@@ -187,7 +202,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -199,7 +215,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -211,7 +228,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "ceiling changed 2026-12-22 (the reliability C, and the voxels that count, come from the variance across the 10 participants, not from one split of them; the value is still sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.4650992765349497 (runs one-voxel-unit-run1, one-voxel-unit-run2, build13-image, build13-rebuild). Earlier: unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6924032267953915 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5807530534717782 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
@@ -224,7 +242,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -236,7 +255,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -248,7 +268,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -260,7 +281,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -272,7 +294,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -284,7 +307,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -296,7 +320,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -308,7 +333,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -320,7 +346,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "ceiling changed 2026-12-22 (the reliability C, and the voxels that count, come from the variance across the 10 participants, not from one split of them; the value is still sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.3992070929817832 (runs one-voxel-unit-run1, one-voxel-unit-run2, build13-image, build13-rebuild). Earlier: unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.6398976408384953 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.5380440021590411 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
@@ -333,7 +360,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "ceiling changed 2026-12-22 (the reliability C, and the voxels that count, come from the variance across the 10 participants, not from one split of them; the value is still sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.25468577100474954 (runs one-voxel-unit-run1, one-voxel-unit-run2, build13-image, build13-rebuild). Earlier: unit changed 2026-12-04 (one unit for a normalized voxel score: sign(m) m^2 / C, m the median r and C the median reliability over the same voxels); old value 0.5166633123154947 (median over voxels of r / sqrt(reliability); runs reference2-run1, reference2-run2); the median r 0.42975507201620844 is equal bit for bit to the earlier runs; C = 0.7251658433647332"
@@ -346,7 +374,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -629,7 +658,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "measured on this branch; the earlier value 1.0 of this row came from an old baseline file, not from the leaderboard, and no leaderboard value is known here"
@@ -642,7 +672,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=16,openmp=8,torch=8",
    "note": "measured on this branch; the earlier value 0.648146 of this row came from an old baseline file, not from the leaderboard, and no leaderboard value is known here"
@@ -655,7 +686,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -667,7 +699,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openblas=16,openmp=16,openmp=8,torch=8"
   },
@@ -679,7 +712,8 @@
    "environment": "reference-2026-12-27",
    "tolerance": 0.0,
    "runs": [
-    "build36-rebuild"
+    "build36-rebuild",
+    "py314-image-proof"
    ],
    "math_threads": "openblas=16,openblas=16,openmp=8,torch=8"
   }
