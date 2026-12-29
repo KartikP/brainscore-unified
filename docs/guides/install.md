@@ -48,7 +48,7 @@ bash setup.sh --update     # for another environment name: UMI_ENV_NAME=<name> b
 
 `setup.sh --update`:
 
-1. Checks the install before it changes anything. The environment must exist and be the one that `install-manifest.txt` names. Each of the four repositories must have no changed files and be at the commit of `install-manifest.txt`. If a check fails, the script stops and changes nothing.
+1. Checks the install before it changes anything. The environment must exist and be the one that `install-manifest.txt` names. Each of the four repositories must have no changed files and be at the commit of `install-manifest.txt`. The Python of the environment must be the one that the new `environment-unified.yml` names. If a check fails, the script stops and changes nothing.
 2. Moves `unified/` to the tip of the `unified-model-interface-v2` branch, and `core/`, `vision/` and `language/` to the commits that the new `unified/install/peer-revisions.json` names.
 3. Runs the same `pip install` with `v2-constraints.txt` in the existing environment, then the same checks as the set-up.
 4. Writes `install-manifest.txt` and `README.md` again. Other files in the workspace folder do not change.
@@ -56,6 +56,8 @@ bash setup.sh --update     # for another environment name: UMI_ENV_NAME=<name> b
 If a step fails after a repository moved, `install-manifest.txt` still names the installed commits, and the file `unified/.git/brainscore-update` names the new ones. Repair the cause, then run `bash setup.sh --update` again.
 
 `--update` runs the copy of `setup.sh` in the workspace folder. The new `unified/install/` can hold a newer `setup.sh` or `environment-unified.yml`; the script then tells you. Copy the two files into the workspace folder and run `bash setup.sh --update` again. The update does not apply a change of the environment file: for that, make a new environment from the same folder with `UMI_ENV_NAME=<new name> bash setup.sh`.
+
+When the new version needs another Python, `--update` stops before it moves a repository. Make a new install: in a new empty folder, download the two files as in [On a new machine](#on-a-new-machine) and run `UMI_ENV_NAME=<new name> bash setup.sh`.
 
 `--update` does not update an install made with `--lock`. Make a new install with `bash setup.sh --lock` in a new folder.
 
@@ -164,6 +166,7 @@ Brain-Score works with none of these variables set. Set a variable before you st
 | --- | --- |
 | `Error: conda environment '...' already exists` | `setup.sh` does not change an environment, and stops before the first clone. To bring that install to a newer version, run `bash setup.sh --update`. Else remove the environment, or choose another name with `UMI_ENV_NAME`. |
 | `Error: ... has local changes` or `... not at the commit of install-manifest.txt` | `setup.sh --update` changed nothing. Commit or remove the changes, or move the repository back to the commit of `install-manifest.txt`, then run it again. |
+| `Error: the environment '...' has Python ..., and the new version needs Python ...` | `setup.sh --update` changed nothing, because it cannot change the Python of an environment. Make a new install in a new empty folder ([Update an install](#update-an-install)). |
 | `CondaValueError: prefix already exists` | That environment name is taken; use `-n` with another name. |
 | `PackagesNotFoundError: install/environment-unified.yml` | `conda create -f` means force. Use `conda env create -f`. |
 | `./core is not a valid editable requirement` | Copy the environment file beside the repositories first (see above). |

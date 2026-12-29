@@ -145,6 +145,26 @@ keep_unified_tip() {
     echo "The previous tip of unified stays on the branch $name"
 }
 
+check_environment_python() {
+    # --update keeps the environment, and pip cannot change its Python. The Python that the
+    # unified commit $1 needs is in the "- python=" line of its environment file.
+    local file needed installed
+    file="$(git -C "$WORKDIR/unified" show "$1:install/environment-unified.yml")"
+    needed="$(sed -n 's/^ *- python=\{1,2\}\([0-9]*\.[0-9]*\).*/\1/p' <<< "$file")"
+    [[ -n "$needed" ]] || fail "Error: install/environment-unified.yml of unified ${1:0:7} names no Python." \
+        "--update changed no repository."
+    installed="$(conda run --name "$ENV_NAME" python -c \
+        "import sys; print('python %d.%d' % sys.version_info[:2])" | sed -n 's/^python //p')" \
+        || fail "Error: the Python of the environment '$ENV_NAME' does not run. --update changed no repository."
+    if [[ "$installed" != "$needed" ]]; then
+        fail "Error: the environment '$ENV_NAME' has Python ${installed:-(not known)}, and the new version needs Python $needed." \
+             "--update changed no repository, and it cannot change the Python of an environment." \
+             "Make a new environment: download the new setup.sh and environment-unified.yml into a new empty folder" \
+             "(\"On a new machine\" in unified/docs/guides/install.md), then run there:" \
+             "    UMI_ENV_NAME=<new name> bash setup.sh"
+    fi
+}
+
 added_paths_present() {
     # The paths that commit $2 adds to repository $1 and that its working tree already holds
     # (an untracked or an ignored file), one a line.
@@ -192,6 +212,7 @@ update_repositories() {
     echo "Fetching the tip of $BRANCH for unified"
     git -C "$WORKDIR/unified" fetch --quiet --depth 1 origin "$BRANCH"
     new="$(git -C "$WORKDIR/unified" rev-parse FETCH_HEAD)"
+    check_environment_python "$new"
     pins="$(git -C "$WORKDIR/unified" show "$new:install/peer-revisions.json")"
     for r in core vision language; do
         target="$(peer "$r" <<< "$pins")"

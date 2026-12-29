@@ -58,14 +58,16 @@ Any other change of a public name, of behavior or of the score of an existing pa
   (0.21.0), datasets 5.2.0 (2.21.0), netCDF4 1.7.6 (1.7.4), gymnasium 1.4.0 (1.3.0), minigrid 3.3.0 (3.1.0) and
   result_caching at a git commit (0.1.0). scikit-learn 1.7.2 and transformers 5.27.1 stay. The full lock is
   `install/lock-linux-py314-cu132.txt`. A score can move in its last digits: each row of the score regression stays within
-  0.001 of its reference. On macOS, the install needs macOS 15 or later. `setup.sh --update` does not change the Python of
-  an environment: copy the new `setup.sh` and `environment-unified.yml` into the workspace folder and make a new
-  environment with `UMI_ENV_NAME=<new name> bash setup.sh`.
+  0.001 of its reference. On macOS, the install needs macOS 15 or later.
   Limit: GloVe (`glove-840b`) does not load on Python 3.14, because gensim (the extra `embedding` of
   `brainscore_language`) has no wheel for it.
   Limit: a model of `brainscore_vision` reads the frames of a video file on Linux only, because `eva-decord` is installed
   only there. On macOS it stops with an `ImportError` that names `eva-decord`. The video wrappers of this package read a
   video file with OpenCV and have no such limit.
+- An install of 0.3.0rc2 needs a new environment, because `setup.sh --update` cannot change the Python of an environment.
+  Download the new `setup.sh` and `environment-unified.yml` into a new empty folder and run
+  `UMI_ENV_NAME=<new name> bash setup.sh` there. From this version, `setup.sh --update` compares the Python first and stops
+  before it changes a repository. The `setup.sh` of 0.3.0rc2 has no such check: it moves the repositories, then pip stops.
 - The 37 rows of the score regression state their values in the new environment, `reference-2026-12-27` (the lock above,
   on an NVIDIA A10G). 8 rows keep the bits of 0.3.0rc2, and the 29 rows below move. In the first 5 rows (Lahner2024 with
   `-visualROI`) the change of the ceiling and of the voxels that count, stated above, causes the difference, up to

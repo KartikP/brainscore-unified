@@ -1,6 +1,7 @@
 """install/setup.sh, run with a fake conda on PATH and local Git repositories (offline, no environment)."""
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -17,6 +18,7 @@ if [ "$1 $2" = "env list" ]; then
     echo "# conda environments:"
     cat "$FAKE_CONDA_ENVS"
 fi
+case "$*" in *sys.version_info*) [ -n "$FAKE_CONDA_NO_PYTHON" ] && exit 1; echo "python ${FAKE_CONDA_PYTHON:-3.14}" ;; esac
 exit 0
 '''
 
@@ -86,8 +88,10 @@ def commit_to_remote(tmp, name, files):
     return git(tmp, scratch, 'rev-parse', 'HEAD')
 
 
-def publish_unified(tmp, peers):
-    return commit_to_remote(tmp, 'unified', {'install/peer-revisions.json': json.dumps(peers)})
+def publish_unified(tmp, peers, python='3.14'):
+    return commit_to_remote(tmp, 'unified', {
+        'install/peer-revisions.json': json.dumps(peers),
+        'install/environment-unified.yml': f'dependencies:\n  - python={python}\n  - pip>=24\n'})
 
 
 @pytest.fixture
@@ -177,6 +181,42 @@ def test_update_refuses_and_changes_nothing(installed, change):
     assert heads(installed) == before and manifest(installed) == recorded
     assert not (installed / 'unified' / '.git' / 'brainscore-update').exists()
     assert 'pip install' not in (tmp / 'conda.log').read_text()
+
+
+@pytest.mark.parametrize('state, message', [
+    ({'FAKE_CONDA_PYTHON': '3.11'}, "'umi-test' has Python 3.11, and the new version needs Python 3.14"),
+    ({'FAKE_CONDA_PYTHON': '3.1'}, "'umi-test' has Python 3.1, and the new version needs Python 3.14"),
+    ({'FAKE_CONDA_NO_PYTHON': '1'}, "the Python of the environment 'umi-test' does not run")])
+def test_another_python_stops_the_update_before_a_repository_or_the_environment_changes(installed, state, message):
+    tmp = installed.parent
+    before, recorded = heads(installed), manifest(installed)
+    branches = git(tmp, installed / 'unified', 'branch', '--list')
+    targets = update_peers_and_unified(tmp, before)
+    stopped = run_setup(installed, '--update', environments=['umi-test'], **state)
+    assert stopped.returncode == 1 and message in stopped.stderr
+    if 'FAKE_CONDA_PYTHON' in state:
+        assert 'UMI_ENV_NAME=<new name> bash setup.sh' in stopped.stderr
+    assert heads(installed) == before and manifest(installed) == recorded
+    assert git(tmp, installed / 'unified', 'branch', '--list') == branches
+    assert not (installed / 'unified' / '.git' / 'brainscore-update').exists()
+    log = (tmp / 'conda.log').read_text()
+    assert 'pip' not in log and 'create' not in log
+    # The same install with the Python that the new version needs is updated.
+    done = run_setup(installed, '--update', environments=['umi-test'])
+    assert done.returncode == 0, done.stderr
+    assert heads(installed) == targets
+
+
+def test_the_environment_file_names_the_python_that_an_update_checks(installed):
+    """The real environment file, as the new version of unified: the check reads its Python."""
+    tmp = installed.parent
+    text = (INSTALL / 'environment-unified.yml').read_text()
+    needed = re.search(r'^  - python=([0-9]+\.[0-9]+)$', text, flags=re.M).group(1)
+    commit_to_remote(tmp, 'unified', {'install/environment-unified.yml': text})
+    stopped = run_setup(installed, '--update', environments=['umi-test'], FAKE_CONDA_PYTHON='2.7')
+    assert stopped.returncode == 1 and f'the new version needs Python {needed}.' in stopped.stderr
+    done = run_setup(installed, '--update', environments=['umi-test'], FAKE_CONDA_PYTHON=needed)
+    assert done.returncode == 0, done.stderr
 
 
 def test_update_needs_the_environment(installed):
