@@ -9,6 +9,8 @@ Any other change of a public name, of behavior or of the score of an existing pa
 
 ## Unreleased
 
+## 0.3.0rc3 (2026-12-29)
+
 - A ceiling comes from one estimator, `brainscore.benchmarks.across_trial_variance(trials, trials_are=...)`, which
   replaces `noise_ceiling`. It says what it is in its `attrs`: `status`, `estimator` and `trials`. A number that is no
   reliability is `reference_ceiling(value, reference)`. A score with a ceiling that is a lower bound states an `interval`.
