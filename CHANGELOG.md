@@ -29,8 +29,9 @@ Any other change of a public name, of behavior or of the score of an existing pa
 - The value of `NodeKit.DriftingGabor` is `sign(r) * r ** 2 / F`, with F from the variance across the participants, and
   the score states an interval. Before: r over the mean correlation of a participant with the others. Do not compare a
   value of the old formula with a new one.
-- `brainscore.score` states what the ceiling of a Brain-Score 2.0 benchmark is (`status`, `estimator` and `trials` in
-  `score.attrs['ceiling'].attrs`), for the benchmarks whose estimator is known. No value changes.
+- `brainscore.score` states what the ceiling of a Brain-Score 2.0 benchmark is in `score.attrs['ceiling'].attrs`, for the
+  benchmarks whose estimator is known: `status`, `estimator` and `trials` for a reliability, `status` and `reference` for
+  the RDM benchmarks (`Allen2022_fmri...-rdm`, `Li2026...-rdm`). No value changes.
 - `benchmark_score` refuses a ceiling that does not say what it is: a number, `Score(0.8)`, or a ceiling that lost its
   attributes. Make it with `across_trial_variance`, `reference_ceiling` or `not_estimated`. The linter finds a typed
   ceiling in a benchmark or a harness (`5.13`).

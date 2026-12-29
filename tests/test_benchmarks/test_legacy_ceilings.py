@@ -12,12 +12,12 @@ from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
 import brainscore
 from brainscore import BrainScoreModel
+from brainscore.benchmarks import reference_ceiling
 from brainscore.benchmarks._legacy_ceilings import legacy_statement, state_legacy_ceiling
 
 ESTIMATORS = {'internal_consistency': 'split_half', 'ExtrapolationCeiling': 'leave_one_out_prediction'}
 # The plugin folders that name an estimator and do not make the ceiling with it (or not of this benchmark).
 OTHER_CEILING = {'laion_fmri', 'li2026'}
-RDM = 'trial_to_mean'
 
 
 def _registered(package):
@@ -34,13 +34,24 @@ def test_the_table_has_each_benchmark_that_calls_one_of_the_three_estimators_and
     for folder, names, source in _registered(package):
         named = [estimator for text, estimator in ESTIMATORS.items() if text in source]
         for name in names:
-            stated = legacy_statement(name).get('estimator')
+            statement = legacy_statement(name)
+            stated = statement.get('estimator')
             if name.endswith('-rdm') and 'RSABenchmark(' in source:
-                assert stated == RDM, name
+                assert statement['status'] == 'reference' and set(statement) == {'status', 'reference'}, name
             elif named and folder not in OTHER_CEILING and not name.endswith('-accuracy'):
                 assert [stated] == named, name
             else:
                 assert stated is None, name
+
+
+@pytest.mark.parametrize('identifier', [
+    'Allen2022_fmri.V1-rdm', 'Allen2022_fmri_surface.IT-rdm', 'Allen2022_fmri_surface_4subj.V4-rdm', 'Li2026.IT-rdm'])
+def test_the_ceiling_of_an_rdm_benchmark_is_stated_as_a_reference(identifier):
+    """The fields of ``reference_ceiling``, but the mark ``bound_to``: a number that is no reliability has no estimator."""
+    statement = legacy_statement(identifier)
+    own = reference_ceiling(0.4, statement['reference']).attrs
+    assert statement == {key: own[key] for key in own if key != 'bound_to'}
+    assert 'that participant included' in statement['reference']
 
 
 @pytest.mark.parametrize('identifier', [
