@@ -51,7 +51,9 @@ Any other change of a public name, of behavior or of the score of an existing pa
 - The `leace` tool fits with numpy. It no longer needs the package `concept-erasure`, which does not import on
   torch 2.16, and the install extra `interpretability` is removed. In 9 reference cases, an erased value differs from
   that of the package by less than 1e-13. The record of a fit states `numpy_version`, and no longer
-  `concept_erasure_version` and `torch_version`. The form of a saved map does not change. No benchmark score changes.
+  `concept_erasure_version` and `torch_version`. The setting `constrain_cov_trace` is removed, because it changed no
+  value: the fit never increases the trace. The settings of a saved map no longer hold it, so a map that 0.3.0rc2 saved
+  does not load: fit it again. No benchmark score changes.
   The shrinkage factor is limited to the range 0 to 1. The package has no limit, so near an isotropic covariance it differs.
 - The installed versions move: Python 3.14.11 (from 3.11.15), numpy 2.5.5 (1.26.4), pandas 3.1.2 (2.3.3), xarray
   2026.12.0 (2022.3.0), scipy 1.18.1 (1.17.1), torch 2.16.0 on CUDA 13.2 (2.6.0 on CUDA 12.4), torchvision 0.29.2
