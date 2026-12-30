@@ -23,6 +23,7 @@ pytestmark = pytest.mark.unit
 # Made one time with LeaceEraser.fit of concept-erasure 0.2.4 on torch 2.6.0 (float64, affine=True), on the
 # rows of examples(case). held_out_output is its output for held_out(case). The library is right for the
 # one-unit case of the file (each output is the mean), but its shrinkage fails for some other one-unit data.
+# The two cases named no-trace-limit were made with the trace limit of the library off, the others with it on.
 REFERENCE = json.loads(Path(__file__).with_name('leace_reference.json').read_text())
 # Here svd_tol removes a singular value that carries label information, so some of it stays by design.
 PARTIAL = 'removed-singular-value'
@@ -86,11 +87,11 @@ def label_covariance(values, labels):
     return (values - values.mean(0)).T @ (one_hot - one_hot.mean(0)) / (len(values) - 1)
 
 
-def fitted_case(case, **changes):
+def fitted_case(case):
     """The fitting activity and labels of one reference case, and the tool fitted on them."""
     features, labels = examples(case)
-    settings = {**REFERENCE[case]['settings'], **changes}
-    return features, labels, load_tool('leace', target='population', **settings).fit(features, labels)
+    learner = load_tool('leace', target='population', **REFERENCE[case]['settings'])
+    return features, labels, learner.fit(features, labels)
 
 
 def reference_map(dtype=torch.float64):
@@ -136,19 +137,15 @@ def test_erased_fitting_activity_has_no_covariance_with_the_labels(case):
 
 @pytest.mark.parametrize('case', REFERENCE)
 def test_the_fit_never_increases_the_covariance_trace(case, tmp_path):
-    """So constrain_cov_trace has nothing to limit: on and off give the same map."""
+    """So the tool needs no setting that limits the trace."""
     from brainscore.tools._leace_fit import _shrunk
-    features, _, limited = fitted_case(case, constrain_cov_trace=True)
-    _, _, free = fitted_case(case, constrain_cov_trace=False)
-    one, other = parameters(limited, tmp_path / 'limited.json'), parameters(free, tmp_path / 'free.json')
-    assert one['settings']['constrain_cov_trace'] is True and other['settings']['constrain_cov_trace'] is False
-    for key in ('proj_left', 'proj_right', 'bias'):
-        np.testing.assert_array_equal(one[key], other[key])
+    features, _, eraser = fitted_case(case)
+    fit = parameters(eraser, tmp_path / 'eraser.json')
     n = len(features)
     covariance = np.atleast_2d(np.cov(features.values.T))
     if REFERENCE[case]['settings']['shrinkage']:
         covariance = _shrunk(covariance * (n - 1) / n, n)       # the covariance that the fit used
-    projection = np.eye(len(covariance)) - np.asarray(one['proj_left']) @ np.asarray(one['proj_right'])
+    projection = np.eye(len(covariance)) - np.asarray(fit['proj_left']) @ np.asarray(fit['proj_right'])
     assert np.trace(projection @ covariance @ projection.T) <= np.trace(covariance) * (1 + 1e-12)
 
 
@@ -271,13 +268,17 @@ assert not ({'torch', 'transformers', 'sklearn'} & set(sys.modules))
 
 def test_strict_sample_erasure_removes_fitting_cross_covariance():
     features, labels = discovery()
-    eraser = load_tool('leace', target='population', shrinkage=False,
-                       constrain_cov_trace=False, svd_tol=1e-10).fit(features, labels)
+    eraser = load_tool('leace', target='population', shrinkage=False, svd_tol=1e-10).fit(features, labels)
     erased = eraser.transform(features).values
     _, encoded = np.unique(labels, return_inverse=True)
     centered_labels = encoded - encoded.mean()
     assert np.linalg.norm((features.values - features.values.mean(0)).T @ centered_labels) > 1
     np.testing.assert_allclose((erased - erased.mean(0)).T @ centered_labels, 0, atol=1e-10)
+
+
+def test_a_trace_limit_is_no_setting():
+    with pytest.raises(TypeError, match='constrain_cov_trace'):
+        load_tool('leace', target='population', constrain_cov_trace=True)
 
 
 def test_artifact_roundtrip_checks_identity_and_preserves_fitting_settings(tmp_path):
@@ -292,6 +293,7 @@ def test_artifact_roundtrip_checks_identity_and_preserves_fitting_settings(tmp_p
     with pytest.raises(FileExistsError):
         loaded.save(artifact)
     payload = json.loads(artifact.read_text())
+    assert payload['payload']['parameters']['settings'] == {'shrinkage': False, 'svd_tol': 1e-8}
     payload['payload']['parameters']['bias'][0] += 1
     artifact.write_text(json.dumps(payload))
     with pytest.raises(ValueError, match='checksum'):

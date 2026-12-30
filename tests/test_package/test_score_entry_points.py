@@ -93,9 +93,9 @@ STATED_EXCEPTIONS = {
         "Contract Rule 11.5: unified score() raises torch's GPU out-of-memory error of the run as core's "
         'MemoryError with the next step, from the error of torch; vision and language raise the error as it is',
     ('call state_legacy_ceiling', 'unified'):
-        'Contract Rule 11.5: unified score() states what the ceiling of a Brain-Score 2.0 benchmark is (status, '
-        'estimator, trials), in attributes only; no value changes, and vision and language keep the ceiling as the '
-        'benchmark gives it',
+        'Contract Rule 11.5: unified score() states what the ceiling of a Brain-Score 2.0 benchmark is (status with '
+        'estimator and trials, or status with reference), in attributes only; no value changes, and vision and '
+        'language keep the ceiling as the benchmark gives it',
 }
 
 

@@ -58,7 +58,7 @@ The number of a correlation is a share of variance, so 0.25 here is 0.5 in a pap
 
 With a ceiling that is a `lower_bound`, the score states an `interval`: the lowest and the highest value that the true ceiling allows, from the value with this ceiling to the value with a ceiling of 1. The end on the side of this ceiling stops at 1. The number of the score is not cut, so it can be above the interval. No other ceiling gives an interval.
 
-`score` adds `status`, `estimator` and `trials` to the ceiling of a Brain-Score 2.0 benchmark where the estimator is known, and changes no value: `split_half` (repetitions, with the Spearman-Brown step), `trial_to_mean` (the RDM of each participant against the mean of all participants, a `reference`) and `leave_one_out_prediction` (each participant predicted from the others, a `lower_bound`). Such a score has no `interval`.
+`score` states in the same fields what the ceiling of a Brain-Score 2.0 benchmark is, where the estimator is known, and changes no value. A reliability has `status`, `estimator` and `trials`: `split_half` (repetitions, with the Spearman-Brown step) or `leave_one_out_prediction` (each participant predicted from the others, a `lower_bound`). The ceiling of an RDM benchmark is no reliability: it has the status `reference` and a `reference` that says what the number is (the RDM of each participant against the mean RDM of all participants, that participant included). Such a score has no `interval`.
 
 ## Memory check
 

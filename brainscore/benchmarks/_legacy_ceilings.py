@@ -21,9 +21,11 @@ _STATEMENTS = (
      r'|Hebart2023_fmri\.(V1|V2|V4|IT)-ridge(cv)?'
      r'|Allen2022_fmri(_surface)?(_4subj)?\.(V1|V2|V4|IT)-ridge(cv)?)',
      {'status': 'unbiased', 'estimator': 'split_half', 'trials': 'repetition'}),
-    # brainscore_vision RSACeiling: the RDM of each participant against the mean RDM of all, that participant included.
+    # brainscore_vision RSACeiling: the upper estimate of Nili et al. 2014, which is no reliability.
     (r'(Allen2022_fmri(_surface)?(_4subj)?|Li2026)\.(V1|V2|V4|IT)-rdm',
-     {'status': 'reference', 'estimator': 'trial_to_mean', 'trials': 'participant'}),
+     {'status': 'reference', 'reference': 'the mean Spearman correlation of the dissimilarity matrix of each '
+                                          'participant with the mean matrix of all participants, that participant '
+                                          'included'}),
     # brainscore_language ExtrapolationCeiling: each participant predicted from the others, extrapolated to more people.
     (r'(Blank2014|Fedorenko2016|Pereira2018\.(243|384)sentences)-(ridge|linear)(-shuffle)?',
      {'status': 'lower_bound', 'estimator': 'leave_one_out_prediction', 'trials': 'participant'}),

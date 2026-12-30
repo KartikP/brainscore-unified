@@ -44,6 +44,6 @@ def leace_fit(values: np.ndarray, one_hot: np.ndarray, *, shrinkage: bool,
 
     directions, singular_values, _ = np.linalg.svd(whiten @ cross_covariance, full_matrices=False)
     directions = directions * (singular_values > svd_tol)
-    # The setting constrain_cov_trace has no step here. The covariance S becomes S - A @ A.T with
-    # A = unwhiten @ directions, so its trace never increases and there is nothing to limit.
+    # The reference implementation can also limit the trace of the covariance of the result. That step is not needed:
+    # the covariance S becomes S - A @ A.T with A = unwhiten @ directions, so its trace never increases.
     return unwhiten @ directions, directions.T @ whiten, bias

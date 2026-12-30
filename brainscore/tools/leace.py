@@ -20,23 +20,21 @@ class LEACE(FittedActivityTransform):
     identifier = 'leace'
     name = 'leace'
 
-    def __init__(self, target: str | Selection, *, shrinkage: bool = True,
-                 constrain_cov_trace: bool = True, svd_tol: float = 0.01,
+    def __init__(self, target: str | Selection, *, shrinkage: bool = True, svd_tol: float = 0.01,
                  name: str | None = None, conditions: Any = None, repetitions: Any = None) -> None:
-        if type(shrinkage) is not bool or type(constrain_cov_trace) is not bool:
-            raise ValueError('shrinkage and constrain_cov_trace must be boolean')
+        if type(shrinkage) is not bool:
+            raise ValueError('shrinkage must be boolean')
         if isinstance(svd_tol, bool) or not isinstance(svd_tol, (int, float)) or not math.isfinite(svd_tol) or svd_tol <= 0:
             raise ValueError('svd_tol must be a positive finite number')
         super().__init__(target, name=name, conditions=conditions, repetitions=repetitions)
-        self.shrinkage, self.constrain_cov_trace, self.svd_tol = shrinkage, constrain_cov_trace, float(svd_tol)
+        self.shrinkage, self.svd_tol = shrinkage, float(svd_tol)
 
     def fit(self, activity: NeuroidAssembly, labels: Sequence[str], *,
             provenance: Mapping[str, Any] | None = None) -> 'LEACE':
         """Fit a fresh tool using float64 features and one-hot categorical labels."""
         values, units, labels = _fitting_data(activity, labels, self.target)
         classes, encoded = np.unique(labels, return_inverse=True)
-        settings = {'shrinkage': self.shrinkage, 'constrain_cov_trace': self.constrain_cov_trace,
-                    'svd_tol': self.svd_tol}
+        settings = {'shrinkage': self.shrinkage, 'svd_tol': self.svd_tol}
         proj_left, proj_right, bias = leace_fit(values, np.eye(len(classes))[encoded],
                                                 shrinkage=self.shrinkage, svd_tol=self.svd_tol)
         fitted = LEACE(replace(self.target, indices=units), name=self.name,
@@ -62,9 +60,9 @@ class LEACE(FittedActivityTransform):
                 or any(not isinstance(label, str) or not label for label in classes)
                 or len(set(classes)) != len(classes)):
             raise ValueError('Invalid LEACE parameters or classes')
-        if not isinstance(settings, dict) or set(settings) != {'shrinkage', 'constrain_cov_trace', 'svd_tol'}:
+        if not isinstance(settings, dict) or set(settings) != {'shrinkage', 'svd_tol'}:
             raise ValueError('Invalid LEACE fitting settings')
-        if (type(settings['shrinkage']) is not bool or type(settings['constrain_cov_trace']) is not bool
+        if (type(settings['shrinkage']) is not bool
                 or isinstance(settings['svd_tol'], bool) or not isinstance(settings['svd_tol'], (int, float))
                 or not math.isfinite(settings['svd_tol']) or settings['svd_tol'] <= 0):
             raise ValueError('Invalid LEACE fitting settings')
