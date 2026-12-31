@@ -5,6 +5,8 @@ facade and ``participate``. The old language helper (``HuggingfaceSubject``) on 
 network and tokenizer is the reference: the values are equal to the last bit, also after
 the passage passes the model's window.
 """
+import functools
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -42,7 +44,7 @@ def tiny(monkeypatch):
         network = GPT2LMHeadModel(GPT2Config(vocab_size=len(WORDS), n_positions=16, n_embd=16,
                                              n_layer=2, n_head=2)).eval()
     # The old helper moves its network to a GPU when one is there; keep both on the CPU.
-    monkeypatch.setattr(torch.backends.mps, 'is_available', lambda: False)
+    monkeypatch.setattr(torch.backends.mps, 'is_available', functools.cache(lambda: False))
     monkeypatch.setattr(torch.cuda, 'is_available', lambda: False)
     monkeypatch.setattr('brainscore.model_helpers.device.select_device', lambda device=None: 'cpu')
     return network, tokenizer

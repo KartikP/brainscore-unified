@@ -296,7 +296,7 @@ def test_a_layer_given_for_some_sessions_only_is_an_error(packaged, monkeypatch)
         sessions.extend([rows] if len(rows) > 1 else [])
         return [('part0', 'early')] + ([('part1', 'late')] if len(sessions) == 1 and len(rows) > 1 else [])
     subject = _parts_subject(parts_of)
-    with pytest.raises(ValueError, match='some sessions only'):
+    with pytest.raises(ValueError, match="gave layer 'late' for some sessions only"):
         brainscore.score(subject, _benchmark(packaged), check_mem=False)
 
 

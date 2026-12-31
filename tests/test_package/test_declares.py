@@ -58,7 +58,7 @@ def test_a_pair_that_the_statement_accepts_loads_and_runs_as_now(factory):
     model_registry[KEY] = declares(lambda: calls.append(1) or model, inputs=model.in_channels,
                                    outputs=model.out_channels)
     result = brainscore.score(KEY, _UnmarkedBenchmark(), check_mem=False)
-    assert calls == [1] and result.attrs.get('status') != 'N/A' and float(result) == 1.0
+    assert calls == [1] and result.attrs.get('status') != 'N/A' and result.item() == 1.0
 
 
 def test_load_model_refuses_a_statement_that_differs_from_the_loaded_model(factory):

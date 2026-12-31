@@ -25,7 +25,7 @@ from brainscore import BrainScoreModel
 from brainscore.harnesses.grid_game import (
     GridGame, play_game, greedy_oracle_policy, random_action_policy,
 )
-from brainscore.benchmarks import benchmark_score
+from brainscore.benchmarks import benchmark_score, reference_ceiling
 
 
 # What the metric does with an invalid move (rule 4.12; decided 2026-11-19).
@@ -122,7 +122,8 @@ class GridGameBenchmark(BenchmarkBase):
 
     @cached_property
     def ceiling(self) -> Score:
-        return Score(max(self._calibration[0], 1e-6))
+        return reference_ceiling(max(self._calibration[0], 1e-6),
+                                 'the success rate of the greedy oracle policy on the same episodes')
 
     @property
     def _random_floor(self) -> float:

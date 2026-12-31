@@ -3,15 +3,14 @@ import pytest
 
 from brainscore.benchmarks.roar_yeatman2021.benchmark import Yeatman2021LexicalDecision
 from brainscore.brainscore_model import BrainScoreModel
-from brainscore_core.metrics import Score
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
-from tests.benchmark_stand_in import without_init
+from tests.benchmark_stand_in import stated, without_init
 
 
 def _benchmark():
     # Skip __init__: it downloads the ROAR data. __call__ needs only these fields.
     return without_init(
-        Yeatman2021LexicalDecision, identifier='Yeatman2021-lexical_decision_answer-text', ceiling=Score(1.0),
+        Yeatman2021LexicalDecision, identifier='Yeatman2021-lexical_decision_answer-text', ceiling=stated(1.0),
         version=1, region=None, requested_output_channels=frozenset({'behavior:choice'}), _train_stimuli=None,
         stimulus_set=StimulusSet({
             'stimulus_id': ['w1', 'w2', 'p1', 'p2'], 'sentence': ['cat', 'dog', 'florp', 'blick'],

@@ -367,7 +367,8 @@ def penalty_grid(values: Sequence[float], n_bands: int,
     """
     values = list(values)
     if not values or len(set(values)) != len(values):
-        raise ValueError(f'penalty_grid needs distinct penalty values, each one once; got {values!r}.')
+        raise ValueError(f'penalty_grid needs distinct penalty values, each one once; got '
+                         f'[{", ".join(map(str, values))}].')
     if n_bands < 1:
         raise ValueError(f'penalty_grid needs n_bands of 1 or more; got {n_bands!r}.')
     if n_candidates is not None and n_candidates < 1:

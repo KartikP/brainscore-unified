@@ -3,11 +3,9 @@ brainscore/benchmarks/algonauts2025/test_video_audio.py
 brainscore/benchmarks/allen2022/test.py
 brainscore/benchmarks/ewok/test.py
 brainscore/benchmarks/lahner2024/test.py
-brainscore/benchmarks/lahner2024/test_dataset_protocol.py
 brainscore/benchmarks/lahner2024/test_frames.py
 brainscore/benchmarks/lahner2024/test_multimodal_benchmark.py
 brainscore/benchmarks/lahner2024/test_tr_mask.py
-brainscore/benchmarks/lahner2024/test_voxel_rule.py
 brainscore/benchmarks/lebel2023/test.py
 brainscore/models/multimodal_av_qwen_wav2vec2/test.py
 tests/brainscore_model/test_answer_part_columns.py

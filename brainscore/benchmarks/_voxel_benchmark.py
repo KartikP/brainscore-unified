@@ -58,7 +58,11 @@ every such benchmark; the parts do the steps that belong to one data set:
    layer. The time steps of a time series (the response delay, the split by runs)
    are the plugin's parts, built from ``brainscore.temporal``.
 5. ``value(benchmark, r, part)`` returns ``(value, median r, ceiling, facts)`` of the participant; ``value``
-   and ``ceiling`` are both ``None`` when the benchmark measures no ceiling, else both numbers. The participant's
+   and ``ceiling`` are both ``None`` when the benchmark measures no ceiling, else both numbers. The ceiling keeps the
+   statement of the function that made it (``score.attrs['ceiling']`` of ``voxel_score``; the same for every
+   participant): the score states it. A ceiling whose number changed after its statement was made is refused: give a
+   number that you derive as ``restated(ceiling, number)``. With a lower bound (participants as trials), a value that
+   is a mean over folds gives the same means of its two ends as ``interval`` in the facts. The participant's
    facts give the median r as ``raw_name`` (``median_r`` by default; for example ``mean_r`` for a benchmark whose
    raw value of a participant is a mean).
 6. The benchmark value is the mean of the values of the participants that count (the mean of their median r
@@ -103,7 +107,9 @@ from brainscore_core.extraction_cache import activation_cache_disabled, store_en
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 import pandas as pd
 import xarray as xr
-from brainscore.benchmarks._score import benchmark_score, checked_rule, join_unit_rows, not_estimated, unit_rows
+from brainscore.benchmarks._ceilings import digest
+from brainscore.benchmarks._score import (_text_labels, benchmark_score, checked_rule, checked_status, join_unit_rows,
+                                          not_estimated, participant_score, score_interval, unit_rows)
 
 
 class VoxelBenchmark(BenchmarkBase):
@@ -128,8 +134,6 @@ class VoxelBenchmark(BenchmarkBase):
         execution_plan: fields of the execution plan that the plugin states (module docstring, step 3).
         version, metric: the benchmark version and the name of the score's metric.
         raw_name: the name of a participant's raw value in its facts (step 5).
-        measures_ceiling: the ``value`` part gives a ceiling (step 5); it chooses the reference text of
-            ``benchmark.ceiling``. Only the text depends on it: a score with a measured ceiling carries that ceiling.
         units, unit_rule: the rows of a participant in the table of the units, and the rule that makes the value
             from the table (step 7).
         direct, space: the step that compares a direct prediction with a participant's target, and the space of
@@ -141,7 +145,7 @@ class VoxelBenchmark(BenchmarkBase):
                  participant_stimuli: Optional[Callable] = None, consume: Optional[Callable] = None,
                  inputs: Union[Iterable[str], Mapping] = ('vision:image',), rows_per_session: Optional[int] = None,
                  layers_per_pass: Union[int, str, None] = None, execution_plan: Optional[dict] = None,
-                 version: int = 1, metric: str = 'median_per_voxel_pearson_r', measures_ceiling: bool = False,
+                 version: int = 1, metric: str = 'median_per_voxel_pearson_r',
                  form: Optional[Callable] = None, time_bins: Optional[list] = None, raw_name: str = 'median_r',
                  units: Optional[Callable] = None, unit_rule: Optional[Mapping] = None,
                  direct: Optional[Callable] = None, space: Optional[str] = None):
@@ -197,8 +201,9 @@ class VoxelBenchmark(BenchmarkBase):
             'The responses of the participants to the stimuli. Measure: sign(m) m^2 / C (voxel_score), m the median r '
             'over the targets that count and C their median reliability; the benchmark value is the mean over the '
             'participants of these values (a benchmark that takes them per fold or per time point first averages '
-            'those). Ceiling: the reliability of each target, a share of variance, from the repeated presentations '
-            'of the test stimuli; each score states it.') if measures_ceiling else not_estimated(
+            'those). Ceiling: the reliability of each target, a share of variance, from the repeated trials of the '
+            'test stimuli; each score states it. A score that states none is the raw correlation.')
+            if self._unit_rule is None or self._unit_rule['ceiling'] != 'none' else not_estimated(
             'The fMRI responses of the participants. Measure: the raw correlation. No ceiling: none is measured.'),
             bibtex=bibtex)
 
@@ -464,7 +469,7 @@ class VoxelBenchmark(BenchmarkBase):
             elif any(not np.array_equal(units[name], places[name]) for name in units):
                 raise ValueError(f'{channel}: the units of the session of {stimuli.identifier} differ in identity, '
                                  'order or count from those of the first session')
-            ids = np.asarray(response_stimulus_ids(response, stimuli['stimulus_id'])).astype(str)
+            ids = _text_labels(response_stimulus_ids(response, stimuli['stimulus_id']))
             blocks.append(np.asarray(response.values)[_rows(
                 ids, stimuli['stimulus_id'], 'the response (a response answers every stimulus shown)')])
         self._run_state.heads = 'group' if units['participant'] is None else 'own'
@@ -481,7 +486,7 @@ class VoxelBenchmark(BenchmarkBase):
             columns = np.flatnonzero(units['participant'] == participant)
             if not columns.size:
                 raise ValueError(f'{channel}: the response has no head for the participant {participant!r} (its '
-                                 f'heads: {sorted(set(units["participant"]))}); a model with own heads gives one '
+                                 f'heads: {sorted(set(units["participant"].tolist()))}); a model with own heads gives one '
                                  'for each participant of the benchmark')
         index = units['index'][columns]
         if self._run_state.path != self._space:
@@ -550,6 +555,7 @@ class VoxelBenchmark(BenchmarkBase):
 
     def _score(self, subject) -> Score:
         by_participant, fitted, values, raws, ceilings, layers, rows = {}, {}, [], [], [], None, []
+        intervals = []
         own = self._stimuli is None         # a participant's own stimuli: its part is freed after its value
         form = {} if self._run_state.shown is None else {'scored_inputs': list(self._run_state.shown[1]),
                                                'input_adaptation': self._run_state.shown[2]}
@@ -561,10 +567,14 @@ class VoxelBenchmark(BenchmarkBase):
             r, fit_facts = (self._fit(features, part_layers, part) if self._run_state.path is None
                             else self._direct_step(participant, features, part_layers, part))
             del features
-            value, median_r, ceiling, facts = self._value(self, r, part)
+            with participant_score():       # the ceiling of voxel_score keeps its mark for the check below
+                value, median_r, ceiling, facts = self._value(self, r, part)
             if (value is None) != (ceiling is None):
                 raise ValueError(f'{self.identifier}, {participant}: a value and a ceiling are both given or both '
                                  f'absent; got value {value} and ceiling {ceiling}.')
+            if ceiling is not None:
+                checked_status(self, ceiling)
+                ceiling = ceiling.copy(deep=True)       # the benchmark can change its own object later
             entry = {**part['facts'], **fit_facts}
             if value is not None:
                 entry['value'] = value
@@ -575,13 +585,22 @@ class VoxelBenchmark(BenchmarkBase):
             fitted[participant] = (None if own else part, r)
             del part
             values.append(value)
+            if value is not None:
+                intervals.append(score_interval(median_r, ceiling, value, facts.get('interval')))
             raws.append(median_r)
             ceilings.append(ceiling)
         if not fitted:
             raise ValueError(f'no participant counts in {self._region}: nothing to score ({by_participant}).')
-        if None in ceilings and any(ceiling is not None for ceiling in ceilings):
+        measured = len(intervals) == len(ceilings)     # else no ceiling: the raw score, benchmark.ceiling not_estimated()
+        if intervals and not measured:
             raise ValueError(f'some participants of {self.identifier} have a ceiling and some none: {ceilings}')
-        measured = None not in ceilings        # else no ceiling: the raw score, benchmark.ceiling not_estimated()
+        statements = [{key: said for key, said in getattr(ceiling, 'attrs', {}).items() if key != 'bound_to'}
+                      for ceiling in ceilings]          # bound_to: the number of one participant
+        if any(statement != statements[0] for statement in statements):
+            raise ValueError(f'the ceilings of the participants of {self.identifier} state different things: '
+                             f'{statements}')
+        if measured and None not in intervals:          # a lower bound: the same mean as the value
+            form['interval'] = tuple(float(np.mean(ends)) for ends in zip(*intervals))
         averaged = self._run_state.averaged - {None}
         if averaged:
             form['time_bins_averaged'] = max(averaged)
@@ -591,9 +610,11 @@ class VoxelBenchmark(BenchmarkBase):
             form.update(unit_scores=join_unit_rows(rows), unit_rule=dict(self._unit_rule))
         if self._run_state.path is not None:
             form['neural_response'] = self._direct_record()
+        ceiling = float(np.mean([float(ceiling) for ceiling in ceilings])) if measured else None
         return benchmark_score(
             self, value=float(np.mean(values)) if measured else None, raw=float(np.mean(raws)),
-            ceiling=Score(float(np.mean(ceilings))) if measured else None, metric=self._metric,
+            ceiling=Score(ceiling, attrs={**statements[0], 'bound_to': digest(ceiling)}) if measured else None,
+            metric=self._metric,
             participants=sorted(fitted),
             per_participant=by_participant, region=self._region, **form,
             **self._stated(layers, fitted))
@@ -648,11 +669,12 @@ def _response_units(response, space: str, channel: str) -> dict:
     if spaces is None or index is None or index.dtype.kind not in 'iu':
         raise ValueError(f'{channel}: a direct response names the place of each unit on neuroid: space (a name) and '
                          'index (integers)')
-    if set(spaces.astype(str)) != {space}:
-        raise ValueError(f'{channel}: the units of the response are in {sorted(set(spaces.astype(str)))}; the '
+    spaces = _text_labels(spaces)
+    if set(spaces) != {space}:
+        raise ValueError(f'{channel}: the units of the response are in {sorted(set(spaces.tolist()))}; the '
                          f'subject declares {_UNITS}{space}')
     participant = coordinate('participant')
-    return {'participant': None if participant is None else participant.astype(str), 'space': spaces.astype(str),
+    return {'participant': None if participant is None else _text_labels(participant), 'space': spaces,
             'index': index.astype(np.int64)}
 
 
@@ -693,7 +715,7 @@ def _add_response(response, stimuli, positions, add) -> Optional[int]:
     A response with a value that is not a number never reaches here: the session refuses it (the channel catalog of
     core), so the mean skips none."""
     from brainscore.presentation import response_stimulus_ids     # each stimulus shown, answered once
-    ids = np.asarray(response_stimulus_ids(response, stimuli['stimulus_id'])).astype(str)
+    ids = _text_labels(response_stimulus_ids(response, stimuli['stimulus_id']))
     # Limit: for a response with a time axis, the mean over time of a response that comes in parts can differ in the
     # last digits of a 32-bit number from the mean of a whole response, because the order of the sum depends on the
     # memory layout; the value of a video or sound model can so differ in its last digits between machines with
@@ -706,7 +728,7 @@ def _add_response(response, stimuli, positions, add) -> Optional[int]:
         response = response.mean('time_bin')
     response = response.transpose('presentation', 'neuroid')
     try:                        # a coordinate, or a level of the neuroid index
-        layers = np.asarray(response['layer'].values).astype(str)
+        layers = _text_labels(response['layer'].values)
     except KeyError:
         layers = np.full(response.sizes['neuroid'], 'response')
     rows = _rows(ids, stimuli['stimulus_id'], 'the response (a response answers every stimulus shown)')

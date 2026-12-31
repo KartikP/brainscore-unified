@@ -3,12 +3,12 @@ name: setup
 # setup.sh and environment-unified.yml beside the repositories. The unified repository
 # is the checked-out commit; setup.sh clones the peers. Linux uses the conda of the
 # runner; on the Apple-silicon Mac the job installs Miniforge, as the page tells a user
-# without conda. The macOS leg runs, as in offline-tests.yml, after a merge into v2, on a manual
+# without conda. The macOS leg runs, as in offline-tests.yml, after a merge into v2 or version-update, on a manual
 # start (gh workflow run setup.yml --ref <branch>) and on pull requests that carry the
 # run-macos label. Not a required check.
 on:
   push:
-    branches: [unified-model-interface-v2]
+    branches: [unified-model-interface-v2, version-update]
     paths:
       - 'install/**'
       - 'pyproject.toml'

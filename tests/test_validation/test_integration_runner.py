@@ -228,9 +228,24 @@ def test_preflight_failure_keeps_a_report(tmp_path, monkeypatch):
     assert 'Linux' in report['error']
 
 
+@pytest.mark.parametrize('python, refused', [((3, 11), True), ((3, 14), False)])
+def test_the_python_of_the_profiles_is_the_python_of_the_lock_table(tmp_path, monkeypatch, python, refused):
+    monkeypatch.setattr(integration, 'LOCKS', {('linux', 'x86_64', '3.14'): 'another-lock.txt'})
+    monkeypatch.setattr(integration, 'sys', SimpleNamespace(
+        platform='linux', version='fixture', version_info=(*python, 0), executable=sys.executable))
+    output = tmp_path / 'evidence'
+    assert integration.qualify(root=tmp_path, revisions=tmp_path, wheels=tmp_path, manifest=tmp_path / 'absent.json',
+                               assets=tmp_path, profile_id='native-text', output=output) == 1
+    error = json.loads((output / 'report.json').read_text())['error']
+    # An accepted Python gets to the next step, the read of the absent manifest.
+    assert ('require Linux and Python 3.14' in error) if refused else ('absent.json' in error), error
+
+
 @pytest.mark.parametrize('defect', [None, 'collection', 'identity', 'execution', 'junit'])
 def test_runner_requires_both_phases_and_installed_evidence(tmp_path, monkeypatch, defect):
-    monkeypatch.setattr(integration.sys, 'platform', 'linux')
+    system, _, python = next(iter(integration.LOCKS))       # a locked platform, not the one that runs this test
+    monkeypatch.setattr(integration, 'sys', SimpleNamespace(
+        platform=system, version='fixture', version_info=(*map(int, python.split('.')), 0), executable=sys.executable))
     monkeypatch.setattr(integration, 'verify', lambda *args: None)
     monkeypatch.setattr(integration.subprocess, 'check_output', lambda *args, **kwargs: '')
     monkeypatch.setattr(integration, 'stage_tests', lambda *args: None)

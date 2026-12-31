@@ -21,6 +21,20 @@
 #   --job NAME       Export the environment of this workflow job (offline,
 #                    tutorials, openpi-client, openpi-instrumentation). GitHub Actions
 #                    sets the same values in the workflow; "all" uses this.
+#   --python COMMAND The Python that makes the environments of --venv (default:
+#                    $UMI_BASE_PYTHON or python3.14). The openpi-instrumentation
+#                    job always takes python3.13, as in the workflow.
+#   --constraints FILE
+#                    The constraints file or full lock of each install, as a path
+#                    in the unified checkout (default: $UMI_CONSTRAINTS or
+#                    install/v2-constraints.txt). It also names the torch and
+#                    torchvision versions.
+#   --torch-index URL
+#                    The index of the torch wheels (default: $UMI_TORCH_INDEX or
+#                    the CPU index of PyTorch).
+#   --setuptools VERSION
+#                    The setuptools that builds the wheels (default:
+#                    $UMI_SETUPTOOLS or 68.2.2).
 #
 # Local paths are only read. prepare copies each one (HEAD commit and working
 # tree, including uncommitted files) into a snapshot under --work; builds and
@@ -46,7 +60,7 @@
 #                    run independently, a failed phase skips the later phases
 #                    of its job except the record phases, and any failure
 #                    fails the run.
-#   resolve          GitHub Actions only: resolve the candidate and its peers.
+#   resolve          GitHub Actions only: resolve the commits of the peers.
 #   print-env        Print the environment of --job (used by the tests).
 #
 # Example on a development machine (test four branch tips together):
@@ -56,12 +70,14 @@
 
 set -eo pipefail
 
-# The versions of v2-constraints.txt (the reference lock's, without +cu124), as CPU wheels.
-TORCH_VERSION=2.6.0
-TORCHVISION_VERSION=0.21.0
-TORCH_INDEX=https://download.pytorch.org/whl/cpu
+# What a run can change without an edit of the workflow. An empty value is the default.
+UMI_BASE_PYTHON=${UMI_BASE_PYTHON:-python3.14}
+OPENPI_INSTRUMENTATION_PYTHON=python3.13     # jaxlib 0.5.3 has no wheel for a later Python
+UMI_CONSTRAINTS=${UMI_CONSTRAINTS:-install/v2-constraints.txt}
+UMI_TORCH_INDEX=${UMI_TORCH_INDEX:-https://download.pytorch.org/whl/cpu}
+UMI_SETUPTOOLS=${UMI_SETUPTOOLS:-68.2.2}
 OPENPI_REPOSITORY=Physical-Intelligence/openpi
-OPENPI_REVISION=215abfb217dbac7d5f1273282331b9b1866c0479
+OPENPI_REVISION=215abfb217dbac7d5f1273282331b9b1866c0479     # backends/openpi.py::OPENPI_REVISION
 SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")
 SCRIPT_UNIFIED=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 # Entries under --work that this script may replace. Anything else is left alone.
@@ -85,12 +101,18 @@ while [ $# -gt 0 ]; do
         --vision) VISION=$2; shift 2 ;;
         --language) LANGUAGE=$2; shift 2 ;;
         --unified) UNIFIED=$2; shift 2 ;;
-        -h|--help) sed -n '2,53p' "$SELF"; exit 0 ;;
+        --python) UMI_BASE_PYTHON=$2; shift 2 ;;
+        --constraints) UMI_CONSTRAINTS=$2; shift 2 ;;
+        --torch-index) UMI_TORCH_INDEX=$2; shift 2 ;;
+        --setuptools) UMI_SETUPTOOLS=$2; shift 2 ;;
+        -h|--help) sed -n '2,/^$/p' "$SELF"; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; exit 2 ;;
         *) PHASES+=("$1"); shift ;;
     esac
 done
 [ ${#PHASES[@]} -gt 0 ] || { echo 'Name at least one phase (see --help)' >&2; exit 2; }
+# run_job starts this script again for each phase.
+export UMI_BASE_PYTHON UMI_CONSTRAINTS UMI_TORCH_INDEX UMI_SETUPTOOLS
 
 die() { echo "run_candidate: $*" >&2; exit 1; }
 
@@ -289,6 +311,30 @@ pin_of() {
         "$WORK/unified/install/peer-revisions.json" "$1"
 }
 
+# Print the constraints file of this run as a path from --work. A full lock names CUDA
+# builds (torch==2.16.0+cu132) and their index; the copy that pip reads then has neither,
+# so that the wheel from --torch-index satisfies it, and macOS can read it too.
+constraints_file() {
+    local file=unified/$UMI_CONSTRAINTS
+    [ -f "$WORK/$file" ] || die "no constraints file $UMI_CONSTRAINTS in the unified checkout (give a path such as install/v2-constraints.txt)"
+    if grep -qE '^[A-Za-z0-9._-]+==[^ ;#]*\+cu[0-9]+|^--extra-index-url https://download\.pytorch\.org/' "$WORK/$file"; then
+        sed -E -e 's/^([A-Za-z0-9._-]+==[^ ;#+]*)\+cu[0-9]+/\1/' \
+            -e '/^--extra-index-url https:\/\/download\.pytorch\.org\//d' "$WORK/$file" \
+            > "$WORK/constraints-without-cuda.txt" || die "cannot copy $UMI_CONSTRAINTS"
+        file=constraints-without-cuda.txt
+    fi
+    echo "$file"
+}
+
+# Print NAME==VERSION for package $1 as the constraints file of this run pins it.
+constrained() {
+    local file pin
+    file=$(constraints_file) || exit 1    # errexit is off in a command substitution
+    pin=$(sed -nE "s/^($1==[^ ;#]+).*/\\1/p" "$WORK/$file")
+    [ -n "$pin" ] || die "$UMI_CONSTRAINTS has no line $1==<version>"
+    echo "$pin"
+}
+
 phase_prepare() {
     local name value overrides=() repository revision
     # The local paths and the empty --work were checked at startup.
@@ -307,6 +353,7 @@ phase_prepare() {
             place "$name" "$value"
         fi
     done
+    constraints_file > /dev/null
     repository=$(cat "$WORK/.repository-unified" 2>/dev/null || repository_of unified)
     revision=$(git_quiet -C "$WORK/unified" rev-parse HEAD)
     CANDIDATE=unified CANDIDATE_REPOSITORY=$repository CANDIDATE_REVISION=$revision \
@@ -337,20 +384,48 @@ phase_print_env() {
     env | grep -E '^(RESULTCACHING_DISABLE|HF_HUB_OFFLINE|TRANSFORMERS_OFFLINE|BS_INSTALL_DEPENDENCIES|UMI_TEST_CPU_ONLY|JAX_PLATFORMS)=' | sort
 }
 
-# GitHub Actions only: resolve the candidate (CANDIDATE* and UNIFIED_REPOSITORY
-# from the workflow) and optional OVERRIDE_CORE/VISION/LANGUAGE peers
-# ([owner/repo@]full-sha). Writes the record and the checkout step outputs.
+# Print [owner/repo@]full-sha for a peer value [owner/repo@]ref, where ref is a
+# full SHA (kept as it is) or a branch (its tip on GitHub).
+exact_revision() {
+    local name=$1 value=$2 repository ref tips revision
+    repository=$(repository_of "$name")
+    ref=$value
+    case "$value" in
+        */*@*) repository=${value%@*}; ref=${value##*@} ;;
+    esac
+    if ! [[ $ref =~ ^[0-9a-f]{40}$ ]]; then
+        tips=$(GIT_TERMINAL_PROMPT=0 git_quiet ls-remote "https://github.com/$repository.git" "refs/heads/$ref") \
+            || die "$name: cannot read the branches of $repository"
+        # The pattern of ls-remote can match other refs: take the exact name only.
+        revision=$(printf '%s\n' "$tips" | REF="refs/heads/$ref" awk '$2 == ENVIRON["REF"] { print $1 }')
+        [ -n "$revision" ] || die "$name: '$ref' is not a full commit SHA and not a branch of $repository"
+        echo "$name: branch $ref of $repository is at $revision" >&2
+        ref=$revision
+    fi
+    echo "$repository@$ref"
+}
+
+# GitHub Actions only: check that unified is at UNIFIED_REVISION of
+# UNIFIED_REPOSITORY, and take each peer from OVERRIDE_CORE/VISION/LANGUAGE
+# ([owner/repo@]full SHA or branch) or else from its pin. Writes the record and
+# the outputs that the checkout steps read.
 phase_resolve() {
-    local overrides=() name value
+    local overrides=() name value head
+    constraints_file > /dev/null
+    echo "constraints $UMI_CONSTRAINTS, torch from $UMI_TORCH_INDEX, setuptools $UMI_SETUPTOOLS"
+    "$PYTHON" --version
     for name in core vision language; do
         case "$name" in
             core) value=$OVERRIDE_CORE ;; vision) value=$OVERRIDE_VISION ;; language) value=$OVERRIDE_LANGUAGE ;;
         esac
         if [ -n "$value" ]; then
+            value=$(exact_revision "$name" "$value")
             overrides+=(--override "$name=$value")
         fi
     done
-    UNIFIED_REVISION=$(git_quiet -C "$WORK/unified" rev-parse HEAD) \
+    head=$(git_quiet -C "$WORK/unified" rev-parse HEAD)
+    CANDIDATE=unified CANDIDATE_REPOSITORY=$UNIFIED_REPOSITORY CANDIDATE_REVISION=$UNIFIED_REVISION \
+    UNIFIED_REVISION=$head \
         "$PYTHON" "$WORK/unified/brainscore/validation/revisions.py" \
         --manifest "$WORK/unified/install/peer-revisions.json" --record "$RECORD" \
         ${overrides[@]+"${overrides[@]}"}
@@ -366,7 +441,7 @@ phase_verify_core() { verify_checkouts core unified; }
 
 phase_build() {
     cd "$WORK"
-    "$PYTHON" -m pip install build setuptools==68.2.2 wheel
+    "$PYTHON" -m pip install build "setuptools==$UMI_SETUPTOOLS" wheel
     local repo
     for repo in core vision language unified; do
         "$PYTHON" -m build --wheel --no-isolation --outdir wheels "$repo"
@@ -389,8 +464,10 @@ phase_torch() {
         echo 'CPU Torch is installed on Linux only'
         return
     fi
-    "$PYTHON" -m pip install "torch==$TORCH_VERSION" "torchvision==$TORCHVISION_VERSION" \
-        --index-url "$TORCH_INDEX"
+    local torch torchvision
+    torch=$(constrained torch)
+    torchvision=$(constrained torchvision)
+    "$PYTHON" -m pip install "$torch" "$torchvision" --index-url "$UMI_TORCH_INDEX"
 }
 
 # The Friends data preparation tests cut clips and sound with ffmpeg and ffprobe;
@@ -411,8 +488,9 @@ phase_ffmpeg() {
 
 phase_install() {
     cd "$WORK"
-    local unified_wheels=(wheels/brainscore-*.whl)
-    "$PYTHON" -m pip install -c unified/install/v2-constraints.txt wheels/*.whl "${unified_wheels[0]}[test]"
+    local unified_wheels=(wheels/brainscore-*.whl) constraints
+    constraints=$(constraints_file)
+    "$PYTHON" -m pip install -c "$constraints" wheels/*.whl "${unified_wheels[0]}[test]"
     "$PYTHON" -m pip install --no-deps example-wheels/*.whl
     "$PYTHON" -m pip check
     "$PYTHON" -m pip freeze > resolved-dependencies.txt
@@ -441,26 +519,84 @@ phase_notebooks() {
         --out "$QUAL/notebooks" --timeout 180 --jobs "${UMI_NOTEBOOK_JOBS:-4}"
 }
 
+# Print the path of the requirements install/$1 of an OpenPI job for this run. A line of a
+# package that v2-constraints.txt also names repeats that file, so it takes the version of
+# the constraints file of this run. The other pins belong to the OpenPI jobs, which were
+# tested with those versions only: a constraints file with another version stops the run.
+# The copies are written only when a line changes.
+openpi_requirements() {
+    local constraints list source=$WORK/unified/install folder=$QUAL/openpi-requirements changed=0 refused=0
+    constraints=$(constraints_file) || exit 1
+    mkdir -p "$folder"
+    for list in openpi-client-tests.txt openpi-instrumentation-tests.txt; do
+        [ "$list" = "$1" ] || [ "$list" = openpi-client-tests.txt ] || continue    # "$1" can include the client list
+        awk -v list="$list" '
+            function key(name) { name = tolower(name); gsub(/[-_.]+/, "-", name); return name }
+            { name = "" }
+            match($0, /^[A-Za-z0-9._-]+==[^ \t;#]+/) {
+                split(substr($0, 1, RLENGTH), pin, "=="); name = key(pin[1]); rest = substr($0, RLENGTH + 1)
+            }
+            part == "default" { if (name != "") shared[name] = 1; next }
+            part == "selected" { if (name != "") version[name] = pin[2]; next }
+            name != "" && (name in version) && version[name] != pin[2] {
+                if (name in shared) { print pin[1] "==" version[name] rest; next }
+                print "  " list ": " pin[1] "==" pin[2] ", constraints file: " version[name] > "/dev/stderr"
+                refused = 1
+            }
+            { print }
+            END { exit refused }
+        ' part=default "$source/v2-constraints.txt" part=selected "$WORK/$constraints" part=list "$source/$list" \
+            > "$folder/$list" || refused=1
+        cmp -s "$source/$list" "$folder/$list" || changed=1
+    done
+    [ "$refused" = 0 ] || die "$UMI_CONSTRAINTS disagrees with the pins that only the OpenPI jobs have (above); set them in unified/install/$1 and its -r file to versions that work with OpenPI, or use a constraints file without these packages"
+    if [ "$changed" = 1 ]; then
+        echo "$folder/$1"
+    else
+        rm -r "$folder"
+        echo "unified/install/$1"
+    fi
+}
+
+# Install core, the requirements $1 of an OpenPI job, then openpi-client without its declared
+# dependencies: it declares numpy<2, and the lists name what it needs. The only failure of "pip check"
+# that this accepts is a report of one line: that requirement, with an installed numpy 2. Change the
+# line with OPENPI_REVISION.
+openpi_install() {
+    local constraints report status=0
+    local accepted='^openpi-client [0-9][0-9A-Za-z.+!-]* has requirement numpy<2\.0\.0,>=1\.22\.4, but you have numpy 2\.[0-9][0-9A-Za-z.]*\.$'
+    constraints=$(constraints_file)
+    "$PYTHON" -m pip install -c "$constraints" ./core -r "$1"
+    "$PYTHON" -m pip install --no-deps \
+        "openpi-client @ git+https://github.com/$OPENPI_REPOSITORY.git@$OPENPI_REVISION#subdirectory=packages/openpi-client"
+    report=$("$PYTHON" -m pip check) || status=$?
+    [ "$status" = 0 ] || [[ $status = 1 && $report =~ $accepted ]] \
+        || die "pip check (exit $status): ${report:-failed without a report}"
+}
+
 phase_openpi_client_install() {
     cd "$WORK"
-    "$PYTHON" -m pip install -c unified/install/v2-constraints.txt ./core \
-        -r unified/install/openpi-client-tests.txt
-    "$PYTHON" -m pip check
+    local requirements
+    requirements=$(openpi_requirements openpi-client-tests.txt)
+    openpi_install "$requirements"
 }
 
 phase_openpi_checkout() {
+    openpi_requirements openpi-instrumentation-tests.txt > /dev/null    # stop before the large installs
     fetch_clone openpi "$OPENPI_REPOSITORY" "$OPENPI_REVISION"
 }
 
 phase_openpi_torch() {
-    "$PYTHON" -m pip install "torch==$TORCH_VERSION" --index-url "$TORCH_INDEX"
+    local torch
+    torch=$(constrained torch)
+    "$PYTHON" -m pip install "$torch" --index-url "$UMI_TORCH_INDEX"
 }
 
 phase_openpi_instrumentation_install() {
     cd "$WORK"
-    "$PYTHON" -m pip install -c unified/install/v2-constraints.txt ./core \
-        -r unified/install/openpi-instrumentation-tests.txt
-    "$PYTHON" -m pip check
+    local requirements
+    requirements=$(openpi_requirements openpi-instrumentation-tests.txt)
+    openpi_install "$requirements"
 }
 
 record_environment() {
@@ -524,7 +660,9 @@ run_job() {
                 echo "run_candidate: $VENV/$job already exists" >&2
                 exit 1
             fi
-            "${UMI_BASE_PYTHON:-python3.11}" -m venv "$VENV/$job" || exit 1
+            base=$UMI_BASE_PYTHON
+            [ "$job" != openpi-instrumentation ] || base=$OPENPI_INSTRUMENTATION_PYTHON
+            "$base" -m venv "$VENV/$job" || exit 1
             export PATH="$VENV/$job/bin:$PATH" UMI_PYTHON="$VENV/$job/bin/python"
         fi
         for phase in $phases; do

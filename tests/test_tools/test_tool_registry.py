@@ -37,8 +37,6 @@ def test_the_minimal_configurations_cover_every_registered_tool():
 
 @pytest.mark.parametrize('identifier', sorted(MINIMAL))
 def test_each_registered_tool_loads_through_the_one_loader(identifier):
-    if identifier == 'leace':
-        pytest.importorskip('concept_erasure')       # an optional package
     tool = load_tool(identifier, **MINIMAL[identifier])
     assert tool is not load_tool(identifier, **MINIMAL[identifier])      # a fresh tool each time
     assert tool.identifier == identifier          # .identifier is the tool identifier; .name a label

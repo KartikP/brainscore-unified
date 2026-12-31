@@ -228,7 +228,7 @@ class Algonauts2025(BenchmarkBase):
         if unknown:
             raise ValueError(
                 f"movies {unknown} are not in the assembly. Use stimulus ids such as "
-                f"{sorted(set(stim))[:4]}.")
+                f"{sorted(set(stim.tolist()))[:4]}.")
         keep = np.isin(stim, self._movies)
         n_stimuli = len(set(stim[keep]))
         # A fold trains on n - ceil(n / 5) stimuli and splits them 5 ways again.

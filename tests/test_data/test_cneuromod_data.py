@@ -33,6 +33,16 @@ def test_each_tr_takes_the_event_that_holds_its_start_and_none_at_the_run_edges(
     assert rows.tolist() == [0, 0, -1, 1, 1, -1, -1, -1, -1]   # 2.98 ends trial 0; 12.0 starts after the last TR
 
 
+def test_a_region_that_the_participant_lacks_is_refused_with_the_names_of_its_regions(tmp_path):
+    from brainscore.data.cneuromod.data import load_trials
+    folder = tmp_path / 'sub-01' / 'ses-01'
+    folder.mkdir(parents=True)
+    xr.DataArray(np.zeros((1, 3)), dims=['presentation', 'neuroid'],
+                 coords={'region': ('neuroid', ['hV4', 'FFA', 'hV4'])}).to_netcdf(folder / 'trials.nc')
+    with pytest.raises(ValueError, match=r"no voxel of region 'V9' in .*; its regions are \['FFA', 'hV4'\]\."):
+        load_trials('sub-01', 'V9', root=tmp_path)
+
+
 def test_one_participant_writes_only_that_participant(source, tmp_path):
     out = _build('cneuromod-things', source, tmp_path, part='sub-02')
     assert sorted(p.name for p in out.glob('sub-*')) == ['sub-02']
@@ -188,7 +198,7 @@ def _repeated_trials(n_images=200, seed=0):
 
 
 def test_the_noise_ceiling_follows_the_signal_share_and_ignores_a_shift_and_scale_per_voxel():
-    from brainscore.benchmarks import noise_ceiling
+    from brainscore.data.cneuromod.validation.fig2a_noise_ceiling import noise_ceiling
     responses, image = _repeated_trials()
     ceiling, used = noise_ceiling(responses, image, things.answered_viewing(image, np.ones(len(image))))
     assert used == 200
@@ -199,8 +209,19 @@ def test_the_noise_ceiling_follows_the_signal_share_and_ignores_a_shift_and_scal
     assert moved == pytest.approx(ceiling)
 
 
+def test_the_noise_ceiling_is_the_across_trial_variance_of_the_z_scored_viewings():
+    from brainscore.benchmarks import across_trial_variance
+    from brainscore.data.cneuromod.validation.fig2a_noise_ceiling import noise_ceiling
+    responses, image = _repeated_trials()
+    viewing = things.answered_viewing(image, np.ones(len(image)))
+    cube = np.stack([responses[viewing == place][np.argsort(image[viewing == place])] for place in (1, 2, 3)], axis=1)
+    z = (cube - cube.mean(axis=0)) / cube.std(axis=0)
+    ceiling, _ = noise_ceiling(responses, image, viewing)
+    np.testing.assert_allclose(across_trial_variance(z, trials_are='repetition'), ceiling / 100, rtol=0, atol=1e-12)
+
+
 def test_the_noise_ceiling_leaves_out_an_image_with_a_trial_without_response():
-    from brainscore.benchmarks import noise_ceiling
+    from brainscore.data.cneuromod.validation.fig2a_noise_ceiling import noise_ceiling
     responses, image = _repeated_trials()
     answered = np.ones(len(image), bool)
     answered[0] = False
@@ -209,7 +230,7 @@ def test_the_noise_ceiling_leaves_out_an_image_with_a_trial_without_response():
 
 
 def test_the_noise_ceiling_takes_the_answered_trials_of_an_image_shown_more_than_3_times():
-    from brainscore.benchmarks import noise_ceiling
+    from brainscore.data.cneuromod.validation.fig2a_noise_ceiling import noise_ceiling
     responses, image = _repeated_trials()
     shown_again = image == image[0]
     extra = np.where(shown_again)[0][0]

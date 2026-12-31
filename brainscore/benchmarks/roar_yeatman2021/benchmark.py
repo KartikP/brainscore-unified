@@ -54,7 +54,7 @@ from brainscore_core.execution_plan import ExecutionPlan
 from brainscore_core.responses import Choice
 from brainscore_core.response_formats import argmax
 from brainscore_core.streaming_helpers import neural_response, stimulus_session
-from brainscore.benchmarks import benchmark_score, chosen_labels
+from brainscore.benchmarks import benchmark_score, chosen_labels, reference_ceiling
 from brainscore.presentation import response_stimulus_ids
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
 
@@ -232,7 +232,8 @@ class Yeatman2021LexicalDecision(BenchmarkBase):
             identifier=identifier,
             version=1,
             parent='behavior',
-            ceiling=Score(self._human_accuracy),
+            ceiling=reference_ceiling(self._human_accuracy,
+                                      'the mean accuracy of the participants on the same test stimuli'),
             bibtex=BIBTEX,
         )
 

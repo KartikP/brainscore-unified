@@ -17,6 +17,7 @@ are small stand-ins: the cases pin the xarray steps of our code, not a model, a 
 """
 import functools
 import importlib
+import inspect
 import json
 import tempfile
 from contextlib import contextmanager
@@ -210,6 +211,11 @@ def placed_results():
 
 
 # ---------------------------------------------------------------- an assembly in the form of a later xarray
+
+def later_xarray() -> bool:
+    """True from xarray 2022.06 on, where ``stack`` takes ``create_index`` and each MultiIndex level is a coordinate."""
+    return 'create_index' in inspect.signature(xr.DataArray.stack).parameters
+
 
 class LaterForm:
     """``assembly`` as a later xarray shows it: each MultiIndex level is a key of ``indexes`` and of ``coords``.

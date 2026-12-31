@@ -70,6 +70,7 @@ def test_benchmark_separates_human_like_from_random_and_contrary():
     assert float(human_like) > 1.0 > float(contrary)  # Modal choice beats human-human.
     assert human_like.attrs['n_scored_states'] == 40
     assert benchmark.parent == 'closed_loop'
+    assert benchmark.ceiling.attrs['status'] == 'reference' and 'two participants' in benchmark.ceiling.attrs['reference']
 
 
 def test_counts_must_match_action_space():

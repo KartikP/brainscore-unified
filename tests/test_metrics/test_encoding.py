@@ -180,8 +180,8 @@ class TestChoosers:
         assert all((a,) * 4 in tuples for a in grid)
 
     @pytest.mark.parametrize('values, n_bands, n_candidates, words', [
-        ([1.0, 1.0, 2.0], 2, 5, 'distinct penalty values'),  # 4 distinct tuples: a draw for 5 never ends
-        ([], 2, None, 'distinct penalty values'),
+        (np.array([1.0, 1.0, 2.0]), 2, 5, r'distinct penalty values.* got \[1\.0, 1\.0, 2\.0\]'),  # 4 distinct tuples: a draw for 5 never ends
+        ([], 2, None, r'distinct penalty values.* got \[\]'),
         ([1.0, 2.0], 0, None, 'n_bands'),
         ([1.0, 2.0], 2, 0, 'n_candidates'),
     ])

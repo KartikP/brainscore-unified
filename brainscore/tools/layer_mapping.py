@@ -164,7 +164,7 @@ def normalize_by_ceiling(r: np.ndarray, ceiling: np.ndarray,
     """``sign(r) * r ** 2 / ceiling`` of each voxel: its explained variance as a share of its noise ceiling.
 
     ``ceiling`` is the reliability of the voxel (a share of variance, as
-    ``brainscore.benchmarks.noise_ceiling`` measures it). The formula is that of a benchmark score
+    ``brainscore.benchmarks.across_trial_variance`` measures it). The formula is that of a benchmark score
     (``brainscore.benchmarks.voxel_score``), here for each voxel: a benchmark applies it once, to the
     median r and the median reliability, so a ``nanmedian`` of this result can differ from its score.
     Voxels whose ceiling is not above ``min_ceiling`` are dropped (set to NaN), because measurement noise

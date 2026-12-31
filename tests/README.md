@@ -35,11 +35,14 @@ With no path, pytest collects the same two folders (`testpaths` in `pyproject.to
 
 ## OpenPI client checks
 
-The separate Linux job needs only core and the client package. From the workspace root, in a fresh Python 3.11 environment:
+The separate Linux job needs only core and the client package. From the workspace root, in a fresh Python 3.14 environment:
 
 ```bash
 python -m pip install -c unified/install/v2-constraints.txt \
     ./core -r unified/install/openpi-client-tests.txt
+revision=$(sed -n "s/^OPENPI_REVISION = '\(.*\)'/\1/p" unified/brainscore/experiments/backends/openpi.py)
+python -m pip install --no-deps \
+    "openpi-client @ git+https://github.com/Physical-Intelligence/openpi.git@$revision#subdirectory=packages/openpi-client"
 python -m pip check
 cd unified
 PYTHONPATH="$PWD:$PWD/../core" python -m pytest tests/test_experiments/test_openpi_remote.py \
@@ -47,6 +50,8 @@ PYTHONPATH="$PWD:$PWD/../core" python -m pytest tests/test_experiments/test_open
     --umi-repository openpi-client --umi-check-report qualification/openpi.json \
     --timeout=30
 ```
+
+The client installs without its declared dependencies, because it declares `numpy<2`; the list names what it needs. With numpy 2, `pip check` names that one line and nothing else.
 
 These tests use real local WebSockets with fixture policies. Every selected case must run: no skips are allowed. No JAX, Torch, GPU, trained checkpoint or simulator is needed. The CPU flag has no effect when Torch is absent.
 
@@ -71,16 +76,28 @@ python -I -m brainscore.validation.workspace --root /path/to/workspace --mode in
 
 It runs the same required offline tests as the source profile on copies of the tests, fixtures and examples, checks the installed files against the wheels, and refuses imports from the checkouts. Each suite gets a temporary home and caches; result caching and model downloads are off.
 
-Run the offline workflow on one set of four checkouts (Linux, Python 3.11). Give a local checkout or `[owner/repo@]ref` for each repository that changes; the others use the pins:
+Run the offline workflow on one set of four checkouts (Linux, Python 3.14). Give a local checkout or `[owner/repo@]ref` for each repository that changes; the others use the pins:
 
 ```bash
 unified/install/run_candidate.sh --work /path/to/new-folder --venv /path/to/new-folder/venvs \
   --core /path/to/core --vision brain-score/vision@my-branch all
 ```
 
-The script builds a copy of each local checkout, so local paths are only read; `--work` must be new or empty, and `--venv` must be inside it. A failed step skips the rest of its job, and any failure fails the run. On GitHub, start the offline workflow by hand with the `core_revision`, `vision_revision` and `language_revision` inputs (full SHAs).
+The script builds a copy of each local checkout, so local paths are only read; `--work` must be new or empty, and `--venv` must be inside it. A failed step skips the rest of its job, and any failure fails the run. On GitHub, start the offline workflow by hand with the `core_revision`, `vision_revision` and `language_revision` inputs (each a full SHA or a branch, with `owner/repo@` before it for a fork). Do this with the branch of a peer change before that change merges.
 
-Check that the pins agree. `check_pins.py` fails when the pin sites name different core or unified commits, or when the vision or language commit of `peer-revisions.json` has other code than the source it reads (only the pin files of a peer may differ):
+To run the same checks in another environment, put its constraints file (or full lock) in `install/` on a branch, and name it. That file also gives the `torch` and `torchvision` versions. Without a choice, the run uses Python 3.14 and `install/v2-constraints.txt`. The OpenPI local instrumentation job always uses Python 3.13, because jaxlib 0.5.3 has no wheel for a later one:
+
+```bash
+gh workflow run offline-tests.yml --ref my-branch -f constraints=install/my-constraints.txt -f python_version=3.13.9
+unified/install/run_candidate.sh --work /path/to/new-folder --venv /path/to/new-folder/venvs \
+  --constraints install/my-constraints.txt --python python3.13 all
+```
+
+The inputs `torch_index` and `setuptools_version` (`--torch-index`, `--setuptools`) change the index of the torch wheels and the setuptools that builds the packages. The bounds in the `pyproject.toml` of the four repositories still apply, so a branch can need wider bounds.
+
+In the two OpenPI jobs, the packages of `install/v2-constraints.txt` take their version from the constraints file. The other pins of the two OpenPI lists (such as `pytest`, `pydantic` and `jax`) stay as they are, because the jobs were tested with those versions only. If the constraints file names another version of one of them, as the full lock does, the OpenPI jobs stop and name each such package: change these pins on the branch, or use a constraints file without these packages.
+
+Check that the pins agree. `check_pins.py` fails when the pin sites name different core commits, or when the vision or language commit of `peer-revisions.json` has other code than the source it reads (`requirements-v2.txt` and `.github/` of the peer may differ):
 
 ```bash
 python unified/install/check_pins.py --root /path/to/siblings

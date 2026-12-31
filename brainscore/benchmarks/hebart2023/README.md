@@ -40,6 +40,7 @@ For each participant:
 4. Counted: a voxel counts when its released `nc_testset` (noise ceiling of the test set, 12 repeats, in percent)
    is strictly above 10 and its r is finite. This is the limit and the comparison of the study of Gokce, Tang and
    Schrimpf (`nc_testset > 10`); sub-01, 02, 03: 57,085, 63,799 and 46,097 voxels. Its ceiling is `nc_testset / 100`.
+   The score states it with the status `reference` (`score.attrs['ceiling'].attrs`).
 5. Value: `sign(m) * m * m / C`, m the median r and C the median ceiling over the counted voxels (`voxel_score`).
 
 The benchmark value is the mean over the participants. `per_participant` holds each participant's value, median r,
@@ -73,7 +74,9 @@ compute it.
 
 - Limit: the test is on new images, not on new concepts: each test concept has 12 other images in the fit. A test on
   concepts absent from the fit would be another benchmark with its own identifier.
-- The limit of the counted voxels reads the test responses (the released noise ceiling), never a model.
+- Known leak: the released noise ceiling selects the voxel and is its ceiling, and it comes from the scored images
+  (never from a model). So the ceiling has the status `reference`. An own estimate from the trials of the sessions was
+  measured and not adopted: 100 test images are too few for a stable selection of the voxels.
 - The r of one voxel comes from 100 images: its standard error is about 0.1.
 - Many counted voxels have little signal. On the real data (check 1, 20 shuffles of the test labels within each
   session), the share of the voxels above 10 percent that pass by chance alone is 0.82, 0.80 and 0.91 (sub-01, 02,

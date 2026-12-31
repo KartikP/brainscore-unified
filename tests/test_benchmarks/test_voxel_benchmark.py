@@ -7,11 +7,14 @@ import pandas as pd
 import pytest
 
 import brainscore
-from brainscore import BrainScoreModel
-from brainscore.benchmarks import VoxelBenchmark, voxel_score
+from brainscore import BrainScoreModel, CompositeSelector
+from brainscore.benchmarks import VoxelBenchmark, across_trial_variance, reference_ceiling, restated, voxel_score
+from brainscore.benchmarks._ceilings import digest
 from brainscore.metrics.encoding import NormalEquations, cross_validated_r, grid_search, group_kfold, ridge
+from brainscore_core.metrics import Score
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+from tests.benchmark_stand_in import stated, with_labels_of_a_table
 
 pytestmark = pytest.mark.unit
 
@@ -47,7 +50,7 @@ def _data(participant, stimuli):
     images = IMAGES[:36]
     target = np.array([LATENT[i] for i in images]) @ rng.standard_normal((4, 30))
     return {'stimulus_id': images, 'target': target + 0.3 * rng.standard_normal(target.shape),
-            'test': np.arange(36) >= 27, 'ceiling': np.full(30, 0.9), 'facts': {'n_voxels': 30}}
+            'test': np.arange(36) >= 27, 'ceiling': stated(np.full(30, 0.9)), 'facts': {'n_voxels': 30}}
 
 
 def _fit(features, layers, part):
@@ -58,7 +61,13 @@ def _fit(features, layers, part):
 
 def _value(benchmark, r, part):
     score = voxel_score(benchmark, r, part['ceiling'])
-    return float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), {}
+    return float(score), float(score.attrs['raw']), score.attrs['ceiling'], {}
+
+
+def _to_the_last_bit(value):
+    """One unit in the last place, for two runs that give ``_Extractor`` its rows in other groups: the matrix product
+    of a linear algebra library can depend, in the last bit, on the number of rows. Equal groups give equal bits."""
+    return pytest.approx(value, rel=0, abs=np.spacing(value))
 
 
 def _benchmark(participants=('p1', 'p2', 'p3'), data=_data):
@@ -78,17 +87,170 @@ def test_the_value_is_the_mean_over_the_participants_that_count_and_each_is_stat
     assert float(score) > 0.8 and score.attrs['region'] == 'IT' and score.attrs['layers'] == ['early']
 
 
-def test_the_reference_text_says_no_ceiling_only_for_an_instance_that_measures_none():
-    made = lambda measures: VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli,
-                                           data=_data, fit=_fit, value=_value, stated=lambda layers, fitted: {},
-                                           bibtex='', measures_ceiling=measures)
-    assert 'No ceiling' in made(False).ceiling.attrs['reference']
-    measured = made(True)
+class _TableExtractor(_Extractor):
+    """Gives its labels as an extractor of vision does: columns of a table."""
+
+    def __call__(self, stimuli, layers):
+        return with_labels_of_a_table(super().__call__(stimuli, layers))
+
+
+@pytest.mark.parametrize('region_layers', ['early', CompositeSelector((('early', None),))], ids=['layer', 'composite'])
+@pytest.mark.parametrize('layers_per_pass', [None, 1])
+def test_a_stimulus_table_with_the_text_column_of_pandas_3_gives_the_same_score(region_layers, layers_per_pass):
+    """pandas 2.3 has the text dtype of pandas 3 behind an option. With pandas 3 and numpy 2 the labels of the response
+    have the text type of numpy 2, which has no cast to a fixed width."""
+    def scored(extractor):
+        model = BrainScoreModel('made-up-voxel', region_layer_map={'IT': region_layers}, extractor={'vision': extractor})
+        options = {} if layers_per_pass is None else {'consume': _joined_consumer, 'layers_per_pass': layers_per_pass}
+        benchmark = VoxelBenchmark('made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data,
+                                   fit=_fit, value=_value, stated=lambda layers, fitted: {'layers': layers}, bibtex='',
+                                   **options)
+        return brainscore.score(model, benchmark, check_mem=False)
+    with pd.option_context('future.infer_string', False):
+        expected = scored(_Extractor())
+    with pd.option_context('future.infer_string', True):
+        assert isinstance(_stimuli()['stimulus_id'].dtype, pd.StringDtype)
+        score = scored(_TableExtractor())
+    assert float(score) == float(expected) and score.attrs['layers'] == expected.attrs['layers'] == ['early']
+    assert score.attrs['per_participant'] == expected.attrs['per_participant']
+
+
+def test_the_reference_text_says_no_ceiling_only_for_a_rule_that_reads_none():
+    made = lambda **rule: VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli,
+                                         data=_data, fit=_fit, value=_value, stated=lambda layers, fitted: {},
+                                         bibtex='', **rule)
+    rows = lambda r, part: {'r': r, 'ceiling': part['ceiling'], 'counted': np.isfinite(r), 'space': 's',
+                            'index': np.arange(30)}
+    assert 'No ceiling' in made(units=rows, unit_rule={'unit_value': 'median'}).ceiling.attrs['reference']
+    measured = made(units=rows, unit_rule={'unit_value': 'median', 'ceiling': 'median of the counted units',
+                                           'normalization': 'sign(m) * m * m / C'})
     assert 'No ceiling' not in measured.ceiling.attrs['reference']
     assert 'Ceiling: the reliability of each target' in measured.ceiling.attrs['reference']
     # The text enters no value: the score carries the measured ceiling.
     score = brainscore.score(_model(), measured, check_mem=False)
     assert score.attrs['normalized'] and 'reference' not in score.attrs['ceiling'].attrs
+
+
+def _with_trials(trials_are, value=None):
+    """``_benchmark`` with a ceiling from made-up trials; ``trials_are`` can name one kind for each participant."""
+    def data(participant, stimuli):
+        part = _data(participant, stimuli)
+        if 'excluded' in part:
+            return part
+        rng = np.random.default_rng(int(participant[1:]) + 10)
+        trials = part['target'][part['test']][:, None] + rng.standard_normal((9, 4, 30))
+        kind = trials_are if isinstance(trials_are, str) else trials_are[participant]
+        return {**part, 'ceiling': across_trial_variance(trials, trials_are=kind)}
+
+    def of_voxels(benchmark, r, part):
+        score = voxel_score(benchmark, r, part['ceiling'])
+        return float(score), float(score.attrs['raw']), score.attrs['ceiling'], {}
+    return VoxelBenchmark('made-up-voxel', region='IT', participants=('p1', 'p2', 'p3'), stimuli=_stimuli, data=data,
+                          fit=_fit, value=value or of_voxels, stated=lambda layers, fitted: {}, bibtex='')
+
+
+def test_the_score_states_what_its_ceiling_is_and_an_interval_only_for_a_lower_bound():
+    repeated = brainscore.score(_model(), _with_trials('repetition'), check_mem=False)
+    assert repeated.attrs['ceiling'].attrs == {'status': 'unbiased', 'estimator': 'across_trial_variance',
+                                               'trials': 'repetition'}
+    assert 'interval' not in repeated.attrs
+    people = brainscore.score(_model(), _with_trials('participant'), check_mem=False)
+    assert people.attrs['ceiling'].attrs['status'] == 'lower_bound' and float(people) == float(repeated)
+    facts = [people.attrs['per_participant'][name] for name in ('p1', 'p2')]
+    u = [np.sign(f['median_r']) * f['median_r'] ** 2 for f in facts]
+    low, high = people.attrs['interval']            # the same mean over the participants as the value
+    assert low == pytest.approx(np.mean(u)) and high == pytest.approx(np.mean([min(1, f['value']) for f in facts]))
+    assert low < high <= float(people)              # the value itself is not clipped
+
+
+def test_a_mean_of_folds_gives_its_own_interval_or_is_refused():
+    def folds(interval):
+        def value(benchmark, r, part):
+            score = voxel_score(benchmark, r, part['ceiling'])
+            return float(score) / 2, float(score.attrs['raw']), score.attrs['ceiling'], interval
+        return value
+    with pytest.raises(ValueError, match='pass interval too'):
+        brainscore.score(_model(), _with_trials('participant', folds({})), check_mem=False)
+    score = brainscore.score(_model(), _with_trials('participant', folds({'interval': (0.1, 0.4)})), check_mem=False)
+    assert score.attrs['interval'] == pytest.approx((0.1, 0.4))
+
+
+def test_participants_whose_ceilings_state_different_things_are_refused():
+    with pytest.raises(ValueError, match='state different things'):
+        brainscore.score(_model(), _with_trials({'p1': 'participant', 'p2': 'repetition'}), check_mem=False)
+
+
+def _with_ceilings(change, made=lambda number: reference_ceiling(number, 'the accuracy of 12 people')):
+    """Two participants with a raw value of 0.3 and the ceilings 0.6 and 0.8; ``change`` gives the ceiling that the
+    value part returns."""
+    def value(benchmark, r, part):
+        ceiling = change(made(part['number']))
+        return 0.3 ** 2 / float(ceiling), 0.3, ceiling, {}
+    return VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, fit=_fit, value=value, bibtex='',
+        data=lambda participant, stimuli: {**_data(participant, stimuli), 'number': {'p1': 0.6, 'p2': 0.8}[participant]},
+        stated=lambda layers, fitted: {})
+
+
+@pytest.mark.parametrize('change', [
+    lambda c: c.copy(data=np.asarray(c) * 0.5), lambda c: c * 0.5, lambda c: Score(float(c) * 0.5, attrs=c.attrs),
+    lambda c: float(c) * 0.5], ids=['copy', 'arithmetic', 'attrs', 'plain'])
+def test_a_participant_ceiling_that_changed_after_its_statement_is_refused(change):
+    """The mean over the participants gets a new mark, so each participant's ceiling is checked first."""
+    score = brainscore.score(_model(), _with_ceilings(lambda ceiling: ceiling), check_mem=False)
+    assert float(score) == pytest.approx(0.13125) and float(score.attrs['ceiling']) == pytest.approx(0.7)
+    assert score.attrs['ceiling'].attrs == {'status': 'reference', 'reference': 'the accuracy of 12 people'}
+    with pytest.raises(ValueError, match=r'restated\(ceiling, value\)'):
+        brainscore.score(_model(), _with_ceilings(change), check_mem=False)
+    of_purpose = _with_ceilings(lambda ceiling: restated(ceiling, change(ceiling)))
+    assert float(brainscore.score(_model(), of_purpose, check_mem=False).attrs['ceiling']) == pytest.approx(0.35)
+
+
+def test_the_ceiling_of_a_participant_from_voxel_score_keeps_a_mark_that_is_checked():
+    seen = []
+
+    def value(change):
+        def of_voxels(benchmark, r, part):
+            score = voxel_score(benchmark, r, part['ceiling'])
+            seen.append(score.attrs['ceiling'])
+            return float(score), float(score.attrs['raw']), change(score.attrs['ceiling']), {}
+        return of_voxels
+    score = brainscore.score(_model(), _with_trials('repetition', value(lambda ceiling: ceiling)), check_mem=False)
+    assert len(seen) == 2 and all(ceiling.attrs['bound_to'] == digest(ceiling) for ceiling in seen)
+    assert 'bound_to' not in score.attrs['ceiling'].attrs
+    with pytest.raises(ValueError, match='is not made for its number'):
+        brainscore.score(_model(), _with_trials('repetition', value(
+            lambda ceiling: ceiling.copy(data=np.asarray(ceiling) * 0.5))), check_mem=False)
+
+
+@pytest.mark.parametrize('when', ['value', 'units'])
+def test_a_later_step_of_the_benchmark_cannot_change_a_checked_participant_ceiling(when):
+    """The class keeps its own copy of the ceiling it checked: what the parts do to their object later reaches neither
+    the number nor what it says."""
+    seen = []
+
+    def spoil():
+        for ceiling in seen:
+            ceiling.values[...] = 0.2
+            ceiling.attrs.update(reference='changed')
+
+    def value(benchmark, r, part):
+        score = voxel_score(benchmark, [0.3, 0.3], restated(reference_ceiling(0.8, 'people'), [0.8, 0.8]))
+        if when == 'value':
+            spoil()
+        seen.append(score.attrs['ceiling'])
+        return float(score), float(score.attrs['raw']), seen[-1], {}
+
+    def units(r, part):
+        if when == 'units':         # after the value of the same participant
+            spoil()
+        return {'r': r, 'counted': np.isfinite(r), 'space': 's', 'index': np.arange(len(r))}
+    score = brainscore.score(_model(), VoxelBenchmark(
+        'made-up-voxel', region='IT', participants=('p1', 'p2'), stimuli=_stimuli, data=_data, fit=_fit, value=value,
+        stated=lambda layers, fitted: {}, bibtex='', units=units, unit_rule={'unit_value': 'median'}), check_mem=False)
+    assert float(seen[0]) == 0.2                    # the object of the benchmark did change
+    assert float(score) == pytest.approx(0.1125) and float(score.attrs['ceiling']) == 0.8
+    assert score.attrs['ceiling'].attrs == {'status': 'reference', 'reference': 'people'}
 
 
 def test_no_participant_that_counts_is_an_error_not_a_score():
@@ -290,8 +452,10 @@ def test_parts_go_to_consume_one_at_a_time_with_shared_stimuli():
             for name in dict.fromkeys(layers):
                 blocks[name] = values[:, layers == name]
         return add, lambda: (np.concatenate(list(blocks.values()), axis=1), np.repeat(list(blocks), 8))
-    joined = dict(stimuli=_stimuli, data=_data, fit=_fit, value=_value, bibtex='',
-                  stated=lambda layers, fitted: {'layers': layers})
+    fitted_on = []
+    joined = dict(stimuli=_stimuli, data=_data, value=_value, bibtex='',
+                  stated=lambda layers, fitted: {'layers': layers},
+                  fit=lambda features, layers, part: fitted_on.append(features) or _fit(features, layers, part))
     model = lambda: BrainScoreModel('made-up-voxel', extractor={'vision': _Extractor()},
                                     region_layer_map={'IT': CompositeSelector((('early', None), ('late', None)))})
     parts = brainscore.score(model(), VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), consume=consume,
@@ -299,7 +463,10 @@ def test_parts_go_to_consume_one_at_a_time_with_shared_stimuli():
     assert given == [(['early'], 40), (['late'], 40)] and parts.attrs['neuroid_parts'] == 2
     whole = brainscore.score(model(), VoxelBenchmark('made-up-voxel', region='IT', participants=('p1',), **joined),
                              check_mem=False)
-    assert float(parts).hex() == float(whole).hex() and parts.attrs['layers'] == whole.attrs['layers'] == ['early', 'late']
+    of_parts, of_whole = fitted_on
+    assert of_parts.dtype == of_whole.dtype and np.array_equal(of_parts, of_whole)      # the fit gets equal features
+    assert float(parts).hex() == float(whole).hex()
+    assert parts.attrs['layers'] == whole.attrs['layers'] == ['early', 'late']
 
 
 # Repairs of the outside review of stage 1 (F5, F6, F15).
@@ -600,7 +767,7 @@ def test_a_response_that_does_not_answer_each_stimulus_once_is_refused():
     with pytest.raises(ValueError, match='exactly once'):
         brainscore.score(_answering(lambda shown: IMAGES[0]), _benchmark(), check_mem=False)
     answered = brainscore.score(_answering(lambda shown: shown), _benchmark(), check_mem=False)
-    assert float(answered) == float(brainscore.score(_model(), _benchmark(), check_mem=False))
+    assert float(answered) == _to_the_last_bit(float(brainscore.score(_model(), _benchmark(), check_mem=False)))
 
 
 
@@ -714,7 +881,7 @@ def test_parts_go_to_consume_in_the_order_of_their_first_answer():
     score = brainscore.score(LateFirst(), benchmark(layers_per_pass=1, consume=consume), check_mem=False)
     whole = brainscore.score(_two_layer_model(), benchmark(consume=_joined_consumer), check_mem=False)
     assert given == ['early', 'late'] and score.attrs['layers'] == ['early', 'late']
-    assert float(score).hex() == float(whole).hex()
+    assert float(score) == _to_the_last_bit(float(whole))           # ``early`` came as 39 rows and 1 row
 
 
 def _joined_consumer(stimuli=None, parts=None):
@@ -1207,14 +1374,14 @@ def test_units_without_names_are_not_refused():
 def _guide_units(r, part):
     """The ``units`` part of the author guide (docs/guides/whole_brain.md), in plain values."""
     ceiling = np.asarray(part['ceiling'], dtype=float)
-    return {'r': r, 'ceiling': ceiling, 'counted': np.isfinite(r) & np.isfinite(ceiling) & (ceiling > 0),
+    return {'r': r, 'ceiling': ceiling, 'counted': np.isfinite(r) & np.isfinite(ceiling),
             'space': 'fsaverage5', 'index': np.arange(len(r))}
 
 
 def _float32_ceiling(participant, stimuli):
     part = _data(participant, stimuli)
     if 'ceiling' in part:            # a reliability of float32, one of them at 0: the guide reads it in float64
-        part['ceiling'] = np.linspace(0.0, 0.9, 30).astype(np.float32)
+        part['ceiling'] = stated(np.linspace(0.0, 0.9, 30).astype(np.float32))
     return part
 
 

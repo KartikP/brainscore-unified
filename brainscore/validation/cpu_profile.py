@@ -1,4 +1,5 @@
 """Opt-in CPU selection for tests in any coordinated repository."""
+import functools
 import os
 
 import pytest
@@ -18,4 +19,5 @@ def requested_cpu_profile(monkeypatch):
         # Core and the OpenPI client checks also run without Torch installed.
         return
     monkeypatch.setattr(torch.cuda, 'is_available', lambda: False)
-    monkeypatch.setattr(torch.backends.mps, 'is_available', lambda: False)
+    # A cached function has __wrapped__, as the one of torch: torch 2.16 reads it when torch._dynamo loads.
+    monkeypatch.setattr(torch.backends.mps, 'is_available', functools.cache(lambda: False))

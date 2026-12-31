@@ -1,5 +1,7 @@
 """``build_imagenet_answer``: the network's own ImageNet classifier answers a choice, as brainscore_vision's
 ``LabelBehavior`` does; through ``participate`` on a tiny network of 1000 outputs."""
+import functools
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -20,7 +22,7 @@ CAT, DOG = [281, 282, 283, 284, 285, 286], [152, 153, 154]
 @pytest.fixture
 def pictures(tmp_path, monkeypatch):
     monkeypatch.setattr(torch.cuda, 'is_available', lambda: False)
-    monkeypatch.setattr(torch.backends.mps, 'is_available', lambda: False)
+    monkeypatch.setattr(torch.backends.mps, 'is_available', functools.cache(lambda: False))
     monkeypatch.setenv('RESULTCACHING_DISABLE', '1')
     paths = []
     for name, value in (('dark', 0), ('bright', 255)):

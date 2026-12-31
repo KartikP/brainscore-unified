@@ -3,6 +3,7 @@ import pytest
 import torch
 
 from brainscore.experiments import TorchInstrumentation
+from brainscore.model_helpers.device import select_device
 from brainscore_core.events import Selection
 
 
@@ -39,11 +40,15 @@ def _transformed(module, inputs, axis, indices, device):
 
 _DEVICES = ['cpu', pytest.param('mps', marks=pytest.mark.skipif(
     not torch.backends.mps.is_available(), reason='the Apple GPU (mps) is not available'))]
+# Read when the file loads, before a CPU stand-in of a test is active.
+_MPS_LOSES_THE_BIAS = torch.backends.mps.is_available() and select_device().type == 'cpu'
 
 
 @pytest.mark.parametrize('device', _DEVICES)
 @pytest.mark.parametrize('layer', ['linear', 'convolution'])
 def test_transform_equals_index_copy_on_the_cpu(layer, device):
+    if (layer, device) == ('linear', 'mps') and _MPS_LOSES_THE_BIAS:
+        pytest.skip('the Apple GPU (mps) is not available for a linear layer: it loses the bias')
     module, inputs, axis = _layers()[layer]
     indices = [4, 0, 2]
     expected = _reference(module, inputs, axis, indices)

@@ -8,6 +8,7 @@ are the legacy vision ``PytorchWrapper`` (with and without a ``LayerPCA`` hook)
 and a custom callable with a store of its own. The store is a temporary folder
 that the test removes.
 """
+import functools
 import os
 import tempfile
 
@@ -100,7 +101,7 @@ def _legacy(tmp_path, monkeypatch, install, pca):
     from brainscore_vision.model_helpers.activations import pca as pca_module
     from brainscore_vision.model_helpers.activations.pytorch import PytorchWrapper
     monkeypatch.setattr(torch.cuda, 'is_available', lambda: False)
-    monkeypatch.setattr(torch.backends.mps, 'is_available', lambda: False)
+    monkeypatch.setattr(torch.backends.mps, 'is_available', functools.cache(lambda: False))
     fit_images = _images(tmp_path, 'fit', 12, seed=3)
     monkeypatch.setattr(pca_module, '_get_imagenet_val', lambda num_images: fit_images)
 

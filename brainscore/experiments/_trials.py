@@ -104,6 +104,13 @@ def _stimulus_columns(rows, keys, columns):
         columns.setdefault(name, [by_key.get(key) for key in keys])
 
 
+def _as_table(columns):
+    """The columns of one session as a table. A column with text has the object dtype, as pandas 2 gives it: the string
+    dtype that pandas 3 chooses holds a missing answer as NaN, not as the ``None`` of the column."""
+    return pd.DataFrame({name: pd.Series(values, dtype=object) if any(isinstance(value, str) for value in values)
+                         else values for name, values in columns.items()})
+
+
 def _finalized_table(envelopes):
     """One session's table from its finalized answers: one row per presented trial."""
     trials = next((env['payload'].meta.get('trials') for env in envelopes

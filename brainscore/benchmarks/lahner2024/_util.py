@@ -242,8 +242,8 @@ def with_frame_columns(per_frame, frames):
     rows = frames.set_index('stimulus_id').loc[ids]
     coords = {
         'stimulus_id': ('presentation', ids),
-        'clip_id': ('presentation', rows['clip_id'].values),
-        'frame_time_ms': ('presentation', rows['frame_time_ms'].values),
+        'clip_id': ('presentation', rows['clip_id'].to_numpy()),
+        'frame_time_ms': ('presentation', rows['frame_time_ms'].to_numpy()),
     }
     for name, dims, values in walk_coords(per_frame):
         if set(dims) == {'neuroid'}:

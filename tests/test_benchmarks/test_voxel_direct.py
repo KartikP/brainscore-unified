@@ -15,6 +15,7 @@ from brainscore_core.streaming import StreamEvent
 from brainscore_core.streaming_helpers import drain_session_inputs
 from brainscore_core.supported_data_standards.brainio.assemblies import NeuroidAssembly
 from brainscore_core.supported_data_standards.brainio.stimuli import StimulusSet
+from tests.benchmark_stand_in import stated, with_labels_of_a_table
 
 pytestmark = pytest.mark.unit
 
@@ -36,7 +37,7 @@ def _data(participant, stimuli):
     rows = [IMAGES.index(image) for image in IMAGES[:36]]
     noise = np.random.default_rng(int(participant[1:])).standard_normal((36, len(PLACES[participant])))
     return {'stimulus_id': IMAGES[:36], 'target': TRUTH[rows][:, PLACES[participant]] + noise,
-            'test': np.arange(36) >= 20, 'ceiling': np.full(len(PLACES[participant]), 0.9),
+            'test': np.arange(36) >= 20, 'ceiling': stated(np.full(len(PLACES[participant]), 0.9)),
             'index': PLACES[participant], 'facts': {'n_units': len(PLACES[participant])}}
 
 
@@ -51,7 +52,7 @@ def _direct(prediction, part):
 
 def _value(benchmark, r, part):
     score = voxel_score(benchmark, r, part['ceiling'])
-    return float(score), float(score.attrs['raw']), float(score.attrs['ceiling']), {}
+    return float(score), float(score.attrs['raw']), score.attrs['ceiling'], {}
 
 
 def _units(r, part):
@@ -74,8 +75,10 @@ class _Direct(Subject):
     each named participant (a head for ``p2`` is the truth plus 1, so a head given to the wrong participant shows)."""
 
     def __init__(self, space='made-up', units=UNITS, order=None, heads=None, time_bins=None, index=None,
-                 misplaced=None):
+                 misplaced=None, labelled=None, finish=lambda response: response):
         self.space, self.units, self.heads, self.time_bins = space, units, heads, time_bins
+        self.labelled = labelled or space   # the space that the units name
+        self.finish = finish                # what is done to the response before it is given
         self.misplaced = misplaced          # a label of the units put on the presentation axis instead
         self.order = np.arange(units) if order is None else np.asarray(order)
         self.index = self.order if index is None else np.asarray(index)
@@ -106,7 +109,7 @@ class _Direct(Subject):
         dims, coords = ['presentation', 'neuroid'], {
             'stimulus_id': ('presentation', ids), 'stimulus_index': ('presentation', np.arange(len(ids))),
             'neuroid_id': ('neuroid', [f'unit-{i}' for i in range(len(index))]),
-            'space': ('neuroid', [self.space] * len(index)), 'index': ('neuroid', index)}
+            'space': ('neuroid', [self.labelled] * len(index)), 'index': ('neuroid', index)}
         if participant:
             coords['participant'] = participant
         if self.misplaced:
@@ -119,7 +122,7 @@ class _Direct(Subject):
                           time_bin_end=('time_bin', [10] * self.time_bins))
         response = NeuroidAssembly(values.astype(np.float32), dims=dims, coords=coords)
         response.attrs['provenance'] = {'time': 'one value for each image', 'training_data': 'none'}
-        session.respond(StreamEvent('neural:IT', response, None, {}))
+        session.respond(StreamEvent('neural:IT', self.finish(response), None, {}))
 
 
 def _pearson(target, prediction):
@@ -243,13 +246,26 @@ def test_own_heads_are_matched_by_the_participant_name_of_the_data():
     assert score.attrs['neural_response']['participant_heads'] == 'own'
 
 
+def test_unit_labels_from_a_text_column_of_pandas_3_give_the_same_score():
+    """pandas 2.3 has the text dtype of pandas 3 behind an option; with pandas 3 and numpy 2 the labels of the
+    response have the text type of numpy 2."""
+    expected = _benchmark()(_Direct(heads=['p2', 'p1']))
+    with pd.option_context('future.infer_string', True):
+        score = _benchmark()(_Direct(heads=['p2', 'p1'], finish=with_labels_of_a_table))
+        with pytest.raises(ValueError, match="are in \\['other'\\]"):
+            _benchmark()(_Direct(labelled='other', finish=with_labels_of_a_table))
+    assert float(score) == float(expected)
+    assert score.attrs['neural_response'] == expected.attrs['neural_response']
+    assert score.attrs['unit_scores'].identical(expected.attrs['unit_scores'])
+
+
 def test_the_index_map_puts_each_fsaverage5_vertex_on_its_fsaverage_vertex():
     places = np.array([163842 + 10241, 0, 5, 10241, 163842, 163842 + 7])      # all on fsaverage5, in another order
     expected = np.array([20483, 0, 5, 10241, 10242, 10249])                  # their fsaverage5 index
 
     def data(participant, stimuli):
         part = _data('p1', stimuli)
-        return dict(part, index=places, target=part['target'][:, :6], ceiling=np.full(6, 0.9))
+        return dict(part, index=places, target=part['target'][:, :6], ceiling=stated(np.full(6, 0.9)))
     subject = _Direct(space='fsaverage5', units=20484)
     score = _benchmark(space='fsaverage', data=data, participants=('p1',))(subject)
     rows = [IMAGES.index(i) for i in IMAGES[:36]]
@@ -288,10 +304,11 @@ def test_a_direct_call_is_refused_with_the_text_of_the_core_check(benchmark, sub
 
 @pytest.mark.parametrize('subject, match', [
     (_Direct(order=np.arange(UNITS - 1)), 'gives no unit for 1 of the 30 target units'),
-    (_Direct(heads=['p1']), "no head for the participant 'p2'"),
+    (_Direct(heads=['p1', 'p3']), r"no head for the participant 'p2' \(its heads: \['p1', 'p3'\]\)"),
+    (_Direct(labelled='other'), r"the units of the response are in \['other'\]; the subject declares units:made-up"),
     (_Direct(order=np.arange(UNITS), index=np.r_[np.arange(UNITS - 1), 3]), 'gives the unit 3 of made-up twice'),
     (_Direct(time_bins=2), 'has 2 time bins')])
-def test_a_missing_unit_a_missing_head_a_double_unit_or_a_time_axis_is_refused_after_one_session(subject, match):
+def test_a_missing_unit_or_head_a_double_unit_another_space_or_a_time_axis_is_refused_after_one_session(subject, match):
     with pytest.raises(ValueError, match=match):
         _benchmark()(subject)
     assert subject.calls == 1

@@ -19,6 +19,7 @@ import time
 
 import psutil
 
+from ..doctor import LOCKS
 from .revisions import REPOSITORIES, verify
 from .required_checks import installed_argument
 from .workspace import stage_tests
@@ -177,8 +178,9 @@ def qualify(*, root: Path, revisions: Path, wheels: Path, manifest: Path,
     report = {'profile': profile_id, 'complete': False, 'returncode': 1, 'phases': {},
               'environment': {'platform': platform.platform(), 'python': sys.version}}
     try:
-        if sys.platform != 'linux' or sys.version_info[:2] != (3, 11):
-            raise ValueError('These qualification profiles require Linux and Python 3.11')
+        pythons = sorted({python for system, _machine, python in LOCKS if system == 'linux'})
+        if sys.platform != 'linux' or f'{sys.version_info[0]}.{sys.version_info[1]}' not in pythons:
+            raise ValueError(f'These qualification profiles require Linux and Python {" or ".join(pythons)}')
         plan = json.loads(manifest.read_text())
         profile = next(item for item in plan['profiles'] if item['id'] == profile_id)
         if profile.get('blocked_reason'):

@@ -1,6 +1,9 @@
 # Client protocol only: no JAX, Torch, trained weights, or simulator.
-# Keep the client revision aligned with backends/openpi.py::OPENPI_REVISION.
-openpi-client @ git+https://github.com/Physical-Intelligence/openpi.git@215abfb217dbac7d5f1273282331b9b1866c0479#subdirectory=packages/openpi-client
+# run_candidate.sh installs openpi-client itself after this list, with --no-deps: the client
+# declares numpy<2. The next five are its dependencies; "pip check" names one that is missing.
+numpy
+dm-tree>=0.1.8
+pillow
 websockets==15.0.1
 msgpack==1.2.3
 importlib-metadata==4.13.0

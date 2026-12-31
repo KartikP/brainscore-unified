@@ -33,7 +33,7 @@ def test_plugins_import_shared_parts_from_their_public_homes():
 
 
 def test_the_public_homes_offer_the_parts():
-    from brainscore.benchmarks import benchmark_score, noise_ceiling, not_estimated, voxel_score  # noqa: F401
+    from brainscore.benchmarks import across_trial_variance, benchmark_score, not_estimated, voxel_score  # noqa: F401
     from brainscore.model_helpers.downloads import ModelDownloadRequired, file_preflight, hf_preflight  # noqa: F401
     from brainscore.model_helpers.video_wrapper import fit_frames, tubelet_spatial_mean  # noqa: F401
 

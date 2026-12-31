@@ -1,12 +1,13 @@
 """Shared device selection for the extractor wrappers."""
-
+import functools
+import warnings
 
 __all__ = ['select_device', 'input_device']
 
 
 def select_device(device=None):
     """``device`` if given (``'cpu'``, ``'cuda'``, ``'mps'``), else the best available:
-    CUDA, else MPS (Apple Silicon), else CPU.
+    CUDA, else MPS (Apple Silicon), else CPU. An Apple GPU that fails ``_mps_is_correct`` is not selected.
 
     Imports torch lazily so importing this module stays light.
     """
@@ -15,9 +16,36 @@ def select_device(device=None):
         return torch.device(device)
     if torch.cuda.is_available():
         return torch.device("cuda")
-    if torch.backends.mps.is_available():
+    if torch.backends.mps.is_available() and _mps_is_correct():
         return torch.device("mps")
     return torch.device("cpu")
+
+
+@functools.cache
+def _mps_is_correct():
+    """Whether a linear layer keeps its bias on the Apple GPU; if not, one warning. Runs once in a process.
+
+    With torch 2.8 and later, the matrix kernel of Apple drops the bias on some GPUs (measured on the virtual GPU of
+    macOS 26), for inputs of two or more rows and without an error.
+    """
+    try:
+        correct = all(_mps_linear(rows) == [1.] * rows for rows in (1, 2))
+    except Exception:  # a GPU that cannot do this pass cannot run a model
+        correct = False
+    if not correct:
+        import torch
+        warnings.warn(f'The Apple GPU (mps) is not used: with torch {torch.__version__}, a linear layer loses its bias '
+                      f"or fails on this GPU. The CPU is used instead; device='mps' selects the GPU all the same.",
+                      stacklevel=3)
+    return correct
+
+
+def _mps_linear(rows):
+    """A linear pass of ``rows`` rows of zeros with a bias of 1 on the Apple GPU: each value must be 1."""
+    import torch
+    place = {'device': 'mps', 'dtype': torch.float32}
+    return torch.nn.functional.linear(
+        torch.zeros(rows, 1, **place), torch.zeros(1, 1, **place), torch.ones(1, **place)).flatten().tolist()
 
 
 def place_model(model, device=None):

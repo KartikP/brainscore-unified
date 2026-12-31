@@ -47,7 +47,7 @@ def load_trials(participant: str, region: str, root=None):
         keep = session['region'].values == region
         if not keep.any():
             raise ValueError(f'{participant} has no voxel of region {region!r} in {path}; its regions are '
-                             f'{sorted(set(session["region"].values))}.')
+                             f'{sorted(set(session["region"].values.tolist()))}.')
         sessions.append(session.isel(neuroid=keep).load())
         session.close()
     from brainscore.data.cneuromod.data_packaging.things import answered_viewing

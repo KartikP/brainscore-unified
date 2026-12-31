@@ -25,8 +25,8 @@ BY_ID = {regression.row_id(row): row for row in TABLE['scores']}
 REFERENCE = 'reference:gpt2-small:LeBel2023-UTS03-encoding-smoke'
 OTHER_REFERENCE = 'reference:clip-vit-b-32:MajajHong2015public.IT-pls'
 PRODUCTION = 'production:legacy/alexnet:Rajalingham2018-i2n'
-# The environment of the reference rows: the package list of 2026-12-16 (the score regression image).
-REFERENCE_KEY = 'reference-2026-12-16'
+# The environment of the reference rows: the package list of install/lock-linux-py314-cu132.txt.
+REFERENCE_KEY = 'reference-2026-12-27'
 COMMITS = {'brainscore_core': 'a' * 40, 'brainscore': 'b' * 40,
            'brainscore_vision': 'c' * 40, 'brainscore_language': 'd' * 40}
 
@@ -818,6 +818,40 @@ def test_the_present_rows_state_usable_keys_and_compare_as_before(tmp_path):
     for row in rows:
         if row['kind'] == 'production':
             assert row['tolerance_verdict'] == 'within_tolerance' and row['exact_verdict'] == 'not_checked'
+
+
+def _stored_measurement(row):
+    """What a scorer returns when a row gives its stored measurement again: the bits, the environment and the threads
+    of ``value`` (a reference row) or of ``exact`` (a production row)."""
+    exact = row.get('exact')
+    stored = exact or {'value_hex': float(row['value']).hex(), 'environment': row['environment'],
+                       'math_threads': row['math_threads']}
+    environment = TABLE['environments'][stored['environment']]
+    return {'value_hex': stored['value_hex'], 'code_commits': COMMITS,
+            'software': {'environment_fingerprint': environment['fingerprint'],
+                         'accelerator': environment['accelerator'], 'math_threads': stored['math_threads']}}
+
+
+@pytest.mark.unit
+def test_on_the_reference_machine_each_of_the_37_rows_is_compared_bit_for_bit(tmp_path):
+    rows = regression.select_rows(TABLE, TIERS, 'medium')
+    assert len(rows) == 37
+    assert regression.environment_mismatch(rows, TABLE['environments'], _probe()()) == []
+    output = tmp_path / 'out.json'
+    assert _main(['--tier', 'medium', '--output', str(output), '--require-bit-for-bit'], _stored_measurement) == 0
+    results = json.loads(output.read_text())['rows']
+    assert len(results) == 37
+    for entry in results:
+        assert entry['status'] == 'equal' and entry['comparable'] is True, entry['id']
+        if entry['kind'] == 'production':
+            assert entry['exact_verdict'] == 'equal', entry['id']
+            assert entry['tolerance_verdict'] == 'within_tolerance', entry['id']
+
+    def one_bit_off(row):
+        stored = _stored_measurement(row)
+        return dict(stored, value_hex=math.nextafter(float.fromhex(stored['value_hex']), 2.0).hex())
+    assert _main(['--tier', 'medium', '--output', str(output), '--require-bit-for-bit'], one_bit_off) == 1
+    assert {entry['status'] for entry in json.loads(output.read_text())['rows']} == {'different'}
 
 
 def _image_pass(tmp_path, rows, scorer=None, table_change=None):

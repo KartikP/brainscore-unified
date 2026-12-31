@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 import brainscore
-from brainscore.benchmarks import region_score
+from brainscore.benchmarks import across_trial_variance, region_score
 from brainscore import BrainScoreModel
 from brainscore.benchmarks.stlaurent2026 import benchmark as things_benchmark
 from brainscore.benchmarks.stlaurent2026.benchmark import TEST_CATEGORIES, StLaurent2026Things
@@ -120,6 +120,38 @@ def test_a_model_whose_layer_carries_the_signal_scores_near_its_ceiling(packaged
         rows = table['participant'].values == name
         assert rows.sum() == part['n_voxels_selected'] and table['counted'].values[0, rows].sum() == part['n_voxels_scored']
     assert region_score(score) == float(score)        # the number from the table, to the bit
+
+
+def test_the_ceiling_is_the_across_trial_variance_of_the_viewings_that_make_the_target(packaged):
+    """Three viewings of each test image, scaled as the target scales them; a voxel without a value in a trial, or
+    constant, is never selected."""
+    trials = brainscore.load_dataset('cneuromod-things', 'sub-01', 'V1', root=packaged)
+    part = things_benchmark._data('sub-01', None, region='V1', root=packaged, participants=('sub-01',))
+    image, viewing = trials['stimulus_id'].values.astype(str), trials['viewing'].values
+    cube = np.stack([trials.values[viewing == place][np.argsort(image[viewing == place])] for place in (1, 2, 3)], axis=1)
+    fitted = ~part['test']
+    cube = (cube - cube[fitted].mean(axis=0)) / cube[fitted].std(axis=0)
+    selected = np.asarray(across_trial_variance(cube[fitted], trials_are='repetition')) >= 0.1
+    assert np.array_equal(part['voxel'], trials['voxel'].values[selected])
+    np.testing.assert_allclose(part['target'], cube[:, :, selected].mean(axis=1), rtol=1e-6, atol=1e-6)
+    np.testing.assert_allclose(part['ceiling'], across_trial_variance(cube[part['test']][:, :, selected],
+                                                                      trials_are='repetition'), rtol=1e-6)
+    score = brainscore.score(_model(), _benchmark('V1', packaged), check_mem=False)
+    assert score.attrs['ceiling'].attrs == {'status': 'unbiased', 'estimator': 'across_trial_variance',
+                                            'trials': 'repetition'} and 'interval' not in score.attrs
+
+
+def test_a_voxel_without_a_value_or_constant_is_not_selected(packaged, monkeypatch):
+    real = brainscore.load_dataset
+
+    def broken(*args, **kwargs):
+        trials = real(*args, **kwargs).copy(deep=True)
+        trials.values[5, 0], trials.values[:, 1] = np.nan, 2.0
+        return trials
+    whole = things_benchmark._data('sub-01', None, region='V1', root=packaged, participants=('sub-01',))
+    monkeypatch.setattr(things_benchmark, 'load_dataset', broken)
+    part = things_benchmark._data('sub-01', None, region='V1', root=packaged, participants=('sub-01',))
+    assert {0, 1} <= set(whole['voxel']) and set(part['voxel']) == set(whole['voxel']) - {0, 1}
 
 
 def test_v4_reads_the_hv4_mask(packaged):
@@ -257,11 +289,12 @@ def test_the_cortex_form_gives_the_values_of_the_feature_form_on_the_whole_respo
 
 
 def test_the_cortex_form_keeps_the_value_of_this_case(packaged):
-    # The value of this synthetic case with the banded ridge of himalaya (numpy backend, on the Mac, 2026-12-08). The
-    # fit of release b8d3f43a (100 components a layer, one penalty tuple for all voxels) gave 0.9988151655269567. The tolerance
-    # only allows the rounding of another machine.
+    # The value of this synthetic case with the banded ridge of himalaya (numpy backend, on the Mac), and its two parts.
+    # The tolerance only allows the rounding of another machine.
     score = brainscore.score(_model(), _benchmark('cortex', packaged), check_mem=False)
-    assert float(score) == pytest.approx(0.9989660446698705, rel=1e-9)
+    assert float(score.attrs['raw']) == pytest.approx(0.986816764572422, rel=1e-9)
+    assert float(score.attrs['ceiling']) == pytest.approx(0.9742685572209698, rel=1e-9)
+    assert float(score) == pytest.approx(0.9995318970524656, rel=1e-9)
 
 
 def test_no_test_category_reaches_the_cortex_fit_or_its_inner_folds(packaged, monkeypatch):

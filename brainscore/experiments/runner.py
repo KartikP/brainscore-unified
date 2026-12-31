@@ -16,7 +16,7 @@ import numbers
 from brainscore.instrumentation import Call, observed
 from brainscore.run_record import PayloadCodec, RunRecord
 from brainscore.experiments._storage import check_output_directory
-from brainscore.experiments._trials import _finalized_table, _observed_table
+from brainscore.experiments._trials import _as_table, _finalized_table, _observed_table
 from brainscore_core.compatibility import check_channel_compatibility
 from brainscore_core.contract import Subject
 
@@ -552,8 +552,7 @@ class ExperimentResult:
                 columns, source = _finalized_table(finalized[key]), 'finalized answers'
             else:
                 columns, source = _observed_table(outputs[key]), 'observed events'
-            frames.append(pd.DataFrame(columns).assign(condition=condition, repetition=repetition,
-                                                       rows_from=source))
+            frames.append(_as_table(columns).assign(condition=condition, repetition=repetition, rows_from=source))
         if not frames:
             raise LookupError('The behavior record holds no answers.')
         table = pd.concat(frames, ignore_index=True)

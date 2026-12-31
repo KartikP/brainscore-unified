@@ -183,7 +183,7 @@ def _make_parts(blip_model, blip_processor, max_new_tokens: int = 64):
             # The option's tokens are those after the text's own tokens in f"{text} {option}".
             ids = tokenizer(f'{text} {candidate}', add_special_tokens=False)['input_ids'][len(context):]
             if not ids:
-                raise ValueError(f'option {candidate!r} has no tokens to score')
+                raise ValueError(f'option {str(candidate)!r} has no tokens to score')
             ids = torch.tensor([ids], device=prompt_ids.device)
             extended = dict(inputs, input_ids=torch.cat([prompt_ids, ids], dim=1),
                             attention_mask=torch.cat([inputs['attention_mask'], torch.ones_like(ids)], dim=1))

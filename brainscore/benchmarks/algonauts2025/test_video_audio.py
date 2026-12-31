@@ -464,7 +464,7 @@ def test_one_held_out_film_can_be_selected_but_the_training_split_needs_more(tmp
 def test_unknown_movies_raise(tmp_path):
     benchmark = _benchmark(tmp_path, movies=MOVIES[:6] + ['friends_s09e99a'])
     with patch.object(algo, 'load_dataset', return_value=_assembly(MOVIES)), \
-            pytest.raises(ValueError, match='not in the assembly'):
+            pytest.raises(ValueError, match=r"not in the assembly.*\['friends_s01e01a', 'friends_s01e01b', "):
         benchmark.assembly
     with pytest.raises(ValueError, match='non-empty list'):
         _benchmark(tmp_path, movies='friends_s01e01a')

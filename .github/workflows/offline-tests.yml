@@ -2,52 +2,69 @@ name: offline tests
 # Every step after the checkouts runs install/run_candidate.sh. A development
 # machine runs the same script with "all"; keep the commands in the script.
 # Per pull request: ubuntu tests and the OpenPI jobs. The macOS legs, the
-# qualification tests and the examples run on push to v2, on a manual start
-# (gh workflow run offline-tests.yml --ref unified-model-interface-v2), and on
-# pull requests that carry the
-# run-macos label. Skipped jobs report success, so required checks stay green.
+# qualification tests and the examples run on push to v2 or version-update, each
+# night, on a manual start, and on pull requests that carry the run-macos label.
+# Skipped jobs report success, so required checks stay green.
+# The nightly run tests the tips of PEER_BRANCH of core, vision and language, not
+# the pins, so a red night can mean that a peer change broke unified. It only
+# reads. GitHub starts it only from the default branch of this
+# repository, so another branch needs a manual start.
+# To test a peer change before its merge, start this workflow by hand:
+# gh workflow run offline-tests.yml --ref <unified branch> -f core_revision=<branch or SHA>
+# To test another environment, put its constraints file on a branch and start this
+# workflow with -f constraints=install/<file> (and -f python_version=<version>).
 on:
   push:
-    branches: [unified-model-interface-v2]
+    branches: [unified-model-interface-v2, version-update]
+  schedule:
+    - cron: '17 6 * * *'
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
     inputs:
       core_revision:
-        description: Optional core candidate as full SHA or owner/repo@full-SHA (default is the pin)
+        description: Optional core candidate as [owner/repo@]branch or [owner/repo@]full-SHA (default is the pin)
         required: false
         type: string
       vision_revision:
-        description: Optional vision candidate as full SHA or owner/repo@full-SHA (default is the pin)
+        description: Optional vision candidate as [owner/repo@]branch or [owner/repo@]full-SHA (default is the pin)
         required: false
         type: string
       language_revision:
-        description: Optional language candidate as full SHA or owner/repo@full-SHA (default is the pin)
+        description: Optional language candidate as [owner/repo@]branch or [owner/repo@]full-SHA (default is the pin)
         required: false
         type: string
-  workflow_call:
-    inputs:
-      candidate:
-        description: Repository under test (core, vision or language)
-        required: true
+      python_version:
+        description: Optional Python version (default is 3.14); the OpenPI local instrumentation job always takes 3.13
+        required: false
         type: string
-      candidate_repository:
-        description: GitHub repository containing the candidate, including forks
-        required: true
+      constraints:
+        description: Optional constraints file or full lock, a path in this repository (default is install/v2-constraints.txt); it names the torch version
+        required: false
         type: string
-      candidate_revision:
-        description: Exact PR head or pushed commit
-        required: true
+      torch_index:
+        description: Optional index URL of the torch wheels on Linux (default is the CPU index of PyTorch)
+        required: false
         type: string
-      unified_revision:
-        description: Immutable Unified revision supplying the runner and peer pins
-        required: true
+      setuptools_version:
+        description: Optional setuptools version that builds the wheels (default is 68.2.2)
+        required: false
         type: string
 concurrency:
-  group: umi-installed-${{ github.repository }}-${{ github.ref }}
+  group: umi-installed-${{ github.repository }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  # The branch on which core, vision and language continue, whatever the unified
+  # branch is. It is DEFAULT_BRANCH of install/check_pins.py.
+  PEER_BRANCH: unified-model-interface-v2
+  # The environment of the run. Only a manual start can change it; install/run_candidate.sh
+  # reads the UMI_ values and has the same defaults (an empty value is its default).
+  PYTHON_VERSION: ${{ github.event.inputs.python_version || '3.14' }}
+  UMI_CONSTRAINTS: ${{ github.event.inputs.constraints || 'install/v2-constraints.txt' }}
+  UMI_TORCH_INDEX: ${{ github.event.inputs.torch_index }}
+  UMI_SETUPTOOLS: ${{ github.event.inputs.setuptools_version }}
 jobs:
   offline:
     strategy:
@@ -68,7 +85,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          CALLER: ${{ inputs.candidate }}
           REPOSITORY: ${{ github.repository }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -80,7 +96,7 @@ jobs:
           if [ "$RUNNER" = macOS ] && [ "$FULL" != 1 ]; then
             skip=true
           fi
-          if [ "$EVENT" = pull_request ] && [ -z "$CALLER" ]; then
+          if [ "$EVENT" = pull_request ]; then
             files=$(gh api "repos/$REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" --jq '.files[].filename' || true)
             if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^docs/)'; then
               skip=true
@@ -90,27 +106,25 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.scope.outputs.skip != 'true'
         with:
-          repository: ${{ inputs.unified_revision && 'KartikP/brainscore-unified' || github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ inputs.unified_revision || github.event.pull_request.head.sha || github.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           path: unified
       - uses: actions/setup-python@v5
         if: steps.scope.outputs.skip != 'true'
         with:
-          python-version: '3.11'
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: unified/install/v2-constraints.txt
-      - name: Resolve exact candidate and pinned peers
+          cache-dependency-path: unified/${{ env.UMI_CONSTRAINTS }}
+      - name: Resolve the exact peer commits
         if: steps.scope.outputs.skip != 'true'
         id: peers
         env:
-          CANDIDATE: ${{ inputs.candidate || 'unified' }}
-          CANDIDATE_REPOSITORY: ${{ inputs.candidate_repository || github.event.pull_request.head.repo.full_name || github.repository }}
-          CANDIDATE_REVISION: ${{ inputs.candidate_revision || github.event.pull_request.head.sha || github.sha }}
-          UNIFIED_REPOSITORY: ${{ inputs.unified_revision && 'KartikP/brainscore-unified' || github.event.pull_request.head.repo.full_name || github.repository }}
-          OVERRIDE_CORE: ${{ github.event.inputs.core_revision }}
-          OVERRIDE_VISION: ${{ github.event.inputs.vision_revision }}
-          OVERRIDE_LANGUAGE: ${{ github.event.inputs.language_revision }}
+          UNIFIED_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          UNIFIED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          OVERRIDE_CORE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.core_revision }}
+          OVERRIDE_VISION: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.vision_revision }}
+          OVERRIDE_LANGUAGE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.language_revision }}
         run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" resolve
       - uses: actions/checkout@v4
         if: steps.scope.outputs.skip != 'true'
@@ -194,7 +208,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          CALLER: ${{ inputs.candidate }}
           REPOSITORY: ${{ github.repository }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -206,7 +219,7 @@ jobs:
           if [ "$RUNNER" = macOS ] && [ "$FULL" != 1 ]; then
             skip=true
           fi
-          if [ "$EVENT" = pull_request ] && [ -z "$CALLER" ]; then
+          if [ "$EVENT" = pull_request ]; then
             files=$(gh api "repos/$REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" --jq '.files[].filename' || true)
             if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^docs/)'; then
               skip=true
@@ -216,27 +229,25 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.scope.outputs.skip != 'true'
         with:
-          repository: ${{ inputs.unified_revision && 'KartikP/brainscore-unified' || github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ inputs.unified_revision || github.event.pull_request.head.sha || github.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           path: unified
       - uses: actions/setup-python@v5
         if: steps.scope.outputs.skip != 'true'
         with:
-          python-version: '3.11'
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: unified/install/v2-constraints.txt
-      - name: Resolve exact candidate and pinned peers
+          cache-dependency-path: unified/${{ env.UMI_CONSTRAINTS }}
+      - name: Resolve the exact peer commits
         if: steps.scope.outputs.skip != 'true'
         id: peers
         env:
-          CANDIDATE: ${{ inputs.candidate || 'unified' }}
-          CANDIDATE_REPOSITORY: ${{ inputs.candidate_repository || github.event.pull_request.head.repo.full_name || github.repository }}
-          CANDIDATE_REVISION: ${{ inputs.candidate_revision || github.event.pull_request.head.sha || github.sha }}
-          UNIFIED_REPOSITORY: ${{ inputs.unified_revision && 'KartikP/brainscore-unified' || github.event.pull_request.head.repo.full_name || github.repository }}
-          OVERRIDE_CORE: ${{ github.event.inputs.core_revision }}
-          OVERRIDE_VISION: ${{ github.event.inputs.vision_revision }}
-          OVERRIDE_LANGUAGE: ${{ github.event.inputs.language_revision }}
+          UNIFIED_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          UNIFIED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          OVERRIDE_CORE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.core_revision }}
+          OVERRIDE_VISION: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.vision_revision }}
+          OVERRIDE_LANGUAGE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.language_revision }}
         run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" resolve
       - uses: actions/checkout@v4
         if: steps.scope.outputs.skip != 'true'
@@ -299,7 +310,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          CALLER: ${{ inputs.candidate }}
           REPOSITORY: ${{ github.repository }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -311,7 +321,7 @@ jobs:
           if [ "$RUNNER" = macOS ] && [ "$FULL" != 1 ]; then
             skip=true
           fi
-          if [ "$EVENT" = pull_request ] && [ -z "$CALLER" ]; then
+          if [ "$EVENT" = pull_request ]; then
             files=$(gh api "repos/$REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" --jq '.files[].filename' || true)
             if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^docs/)'; then
               skip=true
@@ -321,27 +331,25 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.scope.outputs.skip != 'true'
         with:
-          repository: ${{ inputs.unified_revision && 'KartikP/brainscore-unified' || github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ inputs.unified_revision || github.event.pull_request.head.sha || github.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           path: unified
       - uses: actions/setup-python@v5
         if: steps.scope.outputs.skip != 'true'
         with:
-          python-version: '3.11'
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: unified/install/v2-constraints.txt
-      - name: Resolve exact candidate and pinned peers
+          cache-dependency-path: unified/${{ env.UMI_CONSTRAINTS }}
+      - name: Resolve the exact peer commits
         if: steps.scope.outputs.skip != 'true'
         id: peers
         env:
-          CANDIDATE: ${{ inputs.candidate || 'unified' }}
-          CANDIDATE_REPOSITORY: ${{ inputs.candidate_repository || github.event.pull_request.head.repo.full_name || github.repository }}
-          CANDIDATE_REVISION: ${{ inputs.candidate_revision || github.event.pull_request.head.sha || github.sha }}
-          UNIFIED_REPOSITORY: ${{ inputs.unified_revision && 'KartikP/brainscore-unified' || github.event.pull_request.head.repo.full_name || github.repository }}
-          OVERRIDE_CORE: ${{ github.event.inputs.core_revision }}
-          OVERRIDE_VISION: ${{ github.event.inputs.vision_revision }}
-          OVERRIDE_LANGUAGE: ${{ github.event.inputs.language_revision }}
+          UNIFIED_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          UNIFIED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          OVERRIDE_CORE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.core_revision }}
+          OVERRIDE_VISION: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.vision_revision }}
+          OVERRIDE_LANGUAGE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.language_revision }}
         run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" resolve
       - uses: actions/checkout@v4
         if: steps.scope.outputs.skip != 'true'
@@ -369,7 +377,7 @@ jobs:
           path: |
             qualification
             unified/install/openpi-client-tests.txt
-            unified/install/v2-constraints.txt
+            unified/${{ env.UMI_CONSTRAINTS }}
             unified/install/peer-revisions.json
   openpi-instrumentation:
     name: OpenPI local instrumentation
@@ -388,7 +396,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          CALLER: ${{ inputs.candidate }}
           REPOSITORY: ${{ github.repository }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -400,7 +407,7 @@ jobs:
           if [ "$RUNNER" = macOS ] && [ "$FULL" != 1 ]; then
             skip=true
           fi
-          if [ "$EVENT" = pull_request ] && [ -z "$CALLER" ]; then
+          if [ "$EVENT" = pull_request ]; then
             files=$(gh api "repos/$REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" --jq '.files[].filename' || true)
             if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^docs/)'; then
               skip=true
@@ -410,27 +417,25 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.scope.outputs.skip != 'true'
         with:
-          repository: ${{ inputs.unified_revision && 'KartikP/brainscore-unified' || github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ inputs.unified_revision || github.event.pull_request.head.sha || github.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           path: unified
       - uses: actions/setup-python@v5
         if: steps.scope.outputs.skip != 'true'
         with:
-          python-version: '3.11'
+          python-version: '3.13'    # jaxlib 0.5.3 has no wheel for a later Python
           cache: pip
-          cache-dependency-path: unified/install/v2-constraints.txt
-      - name: Resolve exact candidate and pinned peers
+          cache-dependency-path: unified/${{ env.UMI_CONSTRAINTS }}
+      - name: Resolve the exact peer commits
         if: steps.scope.outputs.skip != 'true'
         id: peers
         env:
-          CANDIDATE: ${{ inputs.candidate || 'unified' }}
-          CANDIDATE_REPOSITORY: ${{ inputs.candidate_repository || github.event.pull_request.head.repo.full_name || github.repository }}
-          CANDIDATE_REVISION: ${{ inputs.candidate_revision || github.event.pull_request.head.sha || github.sha }}
-          UNIFIED_REPOSITORY: ${{ inputs.unified_revision && 'KartikP/brainscore-unified' || github.event.pull_request.head.repo.full_name || github.repository }}
-          OVERRIDE_CORE: ${{ github.event.inputs.core_revision }}
-          OVERRIDE_VISION: ${{ github.event.inputs.vision_revision }}
-          OVERRIDE_LANGUAGE: ${{ github.event.inputs.language_revision }}
+          UNIFIED_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          UNIFIED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          OVERRIDE_CORE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.core_revision }}
+          OVERRIDE_VISION: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.vision_revision }}
+          OVERRIDE_LANGUAGE: ${{ github.event_name == 'schedule' && env.PEER_BRANCH || github.event.inputs.language_revision }}
         run: bash unified/install/run_candidate.sh --work "$GITHUB_WORKSPACE" resolve
       - uses: actions/checkout@v4
         if: steps.scope.outputs.skip != 'true'
@@ -465,5 +470,5 @@ jobs:
             qualification
             unified/install/openpi-instrumentation-tests.txt
             unified/install/openpi-client-tests.txt
-            unified/install/v2-constraints.txt
+            unified/${{ env.UMI_CONSTRAINTS }}
             unified/install/peer-revisions.json

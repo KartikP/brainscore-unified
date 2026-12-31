@@ -100,3 +100,28 @@ def test_the_default_folders_are_under_the_default_data_home(monkeypatch):
     monkeypatch.delenv('BRAINSCORE_DATA_HOME', raising=False)
     assert LAHNER_FRAMES.resolved() == Path.home() / 'brainscore-data' / 'lahner2024-frames'
     assert LAHNER_SOUND.resolved() == Path.home() / 'brainscore-data' / 'lahner2024-sound'
+
+
+def test_the_frame_columns_go_into_the_assembly_as_numpy_arrays(monkeypatch):
+    """On pandas 3 ``.values`` of a text column is a pandas array, which a later xarray cannot index. pandas 2.3 has
+    that text dtype behind an option."""
+    import pandas as pd
+    from brainscore.benchmarks.lahner2024._util import with_frame_columns
+    from brainscore_core.supported_data_standards.brainio import assemblies
+    columns = {'stimulus_id': ['a_0', 'a_500', 'b_0'], 'clip_id': ['a', 'a', 'b'], 'frame_time_ms': [0, 500, 0]}
+    made, given = assemblies.NeuroidAssembly, {}
+    per_frame = made(np.arange(6.).reshape(3, 2), dims=['presentation', 'neuroid'], coords={
+        'stimulus_id': ('presentation', columns['stimulus_id']), 'layer': ('neuroid', ['early', 'late']),
+        'neuroid_id': ('neuroid', [0, 1])})
+    expected = with_frame_columns(per_frame, pd.DataFrame(columns))
+
+    def keep(values, coords, dims):
+        given.update({name: coords[name][1] for name in ('clip_id', 'frame_time_ms')})
+        return made(values, coords=coords, dims=dims)
+    monkeypatch.setattr(assemblies, 'NeuroidAssembly', keep)
+    with pd.option_context('future.infer_string', True):
+        frames = pd.DataFrame(columns)
+        assert isinstance(frames['clip_id'].dtype, pd.StringDtype)
+        found = with_frame_columns(per_frame, frames)
+    assert all(type(column) is np.ndarray for column in given.values()), given
+    assert found.identical(expected) and list(found['clip_id'].values) == ['a', 'a', 'b']

@@ -75,7 +75,7 @@ def chat_parts(model, processor, *, max_new_tokens: int = 64,
             ids = torch.tensor([tokenizer(candidate, add_special_tokens=False)['input_ids']],
                                device=prompt_ids.device)
             if ids.shape[1] == 0:
-                raise ValueError(f'option {candidate!r} has no tokens to score')
+                raise ValueError(f'option {str(candidate)!r} has no tokens to score')
             extended = {}
             for key, value in inputs.items():
                 # Every per-token input (ids, mask, token types) grows with the candidate.
@@ -124,7 +124,7 @@ def plain_text_scores(model, tokenizer, prompt, candidates: Sequence[str]) -> di
     for candidate in candidates:
         ids = tokenizer(f'{text} {candidate}', add_special_tokens=False)['input_ids']
         if len(ids) <= len(context):
-            raise ValueError(f'option {candidate!r} has no tokens to score')
+            raise ValueError(f'option {str(candidate)!r} has no tokens to score')
         encoded.append(ids)
     with torch.no_grad():
         # The text alone first: the pass a recording keeps.

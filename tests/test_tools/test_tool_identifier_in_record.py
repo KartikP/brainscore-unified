@@ -23,7 +23,6 @@ def fitted(identifier):
     if identifier == 'contrastive-steering':
         from tests.test_tools.test_contrastive_steering_tool import fitted as steering
         return steering(), 3
-    pytest.importorskip('concept_erasure', reason='concept-erasure is not installed')
     from tests.test_tools.test_leace_tool import fitted as leace
     return leace(), 4
 

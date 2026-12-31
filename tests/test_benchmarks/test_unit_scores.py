@@ -20,7 +20,7 @@ import pytest
 import brainscore
 from brainscore.benchmarks import VoxelBenchmark, benchmark_score, not_estimated, region_score, voxel_score
 from brainscore_core.metrics import Score
-from tests.benchmark_stand_in import StandInBenchmark
+from tests.benchmark_stand_in import StandInBenchmark, stated
 
 pytestmark = pytest.mark.unit
 
@@ -37,7 +37,7 @@ def _r(rng, count, dtype=np.float64):
 
 
 def _stand_in(ceiling=None):
-    return StandInBenchmark(ceiling=not_estimated('a stand-in reference') if ceiling is None else Score(ceiling))
+    return StandInBenchmark(ceiling=not_estimated('a stand-in reference') if ceiling is None else stated(ceiling))
 
 
 MEDIAN = {'unit_value': 'median'}
@@ -64,11 +64,10 @@ def _complete(unit_value, ceiling='none', normalization='none', ceiling_value=No
 
 
 def _voxel_counted(r, reliability=None):
-    """The voxels that count in voxel_score: a finite r and, given a reliability, a finite one above 0."""
+    """The voxels that count in voxel_score: a finite r and, given a reliability, a finite one."""
     counted = np.isfinite(r)
     if reliability is not None:
-        reliability = np.asarray(reliability, dtype=float)
-        counted &= np.isfinite(reliability) & (reliability > 0)
+        counted &= np.isfinite(np.asarray(reliability, dtype=float))
     return counted
 
 
@@ -91,8 +90,8 @@ def test_voxel_score_and_its_table_give_the_same_bits(measured, dtype):
         r = _r(rng, count, dtype)
         reliability = rng.uniform(-0.2, 1.0, count).astype(dtype) if measured == 'per voxel' else None  # some <= 0
         benchmark = _stand_in(0.37 if measured == 'benchmark' else None)
-        score = voxel_score(benchmark, r, reliability, units={'participant': 'p', 'space': 'fsaverage5',
-                                                              'index': np.arange(count)})
+        score = voxel_score(benchmark, r, None if reliability is None else stated(reliability),
+                            units={'participant': 'p', 'space': 'fsaverage5', 'index': np.arange(count)})
         table = score.attrs['unit_scores']
         assert table['r'].dtype == dtype and np.array_equal(table['counted'].values[0], _voxel_counted(r, reliability))
         assert score.attrs['unit_rule'] == {
@@ -344,7 +343,7 @@ def test_a_median_ceiling_that_overflows_to_inf_is_refused(dtype):
         benchmark_score(_stand_in(), raw=0.2, metric='r', unit_scores=table, unit_rule=_allen_rule())
     if dtype == np.float64:          # voxel_score takes the median in float64: a float32 maximum does not overflow
         with pytest.raises(ValueError, match='is inf: no ceiling to divide by'):
-            voxel_score(_stand_in(), np.array([0.25, 0.75]), np.array([top, top]),
+            voxel_score(_stand_in(), np.array([0.25, 0.75]), stated(np.array([top, top])),
                         units={'participant': 'p', 'space': 's', 'index': [0, 1]})
     table = _rows('subj01', np.array([0.25, 0.75, 0.5], dtype=dtype), counted=True, space='fsaverage',
                   ceiling=np.array([top, top, 0.4], dtype=dtype), index=np.arange(3))
@@ -396,7 +395,7 @@ def test_every_path_to_a_table_checks_it_with_the_score():
     from tests.test_benchmarks.test_voxel_benchmark import _data, _fit, _model, _stimuli, _value
     top = np.finfo(np.float64).max
     with pytest.raises(ValueError, match='is inf: no ceiling to divide by'):
-        voxel_score(_stand_in(), np.array([0.2, 0.4]), np.array([top, top]),
+        voxel_score(_stand_in(), np.array([0.2, 0.4]), stated(np.array([top, top])),
                     units={'participant': 'p', 'space': 'fsaverage5', 'index': [0, 1]})
     benchmark = VoxelBenchmark(
         'made-up-voxel', region='IT', participants=('p1',), stimuli=_stimuli, data=_data, fit=_fit, value=_value,
@@ -421,10 +420,10 @@ def test_the_plain_rows_of_lahner2024_give_the_table_of_voxel_score_to_the_bit()
         reliability = rng.uniform(-0.2, 1.0, count).astype(dtype)
         reliability[rng.random(count) < 0.05] = (np.nan, np.inf)[seed % 2]
         index = np.arange(count)
-        expected = voxel_score(_stand_in(), r, reliability, units={**units, 'index': index})
-        stated = _scored({**units, **voxel_rows(r, reliability), 'index': index}, PER_VOXEL_RULE, float(expected))
-        assert stated.attrs['unit_scores'].identical(expected.attrs['unit_scores']), seed
-        assert stated.attrs['unit_rule'] == expected.attrs['unit_rule'] and region_score(stated) == float(expected)
+        expected = voxel_score(_stand_in(), r, stated(reliability), units={**units, 'index': index})
+        own = _scored({**units, **voxel_rows(r, reliability), 'index': index}, PER_VOXEL_RULE, float(expected))
+        assert own.attrs['unit_scores'].identical(expected.attrs['unit_scores']), seed
+        assert own.attrs['unit_rule'] == expected.attrs['unit_rule'] and region_score(own) == float(expected)
         plain = voxel_score(_stand_in(), r, units={**units, 'index': index})
         assert _scored({**units, **voxel_rows(r), 'index': index}).attrs['unit_scores'].identical(
             plain.attrs['unit_scores'])
@@ -614,3 +613,13 @@ def test_the_time_resolved_lahner2024_score_on_made_up_data_has_the_table(monkey
     score = benchmark(Recorder({'vision:video'}))
     assert {'unit_scores', 'unit_rule'} <= set(score.attrs)
     assert region_score(score) == float(score)
+
+
+def test_the_text_of_numpy_2_is_text_for_a_unit():
+    """A later xarray gives a text label of a pandas 3 table as ``StringDType``, which only numpy 2 has; objects that
+    are all text stand for it on numpy 1. A number stays refused."""
+    text = np.dtypes.StringDType() if hasattr(np.dtypes, 'StringDType') else object
+    rows = _scored(_rows('p', **{**_ROW, 'region': np.array(['V1', 'V2'], dtype=text)})).attrs['unit_scores']
+    assert rows['region'].dtype.kind == 'U' and rows['region'].values.tolist() == ['V1', 'V2']
+    with pytest.raises(ValueError, match='^region holds one string'):
+        _scored(_rows('p', **{**_ROW, 'region': [1, 2]}))
